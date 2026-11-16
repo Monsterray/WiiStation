@@ -270,6 +270,18 @@ int main(void)
 		pa_free(&art);
 		CHECK(pa_load_builtin(&art, blob, n / 2, why, sizeof why) != 0);
 		CHECK(pa_load_builtin(&art, blob, 7, why, sizeof why) != 0);
+		/* the first pose's hotspot (offset 4 of its header), label height (12) or label width (14)
+		 * out of range: refused, not drawn with */
+		for (int k = 0; k < 3; k++) {
+			static const size_t field[3] = { 4, 12, 14 };
+			uint8_t *bad = (uint8_t *)malloc(n);
+
+			memcpy(bad, blob, n);
+			bad[8 + field[k]] = k ? 0 : 0xff;
+			bad[8 + field[k] + 1] = k ? 0 : 0xff;
+			CHECK(pa_load_builtin(&art, bad, n, why, sizeof why) != 0);
+			free(bad);
+		}
 		free(blob);
 	}
 

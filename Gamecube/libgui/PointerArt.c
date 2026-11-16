@@ -28,6 +28,13 @@ static int fail(char *why, size_t cap, const char *msg)
  * leaf with the next `width` bits as its value. Symbols below 0x100 are bytes; the others copy
  * (symbol - 0x100 + 3) bytes from distance + 1 back. */
 
+#define ASH_MAX_OUT (256u * 1024)	/* the Menu's cursor.ash unpacks to 42 KB; the size field is not trusted past this */
+#define ASH_SYM_WIDTH 9			/* bits of a symbol: 0..0xff a byte, 0x100.. a copy */
+#define ASH_DIST_WIDTH 11		/* bits of a copy distance */
+#define ASH_SYM_NODES 1023		/* a tree of n leaves has 2n-1 nodes: 512 and 2048 leaves at most */
+#define ASH_DIST_NODES 4095
+#define ASH_TREE_DEPTH 48
+
 typedef struct {
 	const uint8_t *d;
 	size_t n, byte;
@@ -75,7 +82,7 @@ static int tree_build(Bits *b, Tree *t, int width, int depth)
 {
 	int me;
 
-	if (depth > 48 || t->count >= t->cap || b->over) {
+	if (depth > ASH_TREE_DEPTH || t->count >= t->cap || b->over) {
 		return -1;
 	}
 	me = t->count++;
@@ -123,14 +130,14 @@ static uint8_t *ash0(const uint8_t *d, size_t n, size_t *outn, char *why, size_t
 	}
 	size = ((size_t)d[5] << 16) | ((size_t)d[6] << 8) | d[7];
 	boff = ((size_t)d[8] << 24) | ((size_t)d[9] << 16) | ((size_t)d[10] << 8) | d[11];
-	if (size == 0 || size > (1u << 20) || boff < 12 || boff >= n) {
+	if (size == 0 || size > ASH_MAX_OUT || boff < 12 || boff >= n) {
 		fail(why, cap, "ASH0 header is not sane");
 		return NULL;
 	}
 	a = (Bits){ d, n, 12, 0, 0 };
 	b = (Bits){ d, n, boff, 0, 0 };
-	sym.cap = 1023;
-	dist.cap = 4095;
+	sym.cap = ASH_SYM_NODES;
+	dist.cap = ASH_DIST_NODES;
 	sym.count = dist.count = 0;
 	sym.nodes = (Node *)malloc(sizeof(Node) * (size_t)(sym.cap + dist.cap));
 	out = (uint8_t *)malloc(size);
@@ -141,7 +148,7 @@ static uint8_t *ash0(const uint8_t *d, size_t n, size_t *outn, char *why, size_t
 		return NULL;
 	}
 	dist.nodes = sym.nodes + sym.cap;
-	if (tree_build(&a, &sym, 9, 0) < 0 || tree_build(&b, &dist, 11, 0) < 0) {
+	if (tree_build(&a, &sym, ASH_SYM_WIDTH, 0) < 0 || tree_build(&b, &dist, ASH_DIST_WIDTH, 0) < 0) {
 		fail(why, cap, "ASH0 tree is damaged");
 		goto bad;
 	}
@@ -302,10 +309,16 @@ static int tpl_plane(const uint8_t *d, size_t n, int *w, int *h, uint8_t **ia, u
 
 /* ---- the Wii Menu's hands ------------------------------------------------------------------ */
 
-#define MENU_TEX 64
+#define MENU_TEX 64		/* the hand and shadow textures are 64x64 */
 #define MENU_SHADOW 3		/* the shadow falls 3 px right and 3 px down */
-#define MENU_CANVAS 72
+#define MENU_CANVAS 72		/* the hand and its shadow with room to spare, a multiple of 4 for GX */
 #define MENU_SHADOW_ALPHA 90
+#define MENU_PANE 54		/* the Menu draws its 64 px textures on 54 px panes */
+/* The Menu's player number on the palm: centre, digit height, widest it may be (texture pixels) */
+#define MENU_LABEL_X 32
+#define MENU_LABEL_Y 42
+#define MENU_LABEL_H 17
+#define MENU_LABEL_W 23
 
 void pa_free(PaArt *art)
 {
@@ -326,6 +339,49 @@ static int load_tex(const uint8_t *u8, size_t n, const char *name, uint8_t **ia,
 	return u8_find(u8, n, name, &d, &sz) && tpl_plane(d, sz, w, h, ia, al);
 }
 
+/* The fade: the Menu washes its hands with a small white-to-gray texture mapped over the whole
+ * 64x64 hand, bilinear. out: MENU_TEX*MENU_TEX bytes, how much of the seat color shows (the
+ * pose's m plane: 0 = white, 255 = the color). fw, fh: the fade texture's size. */
+static void fade_plane(const uint8_t *fi, int fw, int fh, uint8_t *out)
+{
+	int x, y;
+
+	for (y = 0; y < MENU_TEX; y++) {
+		float fy = (y + 0.5f) * fh / MENU_TEX - 0.5f;
+		int y0 = (int)(fy < 0 ? 0 : fy), y1 = y0 + 1 < fh ? y0 + 1 : fh - 1;
+		float ty = fy < 0 ? 0 : fy - (float)y0;
+
+		for (x = 0; x < MENU_TEX; x++) {
+			float fx = (x + 0.5f) * fw / MENU_TEX - 0.5f;
+			int x0 = (int)(fx < 0 ? 0 : fx), x1 = x0 + 1 < fw ? x0 + 1 : fw - 1;
+			float tx = fx < 0 ? 0 : fx - (float)x0;
+			float f = (fi[y0 * fw + x0] * (1 - tx) + fi[y0 * fw + x1] * tx) * (1 - ty) +
+				  (fi[y1 * fw + x0] * (1 - tx) + fi[y1 * fw + x1] * tx) * ty;
+
+			out[y * MENU_TEX + x] = (uint8_t)(255.0f - f + 0.5f);	/* color1 at black, white at white */
+		}
+	}
+}
+
+/* One pose's planes g, a, m, s on its canvas (p->px, zeroed): hand gray hi, hand coverage ha, shadow
+ * alpha si (all MENU_TEX square) and the fade's wash. */
+static void menu_pose(PaPose *p, const uint8_t *hi, const uint8_t *ha, const uint8_t *si, const uint8_t *wash)
+{
+	int x, y;
+
+	for (y = 0; y < MENU_TEX; y++) {
+		for (x = 0; x < MENU_TEX; x++) {
+			uint8_t *q = p->px + ((size_t)y * MENU_CANVAS + x) * 4;
+			uint8_t *s = p->px + ((size_t)(y + MENU_SHADOW) * MENU_CANVAS + x + MENU_SHADOW) * 4;
+
+			q[0] = hi[y * MENU_TEX + x];
+			q[1] = ha[y * MENU_TEX + x];
+			q[2] = wash[y * MENU_TEX + x];
+			s[3] = (uint8_t)(si[y * MENU_TEX + x] * MENU_SHADOW_ALPHA / 255);
+		}
+	}
+}
+
 int pa_load_menu(PaArt *art, const uint8_t *file, size_t n, char *why, size_t cap)
 {
 	static const char *const hand[PA_POSES] = {
@@ -335,7 +391,7 @@ int pa_load_menu(PaArt *art, const uint8_t *file, size_t n, char *why, size_t ca
 	/* the pointing positions in the 64 px textures (the fingertip, the middle of the fist; the
 	 * open hand's palm) */
 	static const int hot[PA_POSES][2] = { { 22, 8 }, { 29, 30 }, { 32, 37 } };
-	uint8_t *u8 = NULL, *fi = NULL, *fa = NULL;
+	uint8_t *u8 = NULL, *fi = NULL, *fa = NULL, *wash = NULL;
 	size_t u8n = 0;
 	int fw = 0, fh = 0, i, ok = 0;
 
@@ -348,9 +404,15 @@ int pa_load_menu(PaArt *art, const uint8_t *file, size_t n, char *why, size_t ca
 		fail(why, cap, "cursor.ash has no usable fade texture");
 		goto done;
 	}
+	wash = (uint8_t *)malloc((size_t)MENU_TEX * MENU_TEX);
+	if (!wash) {
+		fail(why, cap, "out of memory");
+		goto done;
+	}
+	fade_plane(fi, fw, fh, wash);	/* the same for every pose: made once */
 	for (i = 0; i < PA_POSES; i++) {
 		uint8_t *hi = NULL, *ha = NULL, *si = NULL, *sa = NULL;
-		int hw = 0, hh = 0, sw = 0, sh = 0, x, y;
+		int hw = 0, hh = 0, sw = 0, sh = 0;
 		PaPose *p = &art->pose[i];
 
 		if (!load_tex(u8, u8n, hand[i], &hi, &ha, &hw, &hh) ||
@@ -363,43 +425,25 @@ int pa_load_menu(PaArt *art, const uint8_t *file, size_t n, char *why, size_t ca
 		p->w = p->h = MENU_CANVAS;
 		p->hx = hot[i][0];
 		p->hy = hot[i][1];
-		p->lx = 32;		/* where the Menu puts its player number: 17 px tall, centred here */
-		p->ly = 42;
-		p->lh = 17;
-		p->lw = 23;
+		p->lx = MENU_LABEL_X;
+		p->ly = MENU_LABEL_Y;
+		p->lh = MENU_LABEL_H;
+		p->lw = MENU_LABEL_W;
 		p->px = (uint8_t *)calloc((size_t)MENU_CANVAS * MENU_CANVAS, 4);
+		if (p->px) {
+			menu_pose(p, hi, ha, si, wash);
+		}
+		free(hi); free(ha); free(si); free(sa);
 		if (!p->px) {
-			free(hi); free(ha); free(si); free(sa);
 			fail(why, cap, "out of memory");
 			goto done;
 		}
-		for (y = 0; y < MENU_TEX; y++) {
-			/* the fade: a 32x32 white-to-gray texture mapped over the hand, bilinear */
-			float fy = (y + 0.5f) * fh / MENU_TEX - 0.5f;
-			int y0 = (int)(fy < 0 ? 0 : fy), y1 = y0 + 1 < fh ? y0 + 1 : fh - 1;
-			float ty = fy < 0 ? 0 : fy - (float)y0;
-
-			for (x = 0; x < MENU_TEX; x++) {
-				float fx = (x + 0.5f) * fw / MENU_TEX - 0.5f;
-				int x0 = (int)(fx < 0 ? 0 : fx), x1 = x0 + 1 < fw ? x0 + 1 : fw - 1;
-				float tx = fx < 0 ? 0 : fx - (float)x0;
-				float f = (fi[y0 * fw + x0] * (1 - tx) + fi[y0 * fw + x1] * tx) * (1 - ty) +
-					  (fi[y1 * fw + x0] * (1 - tx) + fi[y1 * fw + x1] * tx) * ty;
-				uint8_t *q = p->px + ((size_t)y * MENU_CANVAS + x) * 4;
-				uint8_t *s = p->px + ((size_t)(y + MENU_SHADOW) * MENU_CANVAS + x + MENU_SHADOW) * 4;
-
-				q[0] = hi[y * MENU_TEX + x];
-				q[1] = ha[y * MENU_TEX + x];
-				q[2] = (uint8_t)(255.0f - f + 0.5f);	/* color1 at black, white at white */
-				s[3] = (uint8_t)(si[y * MENU_TEX + x] * MENU_SHADOW_ALPHA / 255);
-			}
-		}
-		free(hi); free(ha); free(si); free(sa);
 	}
-	art->scale = 54.0f / 64.0f;	/* the Menu draws its 64 px textures on 54 px panes */
+	art->scale = (float)MENU_PANE / MENU_TEX;
 	art->menu = 1;
 	ok = 1;
 done:
+	free(wash);
 	free(fi);
 	free(fa);
 	free(u8);
@@ -443,6 +487,7 @@ int pa_load_builtin(PaArt *art, const uint8_t *blob, size_t n, char *why, size_t
 		at += 16;
 		bytes = (size_t)p->w * p->h * 4;
 		if (p->w < 4 || p->h < 4 || ((p->w | p->h) & 3) || p->w > 128 || p->h > 128 ||
+		    p->hx >= p->w || p->hy >= p->h || p->lx >= p->w || p->ly >= p->h || !p->lh || !p->lw ||
 		    n - at < bytes) {
 			pa_free(art);
 			return fail(why, cap, "built-in hands are cut short");
