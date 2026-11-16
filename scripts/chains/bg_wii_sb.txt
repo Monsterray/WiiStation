@@ -1,4 +1,5 @@
 CHAIN
+# Hardware (SMB share, NAS needed): Spongebob Supersponge, xfb every 500 vblanks: python scripts/wii_run.py NAME scripts/chains/bg_wii_sb.txt
 6000 sd:/wiistation/bg_long.txt BiosDevice=1 BootThruBios=1
 smb:/Modding Systems/PSX/ROMs/Spongebob Squarepants - Supersponge
 spongebob_squarepants_-_supersponge [U] [SLUS].cue

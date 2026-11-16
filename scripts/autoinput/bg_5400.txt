@@ -1,3 +1,4 @@
+# xfb pictures around vblank 5400 (The Game of Life FMV) and a dump at 5400, no input
 xfb 5300
 xfb 5400
 xfb 5450

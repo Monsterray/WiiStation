@@ -1,4 +1,5 @@
 CHAIN
+# Hardware (SMB share, NAS needed): Toy Story 2, xfb every 500 vblanks: python scripts/wii_run.py NAME scripts/chains/bg_wii_ts.txt
 6000 sd:/wiistation/bg_long.txt BiosDevice=1 BootThruBios=1
 smb:/Modding Systems/PSX/ROMs/Disney's Toy Story 2 - Buzz Lightyear to the Rescue
 Disney's Toy Story 2 - Buzz Lightyear to the Rescue [U] [SLUS-00893].cue

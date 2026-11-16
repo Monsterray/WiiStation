@@ -1,4 +1,5 @@
 CHAIN
+# Hardware (SMB share, NAS needed): The Game of Life, xfb pictures around vblank 5400 where the FMV plays: python scripts/wii_run.py NAME scripts/chains/bg_wii_gol5400.txt
 5600 sd:/wiistation/bg_5400.txt BiosDevice=1 BootThruBios=1
 smb:/Modding Systems/PSX/ROMs/Game of Life, The
 Game of Life, The (USA).cue

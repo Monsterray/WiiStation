@@ -1,3 +1,4 @@
+# xfb pictures every 500 vblanks, no input (long look at a game's boot)
 xfb 500
 xfb 1000
 xfb 1500

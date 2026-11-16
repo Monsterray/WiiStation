@@ -1,3 +1,4 @@
+# xfb pictures every 750 vblanks to 5250 and a dump at 5800, no input (BIOS and GPU plugin comparisons)
 xfb 750
 xfb 1500
 xfb 2250

@@ -1,3 +1,4 @@
+# xfb pictures every 500 vblanks with Start/X presses from 2600 (see bg_press.txt for the pattern)
 xfb 500
 xfb 1000
 xfb 1500
