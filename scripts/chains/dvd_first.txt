@@ -1,0 +1,5 @@
+CHAIN
+# First real-DVD run on the LRWii: Frogger [CUE1] from dvd:/, through the real BIOS, ~60 s.
+3600 BiosDevice=1 BootThruBios=1
+dvd:/PSX Games/Formats/Frogger (USA) [CUE1]
+Frogger (USA).cue

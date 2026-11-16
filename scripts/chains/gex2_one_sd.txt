@@ -1,0 +1,5 @@
+CHAIN
+# Gex 2 (CloneCD) alone, real BIOS, ~60 s
+3600 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Gex 2 - Enter the Gecko
+Gex 2 - Enter the Gecko [NTSC-U] [SLUS-00598].ccd

@@ -1,0 +1,14 @@
+CHAIN
+# games whose cue has AUDIO tracks, real BIOS, SD: do the cdda counters move?
+3600 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Frogger (USA)
+Frogger (USA).cue
+3600 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Rayman (USA)
+Rayman (USA).cue
+3600 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Medievil
+Medievil [U] [SCUS-94227].cue
+3600 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Dino Crisis 2 (USA)
+Dino Crisis 2 (USA).cue

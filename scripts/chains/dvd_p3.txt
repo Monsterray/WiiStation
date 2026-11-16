@@ -1,14 +1,11 @@
 CHAIN
-# PadTest and guessed names of the three games whose files are not in the library
+# PadTest, Bishi Bashi (lone .bin, no sheet), Street Racer, Top Shop
 3600 BiosDevice=1 BootThruBios=1
 dvd:/PSX Games/Tests/PadTest
 padtest.cue
 3600 BiosDevice=1 BootThruBios=1
 dvd:/PSX Games/Bishi Bashi Special
-Bishi Bashi Special.cue
-3600 BiosDevice=1 BootThruBios=1
-dvd:/PSX Games/Bishi Bashi Special
-Bishi Bashi Special (Japan).cue
+Bishi Bashi Special [E] [SLES-02537].bin
 3600 BiosDevice=1 BootThruBios=1
 dvd:/PSX Games/Street Racer (USA)
 Street Racer (USA).cue
