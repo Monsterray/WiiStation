@@ -1,0 +1,11 @@
+CHAIN
+# SD reference for smb_bios_a.txt: the same games from the card through the real BIOS (2026-11-15)
+3000 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Ape Escape
+Ape Escape [U] [SCUS-94423].cue
+3000 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Medievil
+Medievil [U] [SCUS-94227].cue
+3000 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Crash Team Racing
+Crash Team Racing [U] [SCUS-94426].cue

@@ -34,6 +34,9 @@ typedef struct {
 	unsigned long long bytes, us, req_us, pump_poll_us;
 	/* the socket calls under them (deps/libsmb2/lib/compat.c) */
 	unsigned polls, recvs, sends;
+	/* reads shorter than a block (a small stdio buffer: the .sub file) vs the rest */
+	unsigned sm_reads, sm_waits, big_reads, big_waits, jumps;
+	unsigned long long sm_us, big_us, sm_req_bytes;
 	unsigned long long poll_us, recv_us, send_us, recv_bytes;
 } smb2dev_stats_t;
 void smb2dev_stats(smb2dev_stats_t *out);

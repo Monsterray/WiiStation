@@ -1,0 +1,23 @@
+CHAIN
+# SMB through the real BIOS, set A (2026-11-15)
+3000 BiosDevice=1 BootThruBios=1
+smb:/Modding Systems/PSX/ROMs/Game of Life, The
+Game of Life, The (USA).cue
+3000 BiosDevice=1 BootThruBios=1
+smb:/Modding Systems/PSX/ROMs/Ape Escape
+Ape Escape [U] [SCUS-94423].cue
+3000 BiosDevice=1 BootThruBios=1
+smb:/Modding Systems/PSX/ROMs/Medievil
+Medievil [U] [SCUS-94227].cue
+3000 BiosDevice=1 BootThruBios=1
+smb:/Modding Systems/PSX/ROMs/Crash Team Racing
+Crash Team Racing [U] [SCUS-94426].cue
+3000 BiosDevice=1 BootThruBios=1
+smb:/Modding Systems/PSX/ROMs/Gex 2 - Enter the Gecko
+Gex 2 - Enter the Gecko [NTSC-U] [SLUS-00598].ccd
+3000 BiosDevice=1 BootThruBios=1
+smb:/Modding Systems/PSX/ROMs/Spyro the Dragon 2 - Ripto's Rage
+Spyro the Dragon 2 - Ripto's Rage [NTSC-U] [SCUS-94425].ccd
+3000 BiosDevice=1 BootThruBios=1
+smb:/Modding Systems/PSX/ROMs/Frogger 2 - Swampy's Revenge
+Frogger 2 - Swampy's Revenge [NTSC-U] [SLUS-01172].iso

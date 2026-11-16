@@ -76,6 +76,7 @@ typedef struct {
 	u64 off;            /* file offset of buf[0] */
 	u32 len;            /* bytes asked for while pending, bytes got once ready */
 	u32 used;           /* last use, for the replacement choice */
+	u8 touched;         /* a read copied from it since it was requested */
 	u32 seq;            /* the request in flight: a callback for an older one is ignored */
 	u8 state;
 	struct smb2fh *fh;  /* the handle a pending request reads through */
@@ -295,7 +296,10 @@ static smb_block *victim(void)
 			continue;
 		if (b->state != B_READY)
 			return b;
-		if (!v || b->used < v->used)
+		/* Blocks a reader has used come first: one streaming ahead keeps blocks it has not
+		 * reached yet, and a second stream (the CD-DA handle on the same image) must not
+		 * push those out to be fetched again. */
+		if (!v || (b->touched && !v->touched) || (b->touched == v->touched && b->used < v->used))
 			v = b;
 	}
 	return v;
@@ -320,6 +324,7 @@ static smb_block *issue(smb_file *f, u64 off, u32 len)
 	b->len = len;
 	b->fh = f->fh;
 	b->used = ++use_clock;
+	b->touched = 0;
 	b->seq = ++req_seq & SEQ_MASK;
 	b->t0 = gettime();
 	if (smb2_pread_async(ctx, f->fh, b->buf, len, off, block_cb,
@@ -332,6 +337,8 @@ static smb_block *issue(smb_file *f, u64 off, u32 len)
 	if ((unsigned)pending > stats.inflight_max)
 		stats.inflight_max = pending;
 	stats.requests++;
+	if (f->size < (64u << 20))   /* sub-channel-sized files: the 2 KB buffer's reads */
+		stats.sm_req_bytes += len;
 	LWP_CondSignal(work_cond);
 	return b;
 }
@@ -435,7 +442,7 @@ static ssize_t smb_read(struct _reent *r, void *fd, char *ptr, size_t len)
 {
 	smb_file *f = (smb_file *)fd;
 	size_t done = 0;
-	int retried = 0;
+	int retried = 0, small;
 
 	if (f->pos >= f->size || !len)
 		return 0;
@@ -443,6 +450,13 @@ static ssize_t smb_read(struct _reent *r, void *fd, char *ptr, size_t len)
 		len = (size_t)(f->size - f->pos);
 
 	LWP_MutexLock(lock);
+	small = len < SMB_BLOCK;
+	if (f->pos != f->last_end)
+		stats.jumps++;
+	if (small)
+		stats.sm_reads++;
+	else
+		stats.big_reads++;
 	f->run = f->pos == f->last_end ? f->run + 1 : 0;
 	while (done < len) {
 		u64 at = f->pos + done;
@@ -450,12 +464,19 @@ static ssize_t smb_read(struct _reent *r, void *fd, char *ptr, size_t len)
 		smb_block *b;
 		u32 k;
 
-		top_up(f, at, (u32)(len - done) > 4 * SMB_BLOCK ? 4 * SMB_BLOCK : (u32)(len - done));
+		/* A short read (the .sub file's 2 KB buffer: where the drive is, at scattered but
+		 * moving-on positions) fetches the whole aligned block round it, so the reads that
+		 * follow hit it; a read of its own size at a odd place cost a round trip each and
+		 * their read-ahead 128 KB (Gex 2: 29 MB of requests for 309 reads, 2026-11-15). */
+		u64 from = small ? at & ~(u64)(SMB_BLOCK - 1) : at;
+		u32 span = small ? SMB_BLOCK : (u32)(len - done) > 4 * SMB_BLOCK ? 4 * SMB_BLOCK : (u32)(len - done);
+
+		top_up(f, from, span);
 		b = find_block(f->key, at);
 		if (!b) {
 			/* nothing on its way here: the requests so far are somewhere else */
-			f->stream = at;
-			top_up(f, at, want);
+			f->stream = from;
+			top_up(f, from, small ? SMB_BLOCK : want);
 			b = find_block(f->key, at);
 		}
 		if (!b) {
@@ -473,7 +494,17 @@ static ssize_t smb_read(struct _reent *r, void *fd, char *ptr, size_t len)
 
 			stats.waits++;
 			LWP_CondTimedWait(done_cond, lock, &ts);
-			stats.us += ticks_to_microsecs(diff_ticks(t0, gettime()));
+			{
+				u64 w = ticks_to_microsecs(diff_ticks(t0, gettime()));
+				stats.us += w;
+				if (small) {
+					stats.sm_waits++;
+					stats.sm_us += w;
+				} else {
+					stats.big_waits++;
+					stats.big_us += w;
+				}
+			}
 			if (failures != failed && !find_block(f->key, at)) {
 				/* this request failed: the connection is gone. Connect again, once. */
 				if (retried++ || reconnect_all() < 0 || !f->fh)
@@ -489,6 +520,7 @@ static ssize_t smb_read(struct _reent *r, void *fd, char *ptr, size_t len)
 			k = len - done;
 		memcpy(ptr + done, b->buf + (at - b->off), k);
 		b->used = ++use_clock;
+		b->touched = 1;
 		stats.cache_hits++;
 		done += k;
 	}
@@ -499,7 +531,10 @@ static ssize_t smb_read(struct _reent *r, void *fd, char *ptr, size_t len)
 	 * idle, 150 ms with the stream running, 2026-11-15) is more than the 46-93 ms a block
 	 * holds of a 2x or 1x stream, and the game waits on every block. After a jump the
 	 * reader is not streaming and costs one block again. */
-	top_up(f, f->pos + done, f->run >= STREAM_RUN ? STREAM_AHEAD * SMB_BLOCK : SMB_BLOCK);
+	if (small)   /* the block round the end of this read and the one after it, nothing more */
+		top_up(f, (f->pos + done) & ~(u64)(SMB_BLOCK - 1), 2 * SMB_BLOCK);
+	else
+		top_up(f, f->pos + done, f->run >= STREAM_RUN ? STREAM_AHEAD * SMB_BLOCK : SMB_BLOCK);
 	LWP_MutexUnlock(lock);
 	if (!done && len) {
 		r->_errno = EIO;

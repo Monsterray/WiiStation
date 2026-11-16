@@ -1669,6 +1669,11 @@ void perf_report(void)
 				now.polls - last.polls, now.poll_us - last.poll_us, now.recvs - last.recvs,
 				now.recv_us - last.recv_us, now.recv_bytes - last.recv_bytes,
 				now.sends - last.sends, now.send_us - last.send_us, smb2dev_error());
+			fprintf(f, "smbrd: small=%u small_waits=%u small_us=%llu big=%u big_waits=%u big_us=%llu"
+				" jumps=%u subfile_req_bytes=%llu\n",
+				now.sm_reads - last.sm_reads, now.sm_waits - last.sm_waits, now.sm_us - last.sm_us,
+				now.big_reads - last.big_reads, now.big_waits - last.big_waits, now.big_us - last.big_us,
+				now.jumps - last.jumps, now.sm_req_bytes - last.sm_req_bytes);
 			last = now;
 		}
 		fprintf(f, "tvmode: calls=%lu w=%lu h=%lu range=%lu-%lu height=%lu double=%lu\n",
