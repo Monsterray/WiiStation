@@ -1,4 +1,0 @@
-CHAIN
-Final Fantasy VIII [NTSC-U] [Disc1of4] [SLUS-00892].cue
-11000 sd:/wiistation/dc_fp_ctrpause.txt PadAutoAssign=1 ControllerType=0 PadType2=1 gpuPlugin=2
-sd:/wiistation/isos/Crash Team Racing

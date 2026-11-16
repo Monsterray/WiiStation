@@ -1597,9 +1597,11 @@ static void cdrReadInterrupt(void)
 
 	if (!read_ok) {
 		CDR_LOG_I("cdrReadInterrupt() Log: err\n");
+#ifdef PERF_PROF
 		if (dw.rerr++ < 8)
 			SysPrintf("cdwatch: read error at %02x:%02x:%02x (vbl=%u) ok=%d buf=%p prev=%02x%02x%02x\n", cdr.SetSectorPlay[0], cdr.SetSectorPlay[1], cdr.SetSectorPlay[2],
 				(unsigned)frame_counter, read_ok, (const void *)buf, cdr.Prev[0], cdr.Prev[1], cdr.Prev[2]);
+#endif
 		cdrReadInterruptSetResult(cdr.StatP | STATUS_ERROR);
 		cdr.DriveState = DRIVESTATE_PAUSED; // ?
 		return;

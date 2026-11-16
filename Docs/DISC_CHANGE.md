@@ -30,3 +30,13 @@ files by a name key (extension and every `(...)`/`[...]` group dropped, so seria
 "Disc N of M" never matter), and returns the discs ordered by number with the current one marked.
 `nd_pick(n)` and `nd_next()` choose. A multi-disc PBP is one file: the lookup returns it alone and the
 caller advances `cdrIsoMultidiskSelect` (loadISOSwap does).
+
+## Testing a swap: stage the target disc (2026-11-16)
+
+`discswap` and `discswapauto` open the named image from the card. A run stages only the game its autoboot
+file names, so the target must be added with `WSX_ISOS="Folder/Disc 3 name"` (keys: `scripts/profile.sh keys`).
+Before this was known, a swap to an image that was not on the card reported "ok": `ISOopen` returned 0 with
+no image, every read failed (cdrReadInterrupt ok=0, buf=NULL) and FF9 sat black on LBA 10. `ISOopen` now
+prints "CD image not found" and returns -1, so `loadISOSwap` fails and `discswap:` logs FAILED.
+With the disc staged the FF9 swap works: `WSX_ISOS=... CARDS=1 scripts/wsx.sh chain NAME scripts/chains/dc_ff9swap.txt --fast --secs 150 --card ...`
+reads on from disc 3 (run dc_sw8, stills SLUS01296_*.png show the field after "Change to DISC 3").
