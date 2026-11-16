@@ -171,6 +171,7 @@ void Gui::draw()
 	}
 //	menuLogo->drawComponent(*gfx);
 	menuLogo->draw(*gfx);
+	Focus::getInstance().drawMarks(*gfx);
 	if (MessageBox::getInstance().getActive()) MessageBox::getInstance().drawMessageBox(*gfx);
 	if (LoadingBar::getInstance().getActive()) LoadingBar::getInstance().drawLoadingBar(*gfx);
 	Cursor::getInstance().drawCursor(*gfx);

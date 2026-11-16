@@ -718,6 +718,7 @@ menu::Component *PlayersBoard::updateFocus(int direction, int buttonsPressed)
 
 PlayersFrame::PlayersFrame()
 {
+	setSharedFocus(true);
 	board = new PlayersBoard();
 	add(board);
 	menu::Cursor::getInstance().addComponent(this, board, 0, 640, 0, 480);

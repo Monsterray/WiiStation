@@ -197,6 +197,11 @@ unsigned autoinput_menuclick_frame = 0;   /* 0 = 40 */
  * then Yes on its question (the HBC agent's `key` presses never reach the menu). */
 unsigned autoinput_menukeys_frame = 0;
 char autoinput_menukeys[64];
+/* "menukeysp <pad 1..3> <frame> <keys>": the same keys on GameCube pad 2, 3 or 4, as that pad's own presses
+ * (it joins on its first press like a real controller does; pad 0's "menukeys" acts at once). For tests of
+ * the menu's focus per controller. */
+unsigned autoinput_padkeys_frame[4];
+char autoinput_padkeys[4][64];
 /*
  * Read in MenuContext.cpp. */
 unsigned autoinput_menupage = 0;
@@ -376,6 +381,12 @@ void autoinput_load(void)
 				continue;
 			}
 			if (sscanf(line, "achdump %u", &v) == 1) { statetool_achdump(v); continue; }
+			{
+				unsigned pad, fr;
+				char keys[64];
+				if (sscanf(line, "menukeysp %u %u %63[^\r\n]", &pad, &fr, keys) == 3 && pad >= 1 && pad < 4)
+					{ strcpy(autoinput_padkeys[pad], keys); autoinput_padkeys_frame[pad] = fr; continue; }
+			}
 			if (sscanf(line, "menukeys %u %63[^\r\n]", &v, autoinput_menukeys) == 2)
 				{ autoinput_menukeys_frame = v; continue; }
 			{
@@ -473,6 +484,8 @@ void autoinput_reset(const char *path)
 	autoinput_menuclicks = autoinput_menuclick_frame = 0;
 	autoinput_menukeys_frame = 0;
 	autoinput_menukeys[0] = 0;
+	memset(autoinput_padkeys, 0, sizeof(autoinput_padkeys));
+	memset(autoinput_padkeys_frame, 0, sizeof(autoinput_padkeys_frame));
 	autoinput_atrace_vbl = 0;
 	statetool_reset();
 	/* Parse it now, not at the first pad poll: a game that polls late (FF7: vblank 876)

@@ -214,6 +214,9 @@ u32 coop_button_mask(int i);
 u32 coop_buttons_parse(const char *list);
 void coop_buttons_format(u32 mask, char *out, int size);
 controller_t *assign_port_as(int wv, int type, int w);   /* PlugPAD.c */
+/* PlugPAD.c: the seat shown by the menu marker of a physical controller (kind: MARK_* in
+ * libgui/FocusMarks.h): player number 1..8 and label, or 0 and "-" for no seat */
+int pad_menu_seat(int kind, int chan, char label[4]);
 
 // List of all the defined controller_t's
 #if defined(WII) && !defined(NO_BT)

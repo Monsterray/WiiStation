@@ -61,6 +61,14 @@ private:
 	/* The box the pointer can hit: false when the component is hidden or, for a Button,
 	 * inactive. A Button gives its current box; anything else gives the stored one. */
 	bool pointerBox(const CursorEntry &entry, float box[4]);
+	/* Pages with a focus per controller: every Wii Remote with a pointer has its own cursor, and
+	 * the button it is over takes that remote's focus (Focus::pointAt). The shared pages use
+	 * the single cursor below, as before. */
+	void updateMulti();
+	void drawPointer(Graphics& gfx, float x, float y, float rot, bool grab);
+	float multiX[4], multiY[4], multiRot[4];
+	bool multiValid[4], multiPressed[4];
+	Component *multiHover[4];
 
 	Frame *currentFrame;
 	std::vector<CursorEntry> cursorList;

@@ -229,6 +229,7 @@ static void ciClick(void *user, int id);
 
 ConfigureInputFrame::ConfigureInputFrame()
 {
+	setSharedFocus(true);
 	layoutTables();
 	/* made, given their click and return, added and put in the Cursor with the table's box; a style-A button
 	 * makes itself 56 high whatever it is given, so the editor gives every one its own bounds back */

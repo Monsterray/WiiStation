@@ -260,6 +260,7 @@ static void cbClick(void *, int id)
 
 ConfigureButtonsFrame::ConfigureButtonsFrame()
 {
+	setSharedFocus(true);
 	cbEd = new menu::glue::Editor(this, NUM_FRAME_BUTTONS, NUM_FRAME_TEXTBOXES, cbClick, NULL,
 	                              Func_ReturnFromConfigureButtonsFrame);
 	cbEd->setWrap(true);		/* the old table wrapped at the screen edges */

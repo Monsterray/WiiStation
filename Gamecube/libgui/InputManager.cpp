@@ -88,24 +88,27 @@ extern "C" char autoinput_menukeys[64];
 /* The scripted menu presses: what pad 0 holds on this menu frame (0 = nothing). The focus
  * manager ORs it into pad 0's buttons (it reads PAD_ButtonsHeld, not gcPad[]). */
 u16 menu_script_keys;
+/* The same for GameCube pads 2..4 ("menukeysp"): each is that pad's own press, so it joins first */
+u16 menu_script_keys_pad[4];
+extern "C" unsigned autoinput_padkeys_frame[4];
+extern "C" char autoinput_padkeys[4][64];
 
-static u16 scripted_menu_keys(void)
+static u16 scripted_keys(const char *keys, unsigned first, unsigned f)
 {
-	static unsigned frame;
-	unsigned f = ++frame, k;
-	if (!autoinput_menukeys[0] || f < autoinput_menukeys_frame)
+	unsigned k;
+	if (!keys[0] || f < first)
 		return 0;
-	f -= autoinput_menukeys_frame;
+	f -= first;
 	k = f / 12;
-	if (k >= strlen(autoinput_menukeys))
+	if (k >= strlen(keys))
 		return 0;
-	switch (autoinput_menukeys[k]) {
+	switch (keys[k]) {
 	/* lower case u / d: held the whole 12 frames, so a run of them is one long hold */
 	case 'u': return PAD_BUTTON_UP;    case 'd': return PAD_BUTTON_DOWN;
 	}
 	if (f % 12 >= 6)
 		return 0;
-	switch (autoinput_menukeys[k]) {
+	switch (keys[k]) {
 	case 'U': return PAD_BUTTON_UP;    case 'D': return PAD_BUTTON_DOWN;
 	case 'L': return PAD_BUTTON_LEFT;  case 'R': return PAD_BUTTON_RIGHT;
 	case 'A': return PAD_BUTTON_A;     case 'B': return PAD_BUTTON_B;
@@ -114,6 +117,15 @@ static u16 scripted_menu_keys(void)
 	case 'M': return MENU_SCRIPT_COMBO;   /* the menu combination, for the book's way back into the game */
 	}
 	return 0;   /* '.', a space: a pause */
+}
+
+static u16 scripted_menu_keys(void)
+{
+	static unsigned frame;
+	unsigned f = ++frame;
+	for (int p = 1; p < 4; p++)
+		menu_script_keys_pad[p] = scripted_keys(autoinput_padkeys[p], autoinput_padkeys_frame[p], f);
+	return scripted_keys(autoinput_menukeys, autoinput_menukeys_frame, f);
 }
 
 void Input::refreshInput()

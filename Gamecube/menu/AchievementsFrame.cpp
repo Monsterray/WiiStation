@@ -1099,6 +1099,7 @@ void Func_AchievementsOpenOn(unsigned id)
 
 AchievementsFrame::AchievementsFrame()
 {
+	setSharedFocus(true);
 	theBoard = new AchievementsBoard();
 	add(theBoard);
 	menu::Cursor::getInstance().addComponent(this, theBoard, 0, 640, 0, 480);

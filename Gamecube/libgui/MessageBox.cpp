@@ -268,6 +268,7 @@ MessageBox::MessageBox()
 		  returnFocus(0),
 		  returnValue(0)
 {
+	setSharedFocus(true);
 	buttonImage = Resources::getInstance().getImage(Resources::IMAGE_DEFAULT_BUTTON);
 	buttonFocusImage = Resources::getInstance().getImage(Resources::IMAGE_DEFAULT_BUTTONFOCUS);
 

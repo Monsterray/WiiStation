@@ -47,6 +47,12 @@ Cursor::Cursor()
 		  buttonsPressed(0),
 		  activeChan(-1)
 {
+	for (int i = 0; i < 4; i++)
+	{
+		multiX[i] = multiY[i] = multiRot[i] = 0.0f;
+		multiValid[i] = multiPressed[i] = false;
+		multiHover[i] = 0;
+	}
 	pointerImage = new menu::Image(CursorPointTexture, 40, 56, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
 	grabImage = new menu::Image(CursorGrabTexture, 40, 44, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
 }
@@ -57,8 +63,62 @@ Cursor::~Cursor()
 	delete grabImage;
 }
 
+void Cursor::updateMulti()
+{
+	if (hoverOverComponent) hoverOverComponent->setFocus(false);
+	hoverOverComponent = NULL;
+	cursorX = cursorY = cursorRot = 0.0f;
+	activeChan = -1;
+	if (frameSwitch)
+	{
+		for (int i = 0; i < 4; i++) multiHover[i] = NULL;
+		frameSwitch = false;
+	}
+#ifdef HW_RVL
+	WPADData* wiiPad = Input::getInstance().getWpad();
+	for (int i = 0; i < 4; i++)
+	{
+		multiValid[i] = wiiPad[i].ir.valid && wiiPad[i].err == WPAD_ERR_NONE;
+		if (!multiValid[i])
+		{
+			multiHover[i] = NULL;
+			continue;
+		}
+		multiX[i] = screenMode ? wiiPad[i].ir.x*848/640 - 104 : wiiPad[i].ir.x;
+		multiY[i] = wiiPad[i].ir.y;
+		multiRot[i] = wiiPad[i].ir.angle;
+		multiPressed[i] = (wiiPad[i].btns_h & (WPAD_BUTTON_A | WPAD_BUTTON_B)) != 0;
+
+		Component *hit = NULL;
+		for (std::vector<CursorEntry>::iterator it = cursorList.begin(); it != cursorList.end(); ++it)
+		{
+			float box[4];
+			if (currentFrame != (*it).frame || !pointerBox(*it, box))
+				continue;
+			if (multiX[i] > box[0] && multiX[i] < box[1] && multiY[i] > box[2] && multiY[i] < box[3] &&
+			    (*it).comp->getType() == Component::TYPE_BUTTON)
+				hit = (*it).comp;
+		}
+		if (!hit)
+			multiHover[i] = NULL;
+		else if (hit != multiHover[i] && Focus::getInstance().pointAt(Focus::SRC_WII + i, hit))
+			multiHover[i] = hit;
+	}
+#endif
+}
+
 void Cursor::updateCursor()
 {
+	if (!Focus::getInstance().sharedNow())
+	{
+		updateMulti();
+		return;
+	}
+	for (int i = 0; i < 4; i++)
+	{
+		multiValid[i] = false;
+		multiHover[i] = NULL;
+	}
 	if (hoverOverComponent) hoverOverComponent->setFocus(false);
 	if(frameSwitch) 
 	{
@@ -175,36 +235,42 @@ bool Cursor::pointerBox(const CursorEntry &entry, float box[4])
 	return true;
 }
 
+void Cursor::drawPointer(Graphics& gfx, float x, float y, float rot, bool grab)
+{
+	int width, height;
+	gfx.enableBlending(true);
+	gfx.setTEV(GX_REPLACE);
+
+	gfx.setDepth(-10.0f);
+	gfx.newModelView();
+	gfx.rotate(rot);
+	gfx.translate(-imageCenterX, -imageCenterY, 0.0f);
+	gfx.translateApply(x, y, 0.0f);
+	gfx.loadModelView();
+	gfx.loadOrthographic();
+
+	if(grab)
+	{
+		grabImage->activateImage(GX_TEXMAP0);
+		width = 40;
+		height = 44;
+	}
+	else
+	{
+		pointerImage->activateImage(GX_TEXMAP0);
+		width = 40;
+		height = 56;
+	}
+	gfx.drawImage(0, 0, 0, width, height, 0.0, 1.0, 0.0, 1.0);
+}
+
 void Cursor::drawCursor(Graphics& gfx)
 {
 	if(cursorX > 0.0f || cursorY > 0.0f)
-	{
-		int width, height;
-		gfx.enableBlending(true);
-		gfx.setTEV(GX_REPLACE);
-
-		gfx.setDepth(-10.0f);
-		gfx.newModelView();
-		gfx.rotate(cursorRot);
-		gfx.translate(-imageCenterX, -imageCenterY, 0.0f);
-		gfx.translateApply(cursorX, cursorY, 0.0f);
-		gfx.loadModelView();
-		gfx.loadOrthographic();
-
-		if(pressed)
-		{
-			grabImage->activateImage(GX_TEXMAP0);
-			width = 40;
-			height = 44;
-		}
-		else
-		{
-			pointerImage->activateImage(GX_TEXMAP0);
-			width = 40;
-			height = 56;
-		}
-		gfx.drawImage(0, 0, 0, width, height, 0.0, 1.0, 0.0, 1.0);
-	}
+		drawPointer(gfx, cursorX, cursorY, cursorRot, pressed);
+	for (int i = 0; i < 4; i++)
+		if (multiValid[i])
+			drawPointer(gfx, multiX[i], multiY[i], multiRot[i], multiPressed[i]);
 
 /*	GXColor debugColor = (GXColor) {255, 100, 100, 255};
 	IplFont::getInstance().drawInit(debugColor);

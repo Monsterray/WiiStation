@@ -24,9 +24,12 @@
 #include "Frame.h"
 #include "IPLFont.h"
 #include "Button.h"
+#include "GraphicsGX.h"
+#include "FocusMarks.h"
 
 #include "../../HidController/KernelHID.h"
 #include "../menu/ListRepeat.h"
+#include "../gc_input/controller.h"
 /* Time base ticks per millisecond (not lwp_watchdog.h: its inline gettime clashes with ogc_compat.c) */
 #ifdef HW_RVL
 #define TB_TIMER_CLOCK 60750
@@ -36,6 +39,7 @@
 
 namespace menu {
 extern u16 menu_script_keys;   /* InputManager.cpp: an input script's "menukeys" */
+extern u16 menu_script_keys_pad[4];   /* and "menukeysp": pads 2..4 */
 
 /* The menu with the stick as well as the D-pad (2026-09-23). A stick pushed past STICK_ON of
  * its full travel reads as that D-pad direction until it falls back under STICK_OFF: the gap
@@ -122,6 +126,76 @@ static u16 stickGCHid(const PADStatus *p, int i)
 }
 #endif
 
+/* One controller (a "source": Focus::SRC_*) as the menu reads it now: its held keys with the
+ * stick folded into the D-pad, and where its D-pad and A and B sit in them. */
+struct SrcKeys
+{
+	u32 cur, mask, left, right, down, up, a, b;
+};
+
+#ifdef HW_RVL
+static bool srcKeys(int s, SrcKeys &k, WPADData *wiiPad, PADStatus *hidGcPad)
+#else
+static bool srcKeys(int s, SrcKeys &k)
+#endif
+{
+	const int i = s & 3;
+
+	if (s < Focus::SRC_WII)
+	{
+		k.cur = PAD_ButtonsHeld(i) | stickGC(i) | (i == 0 ? menu_script_keys : menu_script_keys_pad[i]);
+		k.mask = 0xf;
+		k.left = PAD_BUTTON_LEFT; k.right = PAD_BUTTON_RIGHT; k.down = PAD_BUTTON_DOWN; k.up = PAD_BUTTON_UP;
+		k.a = PAD_BUTTON_A; k.b = PAD_BUTTON_B;
+		return true;
+	}
+#ifdef HW_RVL
+	if (s < Focus::SRC_WUPC)
+	{
+		k.cur = wiiPad[i].btns_h | stickWii(&wiiPad[i], i);
+		k.a = WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A;
+		k.b = WPAD_BUTTON_B | WPAD_CLASSIC_BUTTON_B;
+		if (wiiPad[i].exp.type == WPAD_EXP_CLASSIC)
+		{
+			k.mask = 0xc0030000;
+			k.left = WPAD_CLASSIC_BUTTON_LEFT; k.right = WPAD_CLASSIC_BUTTON_RIGHT;
+			k.down = WPAD_CLASSIC_BUTTON_DOWN; k.up = WPAD_CLASSIC_BUTTON_UP;
+		}
+		else
+		{
+			k.mask = 0xf00;
+			k.left = WPAD_BUTTON_LEFT; k.right = WPAD_BUTTON_RIGHT;
+			k.down = WPAD_BUTTON_DOWN; k.up = WPAD_BUTTON_UP;
+		}
+		return true;
+	}
+	if (s < Focus::SRC_HID)
+	{
+		k.cur = WUPC_ButtonsHeld(i) | stickWiiUPro(i);
+		k.mask = 0xc0030000;
+		k.left = WPAD_CLASSIC_BUTTON_LEFT; k.right = WPAD_CLASSIC_BUTTON_RIGHT;
+		k.down = WPAD_CLASSIC_BUTTON_DOWN; k.up = WPAD_CLASSIC_BUTTON_UP;
+		k.a = WPAD_CLASSIC_BUTTON_A; k.b = WPAD_CLASSIC_BUTTON_B;
+		return true;
+	}
+	if (s < Focus::SRC_DRC)
+	{
+		k.cur = hidGcPad[i].button | stickGCHid(&hidGcPad[i], i);
+		k.mask = 0x0F;
+		k.left = PAD_BUTTON_LEFT; k.right = PAD_BUTTON_RIGHT; k.down = PAD_BUTTON_DOWN; k.up = PAD_BUTTON_UP;
+		k.a = PAD_BUTTON_A; k.b = PAD_BUTTON_B;
+		return true;
+	}
+	k.cur = WiiDRC_ButtonsHeld() | stickWiiUGamepad();
+	k.mask = 0x0F00;
+	k.left = WIIDRC_BUTTON_LEFT; k.right = WIIDRC_BUTTON_RIGHT; k.down = WIIDRC_BUTTON_DOWN; k.up = WIIDRC_BUTTON_UP;
+	k.a = WIIDRC_BUTTON_A; k.b = WIIDRC_BUTTON_B;
+	return true;
+#else
+	return false;
+#endif
+}
+
 Focus::Focus()
 		: focusActive(false),
 		  pressed(false),
@@ -130,6 +204,9 @@ Focus::Focus()
 		  freezeAction(false),
 		  buttonsPressed(0),
 		  focusList(0),
+		  shared(true),
+		  joinTarget(0),
+		  joinLit(false),
 		  primaryFocusOwner(0),
 		  secondaryFocusOwner(0),
 		  returnFocus(0),
@@ -140,10 +217,10 @@ Focus::Focus()
 		  repStart(0),
 		  repNext(0)
 {
-	for (int i=0; i<4; i++) {
-		previousButtonsWii[i] = 0;
-		previousButtonsGC[i] = 0;
-		previousButtonsGCHid[i] = 0;
+	for (int s=0; s<NUM_SRC; s++) {
+		prevKeys[s] = 0;
+		srcOwner[s] = 0;
+		srcShown[s] = false;
 	}
 }
 
@@ -151,10 +228,45 @@ Focus::~Focus()
 {
 }
 
+/* One focus for all controllers: while a list is on screen (it calls setListRepeat every frame it
+ * is drawn), on a frame that asks for it (message boxes, the pages with a pointer or capture of
+ * their own), and with no frame at all. Every other page gives each controller its own. */
+bool Focus::sharedNow() const
+{
+	return !currentFrame || currentFrame->sharedFocus() || listRepeat;
+}
+
+void Focus::hideAll()
+{
+	for (int s=0; s<NUM_SRC; s++) {
+		if (srcOwner[s]) srcOwner[s]->setFocus(false);
+		srcOwner[s] = NULL;
+		srcShown[s] = false;
+	}
+}
+
+/* A component is lit when any controller's focus is on it */
+void Focus::relight()
+{
+	for (int s=0; s<NUM_SRC; s++)
+		if (srcShown[s] && srcOwner[s]) srcOwner[s]->setFocus(true);
+}
+
+bool Focus::pointAt(int source, Component* button)
+{
+	if (sharedNow() || frameSwitch || !button)
+		return false;
+	if (srcShown[source] && srcOwner[source] == button)
+		return true;
+	if (srcOwner[source]) srcOwner[source]->setFocus(false);
+	srcOwner[source] = button;
+	srcShown[source] = true;
+	relight();
+	return true;
+}
+
 void Focus::updateFocus()
 {
-	int focusDirection = 0;
-	int buttonsDown = 0;
 #ifdef HW_RVL
 	WPADData* wiiPad = Input::getInstance().getWpad();
 	PADStatus* hidGcPad = (PADStatus*)(HID_MEM2_PAD_BUFF); //PadBuff
@@ -163,262 +275,134 @@ void Focus::updateFocus()
 		HidFormatData();
 	}
 #endif
-//	PADStatus* gcPad = Input::getInstance().getPad();
 
-	if (!focusActive) return;
+	const bool nowShared = sharedNow();
+	if (!focusActive && nowShared) return;
 
 	if (frameSwitch)
 	{
+		shared = nowShared;
+		hideAll();
 		if(primaryFocusOwner) primaryFocusOwner->setFocus(false);
+		joinTarget = NULL;
+		joinLit = false;
 		if (currentFrame)
 		{
 			/* A Back returns to the button the screen was left by, if it is still shown and can
 			 * take focus. Otherwise the frame's default, as on any other switch. */
-			bool returning = returnFocus && currentFrame->has(returnFocus) &&
+			joinLit = returnFocus && currentFrame->has(returnFocus) &&
 				(returnFocus->getType() != Component::TYPE_BUTTON ||
 				 static_cast<Button*>(returnFocus)->canTakeFocus());
-			if (returning)
-			{
-				primaryFocusOwner = returnFocus;
-				primaryFocusOwner->setFocus(true);
-			}
-			else primaryFocusOwner = currentFrame->getDefaultFocus();
+			joinTarget = joinLit ? returnFocus : currentFrame->getDefaultFocus();
 		}
-		else primaryFocusOwner = NULL;
+		/* Shared: the one focus starts there. Per controller: each one's first press puts its
+		 * focus there. */
+		primaryFocusOwner = shared ? joinTarget : NULL;
+		if (shared && joinLit) primaryFocusOwner->setFocus(true);
 		returnFocus = NULL;
 		frameSwitch = false;
 	}
+	else if (nowShared != shared)
+	{
+		shared = nowShared;
+		hideAll();
+		if (shared)
+		{
+			primaryFocusOwner = joinTarget;
+			if (joinLit && primaryFocusOwner) primaryFocusOwner->setFocus(true);
+		}
+		else
+		{
+			if (primaryFocusOwner) primaryFocusOwner->setFocus(false);
+			primaryFocusOwner = NULL;
+		}
+	}
 
+	SrcKeys k;
 	if(clearInput)
 	{
-		for (int i=0; i<4; i++)
+		for (int s=0; s<NUM_SRC; s++)
 		{
-			previousButtonsGC[i] = PAD_ButtonsHeld(i) | stickGC(i) | (i == 0 ? menu_script_keys : 0);
 #ifdef HW_RVL
-			previousButtonsGCHid[i] = hidGcPad[i].button | stickGCHid(&hidGcPad[i], i);
-			previousButtonsWii[i] = wiiPad[i].btns_h | stickWii(&wiiPad[i], i);
-			previousButtonsWiiUPro[i] = WUPC_ButtonsHeld(i) | stickWiiUPro(i);
-			if(i == 0)
-				previousButtonsWiiUGamepad[i] = WiiDRC_ButtonsHeld() | stickWiiUGamepad();
-			else
-				previousButtonsWiiUGamepad[i] = 0;
+			if (srcKeys(s, k, wiiPad, hidGcPad)) prevKeys[s] = k.cur;
+#else
+			if (srcKeys(s, k)) prevKeys[s] = k.cur;
 #endif
 		}
 		clearInput = false;
 	}
 
+	if (!shared) relight();
+
 	int repHeld = 0;
-	for (int i=0; i<4; i++)
+	bool changed = false;
+	for (int s=0; s<NUM_SRC; s++)
 	{
 #ifdef HW_RVL
-		u32 currentButtonsWiiUPro = WUPC_ButtonsHeld(i) | stickWiiUPro(i);
-		u16 currentButtonsWiiUGamepad;
-		u32 currentButtonsWii = wiiPad[i].btns_h | stickWii(&wiiPad[i], i);
-		u16 currentButtonsGCHid = hidGcPad[i].button | stickGCHid(&hidGcPad[i], i);
-		if(i == 0)
-			currentButtonsWiiUGamepad = WiiDRC_ButtonsHeld() | stickWiiUGamepad();
-		else
-			currentButtonsWiiUGamepad = 0;
+		if (!srcKeys(s, k, wiiPad, hidGcPad)) continue;
+#else
+		if (!srcKeys(s, k)) continue;
 #endif
-		u16 currentButtonsGC = PAD_ButtonsHeld(i) | stickGC(i) | (i == 0 ? menu_script_keys : 0);
 		if (!repHeld)
-		{	/* Up or Down held on this controller, as each source's edge code below reads it */
-			const u32 g = currentButtonsGC & 0xf;
-			int v = g == PAD_BUTTON_UP ? DIRECTION_UP : g == PAD_BUTTON_DOWN ? DIRECTION_DOWN : 0;
-#ifdef HW_RVL
-			if (!v)
-			{
-				const u32 w = wiiPad[i].exp.type == WPAD_EXP_CLASSIC ? currentButtonsWii & 0xc0030000 : currentButtonsWii & 0xf00;
-				const u32 wu = currentButtonsWiiUPro & 0xc0030000;
-				const u32 gp = currentButtonsWiiUGamepad & 0x0F00;
-				const u32 hg = currentButtonsGCHid & 0x0F;
-				const bool cl = wiiPad[i].exp.type == WPAD_EXP_CLASSIC;
-				v = w == (cl ? WPAD_CLASSIC_BUTTON_UP : WPAD_BUTTON_UP) ? DIRECTION_UP :
-				    w == (cl ? WPAD_CLASSIC_BUTTON_DOWN : WPAD_BUTTON_DOWN) ? DIRECTION_DOWN :
-				    wu == WPAD_CLASSIC_BUTTON_UP || gp == WIIDRC_BUTTON_UP || hg == PAD_BUTTON_UP ? DIRECTION_UP :
-				    wu == WPAD_CLASSIC_BUTTON_DOWN || gp == WIIDRC_BUTTON_DOWN || hg == PAD_BUTTON_DOWN ? DIRECTION_DOWN : 0;
-			}
-#endif
-			repHeld = v;
+		{	/* Up or Down held on this controller */
+			const u32 g = k.cur & k.mask;
+			repHeld = g == k.up ? DIRECTION_UP : g == k.down ? DIRECTION_DOWN : 0;
 		}
-		if (currentButtonsGC ^ previousButtonsGC[i])
+		if (k.cur == prevKeys[s]) continue;
+		const u32 down = (k.cur ^ prevKeys[s]) & k.cur;
+		prevKeys[s] = k.cur;
+		if (changed) continue;		/* the page changed: the rest wait for the next one */
+
+		const u32 d = down & k.mask;
+		int focusDirection = d == k.left ? DIRECTION_LEFT : d == k.right ? DIRECTION_RIGHT :
+			d == k.down ? DIRECTION_DOWN : d == k.up ? DIRECTION_UP : DIRECTION_NONE;
+		int buttonsDown = 0;
+		if (down & k.a) buttonsDown |= ACTION_SELECT;
+		if (down & k.b) buttonsDown |= ACTION_BACK;
+		if (freezeAction)
 		{
-			u16 currentButtonsDownGC = (currentButtonsGC ^ previousButtonsGC[i]) & currentButtonsGC;
-			switch (currentButtonsDownGC & 0xf) {
-			case PAD_BUTTON_LEFT:
-				focusDirection = DIRECTION_LEFT;
-				break;
-			case PAD_BUTTON_RIGHT:
-				focusDirection = DIRECTION_RIGHT;
-				break;
-			case PAD_BUTTON_DOWN:
-				focusDirection = DIRECTION_DOWN;
-				break;
-			case PAD_BUTTON_UP:
-				focusDirection = DIRECTION_UP;
-				break;
-			default:
-				focusDirection = DIRECTION_NONE;
-			}
-			if (currentButtonsDownGC & PAD_BUTTON_A) buttonsDown |= ACTION_SELECT;
-			if (currentButtonsDownGC & PAD_BUTTON_B) buttonsDown |= ACTION_BACK;
-			if (freezeAction)
-			{
-				focusDirection = DIRECTION_NONE;
-				buttonsDown = 0;
-			}
+			focusDirection = DIRECTION_NONE;
+			buttonsDown = 0;
+		}
+
+		if (shared)
 			primaryFocusOwner = pressOn(primaryFocusOwner, focusDirection, buttonsDown);
-			previousButtonsGC[i] = currentButtonsGC;
-			break;
-		}
-#ifdef HW_RVL
-		else if (currentButtonsWii ^ previousButtonsWii[i])
+		else if (!freezeAction && down && (srcShown[s] || joinTarget))
 		{
-			u32 currentButtonsDownWii = (currentButtonsWii ^ previousButtonsWii[i]) & currentButtonsWii;
-			if (wiiPad[i].exp.type == WPAD_EXP_CLASSIC)
+			/* A script's keys (pad 0) act at once, as they always did; any other controller's
+			 * first press only joins: its focus appears on the page's default button. */
+			bool joining = false;
+			if (!srcShown[s])
 			{
-				switch (currentButtonsDownWii & 0xc0030000) {
-				case WPAD_CLASSIC_BUTTON_LEFT:
-					focusDirection = DIRECTION_LEFT;
-					break;
-				case WPAD_CLASSIC_BUTTON_RIGHT:
-					focusDirection = DIRECTION_RIGHT;
-					break;
-				case WPAD_CLASSIC_BUTTON_DOWN:
-					focusDirection = DIRECTION_DOWN;
-					break;
-				case WPAD_CLASSIC_BUTTON_UP:
-					focusDirection = DIRECTION_UP;
-					break;
-				default:
-					focusDirection = DIRECTION_NONE;
+				srcOwner[s] = joinTarget;
+				srcShown[s] = true;
+				if (!(s == SRC_GC && menu_script_keys))
+				{
+					relight();
+					continue;
 				}
+				joining = true;
 			}
-			else
-			{
-				switch (currentButtonsDownWii & 0xf00) {
-				case WPAD_BUTTON_LEFT:
-					focusDirection = DIRECTION_LEFT;
-					break;
-				case WPAD_BUTTON_RIGHT:
-					focusDirection = DIRECTION_RIGHT;
-					break;
-				case WPAD_BUTTON_DOWN:
-					focusDirection = DIRECTION_DOWN;
-					break;
-				case WPAD_BUTTON_UP:
-					focusDirection = DIRECTION_UP;
-					break;
-				default:
-					focusDirection = DIRECTION_NONE;
-				}
-			}
-			if (currentButtonsDownWii & (WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A)) buttonsDown |= ACTION_SELECT;
-			if (currentButtonsDownWii & (WPAD_BUTTON_B | WPAD_CLASSIC_BUTTON_B)) buttonsDown |= ACTION_BACK;
-			if (freezeAction)
-			{
-				focusDirection = DIRECTION_NONE;
-				buttonsDown = 0;
-			}
-			primaryFocusOwner = pressOn(primaryFocusOwner, focusDirection, buttonsDown);
-			previousButtonsWii[i] = currentButtonsWii;
-			break;
+			Component* owner = srcOwner[s];
+			for (int t=0; t<NUM_SRC; t++)		/* only this one is lit while it presses */
+				if (srcOwner[t]) srcOwner[t]->setFocus(false);
+			if (!joining) owner->setFocus(true);
+			Component* result = pressOn(owner, focusDirection, buttonsDown);
+			if (result) srcOwner[s] = result;
+			relight();
 		}
-		else if (currentButtonsWiiUPro ^ previousButtonsWiiUPro[i])
+		if (frameSwitch)
 		{
-			switch (currentButtonsWiiUPro & 0xc0030000) {
-			case WPAD_CLASSIC_BUTTON_LEFT:
-				focusDirection = DIRECTION_LEFT;
-				break;
-			case WPAD_CLASSIC_BUTTON_RIGHT:
-				focusDirection = DIRECTION_RIGHT;
-				break;
-			case WPAD_CLASSIC_BUTTON_DOWN:
-				focusDirection = DIRECTION_DOWN;
-				break;
-			case WPAD_CLASSIC_BUTTON_UP:
-				focusDirection = DIRECTION_UP;
-				break;
-			default:
-				focusDirection = DIRECTION_NONE;
-			}
-			if (currentButtonsWiiUPro & WPAD_CLASSIC_BUTTON_A) buttonsDown |= ACTION_SELECT;
-			if (currentButtonsWiiUPro & WPAD_CLASSIC_BUTTON_B) buttonsDown |= ACTION_BACK;
-			if (freezeAction)
-			{
-				focusDirection = DIRECTION_NONE;
-				buttonsDown = 0;
-			}
-			primaryFocusOwner = pressOn(primaryFocusOwner, focusDirection, buttonsDown);
-			previousButtonsWiiUPro[i] = currentButtonsWiiUPro;
-			break;
+			changed = true;
+			hideAll();
 		}
-		else if (currentButtonsWiiUGamepad ^ previousButtonsWiiUGamepad[i])
-		{
-			switch (currentButtonsWiiUGamepad & 0x0F00) {
-			case WIIDRC_BUTTON_LEFT:
-				focusDirection = DIRECTION_LEFT;
-				break;
-			case WIIDRC_BUTTON_RIGHT:
-				focusDirection = DIRECTION_RIGHT;
-				break;
-			case WIIDRC_BUTTON_DOWN:
-				focusDirection = DIRECTION_DOWN;
-				break;
-			case WIIDRC_BUTTON_UP:
-				focusDirection = DIRECTION_UP;
-				break;
-			default:
-				focusDirection = DIRECTION_NONE;
-			}
-			if (currentButtonsWiiUGamepad & WIIDRC_BUTTON_A) buttonsDown |= ACTION_SELECT;
-			if (currentButtonsWiiUGamepad & WIIDRC_BUTTON_B) buttonsDown |= ACTION_BACK;
-			if (freezeAction)
-			{
-				focusDirection = DIRECTION_NONE;
-				buttonsDown = 0;
-			}
-			primaryFocusOwner = pressOn(primaryFocusOwner, focusDirection, buttonsDown);
-			previousButtonsWiiUGamepad[i] = currentButtonsWiiUGamepad;
-			break;
-		}
-		else if (currentButtonsGCHid ^ previousButtonsGCHid[i])
-		{
-			switch (currentButtonsGCHid & 0x0F) {
-			case PAD_BUTTON_LEFT:
-				focusDirection = DIRECTION_LEFT;
-				break;
-			case PAD_BUTTON_RIGHT:
-				focusDirection = DIRECTION_RIGHT;
-				break;
-			case PAD_BUTTON_DOWN:
-				focusDirection = DIRECTION_DOWN;
-				break;
-			case PAD_BUTTON_UP:
-				focusDirection = DIRECTION_UP;
-				break;
-			default:
-				focusDirection = DIRECTION_NONE;
-			}
-			if (currentButtonsGCHid & PAD_BUTTON_A) buttonsDown |= ACTION_SELECT;
-			if (currentButtonsGCHid & PAD_BUTTON_B) buttonsDown |= ACTION_BACK;
-			if (freezeAction)
-			{
-				focusDirection = DIRECTION_NONE;
-				buttonsDown = 0;
-			}
-			primaryFocusOwner = pressOn(primaryFocusOwner, focusDirection, buttonsDown);
-			previousButtonsGCHid[i] = currentButtonsGCHid;
-			break;
-		}
-#endif
 	}
 
 	/* Hold-to-repeat for Up and Down, only while a list is on screen. The press itself was handled
 	 * above; this adds the repeats (timing: engine::repeatInterval in menu/MenuEngine.h). */
 	u32 now;			/* the time base's low 32 bits (wraps in 70 s: only differences are used) */
 	asm volatile("mftb %0" : "=r"(now));
-	if (!listRepeat || freezeAction || !repHeld)
+	if (!shared || !listRepeat || freezeAction || !repHeld)
 		repDir = 0;
 	else if (repHeld != repDir)
 	{
@@ -433,6 +417,98 @@ void Focus::updateFocus()
 		primaryFocusOwner = pressOn(primaryFocusOwner, repDir, 0);
 	}
 	listRepeat = false;
+}
+
+/* The tile of a marker: a colored box with a 1 px dark outline and the label, and room for a
+ * small icon in front of the label (none yet: pass NULL). x is its RIGHT edge, y its top.
+ * Returns its width. */
+struct MarkIcon
+{
+	int w;
+	void (*draw)(Graphics &gfx, int x, int y, int h, GXColor ink);
+};
+
+#define TILE_H      16		/* 640x480 menu pixels */
+#define TILE_PAD    4
+#define TILE_SCALE  0.55f
+#define TILE_ABOVE  7		/* how far the tile reaches above the button's top edge */
+
+static void tileBox(Graphics &gfx, int x, int y, int w, int h, GXColor c)
+{
+	gfx.setColor(c);
+	gfx.fillRect(x, y, w, h);
+}
+
+static int drawTile(Graphics &gfx, int right, int y, const MarkColor &mc, char *label, const MarkIcon *icon)
+{
+	IplFont &font = IplFont::getInstance();
+	const int iw = icon ? icon->w + 1 : 0;
+	const int w = font.getStringWidth(label, TILE_SCALE) + 2 * TILE_PAD + iw;
+	const int x = right - w;
+	const GXColor edge = {20, 20, 20, 255};
+	const GXColor fill = {mc.r, mc.g, mc.b, 255};
+	const GXColor ink = mc.dark ? (GXColor){20, 20, 20, 255} : (GXColor){255, 255, 255, 255};
+
+	tileBox(gfx, x, y, w, TILE_H, edge);
+	tileBox(gfx, x + 1, y + 1, w - 2, TILE_H - 2, fill);
+	if (icon && icon->draw)
+		icon->draw(gfx, x + TILE_PAD, y, TILE_H, ink);
+	font.drawInit(ink);
+	font.drawString(x + TILE_PAD + iw + (w - 2 * TILE_PAD - iw) / 2, y + TILE_H / 2, label, TILE_SCALE, true);
+	return w;
+}
+
+/* The corner tiles: each button with at least one focus gets one tile per controller at its
+ * top-right corner, half above the top edge, chained leftward from the highest player to the
+ * lowest, 1 px apart. (The buttons light themselves: Button::draw reads getFocus().) */
+void Focus::drawMarks(Graphics &gfx)
+{
+	if (shared || !currentFrame) return;
+
+	gfx.enableBlending(true);
+	gfx.setTEV(GX_PASSCLR);
+	gfx.setDepth(-10.0f);
+	gfx.newModelView();
+	gfx.loadModelView();
+	gfx.loadOrthographic();
+
+	Component *done[NUM_SRC];
+	int ndone = 0;
+	for (int s=0; s<NUM_SRC; s++)
+	{
+		Component *c = srcOwner[s];
+		if (!srcShown[s] || !c || c->getType() != Component::TYPE_BUTTON || !c->isVisible())
+			continue;
+		bool seen = false;
+		for (int j=0; j<ndone; j++) seen |= done[j] == c;
+		if (seen) continue;
+		done[ndone++] = c;
+
+		struct Mark { int player, src; char label[4]; } mark[NUM_SRC];
+		int n = 0;
+		for (int t=0; t<NUM_SRC; t++)
+		{
+			if (!srcShown[t] || srcOwner[t] != c) continue;
+			const int kind = t < SRC_WII ? MARK_GC : t < SRC_WUPC ? MARK_WII : t < SRC_HID ? MARK_WUPC :
+				t < SRC_DRC ? MARK_HID : MARK_DRC;
+			mark[n].src = t;
+			mark[n].player = pad_menu_seat(kind, t & 3, mark[n].label);
+			n++;
+		}
+		for (int a = 1; a < n; a++)		/* by player number (no seat first), then by source */
+			for (int j = a; j > 0 && (mark[j-1].player > mark[j].player ||
+			     (mark[j-1].player == mark[j].player && mark[j-1].src > mark[j].src)); j--)
+			{
+				const Mark tmp = mark[j-1];
+				mark[j-1] = mark[j];
+				mark[j] = tmp;
+			}
+		Button *b = static_cast<Button*>(c);
+		int right = (int)(b->getX() + b->getWidth()) - 3;
+		const int y = (int)b->getY() - TILE_ABOVE;
+		for (int j = n - 1; j >= 0; j--)
+			right -= drawTile(gfx, right, y, markColors[mark[j].player], mark[j].label, NULL) + 1;
+	}
 }
 
 /* Runs a press on target. NULL means the frame itself (its Back func). */

@@ -43,6 +43,15 @@ public:
 	/* Runs a press on target: the focused button, or the one under the Wii pointer; NULL means
 	 * the frame itself. While it runs, actionIsBack() and actionTarget() say what was pressed. */
 	Component* pressOn(Component* target, int direction, int buttons);
+	/* Every controller has its own focus (a "source": one device on one channel), except while a
+	 * list is on screen or on a frame with setSharedFocus: then there is one focus all drive. */
+	enum { SRC_GC = 0, SRC_WII = 4, SRC_WUPC = 8, SRC_HID = 12, SRC_DRC = 16, NUM_SRC = 17 };
+	bool sharedNow() const;
+	/* A Wii Remote's pointer moved onto a button: that remote's focus goes there. False when it
+	 * cannot (a page change is pending). */
+	bool pointAt(int source, Component* button);
+	/* The corner tiles of the buttons that have a focus (multi-focus mode only) */
+	void drawMarks(Graphics& gfx);
 	bool actionIsBack() const;
 	Component* actionTarget() const;
 	/* The button the next frame switch gives focus to. MenuContext sets it on a Back. */
@@ -72,11 +81,14 @@ private:
 	~Focus();
 	bool focusActive, pressed, frameSwitch, clearInput, freezeAction;
 	int buttonsPressed, previousButtonsPressed;
-	u32 previousButtonsWii[4];
-	u16 previousButtonsGC[4];
-	u32 previousButtonsGCHid[4];
-	u32 previousButtonsWiiUPro[4];
-	u16 previousButtonsWiiUGamepad[4];
+	u32 prevKeys[NUM_SRC];			/* each source's keys last frame */
+	Component* srcOwner[NUM_SRC];	/* each source's own focus */
+	bool srcShown[NUM_SRC];			/* false: no marker until it presses or moves again */
+	bool shared;					/* the mode of the last frame */
+	Component* joinTarget;			/* where a controller's first press puts its focus */
+	bool joinLit;
+	void hideAll();
+	void relight();
 	ComponentList focusList;
 	Component *primaryFocusOwner, *secondaryFocusOwner;
 	Frame *currentFrame;

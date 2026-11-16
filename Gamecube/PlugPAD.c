@@ -39,6 +39,7 @@
 #include "../psxcommon.h"
 #include "../psemu_plugin_defs.h"
 #include "gc_input/controller.h"
+#include "libgui/FocusMarks.h"
 #include "wiiSXconfig.h"
 #include "PadSSSPSX.h"
 
@@ -307,6 +308,51 @@ void assign_controller(int wv, controller_t* type, int wp){
 	virtualControllers[wv].config  = &type->config[wp];
 
 	type->assign(wp, led_player(wv));
+}
+
+/* The PlayStation seat the menu's marker of a physical controller shows (libgui/FocusMarks.h):
+ * its player number 1..8 and label ("1", "2", "1A".."2D"), or 0 and "-" when it drives no
+ * seat. kind is a MARK_* value, chan its channel (GC pad, Wii Remote, Wii U Pro, HID pad). A
+ * Co-Op controller shows the port it drives: Co-Op has no seat letters. */
+int pad_menu_seat(int kind, int chan, char label[4])
+{
+	int wv;
+
+	for (wv = 0; wv < NUM_VIRTUAL_CONTROLLERS; wv++) {
+		const virtualControllers_t *vc = &virtualControllers[wv];
+		const controller_t *c = vc->control;
+		int hit = 0;
+
+		if (!vc->inUse || !c || vc->number != chan)
+			continue;
+		if (kind == MARK_GC)
+			hit = c == &controller_GC;
+#if defined(WII) && !defined(NO_BT)
+		else if (kind == MARK_WII)
+			hit = c == &controller_Wiimote || c == &controller_WiimoteNunchuk || c == &controller_Classic;
+		else if (kind == MARK_WUPC)
+			hit = c == &controller_WiiUPro;
+		else if (kind == MARK_HID)
+			hit = c == &controller_HidGC;
+		else if (kind == MARK_DRC)
+			hit = c == &controller_WiiUGamepad;
+#endif
+		if (!hit)
+			continue;
+		if (wv < 2) {
+			mark_label(label, wv, 0, 0);
+			return mark_player(padType[0] == PADTYPE_MULTITAP, wv, 0);
+		}
+		if (wv < 10) {
+			mark_label(label, (wv - 2) / 4, (wv - 2) % 4, 1);
+			return mark_player(padType[0] == PADTYPE_MULTITAP, (wv - 2) / 4, (wv - 2) % 4);
+		}
+		mark_label(label, (wv - 10) / COOP_MAX, 0, 0);
+		return mark_player(padType[0] == PADTYPE_MULTITAP, (wv - 10) / COOP_MAX, 0);
+	}
+	label[0] = '-';
+	label[1] = 0;
+	return 0;
 }
 
 void unassign_controller(int wv){
