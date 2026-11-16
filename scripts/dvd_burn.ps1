@@ -65,12 +65,23 @@ if (-not $Games) {
 } else {
 $fs.Root.AddDirectory($Folder)
 $top = $fs.Root.Item($Folder)
-foreach ($g in $Games) {
-    $src = Join-Path $GameRoot $g
+function Add-Tree($dir, $src) {      # a folder's files and subfolders, recursively
+    foreach ($f in Get-ChildItem -LiteralPath $src -File) { $script:bytes += $f.Length; Add-File $dir $f }
+    foreach ($s in Get-ChildItem -LiteralPath $src -Directory) {
+        $dir.AddDirectory($s.Name)
+        Add-Tree $dir.Item($s.Name) $s.FullName
+    }
+}
+foreach ($g in $Games) {             # a name may hold a subfolder: "Formats/Frogger (USA) [CBN]";
+    $src = Join-Path $GameRoot $g     # a full path (another folder) goes in under its own name
+    $rel = $g
+    if ([IO.Path]::IsPathRooted($g)) { $src = $g; $rel = Split-Path -Leaf $g }
     if (-not (Test-Path -LiteralPath $src)) { throw "no folder: $src" }
-    $top.AddDirectory($g)
-    $d = $top.Item($g)
-    foreach ($f in Get-ChildItem -LiteralPath $src -File) { $bytes += $f.Length; Add-File $d $f }
+    $d = $top
+    foreach ($part in $rel -split '[\\/]') {
+        try { $d = $d.Item($part) } catch { $d.AddDirectory($part); $d = $d.Item($part) }
+    }
+    Add-Tree $d $src
 }
 }
 $image = $fs.CreateResultImage()
