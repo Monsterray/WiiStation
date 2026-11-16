@@ -1,0 +1,5 @@
+CHAIN
+# Spyro 3 (.ccd) from the card through the real BIOS: the SD control for the share run (2026-11-16)
+1500 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Spyro the Dragon 3 - Year of the Dragon
+Spyro the Dragon 3 - Year of the Dragon [NTSC-U] [SCUS-94467].ccd

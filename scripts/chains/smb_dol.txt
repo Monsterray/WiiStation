@@ -1,0 +1,8 @@
+CHAIN
+# Rugrats (.iso) and Spyro 3 (.ccd) from the share through the real BIOS: did they boot? (2026-11-16)
+1500 BiosDevice=1 BootThruBios=1
+smb:/Modding Systems/PSX/ROMs/Rugrats - Search for Reptar
+Rugrats - Search for Reptar [U] [SLUS-00650].iso
+1500 BiosDevice=1 BootThruBios=1
+smb:/Modding Systems/PSX/ROMs/Spyro the Dragon 3 - Year of the Dragon
+Spyro the Dragon 3 - Year of the Dragon [NTSC-U] [SCUS-94467].ccd

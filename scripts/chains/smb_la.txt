@@ -1,0 +1,11 @@
+CHAIN
+# SMB read-ahead depth A/B: run it with two DOLs (2026-11-16). Game of Life, Ape Escape (XA), Gex 2 (CD-DA + .sub)
+2400 BiosDevice=1 BootThruBios=1
+smb:/Modding Systems/PSX/ROMs/Game of Life, The
+Game of Life, The (USA).cue
+2400 BiosDevice=1 BootThruBios=1
+smb:/Modding Systems/PSX/ROMs/Ape Escape
+Ape Escape [U] [SCUS-94423].cue
+2400 BiosDevice=1 BootThruBios=1
+smb:/Modding Systems/PSX/ROMs/Gex 2 - Enter the Gecko
+Gex 2 - Enter the Gecko [NTSC-U] [SLUS-00598].ccd

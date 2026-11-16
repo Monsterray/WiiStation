@@ -66,6 +66,7 @@
 #define PUMP_POLL_MS   20             /* the pump's longest wait: libsmb2's timeouts run then */
 #define STREAM_RUN     2              /* sequential reads before the device reads far ahead */
 #define STREAM_AHEAD   8              /* blocks (128 KB) requested ahead of a streaming reader */
+#define AHEAD_INFLIGHT 3              /* read-ahead requests in flight at once: a jump waits behind at most these */
 #define SEQ_MASK       (0xFFFFFFFFu >> BLOCK_BITS)
 
 enum { B_FREE, B_PENDING, B_READY, B_FAILED };
@@ -345,7 +346,7 @@ static smb_block *issue(smb_file *f, u64 off, u32 len)
 
 /* Have pos to pos + span requested, a block per request. f->stream is where the requests
  * so far end; a read elsewhere (a jump) moves it. Lock held. */
-static void top_up(smb_file *f, u64 pos, u32 span)
+static void top_up(smb_file *f, u64 pos, u32 span, int cap)
 {
 	u64 end = pos + span;
 
@@ -364,7 +365,7 @@ static void top_up(smb_file *f, u64 pos, u32 span)
 			continue;
 		}
 		len = end - f->stream > SMB_BLOCK ? SMB_BLOCK : (u32)(end - f->stream);
-		if (!issue(f, f->stream, len))
+		if (pending >= cap || !issue(f, f->stream, len))
 			break;
 		f->stream += len;
 	}
@@ -471,12 +472,12 @@ static ssize_t smb_read(struct _reent *r, void *fd, char *ptr, size_t len)
 		u64 from = small ? at & ~(u64)(SMB_BLOCK - 1) : at;
 		u32 span = small ? SMB_BLOCK : (u32)(len - done) > 4 * SMB_BLOCK ? 4 * SMB_BLOCK : (u32)(len - done);
 
-		top_up(f, from, span);
+		top_up(f, from, span, 99);
 		b = find_block(f->key, at);
 		if (!b) {
 			/* nothing on its way here: the requests so far are somewhere else */
 			f->stream = from;
-			top_up(f, from, small ? SMB_BLOCK : want);
+			top_up(f, from, small ? SMB_BLOCK : want, 99);
 			b = find_block(f->key, at);
 		}
 		if (!b) {
@@ -532,9 +533,9 @@ static ssize_t smb_read(struct _reent *r, void *fd, char *ptr, size_t len)
 	 * holds of a 2x or 1x stream, and the game waits on every block. After a jump the
 	 * reader is not streaming and costs one block again. */
 	if (small)   /* the block round the end of this read and the one after it, nothing more */
-		top_up(f, (f->pos + done) & ~(u64)(SMB_BLOCK - 1), 2 * SMB_BLOCK);
+		top_up(f, (f->pos + done) & ~(u64)(SMB_BLOCK - 1), 2 * SMB_BLOCK, AHEAD_INFLIGHT);
 	else
-		top_up(f, f->pos + done, f->run >= STREAM_RUN ? STREAM_AHEAD * SMB_BLOCK : SMB_BLOCK);
+		top_up(f, f->pos + done, f->run >= STREAM_RUN ? STREAM_AHEAD * SMB_BLOCK : SMB_BLOCK, AHEAD_INFLIGHT);
 	LWP_MutexUnlock(lock);
 	if (!done && len) {
 		r->_errno = EIO;
