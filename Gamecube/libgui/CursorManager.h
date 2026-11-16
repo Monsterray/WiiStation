@@ -73,7 +73,7 @@ private:
 	Image* handImage(int color, int pose, const char* label);
 	void drawPointer(Graphics& gfx, float x, float y, float rot, int pose, int color, const char* label);
 	float multiX[4], multiY[4], multiRot[4];
-	bool multiValid[4], multiPressed[4];
+	bool multiValid[4], multiPressed[4], multiAHeld[4];
 	Component *multiHover[4];
 
 	Frame *currentFrame;
@@ -87,7 +87,7 @@ private:
 	bool cursorOverButton;
 	float cursorX, cursorY, cursorRot, imageCenterX, imageCenterY;
 	Component *foundComponent, *hoverOverComponent;
-	bool pressed, frameSwitch, clearInput, freezeAction;
+	bool pressed, aHeld, frameSwitch, clearInput, freezeAction;
 	int buttonsPressed, previousButtonsPressed[4], activeChan;
 };
 

@@ -91,6 +91,7 @@ private:
 	bool shared;					/* the mode of the last frame */
 	Component* joinTarget;			/* where a controller's first press puts its focus */
 	bool joinLit;
+	int switchSource;				/* the source whose press changed the page (-1 none): its marker stays */
 	void hideAll();
 	void relight();
 	ComponentList focusList;

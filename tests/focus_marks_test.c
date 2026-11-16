@@ -52,6 +52,13 @@ int main(void)
 		for (s = p + 1; s < 9; s++)
 			CHECK(memcmp(&markColors[p], &markColors[s], 3) != 0);
 
+	/* A page change: only the presser's marker carries over, and only to a per-controller page */
+	CHECK(mark_carry_source(5, 0, 1) == 5);
+	CHECK(mark_carry_source(0, 0, 1) == 0);
+	CHECK(mark_carry_source(5, 1, 1) == -1);	/* shared page: one focus, nothing to carry */
+	CHECK(mark_carry_source(5, 0, 0) == -1);	/* no place to put it */
+	CHECK(mark_carry_source(-1, 0, 1) == -1);	/* a change nobody pressed for */
+
 	printf("focus_marks: %d checks, %d failed\n", checks, failed);
 	return failed;
 }

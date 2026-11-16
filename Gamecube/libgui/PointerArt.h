@@ -12,7 +12,7 @@
  *    (ASH0, U8, TPL IA4/I4).
  *  - Fallback: the Homebrew Channel's hands (GPL v2), built into the program (Hand.bin).
  *
- * Poses: PA_POINT over a button, PA_OPEN over nothing, PA_GRAB while A or B is held. */
+ * Poses in use: PA_POINT always, PA_GRAB while A is held (PA_OPEN is loaded but never shown). */
 
 #ifndef POINTERART_H
 #define POINTERART_H
@@ -60,6 +60,12 @@ void pa_font_free(PaFont *font);
 /* Draws text ("1", "2", "1A".."2D", "-") in (r,g,b) on the palm of an already composed hand. Our own
  * glyphs, sized and placed like the Wii Menu's player numbers. */
 void pa_label(const PaFont *font, const PaPose *pose, const char *text, int r, int g, int b, uint8_t *rgba);
+
+/* The hand to draw: the fist while A is held, else the pointing hand. The open hand is never used. */
+int pa_pose_for(int a_held);
+/* The canvas pixel that sits on the screen point, the same for every pose (the pointing hand's
+ * fingertip), so the pointer does not jump when the pose changes. */
+void pa_anchor(const PaArt *art, int *hx, int *hy);
 
 /* rgba: w*h*4, straight alpha, in the order r g b a */
 void pa_compose(const PaPose *pose, int r, int g, int b, uint8_t *rgba);

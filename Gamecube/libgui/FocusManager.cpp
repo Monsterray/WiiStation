@@ -207,6 +207,7 @@ Focus::Focus()
 		  shared(true),
 		  joinTarget(0),
 		  joinLit(false),
+		  switchSource(-1),
 		  primaryFocusOwner(0),
 		  secondaryFocusOwner(0),
 		  returnFocus(0),
@@ -301,6 +302,15 @@ void Focus::updateFocus()
 		if (shared && joinLit) primaryFocusOwner->setFocus(true);
 		returnFocus = NULL;
 		frameSwitch = false;
+		/* The controller whose press changed the page keeps its marker, on the new page's
+		 * default button (or the one a Back returns to). The others stay hidden until they move. */
+		const int carry = mark_carry_source(switchSource, shared, joinTarget != NULL);
+		switchSource = -1;
+		if (carry >= 0)
+		{
+			srcOwner[carry] = joinTarget;
+			srcShown[carry] = true;
+		}
 	}
 	else if (nowShared != shared)
 	{
@@ -394,6 +404,7 @@ void Focus::updateFocus()
 		{
 			changed = true;
 			hideAll();
+			switchSource = s;
 		}
 	}
 

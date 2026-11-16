@@ -49,6 +49,7 @@ Cursor::Cursor()
 		  foundComponent(0),
 		  hoverOverComponent(0),
 		  pressed(false),
+		  aHeld(false),
 		  frameSwitch(true),
 		  clearInput(true),
 		  freezeAction(false),
@@ -58,7 +59,7 @@ Cursor::Cursor()
 	for (int i = 0; i < 4; i++)
 	{
 		multiX[i] = multiY[i] = multiRot[i] = 0.0f;
-		multiValid[i] = multiPressed[i] = false;
+		multiValid[i] = multiPressed[i] = multiAHeld[i] = false;
 		multiHover[i] = 0;
 	}
 	artTried = artOk = fontOk = cursorOverButton = false;
@@ -191,6 +192,7 @@ void Cursor::updateMulti()
 		multiY[i] = wiiPad[i].ir.y;
 		multiRot[i] = wiiPad[i].ir.angle;
 		multiPressed[i] = (wiiPad[i].btns_h & (WPAD_BUTTON_A | WPAD_BUTTON_B)) != 0;
+		multiAHeld[i] = (wiiPad[i].btns_h & WPAD_BUTTON_A) != 0;
 
 		Component *hit = NULL;
 		for (std::vector<CursorEntry>::iterator it = cursorList.begin(); it != cursorList.end(); ++it)
@@ -261,6 +263,7 @@ void Cursor::updateCursor()
 			buttonsPressed = (wiiPad[i].btns_h ^ previousButtonsPressed[i]) & wiiPad[i].btns_h;
 			previousButtonsPressed[i] = wiiPad[i].btns_h;
 			pressed = (wiiPad[i].btns_h & (WPAD_BUTTON_A | WPAD_BUTTON_B)) ? true : false;
+			aHeld = (wiiPad[i].btns_h & WPAD_BUTTON_A) != 0;
 			Focus::getInstance().setFocusActive(false);
 			if (hoverOverComponent) 
 			{
@@ -352,7 +355,9 @@ void Cursor::drawPointer(Graphics& gfx, float x, float y, float rot, int pose, i
 	gfx.setDepth(-10.0f);
 	gfx.newModelView();
 	gfx.rotate(rot);
-	gfx.translate(-p.hx * art.scale, -p.hy * art.scale, 0.0f);
+	int hx, hy;
+	pa_anchor(&art, &hx, &hy);	/* one hotspot for every pose: the pointer does not jump */
+	gfx.translate(-hx * art.scale, -hy * art.scale, 0.0f);
 	gfx.translateApply(x, y, 0.0f);
 	gfx.loadModelView();
 	gfx.loadOrthographic();
@@ -361,10 +366,10 @@ void Cursor::drawPointer(Graphics& gfx, float x, float y, float rot, int pose, i
 	gfx.drawImage(0, 0, 0, (int)(p.w * art.scale + 0.5f), (int)(p.h * art.scale + 0.5f), 0.0, 1.0, 0.0, 1.0);
 }
 
-/* A hand's pose: grab while A or B is held, point over a button, open over nothing */
-static int handPose(bool held, bool overButton)
+/* A hand's pose: the fist while A is held (a click), else the pointing hand */
+static int handPose(bool aHeld)
 {
-	return held ? PA_GRAB : overButton ? PA_POINT : PA_OPEN;
+	return pa_pose_for(aHeld);
 }
 
 void Cursor::drawCursor(Graphics& gfx)
@@ -374,14 +379,14 @@ void Cursor::drawCursor(Graphics& gfx)
 	if(cursorX > 0.0f || cursorY > 0.0f)
 	{
 		int player = activeChan >= 0 ? Focus::seatOf(Focus::SRC_WII + activeChan, label) : 0;
-		drawPointer(gfx, cursorX, cursorY, cursorRot, handPose(pressed, cursorOverButton), player ? player : 1, NULL);
+		drawPointer(gfx, cursorX, cursorY, cursorRot, handPose(aHeld), player ? player : 1, NULL);
 	}
 	/* a page with a focus per controller: each remote its own hand, its own seat color and label */
 	for (int i = 0; i < 4; i++)
 		if (multiValid[i])
 		{
 			int player = Focus::seatOf(Focus::SRC_WII + i, label);
-			drawPointer(gfx, multiX[i], multiY[i], multiRot[i], handPose(multiPressed[i], multiHover[i] != NULL),
+			drawPointer(gfx, multiX[i], multiY[i], multiRot[i], handPose(multiAHeld[i]),
 				    player, label);
 		}
 

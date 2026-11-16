@@ -183,6 +183,16 @@ static void check_art(const PaArt *art, int menu)
 {
 	CHECK(art->menu == menu);
 	CHECK(art->scale > 0.5f && art->scale < 1.5f);
+	/* the hand: the finger always, the fist only for A held, never the open hand */
+	CHECK(pa_pose_for(0) == PA_POINT && pa_pose_for(1) == PA_GRAB);
+	CHECK(pa_pose_for(0) != PA_OPEN && pa_pose_for(1) != PA_OPEN);
+	/* one hotspot for every pose: the fingertip's, so the pointer does not move on a click */
+	{
+		int hx = -1, hy = -1;
+		pa_anchor(art, &hx, &hy);
+		CHECK(hx == art->pose[PA_POINT].hx && hy == art->pose[PA_POINT].hy);
+		CHECK(hx > 0 && hx < art->pose[PA_GRAB].w && hy > 0 && hy < art->pose[PA_GRAB].h);
+	}
 	for (int i = 0; i < PA_POSES; i++) {
 		const PaPose *p = &art->pose[i];
 		int opaque = 0;

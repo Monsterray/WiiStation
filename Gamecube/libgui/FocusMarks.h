@@ -44,4 +44,13 @@ static inline void mark_label(char out[4], int port, int slot, int tap)
 	out[2] = 0;
 }
 
+/* After a page change, which controller's marker stays lit on the new page: the one whose press
+ * caused the change (press_src, -1 = none, a change from code), on a page with a focus per
+ * controller (not shared) that has a place to put it. -1 = every marker stays hidden until its
+ * controller moves. */
+static inline int mark_carry_source(int press_src, int new_page_shared, int has_target)
+{
+	return (press_src >= 0 && !new_page_shared && has_target) ? press_src : -1;
+}
+
 #endif
