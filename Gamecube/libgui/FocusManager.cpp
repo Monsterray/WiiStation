@@ -430,7 +430,7 @@ struct MarkIcon
 
 #define TILE_H      16		/* 640x480 menu pixels */
 #define TILE_PAD    4
-#define TILE_SCALE  0.55f
+#define TILE_SCALE  0.8f
 #define TILE_ABOVE  7		/* how far the tile reaches above the button's top edge */
 
 static void tileBox(Graphics &gfx, int x, int y, int w, int h, GXColor c)
@@ -439,8 +439,21 @@ static void tileBox(Graphics &gfx, int x, int y, int w, int h, GXColor c)
 	gfx.fillRect(x, y, w, h);
 }
 
+/* The state the boxes need. The label's drawInit changes it (projection, vertex setup), so it is set
+ * again before every tile: the second tile of a frame lost its box (2026-11-15). */
+static void boxState(Graphics &gfx)
+{
+	gfx.enableBlending(true);
+	gfx.setTEV(GX_PASSCLR);
+	gfx.setDepth(-10.0f);
+	gfx.newModelView();
+	gfx.loadModelView();
+	gfx.loadOrthographic();
+}
+
 static int drawTile(Graphics &gfx, int right, int y, const MarkColor &mc, char *label, const MarkIcon *icon)
 {
+	boxState(gfx);
 	IplFont &font = IplFont::getInstance();
 	const int iw = icon ? icon->w + 1 : 0;
 	const int w = font.getStringWidth(label, TILE_SCALE) + 2 * TILE_PAD + iw;
@@ -464,13 +477,6 @@ static int drawTile(Graphics &gfx, int right, int y, const MarkColor &mc, char *
 void Focus::drawMarks(Graphics &gfx)
 {
 	if (shared || !currentFrame) return;
-
-	gfx.enableBlending(true);
-	gfx.setTEV(GX_PASSCLR);
-	gfx.setDepth(-10.0f);
-	gfx.newModelView();
-	gfx.loadModelView();
-	gfx.loadOrthographic();
 
 	Component *done[NUM_SRC];
 	int ndone = 0;
