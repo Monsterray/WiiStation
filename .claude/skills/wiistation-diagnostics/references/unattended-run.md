@@ -150,6 +150,15 @@ a connected digital pad. Known timelines: Spyro title Start ~1400-1500, level pa
 ~3634 with the recorded movie; BIOS shell menu visible from ~600, X at 1500 opens Memory
 Card, Triangle back, Down, X opens CD Player.
 
+**"Black" from a VRAM dump is not a black screen (2026-11-16, black-games).** Under OpenGX the picture
+of an FMV or a scene the GPU drew never shows in `vram_NN.png`: The Game of Life at vblank 5400 had a
+black VRAM dump (a few menu textures, a white bar) while `xfb 5400` showed the TV FMV, on the dev Wii
+and in Dolphin alike. Judge "boots / black" from `xfb V` pictures (`--env XFB_RAM=1` in Dolphin), never
+from the VRAM png. Chain notes: an input script goes right after the vblank count
+(`6000 sd:/wiistation/f.txt K=V`); the xfb_NN files of a chain are overwritten by each later game
+unless the script has a `dump` line, so use one run per game for long xfb series. Chef's Luv Shack
+waits on PRESS START (X alone never continues; Start does).
+
 **Analog stick and Wii Remote pointer in a script** (2026-10-18): `stick <vblank> <lx> <ly>`
 holds port 1's left stick (0..255, 128 at rest) until the next stick line (MediEvil's analog
 check: `.runs` A/B with ControllerType 0 and 1). `irfake <vblank> <x> <y>` gives a Wii Remote that

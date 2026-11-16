@@ -1,0 +1,9 @@
+CHAIN
+# Game of Life, long, real BIOS: without input, then Start/X presses: bash scripts/wsx.sh chain NAME scripts/chains/bg_gol.txt --secs 1500 --env XFB_RAM=1
+9000 sd:/wiistation/bg_long.txt BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Game of Life, The
+Game of Life, The (USA).cue
+
+9000 sd:/wiistation/bg_longpress.txt BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Game of Life, The
+Game of Life, The (USA).cue
