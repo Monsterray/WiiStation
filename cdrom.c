@@ -26,6 +26,7 @@
 #include "misc.h"
 #include "ppf.h"
 #include "psxdma.h"
+#include "cdriso.h"
 #include <ogc/lwp_watchdog.h>
 #include "Gamecube/DEBUG.h"
 #include "Gamecube/perf_prof.h"
@@ -584,6 +585,57 @@ static int ReadTrack(const u8 *time)
     if (read_ok)
 	    *((u32*)cdr.Prev) = *((u32*)tmp);
     return read_ok;
+}
+
+/* A game on the smb: share: a sector the block cache does not hold yet is fetched while the
+ * emulated drive carries on, and its read interrupt is put off in 1 ms steps, as a drive that
+ * seeks slowly would; the games wait for the drive's interrupt and the emulation keeps
+ * running frames and audio, instead of blocking in fread() for the network (150 ms and more
+ * after a jump). Data and order do not change, only when the read completes. After
+ * NET_DEFER_MAX steps (2 s) the read goes ahead blocking, so nothing can hang. Not for any
+ * other kind of image (cdrIsoNetImage() is 0: nothing here runs). */
+#define NET_DEFER_STEP (PSXCLK / 1000)
+#define NET_DEFER_MAX  2000
+static u32 net_defer_steps;
+
+/* Start the fetch of a sector that is going to be read soon (a seek, a read command). */
+static void cdrNetKick(const u8 *time)
+{
+	unsigned char tmp[4];
+
+	if (!cdrIsoNetImage())
+		return;
+	tmp[0] = itob(time[0]);
+	tmp[1] = itob(time[1]);
+	tmp[2] = itob(time[2]);
+	tmp[3] = 0;
+	cdrIsoNetReady(tmp);
+}
+
+/* 1 = not there yet, read again in a step */
+static int cdrNetDefer(const u8 *time)
+{
+	unsigned char tmp[4];
+
+	if (!cdrIsoNetImage())
+		return 0;
+	tmp[0] = itob(time[0]);
+	tmp[1] = itob(time[1]);
+	tmp[2] = itob(time[2]);
+	tmp[3] = 0;
+	if (*((u32*)cdr.Prev) == *((u32*)tmp) || cdrIsoNetReady(tmp)) {
+		net_defer_steps = 0;
+		return 0;
+	}
+	if (net_defer_steps >= NET_DEFER_MAX) {
+		PERF_INC(cd_defer_fallbacks);
+		net_defer_steps = 0;
+		return 0;
+	}
+	if (!net_defer_steps++)
+		PERF_INC(cd_defer_reads);
+	PERF_INC(cd_defer_steps);
+	return 1;
 }
 
 static void UpdateSubq(const u8 *time)
@@ -1279,6 +1331,7 @@ void cdrInterrupt(void) {
 				seekTime = cdrSeekTime(cdr.SetSector);
 			}
 			*((u32*)cdr.SetSectorPlay) = *((u32*)cdr.SetSector);
+			cdrNetKick(cdr.SetSectorPlay);
 			cdr.DriveState = DRIVESTATE_SEEK;
 			/*
 			Crusaders of Might and Magic = 0.5x-4x
@@ -1429,6 +1482,8 @@ void cdrInterrupt(void) {
 				cdr.SetlocPending = 0;
 			}
 			cdr.Reading = 1;
+			net_defer_steps = 0;
+			cdrNetKick(cdr.SetSectorPlay);
 			cdr.FileChannelSelected = 0;
 			cdr.AdpcmActive = 0;
 
@@ -1551,6 +1606,11 @@ static void cdrReadInterrupt(void)
 	if (cdr.SubqForwardSectors < SUBQ_FORWARD_SECTORS) {
 		cdr.SubqForwardSectors++;
 		CDRPLAYREAD_INT((cdr.Mode & MODE_SPEED) ? (cdReadTime / 2) : cdReadTime, 0);
+		return;
+	}
+
+	if (cdrNetDefer(cdr.SetSectorPlay)) {   // smb: the sector is still on its way
+		CDRPLAYREAD_INT(NET_DEFER_STEP, 0);
 		return;
 	}
 

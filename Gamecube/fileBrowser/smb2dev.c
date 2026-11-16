@@ -545,6 +545,76 @@ static ssize_t smb_read(struct _reent *r, void *fd, char *ptr, size_t len)
 	return (ssize_t)done;
 }
 
+int smb2dev_cread(const char *path, unsigned long long off, void *dst, unsigned len)
+{
+	smb_file *f = NULL;
+	const char *sp;
+	u64 at, end;
+	int i, ready = 1;
+
+	if (!mounted || !len)
+		return -1;
+	sp = share_path(path);
+	LWP_MutexLock(lock);
+	for (i = 0; i < SMB_OPEN_MAX; i++)
+		if (open_files[i] && !strcmp(open_files[i]->path, sp)) {
+			f = open_files[i];
+			break;
+		}
+	if (!f || off >= f->size || off + len > f->size || !ctx || broken || pump_thread == LWP_THREAD_NULL) {
+		LWP_MutexUnlock(lock);
+		return -1;
+	}
+	/* the blocks cover the bytes where the requests began: any offset, not a grid */
+	for (at = off, end = off + len; at < end; ) {
+		smb_block *b = find_block(f->key, at);
+
+		if (!b) {
+			f->stream = at;
+			top_up(f, at, SMB_BLOCK, 99);   /* a whole block, not just the bytes asked for */
+			b = find_block(f->key, at);
+		}
+		if (!b || b->state != B_READY || !b->len) {
+			ready = 0;
+			if (!b)
+				break;   /* every block in flight: try again later */
+			at = b->off + (b->len ? b->len : SMB_BLOCK);
+			continue;
+		}
+		b->used = ++use_clock;
+		at = b->off + b->len;
+	}
+	if (ready && dst) {
+		u32 done = 0;
+
+		while (done < len) {
+			smb_block *b = find_block(f->key, off + done);
+			u32 k;
+
+			if (!b || b->state != B_READY) {   /* evicted meanwhile: cannot happen under the lock */
+				ready = 0;
+				break;
+			}
+			k = (u32)(b->off + b->len - (off + done));
+			if (k > len - done)
+				k = len - done;
+			memcpy((u8 *)dst + done, b->buf + (off + done - b->off), k);
+			b->touched = 1;
+			done += k;
+		}
+		if (ready) {
+			stats.cache_hits++;
+			/* a sector is not a stdio refill: the run counts the bytes read in a row, and the far
+			 * read-ahead starts after STREAM_RUN blocks of them, not after 2 sectors of a jump */
+			f->run = off == f->last_end ? f->run + len : 0;
+			f->last_end = off + len;
+			top_up(f, off + len, f->run >= STREAM_RUN * SMB_BLOCK ? STREAM_AHEAD * SMB_BLOCK : SMB_BLOCK, AHEAD_INFLIGHT);
+		}
+	}
+	LWP_MutexUnlock(lock);
+	return ready;
+}
+
 static off_t smb_seek(struct _reent *r, void *fd, off_t pos, int dir)
 {
 	smb_file *f = (smb_file *)fd;

@@ -41,6 +41,13 @@ typedef struct {
 } smb2dev_stats_t;
 void smb2dev_stats(smb2dev_stats_t *out);
 
+/* Without waiting: copy bytes off..off+len of this open smb: file into dst from the block cache
+ * (dst NULL: only check). 1 = done, -1 = not an open smb: file or the share is gone (the caller reads it its own
+ * way), 0 = not in the cache yet, the fetch is under way. Call it
+ * again later; the emulated CD drive puts its read off meanwhile instead of blocking in
+ * fread(). A read that returned 1 never waited for the share. */
+int smb2dev_cread(const char *path, unsigned long long off, void *dst, unsigned len);
+
 #ifdef __cplusplus
 }
 #endif

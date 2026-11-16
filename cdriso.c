@@ -47,6 +47,8 @@
 #include "mem2_manager.h"
 #include <strings.h>   /* strncasecmp: no read-ahead for smb: */
 #include "Gamecube/wiiSXconfig.h"     /* cdBuffer, cdPrefetch, cdChdHunks */
+#include "Gamecube/fileBrowser/smb2dev.h"
+#include "cdriso.h"
 
 #define OFF_T_MSB ((off_t)1 << (sizeof(off_t) * 8 - 1))
 
@@ -418,6 +420,7 @@ static volatile int pf_busy;                 /* the thread is inside pf_fetch (d
 static volatile long pf_want;                /* the position after the emulator's last read */
 static int pf_secbytes;                      /* bytes per sector in this image: 2352 or 2048; 1 for blocks */
 static long pf_filepos = -1;                 /* where pf_handle's stream is, to skip redundant seeks */
+static int cd_net_image;                     /* the image is on smb: and read by a reader cdrIsoNetReady() knows */
 static char cd_main_path[MAXPATHLEN];        /* the file cdHandle is open on (the .bin may differ from the .cue) */
 
 #ifdef PERF_PROF
@@ -1766,13 +1769,22 @@ static int opensbifile(const char *isoname) {
 	return LoadSBI(sbiname, s);
 }
 
+/* An image on smb:: the sector comes from smb2dev's block cache when it is there (never waits
+ * for the share; cdrom.c puts the drive's read off until it is), else the stdio path below
+ * reads it as it did, blocking. 1 = dest filled. */
+static int cd_net_take(FILE *f, long pos, void *dest, int len)
+{
+	return cd_net_image && f == cdHandle
+		&& smb2dev_cread(cd_main_path, (unsigned long long)pos, dest, (unsigned)len) == 1;
+}
+
 static int cdread_normal(FILE *f, unsigned int base, void *dest, int sector)
 {
 	int ret;
 	long pos = base + sector * CD_FRAMESIZE_RAW;
 	unsigned long long t0 = perf_now_us();
 	int prefetched = pf_active && f == cdHandle;
-	if (prefetched && pf_take(pos, dest)) {
+	if ((prefetched && pf_take(pos, dest)) || cd_net_take(f, pos, dest, CD_FRAMESIZE_RAW)) {
 		perf_cd_done(t0, CD_FRAMESIZE_RAW);
 		return CD_FRAMESIZE_RAW;
 	}
@@ -1805,7 +1817,8 @@ static int cdread_sub_mixed(FILE *f, unsigned int base, void *dest, int sector)
 	long pos = base + sector * (CD_FRAMESIZE_RAW + SUB_FRAMESIZE);
 	unsigned long long t0 = perf_now_us();
 
-	if (pf_active && f == cdHandle && pf_take(pos, pf_mixed)) {
+	if ((pf_active && f == cdHandle && pf_take(pos, pf_mixed))
+	    || cd_net_take(f, pos, pf_mixed, CD_FRAMESIZE_RAW + SUB_FRAMESIZE)) {
 		pf_mixed_pos = pos;
 		memcpy(dest, pf_mixed, CD_FRAMESIZE_RAW);
 		perf_cd_done(t0, CD_FRAMESIZE_RAW);
@@ -2071,7 +2084,8 @@ static int cdread_2048(FILE *f, unsigned int base, void *dest, int sector)
 	long pos = base + sector * 2048;
 	unsigned long long t0 = perf_now_us();
 
-	if (pf_active && f == cdHandle && pf_take(pos, (char *)dest + 12 * 2)) {
+	if ((pf_active && f == cdHandle && pf_take(pos, (char *)dest + 12 * 2))
+	    || cd_net_take(f, pos, (char *)dest + 12 * 2, 2048)) {
 		ret = 2048;
 	} else {
 		cdimg_seek(f, pos);
@@ -2282,6 +2296,10 @@ static long CALLBACK ISOopen(void) {
 		cd_attach_stdio_buffer(ti[1].handle);
 	}
 
+	cd_net_image = !strncasecmp(cd_main_path, "smb:", 4)
+		&& (cdimg_read_func == cdread_normal || cdimg_read_func == cdread_2048
+		    || cdimg_read_func == cdread_sub_mixed);
+
 	/* Raw images read ahead, compressed ones decode ahead (a block per slot, numbered). */
 	if (cdimg_read_func == cdread_normal)
 		pf_start(cd_main_path, CD_FRAMESIZE_RAW, CD_FRAMESIZE_RAW, PF_SLOTS, pf_read_at);
@@ -2308,6 +2326,7 @@ static long CALLBACK ISOclose(void) {
 	int i;
 
 	pf_stop();
+	cd_net_image = 0;
 	if (cdHandle != NULL) {
 		fclose(cdHandle);
 		cdHandle = NULL;
@@ -2467,6 +2486,38 @@ static long CALLBACK ISOreadTrack(unsigned char *time) {
 #endif
 
 	return 1;
+}
+
+/* An image on the network share: can the sector be read now without waiting for the share?
+ * time: BCD, as ISOreadTrack takes it. Starts the fetch when the sector is not in the block
+ * cache (smb2dev.c). cdrom.c puts the emulated drive's read off while this says no, as a slow
+ * seek would, instead of blocking the emulation in fread(). Only the raw, 2048 and mixed
+ * readers (cue/bin, ccd/img, iso, mdf): the compressed formats decode whole blocks and stay
+ * blocking. A reader that is not on smb: is always ready. */
+int cdrIsoNetImage(void)
+{
+	return cd_net_image;
+}
+
+int cdrIsoNetReady(const unsigned char *time)
+{
+	int sector;
+	long len;
+
+	if (!cd_net_image || cdHandle == NULL)
+		return 1;
+	sector = MSF2SECT((time[0]), (time[1]), btoi(time[2]));
+	if (pregapOffset && sector >= pregapOffset)
+		sector -= 2 * 75;
+	if (sector < 0)
+		return 1;
+	if (cdimg_read_func == cdread_2048)
+		len = 2048;
+	else if (cdimg_read_func == cdread_sub_mixed)
+		len = CD_FRAMESIZE_RAW + SUB_FRAMESIZE;
+	else
+		len = CD_FRAMESIZE_RAW;
+	return smb2dev_cread(cd_main_path, (unsigned long long)sector * len, NULL, (unsigned)len) != 0;
 }
 
 // plays cdda audio
