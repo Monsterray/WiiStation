@@ -371,8 +371,7 @@ void Focus::updateFocus()
 		{
 			/* A script's keys (pad 0) act at once, as they always did; any other controller's
 			 * first press only joins: its focus appears on the page's default button. */
-			bool joining = false;
-			if (!srcShown[s])
+						if (!srcShown[s])
 			{
 				srcOwner[s] = joinTarget;
 				srcShown[s] = true;
@@ -381,12 +380,12 @@ void Focus::updateFocus()
 					relight();
 					continue;
 				}
-				joining = true;
-			}
+							}
 			Component* owner = srcOwner[s];
+				/* a script's first press moves from the page's default as lit (the shared focus had it lit every frame): old walks rely on it */
 			for (int t=0; t<NUM_SRC; t++)		/* only this one is lit while it presses */
 				if (srcOwner[t]) srcOwner[t]->setFocus(false);
-			if (!joining) owner->setFocus(true);
+			owner->setFocus(true);
 			Component* result = pressOn(owner, focusDirection, buttonsDown);
 			if (result) srcOwner[s] = result;
 			relight();
