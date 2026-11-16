@@ -1735,10 +1735,10 @@ static int opensubfile(const char *isoname) {
 	}
 	if (subHandle == NULL)
 		return -1;
-	/* A small buffer, not the image's 16-256 KB one: the game reads sub-channel data
-	 * only when it asks where the drive is (GetlocP), at scattered positions, so every
-	 * read is a seek, and a seek empties the buffer. With 16 KB each 96-byte read cost
-	 * a 16 KB card read (Gex 2 on the Wii: ~1750 of them, 28 MB, the game at 0.77x). */
+	/* A small buffer, not the image's 16-256 KB one: ISOgetBufferSub reads the .sub in whole
+	 * windows (SUB_CACHE_SECTORS) and keeps them itself, so a big stdio buffer would only be
+	 * a second copy. (Before the windows, each 96-byte read at a scattered position cost a
+	 * 16 KB card read: Gex 2 on the Wii, ~1750 of them, 28 MB, the game at 0.77x.) */
 	{
 		static char sub_stdio_buf[2048] __attribute__((aligned(32)));
 		setvbuf(subHandle, sub_stdio_buf, _IOFBF, sizeof sub_stdio_buf);
@@ -2553,6 +2553,27 @@ static long CALLBACK ISOstop(void) {
 	return 0;
 }
 
+/* Load the window of SUB_CACHE_SECTORS sectors that starts at sector `first` into sub_cache.
+ * 0 = loaded; a short window is fine, the .sub ends in it. -1 = the read failed (the share or
+ * the disc dropped out): nothing is kept, so the next poll tries again instead of finding the
+ * rest of the window "past the end". */
+static int sub_cache_load(int first)
+{
+	long pos = (long)first * SUB_FRAMESIZE;
+	size_t got;
+
+	sub_cache_sector = -1;
+	if (cdimg_seek(subHandle, pos))
+		return -1;
+	got = fread(sub_cache, 1, sizeof sub_cache, subHandle);
+	cdimg_seek_advance(subHandle, pos, (int)got);
+	if (got < sizeof sub_cache && !feof(subHandle))
+		return -1;
+	sub_cache_sector = first;
+	sub_cache_count = (int)(got / SUB_FRAMESIZE);
+	return 0;
+}
+
 // gets subchannel data
 static unsigned char* CALLBACK ISOgetBufferSub(int sector) {
 	if (pregapOffset && sector >= pregapOffset) {
@@ -2570,24 +2591,13 @@ static unsigned char* CALLBACK ISOgetBufferSub(int sector) {
 		 * (GetlocP) close to where it is reading, so the next polls come from memory.
 		 * One seek + 96-byte read per poll cost a DVD sector read each on a disc (Gex 2 from
 		 * the real DVD: 52,000 seeks, 56 s of a 60 s run in CD reads, 0.38x). */
-		int ret;
 		if (sector < 0)
 			return NULL;
-		if (sub_cache_sector < 0 || sector < sub_cache_sector || sector >= sub_cache_sector + sub_cache_count) {
-			int first = sector & ~(SUB_CACHE_SECTORS - 1);
-			long pos = (long)first * SUB_FRAMESIZE;
-			sub_cache_sector = -1;
-			if (cdimg_seek(subHandle, pos))
-				return NULL;
-			ret = fread(sub_cache, 1, sizeof sub_cache, subHandle);
-			cdimg_seek_advance(subHandle, pos, ret);
-			if (ret < 0)
-				ret = 0;
-			sub_cache_sector = first;
-			sub_cache_count = ret / SUB_FRAMESIZE;
-			if (sector >= first + sub_cache_count)
-				return NULL;   /* past the end of the .sub */
-		}
+		if ((sub_cache_sector < 0 || sector < sub_cache_sector || sector >= sub_cache_sector + SUB_CACHE_SECTORS)
+		    && sub_cache_load(sector & ~(SUB_CACHE_SECTORS - 1)) < 0)
+			return NULL;
+		if (sector >= sub_cache_sector + sub_cache_count)
+			return NULL;   /* past the end of the .sub: known from the window, no read */
 		memcpy(subbuffer, sub_cache + (sector - sub_cache_sector) * SUB_FRAMESIZE, SUB_FRAMESIZE);
 	}
 	else {
