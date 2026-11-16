@@ -534,6 +534,8 @@ typedef struct {
 	uint64_t cd_pf_miss_us, cd_pf_bmiss_us;
 	uint32_t cd_slow1, cd_slow4;  /* emulator CD reads over 1 ms, over 4 ms */
 	uint32_t cd_slow50, cd_slow100, cd_slow200;   /* ... over 50 / 100 / 200 ms: the ring holds about 120 ms */
+	uint32_t cdda_sectors, cdda_nonzero;   /* CD audio sectors played, and how many held a non-zero sample */
+	uint32_t cd_defer_reads, cd_defer_steps, cd_defer_fallbacks;   /* smb: sector reads put off until the network block came, 1 ms steps waited, reads that gave up waiting */
 	/* The front SD card's own commands, beneath libfat's cache and stdio's buffers
 	 * (fileBrowser-libfat.c wraps the driver). Times are real on a Wii and ~0 under
 	 * Dolphin, whose card answers at once; the counts are exact on both. "bg" = issued by

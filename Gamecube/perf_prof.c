@@ -1706,6 +1706,11 @@ void perf_report(void)
 			g_perf.cd_pf_bmiss_us, (unsigned long)g_perf.cd_pf_bmiss_worst_us,
 			(unsigned long)g_perf.cd_slow1, (unsigned long)g_perf.cd_slow4,
 			(unsigned long)g_perf.cd_slow50, (unsigned long)g_perf.cd_slow100, (unsigned long)g_perf.cd_slow200);
+		fprintf(f, "cdda: sectors=%lu nonzero=%lu\n",
+			(unsigned long)g_perf.cdda_sectors, (unsigned long)g_perf.cdda_nonzero);
+		fprintf(f, "cddefer: reads=%lu steps=%lu fallbacks=%lu\n",
+			(unsigned long)g_perf.cd_defer_reads, (unsigned long)g_perf.cd_defer_steps,
+			(unsigned long)g_perf.cd_defer_fallbacks);
 		fprintf(f, "chd: hit=%lu miss=%lu err=%lu chd_us=%llu\n",
 			(unsigned long)g_perf.chd_hit, (unsigned long)g_perf.chd_miss,
 			(unsigned long)g_perf.chd_err, g_perf.chd_us);

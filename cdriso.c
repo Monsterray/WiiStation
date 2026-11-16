@@ -63,6 +63,10 @@ static bool multifile = FALSE;
 
 static unsigned char cdbuffer[CD_FRAMESIZE_RAW];
 static unsigned char subbuffer[SUB_FRAMESIZE];
+#define SUB_CACHE_SECTORS 512   /* a power of two; 48 KB: a DVD seek between the .img and the .sub costs ~100 ms, so few, long reads */
+static unsigned char sub_cache[SUB_CACHE_SECTORS * SUB_FRAMESIZE];
+static int sub_cache_sector = -1;   /* first sector held, -1 = none */
+static int sub_cache_count;
 
 static bool cddaBigEndian = TRUE;
 /* Frame offset into CD image where pregap data would be found if it was there.
@@ -1719,6 +1723,7 @@ static int opensubfile(const char *isoname) {
 	}
 
 	subHandle = fopen(subname, "rb");
+	sub_cache_sector = -1;
 	if (subHandle == NULL)
 		return -1;
 	/* A small buffer, not the image's 16-256 KB one: the game reads sub-channel data
@@ -2311,6 +2316,7 @@ static long CALLBACK ISOclose(void) {
 		fclose(subHandle);
 		subHandle = NULL;
 	}
+	sub_cache_sector = -1;
 	// Either closed FILE* could be reused by a later fopen() -- don't let a
 	// stale tracked position falsely match against it.
 	cdimg_seek_forget();
@@ -2488,14 +2494,29 @@ static unsigned char* CALLBACK ISOgetBufferSub(int sector) {
 			return NULL;
 	}
 	else if (subHandle != NULL) {
+		/* A window of SUB_CACHE_SECTORS sectors read at once: the game polls the position
+		 * (GetlocP) close to where it is reading, so the next polls come from memory.
+		 * One seek + 96-byte read per poll cost a DVD sector read each on a disc (Gex 2 from
+		 * the real DVD: 52,000 seeks, 56 s of a 60 s run in CD reads, 0.38x). */
 		int ret;
-		long pos = sector * SUB_FRAMESIZE;
-		if (cdimg_seek(subHandle, pos))
+		if (sector < 0)
 			return NULL;
-		ret = fread(subbuffer, 1, SUB_FRAMESIZE, subHandle);
-		cdimg_seek_advance(subHandle, pos, ret);
-		if (ret != SUB_FRAMESIZE)
-			return NULL;
+		if (sub_cache_sector < 0 || sector < sub_cache_sector || sector >= sub_cache_sector + sub_cache_count) {
+			int first = sector & ~(SUB_CACHE_SECTORS - 1);
+			long pos = (long)first * SUB_FRAMESIZE;
+			sub_cache_sector = -1;
+			if (cdimg_seek(subHandle, pos))
+				return NULL;
+			ret = fread(sub_cache, 1, sizeof sub_cache, subHandle);
+			cdimg_seek_advance(subHandle, pos, ret);
+			if (ret < 0)
+				ret = 0;
+			sub_cache_sector = first;
+			sub_cache_count = ret / SUB_FRAMESIZE;
+			if (sector >= first + sub_cache_count)
+				return NULL;   /* past the end of the .sub */
+		}
+		memcpy(subbuffer, sub_cache + (sector - sub_cache_sector) * SUB_FRAMESIZE, SUB_FRAMESIZE);
 	}
 	else {
 		return NULL;
