@@ -24,8 +24,9 @@ bin4=$(mktemp "${TMPDIR:-/tmp}/cover_index_test.XXXXXX") || exit 2
 bin5=$(mktemp "${TMPDIR:-/tmp}/cover_art_test.XXXXXX") || exit 2
 bin6=$(mktemp "${TMPDIR:-/tmp}/menu_pages_test.XXXXXX") || exit 2
 bin7=$(mktemp "${TMPDIR:-/tmp}/disc_serial_test.XXXXXX") || exit 2
+bin8=$(mktemp "${TMPDIR:-/tmp}/next_disc_test.XXXXXX") || exit 2
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/recent_list_dir.XXXXXX") || exit 2
-trap 'rm -f "$bin" "$bin2" "$bin3" "$bin4" "$bin5" "$bin6" "$bin7"; rm -rf "$scratch"' EXIT
+trap 'rm -f "$bin" "$bin2" "$bin3" "$bin4" "$bin5" "$bin6" "$bin7" "$bin8"; rm -rf "$scratch"' EXIT
 
 "$cxx" -std=c++11 -Wall -Wextra -Wno-unused-parameter -O0 \
 	-o "$bin" \
@@ -69,6 +70,13 @@ rc=$((rc + $?))
 	"$root/tests/disc_serial_test.c" \
 	"$root/Gamecube/fileBrowser/disc_serial.c" || exit 2
 "$bin7" "$scratch"
+rc=$((rc + $?))
+
+# The next-disc lookup (the other discs of the playing game; real library names, the share's layout).
+"$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$bin8" \
+	"$root/tests/next_disc_test.c" \
+	"$root/Gamecube/fileBrowser/next_disc.c" || exit 2
+"$bin8"
 rc=$((rc + $?))
 
 # Decoding a cover (stb_image, JPEG and PNG) into the explorer's RGB5A3 slot; the real pack's covers when it is here.

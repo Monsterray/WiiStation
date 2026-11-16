@@ -60,6 +60,10 @@ extern int msf2SectMNoItob[];
 extern int msf2SectSNoItob[];
 
 void cdrReset();
+/* Disc-change watch (cdrom.c): the game asks for another disc (see cdrDiscWatchVblank). */
+bool cdrDiscRequested(void);
+void cdrDiscWatchVblank(void);
+void cdrDiscWatchStats(unsigned *maxPollWindows, unsigned *maxDeepWindows);
 
 void cdrInterrupt(void);
 void cdrPlayReadInterrupt(void);

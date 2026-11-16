@@ -512,6 +512,7 @@ void psxRcntUpdate()
             }
             ws_alive();   /* progress, for the HBC agent's hang watchdog (Gamecube/ws_crash.h) */
             statetool_vblank();
+            { extern void cdrDiscWatchVblank(void); cdrDiscWatchVblank(); }
             screenshot_vblank();
             ach_shot_tick();
             perf_pc_sample(psxRegs.pc);

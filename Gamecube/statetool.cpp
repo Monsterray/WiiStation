@@ -28,6 +28,7 @@
 extern "C" {
 #include "../psxcommon.h"
 #include "../misc.h"
+extern "C" bool cdrDiscRequested(void);
 #include "../psxmem.h"
 #include "../r3000a.h"
 #include "../achievements.h"   /* achdump */
@@ -223,9 +224,12 @@ static void achdump_vblank(void)
 	}
 }
 
+static char autoswap[256];   /* "discswapauto <path>": swap to this image once the game asks for another disc */
+
 void statetool_reset(void)
 {
 	nreq = 0;
+	autoswap[0] = 0;
 	due = -1;
 	snap_free();
 	achdump_n = 0;
@@ -234,6 +238,7 @@ void statetool_reset(void)
 
 void statetool_request(int op, const char *name, unsigned vbl, unsigned n)
 {
+	if (op == 6) { snprintf(autoswap, sizeof autoswap, "%s", name); return; }
 	if (nreq >= ST_MAX) return;
 	memset(&req[nreq], 0, sizeof(req[nreq]));
 	req[nreq].op = op;
@@ -253,6 +258,11 @@ static unsigned when(int i)
 void statetool_vblank(void)
 {
 	int i;
+	if (autoswap[0] && cdrDiscRequested()) {
+		log_line("discswapauto: disc requested at vblank %u, swapping\n", (unsigned)frame_counter);
+		statetool_request(ST_SWAP, autoswap, frame_counter + 1, 0);
+		autoswap[0] = 0;
+	}
 	if (achdump_n || scores_wait >= 0 || badge_wait >= 0) achdump_vblank();
 	if (due >= 0) return;
 	if (autoinput_menuopen_due()) {   /* "menuopen": no request is due, so the menu comes up */

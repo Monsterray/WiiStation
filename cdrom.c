@@ -129,6 +129,46 @@ static struct {
 //static unsigned char *pTransfer;
 static s16 read_buf[CD_FRAMESIZE_RAW / 2];
 static bool isShellopen;
+
+/* ---- Disc-change watch (see Docs/DISC_CHANGE.md) -------------------------------------------
+ * Counts what the game does with the drive in windows of DW_WINDOW vblanks, so a "please insert
+ * disc N" screen can be told from play. Cost: one array increment per CD command and per sector. */
+#define DW_WINDOW 60u
+#define DW_NCMD   32
+static struct {
+	u32 cmd[DW_NCMD];        /* commands this window, by command number (>= DW_NCMD counts in the last slot) */
+	u32 sectors;             /* sectors read from the image this window */
+	u32 idrd;                /* sectors read at LBA < 24 (volume descriptors, license area) this window */
+	u32 start_vbl;           /* frame_counter at the window start */
+	u32 quiet_windows;       /* consecutive windows with no data sector and no seek/play command */
+	u32 poll_windows;        /* consecutive windows that polled the drive (Getstat/GetlocP/GetID) but read nothing */
+	u32 lids;                /* shell-open errors delivered to the game since boot */
+	u32 last_idrd_vbl;       /* vblank of the last read at LBA < 24 */
+	u32 max_poll_windows;    /* statistic: longest poll_windows run seen (near-miss) */
+	u32 deep_windows;        /* consecutive windows meeting every "disc requested" condition */
+	u32 max_deep_windows;    /* statistic: longest deep_windows run seen while not requested */
+	u32 rerr;                /* sector reads that failed since boot */
+	u8  armed;               /* the game stopped the motor and has not read data since */
+	u8  requested;           /* the detector fired: the game wants another disc */
+} dw;
+extern u32 frame_counter;
+extern int autoinput_cdlog;   /* "cdlog" input line: print every window */
+static void dwNote(unsigned cmd) { dw.cmd[cmd < DW_NCMD ? cmd : DW_NCMD - 1]++; }
+static void dwSector(const u8 *msf)   /* msf in binary, 150 sectors of lead-in included */
+{
+	dw.sectors++;
+	if (msf[0] == 0 && msf[1] * 75 + msf[2] < 150 + 24) {
+		dw.idrd++;
+		dw.last_idrd_vbl = frame_counter;
+	}
+}
+/* True while the game is asking for another disc (see cdrDiscWatchVblank). */
+bool cdrDiscRequested(void) { return dw.requested; }
+void cdrDiscWatchStats(unsigned *maxPollWindows, unsigned *maxDeepWindows)
+{
+	if (maxPollWindows) *maxPollWindows = dw.max_poll_windows;
+	if (maxDeepWindows) *maxDeepWindows = dw.max_deep_windows;
+}
 extern char fastLoad; // variable for see if game has reduce load time
 
 /* CD-ROM magic numbers */
@@ -1549,6 +1589,7 @@ static void cdrReadInterrupt(void)
 	cdr.sectorsRead++;
 
 	read_ok = ReadTrack(cdr.SetSectorPlay);
+	dwSector(cdr.SetSectorPlay);
 	if (read_ok)
 		buf = CDR_getBuffer();
 	if (buf == NULL)
@@ -1556,6 +1597,9 @@ static void cdrReadInterrupt(void)
 
 	if (!read_ok) {
 		CDR_LOG_I("cdrReadInterrupt() Log: err\n");
+		if (dw.rerr++ < 8)
+			SysPrintf("cdwatch: read error at %02x:%02x:%02x (vbl=%u) ok=%d buf=%p prev=%02x%02x%02x\n", cdr.SetSectorPlay[0], cdr.SetSectorPlay[1], cdr.SetSectorPlay[2],
+				(unsigned)frame_counter, read_ok, (const void *)buf, cdr.Prev[0], cdr.Prev[1], cdr.Prev[2]);
 		cdrReadInterruptSetResult(cdr.StatP | STATUS_ERROR);
 		cdr.DriveState = DRIVESTATE_PAUSED; // ?
 		return;
@@ -1728,6 +1772,7 @@ void cdrWrite1(unsigned char rt) {
 	}
 
 	cdr.Cmd = rt;
+	dwNote(rt);
 	perf_cd_cmd(rt, cdr.Param, cdr.ParamC, psxRegs.cycle);
 }
 
@@ -1943,7 +1988,67 @@ static void getCdInfo(void)
 	cdr.SetSectorEnd[2] = tmp;
 }
 
+/* Called once per vblank (psxcounters.c). Closes a window every DW_WINDOW vblanks. */
+void cdrDiscWatchVblank(void)
+{
+	u32 polls, active;
+	if (frame_counter - dw.start_vbl < DW_WINDOW)
+		return;
+	polls = dw.cmd[CdlNop] + dw.cmd[0x11] + dw.cmd[CdlID];
+	active = dw.sectors + dw.cmd[CdlSeekL] + dw.cmd[CdlSeekP] + dw.cmd[CdlPlay] + dw.cmd[CdlReadN] + dw.cmd[CdlReadS];
+	if (autoinput_cdlog && (active || polls))
+		SysPrintf("cdwatch: vbl=%u nop=%u locP=%u locL=%u id=%u setloc=%u readN=%u readS=%u seek=%u play=%u pause=%u stop=%u init=%u tn/td=%u mode=%u other=%u "
+			"sec=%u idrd=%u statP=%02x drv=%d quiet=%u poll=%u\n",
+			(unsigned)frame_counter, dw.cmd[CdlNop], dw.cmd[0x11], dw.cmd[0x10], dw.cmd[CdlID], dw.cmd[CdlSetloc],
+			dw.cmd[CdlReadN], dw.cmd[CdlReadS], dw.cmd[CdlSeekL] + dw.cmd[CdlSeekP], dw.cmd[CdlPlay],
+			dw.cmd[CdlPause], dw.cmd[8], dw.cmd[CdlInit], dw.cmd[0x13] + dw.cmd[0x14], dw.cmd[0x0e],
+			dw.cmd[DW_NCMD - 1], dw.sectors, dw.idrd, cdr.StatP, cdr.DriveState, dw.quiet_windows, dw.poll_windows);
+	dw.quiet_windows = active ? 0 : dw.quiet_windows + 1;
+	dw.poll_windows = (polls && !dw.sectors) ? dw.poll_windows + 1 : 0;
+
+	/* Disc-requested detector. Armed by a game CdlStop (motor off); any data read disarms it unless a
+	 * Stop came in the same window. Fires after 2 consecutive windows of >= 40 polls with no sector, no
+	 * setloc, no read/seek/play. A data read ends the request. */
+	if (dw.cmd[CdlStop])
+		dw.armed = 1;
+	else if (dw.sectors > 2)   /* the ID-check cycle reads exactly 2 sectors, one or both below LBA 24 */
+		dw.armed = 0;
+	if (dw.armed && !(cdr.StatP & STATUS_ROTATING) && polls >= 40 && !dw.sectors &&
+	    !dw.cmd[CdlSetloc] && !dw.cmd[CdlReadN] && !dw.cmd[CdlReadS] && !dw.cmd[CdlPlay] &&
+	    !dw.cmd[CdlSeekL] && !dw.cmd[CdlSeekP])
+		dw.deep_windows++;
+	else
+		dw.deep_windows = 0;
+	if (!((frame_counter / DW_WINDOW) % 30))
+		SysPrintf("cdwatch: stats vbl=%u max poll windows %u, max deep windows %u, requested %d\n",
+			(unsigned)frame_counter, dw.max_poll_windows, dw.max_deep_windows, dw.requested);
+	if (dw.poll_windows > dw.max_poll_windows) {
+		dw.max_poll_windows = dw.poll_windows;
+		SysPrintf("cdwatch: max poll windows %u (vbl=%u, polls=%u, armed=%d)\n", dw.max_poll_windows, (unsigned)frame_counter, polls, dw.armed);
+	}
+	if (!dw.requested && dw.deep_windows > dw.max_deep_windows) {
+		dw.max_deep_windows = dw.deep_windows;
+		SysPrintf("cdwatch: near-miss deep windows %u (vbl=%u, polls=%u)\n", dw.max_deep_windows, (unsigned)frame_counter, polls);
+	}
+	if (!dw.requested && dw.deep_windows >= 2) {
+		dw.requested = 1;
+		SysPrintf("disc change requested: vbl=%u polls=%u (last window) deep_windows=%u poll_windows=%u last LBA<24 read at vbl=%u statP=%02x\n",
+			(unsigned)frame_counter, polls, dw.deep_windows, dw.poll_windows, dw.last_idrd_vbl, cdr.StatP);
+	} else if (dw.requested && dw.sectors > 2) {
+		dw.requested = 0;
+		dw.max_deep_windows = 0;
+		SysPrintf("disc change request cleared: the game reads data again (vbl=%u)\n", (unsigned)frame_counter);
+	}
+	memset(dw.cmd, 0, sizeof dw.cmd);
+	dw.sectors = dw.idrd = 0;
+	dw.start_vbl = frame_counter;
+}
+
 void cdrReset() {
+	if (dw.start_vbl)
+		SysPrintf("cdwatch: game end: max poll windows %u, max deep windows %u, requested now %d\n", dw.max_poll_windows, dw.max_deep_windows, dw.requested);
+	memset(&dw, 0, sizeof dw);
+	dw.start_vbl = frame_counter;
 	memset(&cdr, 0, sizeof(cdr));
 	cdr.CurTrack = 1;
 	cdr.FilterFile = 0;
@@ -2013,6 +2118,10 @@ int cdrFreeze(gzFile f, int Mode) {
 }
 
 void LidInterrupt(void) {
+	/* A swap reopened the image: the sector ReadTrack remembers belongs to the old disc, and its buffer is
+	 * gone. Without this, a game that re-reads the sector it read last (FF9 reads LBA 10 as its disc check)
+	 * got "already read" and a NULL buffer: a read error, then a black screen forever (2026-11-16). */
+	memset(cdr.Prev, 0xff, sizeof(cdr.Prev));
 	getCdInfo();
 	cdrLidSeekInterrupt();
 }
