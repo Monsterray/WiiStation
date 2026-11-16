@@ -121,9 +121,17 @@ static void cube_callback(AESNDPB *pb, u32 state)
     if (filled != played) {
         AESND_SetVoiceBuffer(pb, ring[played % CUBE_BUFFERS], CUBE_BUF_BYTES);
         played++;
+        PERF_SET(out_dry_cur, 0);
     }
-    else
+    else {
         PERF_ADD(out_dry, CUBE_DSP_FRAME_OUT);
+        PERF_ADD(out_dry_cur, CUBE_DSP_FRAME_OUT);
+#ifdef PERF_PROF
+        if (g_perf.out_dry_cur == CUBE_DSP_FRAME_OUT)
+            PERF_INC(out_dry_runs);
+        PERF_MAX(out_dry_run_max, g_perf.out_dry_cur);
+#endif
+    }
     /* Nothing queued: hand the DSP nothing. AESND then asks again every 2 ms frame and plays
      * silence until a buffer arrives (so this counts output frames per request, like sdl.c;
      * before 2026-09-20 it added a whole buffer per request and read 12x too high). */

@@ -1694,12 +1694,13 @@ void perf_report(void)
 			fprintf(f, "\n");
 		}
 		fprintf(f, "cdpf: hit=%lu miss=%lu reads=%lu bmiss=%lu miss_us=%llu miss_worst=%lu"
-			" bmiss_us=%llu bmiss_worst=%lu slow1=%lu slow4=%lu\n",
+			" bmiss_us=%llu bmiss_worst=%lu slow1=%lu slow4=%lu slow50=%lu slow100=%lu slow200=%lu\n",
 			(unsigned long)g_perf.cd_pf_hit, (unsigned long)g_perf.cd_pf_miss,
 			(unsigned long)g_perf.cd_pf_reads, (unsigned long)g_perf.cd_pf_bmiss,
 			g_perf.cd_pf_miss_us, (unsigned long)g_perf.cd_pf_miss_worst_us,
 			g_perf.cd_pf_bmiss_us, (unsigned long)g_perf.cd_pf_bmiss_worst_us,
-			(unsigned long)g_perf.cd_slow1, (unsigned long)g_perf.cd_slow4);
+			(unsigned long)g_perf.cd_slow1, (unsigned long)g_perf.cd_slow4,
+			(unsigned long)g_perf.cd_slow50, (unsigned long)g_perf.cd_slow100, (unsigned long)g_perf.cd_slow200);
 		fprintf(f, "chd: hit=%lu miss=%lu err=%lu chd_us=%llu\n",
 			(unsigned long)g_perf.chd_hit, (unsigned long)g_perf.chd_miss,
 			(unsigned long)g_perf.chd_err, g_perf.chd_us);
@@ -1708,12 +1709,13 @@ void perf_report(void)
 			(unsigned long)g_perf.xa_trunc, (unsigned long)g_perf.xa_fill_min, (unsigned long)g_perf.xa_fill_max,
 			(unsigned long)g_perf.xa_freq, (unsigned long)g_perf.xa_stereo,
 			(unsigned long)g_perf.xa_dt_min, (unsigned long)g_perf.xa_dt_max, (unsigned long)g_perf.xa_filtered);
-		fprintf(f, "xamix: mix=%lu hold=%lu gaps=%lu gap_calls=%lu gap_samples=%lu | spu: ns=%lu pulls=%lu busy=%lu desync=%lu aev=%lu | out: dry=%lu drop=%lu\n",
+		fprintf(f, "xamix: mix=%lu hold=%lu gaps=%lu gap_calls=%lu gap_samples=%lu | spu: ns=%lu pulls=%lu busy=%lu desync=%lu aev=%lu | out: dry=%lu drop=%lu dry_runs=%lu dry_max=%lu\n",
 			(unsigned long)g_perf.xa_mix, (unsigned long)g_perf.xa_hold, (unsigned long)g_perf.xa_gaps,
 			(unsigned long)g_perf.xa_gap_calls, (unsigned long)g_perf.xa_gap_samples,
 			(unsigned long)g_perf.spu_ns, (unsigned long)g_perf.spu_pulls, (unsigned long)g_perf.spu_busy,
 			(unsigned long)g_perf.spu_desync, (unsigned long)g_perf.aev_n,
-			(unsigned long)g_perf.out_dry, (unsigned long)g_perf.out_drop);
+			(unsigned long)g_perf.out_dry, (unsigned long)g_perf.out_drop,
+			(unsigned long)g_perf.out_dry_runs, (unsigned long)g_perf.out_dry_run_max);
 		fprintf(f, "rate: ppm=%ld i=%ld min=%ld max=%ld occ_min=%lu occ_max=%lu occ_avg=%lu updates=%lu sat=%lu changes=%lu prefill=%lu | limit: debt_max=%lu debt_drops=%lu\n",
 			(long)g_perf.rate_ppm_now, (long)g_perf.rate_i_now, (long)g_perf.rate_ppm_min, (long)g_perf.rate_ppm_max,
 			(unsigned long)g_perf.rate_occ_min, (unsigned long)g_perf.rate_occ_max,

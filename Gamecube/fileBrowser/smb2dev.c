@@ -64,6 +64,8 @@
 #define SMB_TIMEOUT    10             /* seconds before a request counts as lost */
 #define PUMP_PRIO      67             /* above the emulator (64), whose frame limiter busy-waits */
 #define PUMP_POLL_MS   20             /* the pump's longest wait: libsmb2's timeouts run then */
+#define STREAM_RUN     2              /* sequential reads before the device reads far ahead */
+#define STREAM_AHEAD   8              /* blocks (128 KB) requested ahead of a streaming reader */
 #define SEQ_MASK       (0xFFFFFFFFu >> BLOCK_BITS)
 
 enum { B_FREE, B_PENDING, B_READY, B_FAILED };
@@ -86,6 +88,8 @@ typedef struct smb_file_s {
 	u32 key;
 	u64 size, pos;
 	u64 stream;   /* where the next request starts */
+	u64 last_end; /* where the previous read ended */
+	u32 run;      /* reads in a row that began where the one before ended */
 } smb_file;
 
 typedef struct {
@@ -439,6 +443,7 @@ static ssize_t smb_read(struct _reent *r, void *fd, char *ptr, size_t len)
 		len = (size_t)(f->size - f->pos);
 
 	LWP_MutexLock(lock);
+	f->run = f->pos == f->last_end ? f->run + 1 : 0;
 	while (done < len) {
 		u64 at = f->pos + done;
 		u32 want = len - done < SMB_BLOCK ? (u32)(len - done) : SMB_BLOCK;
@@ -487,7 +492,14 @@ static ssize_t smb_read(struct _reent *r, void *fd, char *ptr, size_t len)
 		stats.cache_hits++;
 		done += k;
 	}
-	top_up(f, f->pos + done, SMB_BLOCK);   /* the next block, while the game uses this one */
+	f->last_end = f->pos + done;
+	/* The next block, while the game uses this one. A reader that has gone on sequentially
+	 * for a few reads (XA speech, an FMV, CD-DA: 75-150 sectors a second, for as long as it
+	 * plays) gets STREAM_AHEAD blocks: with one request ahead the share's latency (35 ms
+	 * idle, 150 ms with the stream running, 2026-11-15) is more than the 46-93 ms a block
+	 * holds of a 2x or 1x stream, and the game waits on every block. After a jump the
+	 * reader is not streaming and costs one block again. */
+	top_up(f, f->pos + done, f->run >= STREAM_RUN ? STREAM_AHEAD * SMB_BLOCK : SMB_BLOCK);
 	LWP_MutexUnlock(lock);
 	if (!done && len) {
 		r->_errno = EIO;

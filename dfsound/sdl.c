@@ -144,6 +144,15 @@ static void SOUND_FillAudio(void *unused, Uint8 *stream, int len) {
         --len;
     }
     PERF_ADD(out_dry, len);
+#ifdef PERF_PROF
+    if (len > 0) {   /* a stretch of silence: counted once, however many callbacks it spans */
+        if (g_perf.out_dry_cur == 0)
+            PERF_INC(out_dry_runs);
+        PERF_ADD(out_dry_cur, len);
+        PERF_MAX(out_dry_run_max, g_perf.out_dry_cur);
+    } else
+        PERF_SET(out_dry_cur, 0);
+#endif
 
     // Ring buffer ran dry before satisfying the full request -- SDL does
     // not guarantee `stream` starts zeroed, so without this the tail would

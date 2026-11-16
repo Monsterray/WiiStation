@@ -311,6 +311,12 @@ static void perf_cd_done(unsigned long long t0, int ret)
 		PERF_INC(cd_slow1);
 	if (dt > 4000)
 		PERF_INC(cd_slow4);
+	if (dt > 50000)
+		PERF_INC(cd_slow50);
+	if (dt > 100000)
+		PERF_INC(cd_slow100);
+	if (dt > 200000)
+		PERF_INC(cd_slow200);
 #endif
 	PERF_ADD(io_total_us, dt);
 	if (ret > 0) {
