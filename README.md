@@ -141,4 +141,8 @@ Lightrec - developed by pcercuei - https://github.com/pcercuei/lightrec
 
 libCHDr - developed by MAME Team and rtissera - https://github.com/rtissera/libchdr
 
+Pointer hands (the built-in ones) - art from the Homebrew Channel (GPL v2) - https://github.com/fail0verflow/hbc ; the Wii Menu's own hands are read from the user's SD card (sd:/mii/cursor.ash, saved by HBC) and are never part of WiiStation or its releases
+
+Seat labels on the pointer hands - Selawik Bold, Microsoft, SIL OFL 1.1 - https://github.com/microsoft/Selawik
+
 Thanks for everyone's attention and enthusiasm, which gives me the motivation to continue this project.

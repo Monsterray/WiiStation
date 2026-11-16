@@ -470,6 +470,19 @@ static int drawTile(Graphics &gfx, int right, int y, const MarkColor &mc, char *
 	return w;
 }
 
+int Focus::seatOf(int source, char label[4])
+{
+	const int kind = source < SRC_WII ? MARK_GC : source < SRC_WUPC ? MARK_WII : source < SRC_HID ? MARK_WUPC :
+		source < SRC_DRC ? MARK_HID : MARK_DRC;
+	return pad_menu_seat(kind, source & 3, label);
+}
+
+int Focus::drawSeatTile(Graphics &gfx, int right, int y, int player, char *label)
+{
+	if (player < 0 || player > 8) player = 0;
+	return drawTile(gfx, right, y, markColors[player], label, NULL);
+}
+
 /* The corner tiles: each button with at least one focus gets one tile per controller at its
  * top-right corner, half above the top edge, chained leftward from the highest player to the
  * lowest, 1 px apart. (The buttons light themselves: Button::draw reads getFocus().) */
@@ -494,10 +507,8 @@ void Focus::drawMarks(Graphics &gfx)
 		for (int t=0; t<NUM_SRC; t++)
 		{
 			if (!srcShown[t] || srcOwner[t] != c) continue;
-			const int kind = t < SRC_WII ? MARK_GC : t < SRC_WUPC ? MARK_WII : t < SRC_HID ? MARK_WUPC :
-				t < SRC_DRC ? MARK_HID : MARK_DRC;
 			mark[n].src = t;
-			mark[n].player = pad_menu_seat(kind, t & 3, mark[n].label);
+			mark[n].player = seatOf(t, mark[n].label);
 			n++;
 		}
 		for (int a = 1; a < n; a++)		/* by player number (no seat first), then by source */

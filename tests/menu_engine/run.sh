@@ -25,8 +25,9 @@ bin5=$(mktemp "${TMPDIR:-/tmp}/cover_art_test.XXXXXX") || exit 2
 bin6=$(mktemp "${TMPDIR:-/tmp}/menu_pages_test.XXXXXX") || exit 2
 bin7=$(mktemp "${TMPDIR:-/tmp}/disc_serial_test.XXXXXX") || exit 2
 bin8=$(mktemp "${TMPDIR:-/tmp}/focus_marks_test.XXXXXX") || exit 2
+bin9=$(mktemp "${TMPDIR:-/tmp}/pointer_art_test.XXXXXX") || exit 2
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/recent_list_dir.XXXXXX") || exit 2
-trap 'rm -f "$bin" "$bin2" "$bin3" "$bin4" "$bin5" "$bin6" "$bin7" "$bin8"; rm -rf "$scratch"' EXIT
+trap 'rm -f "$bin" "$bin2" "$bin3" "$bin4" "$bin5" "$bin6" "$bin7" "$bin8" "$bin9"; rm -rf "$scratch"' EXIT
 
 "$cxx" -std=c++11 -Wall -Wextra -Wno-unused-parameter -O0 \
 	-o "$bin" \
@@ -75,6 +76,13 @@ rc=$((rc + $?))
 # The per-controller menu markers: player number, label and color of each seat.
 "$cc" -std=c11 -Wall -Wextra -O2 -o "$bin8" "$root/tests/focus_marks_test.c" || exit 2
 "$bin8"
+rc=$((rc + $?))
+
+# The pointer hands: the built-in ones, and the Wii Menu's from its local cursor.ash (SKIPs when it is not on
+# this PC; that file is Nintendo's and is never in the repository). Contact sheets go to .runs/pointers/.
+"$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -I "$root/Gamecube/libgui" -o "$bin9" \
+	"$root/tests/pointer_art_test.c" "$root/Gamecube/libgui/PointerArt.c" || exit 2
+(cd "$root" && mkdir -p .runs/pointers/parts && "$bin9")
 rc=$((rc + $?))
 
 # Decoding a cover (stb_image, JPEG and PNG) into the explorer's RGB5A3 slot; the real pack's covers when it is here.

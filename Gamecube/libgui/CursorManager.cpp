@@ -27,6 +27,14 @@
 #include "resources.h"
 #include "IPLFont.h"
 #include "Frame.h"
+#include "FocusMarks.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+extern "C" {
+#include "../../mem2_manager.h"
+}
+extern "C" void SysPrintf(char *fmt, ...);
 
 namespace menu {
 
@@ -53,14 +61,109 @@ Cursor::Cursor()
 		multiValid[i] = multiPressed[i] = false;
 		multiHover[i] = 0;
 	}
-	pointerImage = new menu::Image(CursorPointTexture, 40, 56, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
-	grabImage = new menu::Image(CursorGrabTexture, 40, 44, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+	artTried = artOk = fontOk = cursorOverButton = false;
+	memset(&art, 0, sizeof art);
+	memset(&font, 0, sizeof font);
+	memset(handImg, 0, sizeof handImg);
+	memset(handTex, 0, sizeof handTex);
+	memset(handLabel, 0, sizeof handLabel);
 }
 
 Cursor::~Cursor()
 {
-	delete pointerImage;
-	delete grabImage;
+	for (int c = 0; c < 9; c++)
+		for (int p = 0; p < PA_POSES; p++)
+		{
+			delete handImg[c][p];
+			if (handTex[c][p]) _mem2_free(handTex[c][p]);
+		}
+	pa_free(&art);
+	pa_font_free(&font);
+}
+
+/* Once, on the first draw: the Wii Menu's hands from the SD card, else the built-in ones. Any
+ * failure is the fallback, with one log line saying why. */
+void Cursor::loadArt()
+{
+	char why[96] = "";
+	u8 *file = NULL;
+	size_t size = 0;
+
+	artTried = true;
+	FILE *f = fopen("sd:/mii/cursor.ash", "rb");
+	if (f)
+	{
+		fseek(f, 0, SEEK_END);
+		long len = ftell(f);
+		fseek(f, 0, SEEK_SET);
+		if (len > 0 && len <= 65536)
+		{
+			file = (u8*)malloc((size_t)len);
+			if (file && fread(file, 1, (size_t)len, f) == (size_t)len) size = (size_t)len;
+			else { free(file); file = NULL; }
+		}
+		fclose(f);
+		if (!file) snprintf(why, sizeof why, "cursor.ash is empty, too big or unreadable");
+	}
+	else
+		snprintf(why, sizeof why, "no sd:/mii/cursor.ash");
+	if (file)
+	{
+		if (pa_load_menu(&art, file, size, why, sizeof why) == 0)
+		{
+			artOk = true;
+			SysPrintf((char*)"pointers: the Wii Menu's hands from sd:/mii/cursor.ash\n");
+		}
+		free(file);
+	}
+	if (!artOk)
+	{
+		char why2[96] = "";
+		if (pa_load_builtin(&art, HandArtData, HandArtData_length, why2, sizeof why2) == 0)
+		{
+			artOk = true;
+			SysPrintf((char*)"pointers: built-in hands (%s)\n", why);
+		}
+		else
+			SysPrintf((char*)"pointers: no hands: %s\n", why2);
+	}
+	char why3[96] = "";
+	fontOk = pa_font_load(&font, SeatFontData, SeatFontData_length, why3, sizeof why3) == 0;
+	if (!fontOk) SysPrintf((char*)"pointers: no seat labels: %s\n", why3);
+}
+
+/* The hand of one seat color in one pose, with label on its palm. Made on first use (a few
+ * microseconds), and again when the label changes (a multitap plugged in). */
+Image* Cursor::handImage(int color, int pose, const char *label)
+{
+	if (color < 0 || color > 8) color = 0;
+	if (!artTried) loadArt();
+	if (!artOk || pose < 0 || pose >= PA_POSES) return NULL;
+	if (!label) label = "";
+	if (handImg[color][pose] && !strncmp(handLabel[color][pose], label, 3))
+		return handImg[color][pose];
+	const PaPose &p = art.pose[pose];
+	const size_t bytes = (size_t)p.w * p.h * 4;
+	u8 *rgba = (u8*)malloc(bytes);
+	u8 *tex = (u8*)_mem2_memalign(32, (uint32_t)bytes);
+	if (!rgba || !tex)
+	{
+		free(rgba);
+		if (tex) _mem2_free(tex);
+		return handImg[color][pose];
+	}
+	pa_compose(&p, markColors[color].r, markColors[color].g, markColors[color].b, rgba);
+	if (fontOk && label[0])
+		pa_label(&font, &p, label, markColors[color].r, markColors[color].g, markColors[color].b, rgba);
+	pa_to_gx(rgba, p.w, p.h, tex);
+	free(rgba);
+	DCFlushRange(tex, (u32)bytes);
+	delete handImg[color][pose];
+	if (handTex[color][pose]) _mem2_free(handTex[color][pose]);
+	handTex[color][pose] = tex;
+	handImg[color][pose] = new menu::Image(tex, p.w, p.h, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+	snprintf(handLabel[color][pose], sizeof handLabel[color][pose], "%s", label);
+	return handImg[color][pose];
 }
 
 void Cursor::updateMulti()
@@ -164,6 +267,7 @@ void Cursor::updateCursor()
 				hoverOverComponent->setFocus(false);
 				hoverOverComponent = NULL;
 			}
+			cursorOverButton = false;
 			std::vector<CursorEntry>::iterator iteration;
 			for (iteration = cursorList.begin(); iteration != cursorList.end(); ++iteration)
 			{
@@ -173,6 +277,7 @@ void Cursor::updateCursor()
 				if(	(cursorX > box[0]) && (cursorX < box[1]) &&
 					(cursorY > box[2]) && (cursorY < box[3]))
 				{
+					if ((*iteration).comp->getType() == Component::TYPE_BUTTON) cursorOverButton = true;
 					setCursorFocus((*iteration).comp);
 					if (frameSwitch) break;
 				}
@@ -235,42 +340,50 @@ bool Cursor::pointerBox(const CursorEntry &entry, float box[4])
 	return true;
 }
 
-void Cursor::drawPointer(Graphics& gfx, float x, float y, float rot, bool grab)
+void Cursor::drawPointer(Graphics& gfx, float x, float y, float rot, int pose, int color, const char* label)
 {
-	int width, height;
+	Image *image = handImage(color, pose, label);
+	if (!image) return;
+	const PaPose &p = art.pose[pose];
+
 	gfx.enableBlending(true);
 	gfx.setTEV(GX_REPLACE);
 
 	gfx.setDepth(-10.0f);
 	gfx.newModelView();
 	gfx.rotate(rot);
-	gfx.translate(-imageCenterX, -imageCenterY, 0.0f);
+	gfx.translate(-p.hx * art.scale, -p.hy * art.scale, 0.0f);
 	gfx.translateApply(x, y, 0.0f);
 	gfx.loadModelView();
 	gfx.loadOrthographic();
 
-	if(grab)
-	{
-		grabImage->activateImage(GX_TEXMAP0);
-		width = 40;
-		height = 44;
-	}
-	else
-	{
-		pointerImage->activateImage(GX_TEXMAP0);
-		width = 40;
-		height = 56;
-	}
-	gfx.drawImage(0, 0, 0, width, height, 0.0, 1.0, 0.0, 1.0);
+	image->activateImage(GX_TEXMAP0);
+	gfx.drawImage(0, 0, 0, (int)(p.w * art.scale + 0.5f), (int)(p.h * art.scale + 0.5f), 0.0, 1.0, 0.0, 1.0);
+}
+
+/* A hand's pose: grab while A or B is held, point over a button, open over nothing */
+static int handPose(bool held, bool overButton)
+{
+	return held ? PA_GRAB : overButton ? PA_POINT : PA_OPEN;
 }
 
 void Cursor::drawCursor(Graphics& gfx)
 {
+	char label[4];
+	/* a shared page has one cursor: the first remote's seat color, no label */
 	if(cursorX > 0.0f || cursorY > 0.0f)
-		drawPointer(gfx, cursorX, cursorY, cursorRot, pressed);
+	{
+		int player = activeChan >= 0 ? Focus::seatOf(Focus::SRC_WII + activeChan, label) : 0;
+		drawPointer(gfx, cursorX, cursorY, cursorRot, handPose(pressed, cursorOverButton), player ? player : 1, NULL);
+	}
+	/* a page with a focus per controller: each remote its own hand, its own seat color and label */
 	for (int i = 0; i < 4; i++)
 		if (multiValid[i])
-			drawPointer(gfx, multiX[i], multiY[i], multiRot[i], multiPressed[i]);
+		{
+			int player = Focus::seatOf(Focus::SRC_WII + i, label);
+			drawPointer(gfx, multiX[i], multiY[i], multiRot[i], handPose(multiPressed[i], multiHover[i] != NULL),
+				    player, label);
+		}
 
 /*	GXColor debugColor = (GXColor) {255, 100, 100, 255};
 	IplFont::getInstance().drawInit(debugColor);

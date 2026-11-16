@@ -22,6 +22,7 @@
 #define CURSORMANAGER_H
 
 #include "GuiTypes.h"
+#include "PointerArt.h"
 
 namespace menu {
 
@@ -65,14 +66,25 @@ private:
 	 * the button it is over takes that remote's focus (Focus::pointAt). The shared pages use
 	 * the single cursor below, as before. */
 	void updateMulti();
-	void drawPointer(Graphics& gfx, float x, float y, float rot, bool grab);
+	/* The pointer hands (PointerArt.h): the Wii Menu's own when HBC saved sd:/mii/cursor.ash, else the
+	 * built-in ones. A hand is made the first time it is drawn: pose x seat color (0 = gray, 1..8), with
+	 * the seat label baked on the palm (made again when the label changes). */
+	void loadArt();
+	Image* handImage(int color, int pose, const char* label);
+	void drawPointer(Graphics& gfx, float x, float y, float rot, int pose, int color, const char* label);
 	float multiX[4], multiY[4], multiRot[4];
 	bool multiValid[4], multiPressed[4];
 	Component *multiHover[4];
 
 	Frame *currentFrame;
 	std::vector<CursorEntry> cursorList;
-	Image *pointerImage, *grabImage;
+	PaArt art;
+	PaFont font;
+	bool artTried, artOk, fontOk;
+	Image *handImg[9][PA_POSES];
+	u8 *handTex[9][PA_POSES];
+	char handLabel[9][PA_POSES][4];
+	bool cursorOverButton;
 	float cursorX, cursorY, cursorRot, imageCenterX, imageCenterY;
 	Component *foundComponent, *hoverOverComponent;
 	bool pressed, frameSwitch, clearInput, freezeAction;

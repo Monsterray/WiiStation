@@ -43,8 +43,10 @@ int main(void)
 
 	/* The colors differ; index 0 (no seat) is the gray */
 	CHECK(markColors[0].r == markColors[0].g && markColors[0].g == markColors[0].b);
-	CHECK(markColors[1].r == 20 && markColors[1].g == 140 && markColors[1].b == 230);   /* 1 blue */
-	CHECK(markColors[2].r == 225 && markColors[2].g == 35 && markColors[2].b == 35);    /* 2 red */
+	CHECK(markColors[1].r == 0 && markColors[1].g == 140 && markColors[1].b == 255);   /* 1 blue */
+	CHECK(markColors[2].r == 255 && markColors[2].g == 56 && markColors[2].b == 56);    /* 2 red */
+	CHECK(markColors[3].r == 16 && markColors[3].g == 189 && markColors[3].b == 13);    /* 3 green */
+	CHECK(markColors[4].r == 255 && markColors[4].g == 156 && markColors[4].b == 0);    /* 4 orange */
 	CHECK(markColors[8].r == 235 && markColors[8].g == 80 && markColors[8].b == 150);   /* 8 pink */
 	for (p = 1; p < 9; p++)
 		for (s = p + 1; s < 9; s++)

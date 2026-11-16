@@ -12,16 +12,17 @@
 /* The kinds of controller the menu reads (pad_menu_seat's first argument) */
 enum { MARK_GC = 0, MARK_WII = 1, MARK_WUPC = 2, MARK_HID = 3, MARK_DRC = 4 };
 
-/* Players 1..8: blue, red, green, orange-yellow, purple, orange, teal, pink. dark: the label is
+/* Players 1..8: blue, red, green, orange-yellow, purple, orange, teal, pink. Seats 1-4 are the Wii
+ * Menu's own player colors (cursor.ash: (0,140,255), (255,56,56), (16,189,13), (255,156,0)). dark: the label is
  * dark ink (on the light colors), else white. Index 0 is the gray of a controller with no seat. */
 typedef struct { unsigned char r, g, b, dark; } MarkColor;
 
 static const MarkColor markColors[9] = {
 	{140, 140, 140, 0},
-	{ 20, 140, 230, 0},
-	{225,  35,  35, 0},
-	{ 40, 165,  60, 0},
-	{245, 170,  10, 1},
+	{  0, 140, 255, 0},
+	{255,  56,  56, 0},
+	{ 16, 189,  13, 0},
+	{255, 156,   0, 1},
 	{150,  60, 200, 0},
 	{240, 105,  20, 1},
 	{  0, 175, 190, 0},

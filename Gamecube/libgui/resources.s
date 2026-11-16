@@ -87,3 +87,19 @@
    StyleAButtonSelectOnFocusTexture_length:
    .long (StyleAButtonSelectOnFocusTexture_length - StyleAButtonSelectOnFocusTexture)
    
+
+   .globl HandArtData
+   .balign 32
+   HandArtData:
+   .incbin	"../libgui/resources/Hand.bin"
+   .globl HandArtData_length
+   HandArtData_length:
+   .long (HandArtData_length - HandArtData)
+
+   .globl SeatFontData
+   .balign 32
+   SeatFontData:
+   .incbin	"../libgui/resources/SeatFont.bin"
+   .globl SeatFontData_length
+   SeatFontData_length:
+   .long (SeatFontData_length - SeatFontData)

@@ -52,6 +52,10 @@ public:
 	bool pointAt(int source, Component* button);
 	/* The corner tiles of the buttons that have a focus (multi-focus mode only) */
 	void drawMarks(Graphics& gfx);
+	/* A source's seat: the player 1..8 (0 = none) and its label ("1", "1A", "-") */
+	static int seatOf(int source, char label[4]);
+	/* One seat tile, as the corner tiles are drawn, with its right edge at right and top at y */
+	static int drawSeatTile(Graphics& gfx, int right, int y, int player, char* label);
 	bool actionIsBack() const;
 	Component* actionTarget() const;
 	/* The button the next frame switch gives focus to. MenuContext sets it on a Back. */
