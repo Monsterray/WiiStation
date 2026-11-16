@@ -144,7 +144,14 @@ static void layout()
 	if (!view->show(page, true))
 		SysPrintf("DiscChangeFrame: the page does not fit the menu engine\n");
 	for (int i = 0; i < discs.n && swapRows; i++)
+	{
 		view->setLit(rowSwap[i / SLOTS], i % SLOTS, i == target);
+		/* The theme's inactive tone is barely darker than an active button, so the disc in the drive is faded
+		 * on this page: it reads as a label, not a choice. (Order: focus, inactive, active, selected, label.) */
+		static GXColor choice[5] = {{255, 255, 255, 255}, {200, 200, 200, 255}, {255, 255, 255, 255}, {255, 255, 255, 255}, {255, 255, 255, 255}};
+		static GXColor inDrive[5] = {{255, 255, 255, 255}, {255, 255, 255, 90}, {255, 255, 255, 255}, {255, 255, 255, 255}, {255, 255, 255, 255}};
+		discButton(i)->setButtonColors(i == discs.current ? inDrive : choice);
+	}
 	shownTarget = target;
 }
 
@@ -157,7 +164,7 @@ static void swapTo(int disc)
 	else
 	{
 		failed = true;   /* the old disc is in the drive still; Auto stops counting, the player decides */
-		snprintf(failedText, sizeof failedText, "%s did not open", discs.disc[disc].label);
+		snprintf(failedText, sizeof failedText, "Cannot open %s", discs.disc[disc].label);
 	}
 }
 

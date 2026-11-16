@@ -55,6 +55,8 @@ extern "C" {
 #include "../fileBrowser/fileBrowser-DVD.h"
 #include "../fileBrowser/fileBrowser-CARD.h"
 #include "../fileBrowser/fileBrowser-SMB.h"
+#include "../fileBrowser/m3u.h"
+#include "../disc_change.h"
 #include "../fileBrowser/smb2dev.h"
 #include "../fileBrowser/explorer_info.h"
 #include "../fileBrowser/recent_list.h"
@@ -974,16 +976,11 @@ static bool fbReadInfo(int i)
 	if (ei_wants_disc_count(e.name))
 	{
 		discs = 0;
-		FILE *f = fopen(e.name, "rb");
-		if (f)
+		if (!strcmp(ei_format(e.name), "M3U"))
+			discs = m3u_read(e.name, NULL, 0);
+		else if (FILE *f = fopen(e.name, "rb"))
 		{
-			if (!strcmp(ei_format(e.name), "M3U"))
-			{
-				char text[2048];
-				discs = ei_m3u_discs(text, (unsigned)fread(text, 1, sizeof text, f));
-			}
-			else
-				discs = ei_pbp_discs(fbReadAt, f);
+			discs = ei_pbp_discs(fbReadAt, f);
 			fclose(f);
 		}
 	}
@@ -1084,16 +1081,11 @@ static bool fbPumpFolderGame(int focus)
 	if (ei_wants_disc_count(g->path))
 	{
 		discs = 0;
-		FILE *f = fopen(g->path, "rb");
-		if (f)
+		if (!strcmp(ei_format(g->path), "M3U"))
+			discs = m3u_read(g->path, NULL, 0);
+		else if (FILE *f = fopen(g->path, "rb"))
 		{
-			if (!strcmp(ei_format(g->path), "M3U"))
-			{
-				char text[2048];
-				discs = ei_m3u_discs(text, (unsigned)fread(text, 1, sizeof text, f));
-			}
-			else
-				discs = ei_pbp_discs(fbReadAt, f);
+			discs = ei_pbp_discs(fbReadAt, f);
 			fclose(f);
 		}
 	}
@@ -1822,6 +1814,8 @@ void fileBrowserFrame_LoadFile(int i)
 		}
 		else		// If not.
 		{
+			if (*discChange_playlistError())	/* a playlist that did not resolve says which disc and why */
+				snprintf(feedback_string, sizeof(feedback_string), "%s", discChange_playlistError());
 			menu::MessageBox::getInstance().setMessage(feedback_string);
 		}
 

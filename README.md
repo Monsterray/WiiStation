@@ -48,6 +48,7 @@ WiiStation (formerly WiiSXRX_2022), is a Sony PlayStation 1 (PS1/PSX/PSone) emul
 * PS1 Multitap support! With options for enabling them on both Port 1 and Port 2, supports up to 8 players. (Needs to be enabled in emulator settings and controllers need to be set for use the Multitap adequately)
 
 * Support for BIN+CUE, ISO, IMG, and eboot PBP (a compressed format for PS1 games on PSP) formats.
+* Multi-disc games: an `.m3u` playlist (one image per line) boots its first disc and lists its discs when the game asks for another; without one, the other discs are found by name in the game's folder.
 
 * CHD v1-v5 compressed format support with the [libCHDr](https://github.com/rtissera/libchdr) library from rtissera and [MAME](https://github.com/mamedev/mame).
 

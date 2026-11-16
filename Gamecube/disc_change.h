@@ -20,6 +20,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#include "fileBrowser/fileBrowser.h"   /* fileBrowser_file (its header has no extern "C" of its own) */
 
 #define DC_MAX_DISCS 8    /* two rows of four buttons on the prompt page (MenuEngine.h MAX_SLOTS) */
 #define DC_LABEL     16
@@ -48,6 +49,13 @@ void discChange_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 /* 1 (and a perf.log line) when the request is to be kept without a prompt: an Ask-mode request in a chained run
  * that scripted no "discprompt" keys, which would wait for ever. */
 int  discChange_unattended(void);
+
+/* The playlist step of loading a game (loadISO, before it closes the game that runs). A file that is not an
+ * .m3u: 0, and the game has no playlist. An .m3u: its first disc replaces file->name, its discs are kept for
+ * discChange_list, and 0. When the playlist does not open, is empty or its first disc is missing: -1, file is
+ * unchanged, the game that runs goes on, and discChange_playlistError() says why in a few short lines. */
+int  discChange_openPlaylist(fileBrowser_file *file);
+const char *discChange_playlistError(void);
 
 /* The game's discs: the playlist's entries when the game was loaded from an .m3u, the images of a multi-disc PBP,
  * else the folder's (next_disc.h). Always at least the disc in the drive. */

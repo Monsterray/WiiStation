@@ -4,6 +4,7 @@
  **/
 
 #include <dirent.h>
+#include <strings.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -12,6 +13,7 @@ extern "C" {
 #include "../cdrom.h"      /* cdrDiscChangeRequested, cdrDiscRequestDone */
 #include "../cdriso.h"     /* cdrIsoMultidiskCount / Select: the discs inside a PBP */
 #include "fileBrowser/fileBrowser.h"
+#include "fileBrowser/m3u.h"
 }
 #include "disc_change.h"
 #include "perf_prof.h"   /* perf_log_open */
@@ -122,10 +124,84 @@ static void listFolder(dc_list *out)
 	}
 }
 
+/* The game's playlist, when it was loaded from an .m3u (discChange_openPlaylist). Its discs, not the folder's. */
+static char playlist[DC_MAX_DISCS][M3U_PATH];
+static int playlistN;
+static char playlistError[96];
+
+static bool isPlaylist(const char *name)
+{
+	const char *dot = strrchr(name, '.');
+	return dot && !strcasecmp(dot, ".m3u");
+}
+
+static bool opens(const char *path)
+{
+	FILE *f = path[0] ? fopen(path, "rb") : NULL;
+	if (f)
+		fclose(f);
+	return f != NULL;
+}
+
+static int playlistFail(const char *what, const char *name)
+{
+	snprintf(playlistError, sizeof playlistError, "%s\n%.44s", what, name);
+	return -1;
+}
+
+extern "C" const char *discChange_playlistError(void) { return playlistError; }
+
+extern "C" int discChange_openPlaylist(fileBrowser_file *file)
+{
+	static char entries[DC_MAX_DISCS][M3U_PATH];   /* off the menu's stack; copied to playlist once the first disc opens */
+	const char *slash = strrchr(file->name, '/');
+	const char *name = slash ? slash + 1 : file->name;
+
+	playlistError[0] = 0;
+	if (!isPlaylist(file->name)) {
+		playlistN = 0;
+		return 0;
+	}
+	int n = m3u_read(file->name, entries, DC_MAX_DISCS);
+	if (n < 0)
+		return playlistFail("Cannot open the playlist", name);
+	if (n == 0)
+		return playlistFail("The playlist has no discs", name);
+	if (!opens(entries[0]) || strlen(entries[0]) >= sizeof file->name)
+		return playlistFail("Cannot open Disc 1", name);
+
+	memcpy(playlist, entries, sizeof playlist);
+	playlistN = n < DC_MAX_DISCS ? n : DC_MAX_DISCS;
+	snprintf(file->name, sizeof file->name, "%s", entries[0]);
+	return 0;
+}
+
+/* The playlist's discs, in its order: false when the disc in the drive is not one of them (the player loaded
+ * another game since), and the folder answers instead. */
+static bool listPlaylist(dc_list *out)
+{
+	int current = -1;
+	for (int i = 0; i < playlistN; i++)
+		if (!strcmp(playlist[i], isoFile.name))
+			current = i;
+	if (current < 0)
+		return false;
+	out->n = playlistN;
+	out->current = current;
+	for (int i = 0; i < out->n; i++) {
+		setLabel(out->disc[i], i + 1);
+		snprintf(out->disc[i].path, ND_PATH, "%s", playlist[i]);
+		out->disc[i].pbpDisc = -1;
+	}
+	return true;
+}
+
 extern "C" void discChange_list(dc_list *out)
 {
 	memset(out, 0, sizeof *out);
-	if (cdrIsoMultidiskCount > 1)
+	if (listPlaylist(out))
+		;
+	else if (cdrIsoMultidiskCount > 1)
 		listPbp(out);
 	else
 		listFolder(out);

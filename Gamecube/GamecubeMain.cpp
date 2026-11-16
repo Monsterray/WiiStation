@@ -1914,8 +1914,15 @@ int loadISOSwap(fileBrowser_file* file) {
 
 
 // loadISO loads an ISO, resets the system and loads the save.
-int loadISO(fileBrowser_file* file)
+int loadISO(fileBrowser_file* picked)
 {
+	// An .m3u playlist boots its first disc and keeps its discs for the disc change prompt. A playlist that does
+	// not resolve is refused here, before the game that runs is closed. The caller's entry keeps the playlist's name.
+	fileBrowser_file disc1 = *picked;
+	fileBrowser_file* file = &disc1;
+	if (discChange_openPlaylist(file) < 0)
+		return -1;
+
 	// Refresh file pointers
 	memset(&isoFile, 0, sizeof(fileBrowser_file));
 	memset(&cddaFile, 0, sizeof(fileBrowser_file));

@@ -73,13 +73,6 @@ static int discsOf(const unsigned char *p, unsigned long n)
 	return ei_pbp_discs(memRead, &m);
 }
 
-static void m3u(const char *text, int want, const char *what)
-{
-	char got[16];
-	snprintf(got, sizeof got, "%d", ei_m3u_discs(text, (unsigned)strlen(text)));
-	check(ei_m3u_discs(text, (unsigned)strlen(text)) == want, what, got);
-}
-
 /* A fake tree for ei_find_game: "dir" -> "f:path|d:path|..." in listing order */
 static const struct { const char *dir; const char *kids; } TREE[] = {
 	{ "sd:/a",       "f:sd:/a/readme.txt|d:sd:/a/b|f:sd:/a/cover.png" },
@@ -232,16 +225,6 @@ int main(int argc, char **argv)
 		check(discsOf(img, sizeof img) == 0, "an empty disc table is no game", 0);
 		check(ei_pbp_discs(0, 0) == 0, "no reader", 0);
 	}
-
-	/* M3U */
-	m3u("Final Fantasy IX (USA) (Disc 1).chd\r\nFinal Fantasy IX (USA) (Disc 2).chd\r\n"
-	    "Final Fantasy IX (USA) (Disc 3).chd\r\nFinal Fantasy IX (USA) (Disc 4).chd\r\n", 4, "four lines, CRLF");
-	m3u("#EXTM3U\n#a comment\nDisc 1.cue\n\n   \nDisc 2.cue", 2, "comments and blanks do not count; no final newline");
-	m3u("\xEF\xBB\xBF#EXTM3U\nDisc 1.cue\n", 1, "a byte order mark before a comment");
-	m3u("  Disc 1.cue  \n\tDisc 2.cue\t\n", 2, "indented lines");
-	m3u("", 0, "an empty playlist");
-	m3u("\n\n\r\n", 0, "only line breaks");
-	m3u("Disc 1.cue", 1, "one line");
 
 	/* The facts strip's texts */
 	{

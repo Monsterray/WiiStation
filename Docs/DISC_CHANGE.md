@@ -1,7 +1,7 @@
 # Disc-change request detector
 
-Status: detector, next-disc lookup and the on-screen prompt are done (the prompt: see "The prompt"). Playlists
-(`.m3u`) are not built yet.
+Status: detector, next-disc lookup, the on-screen prompt and `.m3u` playlists are done (see "The prompt" and
+"Playlists").
 
 ## What a game does when it wants another disc (measured on FF9, disc 1 in the drive, save from disc 3)
 
@@ -63,3 +63,21 @@ Chains (stage discs 2-4 with `WSX_ISOS=...`, the save `--card .runs/ff9card/save
 `dc_ff9prompt_keep` (B), `dc_ff9prompt_hold` (L: leaves the page open; `--env FRAMES_DUMP=True --env KEEP=60`
 photographs it, since the CPU is stopped and vblank xfb dumps freeze). `d_type` comes from the devoptab's `st_mode`
 (libfat, SMB, iso9660 all fill it), and `discChange_swap` refuses a path longer than a fileBrowser name.
+
+## Playlists (`.m3u`; `Gamecube/fileBrowser/m3u.c`, host test `tests/m3u_test.c`)
+
+The file browser lists `.m3u` files on SD, USB, SMB and DVD (one filter, `discExts[]` in `fileBrowser-libfat.c`).
+One pure-C parser, `m3u_parse`, serves the browser's disc count, the loader and the prompt. It takes a UTF-8 BOM,
+CRLF/CR/LF, `#` lines (`#EXTM3U`, `#EXTINF`), blank lines, spaces around a line, no final line end and either
+slash. A path with a device (`sd:/...`) or a leading slash (the playlist's own device) is absolute; any other
+is relative to the playlist's folder (`./x`, `sub/x` and `../x` work). Up to 8 discs are used; a path too long
+for the buffer counts as a disc that does not open.
+
+`loadISO` calls `discChange_openPlaylist` before it closes the running game. The first entry becomes the disc
+that boots; the other entries are kept for `discChange_list`, which uses them (in the playlist's order, labelled
+Disc 1..N) while the disc in the drive is one of them, and falls back to the folder lookup otherwise. A playlist
+that does not open, is empty, or whose first disc is missing is refused with a message box ("Cannot open
+Disc 1", the playlist's name under it) and the running game is untouched. A missing later disc shows
+"Cannot open Disc N" in the prompt; the old disc stays in the drive. The Recent list keeps the `.m3u` path.
+Test: `scripts/chains/dc_ff9m3u.txt` (a playlist mixing a full path, `..\` with backslashes, a leading slash and
+`../`; the fixture is `.runs/m3u_fixture`, passed as `WSX_EXTRA_ISOS`).

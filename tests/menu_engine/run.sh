@@ -25,8 +25,9 @@ bin5=$(mktemp "${TMPDIR:-/tmp}/cover_art_test.XXXXXX") || exit 2
 bin6=$(mktemp "${TMPDIR:-/tmp}/menu_pages_test.XXXXXX") || exit 2
 bin7=$(mktemp "${TMPDIR:-/tmp}/disc_serial_test.XXXXXX") || exit 2
 bin8=$(mktemp "${TMPDIR:-/tmp}/next_disc_test.XXXXXX") || exit 2
+bin9=$(mktemp "${TMPDIR:-/tmp}/m3u_test.XXXXXX") || exit 2
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/recent_list_dir.XXXXXX") || exit 2
-trap 'rm -f "$bin" "$bin2" "$bin3" "$bin4" "$bin5" "$bin6" "$bin7" "$bin8"; rm -rf "$scratch"' EXIT
+trap 'rm -f "$bin" "$bin2" "$bin3" "$bin4" "$bin5" "$bin6" "$bin7" "$bin8" "$bin9"; rm -rf "$scratch"' EXIT
 
 "$cxx" -std=c++11 -Wall -Wextra -Wno-unused-parameter -O0 \
 	-o "$bin" \
@@ -77,6 +78,13 @@ rc=$((rc + $?))
 	"$root/tests/next_disc_test.c" \
 	"$root/Gamecube/fileBrowser/next_disc.c" || exit 2
 "$bin8"
+rc=$((rc + $?))
+
+# The .m3u playlist parser (BOM, line ends, comments, slashes, device and relative paths, limits).
+"$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$bin9" \
+	"$root/tests/m3u_test.c" \
+	"$root/Gamecube/fileBrowser/m3u.c" || exit 2
+"$bin9" "$scratch"
 rc=$((rc + $?))
 
 # Decoding a cover (stb_image, JPEG and PNG) into the explorer's RGB5A3 slot; the real pack's covers when it is here.

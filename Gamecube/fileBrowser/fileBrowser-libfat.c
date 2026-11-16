@@ -294,6 +294,7 @@ static bool hasExt(const char *name, const char *ext) {
  * "readme.cue.txt" is not a .cue. */
 static const char *const discExts[] = {
     ".cue", ".ccd", ".toc", ".mds", ".iso", ".pbp", ".cbn", ".chd", ".exe",
+    ".m3u",                        /* a playlist of one game's discs (m3u.h); the SD, SMB and DVD listings all come through here */
     ".bin", ".img", ".mdf",        /* data files: hidden again below when their sheet is there */
 };
 
