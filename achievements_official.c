@@ -937,13 +937,20 @@ static void warn_screen(const char *title, const char *desc)
 	achievements_notify(&n);
 }
 
+/* No answer from RetroAchievements: no secure connection in this build or on the card, a request
+ * that failed (ra_transport_failure() says how), or a server error */
+static int connection_lost(void)
+{
+	return net_failed || !ra_transport_available() || ra_transport_failure()[0];
+}
+
 /* The account this game load wants did not work (no file, a failed login). A linked Mii: this
  * Wii's account loads the set in spectator mode, so nothing is sent to it, and that Mii earns
  * Local with the others. Else (this Wii's own account, or no such account): no set. Nothing
  * tries a password again by itself. */
 static void local_fail(const char *why)
 {
-	int net = net_failed || !ra_transport_available();
+	int net = connection_lost();
 	const char *title, *desc;
 	if (!offline && local_hash[0] && local_cached(local_hash)) {   /* the card's copy, however old */
 		offline = 1;
@@ -959,7 +966,7 @@ static void local_fail(const char *why)
 	/* Said plainly on the screen, whatever the cause: a player who turned Local on and sees
 	 * nothing cannot tell a missing file from an unknown disc. */
 	if (net) {
-		title = "Local: no connection, no saved set";
+		title = "Local: no saved set";
 		desc = ra_transport_failure()[0] ? ra_transport_failure() : "Go online once to save it";
 	} else if (strstr(why, "ccount")) {
 		title = "Local: no account";
@@ -1007,8 +1014,8 @@ static void account_failed(const char *why)
 	}
 	snprintf(state, sizeof state, "%s", why);
 	game_hash[0] = 0;
-	if (!ra_transport_available() || net_failed || ra_transport_failure()[0])
-		warn_screen("Official: no connection, no set", ra_transport_failure()[0] ? ra_transport_failure() : why);
+	if (connection_lost())
+		warn_screen("Official: no set", ra_transport_failure()[0] ? ra_transport_failure() : why);
 	else
 		warn_screen("Official: not signed in", why);
 }
@@ -1080,17 +1087,15 @@ static void game_loaded_cb(int result, const char *error, rc_client_t *c, void *
 		snprintf(load_error, sizeof load_error, "%s", error ? error : "");
 		if (local_mode && !offline) local_retry = 1;   /* the card's copy, if there is one (local_pending) */
 		else if (local_mode) local_fail("No set for this disc");
-		else if (result == RC_NO_GAME_LOADED && achievements_notify) {
+		else if (result == RC_NO_GAME_LOADED) {
 			/* RetroAchievements answered and knows no game by this disc's hash: another release
 			 * or a changed image (Gex 3 SLUS-00806 here: a2812183..., while RA has a set for
 			 * the game). Said on the screen, or the player waits for achievements that never come. */
-			achievement_notice_t n;
-			memset(&n, 0, sizeof n);
-			n.kind = ACH_NOTICE_WARNING;
-			n.title = "No achievements for this disc";
-			n.desc = "RetroAchievements does not know this version";
-			achievements_notify(&n);
-		}
+			warn_screen("No achievements for this disc", "RetroAchievements does not know this version");
+		} else if (connection_lost())
+			warn_screen("Official: no set", ra_transport_failure()[0] ? ra_transport_failure() : "No answer from RetroAchievements");
+		else
+			warn_screen("Official: no set for this disc", load_error[0] ? load_error : "RetroAchievements did not load it");
 		return;
 	}
 	game_loaded = 1;

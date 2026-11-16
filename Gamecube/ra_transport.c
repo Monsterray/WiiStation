@@ -429,7 +429,9 @@ static void perform(Request *r)
 	if (res != CURLE_OK) {   /* the operation and the code only: never the URL or the body */
 		SysPrintf("Achievements: HTTPS request failed (curl %d)\n", (int)res);
 		snprintf(failure, sizeof failure, "%s (curl %d)", curl_words(res), (int)res);
-	} else
+	} else if (http >= 400)   /* the server answered, with a refusal or an error page */
+		snprintf(failure, sizeof failure, "the server answered with an error (HTTP %d)", (int)http);
+	else
 		failure[0] = 0;
 #ifdef PERF_PROF
 	{	/* the cost of a request: wall time, of which the TLS handshake; bytes back */

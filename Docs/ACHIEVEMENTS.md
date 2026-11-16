@@ -965,7 +965,7 @@ a game reload: the mode is read when a game loads.
 
 | Title | Meaning |
 |---|---|
-| Local: no connection, no saved set | no network, TLS seed, clock or certificate problem; the second line says which (for example "certificate not accepted: check cacert.pem and the Wii's date (curl 60)") |
+| Local: no saved set | no answer from the server and no copy on the card: no network, TLS seed, clock or certificate problem, or a server error; the second line says which (for example "certificate not accepted: check cacert.pem and the Wii's date (curl 60)") |
 | Local: no account | no `ra_account.ini` and no linked Mii account |
 | Local: login failed | RetroAchievements refused the account in `ra_account.ini` |
 | Local: no achievements for this disc | RetroAchievements does not know this dump (another version of the game) |
@@ -973,4 +973,7 @@ a game reload: the mode is read when a game loads.
 | Local: journal unreadable | the Local journal on the card cannot be read; nothing is earned |
 | No achievements for this game | a .exe has no disc to identify |
 | No achievements: disc not identified | the disc image has no PS1 boot file, or cannot be read for its hash |
-| Official: no connection, no set / not signed in | the Official login failed: the second line says why |
+| Official: no set | no answer from the server (login or game load); the second line says why, as for Local |
+| Official: not signed in | the account file is missing or RetroAchievements refused it |
+| Official: no set for this disc | the server answered but the set did not load; the second line is its words |
+| No achievements for this disc | Official: RetroAchievements does not know this dump |
