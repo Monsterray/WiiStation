@@ -422,6 +422,7 @@ static int pf_secbytes;                      /* bytes per sector in this image: 
 static long pf_filepos = -1;                 /* where pf_handle's stream is, to skip redundant seeks */
 static int cd_net_image;                     /* the image is on smb: and read by a reader cdrIsoNetReady() knows */
 static char cd_main_path[MAXPATHLEN];        /* the file cdHandle is open on (the .bin may differ from the .cue) */
+static char cd_sub_path[MAXPATHLEN];         /* the .sub on smb:, for the fetch ahead of the position polls; else empty */
 
 #ifdef PERF_PROF
 #include <malloc.h>
@@ -1727,6 +1728,11 @@ static int opensubfile(const char *isoname) {
 
 	subHandle = fopen(subname, "rb");
 	sub_cache_sector = -1;
+	cd_sub_path[0] = 0;
+	if (subHandle != NULL && !strncasecmp(subname, "smb:", 4)) {
+		strncpy(cd_sub_path, subname, sizeof(cd_sub_path) - 1);
+		cd_sub_path[sizeof(cd_sub_path) - 1] = 0;
+	}
 	if (subHandle == NULL)
 		return -1;
 	/* A small buffer, not the image's 16-256 KB one: the game reads sub-channel data
@@ -2334,6 +2340,7 @@ static long CALLBACK ISOclose(void) {
 	if (subHandle != NULL) {
 		fclose(subHandle);
 		subHandle = NULL;
+		cd_sub_path[0] = 0;
 	}
 	sub_cache_sector = -1;
 	// Either closed FILE* could be reused by a later fopen() -- don't let a
@@ -2517,6 +2524,15 @@ int cdrIsoNetReady(const unsigned char *time)
 		len = CD_FRAMESIZE_RAW + SUB_FRAMESIZE;
 	else
 		len = CD_FRAMESIZE_RAW;
+	if (cd_sub_path[0] && subHandle != NULL) {
+		/* the sub-channel window the position polls (GetlocP) will read, and the next one when
+		 * this one is nearly used: fetched ahead, so the fread() of the window finds it in the
+		 * cache and the emulation does not block for the share */
+		int win = sector & ~(SUB_CACHE_SECTORS - 1);
+		smb2dev_cread(cd_sub_path, (unsigned long long)win * SUB_FRAMESIZE, NULL, SUB_CACHE_SECTORS * SUB_FRAMESIZE);
+		if (sector - win >= SUB_CACHE_SECTORS * 3 / 4)
+			smb2dev_cread(cd_sub_path, (unsigned long long)(win + SUB_CACHE_SECTORS) * SUB_FRAMESIZE, NULL, SUB_CACHE_SECTORS * SUB_FRAMESIZE);
+	}
 	return smb2dev_cread(cd_main_path, (unsigned long long)sector * len, NULL, (unsigned)len) != 0;
 }
 

@@ -1674,6 +1674,23 @@ void perf_report(void)
 				now.sm_reads - last.sm_reads, now.sm_waits - last.sm_waits, now.sm_us - last.sm_us,
 				now.big_reads - last.big_reads, now.big_waits - last.big_waits, now.big_us - last.big_us,
 				now.jumps - last.jumps, now.sm_req_bytes - last.sm_req_bytes);
+			{
+				static unsigned tr_done;
+				static const char *const nm[4] = { "miss", "near", "far", "sub" };
+				unsigned k, ms, ln, ca, pe, shown = 0, t0 = 0;
+				unsigned long long of;
+
+				for (k = 0; k < 4; k++)
+					fprintf(f, "smbwhy: %s req=%u bytes=%llu waste=%llu us=%llu\n", nm[k],
+						now.c_req[k] - last.c_req[k], now.c_bytes[k] - last.c_bytes[k],
+						now.c_waste[k] - last.c_waste[k], now.c_us[k] - last.c_us[k]);
+				for (; shown < 1500 && smb2dev_trace(tr_done, &ms, &of, &ln, &ca, &pe); tr_done++, shown++) {
+					if (!shown)
+						t0 = ms;
+					fprintf(f, "smbtr: +%ums sec=%llu len=%u %s pend=%u\n", ms - t0,
+						of / 2352, ln, nm[ca & 3], pe);
+				}
+			}
 			last = now;
 		}
 		fprintf(f, "tvmode: calls=%lu w=%lu h=%lu range=%lu-%lu height=%lu double=%lu\n",

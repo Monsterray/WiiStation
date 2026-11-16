@@ -38,8 +38,16 @@ typedef struct {
 	unsigned sm_reads, sm_waits, big_reads, big_waits, jumps;
 	unsigned long long sm_us, big_us, sm_req_bytes;
 	unsigned long long poll_us, recv_us, send_us, recv_bytes;
+	/* per cause of a fetch (SMB_C_*): requests, bytes asked for, bytes of blocks that were
+	 * evicted (or still stand) with no read ever copied from them, summed time in flight */
+	unsigned c_req[4];
+	unsigned long long c_bytes[4], c_waste[4], c_us[4];
 } smb2dev_stats_t;
 void smb2dev_stats(smb2dev_stats_t *out);
+
+/* The fetch trace: the i-th request since the start (up to 4096): ms of the time base, file
+ * offset, length, cause, requests in flight when it went out. 0 when there is none. */
+int smb2dev_trace(unsigned i, unsigned *ms, unsigned long long *off, unsigned *len, unsigned *cause, unsigned *pend);
 
 /* Without waiting: copy bytes off..off+len of this open smb: file into dst from the block cache
  * (dst NULL: only check). 1 = done, -1 = not an open smb: file or the share is gone (the caller reads it its own
