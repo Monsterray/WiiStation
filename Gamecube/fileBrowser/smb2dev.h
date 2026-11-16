@@ -46,14 +46,18 @@ typedef struct {
 void smb2dev_stats(smb2dev_stats_t *out);
 
 /* The fetch trace: the i-th request since the start (up to 4096): ms of the time base, file
- * offset, length, cause, requests in flight when it went out. 0 when there is none. */
+ * offset, length, cause, requests in flight when it went out. 0 when there is none, and in
+ * a build without PERF_PROF, which keeps no trace. */
 int smb2dev_trace(unsigned i, unsigned *ms, unsigned long long *off, unsigned *len, unsigned *cause, unsigned *pend);
 
-/* Without waiting: copy bytes off..off+len of this open smb: file into dst from the block cache
- * (dst NULL: only check). 1 = done, -1 = not an open smb: file or the share is gone (the caller reads it its own
- * way), 0 = not in the cache yet, the fetch is under way. Call it
- * again later; the emulated CD drive puts its read off meanwhile instead of blocking in
- * fread(). A read that returned 1 never waited for the share. */
+/* Without waiting: copy bytes off..off+len of this open smb: file into dst from the block
+ * cache (dst NULL: only check, and start fetching what is missing).
+ *   1  = done; the bytes were in the cache (a read that returns 1 never waited for the share)
+ *   0  = not in the cache yet, the fetch is under way: call again later
+ *   -1 = not an open smb: file, off..off+len is not inside it, or the share is gone: the
+ *        caller reads it its own way (stdio, which waits and reconnects)
+ * The emulated CD drive (cdrom.c) puts its read off while this says 0, instead of blocking in
+ * fread(). */
 int smb2dev_cread(const char *path, unsigned long long off, void *dst, unsigned len);
 
 #ifdef __cplusplus

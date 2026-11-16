@@ -2495,20 +2495,21 @@ static long CALLBACK ISOreadTrack(unsigned char *time) {
 	return 1;
 }
 
-/* An image on the network share: can the sector be read now without waiting for the share?
- * time: BCD, as ISOreadTrack takes it. Starts the fetch when the sector is not in the block
- * cache (smb2dev.c). cdrom.c puts the emulated drive's read off while this says no, as a slow
- * seek would, instead of blocking the emulation in fread(). Only the raw, 2048 and mixed
- * readers (cue/bin, ccd/img, iso, mdf): the compressed formats decode whole blocks and stay
- * blocking. A reader that is not on smb: is always ready. */
+/* Is the image on the network share, and read by a reader that can use the block cache?
+ * Only the raw, 2048 and mixed readers do (cue/bin, ccd/img, iso, mdf): the compressed
+ * formats decode whole blocks and stay blocking. */
 int cdrIsoNetImage(void)
 {
 	return cd_net_image;
 }
 
+/* An image on the network share: can the sector be read now without waiting for the share?
+ * time: BCD, as ISOreadTrack takes it. Starts the fetch when the sector is not in the block
+ * cache (smb2dev.c). cdrom.c puts the emulated drive's read off while this says no, as a slow
+ * seek would, instead of blocking the emulation in fread(). Any other image is always ready. */
 int cdrIsoNetReady(const unsigned char *time)
 {
-	int sector;
+	int sector, ready;
 	long len;
 
 	if (!cd_net_image || cdHandle == NULL)
@@ -2524,16 +2525,20 @@ int cdrIsoNetReady(const unsigned char *time)
 		len = CD_FRAMESIZE_RAW + SUB_FRAMESIZE;
 	else
 		len = CD_FRAMESIZE_RAW;
+	/* the sector first: its blocks go out before the sub-channel's, which nothing waits for yet */
+	ready = smb2dev_cread(cd_main_path, (unsigned long long)sector * len, NULL, (unsigned)len) != 0;
 	if (cd_sub_path[0] && subHandle != NULL) {
 		/* the sub-channel window the position polls (GetlocP) will read, and the next one when
 		 * this one is nearly used: fetched ahead, so the fread() of the window finds it in the
 		 * cache and the emulation does not block for the share */
-		int win = sector & ~(SUB_CACHE_SECTORS - 1);
-		smb2dev_cread(cd_sub_path, (unsigned long long)win * SUB_FRAMESIZE, NULL, SUB_CACHE_SECTORS * SUB_FRAMESIZE);
+		unsigned long long win = (unsigned)(sector & ~(SUB_CACHE_SECTORS - 1));
+		const unsigned win_bytes = SUB_CACHE_SECTORS * SUB_FRAMESIZE;
+
+		smb2dev_cread(cd_sub_path, win * SUB_FRAMESIZE, NULL, win_bytes);
 		if (sector - win >= SUB_CACHE_SECTORS * 3 / 4)
-			smb2dev_cread(cd_sub_path, (unsigned long long)(win + SUB_CACHE_SECTORS) * SUB_FRAMESIZE, NULL, SUB_CACHE_SECTORS * SUB_FRAMESIZE);
+			smb2dev_cread(cd_sub_path, (win + SUB_CACHE_SECTORS) * SUB_FRAMESIZE, NULL, win_bytes);
 	}
-	return smb2dev_cread(cd_main_path, (unsigned long long)sector * len, NULL, (unsigned)len) != 0;
+	return ready;
 }
 
 // plays cdda audio

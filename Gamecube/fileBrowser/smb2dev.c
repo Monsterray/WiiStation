@@ -68,17 +68,29 @@
 #define SMB_TIMEOUT    10             /* seconds before a request counts as lost */
 #define PUMP_PRIO      67             /* above the emulator (64), whose frame limiter busy-waits */
 #define PUMP_POLL_MS   20             /* the pump's longest wait: libsmb2's timeouts run then */
-#define STREAM_RUN     2              /* sequential reads before the device reads far ahead */
+#define STREAM_RUN     (2 * SMB_BLOCK) /* bytes read in a row before the device reads far ahead */
 #define STREAM_AHEAD   8              /* blocks (128 KB) requested ahead of a streaming reader */
 #define AHEAD_INFLIGHT 3              /* read-ahead requests in flight at once: a jump waits behind at most these */
+#define DEMAND         SMB_BLOCKS     /* no cap: a read that is wanted now (never more in flight than blocks) */
+#define READ_SPAN_MAX  (4 * SMB_BLOCK) /* the most one stdio read puts in flight at once */
+#define SUB_FILE_MAX   (64u << 20)    /* a file below this is a .sub (96 bytes a sector: 33 MB for 74 minutes);
+                                       * it only picks the counter a request is filed under */
 #define SEQ_MASK       (0xFFFFFFFFu >> BLOCK_BITS)
 
 enum { B_FREE, B_PENDING, B_READY, B_FAILED };
 enum { SMB_C_MISS, SMB_C_NEAR, SMB_C_FAR, SMB_C_SUB };   /* why a block was requested */
 
+/* The fetch trace (smb2dev_trace(), perf.log "smbtr:") and the per-cause accounting exist in
+ * the PERF_PROF build only: the release build keeps neither the 96 KB of trace nor the clock
+ * reads (ticks_to_microsecs() is a 64-bit divide) in the request path. */
+#ifdef PERF_PROF
 #define TRACE_MAX 4096
 static struct { u32 ms, len; u64 off; u8 cause, pend; } trace[TRACE_MAX];
 static u32 trace_n;
+#define SMB_PROBE(stmt) do { stmt; } while (0)
+#else
+#define SMB_PROBE(stmt) do { } while (0)
+#endif
 
 typedef struct {
 	u8 *buf;
@@ -269,7 +281,7 @@ static void block_cb(struct smb2_context *c, int status, void *command_data, voi
 		b->state = B_READY;
 		b->len = (u32)status;
 		stats.bytes += (u32)status;
-		stats.c_us[b->cause] += ticks_to_microsecs(diff_ticks(b->t0, gettime()));
+		SMB_PROBE(stats.c_us[b->cause] += ticks_to_microsecs(diff_ticks(b->t0, gettime())));
 	} else {
 		b->state = B_FAILED;
 		failures++;
@@ -316,6 +328,20 @@ static smb_block *victim(void)
 	return v;
 }
 
+#ifdef PERF_PROF
+static void trace_request(u64 off, u32 len, int cause)
+{
+	if (trace_n >= TRACE_MAX)
+		return;
+	trace[trace_n].ms = (u32)(ticks_to_microsecs(gettime()) / 1000);
+	trace[trace_n].off = off;
+	trace[trace_n].len = len;
+	trace[trace_n].cause = (u8)cause;
+	trace[trace_n].pend = (u8)pending;
+	trace_n++;
+}
+#endif
+
 /* Send a read of len bytes at off into a block, without waiting for it. Lock held. */
 static smb_block *issue(smb_file *f, u64 off, u32 len, int cause)
 {
@@ -330,7 +356,7 @@ static smb_block *issue(smb_file *f, u64 off, u32 len, int cause)
 	if (!b)
 		return NULL;   /* every block is in flight */
 	if (b->state == B_READY && !b->touched)
-		stats.c_waste[b->cause] += b->len;
+		SMB_PROBE(stats.c_waste[b->cause] += b->len);
 	b->cause = (u8)cause;
 	b->state = B_PENDING;
 	b->key = f->key;
@@ -347,21 +373,14 @@ static smb_block *issue(smb_file *f, u64 off, u32 len, int cause)
 		note_error("read");
 		return NULL;
 	}
-	if (trace_n < TRACE_MAX) {
-		trace[trace_n].ms = (u32)(ticks_to_microsecs(gettime()) / 1000);
-		trace[trace_n].off = off;
-		trace[trace_n].len = len;
-		trace[trace_n].cause = (u8)cause;
-		trace[trace_n].pend = (u8)pending;
-		trace_n++;
-	}
+	SMB_PROBE(trace_request(off, len, cause));
 	stats.c_req[cause]++;
 	stats.c_bytes[cause] += len;
 	pending++;
 	if ((unsigned)pending > stats.inflight_max)
 		stats.inflight_max = pending;
 	stats.requests++;
-	if (f->size < (64u << 20))   /* sub-channel-sized files: the 2 KB buffer's reads */
+	if (f->size < SUB_FILE_MAX)
 		stats.sm_req_bytes += len;
 	LWP_CondSignal(work_cond);
 	return b;
@@ -385,6 +404,19 @@ static void top_up(smb_file *f, u64 pos, u32 span, int cap, int cause)
 		if (pending >= cap || !issue(f, g, left > SMB_BLOCK ? SMB_BLOCK : (u32)left, cause))
 			break;
 	}
+}
+
+/* The blocks after a read that ended at `end`, while the game uses what it got. A reader that
+ * has gone on sequentially for STREAM_RUN bytes (XA speech, an FMV, CD-DA: 75-150 sectors a
+ * second, for as long as it plays) gets STREAM_AHEAD blocks: with one request ahead the
+ * share's latency (35 ms idle, 150 ms with the stream running, 2026-11-15) is more than the
+ * 46-93 ms a block holds of a 2x or 1x stream, and the game waits on every block. After a
+ * jump (f->run is 0) the reader is not streaming and costs one block again. Lock held. */
+static void read_ahead(smb_file *f, u64 end)
+{
+	int stream = f->run >= STREAM_RUN;
+
+	top_up(f, end, (stream ? STREAM_AHEAD : 1) * SMB_BLOCK, AHEAD_INFLIGHT, stream ? SMB_C_FAR : SMB_C_NEAR);
 }
 
 static int smb_open(struct _reent *r, void *fs, const char *path, int flags, int mode)
@@ -474,27 +506,20 @@ static ssize_t smb_read(struct _reent *r, void *fd, char *ptr, size_t len)
 		stats.sm_reads++;
 	else
 		stats.big_reads++;
-	f->run = f->pos == f->last_end ? f->run + 1 : 0;
+	f->run = f->pos == f->last_end ? f->run + len : 0;
 	while (done < len) {
 		u64 at = f->pos + done;
 		u32 want = len - done < SMB_BLOCK ? (u32)(len - done) : SMB_BLOCK;
+		u32 span = len - done < READ_SPAN_MAX ? (u32)(len - done) : READ_SPAN_MAX;
 		smb_block *b;
 		u32 k;
 
-		/* A short read (the .sub file's 2 KB buffer: where the drive is, at scattered but
-		 * moving-on positions) fetches the whole aligned block round it, so the reads that
-		 * follow hit it; a read of its own size at a odd place cost a round trip each and
-		 * their read-ahead 128 KB (Gex 2: 29 MB of requests for 309 reads, 2026-11-15). */
-		u64 from = small ? at & ~(u64)(SMB_BLOCK - 1) : at;
-		u32 span = small ? SMB_BLOCK : (u32)(len - done) > 4 * SMB_BLOCK ? 4 * SMB_BLOCK : (u32)(len - done);
-
-		top_up(f, from, span, 99, small ? SMB_C_SUB : SMB_C_MISS);
+		/* The blocks this read touches, whole and on the grid, so the reads that follow hit
+		 * them: a short read (the .sub file's 2 KB buffer, at scattered but moving-on
+		 * positions) once cost a round trip of its own size each, and a read-ahead of
+		 * 128 KB (Gex 2: 29 MB of requests for 309 reads, 2026-11-15). */
+		top_up(f, at, span, DEMAND, small ? SMB_C_SUB : SMB_C_MISS);
 		b = find_block(f->key, at);
-		if (!b) {
-			/* nothing on its way here: the requests so far are somewhere else */
-			top_up(f, from, small ? SMB_BLOCK : want, 99, small ? SMB_C_SUB : SMB_C_MISS);
-			b = find_block(f->key, at);
-		}
 		if (!b) {
 			/* every block in flight, or no pump: read it here and wait */
 			int n = pread_full(f, (u8 *)ptr + done, want, at);
@@ -540,17 +565,10 @@ static ssize_t smb_read(struct _reent *r, void *fd, char *ptr, size_t len)
 		done += k;
 	}
 	f->last_end = f->pos + done;
-	/* The next block, while the game uses this one. A reader that has gone on sequentially
-	 * for a few reads (XA speech, an FMV, CD-DA: 75-150 sectors a second, for as long as it
-	 * plays) gets STREAM_AHEAD blocks: with one request ahead the share's latency (35 ms
-	 * idle, 150 ms with the stream running, 2026-11-15) is more than the 46-93 ms a block
-	 * holds of a 2x or 1x stream, and the game waits on every block. After a jump the
-	 * reader is not streaming and costs one block again. */
 	if (small)   /* the block round the end of this read and the one after it, nothing more */
 		top_up(f, (f->pos + done) & ~(u64)(SMB_BLOCK - 1), 2 * SMB_BLOCK, AHEAD_INFLIGHT, SMB_C_SUB);
 	else
-		top_up(f, f->pos + done, f->run >= STREAM_RUN ? STREAM_AHEAD * SMB_BLOCK : SMB_BLOCK, AHEAD_INFLIGHT,
-			       f->run >= STREAM_RUN ? SMB_C_FAR : SMB_C_NEAR);
+		read_ahead(f, f->pos + done);
 	LWP_MutexUnlock(lock);
 	if (!done && len) {
 		r->_errno = EIO;
@@ -587,7 +605,7 @@ int smb2dev_cread(const char *path, unsigned long long off, void *dst, unsigned 
 		smb_block *b = find_block(f->key, at);
 
 		if (!b) {
-			top_up(f, at, (u32)(end - at), 99, f->size < (64u << 20) ? SMB_C_SUB : SMB_C_MISS);   /* the sector blocks: two when it straddles a grid line */
+			top_up(f, at, (u32)(end - at), DEMAND, f->size < SUB_FILE_MAX ? SMB_C_SUB : SMB_C_MISS);   /* the sector blocks: two when it straddles a grid line */
 			top_up(f, end, SMB_BLOCK, AHEAD_INFLIGHT, SMB_C_NEAR);   /* a drive command that reads here goes on after it */
 			b = find_block(f->key, at);
 		}
@@ -621,12 +639,9 @@ int smb2dev_cread(const char *path, unsigned long long off, void *dst, unsigned 
 		}
 		if (ready) {
 			stats.cache_hits++;
-			/* a sector is not a stdio refill: the run counts the bytes read in a row, and the far
-			 * read-ahead starts after STREAM_RUN blocks of them, not after 2 sectors of a jump */
 			f->run = off == f->last_end ? f->run + len : 0;
 			f->last_end = off + len;
-			top_up(f, off + len, f->run >= STREAM_RUN * SMB_BLOCK ? STREAM_AHEAD * SMB_BLOCK : SMB_BLOCK, AHEAD_INFLIGHT,
-				       f->run >= STREAM_RUN * SMB_BLOCK ? SMB_C_FAR : SMB_C_NEAR);
+			read_ahead(f, off + len);
 		}
 	}
 	LWP_MutexUnlock(lock);
@@ -876,10 +891,16 @@ void smb2dev_stats(smb2dev_stats_t *out)
 {
 	int i;
 
+	/* the report runs on the emulation thread while the pump thread counts: a 64-bit counter
+	 * read half-way through its update would be torn */
+	if (lock != LWP_MUTEX_NULL)
+		LWP_MutexLock(lock);
 	*out = stats;
 	for (i = 0; i < SMB_BLOCKS; i++)   /* blocks standing now, never read from */
 		if (blocks[i].state == B_READY && !blocks[i].touched)
 			out->c_waste[blocks[i].cause] += blocks[i].len;
+	if (lock != LWP_MUTEX_NULL)
+		LWP_MutexUnlock(lock);
 	out->polls = smb2_wii_count.polls;
 	out->recvs = smb2_wii_count.recvs;
 	out->sends = smb2_wii_count.sends;
@@ -891,6 +912,7 @@ void smb2dev_stats(smb2dev_stats_t *out)
 
 int smb2dev_trace(unsigned i, unsigned *ms, unsigned long long *off, unsigned *len, unsigned *cause, unsigned *pend)
 {
+#ifdef PERF_PROF
 	if (i >= trace_n)
 		return 0;
 	*ms = trace[i].ms;
@@ -899,4 +921,8 @@ int smb2dev_trace(unsigned i, unsigned *ms, unsigned long long *off, unsigned *l
 	*cause = trace[i].cause;
 	*pend = trace[i].pend;
 	return 1;
+#else
+	(void)i; (void)ms; (void)off; (void)len; (void)cause; (void)pend;
+	return 0;
+#endif
 }
