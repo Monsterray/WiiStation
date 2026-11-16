@@ -1,0 +1,47 @@
+# to_chd.ps1 -- turn every game folder in a ROM folder into a CHD in its CHD subfolder.
+#
+#   pwsh -File scripts\to_chd.ps1 "C:\Users\Monty Perrotti\Downloads\PS1 ROMs"
+#
+# One game per subfolder (the CHD subfolder itself is skipped). The game's .cue is used; a folder
+# with no .cue and one .bin (a single data track, a multiple of 2352 bytes) gets a one-track cue
+# made in %TEMP%. The CHD is named after the folder. A CHD that is already there is left alone,
+# and the originals are never changed or deleted.
+# Compression: cdlz,cdzl,cdfl,cdzs, default hunk -- the smallest that still reads like a CUE on the
+# Wii (Docs/TEST_REGIMEN.md).
+param(
+    [Parameter(Mandatory)] [string] $Folder,
+    [string] $Chdman = "C:\tools\chdman\chdman.exe"
+)
+$ErrorActionPreference = "Stop"
+$out = Join-Path $Folder "CHD"
+New-Item -ItemType Directory -Force $out | Out-Null
+$made = 0; $skipped = 0; $failed = 0
+
+foreach ($dir in Get-ChildItem -LiteralPath $Folder -Directory | Where-Object Name -ne "CHD") {
+    $chd = Join-Path $out ($dir.Name + ".chd")
+    if (Test-Path -LiteralPath $chd) { "skip   $($dir.Name): CHD already there"; $skipped++; continue }
+
+    $cue = Get-ChildItem -LiteralPath $dir.FullName -Filter *.cue | Select-Object -First 1
+    $tmpCue = $null
+    if ($cue) { $in = $cue.FullName }
+    else {
+        $bins = @(Get-ChildItem -LiteralPath $dir.FullName -Filter *.bin)
+        if ($bins.Count -ne 1 -or $bins[0].Length % 2352) {
+            "skip   $($dir.Name): no .cue, and not one single-track .bin"; $skipped++; continue
+        }
+        $tmpCue = Join-Path $env:TEMP ("to_chd_" + [guid]::NewGuid() + ".cue")
+        Set-Content -LiteralPath $tmpCue -Encoding ascii -Value @(
+            "FILE `"$($bins[0].FullName)`" BINARY", "  TRACK 01 MODE2/2352", "    INDEX 01 00:00:00")
+        $in = $tmpCue
+    }
+
+    "make   $($dir.Name)"
+    & $Chdman createcd -i $in -o $chd -c cdlz,cdzl,cdfl,cdzs | Out-Null
+    if ($LASTEXITCODE) {
+        "FAILED $($dir.Name) (chdman exit $LASTEXITCODE)"; $failed++
+        if (Test-Path -LiteralPath $chd) { Remove-Item -LiteralPath $chd }   # a half-written CHD
+    } else { $made++ }
+    if ($tmpCue) { Remove-Item -LiteralPath $tmpCue }
+}
+"done: $made made, $skipped skipped, $failed failed -> $out"
+if ($failed) { exit 1 }
