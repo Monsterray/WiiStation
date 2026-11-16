@@ -1,26 +1,35 @@
-# dvd_burn.ps1 -GameRoot DIR -Games "A","B",... [-Folder "PSX Games"] [-Finalize] [-DryRun]
+# dvd_burn.ps1 -GameRoot DIR [-Games "A","B",...] [-Folder "PSX Games"] [-Appendable] [-DryRun]
 #
-# Burns PS1 game folders to a blank DVD for WiiStation's Load from DVD, with Windows' own
-# burning engine (IMAPI2, as Explorer does): one session, ISO9660 + Joliet, the games in
-# <Folder>/<game>/ -- the layout tests/dvd chains use (dvd:/PSX Games/<game>). No GameCube
-# header (that is only for Dolphin: scripts/dvd_image.ps1).
+# Burns PS1 games to a blank DVD for WiiStation's Load from DVD, with Windows' own burning
+# engine (IMAPI2): one session, ISO9660 + Joliet, finalized.
 #
-# -Finalize closes the disc (nothing can be added later; the most compatible). Without it the
-#  session is closed but the disc stays appendable -- WiiStation reads the first session
-#  only, so games added in a later burn do not appear on the Wii.
-# -DryRun checks the media and the sizes and writes nothing.
+# Do NOT burn with Explorer's "Like a USB flash drive" option: that writes a Live File System
+# (UDF, open session) that WiiStation cannot read. Use this script, or Explorer's
+# "With a CD/DVD player" option and then "Finish burning".
+#
+# Two layouts:
+#  - With -Games: each named game FOLDER of GameRoot goes to <Folder>/<game>/ (the layout the
+#    tests/dvd chains use: dvd:/PSX Games/<game>).
+#  - Without -Games: every FILE in GameRoot (e.g. a folder of .chd files) goes to the disc root.
+#
+# The disc is finalized (closed) by default: the most compatible, and nothing can be added later.
+# -Appendable leaves it open instead; WiiStation reads the first session only, so games added in
+#  a later burn do not appear on the Wii. (-Finalize is accepted for old command lines.)
+# -DryRun checks the media and the sizes and writes nothing. Run it first.
 #
 # A Wii reads DVD-R and, on some drives, DVD+R; no Wii reads CDs. Many Wiis made after 2008
 # cannot read burned DVDs at all (Gamecube/fileBrowser/fileBrowser-DVD.c).
 param(
     [Parameter(Mandatory)] [string]$GameRoot,
-    [Parameter(Mandatory)] [string[]]$Games,
+    [string[]]$Games,
     [string]$Folder = 'PSX Games',
     [string]$VolumeName = 'WIISTATION_PS1',
+    [switch]$Appendable,
     [switch]$Finalize,
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
+$close = -not $Appendable
 
 $dm = New-Object -ComObject IMAPI2.MsftDiscMaster2
 if ($dm.Count -lt 1) { throw 'no disc burner' }
@@ -40,31 +49,38 @@ $fs = New-Object -ComObject IMAPI2FS.MsftFileSystemImage
 $fs.ChooseImageDefaults($rec)
 $fs.FileSystemsToCreate = 3          # ISO9660 | Joliet: what WiiStation's libiso9660 reads
 $fs.VolumeName = $VolumeName
+$bytes = 0
+function Add-File($dir, $file) {
+    $s = New-Object -ComObject ADODB.Stream
+    $s.Type = 1
+    $s.Open()
+    $s.LoadFromFile($file.FullName)
+    $dir.AddFile($file.Name, $s)
+}
+if (-not $Games) {
+    $files = @(Get-ChildItem -LiteralPath $GameRoot -File)
+    if (-not $files) { throw "no files in $GameRoot" }
+    foreach ($f in $files) { $bytes += $f.Length; Add-File $fs.Root $f }
+    $Games = $files.Name
+} else {
 $fs.Root.AddDirectory($Folder)
 $top = $fs.Root.Item($Folder)
-$bytes = 0
 foreach ($g in $Games) {
     $src = Join-Path $GameRoot $g
     if (-not (Test-Path -LiteralPath $src)) { throw "no folder: $src" }
     $top.AddDirectory($g)
     $d = $top.Item($g)
-    Get-ChildItem -LiteralPath $src -File | ForEach-Object {
-        $bytes += $_.Length
-        $s = New-Object -ComObject ADODB.Stream
-        $s.Type = 1
-        $s.Open()
-        $s.LoadFromFile($_.FullName)
-        $d.AddFile($_.Name, $s)
-    }
+    foreach ($f in Get-ChildItem -LiteralPath $src -File) { $bytes += $f.Length; Add-File $d $f }
+}
 }
 $image = $fs.CreateResultImage()
 $need = [int64]$image.TotalBlocks * 2048
 "{0}: {1} games, {2:N0} bytes of files, image {3:N0} bytes, free {4:N0} ({5:N0} spare); finalize: {6}" -f `
-    $media, $Games.Count, $bytes, $need, $free, ($free - $need), [bool]$Finalize
+    $media, $Games.Count, $bytes, $need, $free, ($free - $need), $close
 if ($need -gt $free) { throw 'the games do not fit' }
 if ($DryRun) { 'dry run: nothing written'; return }
 
-$fmt.ForceMediaToBeClosed = [bool]$Finalize
+$fmt.ForceMediaToBeClosed = $close
 $t0 = Get-Date
 "burning to $($rec.VolumePathNames -join ',') ..."
 $fmt.Write($image.ImageStream)
