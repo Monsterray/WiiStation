@@ -27,6 +27,13 @@
   it: a GP0 02 fill covering the next screen is never drawn (`primBlkFill`,
   `else if (!clearNext)`), it becomes the clear-on-swap colour, and
   `EfbDiscardedAfterPresent` zeroes the tile arrays.
+- Fill before flip (Micro Machines V3, 2026-11): the game ends every frame with a GP0 02 fill of
+  the DISPLAYED buffer, then GP1 05. In `primBlkFill` such a fill is both `clearNext` and
+  `clearCurrent`; drawing it into the EFB wiped the finished frame before the present (whole
+  picture one dark red). Fix: `clearCurrent = !clearNext && CLEAR_SCREEN(...)`. A non-flipping
+  clear (Ape Escape 480i) is not `clearNext` (needs Display != Previous), so it still draws.
+  Probe: a frame dump of one flat colour while Soft Fast shows the scene; compare the last
+  GP0 02 in the trace with the display start of the next GP1 05.
 - Drawing-area clipping (E3/E4) is applied through `GX_SetScissor` in top-origin coordinates,
   lifted around fills (GP0 02 ignores the drawing area), re-armed on E3/E4. Without it,
   polygons spill into the 8 rows above/below a 224-line drawing area inside a 240-line display.

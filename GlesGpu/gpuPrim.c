@@ -3304,7 +3304,14 @@ static void primBlkFill ( unsigned char * baseAddr )
     BOOL clearNext = IsCompleteInsideNextScreen(sprtX, sprtY, sprtW, sprtH) &&
                      (PSXDisplay.DisplayPosition.x != PreviousPSXDisplay.DisplayPosition.x ||
                       PSXDisplay.DisplayPosition.y != PreviousPSXDisplay.DisplayPosition.y);
-    BOOL clearCurrent = CLEAR_SCREEN(sprtX, sprtY, sprtX + sprtW, sprtY + sprtH);
+    /* A fill of the displayed buffer while the game flips is the "next screen" clear (deferred to
+     * the present). It must not also be drawn now: the EFB holds the picture being drawn for the
+     * next present, and Micro Machines V3 fills the displayed buffer BEFORE its GP1 05 flip, so
+     * drawing it wiped every race frame (all dark red). */
+    BOOL clearCurrent = !clearNext && CLEAR_SCREEN(sprtX, sprtY, sprtX + sprtW, sprtY + sprtH);
+    perf_prim_trace(0xCA, (clearNext ? 1 : 0) | (clearCurrent ? 2 : 0), 0,
+                    (unsigned)(PSXDisplay.DisplayPosition.y & 0xfff) | ((unsigned)(PreviousPSXDisplay.DisplayPosition.y & 0xfff) << 12),
+                    screenX, screenY, screenX1, screenY1);   /* CA = a fill's verdict: S next, T current; col = display y | previous y << 12 */
 
     if (clearNext)
     {
