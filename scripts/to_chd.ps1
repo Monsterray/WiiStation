@@ -4,7 +4,7 @@
 #
 # One game per subfolder (the CHD subfolder itself is skipped). The game's .cue is used; a folder
 # with no .cue and one .bin (a single data track, a multiple of 2352 bytes) gets a one-track cue
-# made in %TEMP%. The CHD is named after the folder. A CHD that is already there is left alone,
+# (to_chd_temp.cue, next to the .bin, deleted after). The CHD is named after the folder. A CHD that is already there is left alone,
 # and the originals are never changed or deleted.
 # Compression: cdlz,cdzl,cdfl,cdzs, default hunk -- the smallest that still reads like a CUE on the
 # Wii (Docs/TEST_REGIMEN.md).
@@ -29,15 +29,17 @@ foreach ($dir in Get-ChildItem -LiteralPath $Folder -Directory | Where-Object Na
         if ($bins.Count -ne 1 -or $bins[0].Length % 2352) {
             "skip   $($dir.Name): no .cue, and not one single-track .bin"; $skipped++; continue
         }
-        $tmpCue = Join-Path $env:TEMP ("to_chd_" + [guid]::NewGuid() + ".cue")
+        # next to the .bin: chdman reads a cue's FILE name relative to the cue, even a full path
+        $tmpCue = Join-Path $dir.FullName "to_chd_temp.cue"
         Set-Content -LiteralPath $tmpCue -Encoding ascii -Value @(
-            "FILE `"$($bins[0].FullName)`" BINARY", "  TRACK 01 MODE2/2352", "    INDEX 01 00:00:00")
+            "FILE `"$($bins[0].Name)`" BINARY", "  TRACK 01 MODE2/2352", "    INDEX 01 00:00:00")
         $in = $tmpCue
     }
 
     "make   $($dir.Name)"
-    & $Chdman createcd -i $in -o $chd -c cdlz,cdzl,cdfl,cdzs | Out-Null
+    $log = & $Chdman createcd -i $in -o $chd -c cdlz,cdzl,cdfl,cdzs 2>&1   # progress lines: shown only on a failure
     if ($LASTEXITCODE) {
+        $log | Select-Object -Last 5
         "FAILED $($dir.Name) (chdman exit $LASTEXITCODE)"; $failed++
         if (Test-Path -LiteralPath $chd) { Remove-Item -LiteralPath $chd }   # a half-written CHD
     } else { $made++ }
