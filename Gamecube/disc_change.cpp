@@ -1,0 +1,112 @@
+/**
+ * WiiStation - disc_change.cpp
+ * The game's request for another disc (disc_change.h): what the front end does with it.
+ **/
+
+#include <dirent.h>
+#include <stdio.h>
+#include <string.h>
+
+extern "C" {
+#include "../cdrom.h"      /* cdrDiscChangeRequested, cdrDiscRequestDone */
+#include "../cdriso.h"     /* cdrIsoMultidiskCount / Select: the discs inside a PBP */
+#include "fileBrowser/fileBrowser.h"
+}
+#include "disc_change.h"
+
+extern "C" volatile int stop;   /* GamecubeMain.cpp: the emulation returns to its caller at the next safe point */
+extern bool executingBios;      /* SettingsFrame.cpp: the BIOS shell, which has no game to ask for a disc */
+extern "C" int statetool_discswapauto(void);   /* statetool.cpp: a test script's answer, true when it answered */
+int loadISOSwapDisc(fileBrowser_file *file, int pbpDisc);   /* GamecubeMain.cpp */
+
+static volatile int pending;
+
+extern "C" void cdrDiscChangeRequested(void)
+{
+	if (executingBios)
+		return;
+	if (statetool_discswapauto()) {
+		cdrDiscRequestDone();
+		return;
+	}
+	pending = 1;
+	stop = 1;   /* Func_PlayGame comes back from go() and asks */
+}
+
+extern "C" int discChange_pending(void) { return pending; }
+extern "C" void discChange_clear(void) { pending = 0; }
+extern "C" void discChange_answered(void) { pending = 0; cdrDiscRequestDone(); }
+
+/* The folder listing next_disc.c asks for. FAT, SMB and the DVD mount all answer opendir. */
+static int listDir(void *, const char *dir, char names[][ND_NAME], unsigned char *isdir, int max)
+{
+	DIR *d = opendir(dir);
+	int n = 0;
+	if (!d)
+		return -1;
+	while (struct dirent *e = readdir(d)) {
+		if (n >= max)
+			break;
+		snprintf(names[n], ND_NAME, "%s", e->d_name);
+		isdir[n] = (e->d_type & DT_DIR) != 0;
+		n++;
+	}
+	closedir(d);
+	return n;
+}
+
+static void setLabel(dc_disc &d, int number)
+{
+	snprintf(d.label, sizeof d.label, "Disc %d", number);
+}
+
+/* A multi-disc PBP is one file: its discs are numbered inside it. */
+static void listPbp(dc_list *out)
+{
+	out->n = (int)cdrIsoMultidiskCount < DC_MAX_DISCS ? (int)cdrIsoMultidiskCount : DC_MAX_DISCS;
+	for (int i = 0; i < out->n; i++) {
+		setLabel(out->disc[i], i + 1);
+		snprintf(out->disc[i].path, ND_PATH, "%s", isoFile.name);
+		out->disc[i].pbpDisc = i;
+	}
+	out->current = (int)cdrIsoMultidiskSelect < out->n ? (int)cdrIsoMultidiskSelect : 0;
+}
+
+/* The images next to the playing one, by disc number (next_disc.c). */
+static void listFolder(dc_list *out)
+{
+	static nd_disc found[DC_MAX_DISCS];   /* a few KB: off the menu's stack */
+	out->n = nd_find(isoFile.name, listDir, NULL, found, DC_MAX_DISCS);
+	if (out->n < 1) {   /* a path with no file name: the disc in the drive alone */
+		out->n = 1;
+		memset(&found[0], 0, sizeof found[0]);
+		snprintf(found[0].path, ND_PATH, "%s", isoFile.name);
+		found[0].current = 1;
+	}
+	for (int i = 0; i < out->n; i++) {
+		setLabel(out->disc[i], found[i].disc > 0 ? found[i].disc : i + 1);
+		snprintf(out->disc[i].path, ND_PATH, "%s", found[i].path);
+		out->disc[i].pbpDisc = -1;
+		if (found[i].current)
+			out->current = i;
+	}
+}
+
+extern "C" void discChange_list(dc_list *out)
+{
+	memset(out, 0, sizeof *out);
+	if (cdrIsoMultidiskCount > 1)
+		listPbp(out);
+	else
+		listFolder(out);
+	out->next = out->n > 1 ? (out->current + 1) % out->n : -1;
+}
+
+extern "C" int discChange_swap(const dc_list *list, int i)
+{
+	fileBrowser_file disc = isoFile;   /* the device and its handlers stay: only the name changes */
+	if (i < 0 || i >= list->n)
+		return -1;
+	snprintf(disc.name, sizeof disc.name, "%s", list->disc[i].path);
+	return loadISOSwapDisc(&disc, list->disc[i].pbpDisc) == 0 ? 0 : -1;
+}

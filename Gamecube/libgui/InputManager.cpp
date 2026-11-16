@@ -17,6 +17,7 @@
  * See the GNU General Public Licence for more details.
  *
 **/
+#include <stdio.h>
 #include <ogc/machine/processor.h>
 
 #include "InputManager.h"
@@ -89,10 +90,19 @@ extern "C" char autoinput_menukeys[64];
  * manager ORs it into pad 0's buttons (it reads PAD_ButtonsHeld, not gcPad[]). */
 u16 menu_script_keys;
 
+static unsigned menu_frame;   /* the frames the menu has read the pads on, since boot */
+
+/* A page that opens when a script's menukeys time is long past (the disc change prompt, after a game has run)
+ * starts its own keys: they begin `delay` menu frames from now. */
+extern "C" void menu_script_start(const char *keys, unsigned delay)
+{
+	snprintf(autoinput_menukeys, sizeof autoinput_menukeys, "%s", keys);
+	autoinput_menukeys_frame = menu_frame + delay;
+}
+
 static u16 scripted_menu_keys(void)
 {
-	static unsigned frame;
-	unsigned f = ++frame, k;
+	unsigned f = ++menu_frame, k;
 	if (!autoinput_menukeys[0] || f < autoinput_menukeys_frame)
 		return 0;
 	f -= autoinput_menukeys_frame;

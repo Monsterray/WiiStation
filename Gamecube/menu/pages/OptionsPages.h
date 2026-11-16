@@ -170,6 +170,7 @@ static const SetRow CD_ROWS[] =
 	ROW_RADIO("CdPrefetch", NULL),
 	ROW_RADIO("CdChdHunks", NULL),
 	ROW_RADIO("fastLoad", NULL),
+	ROW_RADIO("DiscChange", NULL),
 };
 
 /* Readouts only. Every large MEM2 region is reserved at a fixed address (Gamecube/MEM2.h),

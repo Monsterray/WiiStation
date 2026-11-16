@@ -65,6 +65,7 @@ extern "C" {
 #include "DEBUG.h"
 #include "perf_prof.h"
 #include "hb_probe.h"   /* sd:/wiistation/hb.log, debug builds */
+#include "disc_change.h"
 #include "lc.h"
 #include "fileBrowser/fileBrowser.h"
 #include "fileBrowser/fileBrowser-libfat.h"
@@ -202,6 +203,7 @@ char explorerOpensOn;
 char numMultitaps;
 char lang = 0;
 char fastLoad = 0;
+char discChange = DISCCHANGE_ASK;   /* what a game's request for another disc does (disc_change.h) */
 char tabWrap = 1;
 char originalMode = 0;
 char displayModeChanged = 0;
@@ -272,6 +274,7 @@ static const char* const OPT_PAD_ASSIGN[]    = { "Manual", "Automatic" };
 static const char* const OPT_CONTROLLER[]    = { "Digital", "Analog", "Stick Pad", "Dual Analog", "Analog Joystick" };
 static const char* const OPT_SLOT[]          = { "Slot 1", "Slot 2", "Slot 3", "Slot 4", "Default", "Auto" };
 static const char* const OPT_LIGHTGUN[]      = { "Off", "GunCon", "Justifier", "Mouse" };
+static const char* const OPT_DISC_CHANGE[]   = { "Ask", "Auto" };
 
 static SettingOption OPTIONS[] =
 {
@@ -282,6 +285,7 @@ static SettingOption OPTIONS[] =
   { "TabWrap", &tabWrap, 0, 1 },
   { "Core", &dynacore, DYNACORE_DYNAREC, DYNACORE_DYNAREC_OLD, NULL, "CPU Core", OPT_CORE, "Lightrec: fastest. Interpreter: exact but slow. Dynarec: old. Restarts the game." },
   { "fastLoad", &fastLoad, 0, 1, NULL, "Fast Load", OPT_OFF_ON, "Shorter CD drive waits, at once. Some games break with it on." },
+  { "DiscChange", &discChange, DISCCHANGE_ASK, DISCCHANGE_AUTO, NULL, "Disc Change", OPT_DISC_CHANGE, "For a game that asks for another disc. Ask waits; Auto counts down, then swaps." },
   { "Files", NULL, 0, 0, "Where WiiStation finds the games and the BIOS." },
   { "RomDirSD", romDirSD, CONFIG_STRING_TYPE, CONFIG_STRING_TYPE },
   { "RomDirUSB", romDirUSB, CONFIG_STRING_TYPE, CONFIG_STRING_TYPE },
@@ -924,6 +928,7 @@ void loadSettings(int argc, char *argv[])
 	LoadCdBios = BOOTTHRUBIOS_NO;
 	lang = 0;
 	fastLoad = 0;
+	discChange = DISCCHANGE_ASK;
 	originalMode = 0;
 	settingsTake(&settingDefaults);   /* what a game start puts back before it reads settings.ini */
 
@@ -1852,17 +1857,21 @@ static void loadSeparatelySetting()
         gpuPtr->setframelimit(0);
 }
 
-// loadISO loads an ISO file as current media to read from.
-int loadISOSwap(fileBrowser_file* file) {
+// loadISOSwapDisc puts an image in the drive as a disc change. pbpDisc >= 0 names the disc inside a multi-disc
+// PBP (the disc change prompt knows it); -1 lets the file name decide.
+int loadISOSwapDisc(fileBrowser_file* file, int pbpDisc) {
 	const fileBrowser_file previous = isoFile;           /* kept: a swap to a missing image must not strand the game */
 	const unsigned previousDisc = cdrIsoMultidiskSelect;
 	char previousId[sizeof CdromId];
 	memcpy(previousId, CdromId, sizeof previousId);
 
-	/* A multi-disc PBP holds every disc in one file: picking the file that is in the drive
-	 * moves to its next disc (handlepbp wraps past the last to disc 1); another file starts
-	 * at its disc 1. Before, every PBP opened disc 1, so discs 2+ were unreachable. */
-	cdrIsoMultidiskSelect = !strcmp(isoFile.name, file->name) ? cdrIsoMultidiskSelect + 1 : 0;
+	/* A multi-disc PBP holds every disc in one file. Without a named disc, picking the file that is in the
+	 * drive moves to its next disc (handlepbp wraps past the last to disc 1); another file starts at its
+	 * disc 1. Before, every PBP opened disc 1, so discs 2+ were unreachable. */
+	if (pbpDisc >= 0)
+		cdrIsoMultidiskSelect = pbpDisc;
+	else
+		cdrIsoMultidiskSelect = !strcmp(isoFile.name, file->name) ? cdrIsoMultidiskSelect + 1 : 0;
 
   // Refresh file pointers
 	memset(&isoFile, 0, sizeof(fileBrowser_file));
@@ -1896,6 +1905,11 @@ int loadISOSwap(fileBrowser_file* file) {
 	LidInterrupt();
 
 	return 0;
+}
+
+// loadISOSwap: the menu's Swap CD, a test script's swap.
+int loadISOSwap(fileBrowser_file* file) {
+	return loadISOSwapDisc(file, -1);
 }
 
 

@@ -1,0 +1,59 @@
+/**
+ * WiiStation - disc_change.h
+ *
+ * A game asks for another disc. The CD drive emulation notices it (cdrom.c, Docs/DISC_CHANGE.md) and calls
+ * cdrDiscChangeRequested(), which is defined here. The emulation then stops; Func_PlayGame (menu/MainFrame.cpp)
+ * sees discChange_pending(), shows the prompt page (menu/DiscChangeFrame.cpp) with the game's discs from
+ * discChange_list(), swaps with discChange_swap() and goes on. The page is the only front end. A test script
+ * can answer a request itself ("discswapauto", statetool.cpp).
+ *
+ * The DiscChange setting decides what the prompt does on its own: Ask waits for an answer, Auto counts down and
+ * swaps to the next disc.
+ **/
+
+#ifndef DISC_CHANGE_H
+#define DISC_CHANGE_H
+
+#include "fileBrowser/next_disc.h"   /* ND_PATH */
+#include "wiiSXconfig.h"             /* discChange, the DiscChange setting */
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define DC_MAX_DISCS 8    /* two rows of four buttons on the prompt page (MenuEngine.h MAX_SLOTS) */
+#define DC_LABEL     16
+
+typedef struct {
+	char label[DC_LABEL];   /* "Disc 2": its number from the name when it has one, else its place in the list */
+	char path[ND_PATH];     /* the image to load */
+	int  pbpDisc;           /* -1: an image of its own; else the disc inside the multi-disc PBP at path */
+} dc_disc;
+
+typedef struct {
+	dc_disc disc[DC_MAX_DISCS];
+	int n;         /* how many discs there are (1: no other disc was found) */
+	int current;   /* the one in the drive */
+	int next;      /* the disc after it, wrapping to the first; -1 when there is no other disc */
+} dc_list;
+
+/* 1 from the vblank the game's request stopped the emulation until discChange_clear(). Not for a test script's
+ * request, which swaps by itself. */
+int  discChange_pending(void);
+void discChange_clear(void);
+
+/* The game's discs: the playlist's entries when the game was loaded from an .m3u, the images of a multi-disc PBP,
+ * else the folder's (next_disc.h). Always at least the disc in the drive. */
+void discChange_list(dc_list *out);
+
+/* Puts disc i of list in the drive (loadISOSwap). 0 on success; -1 when it does not open: the old disc is then
+ * still in the drive and the game goes on. */
+int  discChange_swap(const dc_list *list, int i);
+
+/* The request is answered, swapped or kept: the detector stays quiet until the game stops the motor again. */
+void discChange_answered(void);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

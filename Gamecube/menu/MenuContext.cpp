@@ -66,11 +66,12 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 		  achievementsFrame(0),
 		  playersFrame(0),
 		  accountFrame(0),
+		  discChangeFrame(0),
 		  activeIndex(0),
 		  activeSubmenu(0)
 {
 	pMenuContext = this;
-	for (int i = 0; i <= FRAME_ACCOUNT; i++)
+	for (int i = 0; i <= FRAME_DISCCHANGE; i++)
 	{
 		focusMemory[i].button = NULL;
 		focusMemory[i].submenu = 0;
@@ -90,6 +91,7 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 	achievementsFrame = new AchievementsFrame();
 	playersFrame = new PlayersFrame();
 	accountFrame = new AccountFrame();
+	discChangeFrame = new DiscChangeFrame();
 
 	menu::Gui::getInstance().addFrame(mainFrame);
 	menu::Gui::getInstance().addFrame(fileBrowserFrame);
@@ -103,6 +105,7 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 	menu::Gui::getInstance().addFrame(achievementsFrame);
 	menu::Gui::getInstance().addFrame(playersFrame);
 	menu::Gui::getInstance().addFrame(accountFrame);
+	menu::Gui::getInstance().addFrame(discChangeFrame);
 
 	menu::Focus::getInstance().setFocusActive(true);
 
@@ -113,6 +116,7 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 
 MenuContext::~MenuContext()
 {
+	delete discChangeFrame;
 	delete accountFrame;
 	delete playersFrame;
 	delete achievementsFrame;
@@ -323,7 +327,7 @@ void MenuContext::enterFrame(int frameIndex, int submenu)
 	}
 
 	/* A Back takes what the screen remembers, but only for the tab it was left from. */
-	if (back && frameIndex >= FRAME_MAIN && frameIndex <= FRAME_ACCOUNT)
+	if (back && frameIndex >= FRAME_MAIN && frameIndex <= FRAME_DISCCHANGE)
 	{
 		if (focusMemory[frameIndex].submenu == submenu)
 			returnTo = focusMemory[frameIndex].button;
@@ -369,6 +373,12 @@ void MenuContext::enterFrame(int frameIndex, int submenu)
 		break;
 	case FRAME_ACCOUNT:
 		currentActiveFrame = accountFrame;
+		break;
+	case FRAME_DISCCHANGE:
+		currentActiveFrame = discChangeFrame;
+		break;
+	default:	/* 0: no screen yet (a game started by an autoboot, with the menu never shown) */
+		currentActiveFrame = NULL;
 		break;
 	}
 
@@ -442,6 +452,9 @@ menu::Frame* MenuContext::getFrame(int frameIndex)
 		break;
 	case FRAME_ACCOUNT:
 		pFrame = accountFrame;
+		break;
+	case FRAME_DISCCHANGE:
+		pFrame = discChangeFrame;
 		break;
 	}
 

@@ -71,6 +71,7 @@ public:
 	Button *startButton(void) const;
 	Button *tab(int t) const { return tabW[t]; }
 	Button *rowButton(int row) const { return rowW[row].btn[0]; }
+	Button *slotButton(int row, int slot) const { return rowW[row].btn[slot]; }
 	Button *buttonFor(const engine::Control &c) const;
 	const engine::Layout &layout(void) const { return lay; }
 

@@ -28,7 +28,6 @@
 extern "C" {
 #include "../psxcommon.h"
 #include "../misc.h"
-#include "../cdrom.h"   /* cdrDiscRequestDone */
 #include "../psxmem.h"
 #include "../r3000a.h"
 #include "../achievements.h"   /* achdump */
@@ -254,16 +253,16 @@ static unsigned when(int i)
 	return req[i].op == ST_CHECK && req[i].step ? req[i].vbl + req[i].n : req[i].vbl;
 }
 
-/* The disc-change watch fired (cdrom.c, inside a vblank). A "discswapauto" line answers it by swapping, the
- * vblank after, as the menu's Swap CD would. */
-extern "C" void cdrDiscChangeRequested(void)
+/* The disc-change watch fired (disc_change.cpp, inside a vblank). A "discswapauto" line answers it by swapping,
+ * the vblank after, as the menu's Swap CD would: 1 when it did, and the prompt does not open. */
+extern "C" int statetool_discswapauto(void)
 {
 	if (!autoswap[0])
-		return;
+		return 0;
 	log_line("discswapauto: disc requested at vblank %u, swapping\n", (unsigned)frame_counter);
 	statetool_request(ST_SWAP, autoswap, frame_counter + 1, 0);
 	autoswap[0] = 0;
-	cdrDiscRequestDone();
+	return 1;
 }
 
 /* psxcounters.c, once per vblank: stop the CPU if a request is due */
