@@ -361,7 +361,7 @@ void Focus::updateFocus()
 		if (k.cur == prevKeys[s]) continue;
 		const u32 down = (k.cur ^ prevKeys[s]) & k.cur;
 		prevKeys[s] = k.cur;
-		if (changed) continue;		/* the page changed: the rest wait for the next one */
+		if (changed) continue;		/* the page changed: a press in the same frame was not meant for the new page, dropped */
 
 		const u32 d = down & k.mask;
 		int focusDirection = d == k.left ? DIRECTION_LEFT : d == k.right ? DIRECTION_RIGHT :
@@ -379,9 +379,11 @@ void Focus::updateFocus()
 			primaryFocusOwner = pressOn(primaryFocusOwner, focusDirection, buttonsDown);
 		else if (!freezeAction && down && (srcShown[s] || joinTarget))
 		{
-			/* A script's keys (pad 0) act at once, as they always did; any other controller's
-			 * first press only joins: its focus appears on the page's default button. */
-						if (!srcShown[s])
+			/* A script's keys (pad 0) act at once, as they always did (the shared focus had the
+			 * default lit every frame, so a script's first press moves from it: old walks rely
+			 * on that); any other controller's first press only joins: its focus appears on
+			 * the page's default button. */
+			if (!srcShown[s])
 			{
 				srcOwner[s] = joinTarget;
 				srcShown[s] = true;
@@ -390,9 +392,8 @@ void Focus::updateFocus()
 					relight();
 					continue;
 				}
-							}
+			}
 			Component* owner = srcOwner[s];
-				/* a script's first press moves from the page's default as lit (the shared focus had it lit every frame): old walks rely on it */
 			for (int t=0; t<NUM_SRC; t++)		/* only this one is lit while it presses */
 				if (srcOwner[t]) srcOwner[t]->setFocus(false);
 			owner->setFocus(true);
@@ -429,9 +430,7 @@ void Focus::updateFocus()
 	listRepeat = false;
 }
 
-/* The tile of a marker: a colored box with a 1 px dark outline and the label, and room for a
- * small icon in front of the label (none yet: pass NULL). x is its RIGHT edge, y its top.
- * Returns its width. */
+/* A small icon in front of a tile's label (none yet: drawTile takes NULL) */
 struct MarkIcon
 {
 	int w;
@@ -461,6 +460,8 @@ static void boxState(Graphics &gfx)
 	gfx.loadOrthographic();
 }
 
+/* The tile of a marker: a colored box with a 1 px dark outline and the label, and room for the icon.
+ * right is its RIGHT edge, y its top. Returns its width. */
 static int drawTile(Graphics &gfx, int right, int y, const MarkColor &mc, char *label, const MarkIcon *icon)
 {
 	boxState(gfx);
@@ -490,7 +491,7 @@ int Focus::seatOf(int source, char label[4])
 
 int Focus::drawSeatTile(Graphics &gfx, int right, int y, int player, char *label)
 {
-	if (player < 0 || player > 8) player = 0;
+	if (player < 0 || player >= MARK_COLORS) player = 0;
 	return drawTile(gfx, right, y, markColors[player], label, NULL);
 }
 

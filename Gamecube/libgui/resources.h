@@ -21,8 +21,6 @@
 #ifndef RESOURCES_H
 #define RESOURCES_H
 
-extern  u8 CursorPointTexture[];
-extern  u8 CursorGrabTexture[];
 extern  u8 HandArtData[];
 extern  u32 HandArtData_length;
 extern  u8 SeatFontData[];

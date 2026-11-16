@@ -17,7 +17,9 @@ enum { MARK_GC = 0, MARK_WII = 1, MARK_WUPC = 2, MARK_HID = 3, MARK_DRC = 4 };
  * dark ink (on the light colors), else white. Index 0 is the gray of a controller with no seat. */
 typedef struct { unsigned char r, g, b, dark; } MarkColor;
 
-static const MarkColor markColors[9] = {
+#define MARK_COLORS 9		/* the gray of no seat and players 1..8 */
+
+static const MarkColor markColors[MARK_COLORS] = {
 	{140, 140, 140, 0},
 	{  0, 140, 255, 0},
 	{255,  56,  56, 0},
