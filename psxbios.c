@@ -626,7 +626,13 @@ static int card_buf_io(int is_write, int port, void *buf, u32 size)
 		if (ram_offset < 0x200000)
 			psxCpu->Clear(ram_offset, (size + 3) / 4);
 	}
-	desc->offset += size;
+	// An asynchronous read (open mode 0x8000) returns 0 and leaves the file
+	// offset where it was: games such as Final Fantasy IX read a save in 128
+	// byte pieces and lseek(SEEK_CUR) to the next one themselves, so moving
+	// the offset here as well skipped every second piece ("Data corrupted").
+	// Reads that complete at once, and writes, advance it.
+	if (!(desc->mode & 0x8000) || is_write)
+		desc->offset += size;
 	if (desc->mode & 0x8000) { // async
 		storeRam8(A_CARD_STATUS1 + port, is_write ? 4 : 2); // busy
 		storeRam32(A_CARD_HANDLER,
@@ -3281,13 +3287,70 @@ static void psxBios__card_status() { // 5c
 	mips_return_c(s, 5);
 }
 
+/*
+ * Finish the operation the card state machine has pending on a port: raise
+ * its events and put the port back to idle (status 1). The HLE does the card
+ * transfer when the call is made and only reports it later, so this is where
+ * "the card is done" happens: at a vblank (card_vint_handler) or when a game
+ * waits for it (_card_wait).
+ */
+static void card_complete(u32 port)
+{
+	u32 handler;
+
+	if (loadRam8(A_CARD_STATUS1 + port) & 1)
+		return; // idle already
+
+	//psxBios_SysDeqIntRP_(0, 0x7540);
+	//psxBios_SysDeqIntRP_(0, 0x7540);
+	//card_state_machine = 0;
+	//card_error_flag = 0;
+	handler = loadRam32(A_CARD_HANDLER);
+	switch (handler) {
+	case CARD_HARDLER_INFO:
+		DeliverEvent(0xf4000001, 4);
+		DeliverEvent(0xf0000011, 4);
+		storeRam8(A_CARD_STATUS1 + port, 1);
+		storeRam32(A_CARD_HANDLER, 0);
+		break;
+	case CARD_HARDLER_WRITEM:
+	case CARD_HARDLER_READM:
+		DeliverEvent(0xf4000001, 4);
+		// fallthrough
+	case CARD_HARDLER_WRITE:
+	case CARD_HARDLER_READ:
+		DeliverEvent(0xf0000011, 4);
+		storeRam8(A_CARD_STATUS1 + port, 1);
+		storeRam32(A_CARD_HANDLER, 0);
+		break;
+	case 0:
+		break;
+	default:
+		//log_unhandled("%s: unhandled handler %x\n", __func__, handler);
+		DeliverEvent(0xf0000011, 0x8000);
+		storeRam8(A_CARD_STATUS1 + port, 1);
+		storeRam32(A_CARD_HANDLER, 0);
+	}
+}
+
+/*
+ * int _card_wait(int port);
+ *
+ * Blocks until the card on the port is idle and returns its status. Games
+ * call it right after _card_info/_card_load and before open/read (Final
+ * Fantasy IX does); handing back a busy status let the next read fail with
+ * "busy" and the save list never load. The HLE has no time to wait out, so
+ * the pending operation is completed on the spot.
+ */
 static void psxBios__card_wait() { // 5d
 	u8 s = loadRam8(A_CARD_STATUS1 + a0);
 	PSXBIOS_LOG("psxBios_%s %x -> %x\n", biosB0n[0x5d], a0, s);
 
-	// todo
-	if (!(s & 1))
-		//log_unhandled("%s %x\n", __func__, s);
+	if (a0 < 2 && !(s & 1)) {
+		card_complete(a0);
+		card_io_delay = 0;
+		s = loadRam8(A_CARD_STATUS1 + a0);
+	}
 
 	mips_return_c(s, 11);
 }
@@ -3337,8 +3400,7 @@ static void psxBios__card_load() { // A ac
 }
 
 static void card_vint_handler(void) {
-	u8 select, status;
-	u32 handler;
+	u8 select;
 
 	if (card_io_delay) {
 		card_io_delay--;
@@ -3358,40 +3420,7 @@ static void card_vint_handler(void) {
 	select = loadRam8(A_CARD_ACHAN) >> 4;
 	storeRam8(A_CARD_ISLOT, select);
 #endif
-	status = loadRam8(A_CARD_STATUS1 + select);
-	if (status & 1)
-		return; // done
-
-	//psxBios_SysDeqIntRP_(0, 0x7540);
-	//psxBios_SysDeqIntRP_(0, 0x7540);
-	//card_state_machine = 0;
-	//card_error_flag = 0;
-	handler = loadRam32(A_CARD_HANDLER);
-	switch (handler) {
-	case CARD_HARDLER_INFO:
-		DeliverEvent(0xf4000001, 4);
-		DeliverEvent(0xf0000011, 4);
-		storeRam8(A_CARD_STATUS1 + select, 1);
-		storeRam32(A_CARD_HANDLER, 0);
-		break;
-	case CARD_HARDLER_WRITEM:
-	case CARD_HARDLER_READM:
-		DeliverEvent(0xf4000001, 4);
-		// fallthrough
-	case CARD_HARDLER_WRITE:
-	case CARD_HARDLER_READ:
-		DeliverEvent(0xf0000011, 4);
-		storeRam8(A_CARD_STATUS1 + select, 1);
-		storeRam32(A_CARD_HANDLER, 0);
-		break;
-	case 0:
-		break;
-	default:
-		//log_unhandled("%s: unhandled handler %x\n", __func__, handler);
-		DeliverEvent(0xf0000011, 0x8000);
-		storeRam8(A_CARD_STATUS1 + select, 1);
-		storeRam32(A_CARD_HANDLER, 0);
-	}
+	card_complete(select);
 }
 
 /* System calls C0 */
