@@ -919,6 +919,24 @@ static void drop_session(void)
 	session_path[0] = 0;
 }
 
+/* Why the set did not load (rc_client's answer), for the screen */
+static int load_result;
+static char load_error[64];
+
+/* A warning card on the screen, and the same words in the log: every way the set can fail to
+ * appear says so (the player turned achievements on and expects them) */
+static void warn_screen(const char *title, const char *desc)
+{
+	achievement_notice_t n;
+	SysPrintf("Achievements: on screen: %s / %s\n", title, desc);
+	if (!achievements_notify) return;
+	memset(&n, 0, sizeof n);
+	n.kind = ACH_NOTICE_WARNING;
+	n.title = title;
+	n.desc = desc;
+	achievements_notify(&n);
+}
+
 /* The account this game load wants did not work (no file, a failed login). A linked Mii: this
  * Wii's account loads the set in spectator mode, so nothing is sent to it, and that Mii earns
  * Local with the others. Else (this Wii's own account, or no such account): no set. Nothing
@@ -926,6 +944,7 @@ static void drop_session(void)
 static void local_fail(const char *why)
 {
 	int net = net_failed || !ra_transport_available();
+	const char *title, *desc;
 	if (!offline && local_hash[0] && local_cached(local_hash)) {   /* the card's copy, however old */
 		offline = 1;
 		snprintf(want_path, sizeof want_path, "%s", ACH_OFFLINE_LINK);
@@ -936,16 +955,27 @@ static void local_fail(const char *why)
 		return;
 	}
 	SysPrintf("Achievements: Local: no set: %s%s\n", why, net ? " (no network, none saved)" : "");
-	snprintf(state, sizeof state, "%s", net ? "No network, no saved set" : why);
 	game_hash[0] = 0;
-	if (achievements_notify && (net || strstr(why, "ccount"))) {   /* said plainly, on the screen */
-		achievement_notice_t n;
-		memset(&n, 0, sizeof n);
-		n.kind = ACH_NOTICE_WARNING;
-		n.title = net ? "Local: no network, no set" : "Local: no account";
-		n.desc = net ? "Go online once to save it" : "Link one in Players";
-		achievements_notify(&n);
+	/* Said plainly on the screen, whatever the cause: a player who turned Local on and sees
+	 * nothing cannot tell a missing file from an unknown disc. */
+	if (net) {
+		title = "Local: no connection, no saved set";
+		desc = ra_transport_failure()[0] ? ra_transport_failure() : "Go online once to save it";
+	} else if (strstr(why, "ccount")) {
+		title = "Local: no account";
+		desc = "Put ra_account.ini on the card or link one in Players";
+	} else if (!strcmp(why, "Login failed")) {
+		title = "Local: login failed";
+		desc = "RetroAchievements refused the account in ra_account.ini";
+	} else if (load_result == RC_NO_GAME_LOADED) {
+		title = "Local: no achievements for this disc";
+		desc = "RetroAchievements does not know this version";
+	} else {
+		title = "Local: no set for this disc";
+		desc = load_error[0] ? load_error : why;
 	}
+	snprintf(state, sizeof state, "%s", title + (strncmp(title, "Local: ", 7) ? 0 : 7));
+	warn_screen(title, desc);
 }
 
 /* A set that did not load: the next frame, outside rc_client's callback */
@@ -977,6 +1007,10 @@ static void account_failed(const char *why)
 	}
 	snprintf(state, sizeof state, "%s", why);
 	game_hash[0] = 0;
+	if (!ra_transport_available() || net_failed || ra_transport_failure()[0])
+		warn_screen("Official: no connection, no set", ra_transport_failure()[0] ? ra_transport_failure() : why);
+	else
+		warn_screen("Official: not signed in", why);
 }
 
 /* The account had these when the set loaded */
@@ -1042,6 +1076,8 @@ static void game_loaded_cb(int result, const char *error, rc_client_t *c, void *
 	if (result != RC_OK) {
 		SysPrintf("Achievements: no RetroAchievements set for this disc (%s)\n", error ? error : "unknown");
 		snprintf(state, sizeof state, "No set for this disc");
+		load_result = result;
+		snprintf(load_error, sizeof load_error, "%s", error ? error : "");
 		if (local_mode && !offline) local_retry = 1;   /* the card's copy, if there is one (local_pending) */
 		else if (local_mode) local_fail("No set for this disc");
 		else if (result == RC_NO_GAME_LOADED && achievements_notify) {
@@ -1078,6 +1114,7 @@ static void game_loaded_cb(int result, const char *error, rc_client_t *c, void *
 	local_begin(g);
 	if (local_mode && !achievements_ra_active()) {   /* the journal could not be read: no player earns */
 		snprintf(state, sizeof state, "Local journal unreadable");
+		warn_screen("Local: journal unreadable", "Nothing will be earned for this game");
 		return;
 	}
 	if (achievements_notify) {   /* the game card: the set is on */
@@ -1228,6 +1265,8 @@ int achievements_official_load(const char *image)
 	demote_reason[0] = 0;
 	local_mode = achievementsEnabled == ACH_LOCAL;
 	offline = net_failed = local_retry = 0;
+	load_result = 0;
+	load_error[0] = 0;
 	local_hash[0] = 0;
 	if (local_mode) {   /* everyone earns Local: every seated Mii, or Guest */
 		want_key[0] = want_path[0] = 0;
@@ -1244,12 +1283,14 @@ int achievements_official_load(const char *image)
 	if (image && strlen(image) > 4 && !strcasecmp(image + strlen(image) - 4, ".exe")) {
 		SysPrintf("Achievements: a .exe has no disc to identify; no achievements for it\n");
 		snprintf(state, sizeof state, "None: a .exe has no disc");
+		warn_screen("No achievements for this game", "A .exe has no disc to identify");
 		return 0;
 	}
 	/* the hash now, while nothing else reads the disc; the set loads after the login */
 	if (!image || !hash_disc(image)) {
 		SysPrintf("Achievements: no PS1 boot executable on this disc; no RetroAchievements set\n");
 		snprintf(state, sizeof state, "No PS1 boot file to identify");
+		warn_screen("No achievements: disc not identified", "The disc image could not be read for its hash");
 		return 0;
 	}
 	snprintf(state, sizeof state, "Connecting...");

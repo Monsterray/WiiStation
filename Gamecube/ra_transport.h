@@ -19,6 +19,9 @@ void ra_transport_post(const char *url, const char *post, const char *content_ty
 void ra_transport_complete(rc_client_server_callback_t done, void *done_data, int status, const char *body, size_t len);
 void ra_transport_poll(void);       /* deliver completed responses (emulator thread) */
 int ra_transport_available(void);   /* 0: this build has no HTTPS stack, every request fails */
+/* Why the secure connection last failed, in a few words for the screen ("no TLS seed", "certificate
+ * not accepted: check the date"...); "" when nothing failed. Read on the emulator thread. */
+const char *ra_transport_failure(void);
 
 #ifdef __cplusplus
 }

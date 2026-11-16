@@ -112,6 +112,7 @@ void ra_transport_poll(void)
 }
 
 int ra_transport_available(void) { return 0; }
+const char *ra_transport_failure(void) { return "this build has no secure connection"; }
 
 #else /* RA_HTTPS */
 
@@ -270,33 +271,63 @@ static void *curl_m_calloc(size_t n, size_t size) { return _mem2_calloc(n, size)
 void *ws_tls_calloc(size_t n, size_t size) { return _mem2_calloc(n, size); }
 void ws_tls_free(void *p) { _mem2_free(p); }
 
+/* Why the transport is off or a request failed: a few words the screen can show (the worker
+ * writes it before it sets ready or state 2; the emulator thread reads it after) */
+static char failure[96];
+
+const char *ra_transport_failure(void) { return failure; }
+
 static int start(void)
 {
 	char ip[16];
-	FILE *f = fopen(SEED_FILE, "rb");
+	FILE *f;
+	failure[0] = 0;   /* a fresh try: no reason left from the last one */
+	f = fopen(SEED_FILE, "rb");
 	if (!f) {
 		SysPrintf("Achievements: no TLS seed (%s); see Docs/ACHIEVEMENTS.md\n", SEED_FILE);
+		snprintf(failure, sizeof failure, "no TLS seed on the card");
 		return 0;
 	}
 	fclose(f);
 	if (seed_open() != 0 || mbedtls_platform_set_nv_seed(achievement_seed_read, achievement_seed_write)) {
 		SysPrintf("Achievements: the TLS seed was left half written; put a fresh one there\n");
+		snprintf(failure, sizeof failure, "TLS seed unusable: put a fresh one");
 		return 0;
 	}
 	zone_load();
 	if (mbedtls_platform_set_time(tls_time) ||
 	    achievement_clock_start(zone, (int64_t)time(NULL), system_ms())) {
 		SysPrintf("Achievements: the clock or AchievementUTCOffset is out of range\n");
+		snprintf(failure, sizeof failure, "the Wii's clock is out of range");
 		return 0;
 	}
 	hbc_home_net_wait();
 	if (ws_if_config(ip, NULL, NULL, true) < 0) {
 		SysPrintf("Achievements: no network\n");
+		snprintf(failure, sizeof failure, "no network connection");
 		return 0;
 	}
 	if (curl_global_init_mem(CURL_GLOBAL_DEFAULT, curl_m_malloc, _mem2_free, curl_m_realloc, _mem2_strdup,
-	                         curl_m_calloc) != CURLE_OK) return 0;
+	                         curl_m_calloc) != CURLE_OK) {
+		snprintf(failure, sizeof failure, "the secure connection did not start");
+		return 0;
+	}
 	return 1;
+}
+
+/* A curl error in words (never the URL): the few a player can act on */
+static const char *curl_words(CURLcode res)
+{
+	switch (res) {
+	case CURLE_COULDNT_RESOLVE_HOST: return "name lookup failed (DNS)";
+	case CURLE_COULDNT_CONNECT: return "cannot connect to the server";
+	case CURLE_OPERATION_TIMEDOUT: return "the server did not answer in time";
+	case CURLE_PEER_FAILED_VERIFICATION:
+	case CURLE_SSL_CACERT_BADFILE:
+	case CURLE_SSL_CERTPROBLEM: return "certificate not accepted: check cacert.pem and the Wii's date";
+	case CURLE_SSL_CONNECT_ERROR: return "secure handshake failed";
+	default: return "the request failed";
+	}
 }
 
 /* The response's Date header (case-insensitive name), for learn_zone */
@@ -395,8 +426,11 @@ static void perform(Request *r)
 		r->status = RC_API_SERVER_RESPONSE_RETRYABLE_CLIENT_ERROR;   /* rc_client tries again */
 	else
 		r->status = RC_API_SERVER_RESPONSE_CLIENT_ERROR;
-	if (res != CURLE_OK)   /* the operation and the code only: never the URL or the body */
+	if (res != CURLE_OK) {   /* the operation and the code only: never the URL or the body */
 		SysPrintf("Achievements: HTTPS request failed (curl %d)\n", (int)res);
+		snprintf(failure, sizeof failure, "%s (curl %d)", curl_words(res), (int)res);
+	} else
+		failure[0] = 0;
 #ifdef PERF_PROF
 	{	/* the cost of a request: wall time, of which the TLS handshake; bytes back */
 		double total = 0, tls = 0;

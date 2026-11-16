@@ -956,3 +956,21 @@ These rules come from [the research](ACHIEVEMENTS_RESEARCH.md).
   backend server, a libretro rewrite or a mandatory hardware adapter.
 - If native HTTPS fails, write a measured comparison of the ESP32 adapter and a companion
   transport, and choose one. Never fall back silently to unencrypted credentials.
+
+## Messages on the screen when no set appears (6.0.1)
+
+Every way a set can fail to appear shows a warning card, in Local and in Official. The same words go
+to the log as `Achievements: on screen: TITLE / DESCRIPTION` (debug builds). A change of mode needs
+a game reload: the mode is read when a game loads.
+
+| Title | Meaning |
+|---|---|
+| Local: no connection, no saved set | no network, TLS seed, clock or certificate problem; the second line says which (for example "certificate not accepted: check cacert.pem and the Wii's date (curl 60)") |
+| Local: no account | no `ra_account.ini` and no linked Mii account |
+| Local: login failed | RetroAchievements refused the account in `ra_account.ini` |
+| Local: no achievements for this disc | RetroAchievements does not know this dump (another version of the game) |
+| Local: no set for this disc | any other answer of the server; the second line is its words |
+| Local: journal unreadable | the Local journal on the card cannot be read; nothing is earned |
+| No achievements for this game | a .exe has no disc to identify |
+| No achievements: disc not identified | the disc image has no PS1 boot file, or cannot be read for its hash |
+| Official: no connection, no set / not signed in | the Official login failed: the second line says why |

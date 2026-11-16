@@ -1,0 +1,5 @@
+CHAIN
+# Local mode (Achievements=4) on the bench Wii: one game from the SD card. tty.log (debug DOL) says what the load did.
+400 sd:/wiistation/none.txt Achievements=4 FPS=0
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue

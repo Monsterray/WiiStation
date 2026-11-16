@@ -1,0 +1,6 @@
+CHAIN
+# Local mode (Achievements=4) with a disc RetroAchievements does not know (Gex 3, a dump the hash set lacks):
+# expect the on-screen message "Local: no achievements for this disc" (tty.log: "on screen: ...").
+400 sd:/wiistation/none.txt Achievements=4 FPS=0
+sd:/wiistation/isos/Gex 3 - Deep Cover Gecko
+Gex 3 - Deep Cover Gecko [NTSC-U] [SLUS-00806].ccd
