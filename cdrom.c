@@ -131,43 +131,36 @@ static s16 read_buf[CD_FRAMESIZE_RAW / 2];
 static bool isShellopen;
 
 /* ---- Disc-change watch (see Docs/DISC_CHANGE.md) -------------------------------------------
- * Counts what the game does with the drive in windows of DW_WINDOW vblanks, so a "please insert
- * disc N" screen can be told from play. Cost: one array increment per CD command and per sector. */
-#define DW_WINDOW 60u
-#define DW_NCMD   32
+ * A game that wants another disc stops the motor and then polls the drive (Getstat) once per vblank
+ * without reading, forever: a real console would show the lid open. The watch counts what the game does
+ * with the drive in windows of DW_WINDOW_VBL emulated vblanks and tells that picture from play, loading,
+ * FMV and CD audio. Cost per vblank: one compare. Per CD command and per sector: one increment. */
+#define DW_WINDOW_VBL   60u   /* one window: a second of emulated video */
+#define DW_NCMD         32    /* command numbers counted; a bigger one counts in the last slot */
+#define DW_MIN_POLLS    40    /* polls (Getstat, GetlocP, GetID) that make a window "waiting": a game that checks the
+                               * drive every vblank makes 54-60, play and loading make none */
+#define DW_ID_SECTORS   2     /* sectors the license/ID check reads after a spin-up; any window with more is data */
+#define DW_FIRE_WINDOWS 2     /* consecutive waiting windows (two seconds) before the request is raised */
 static struct {
-	u32 cmd[DW_NCMD];        /* commands this window, by command number (>= DW_NCMD counts in the last slot) */
+	u32 cmd[DW_NCMD];        /* commands this window, by command number */
 	u32 sectors;             /* sectors read from the image this window */
-	u32 idrd;                /* sectors read at LBA < 24 (volume descriptors, license area) this window */
 	u32 start_vbl;           /* frame_counter at the window start */
-	u32 quiet_windows;       /* consecutive windows with no data sector and no seek/play command */
-	u32 poll_windows;        /* consecutive windows that polled the drive (Getstat/GetlocP/GetID) but read nothing */
-	u32 lids;                /* shell-open errors delivered to the game since boot */
-	u32 last_idrd_vbl;       /* vblank of the last read at LBA < 24 */
-	u32 max_poll_windows;    /* statistic: longest poll_windows run seen (near-miss) */
-	u32 deep_windows;        /* consecutive windows meeting every "disc requested" condition */
-	u32 max_deep_windows;    /* statistic: longest deep_windows run seen while not requested */
-	u32 rerr;                /* sector reads that failed since boot */
+	u32 waiting_windows;     /* consecutive windows that met every waiting condition */
 	u8  armed;               /* the game stopped the motor and has not read data since */
-	u8  requested;           /* the detector fired: the game wants another disc */
+	u8  requested;           /* the watch fired: the game wants another disc */
 } dw;
 extern u32 frame_counter;
-extern int autoinput_cdlog;   /* "cdlog" input line: print every window */
+extern int autoinput_cdlog;   /* the "cdlog" input line: print every window */
 static void dwNote(unsigned cmd) { dw.cmd[cmd < DW_NCMD ? cmd : DW_NCMD - 1]++; }
-static void dwSector(const u8 *msf)   /* msf in binary, 150 sectors of lead-in included */
-{
-	dw.sectors++;
-	if (msf[0] == 0 && msf[1] * 75 + msf[2] < 150 + 24) {
-		dw.idrd++;
-		dw.last_idrd_vbl = frame_counter;
-	}
-}
 /* True while the game is asking for another disc (see cdrDiscWatchVblank). */
 bool cdrDiscRequested(void) { return dw.requested; }
-void cdrDiscWatchStats(unsigned *maxPollWindows, unsigned *maxDeepWindows)
+/* The request was answered (a swap, or "keep this disc"): the watch is quiet until the game stops
+ * the motor again. */
+void cdrDiscRequestDone(void) { dw.requested = dw.armed = 0; dw.waiting_windows = 0; }
+static void dwReset(void)
 {
-	if (maxPollWindows) *maxPollWindows = dw.max_poll_windows;
-	if (maxDeepWindows) *maxDeepWindows = dw.max_deep_windows;
+	memset(&dw, 0, sizeof dw);
+	dw.start_vbl = frame_counter;
 }
 extern char fastLoad; // variable for see if game has reduce load time
 
@@ -1589,7 +1582,7 @@ static void cdrReadInterrupt(void)
 	cdr.sectorsRead++;
 
 	read_ok = ReadTrack(cdr.SetSectorPlay);
-	dwSector(cdr.SetSectorPlay);
+	dw.sectors++;
 	if (read_ok)
 		buf = CDR_getBuffer();
 	if (buf == NULL)
@@ -1598,9 +1591,12 @@ static void cdrReadInterrupt(void)
 	if (!read_ok) {
 		CDR_LOG_I("cdrReadInterrupt() Log: err\n");
 #ifdef PERF_PROF
-		if (dw.rerr++ < 8)
-			SysPrintf("cdwatch: read error at %02x:%02x:%02x (vbl=%u) ok=%d buf=%p prev=%02x%02x%02x\n", cdr.SetSectorPlay[0], cdr.SetSectorPlay[1], cdr.SetSectorPlay[2],
-				(unsigned)frame_counter, read_ok, (const void *)buf, cdr.Prev[0], cdr.Prev[1], cdr.Prev[2]);
+		{
+			static int reported;   /* the first few only: a dead image fails every sector */
+			if (reported++ < 8)
+				SysPrintf("cd: read error at %02x:%02x:%02x (vbl=%u)\n", cdr.SetSectorPlay[0], cdr.SetSectorPlay[1],
+					cdr.SetSectorPlay[2], (unsigned)frame_counter);
+		}
 #endif
 		cdrReadInterruptSetResult(cdr.StatP | STATUS_ERROR);
 		cdr.DriveState = DRIVESTATE_PAUSED; // ?
@@ -1990,67 +1986,51 @@ static void getCdInfo(void)
 	cdr.SetSectorEnd[2] = tmp;
 }
 
-/* Called once per vblank (psxcounters.c). Closes a window every DW_WINDOW vblanks. */
+/* Called once per vblank (psxcounters.c). Closes a window every DW_WINDOW_VBL vblanks.
+ *
+ * "The game wants another disc" is raised after DW_FIRE_WINDOWS windows in a row that each show all of:
+ *  - the motor stopped by the game (armed by a CdlStop, no ROTATING bit in StatP now): play, loading, FMV and
+ *    CD audio keep it spinning, and a paused game has no vblanks, so no windows;
+ *  - at least DW_MIN_POLLS polls and nothing else: no sector, no setloc, no read, seek or play command.
+ * The ID check after a spin-up reads DW_ID_SECTORS sectors, so only a window with more is data: it disarms,
+ * and it ends a request. */
 void cdrDiscWatchVblank(void)
 {
-	u32 polls, active;
-	if (frame_counter - dw.start_vbl < DW_WINDOW)
-		return;
-	polls = dw.cmd[CdlNop] + dw.cmd[0x11] + dw.cmd[CdlID];
-	active = dw.sectors + dw.cmd[CdlSeekL] + dw.cmd[CdlSeekP] + dw.cmd[CdlPlay] + dw.cmd[CdlReadN] + dw.cmd[CdlReadS];
-	if (autoinput_cdlog && (active || polls))
-		SysPrintf("cdwatch: vbl=%u nop=%u locP=%u locL=%u id=%u setloc=%u readN=%u readS=%u seek=%u play=%u pause=%u stop=%u init=%u tn/td=%u mode=%u other=%u "
-			"sec=%u idrd=%u statP=%02x drv=%d quiet=%u poll=%u\n",
-			(unsigned)frame_counter, dw.cmd[CdlNop], dw.cmd[0x11], dw.cmd[0x10], dw.cmd[CdlID], dw.cmd[CdlSetloc],
-			dw.cmd[CdlReadN], dw.cmd[CdlReadS], dw.cmd[CdlSeekL] + dw.cmd[CdlSeekP], dw.cmd[CdlPlay],
-			dw.cmd[CdlPause], dw.cmd[8], dw.cmd[CdlInit], dw.cmd[0x13] + dw.cmd[0x14], dw.cmd[0x0e],
-			dw.cmd[DW_NCMD - 1], dw.sectors, dw.idrd, cdr.StatP, cdr.DriveState, dw.quiet_windows, dw.poll_windows);
-	dw.quiet_windows = active ? 0 : dw.quiet_windows + 1;
-	dw.poll_windows = (polls && !dw.sectors) ? dw.poll_windows + 1 : 0;
+	u32 polls, busy;
+	int waiting;
 
-	/* Disc-requested detector. Armed by a game CdlStop (motor off); any data read disarms it unless a
-	 * Stop came in the same window. Fires after 2 consecutive windows of >= 40 polls with no sector, no
-	 * setloc, no read/seek/play. A data read ends the request. */
+	if (frame_counter - dw.start_vbl < DW_WINDOW_VBL)
+		return;
+	polls = dw.cmd[CdlNop] + dw.cmd[CdlGetlocP] + dw.cmd[CdlID];
+	busy = dw.sectors + dw.cmd[CdlSetloc] + dw.cmd[CdlReadN] + dw.cmd[CdlReadS] + dw.cmd[CdlPlay] +
+	       dw.cmd[CdlSeekL] + dw.cmd[CdlSeekP];
+	if (autoinput_cdlog && (busy || polls))
+		SysPrintf("cdwatch: vbl=%u polls=%u sectors=%u setloc=%u stop=%u statP=%02x armed=%d waiting=%u\n",
+			(unsigned)frame_counter, polls, dw.sectors, dw.cmd[CdlSetloc], dw.cmd[CdlStop], cdr.StatP, dw.armed,
+			dw.waiting_windows);
+
 	if (dw.cmd[CdlStop])
 		dw.armed = 1;
-	else if (dw.sectors > 2)   /* the ID-check cycle reads exactly 2 sectors, one or both below LBA 24 */
+	else if (dw.sectors > DW_ID_SECTORS)
 		dw.armed = 0;
-	if (dw.armed && !(cdr.StatP & STATUS_ROTATING) && polls >= 40 && !dw.sectors &&
-	    !dw.cmd[CdlSetloc] && !dw.cmd[CdlReadN] && !dw.cmd[CdlReadS] && !dw.cmd[CdlPlay] &&
-	    !dw.cmd[CdlSeekL] && !dw.cmd[CdlSeekP])
-		dw.deep_windows++;
-	else
-		dw.deep_windows = 0;
-	if (!((frame_counter / DW_WINDOW) % 30))
-		SysPrintf("cdwatch: stats vbl=%u max poll windows %u, max deep windows %u, requested %d\n",
-			(unsigned)frame_counter, dw.max_poll_windows, dw.max_deep_windows, dw.requested);
-	if (dw.poll_windows > dw.max_poll_windows) {
-		dw.max_poll_windows = dw.poll_windows;
-		SysPrintf("cdwatch: max poll windows %u (vbl=%u, polls=%u, armed=%d)\n", dw.max_poll_windows, (unsigned)frame_counter, polls, dw.armed);
-	}
-	if (!dw.requested && dw.deep_windows > dw.max_deep_windows) {
-		dw.max_deep_windows = dw.deep_windows;
-		SysPrintf("cdwatch: near-miss deep windows %u (vbl=%u, polls=%u)\n", dw.max_deep_windows, (unsigned)frame_counter, polls);
-	}
-	if (!dw.requested && dw.deep_windows >= 2) {
+	waiting = dw.armed && !(cdr.StatP & STATUS_ROTATING) && polls >= DW_MIN_POLLS && !busy;
+	dw.waiting_windows = waiting ? dw.waiting_windows + 1 : 0;
+
+	if (!dw.requested && dw.waiting_windows >= DW_FIRE_WINDOWS) {
 		dw.requested = 1;
-		SysPrintf("disc change requested: vbl=%u polls=%u (last window) deep_windows=%u poll_windows=%u last LBA<24 read at vbl=%u statP=%02x\n",
-			(unsigned)frame_counter, polls, dw.deep_windows, dw.poll_windows, dw.last_idrd_vbl, cdr.StatP);
-	} else if (dw.requested && dw.sectors > 2) {
+		SysPrintf("disc change requested: vbl=%u polls=%u statP=%02x\n", (unsigned)frame_counter, polls, cdr.StatP);
+		cdrDiscChangeRequested();
+	} else if (dw.requested && dw.sectors > DW_ID_SECTORS) {
 		dw.requested = 0;
-		dw.max_deep_windows = 0;
 		SysPrintf("disc change request cleared: the game reads data again (vbl=%u)\n", (unsigned)frame_counter);
 	}
 	memset(dw.cmd, 0, sizeof dw.cmd);
-	dw.sectors = dw.idrd = 0;
+	dw.sectors = 0;
 	dw.start_vbl = frame_counter;
 }
 
 void cdrReset() {
-	if (dw.start_vbl)
-		SysPrintf("cdwatch: game end: max poll windows %u, max deep windows %u, requested now %d\n", dw.max_poll_windows, dw.max_deep_windows, dw.requested);
-	memset(&dw, 0, sizeof dw);
-	dw.start_vbl = frame_counter;
+	dwReset();
 	memset(&cdr, 0, sizeof(cdr));
 	cdr.CurTrack = 1;
 	cdr.FilterFile = 0;
@@ -2087,6 +2067,7 @@ int cdrFreeze(gzFile f, int Mode) {
 
 	if (Mode == 0) {
 		u8 ll = 0, lr = 0, rl = 0, rr = 0;
+		dwReset();   /* the machine jumped: what the watch saw belongs to another moment */
 		getCdInfo();
 
 		cdr.FifoOffset = tmp < DATA_SIZE ? tmp : DATA_SIZE;

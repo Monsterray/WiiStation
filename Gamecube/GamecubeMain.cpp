@@ -1854,6 +1854,10 @@ static void loadSeparatelySetting()
 
 // loadISO loads an ISO file as current media to read from.
 int loadISOSwap(fileBrowser_file* file) {
+	const fileBrowser_file previous = isoFile;           /* kept: a swap to a missing image must not strand the game */
+	const unsigned previousDisc = cdrIsoMultidiskSelect;
+	char previousId[sizeof CdromId];
+	memcpy(previousId, CdromId, sizeof previousId);
 
 	/* A multi-disc PBP holds every disc in one file: picking the file that is in the drive
 	 * moves to its next disc (handlepbp wraps past the last to disc 1); another file starts
@@ -1873,7 +1877,13 @@ int loadISOSwap(fileBrowser_file* file) {
 	SetIsoFile(&file->name[0]);
 
 	if (ReloadCdromPlugin() < 0 || CDR_open() < 0) {
-		achievements_close();
+		/* The new image is missing or damaged: put the old disc back, so the game goes on from it */
+		isoFile = previous;
+		cdrIsoMultidiskSelect = previousDisc;
+		SetIsoFile(&isoFile.name[0]);
+		memcpy(CdromId, previousId, sizeof previousId);
+		if (ReloadCdromPlugin() < 0 || CDR_open() < 0)
+			achievements_close();   /* not even the old one opens: nothing left to earn on */
 		return -1;
 	}
 	/* Official mode keeps the set through the swap if the disc is the same game's; a Local set

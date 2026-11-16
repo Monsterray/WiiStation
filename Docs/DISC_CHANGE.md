@@ -12,16 +12,22 @@ Status: detector and next-disc lookup done and measured; the on-screen prompt is
 
 ## Detector (`cdrom.c`, `cdrDiscWatchVblank`, called per vblank from `psxcounters.c`)
 
-- Windows of 60 vblanks count commands by number and sectors read (`dwNote` at the end of `cdrWrite1`,
-  `dwSector` after `ReadTrack`): one array increment per command and per sector.
-- Armed by a CdlStop; disarmed by a window with more than 2 data sectors (the ID cycle reads exactly 2).
-- Fires (`cdrDiscRequested()` true, one log line "disc change requested: ...") after 2 consecutive windows with
-  motor off (no ROTATING bit in StatP), at least 40 Nop/GetlocP/GetID polls, 0 sectors, and no
-  setloc/read/seek/play. Cleared by a window with more than 2 data sectors. `cdrReset` clears it.
-- Log: the `cdwatch:` per-window lines only with the `cdlog` input line; near-miss and max lines
-  (`max poll windows`, `near-miss deep windows`, `stats`, `game end`) always, but only when a new maximum is reached.
+- Windows of `DW_WINDOW_VBL` (60) vblanks count commands by number and sectors read (`dwNote` at the end of
+  `cdrWrite1`, `dw.sectors++` in `cdrReadInterrupt`): one array increment per command and per sector, one
+  compare per vblank.
+- Armed by a CdlStop; disarmed by a window with more than `DW_ID_SECTORS` (2) data sectors (the ID cycle reads exactly 2).
+- Fires after `DW_FIRE_WINDOWS` (2) consecutive windows with motor off (no ROTATING bit in StatP), at least
+  `DW_MIN_POLLS` (40) Nop/GetlocP/GetID polls, 0 sectors, and no setloc/read/seek/play. It sets
+  `cdrDiscRequested()`, logs "disc change requested: ..." and calls `cdrDiscChangeRequested()` (the front end:
+  Gamecube/). A window with more than 2 data sectors ends the request. `cdrReset` and a state load clear the watch;
+  `cdrDiscRequestDone()` (answered) quiets it until the game stops the motor again.
+- Cannot fire in play, loading, FMV (sectors every window), CD audio (motor rotating) or a paused game (no vblanks).
+  Known possible false positive: a game that stops the motor and then polls the drive every vblank for 2 s on an
+  ordinary screen (a lid-check loop). The default prompt mode asks, so it costs one keypress.
+- Log: the `cdwatch:` per-window line only with the `cdlog` input line.
 - Test hook: input line `discswapauto <path>` swaps to that image (loadISOSwap, as `discswap`) the vblank
-  after the detector fires (`Gamecube/statetool.cpp`).
+  after the watch fires (`Gamecube/statetool.cpp`, `cdrDiscChangeRequested`).
+- `loadISOSwap` keeps the old image and puts it back when the new one does not open.
 
 ## Next-disc lookup (`Gamecube/fileBrowser/next_disc.c`, host test `tests/next_disc_test.c`)
 
