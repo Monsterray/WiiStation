@@ -42,6 +42,13 @@ typedef struct {
 int  discChange_pending(void);
 void discChange_clear(void);
 
+/* A line for perf.log, in a chained (test) run only. */
+void discChange_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+
+/* 1 (and a perf.log line) when the request is to be kept without a prompt: an Ask-mode request in a chained run
+ * that scripted no "discprompt" keys, which would wait for ever. */
+int  discChange_unattended(void);
+
 /* The game's discs: the playlist's entries when the game was loaded from an .m3u, the images of a multi-disc PBP,
  * else the folder's (next_disc.h). Always at least the disc in the drive. */
 void discChange_list(dc_list *out);

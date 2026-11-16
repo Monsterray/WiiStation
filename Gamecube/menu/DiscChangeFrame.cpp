@@ -161,7 +161,11 @@ static void swapTo(int disc)
 	}
 }
 
-static void keep() { result = DiscChangeFrame::KEPT; }
+static void keep()
+{
+	discChange_log("discprompt: kept %s\n", discs.disc[discs.current].label);
+	result = DiscChangeFrame::KEPT;
+}
 
 static void click(void *, int row, int slot)
 {

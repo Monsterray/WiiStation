@@ -4,6 +4,7 @@
  **/
 
 #include <dirent.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -13,6 +14,10 @@ extern "C" {
 #include "fileBrowser/fileBrowser.h"
 }
 #include "disc_change.h"
+#include "perf_prof.h"   /* perf_log_open */
+
+extern "C" int perf_chain_index(void);                 /* GamecubeMain.cpp: > 0 during a chain */
+extern "C" char autoinput_discprompt[64];              /* PadWiiSX.c: "discprompt <keys>" */
 
 extern "C" volatile int stop;   /* GamecubeMain.cpp: the emulation returns to its caller at the next safe point */
 extern bool executingBios;      /* SettingsFrame.cpp: the BIOS shell, which has no game to ask for a disc */
@@ -31,6 +36,31 @@ extern "C" void cdrDiscChangeRequested(void)
 	}
 	pending = 1;
 	stop = 1;   /* Func_PlayGame comes back from go() and asks */
+}
+
+/* A chained (test) run's perf.log says what the prompt did; a player's session writes nothing. */
+extern "C" void discChange_log(const char *fmt, ...)
+{
+	if (!perf_chain_index())
+		return;
+	if (FILE *f = perf_log_open()) {
+		va_list ap;
+		va_start(ap, fmt);
+		vfprintf(f, fmt, ap);
+		va_end(ap);
+		perf_log_close(f);
+	}
+}
+
+/* A chained run has nobody to answer an Ask prompt, and the host watchdog is its only way out of one. So there a
+ * request the script gave no "discprompt" keys for is kept (the game goes on with its disc) and noted in perf.log.
+ * Auto answers by itself after its countdown, so it is left to run. */
+extern "C" int discChange_unattended(void)
+{
+	if (!perf_chain_index() || discChange != DISCCHANGE_ASK || autoinput_discprompt[0])
+		return 0;
+	discChange_log("discprompt: no keys scripted in a chain: keeping the disc in the drive\n");
+	return 1;
 }
 
 extern "C" int discChange_pending(void) { return pending; }
@@ -105,8 +135,11 @@ extern "C" void discChange_list(dc_list *out)
 extern "C" int discChange_swap(const dc_list *list, int i)
 {
 	fileBrowser_file disc = isoFile;   /* the device and its handlers stay: only the name changes */
-	if (i < 0 || i >= list->n)
+	/* ND_PATH is longer than a fileBrowser name: refuse a path that would be cut. */
+	if (i < 0 || i >= list->n || strlen(list->disc[i].path) >= sizeof disc.name)
 		return -1;
 	snprintf(disc.name, sizeof disc.name, "%s", list->disc[i].path);
-	return loadISOSwapDisc(&disc, list->disc[i].pbpDisc) == 0 ? 0 : -1;
+	const int ok = loadISOSwapDisc(&disc, list->disc[i].pbpDisc) == 0;
+	discChange_log("discprompt: swap to %s %s\n", list->disc[i].label, ok ? "ok" : "FAILED");
+	return ok ? 0 : -1;
 }

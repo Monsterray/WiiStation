@@ -306,9 +306,11 @@ static bool answerDiscRequest()
 {
 	if (!discChange_pending() || ws_shutdown)
 		return false;
-	dc_list discs;
-	discChange_list(&discs);
-	discChangeFrame_Run(discs);
+	if (!discChange_unattended()) {
+		dc_list discs;
+		discChange_list(&discs);
+		discChangeFrame_Run(discs);
+	}
 	discChange_answered();
 	waitForARelease();   /* the A that swapped must not be the game's first press */
 	return true;

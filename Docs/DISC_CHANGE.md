@@ -1,6 +1,7 @@
 # Disc-change request detector
 
-Status: detector and next-disc lookup done and measured; the on-screen prompt is NOT built (open questions).
+Status: detector, next-disc lookup and the on-screen prompt are done (the prompt: see "The prompt"). Playlists
+(`.m3u`) are not built yet.
 
 ## What a game does when it wants another disc (measured on FF9, disc 1 in the drive, save from disc 3)
 
@@ -46,3 +47,19 @@ no image, every read failed (cdrReadInterrupt ok=0, buf=NULL) and FF9 sat black 
 prints "CD image not found" and returns -1, so `loadISOSwap` fails and `discswap:` logs FAILED.
 With the disc staged the FF9 swap works: `WSX_ISOS=... CARDS=1 scripts/wsx.sh chain NAME scripts/chains/dc_ff9swap.txt --fast --secs 150 --card ...`
 reads on from disc 3 (run dc_sw8, stills SLUS01296_*.png show the field after "Change to DISC 3").
+
+## The prompt (2026-11-16)
+
+`cdrDiscChangeRequested` (`Gamecube/disc_change.cpp`) stops the emulation; `Func_PlayGame` (`menu/MainFrame.cpp`) sees
+`discChange_pending()` and runs `DiscChangeFrame` (`menu/DiscChangeFrame.cpp`): the game's discs (`discChange_list`),
+the next one preselected and lit, a status line, and Keep. A swaps to the lit disc, Left/Right move, B keeps. A
+swap that does not open leaves the old disc in the drive and shows "Disc N did not open".
+Setting `DiscChange` (System, Advanced, CD tab): 0 Ask (waits), 1 Auto (10 s countdown on real time, then swaps to the next disc).
+In a chained run, Ask with no `discprompt` keys keeps the disc at once (`discChange_unattended`), so a false
+detection cannot hang a test. perf.log (chains only) gets `discprompt:` lines (swap ok/FAILED, kept).
+Test hook: input line `discprompt <keys>` (U D L R A B) is pressed 20 menu frames after each prompt opens.
+Chains (stage discs 2-4 with `WSX_ISOS=...`, the save `--card .runs/ff9card/saves` = ff9_all.mcd as saves/chain/SLUS01251.mcd):
+`dc_ff9prompt_ask` (R A: disc 3), `dc_ff9prompt_auto` (DiscChange=1: disc 2, then 3 when the game asks again),
+`dc_ff9prompt_keep` (B), `dc_ff9prompt_hold` (L: leaves the page open; `--env FRAMES_DUMP=True --env KEEP=60`
+photographs it, since the CPU is stopped and vblank xfb dumps freeze). `d_type` comes from the devoptab's `st_mode`
+(libfat, SMB, iso9660 all fill it), and `discChange_swap` refuses a path longer than a fileBrowser name.
