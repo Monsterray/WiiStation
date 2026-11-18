@@ -136,8 +136,10 @@ Since 2026-09-30 (598aaa3) the 9 MB font region and the 10 MB old-dynarec region
 longer fixed: the font takes a block sized to it (~430 KB for a Latin menu, up to 9 MB for a
 full CJK font) and `Core = 2` takes its 10 MB when it starts. The heap went from 24.6 MB to
 47 MB (43 MB, then 4 MB more when Lightrec's code buffer moved to MEM1, below). Measured on the Wii, five recordings in one boot: peak 22.8 MB (Crash 3's exit
-transition fills every texture page), no failed allocation. Above 0x933E0000 is IOS's,
-with its IPC buffer at 0x935E0000-0x93600000.
+transition fills every texture page), no failed allocation. Above 0x933E0000 is libogc's
+IPC buffer (0x933E0000-0x93400000, from devkitPPC's `rvl.ld`); IOS's own MEM2 starts at the
+address in the low-memory word at 0x80003130, 0x935E0000 on both bench Wiis (wii-bench hwprobe
+mode layout, 2026-11-18).
 
 This is why the Memory page is a set of readouts and not a set of settings: every large
 region above is reserved at a compile-time address, with the next region defined relative to
