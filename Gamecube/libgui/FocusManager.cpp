@@ -377,6 +377,12 @@ void Focus::updateFocus()
 
 		if (shared)
 			primaryFocusOwner = pressOn(primaryFocusOwner, focusDirection, buttonsDown);
+		else if (!freezeAction && down && !srcShown[s] && (buttonsDown & ACTION_BACK))
+		{
+			/* B is Back on every page, from a controller that has not joined yet and on a page with nothing to
+			 * focus: the frame's own Back (a first press otherwise only joins; a page of readouts has no join target) */
+			pressOn(NULL, DIRECTION_NONE, ACTION_BACK);
+		}
 		else if (!freezeAction && down && (srcShown[s] || joinTarget))
 		{
 			/* A script's keys (pad 0) act at once, as they always did (the shared focus had the

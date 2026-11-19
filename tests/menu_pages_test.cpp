@@ -244,6 +244,62 @@ static bool known(const char *page, int kind)
 	return false;
 }
 
+/* Where the focus goes (the engine's job, so every page is held to the same rules):
+ *  - the default focus is a focusable control that is not a tab (a page with a Back button lands on it);
+ *  - a page with nothing to press but tabs has a Back button (a readout page can be left), and a page
+ *    with something to press has none;
+ *  - a link goes to a focusable control on its side of the source, or wraps round to the far side
+ *    when nothing lies on its side;
+ *  - a link is never missing while a focusable control lies strictly on that side (no dead end), except
+ *    off a list item, whose Left/Right belong to the list. */
+static void checkFocusGraph(const Page &p, const Layout &lay, const char *name)
+{
+	bool pressable = false;
+	for (int i = 0; i < lay.n; i++)
+		if (lay.c[i].focusable && lay.c[i].role != ROLE_TAB && lay.c[i].role != ROLE_BACK)
+			pressable = true;
+	check(p.backText ? (lay.back >= 0) == !pressable : lay.back < 0, "Back button exactly on pages with nothing to press", name);
+	if (lay.defaultFocus >= 0) {
+		check(lay.c[lay.defaultFocus].focusable, "default focus is focusable", name);
+		check(pressable ? lay.c[lay.defaultFocus].role != ROLE_TAB : true, "default focus is a control, not a tab", name);
+	} else
+		check(false, "the page has a default focus", name);
+	for (int i = 0; i < lay.n; i++) {
+		const Control &s = lay.c[i];
+		if (!s.focusable)
+			continue;
+		const float sx = s.rect.x + s.rect.w * 0.5f, sy = s.rect.y + s.rect.h * 0.5f;
+		for (int d = 0; d < DIR_COUNT; d++) {
+			const int t = s.link[d];
+			bool anyBeyond = false;
+			for (int j = 0; j < lay.n; j++) {
+				if (j == i || !lay.c[j].focusable)
+					continue;
+				const float dx = lay.c[j].rect.x + lay.c[j].rect.w * 0.5f - sx;
+				const float dy = lay.c[j].rect.y + lay.c[j].rect.h * 0.5f - sy;
+				const float along = d == DIR_UP ? -dy : d == DIR_DOWN ? dy : d == DIR_LEFT ? -dx : dx;
+				const float across = (d == DIR_UP || d == DIR_DOWN) ? dx : dy;
+				const float ac = across < 0 ? -across : across;
+				const bool sameLine = (d == DIR_UP || d == DIR_DOWN) ? true : ac < lay.c[i].rect.h * 0.5f;
+				if (along > 1.f && sameLine && along > ac * 0.5f)
+					anyBeyond = true;
+			}
+			char what[160];
+			if (t >= 0) {
+				const Control &u = lay.c[t];
+				check(u.focusable, "a link goes to a focusable control", name);
+				const float dx = u.rect.x + u.rect.w * 0.5f - sx, dy = u.rect.y + u.rect.h * 0.5f - sy;
+				const float along = d == DIR_UP ? -dy : d == DIR_DOWN ? dy : d == DIR_LEFT ? -dx : dx;
+				snprintf(what, sizeof what, "link %d of '%s' goes the wrong way (to '%s')", d, s.text, u.text);
+				check(along > -1.f || !anyBeyond, what, name);   /* the other way = a wrap, only from the last control */
+			} else if (anyBeyond && s.role != ROLE_LIST_ITEM && !((d == DIR_LEFT || d == DIR_RIGHT) && s.role == ROLE_TAB)) {
+				snprintf(what, sizeof what, "dead end: '%s' has no link %d though a control lies that way", s.text, d);
+				check(false, what, name);
+			}
+		}
+	}
+}
+
 /* layoutPage + linkFocus + checkLayout + checkFooters on one built page. */
 static void checkPage(const Page &p, const char *name)
 {
@@ -273,6 +329,7 @@ static void checkPage(const Page &p, const char *name)
 	check(checkFooters(p, kFont) == 0, "every help line fits (checkFooters)", name);
 	check(checkSymmetry(name, p, lay) == 0, "focus links are two-way", name);
 	check(n < MAX_PROBLEMS, "checkLayout did not run out of room", name);
+	checkFocusGraph(p, lay, name);
 	if (p.tabs && p.standard) {
 		int tws[8];
 		const int total = stdTabWidths(kFont, p.tabs, p.nTabs, tws);

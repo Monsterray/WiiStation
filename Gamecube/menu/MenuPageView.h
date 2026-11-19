@@ -91,6 +91,7 @@ private:
 		char    *valueString[engine::MAX_SLOTS];
 		char     value[VALUE_LEN];
 	};
+	enum { BACK_TAG = 0 };	/* the Back button's click tag (a row's is (row + 1) * 256 + slot + 1, a tab's negative) */
 	static void click(void *self, int tag);
 	void linkButtons(void) const;
 
@@ -98,6 +99,9 @@ private:
 	Pool *pool;
 	ActFn act;
 	void *user;
+	ButtonFunc backFn;
+	Button *backW;
+	char *backString;
 	TextBox *titleBox;
 	char *titleString;
 	RowW rowW[engine::MAX_ROWS];

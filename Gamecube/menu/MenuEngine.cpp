@@ -420,7 +420,7 @@ static int controlBound(const Page &p)
 		case ROW_LIST:    n += 2 + r.list->state->slots * 3; break;	/* the item, its tag and its note */
 		}
 	}
-	return n + p.nFreeButtons + p.nFreeTexts;
+	return n + p.nFreeButtons + p.nFreeTexts + (p.backText ? 1 : 0);
 }
 
 /*  The menu standard (Page::standard; MenuLayout.h STD_*, Docs/MENU_PLAN.md 1.1-1.3)
@@ -607,6 +607,18 @@ static int layoutStandard(const Page &p, const Metrics &m, Layout &out)
 		addText(out, m, ROLE_FREE_TEXT, -1, k, t.ax, t.ay,
 		        t.centred ? ALIGN_CENTRE : t.right ? ALIGN_RIGHT_TOP : ALIGN_LEFT_TOP, t.scale, t.text);
 	}
+
+	/* Nothing but readouts (and tabs) to press: a Back button, so the page has a way out for a pointer too */
+	if (p.backText) {
+		bool pressable = false;
+		for (int i = 0; i < out.n; i++)
+			pressable = pressable || (out.c[i].focusable && out.c[i].role != ROLE_TAB);
+		if (!pressable) {
+			const float w = (float)stdButtonWidth(m, p.backText);
+			out.back = addButton(out, ROLE_BACK, -1, 0, ((float)MENU_W - w) / 2, (float)STD_BACK_Y, w, (float)STD_BACK_H,
+			                     p.backText, false, true);
+		}
+	}
 	return out.n;
 }
 
@@ -671,6 +683,7 @@ int layoutPage(const Page &p, const Metrics &m, Layout &out)
 
 	out.n = 0;
 	out.title = -1;
+	out.back = -1;
 	out.list = -1;
 	out.defaultFocus = -1;
 	for (int t = 0; t < MAX_TABS; t++)
@@ -1094,6 +1107,19 @@ static void linkListTabs(const Page &p, Layout &lay)
 		lay.c[lay.slot[lay.list][0]].link[DIR_UP] = lay.tab[p.curTab];
 }
 
+/* The Back button of a page with nothing else to press: under the tab row when there is one (Down from
+ * any tab, Up from Back to the lit tab); alone otherwise. */
+static void linkBack(const Page &p, Layout &lay)
+{
+	if (lay.back < 0)
+		return;
+	for (int t = 0; t < p.nTabs && t < MAX_TABS; t++)
+		if (lay.tab[t] >= 0)
+			lay.c[lay.tab[t]].link[DIR_DOWN] = lay.back;
+	if (p.nTabs > 0 && lay.tab[p.curTab] >= 0)
+		lay.c[lay.back].link[DIR_UP] = lay.tab[p.curTab];
+}
+
 void linkFocus(const Page &p, Layout &lay)
 {
 	int def = -1;
@@ -1114,6 +1140,7 @@ void linkFocus(const Page &p, Layout &lay)
 	linkListTabs(p, lay);
 	applyOverrides(p, lay);
 	applyFreeLinks(p, lay);
+	linkBack(p, lay);
 
 	if (lay.list >= 0)
 		def = listDefault(p, lay);
@@ -1132,6 +1159,8 @@ void linkFocus(const Page &p, Layout &lay)
 	}
 	if (def < 0 && p.nTabs > 0)
 		def = lay.tab[p.curTab];
+	if (def < 0)
+		def = lay.back;
 	lay.defaultFocus = def;
 }
 

@@ -574,7 +574,7 @@ bool Button::canTakeFocus()
 
 /* The move in a direction: the first link that can take focus, following links through the
  * buttons that cannot. NULL when there is none within the limits. */
-Component* Button::followFocus(int direction, int buttonsPressed)
+Component* Button::focusTarget(int direction)
 {
 	Component* target = getNextFocus(direction);
 	int skipped = 0;
@@ -585,7 +585,14 @@ Component* Button::followFocus(int direction, int buttonsPressed)
 			return NULL;
 		target = target->getNextFocus(direction);
 	}
-	if (!target || target == this || focusDepth >= FOCUS_MAX_DEPTH)
+	return target == this ? NULL : target;
+}
+
+Component* Button::followFocus(int direction, int buttonsPressed)
+{
+	Component* target = focusTarget(direction);
+
+	if (!target || focusDepth >= FOCUS_MAX_DEPTH)
 		return NULL;
 
 	Component* newFocus;
