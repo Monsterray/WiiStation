@@ -1,0 +1,10 @@
+# boot_smoke.txt: the TV picture at five vblanks after the BIOS logo and a VRAM dump at 1500 and 2900, no input.
+# One script for every game of chains/boot_smoke.txt; the picture files are numbered on through the chain.
+# (The game is stopped at vblank 3000, which is too late for a picture or a dump.)
+xfb 1800
+xfb 2100
+xfb 2400
+xfb 2700
+xfb 2900
+dump 1500
+dump 2900

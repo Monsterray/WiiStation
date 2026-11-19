@@ -78,7 +78,7 @@ It: backs up and edits `Dolphin.ini` (`[Movie] DumpFrames = True`), `GFX.ini`
 (`[Logs] FRAMEDUMP = True`); stages the three files into the sync folder (autoboot only if
 given, restoring the original after); runs `Dolphin.exe -b -e <debug .dol>`; sleeps; kills
 Dolphin; restores everything; keeps the last `KEEP` frames in `<outdir>/frames/`; extracts
-`wiistation/ptrace.log` and `vram.bin` with 7-Zip; reads `perf.log` with
+`wiistation/ptrace.log` and `vram.bin` (no `dump` line) with 7-Zip; reads `perf.log` with
 `scripts/sdimage_read.py` (7-Zip reports "Data Error" on a file whose directory entry was
 updated after the last cluster flush, which a kill always leaves behind); prints the last
 `sio:`/`offsoft:` counter lines; builds `sheet.png` with `scripts/sheet.py`.
@@ -141,7 +141,7 @@ All keys are documented in `SETTINGS.md`.
 **`autoinput.txt`** lines `<vblank> <hex PSX mask>` (Start 0008, Cross 4000, Circle 2000,
 Triangle 1000, Square 8000, Up 0010, Right 0020, Down 0040, Left 0080, Select 0001), plus
 `trace <vblank>` (up to 8; arms a 16-present primitive-trace episode) and `dump <vblank>`
-(one VRAM dump + a perf report at that moment); `xfbcol <from> <to>` (2026-11-01) logs the TV picture's mean
+(a VRAM dump + the TV picture + a perf report at that moment; up to 8 lines, files per game: probes.md "VRAM dump"); `xfbcol <from> <to>` (2026-11-01) logs the TV picture's mean
 Y/Cb/Cr at every vblank of the window as `xfbcol:` lines in perf.log, so a one-frame flash shows on the Wii
 without frame dumps (Dolphin needs `--env XFB_RAM=1`; Ape finish_lvl1: Wii and Dolphin agree within one
 present). Parsed when the pad plugin opens
@@ -150,14 +150,16 @@ a connected digital pad. Known timelines: Spyro title Start ~1400-1500, level pa
 ~3634 with the recorded movie; BIOS shell menu visible from ~600, X at 1500 opens Memory
 Card, Triangle back, Down, X opens CD Player.
 
-**"Black" from a VRAM dump is not a black screen (2026-11-16, black-games).** Under OpenGX the picture
-of an FMV or a scene the GPU drew never shows in `vram_NN.png`: The Game of Life at vblank 5400 had a
-black VRAM dump (a few menu textures, a white bar) while `xfb 5400` showed the TV FMV, on the dev Wii
-and in Dolphin alike. Judge "boots / black" from `xfb V` pictures (`--env XFB_RAM=1` in Dolphin), never
-from the VRAM png. Chain notes: an input script goes right after the vblank count
-(`6000 sd:/wiistation/f.txt K=V`); the xfb_NN files of a chain are overwritten by each later game
-unless the script has a `dump` line, so use one run per game for long xfb series. Chef's Luv Shack
-waits on PRESS START (X alone never continues; Start does).
+**Is a game black? (2026-11, black-games)** The Game of Life, SpongeBob SuperSponge and Toy Story 2 show
+pictures (FMV, logos, title) in Dolphin and on the dev Wii. Judge "boots / black" from the TV picture
+(`xfb <vblank>` lines, `--env XFB_RAM=1` in Dolphin), which `bash tests/boot_smoke/run.sh` does for
+all three plus Chef's Luv Shack (its title waits on PRESS START; X alone never continues, Start does:
+`scripts/autoinput/chef_start.txt`). A VRAM `dump` shows the same frames as the TV: OpenGX's pixels are
+synced into `psxVuw` first, and a run that schedules a dump keeps the EFB history. Chained games have
+their own `xfb`, `report` and `dump` schedules (autoinput_reset); the `xfb_NN` files are numbered on through
+the chain and a game's dumps are `vram_gNN[_dNN].bin`. An input script goes right after the vblank count
+(`3000 sd:/wiistation/f.txt K=V`). A game is stopped at its last vblank, which is too late for a
+picture or a dump: schedule them before it.
 
 **Analog stick and Wii Remote pointer in a script** (2026-10-18): `stick <vblank> <lx> <ly>`
 holds port 1's left stick (0..255, 128 at rest) until the next stick line (MediEvil's analog

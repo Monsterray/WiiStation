@@ -1,5 +1,0 @@
-CHAIN
-# Chef's Luv Shack through the real BIOS, X presses only (stays on the title: the control for bg_chef_start): bash scripts/wsx.sh chain NAME scripts/chains/bg_chef_x.txt --secs 900 --env XFB_RAM=1
-6000 sd:/wiistation/bg_chef_x.txt BiosDevice=1 BootThruBios=1
-sd:/wiistation/isos/South Park - Chefs Luv Shack
-South Park - Chefs Luv Shack (USA).chd

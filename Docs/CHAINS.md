@@ -14,7 +14,7 @@ Nothing here is to be deleted: the investigation records are kept as the exact s
 - A chain that becomes a standing test goes in the first table below, and the doc that uses it names it.
 - `python scripts/library_check.py` checks that every game a chain names is in the library.
 
-## Standing suites and regression checks (30)
+## Standing suites and regression checks (31)
 
 Run these when a change touches their area; the skill and AGENTS.md name most of them.
 
@@ -45,6 +45,7 @@ Run these when a change touches their area; the skill and AGENTS.md name most of
 | `ps1tests_gpu_modes` | 56 | The ps1tests_gpu.txt tests under the other two SoftGpuMode values (1 Hi-Fi, 2 Fast) of | test-roms.md |
 | `replay3` | 2 | The user's 2026-09-30 sessions, first 3 minutes each: a replay-exactness check | Docs/ACCURACY.md, Docs/ACHIEVEMENTS_NOTES.md, Docs/BACKENDS.md +4 |
 | `replay_rest` | 3 | FF7, Ape Escape, Crash Bash recordings (from play.txt): main vs phase 2 replay A/B | Docs/ACCURACY.md, Docs/ACHIEVEMENTS_NOTES.md, Docs/BACKENDS.md +3 |
+| `boot_smoke` | 4 | Boot smoke test: The Game of Life, SpongeBob SuperSponge and Toy Story 2 (once "black") show a picture, and Chef's Luv Shack gets past PRESS START; per-game dump files. `bash tests/boot_smoke/run.sh`. | unattended-run.md, tests/boot_smoke/check.py |
 | `smoke` | 2 | Two short games: proves a chain boots its second game and powers off at the end. | CONTRIBUTING.md, measuring.md |
 | `spyro_speech` | 1 | Spyro through the level-intro speech (scripts/autoinput/spyro_speech.txt) to vblank 5400, rate | measuring.md, scripts/autoinput/spyro_mouth_trace.txt, scripts/autoinput/spyro_mouth_xfb.txt +2 |
 | `statecheck3` | 3 | statecheck in every game of a chain: PadTest DX three times, "statecheck 120 60" each. | test-roms.md |

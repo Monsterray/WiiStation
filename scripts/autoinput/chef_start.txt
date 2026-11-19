@@ -1,0 +1,32 @@
+# Chef's Luv Shack waits on PRESS START at its title (X alone never continues): Start every 240 vblanks from 1500.
+# TV pictures: the publisher logo, the title, then the menu Start leads to; two VRAM dumps (boot_smoke chain, game 4)
+xfb 1400
+xfb 2500
+xfb 3500
+xfb 4400
+dump 1500
+dump 4400
+1500 0008
+1508 0000
+1740 0008
+1748 0000
+1980 0008
+1988 0000
+2220 0008
+2228 0000
+2460 0008
+2468 0000
+2700 0008
+2708 0000
+2940 0008
+2948 0000
+3180 0008
+3188 0000
+3420 0008
+3428 0000
+3660 0008
+3668 0000
+3900 0008
+3908 0000
+4140 0008
+4148 0000
