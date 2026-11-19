@@ -23,6 +23,7 @@ Exit code: 0 OK, 1 CHECK or DIFFERS, 2 NO-RESULTS (hung, crashed, or sent nothin
 import argparse
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import time
@@ -99,6 +100,8 @@ def main():
 
     lost = any(s in out for s in LOST)
     d = str(run)
+    if a.chain:
+        shutil.copyfile(a.chain, run / "chain.txt")   # run_verdict.py reads its `#expect` lines
     # the job exit is the run's raw result; the verdict reads what came back
     v = subprocess.run([sys.executable, str(REPO / "scripts/run_verdict.py"), d] + (["--base", a.base] if a.base else []))
     if lost:

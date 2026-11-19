@@ -255,6 +255,7 @@ chain)
 		cardargs+=(--card "$REPO/scripts/autoinput/$f")
 	done
 	WSX_TRIAGE_DEFER=1 bash "$0" run "$name" --realtime --autoboot "$cf" --input "$P/autoinput_none.txt" --nodump --env FRAMES_DUMP=False ${cardargs[@]+"${cardargs[@]}"} "$@" | grep -v "^  "
+	[ "$cf" -ef "$RUNS/$name/chain.txt" ] || cp "$cf" "$RUNS/$name/chain.txt"   # run_verdict.py reads its `#expect` lines
 	"$PYTHON" "$REPO/scripts/chain_table.py" "$RUNS/$name"
 	st=$?
 	"$PYTHON" "$REPO/scripts/benchdb.py" ingest "$RUNS/$name" >/dev/null 2>&1   # baselines/bench.sqlite

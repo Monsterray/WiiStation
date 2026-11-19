@@ -28,10 +28,11 @@ import re
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from chain_table import games, row  # noqa: E402
+from chain_table import END, games, row  # noqa: E402
 from run_triage import read_rc, triggers  # noqa: E402
 
 
@@ -39,6 +40,42 @@ def short_name(rom):
     base, _, sets = rom.partition(' {')
     name = re.sub(r'\s*[\[(].*$', '', os.path.splitext(os.path.basename(base))[0])
     return (name + (' ' + sets.rstrip('}') if sets else ''))[:40]
+
+
+def expectations(d):
+    """Reasons from the chain file's `#expect REGEX` / `#expect !REGEX` lines (Docs/CHAINS.md). They sit above the
+    game line they are about (the line the WiiStation parser skips as a comment); each regex must match a line of
+    that game's part of perf.log, a `!` one must match none. A game with none is checked for nothing."""
+    cf, log = os.path.join(d, 'chain.txt'), os.path.join(d, 'perf.log')
+    if not os.path.isfile(cf):
+        return []
+    wants, pending, spec = [], [], 0   # wants: [(game number, "!"-or-"", regex)]
+    for ln in Path(cf).read_text(encoding='utf-8', errors='replace').splitlines()[1:]:
+        ln = ln.rstrip('\r')
+        m = re.match(r'#expect\s+(!?)(.*\S)', ln)
+        if m:
+            pending.append((m.group(1), m.group(2)))
+        elif ln and not ln.startswith('#'):
+            spec += 1   # a game is three such lines: its settings, its folder and its file
+            if spec % 3 == 1:
+                wants += [(spec // 3 + 1, neg, rx) for neg, rx in pending]
+                pending = []
+    if not wants:
+        return []
+    parts, cur = {}, []   # game number -> its lines of perf.log
+    if os.path.isfile(log):
+        for ln in Path(log).read_text(encoding='utf-8', errors='replace').splitlines():
+            cur.append(ln)
+            m = END.match(ln)
+            if m:
+                parts[int(m.group(1))], cur = cur, []
+    out = []
+    for n, neg, rx in wants:
+        if n not in parts:
+            out.append('chain game %d did not finish: cannot check /%s/' % (n, rx))
+        elif bool(any(re.search(rx, ln) for ln in parts[n])) == bool(neg):
+            out.append('chain game %d: perf.log %s /%s/' % (n, 'has' if neg else 'lacks', rx))
+    return out
 
 
 def game_rows(d):
@@ -105,6 +142,8 @@ def main():
     name = os.path.basename(d)
     rc = read_rc(d)
     reasons = triggers(d, rc) if a.menu_rc is None else []
+    if a.menu_rc is None:
+        reasons += expectations(d)
     rows = game_rows(d) if a.menu_rc is None else []
     menu = menu_report(d) if a.menu_rc is None else None
     if menu:   # a lab menu walk (wii_run.py --menu): no game, no perf.log; WiiStation's own report

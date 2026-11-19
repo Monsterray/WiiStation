@@ -1,0 +1,88 @@
+"""Chain `#expect` lines (scripts/run_verdict.py expectations): a verdict fails on a perf.log that lacks what a step
+expects, and passes on one that has it. Run: python3 tests/run_verdict_expect_test.py"""
+import importlib.util
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+SPEC = importlib.util.spec_from_file_location("run_verdict", SCRIPTS / "run_verdict.py")
+rv = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(rv)
+
+CHAIN = """CHAIN
+# a comment
+#expect discprompt: swap to Disc \\d ok
+#expect !FAILED
+6000 in.txt Set=1
+sd:/wiistation/isos/A
+A.cue
+6000 in.txt
+sd:/wiistation/isos/B
+B.cue
+#expect discwatch: windows=[1-9]\\d* armed=\\d+ requests=0
+3000 in.txt
+sd:/wiistation/isos/C
+C.cue
+"""
+
+
+def end(n, total=3):
+    return "=== chain %d/%d end vblanks=100 at=2026-11-19T10:00:00 rom=x ===" % (n, total)
+
+
+def verdict(perf, chain=CHAIN):
+    with tempfile.TemporaryDirectory() as d:
+        Path(d, "chain.txt").write_text(chain, newline="\n")
+        if perf is not None:
+            Path(d, "perf.log").write_text("\n".join(perf) + "\n", newline="\n")
+        return rv.expectations(d)
+
+
+GOOD = ["discprompt: swap to Disc 3 ok", end(1), "no expectations here", end(2),
+        "discwatch: windows=12 armed=0 requests=0", end(3)]
+
+
+class Expect(unittest.TestCase):
+    def test_all_met(self):
+        self.assertEqual(verdict(GOOD), [])
+
+    def test_missing_line_names_game_and_regex(self):
+        bad = ["discprompt: kept Disc 1", end(1)] + GOOD[2:]
+        r = verdict(bad)
+        self.assertEqual(len(r), 1)
+        self.assertIn("game 1", r[0])
+        self.assertIn("lacks", r[0])
+
+    def test_forbidden_line_found(self):
+        bad = ["discprompt: swap to Disc 2 ok", "discprompt: swap to Disc 3 FAILED", end(1)] + GOOD[2:]
+        self.assertEqual([("game 1" in x and "has" in x) for x in verdict(bad)], [True])
+
+    def test_lines_belong_to_their_own_game(self):
+        # game 3's expectation is met only by a line in game 2's part: not enough
+        bad = GOOD[:3] + ["discwatch: windows=12 armed=0 requests=0", end(2), end(3)]
+        r = verdict(bad)
+        self.assertEqual(len(r), 1)
+        self.assertIn("game 3", r[0])
+
+    def test_request_raised_fails(self):
+        bad = GOOD[:4] + ["discwatch: windows=12 armed=4 requests=1", end(3)]
+        self.assertEqual(len(verdict(bad)), 1)
+
+    def test_unfinished_game_cannot_be_checked(self):
+        r = verdict(GOOD[:3])
+        self.assertEqual(len(r), 1)
+        self.assertIn("game 3 did not finish", r[0])
+
+    def test_no_perf_log(self):
+        self.assertEqual(len(verdict(None)), 3)
+
+    def test_chain_without_expectations(self):
+        self.assertEqual(verdict(None, "CHAIN\n6000 in.txt\nsd:/a\nA.cue\n"), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
