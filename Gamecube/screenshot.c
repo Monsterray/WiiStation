@@ -41,6 +41,12 @@ int gpu_screenshot_sync(int x, int y, int w, int h);   /* GlesGpu/gpuPlugin.c */
 void gpu_screenshot_stats(int out[4]);   /* GlesGpu/gpuPlugin.c: what that sync found */
 void PSX_display_rect(int *x, int *y, int *w, int *h, int *rgb24);   /* gpulib/oldGpu.c */
 
+void screenshot_sync_vram(void)
+{
+	if (gpuPlugin == OPEN_GX && psxVuw)
+		gpu_screenshot_sync(0, 0, 1024, 512);
+}
+
 /* Set by a button combination, cleared when the next vblank saves the picture. */
 static volatile int shot_due;
 static int shot_waited, shot_waited_last;   /* vblanks a request has waited for the picture to be complete */

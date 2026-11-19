@@ -274,7 +274,15 @@ def main():
         + [f"vtl_{i:02d}.bin" for i in range(1, games + 1)]   # per-vblank timelines (scripts/vtl_view.py)
     wants += [f"vsig_{i:02d}.bin" for i in range(1, games + 1)]   # per-vblank guest signatures (scripts/vsig_cmp.py)
     wants += [f"hprof_{i:02d}.bin" for i in range(1, games + 1)]   # PROBES=hprof (scripts/hprof_view.py); empty otherwise
-    wants += [f"xfb_{i:02d}.bin" for i in range(1, 33)]   # "xfb <vblank>" TV pictures, numbered across the chain (scripts/xfb2png.py); empty otherwise
+    # "xfb <vblank>" TV pictures, numbered across the chain (scripts/xfb2png.py); empty otherwise
+    lines = lambda word: max([sum(l.startswith(word + " ") for l in p.read_text(errors="replace").splitlines())
+                              for p in [REPO / "scripts/autoinput" / f for f in scripts] + ([a.autoinput] if a.autoinput else [])] or [0])
+    wants += [f"xfb_{i:02d}.bin" for i in range(1, min(99, max(32, games * lines("xfb"))) + 1)]
+    # "dump <vblank>" lines: each game's VRAM and TV picture (perf_prof.c perf_dump_tag: _gNN, and _dNN from the second line)
+    for g in range(1, games + 1):
+        for k in range(1, lines("dump") + 1):
+            tag = f"_g{g:02d}" + (f"_d{k:02d}" if k > 1 else "")
+            wants += [f"vram{tag}.bin", f"xfb{tag}.bin"]
     for spec in a.put:   # --put: fixture files (an achievement set the chain's settings name)
         local, _, path = spec.partition("=")
         if not path or ".." in path.split("/") or path.startswith("/") or ":" in path:

@@ -21,6 +21,7 @@
 
 #include "perf_prof.h"
 #include "version.h"
+#include "screenshot.h"   /* screenshot_sync_vram */
 #include "lc.h"
 #include "gc_input/controller.h"   /* the ports report below */
 #include "../mem2_manager.h"
@@ -200,8 +201,8 @@ static void perf_sample_mem(void)
  * through the one psxVuw global. */
 #define PERF_VRAM_DUMP_VBLANK 6000
 extern unsigned short *psxVuw;
-extern unsigned autoinput_dump_vbl;
-static int autoinput_dump_vbl_set(void) { return autoinput_dump_vbl != 0; }
+extern unsigned autoinput_dump_vbl[];   /* PadWiiSX.c: "dump <vblank>" lines of this game, in order */
+extern int autoinput_dump_n, autoinput_dump_next;
 /* The XFB the TV shows: an 8-byte header (width, height, big-endian u32) and YUYV.
  * Under Dolphin it holds the copies only with XFB_RAM=1 (XFBToTextureEnable=False). */
 static void perf_xfb_write(const char *path)
@@ -218,23 +219,46 @@ static void perf_xfb_write(const char *path)
 	}
 }
 
-static void perf_vram_dump(void)
+/* VRAM and the TV picture into sd:/wiistation/vram<tag>.bin and xfb<tag>.bin. OpenGX's newest
+ * pixels are still in the EFB, so they are copied into psxVuw first (the chain-end dump does the
+ * same). The log line names the file, which is how a run collects dumps whose names depend on
+ * the game and the line (dolphin_run.sh, wii_lab.py). */
+static void perf_vram_dump(const char *tag)
 {
 	size_t n = 0;
-	FILE *f = fopen("sd:/wiistation/vram.bin", "wb");
+	char path[48];
+	FILE *f;
+	screenshot_sync_vram();
+	snprintf(path, sizeof path, "sd:/wiistation/vram%s.bin", tag);
+	f = fopen(path, "wb");
 	if (f) {
 		if (psxVuw) n = fwrite(psxVuw, 1, 1024u * 512u * 2u, f);
 		fclose(f);
 	}
-	/* The XFB the TV shows: an 8-byte header (width, height, big-endian u32) and YUYV.
-	 * Under Dolphin it holds the copies only with XFB_RAM=1 (XFBToTextureEnable=False). */
-	perf_xfb_write("sd:/wiistation/xfb.bin");
+	snprintf(path, sizeof path, "sd:/wiistation/xfb%s.bin", tag);
+	perf_xfb_write(path);
 	f = perf_log_open();
 	if (f) {
-		fprintf(f, "vramdump: frames=%lu vblanks=%lu bytes=%lu\n",
-			(unsigned long)g_perf.present_frames, (unsigned long)g_perf.vblanks, (unsigned long)n);
+		fprintf(f, "vramdump: frames=%lu vblanks=%lu bytes=%lu file=vram%s.bin\n",
+			(unsigned long)g_perf.present_frames, (unsigned long)g_perf.vblanks, (unsigned long)n, tag);
 		perf_log_close(f);
 	}
+}
+
+/* The file tag of the k-th (from 0) "dump" line of this game. The only line of an unchained game
+ * is plain vram.bin; a chained game adds _gNN (its place in the chain, as vram_NN.bin), a later
+ * line _dNN (its number). */
+static const char *perf_dump_tag(int k)
+{
+	static char tag[16];
+	extern int perf_chain_index(void);   /* GamecubeMain.cpp: 0 when not chained */
+	int g = perf_chain_index(), len = 0;
+	tag[0] = 0;
+	if (g)
+		len = snprintf(tag, sizeof tag, "_g%02d", g);
+	if (k)
+		snprintf(tag + len, sizeof tag - len, "_d%02d", k + 1);
+	return tag;
 }
 
 /* Primitive-stream trace. flags: bit0 semi-transparent, bit1 textured,
@@ -1040,14 +1064,20 @@ void perf_vblank_tick(void)
 		}
 	}
 	/* "xfb <vblank>" lines: the picture on the TV at each of those vblanks, xfb_01.bin ...
-	 * (scripts/xfb2png.py), so two builds or plugins compare at the same guest moment */
+	 * (scripts/xfb2png.py), so two builds or plugins compare at the same guest moment. Each game
+	 * has its own schedule (PadWiiSX.c); the files are numbered on through a chain, so a run
+	 * lists them as one series. */
 	{
-		extern unsigned autoinput_xfb_vbl[32];
-		extern int autoinput_xfb_n;
-		static int xfb_next;
-		while (xfb_next < autoinput_xfb_n && frame_counter >= autoinput_xfb_vbl[xfb_next]) {
+		extern unsigned autoinput_xfb_vbl[];
+		extern int autoinput_xfb_n, autoinput_xfb_next;
+		extern int perf_chain_index(void);   /* GamecubeMain.cpp: 0 when not chained */
+		static int xfb_file;
+		if (autoinput_xfb_next == 0 && perf_chain_index() <= 1)
+			xfb_file = 0;   /* the first picture of the first game */
+		while (autoinput_xfb_next < autoinput_xfb_n && frame_counter >= autoinput_xfb_vbl[autoinput_xfb_next]) {
 			char path[48];
-			sprintf(path, "sd:/wiistation/xfb_%02d.bin", ++xfb_next);
+			autoinput_xfb_next++;
+			sprintf(path, "sd:/wiistation/xfb_%02d.bin", ++xfb_file);
 			perf_xfb_write(path);
 		}
 	}
@@ -1087,20 +1117,19 @@ void perf_vblank_tick(void)
 		}
 	}
 	{
-		extern unsigned autoinput_report_vbl[64];
-		extern int autoinput_report_n;
-		static int report_next;
-		while (report_next < autoinput_report_n && frame_counter >= autoinput_report_vbl[report_next]) {
+		extern unsigned autoinput_report_vbl[];
+		extern int autoinput_report_n, autoinput_report_next;
+		while (autoinput_report_next < autoinput_report_n && frame_counter >= autoinput_report_vbl[autoinput_report_next]) {
 			uint64_t t = gettime();
-			report_next++;
+			autoinput_report_next++;
 			perf_report();
 			vtl_skip(gettime() - t);
 		}
 	}
-	if (!g_perf.vram_dumped && autoinput_dump_vbl && frame_counter >= autoinput_dump_vbl) {
+	while (autoinput_dump_next < autoinput_dump_n && frame_counter >= autoinput_dump_vbl[autoinput_dump_next]) {
 		uint64_t t = gettime();
 		g_perf.vram_dumped = 1;
-		perf_vram_dump();
+		perf_vram_dump(perf_dump_tag(autoinput_dump_next++));
 		perf_report();     /* a scheduled dump marks the moment of interest: report the counters now, not 1800 presents later */
 		vtl_skip(gettime() - t);
 	}
@@ -1121,9 +1150,9 @@ void perf_present_tick(unsigned long long present_us)
 	if (!PERF_PLAY && g_perf.aev_n == PERF_AEV_N && !g_perf.aev_printed)
 		perf_audio_flush();
 	/* the play build: no 1 MB card write in the middle of a game */
-	if (!PERF_PLAY && !g_perf.vram_dumped && g_perf.vblanks >= PERF_VRAM_DUMP_VBLANK && !autoinput_dump_vbl_set()) {
+	if (!PERF_PLAY && !g_perf.vram_dumped && g_perf.vblanks >= PERF_VRAM_DUMP_VBLANK && !autoinput_dump_n) {
 		g_perf.vram_dumped = 1;
-		perf_vram_dump();
+		perf_vram_dump("");
 	}
 	if ((g_perf.present_frames % PERF_REPORT_EVERY_FRAMES) == 0)
 		perf_report();
@@ -1593,8 +1622,8 @@ void perf_report(void)
 			for (k = 0; k < g_perf.ai_n; k++)
 				fprintf(f, "autoinput: vblank=%lu mask=%04x at_present=%lu\n", (unsigned long)g_perf.ai_ev[k].vbl, g_perf.ai_ev[k].mask, (unsigned long)g_perf.ai_ev[k].present);
 			/* what the script scheduled, so a missing dump can be told from a missing script */
-			fprintf(f, "autosched: dump=%u dumped=%u trace=%d atrace=%u\n", autoinput_dump_vbl,
-				(unsigned)g_perf.vram_dumped, autoinput_trace_n, autoinput_atrace_vbl);
+			fprintf(f, "autosched: dump=%d dumped=%d trace=%d atrace=%u\n", autoinput_dump_n,
+				autoinput_dump_next, autoinput_trace_n, autoinput_atrace_vbl);
 		}
 		if (g_perf.pt_armed) {
 			unsigned k;

@@ -65,7 +65,7 @@ second, so 1 s steps over 14400 vblanks resolve it.
 
 - `tvmode:` / `tvlog:` -- switchToTVMode() calls: the last one's size, the GP1 07 range and height it came from, and the first 8 calls with their vblank.
 - `vireg: cur= front= | 32 x u16` (2026-10-19) -- the framebuffer the VI scans now (physical), `xfb[2]` (what the `xfb` dump reads), and VI registers 0xCC002000-0x3E. Two runs that differ only in GX settings must match except the beam position (registers 0x2C/0x2E, the 23rd/24th values); then a right `xfb` picture is what the TV shows.
-- `dump <vblank>` also writes `sd:/wiistation/xfb.bin`, the front XFB (header w,h + YUYV); `python scripts/xfb2png.py xfb.bin out.png`. Run with `--env XFB_RAM=1`: Dolphin's default XFB cache never writes copies to memory, and its frame dumps and XFB dumps can both miss a wrong display copy. This is what found the 240p four-copies bug.
+- `dump <vblank>` also writes the front XFB (`xfb.bin`, or `xfb_gNN[_dNN].bin` like the VRAM dump) (header w,h + YUYV); `python scripts/xfb2png.py xfb.bin out.png`. Run with `--env XFB_RAM=1`: Dolphin's default XFB cache never writes copies to memory, and its frame dumps and XFB dumps can both miss a wrong display copy. This is what found the 240p four-copies bug.
 - `padproto:` -- port 1's controller commands by type (0x42 poll, 0x43 config, 0x44 mode, 0x4D rumble map, ...) and the first 0x42 reply sent while a button was held (ID and bytes). A digital pad replies `id=41 len=4`, an analog one `id=73 len=8`.
 - A scheduled `dump`/`trace` fires only at a present after that vblank: a game that is loading (Spyro presents once in its first 300 vblanks) needs a later vblank.
 
@@ -213,8 +213,15 @@ differ from the same game booted first: read `carry:` before theorising.
 
 ## VRAM dump
 
-`dump <vblank>` (autoinput.txt) or the fallback at vblank 6000 writes the whole 1 MB `psxVuw`
-to `sd:/wiistation/vram.bin` and appends a perf report. Render with `scripts/vram2png.py`.
+`dump <vblank>` (autoinput.txt; up to 8 lines, each game of a chain has its own) writes the whole
+1 MB `psxVuw` and the TV picture, and appends a perf report; the fallback at vblank 6000 (no `dump`
+line) writes `sd:/wiistation/vram.bin` and `xfb.bin`. The files of a scheduled dump are named by the
+game and the line: `vram.bin` for the only line of an unchained run, `vram_gNN.bin` for chain game NN,
+`_dNN` added from a game's second line (`vram_g01_d02.bin`), and `xfb...` with the same tag. perf.log's
+`vramdump:` line names the file; `dolphin_run.sh` and `wii_lab.py` bring them all back. A dump first
+copies OpenGX's newest pixels out of the EFB into `psxVuw` (`screenshot_sync_vram`), and a run that
+schedules a dump keeps the EFB history (`EfbSync` as 1), so a picture a present already cleared is still in the
+dump. Render with `scripts/vram2png.py`.
 Because `psxVuw` is one global shared by all three plugins, dumps from Soft Fast and OpenGX at
 the same vblank are directly comparable: identical texture pages ⇒ the GX plugin's CPU side is
 right; the display buffers legitimately differ (GX draws to the EFB, not to psxVuw).

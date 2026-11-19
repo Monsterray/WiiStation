@@ -128,10 +128,16 @@ static int efb_last_merged;           /* pixels the last efb_sync() wrote, for t
 
 /* ---- policy --------------------------------------------------------------------------- */
 
+extern int autoinput_dump_n;          /* PadWiiSX.c: "dump <vblank>" lines of this game */
+
 static int efb_mode(void)
 {
     if (efbSyncSetting == EFB_MODE_ON || efbSyncSetting == EFB_MODE_OFF)
         return efbSyncSetting;
+    /* a scheduled VRAM dump shows what the game drew: a picture a present already cleared out of
+     * the EFB is only in the history */
+    if (autoinput_dump_n)
+        return EFB_MODE_ON;
     /* the game fixes (database.c), read each time: they are set when the game is identified */
     if (dwActFixes & AUTO_FIX_EFB_SYNC_OFF)
         return EFB_MODE_OFF;
