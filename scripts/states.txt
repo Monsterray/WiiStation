@@ -11,3 +11,4 @@ spyro9000        spyro_the_dragon                                 9000    Spyro 
 ctr9000          crash_team_racing                                9000    Crash Team Racing in play (10-19 recording)
 ff7_6000         final_fantasy_vii_1                              6000    Final Fantasy VII disc 1 in play (09-22 recording)
 soulreaver9000   legacy_of_kain_soul_reaver_u                     9000    Soul Reaver in play (10-21 recording)
+mmv3_4800        mmv3_race                                        4800    Micro Machines V3 at the start of a race (power-on recording)

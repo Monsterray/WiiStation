@@ -9,7 +9,9 @@ Legend: cmd 02 fill, E3/E4 draw area, E5 draw offset, F5 display address,
 F6/F7 display range, F8 display mode; flags S semi-transparent, T textured,
 Q quad, G gouraud. EA/EB a screen re-upload from PSX VRAM (asked for /
 reached the EFB) and EC a present: the two ways already-drawn EFB content
-goes away again."""
+goes away again. CA is a fill's verdict (flags: bit 0 = the next frame's clear,
+bits 1-2 = reach of the buffer the EFB draws: 0 misses, 1 part, 2 covers; col =
+display y | drawn buffer y << 12)."""
 import os
 import sys, re
 

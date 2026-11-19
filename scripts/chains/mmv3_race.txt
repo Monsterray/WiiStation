@@ -1,5 +1,0 @@
-CHAIN
-# Micro Machines V3 into a race with X/Start presses, shots every 500 vblanks (see scripts/autoinput/mmv3_race.txt)
-12000 sd:/wiistation/mmv3_race.txt
-sd:/wiistation/isos/Micro Machines V3 (USA)
-Micro Machines V3 (USA).cue

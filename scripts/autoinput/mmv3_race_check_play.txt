@@ -1,0 +1,5 @@
+# Micro Machines V3 race, from the save state mmv3_4800: three pictures of the TV, 50 vblanks apart.
+# A flat colour (the OpenGX bug: a fill wiped every race frame) fails scripts/xfb_flat.py.
+xfb 4850
+xfb 4950
+xfb 5050
