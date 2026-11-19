@@ -282,6 +282,7 @@ static int nfile;
 static char cdir[8*8+8];
 static u32 floodchk;
 static int card_io_delay;
+static u32 card_async_advance[2]; // per port: how far a pending asynchronous write moves the file offset
 
 // fixed RAM offsets, SCPH1001 compatible
 #define A_TT_ExCB       0x0100
@@ -626,20 +627,25 @@ static int card_buf_io(int is_write, int port, void *buf, u32 size)
 		if (ram_offset < 0x200000)
 			psxCpu->Clear(ram_offset, (size + 3) / 4);
 	}
-	// An asynchronous read (open mode 0x8000) returns 0 and leaves the file
-	// offset where it was: games such as Final Fantasy IX read a save in 128
-	// byte pieces and lseek(SEEK_CUR) to the next one themselves, so moving
-	// the offset here as well skipped every second piece ("Data corrupted").
-	// Reads that complete at once, and writes, advance it.
-	if (!(desc->mode & 0x8000) || is_write)
-		desc->offset += size;
-	if (desc->mode & 0x8000) { // async
+	if (desc->mode & 0x8000) { // async: returns 0, completes at a vblank or in _card_wait
+		// Measured on the real BIOS (tests/card_io): an asynchronous read leaves the file
+		// offset alone (games such as Final Fantasy IX read a save in 128 byte pieces and
+		// lseek(SEEK_CUR) to the next one themselves; moving it here skipped every second
+		// piece, "Data corrupted"), and an asynchronous write moves it once it has
+		// completed. Synchronous reads and writes move it at once.
+		card_async_advance[port] = is_write ? size : 0;
 		storeRam8(A_CARD_STATUS1 + port, is_write ? 4 : 2); // busy
+		storeRam32(A_CARD_ACHAN, port << 4); // the channel the completion belongs to
 		storeRam32(A_CARD_HANDLER,
 			is_write ? CARD_HARDLER_WRITEM : CARD_HARDLER_READM);
 		card_io_delay = 2 + size / 1024; // hack
+		if (is_write)
+			PERF_INC(card_async_writes);
+		else
+			PERF_INC(card_async_reads);
 		return 0;
 	}
+	desc->offset += size;
 	return size;
 }
 
@@ -3292,45 +3298,58 @@ static void psxBios__card_status() { // 5c
  * its events and put the port back to idle (status 1). The HLE does the card
  * transfer when the call is made and only reports it later, so this is where
  * "the card is done" happens: at a vblank (card_vint_handler) or when a game
- * waits for it (_card_wait).
+ * waits for it (_card_wait). Returns 1 if there was an operation to finish.
+ *
+ * There is one pending handler for both ports (A_CARD_HANDLER), owned by the
+ * channel in A_CARD_ACHAN: another port's operation is never finished here.
+ * The port comes from a game's register or from RAM, so it is checked.
  */
-static void card_complete(u32 port)
+static int card_complete(u32 port, int at_vblank)
 {
 	u32 handler;
 
+	if (port >= 2 || (loadRam32(A_CARD_ACHAN) >> 4) != port)
+		return 0;
 	if (loadRam8(A_CARD_STATUS1 + port) & 1)
-		return; // idle already
+		return 0; // idle already
 
 	//psxBios_SysDeqIntRP_(0, 0x7540);
 	//psxBios_SysDeqIntRP_(0, 0x7540);
 	//card_state_machine = 0;
 	//card_error_flag = 0;
 	handler = loadRam32(A_CARD_HANDLER);
+	if (handler == 0)
+		return 0;
 	switch (handler) {
+	case CARD_HARDLER_READM:
+		// On the real BIOS a game that polls the events after a vblank finds the software
+		// event of an asynchronous read only; one that has just _card_wait'ed finds the
+		// hardware event too (tests/card_io). The next vblank withdraws the hardware one.
+		DeliverEvent(0xf4000001, 4);
+		if (!at_vblank)
+			DeliverEvent(0xf0000011, 4);
+		break;
+	case CARD_HARDLER_WRITEM:
+		FDesc[2 + port].offset += card_async_advance[port];
+		card_async_advance[port] = 0;
+		DeliverEvent(0xf4000001, 4);
+		DeliverEvent(0xf0000011, 4);
+		break;
 	case CARD_HARDLER_INFO:
 		DeliverEvent(0xf4000001, 4);
 		DeliverEvent(0xf0000011, 4);
-		storeRam8(A_CARD_STATUS1 + port, 1);
-		storeRam32(A_CARD_HANDLER, 0);
 		break;
-	case CARD_HARDLER_WRITEM:
-	case CARD_HARDLER_READM:
-		DeliverEvent(0xf4000001, 4);
-		// fallthrough
 	case CARD_HARDLER_WRITE:
 	case CARD_HARDLER_READ:
 		DeliverEvent(0xf0000011, 4);
-		storeRam8(A_CARD_STATUS1 + port, 1);
-		storeRam32(A_CARD_HANDLER, 0);
-		break;
-	case 0:
 		break;
 	default:
 		//log_unhandled("%s: unhandled handler %x\n", __func__, handler);
 		DeliverEvent(0xf0000011, 0x8000);
-		storeRam8(A_CARD_STATUS1 + port, 1);
-		storeRam32(A_CARD_HANDLER, 0);
 	}
+	storeRam8(A_CARD_STATUS1 + port, 1);
+	storeRam32(A_CARD_HANDLER, 0);
+	return 1;
 }
 
 /*
@@ -3343,13 +3362,14 @@ static void card_complete(u32 port)
  * the pending operation is completed on the spot.
  */
 static void psxBios__card_wait() { // 5d
-	u8 s = loadRam8(A_CARD_STATUS1 + a0);
-	PSXBIOS_LOG("psxBios_%s %x -> %x\n", biosB0n[0x5d], a0, s);
+	u32 port = a0; // a0 is a guest register: a completion handler may change it
+	u8 s = loadRam8(A_CARD_STATUS1 + port);
+	PSXBIOS_LOG("psxBios_%s %x -> %x\n", biosB0n[0x5d], port, s);
 
-	if (a0 < 2 && !(s & 1)) {
-		card_complete(a0);
+	if (card_complete(port, 0)) {
+		PERF_INC(card_done_wait);
 		card_io_delay = 0;
-		s = loadRam8(A_CARD_STATUS1 + a0);
+		s = loadRam8(A_CARD_STATUS1 + port);
 	}
 
 	mips_return_c(s, 11);
@@ -3420,7 +3440,8 @@ static void card_vint_handler(void) {
 	select = loadRam8(A_CARD_ACHAN) >> 4;
 	storeRam8(A_CARD_ISLOT, select);
 #endif
-	card_complete(select);
+	if (card_complete(select, 1))
+		PERF_INC(card_done_vint);
 }
 
 /* System calls C0 */
@@ -4816,4 +4837,5 @@ void psxBiosFreeze(int Mode) {
 	bfreezel(&nfile);
 	bfreezes(cdir);
 	bfreezel(&card_io_delay);
+	bfreezes(card_async_advance);
 }
