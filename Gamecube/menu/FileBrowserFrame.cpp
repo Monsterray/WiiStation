@@ -46,6 +46,7 @@
 #include "../libgui/CursorManager.h"
 
 #include "../../psxcommon.h"
+#include "../../cdriso.h"   /* cdrIsoLoadError: why an image would not open */
 
 #include "../../HidController/KernelHID.h"
 
@@ -1822,7 +1823,8 @@ void fileBrowserFrame_LoadFile(int i)
 		}
 		else		// If not.
 		{
-			menu::MessageBox::getInstance().setMessage(feedback_string);
+			const char *why = cdrIsoLoadError();   /* e.g. the cue's missing track file */
+			menu::MessageBox::getInstance().setMessage(*why ? why : feedback_string);
 		}
 
 

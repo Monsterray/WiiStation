@@ -900,8 +900,19 @@ static int parsetoc(const char *isofile) {
 	return 0;
 }
 
+/* Why the last ISOopen failed, for the menu (cdrIsoLoadError); empty = no reason recorded. */
+static char cdrIsoError[320];
+
+const char *cdrIsoLoadError(void)
+{
+	return cdrIsoError;
+}
+
+#define CUE_MISSING_FILE (-2)   /* parsecue: a FILE line names a file that is not there (not "no cue sheet", which is -1) */
+
 // this function tries to get the .cue file of the given .bin
 // the necessary data is put into the ti (trackinformation)-array
+// 0 = read, -1 = no .cue sheet, CUE_MISSING_FILE = the sheet's FILE is missing (cdrIsoError says which)
 static int parsecue(const char *isofile) {
 	char			cuename[MAXPATHLEN];
 	char			filepath[MAXPATHLEN];
@@ -1036,6 +1047,15 @@ static int parsecue(const char *isofile) {
 				tmp = tmpb;
 			strncpy(incue_fname, tmp, incue_max_len);
 			ti[numtracks + 1].handle = fopen(filepath, "rb");
+			if (ti[numtracks + 1].handle == NULL) {
+				/* The sheet names a file that is not next to it: exact name, exact case. A game
+				 * that starts without its track plays silent or hangs; say which file is missing. */
+				snprintf(cdrIsoError, sizeof cdrIsoError, "Missing track file:\n%s\nSearched in: %.*s",
+					incue_fname, (int)(incue_fname - filepath), filepath);
+				SysPrintf(_("\ncould not open: %s\n"), filepath);
+				fclose(fi);
+				return CUE_MISSING_FILE;
+			}
 			cd_attach_stdio_buffer(ti[numtracks + 1].handle);
 
 			// update global offset if this is not first file in this .cue
@@ -1045,10 +1065,6 @@ static int parsecue(const char *isofile) {
 			}
 
 			file_len = 0;
-			if (ti[numtracks + 1].handle == NULL) {
-				SysPrintf(_("\ncould not open: %s\n"), filepath);
-				continue;
-			}
 			fseek(ti[numtracks + 1].handle, 0, SEEK_END);
 			int trackFileSize = ftell(ti[numtracks + 1].handle);
 			isoFile.size += trackFileSize;
@@ -2112,6 +2128,8 @@ const char *GetIsoFile(void) {
 
 // This function is invoked by the front-end when opening an ISO
 // file for playback
+static long CALLBACK ISOclose(void);
+
 static long CALLBACK ISOopen(void) {
 	bool isMode1ISO = FALSE;
 	char alt_bin_filename[MAXPATHLEN];
@@ -2121,6 +2139,7 @@ static long CALLBACK ISOopen(void) {
 	if (cdHandle != NULL) {
 		return 0; // it's already open
 	}
+	cdrIsoError[0] = '\0';
 
 	if (strlen(GetIsoFile()) == 0 || isoFile_open(GetIsoFile()) == FILE_BROWSER_ERROR_NO_FILE) {
         return 0;
@@ -2157,8 +2176,16 @@ static long CALLBACK ISOopen(void) {
 	else if (parsemds(GetIsoFile()) == 0) {
 		strcat(image_str, "[+mds]");
 	}
-	else if (parsecue(GetIsoFile()) == 0) {
-		strcat(image_str, "[+cue]");
+	else {
+		const int cue = parsecue(GetIsoFile());
+		if (cue == 0) {
+			strcat(image_str, "[+cue]");
+		}
+		else if (cue == CUE_MISSING_FILE) {
+			/* Fail the load: the game would start with a track at length 0, silently broken. */
+			ISOclose();
+			return -1;
+		}
 	}
 	if (handlepbp(GetIsoFile()) == 0) {
 		strcat(image_str, "[+pbp]");

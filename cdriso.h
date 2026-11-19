@@ -25,6 +25,10 @@
 extern "C" {
 #endif
 
+/* Why the last image open failed, in words for the user ("" = no reason recorded): a .cue naming a
+ * track file that is not next to it. Valid until the next open. */
+const char *cdrIsoLoadError(void);
+
 void cdrIsoInit(void);
 int cdrIsoActive(void);
 
