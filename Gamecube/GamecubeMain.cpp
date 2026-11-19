@@ -588,6 +588,8 @@ void biosFileInit();
  * so a full game file from 5.14.0 or before cannot hold back the share's login or a folder.
  * scripts/settings_check.py reads both lists. */
 static const char* const UNSTORED_KEYS[] = { "FilterTour" };
+/* What a lab run takes from the Wii's own settings.ini; every one is also global-only (settings_check.py checks). */
+static const char* const SHARE_KEYS[] = { "smbipaddr", "smbsharename", "smbusername", "smbpassword", "RomDirSMB" };
 static const char* const GLOBAL_ONLY_KEYS[] = {
 	"lang", "MenuFont", "FileSortMode", "TabWrap", "RomDirSD", "RomDirUSB", "ExplorerOpensOn",
 	"NativeDevice", "StatesDevice", "AchievementFile", "AchievementLog", "AchievementUTCOffset", "AchievementBenchRoot",
@@ -680,19 +682,16 @@ static bool labSettings(void)
 static bool readingShareOnly;   /* setOption: only the share's keys */
 static bool isShareKey(const char* key)
 {
-	return !strncmp(key, "smb", 3) || !strcmp(key, "RomDirSMB");
+	return keyIn(key, SHARE_KEYS, sizeof SHARE_KEYS / sizeof *SHARE_KEYS);
 }
 static void labShareFromCard(void)
 {
 	if (smbIpAddr[0])
 		return;
-	FILE* f = fopen("sd:/wiistation/settings.ini", "r");
-	if (!f)
-		return;
 	readingShareOnly = true;
-	readSettingsIni(f);
+	if (!loadSeparatelySettingItem("usb:/wiistation/settings.ini"))   /* USB before SD, as loadGlobalSettings */
+		loadSeparatelySettingItem("sd:/wiistation/settings.ini");
 	readingShareOnly = false;
-	fclose(f);
 }
 
 /* The global layer: the defaults, then settings.ini, USB before SD. A game's own file goes on
@@ -1493,15 +1492,7 @@ int main(int argc, char *argv[])
 		 * files. Games read it again when they load, but what is decided before that -- the
 		 * share (init_network_thread below) -- needs it now. lab_settings.ini replaces
 		 * the player's settings, not adds to them. */
-		FILE *lf = fopen(labSettings() ? LAB_SETTINGS : "sd:/wiistation/settings.ini", "r");
-		if (lf && labSettings())
-			settingsPut(&settingDefaults);
-		if (lf) {
-			readSettingsIni(lf);
-			fclose(lf);
-			if (labSettings())
-				labShareFromCard();
-		}
+		loadGlobalSettings();
 	}
 
 	rememberFileSettings();   /* what the boot read is the file's: the base for unsaved changes */
