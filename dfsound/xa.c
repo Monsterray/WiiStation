@@ -40,10 +40,12 @@ static int gauss_window[8] = {0, 0, 0, 0, 0, 0, 0, 0};
 #define gvalr(x) gauss_window[4+((gauss_ptr+x)&3)]
 
 #ifdef PERF_PROF
-/* Probe state for the XA counters in perf_prof.h. xa_stream_on: a sector was queued and
+/* Probe state for the XA counters in perf_prof.h. g_perf.xa_stream_on: a sector was queued and
  * the mixer has not been silent for ~2 s since; xa_gap_open / xa_hold_open: the current
- * silence / repeat episode has been recorded, so only its first call counts as an event. */
-static int xa_stream_on, xa_gap_open, xa_hold_open;
+ * silence / repeat episode has been recorded, so only its first call counts as an event;
+ * xa_gap_run: the silence in progress, in samples; DF_SPUplayADPCMchannel() counts it with
+ * perf_silence() when the same stream goes on (a new stream's start is a pause, not a gap). */
+static int xa_gap_open, xa_hold_open;
 static unsigned xa_gap_run, xa_last_cycle;
 static unsigned xa_fill(void)
 {
@@ -189,13 +191,14 @@ INLINE void MixCD(int *SSumLR, int *RVB, int ns_to, int decode_pos)
  }
 #ifdef PERF_PROF
  /* XA ring empty, repeats used up, no CDDA either: this call added silence. Counted only
-  * while a stream is active, i.e. until ~2 s of continuous silence. */
- if (xa_stream_on && spu.XAPlay == spu.XAFeed && spu.XARepeat == 0 && spu.CDDAPlay == spu.CDDAFeed)
+  * while a stream is active, i.e. until ~2 s of continuous silence: then the stream is over
+  * (a clip's end, not a gap) and what ran so far is dropped. */
+ if (g_perf.xa_stream_on && spu.XAPlay == spu.XAFeed && spu.XARepeat == 0 && spu.CDDAPlay == spu.CDDAFeed)
   {
    if (!xa_gap_open) { xa_gap_open = 1; g_perf.xa_gaps++; perf_audio_event('G', spu.cycles_played, ns_to, spu.cdClearSamples, 0); }
    g_perf.xa_gap_calls++; g_perf.xa_gap_samples += ns_to;
    xa_gap_run += ns_to;
-   if (xa_gap_run > 2 * 44100) xa_stream_on = 0;
+   if (xa_gap_run > 2 * 44100) { g_perf.xa_stream_on = 0; xa_gap_run = 0; }
   }
 #endif
 }

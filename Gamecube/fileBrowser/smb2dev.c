@@ -58,6 +58,7 @@
 #include "../../deps/libsmb2/include/smb2/smb2.h"
 #include "../../deps/libsmb2/include/smb2/libsmb2.h"
 #include <network.h>
+#include <poll.h>   /* POLLOUT, the bits smb2_which_events() and smb2_service() speak */
 #include <time.h>
 #include "smb2dev.h"
 
@@ -67,19 +68,17 @@
 #define SMB_OPEN_MAX   8
 #define SMB_TIMEOUT    10             /* seconds before a request counts as lost */
 #define PUMP_PRIO      67             /* above the emulator (64), whose frame limiter busy-waits */
-/* The pump's longest wait: libsmb2's timeouts run then, and a reply that arrives between two
- * polls is taken at the next one. Game of Life from the share, debug build, XA gaps and put-off
- * reads per 2400-vblank run (2026-11-19): 20 ms: 33 / 10 / 9 gaps (68 / 21 / 20 reads) on
- * devwii, then LRWii twice; 5 ms: 7 / 5 / 5 gaps (15 / 16 / 9). Worth tuning per network, but
- * not a setting: 5 ms costs a wake-up per tick only while a request is in flight. */
+/* The pump's longest wait: libsmb2's timeouts run then, and a request issued meanwhile goes out
+ * when the poll ends. Game of Life from the share (chain smb_gol, 2400 vblanks, devwii, 11-19):
+ * poll 5 ms, 3 read-aheads in flight: 1 and 0 audio silences in two runs. Poll 20 ms with 8
+ * read-aheads in flight and an immediate send: 16 and 5 silences. That build changed three
+ * things at once, so it does not say which one hurt; 5 ms is the measured-safe value. */
 #define PUMP_POLL_MS   5
 #define STREAM_RUN     (2 * SMB_BLOCK) /* bytes read in a row before the device reads far ahead */
 #define STREAM_AHEAD   8              /* blocks (128 KB) requested ahead of a streaming reader */
-#define AHEAD_INFLIGHT 3              /* read-ahead requests in flight at once: a jump waits behind at most these */
+#define AHEAD_INFLIGHT 3              /* read-ahead requests in flight at once: a jump waits behind at most these (measured: see PUMP_POLL_MS) */
 #define DEMAND         SMB_BLOCKS     /* no cap: a read that is wanted now (never more in flight than blocks) */
 #define READ_SPAN_MAX  (4 * SMB_BLOCK) /* the most one stdio read puts in flight at once */
-#define SUB_FILE_MAX   (64u << 20)    /* a file below this is a .sub (96 bytes a sector: 33 MB for 74 minutes);
-                                       * it only picks the counter a request is filed under */
 #define SEQ_MASK       (0xFFFFFFFFu >> BLOCK_BITS)
 
 enum { B_FREE, B_PENDING, B_READY, B_FAILED };
@@ -91,7 +90,7 @@ enum { SMB_C_MISS, SMB_C_NEAR, SMB_C_FAR, SMB_C_SUB };   /* why a block was requ
 #ifdef PERF_PROF
 #define TRACE_MAX 4096
 static struct { u32 ms, len; u64 off; u8 cause, pend; } trace[TRACE_MAX];
-static u32 trace_n;
+static u32 trace_n, trace_dropped;
 #define SMB_PROBE(stmt) do { stmt; } while (0)
 #else
 #define SMB_PROBE(stmt) do { } while (0)
@@ -108,7 +107,8 @@ typedef struct {
 	u32 seq;            /* the request in flight: a callback for an older one is ignored */
 	u8 state;
 	struct smb2fh *fh;  /* the handle a pending request reads through */
-	u64 t0;             /* when the request went out */
+	u64 t0;             /* when the request was issued */
+	u8 sent;            /* its bytes have left the outqueue (PERF_PROF: send_wait) */
 } smb_block;
 
 typedef struct smb_file_s {
@@ -118,6 +118,7 @@ typedef struct smb_file_s {
 	u64 size, pos;
 	u64 last_end; /* where the previous read ended */
 	u32 run;      /* reads in a row that began where the one before ended */
+	u8 sub;       /* the disc's sub-channel (smb2dev_cread says so): filed apart in the counters */
 } smb_file;
 
 typedef struct {
@@ -272,6 +273,58 @@ static int pread_full(smb_file *f, u8 *buf, u32 len, u64 off)
 	return (int)got;
 }
 
+#ifdef PERF_PROF
+/* After a service step: the requests that were queued and are now on the wire have waited
+ * from issue() to here. Whether the queue is empty is told by smb2_which_events(): it asks
+ * for POLLOUT while there is anything to write. */
+static void note_sent(void)
+{
+	static const u32 edge_us[SMB2DEV_SENDW_CLASSES - 1] = { 1000, 5000, 10000, 20000, 50000 };
+	u64 now = gettime();
+	int i, k;
+
+	if (!ctx || (smb2_which_events(ctx) & POLLOUT))
+		return;
+	for (i = 0; i < SMB_BLOCKS; i++) {
+		smb_block *b = &blocks[i];
+		u32 us;
+
+		if (b->state != B_PENDING || b->sent)
+			continue;
+		b->sent = 1;
+		us = (u32)ticks_to_microsecs(diff_ticks(b->t0, now));
+		for (k = 0; k < SMB2DEV_SENDW_CLASSES - 1 && us >= edge_us[k]; k++)
+			;
+		stats.sendw_hist[k]++;
+		stats.sendw_n++;
+		stats.sendw_us += us;
+		if (us > stats.sendw_max_us)
+			stats.sendw_max_us = us;
+	}
+}
+#define SMB_SENT() note_sent()
+#else
+#define SMB_SENT() do { } while (0)
+#endif
+
+/* libsmb2's I/O step with what the socket has (revents), under the lock: replies come in (block_cb),
+ * queued requests go out on POLLOUT, timed-out ones fail. A failure loses every request in flight
+ * and the context is not used again until a reconnect, as a late reply to a request given up on
+ * could land in its block. Returns 0, or -1 once the connection is broken. */
+static int service(int revents)
+{
+	if (!ctx || broken)
+		return -1;
+	if (smb2_service(ctx, revents) < 0) {
+		note_error("read");
+		broken = 1;
+		fail_pending();
+		return -1;
+	}
+	SMB_SENT();
+	return 0;
+}
+
 /* A request ended (in smb2_service(), on whichever thread called it, with the lock held) */
 static void block_cb(struct smb2_context *c, int status, void *command_data, void *priv)
 {
@@ -336,8 +389,10 @@ static smb_block *victim(void)
 #ifdef PERF_PROF
 static void trace_request(u64 off, u32 len, int cause)
 {
-	if (trace_n >= TRACE_MAX)
+	if (trace_n >= TRACE_MAX) {
+		trace_dropped++;
 		return;
+	}
 	trace[trace_n].ms = (u32)(ticks_to_microsecs(gettime()) / 1000);
 	trace[trace_n].off = off;
 	trace[trace_n].len = len;
@@ -372,6 +427,7 @@ static smb_block *issue(smb_file *f, u64 off, u32 len, int cause)
 	b->touched = 0;
 	b->seq = ++req_seq & SEQ_MASK;
 	b->t0 = gettime();
+	b->sent = 0;
 	if (smb2_pread_async(ctx, f->fh, b->buf, len, off, block_cb,
 	                     (void *)((b->seq << BLOCK_BITS) | (u32)(b - blocks))) < 0) {
 		b->state = B_FREE;
@@ -385,7 +441,7 @@ static smb_block *issue(smb_file *f, u64 off, u32 len, int cause)
 	if ((unsigned)pending > stats.inflight_max)
 		stats.inflight_max = pending;
 	stats.requests++;
-	if (f->size < SUB_FILE_MAX)
+	if (f->sub)
 		stats.sm_req_bytes += len;
 	LWP_CondSignal(work_cond);
 	return b;
@@ -583,7 +639,7 @@ static ssize_t smb_read(struct _reent *r, void *fd, char *ptr, size_t len)
 	return (ssize_t)done;
 }
 
-int smb2dev_cread(const char *path, unsigned long long off, void *dst, unsigned len)
+int smb2dev_cread(const char *path, unsigned long long off, void *dst, unsigned len, int sub)
 {
 	smb_file *f = NULL;
 	const char *sp;
@@ -599,6 +655,8 @@ int smb2dev_cread(const char *path, unsigned long long off, void *dst, unsigned 
 			f = open_files[i];
 			break;
 		}
+	if (f)
+		f->sub = (u8)sub;
 	if (f && !dst && off < f->size && off + len > f->size)
 		len = (unsigned)(f->size - off);   /* a fetch ahead of the last window: only what is there */
 	if (!f || off >= f->size || off + len > f->size || !ctx || broken || pump_thread == LWP_THREAD_NULL) {
@@ -610,7 +668,7 @@ int smb2dev_cread(const char *path, unsigned long long off, void *dst, unsigned 
 		smb_block *b = find_block(f->key, at);
 
 		if (!b) {
-			top_up(f, at, (u32)(end - at), DEMAND, f->size < SUB_FILE_MAX ? SMB_C_SUB : SMB_C_MISS);   /* the sector blocks: two when it straddles a grid line */
+			top_up(f, at, (u32)(end - at), DEMAND, f->sub ? SMB_C_SUB : SMB_C_MISS);   /* the sector blocks: two when it straddles a grid line */
 			top_up(f, end, SMB_BLOCK, AHEAD_INFLIGHT, SMB_C_NEAR);   /* a drive command that reads here goes on after it */
 			b = find_block(f->key, at);
 		}
@@ -705,11 +763,8 @@ static void *pump_main(void *arg)
 		stats.pump_polls++;
 		stats.pump_poll_us += ticks_to_microsecs(diff_ticks(t0, gettime()));
 		/* with no event too: libsmb2 times out lost requests in smb2_service() */
-		if (ctx && gen == generation && !broken && smb2_service(ctx, n > 0 ? p.revents : 0) < 0) {
-			note_error("read");
-			broken = 1;
-			fail_pending();
-		}
+		if (gen == generation)
+			service(n > 0 ? p.revents : 0);
 	}
 	return NULL;
 }
@@ -913,6 +968,15 @@ void smb2dev_stats(smb2dev_stats_t *out)
 	out->recv_us = smb2_wii_count.recv_us;
 	out->send_us = smb2_wii_count.send_us;
 	out->recv_bytes = smb2_wii_count.recv_bytes;
+}
+
+unsigned smb2dev_trace_dropped(void)
+{
+#ifdef PERF_PROF
+	return trace_dropped;
+#else
+	return 0;
+#endif
 }
 
 int smb2dev_trace(unsigned i, unsigned *ms, unsigned long long *off, unsigned *len, unsigned *cause, unsigned *pend)

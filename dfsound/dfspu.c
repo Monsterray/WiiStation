@@ -1200,7 +1200,9 @@ void DF_SPUplayADPCMchannel(xa_decode_t *xap, unsigned int cycle, int is_start)
   unsigned dt = cycle - xa_last_cycle;
   if (!g_perf.xa_sectors || fill < g_perf.xa_fill_min) g_perf.xa_fill_min = fill;
   if (fill > g_perf.xa_fill_max) g_perf.xa_fill_max = fill;
-  if (!is_start && xa_stream_on)
+  if (!is_start && xa_gap_run)   /* the stream went on after a silence: an audible gap, as long as it was */
+   perf_silence(0, xa_gap_run * 1000u / 44100u);
+  if (!is_start && g_perf.xa_stream_on)
    {
     if (!g_perf.xa_dt_max || dt < g_perf.xa_dt_min) g_perf.xa_dt_min = dt;
     if (dt > g_perf.xa_dt_max) g_perf.xa_dt_max = dt;
@@ -1209,7 +1211,7 @@ void DF_SPUplayADPCMchannel(xa_decode_t *xap, unsigned int cycle, int is_start)
   g_perf.xa_sectors++;
   perf_audio_event(is_start ? 'R' : 'F', cycle, (int)fill, (int)(cycle - spu.cycles_played),
                    (out_current->busy() ? 1u : 0u) | ((spu.XARepeat & 7u) << 1) | ((unsigned)xa_gap_open << 4));
-  xa_last_cycle = cycle; xa_stream_on = 1; xa_gap_open = 0; xa_hold_open = 0; xa_gap_run = 0;
+  xa_last_cycle = cycle; g_perf.xa_stream_on = 1; xa_gap_open = 0; xa_hold_open = 0; xa_gap_run = 0;
  }
 #endif
 
@@ -1454,7 +1456,7 @@ long DF_SPUinit(void)
  xa_zz_p = 0;
  xa_zz_sixstep = 6;
 #ifdef PERF_PROF
- xa_stream_on = xa_gap_open = xa_hold_open = 0;
+ g_perf.xa_stream_on = xa_gap_open = xa_hold_open = 0;
  xa_gap_run = xa_last_cycle = 0;
 #endif
 

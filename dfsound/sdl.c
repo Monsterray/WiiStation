@@ -150,8 +150,10 @@ static void SOUND_FillAudio(void *unused, Uint8 *stream, int len) {
             PERF_INC(out_dry_runs);
         PERF_ADD(out_dry_cur, len);
         PERF_MAX(out_dry_run_max, g_perf.out_dry_cur);
-    } else
+    } else {
+        perf_silence(1, g_perf.out_dry_cur / 48);   /* a dry run ends: 48 output frames a millisecond */
         PERF_SET(out_dry_cur, 0);
+    }
 #endif
 
     // Ring buffer ran dry before satisfying the full request -- SDL does

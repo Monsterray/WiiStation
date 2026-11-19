@@ -121,6 +121,9 @@ static void cube_callback(AESNDPB *pb, u32 state)
     if (filled != played) {
         AESND_SetVoiceBuffer(pb, ring[played % CUBE_BUFFERS], CUBE_BUF_BYTES);
         played++;
+#ifdef PERF_PROF
+        perf_silence(1, g_perf.out_dry_cur / 48);   /* a dry run ends: 48 output frames a millisecond */
+#endif
         PERF_SET(out_dry_cur, 0);
     }
     else {

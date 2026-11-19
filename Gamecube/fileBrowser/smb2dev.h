@@ -29,6 +29,8 @@ const char *smb2dev_error(void);
  * game waited for data, over `waits` reads that had to; cache_hits = the copies from the
  * blocks; req_us = the requests' summed time in flight, inflight_max = most in flight at once;
  * the pump thread's polls and their time. */
+#define SMB2DEV_SENDW_CLASSES 6
+
 typedef struct {
 	unsigned requests, cache_hits, reconnects, waits, inflight_max, pump_polls;
 	unsigned long long bytes, us, req_us, pump_poll_us;
@@ -42,23 +44,30 @@ typedef struct {
 	 * evicted (or still stand) with no read ever copied from them, summed time in flight */
 	unsigned c_req[4];
 	unsigned long long c_bytes[4], c_waste[4], c_us[4];
+	/* PERF_PROF: the time from a request's issue to its bytes leaving the outqueue (sendw_hist:
+	 * under 1, 5, 10, 20, 50 ms, and over), the share's latency that is ours and not the network's */
+	unsigned sendw_n, sendw_max_us, sendw_hist[SMB2DEV_SENDW_CLASSES];
+	unsigned long long sendw_us;
 } smb2dev_stats_t;
 void smb2dev_stats(smb2dev_stats_t *out);
 
 /* The fetch trace: the i-th request since the start (up to 4096): ms of the time base, file
  * offset, length, cause, requests in flight when it went out. 0 when there is none, and in
- * a build without PERF_PROF, which keeps no trace. */
+ * a build without PERF_PROF, which keeps no trace. smb2dev_trace_dropped(): the requests after
+ * the 4096th, which the trace does not hold. */
+unsigned smb2dev_trace_dropped(void);
 int smb2dev_trace(unsigned i, unsigned *ms, unsigned long long *off, unsigned *len, unsigned *cause, unsigned *pend);
 
 /* Without waiting: copy bytes off..off+len of this open smb: file into dst from the block
- * cache (dst NULL: only check, and start fetching what is missing).
+ * cache (dst NULL: only check, and start fetching what is missing). sub: the file is the
+ * disc's sub-channel (cdriso knows; only the accounting files its requests apart).
  *   1  = done; the bytes were in the cache (a read that returns 1 never waited for the share)
  *   0  = not in the cache yet, the fetch is under way: call again later
  *   -1 = not an open smb: file, off..off+len is not inside it, or the share is gone: the
  *        caller reads it its own way (stdio, which waits and reconnects)
  * The emulated CD drive (cdrom.c) puts its read off while this says 0, instead of blocking in
  * fread(). */
-int smb2dev_cread(const char *path, unsigned long long off, void *dst, unsigned len);
+int smb2dev_cread(const char *path, unsigned long long off, void *dst, unsigned len, int sub);
 
 #ifdef __cplusplus
 }

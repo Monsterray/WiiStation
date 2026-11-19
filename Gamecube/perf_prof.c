@@ -287,6 +287,17 @@ void perf_audio_event(unsigned kind, unsigned cycle, int a, int b, unsigned c)
 	g_perf.aev[k].kind = (uint8_t)kind; g_perf.aev[k].wall_us = (uint32_t)perf_now_us();
 	g_perf.aev[k].cycle = cycle; g_perf.aev[k].a = a; g_perf.aev[k].b = b; g_perf.aev[k].c = (uint16_t)c;
 }
+void perf_silence(int host, unsigned ms)
+{
+	static const unsigned edge[4] = { 50, 100, 250, 1000 };   /* classes: 20-49, 50-99, 100-249, 250-999, 1000+ ms */
+	unsigned k = 0;
+
+	if (ms < SILENCE_MIN_MS || (host && !g_perf.xa_stream_on))
+		return;
+	while (k < 4 && ms >= edge[k])
+		k++;
+	g_perf.silence[host != 0][k]++;
+}
 extern unsigned autoinput_trace_vbl[8];       /* PadWiiSX.c: 'trace <vblank>' lines */
 extern int autoinput_trace_n;
 extern int autoinput_tbox[4], autoinput_tbox_on;   /* PadWiiSX.c: 'tracebox x0 y0 x1 y1' */
@@ -1669,6 +1680,11 @@ void perf_report(void)
 				now.polls - last.polls, now.poll_us - last.poll_us, now.recvs - last.recvs,
 				now.recv_us - last.recv_us, now.recv_bytes - last.recv_bytes,
 				now.sends - last.sends, now.send_us - last.send_us, smb2dev_error());
+			fprintf(f, "smbsend: n=%u avg_us=%u max_us=%u hist=%u/%u/%u/%u/%u/%u\n", now.sendw_n - last.sendw_n,
+				now.sendw_n - last.sendw_n ? (unsigned)((now.sendw_us - last.sendw_us) / (now.sendw_n - last.sendw_n)) : 0,
+				now.sendw_max_us, now.sendw_hist[0] - last.sendw_hist[0], now.sendw_hist[1] - last.sendw_hist[1],
+				now.sendw_hist[2] - last.sendw_hist[2], now.sendw_hist[3] - last.sendw_hist[3],
+				now.sendw_hist[4] - last.sendw_hist[4], now.sendw_hist[5] - last.sendw_hist[5]);
 			fprintf(f, "smbrd: small=%u small_waits=%u small_us=%llu big=%u big_waits=%u big_us=%llu"
 				" jumps=%u subfile_req_bytes=%llu\n",
 				now.sm_reads - last.sm_reads, now.sm_waits - last.sm_waits, now.sm_us - last.sm_us,
@@ -1690,6 +1706,8 @@ void perf_report(void)
 					fprintf(f, "smbtr: +%ums sec=%llu len=%u %s pend=%u\n", ms - t0,
 						of / 2352, ln, nm[ca & 3], pe);
 				}
+				if (smb2dev_trace_dropped())
+					fprintf(f, "smbtr: stopped, %u later requests are not listed\n", smb2dev_trace_dropped());
 			}
 			last = now;
 		}
@@ -1743,6 +1761,16 @@ void perf_report(void)
 			(unsigned long)g_perf.spu_desync, (unsigned long)g_perf.aev_n,
 			(unsigned long)g_perf.out_dry, (unsigned long)g_perf.out_drop,
 			(unsigned long)g_perf.out_dry_runs, (unsigned long)g_perf.out_dry_run_max);
+		{   /* audible silences during an XA stream, >= SILENCE_MIN_MS: classes 20-49/50-99/100-249/250-999/1000+ ms */
+			unsigned h, k, n[2] = { 0, 0 };
+			for (h = 0; h < 2; h++)
+				for (k = 0; k < 5; k++)
+					n[h] += g_perf.silence[h][k];
+			fprintf(f, "silence: min_ms=%u total=%u guest=%u host=%u guest_hist=%u/%u/%u/%u/%u host_hist=%u/%u/%u/%u/%u\n",
+				SILENCE_MIN_MS, n[0] + n[1], n[0], n[1],
+				g_perf.silence[0][0], g_perf.silence[0][1], g_perf.silence[0][2], g_perf.silence[0][3], g_perf.silence[0][4],
+				g_perf.silence[1][0], g_perf.silence[1][1], g_perf.silence[1][2], g_perf.silence[1][3], g_perf.silence[1][4]);
+		}
 		fprintf(f, "rate: ppm=%ld i=%ld min=%ld max=%ld occ_min=%lu occ_max=%lu occ_avg=%lu updates=%lu sat=%lu changes=%lu prefill=%lu | limit: debt_max=%lu debt_drops=%lu\n",
 			(long)g_perf.rate_ppm_now, (long)g_perf.rate_i_now, (long)g_perf.rate_ppm_min, (long)g_perf.rate_ppm_max,
 			(unsigned long)g_perf.rate_occ_min, (unsigned long)g_perf.rate_occ_max,
