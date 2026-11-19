@@ -216,9 +216,10 @@ right.
   `wpadNeedScan` flag guarding three different hardware polls, so whichever driver ran
   first left the others unscanned -- needs a Classic Controller and a Wii U Pro Controller
   plugged in together. It was found by reading, not by testing.
-- **The Wiimote, Classic, Wii U Pro and GamePad drivers' own readings.** The sweep
+- **The Wiimote, Classic, Wii U Pro, GamePad and USB drivers' own readings.** The sweep
   substitutes a GameCube pad only; the other drivers' conversions are covered by the host
-  test but their live paths are not.
+  test (including the D-pad source and tilt) but their live paths are not.
+  Each needs its controller in a person's hands, one run per analog source and per seat.
 - **Anything about real controller hardware**: worn sticks, dead zones in practice,
   Bluetooth latency, how much travel a Classic Controller really has.
 - **Rumble**, which has no observable output in a trace.
