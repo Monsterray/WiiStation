@@ -15,7 +15,7 @@ static u8 convertToPSRange(const int raw)
 }
 
 enum {
-	L_STICK_AS_ANALOG = 1, R_STICK_AS_ANALOG = 2,
+	L_STICK_AS_ANALOG = 1, R_STICK_AS_ANALOG = 2, DPAD_AS_ANALOG = 3,
 };
 
 enum {
@@ -61,6 +61,7 @@ static button_t buttons[] = {
 static button_t analog_sources[] = {
 		{ 0, L_STICK_AS_ANALOG, "L-Stick" },
 		{ 1, R_STICK_AS_ANALOG, "R-Stick" },
+		{ 2, DPAD_AS_ANALOG,    "PSX D-pad" },   /* appended: saved slots hold these indexes */
 };
 
 static button_t menu_combos[] = {
@@ -124,8 +125,8 @@ static unsigned int getButtons(int Control){
 		if(data->yAxisL >  256) btns |= L_STICK_U;
 		if(data->yAxisL < -256) btns |= L_STICK_D;
 
-		if(data->xAxisL < -256) btns |= R_STICK_L;
-		if(data->xAxisL >  256) btns |= R_STICK_R;
+		if(data->xAxisR < -256) btns |= R_STICK_L;
+		if(data->xAxisR >  256) btns |= R_STICK_R;
 		if(data->yAxisR >  256) btns |= R_STICK_U;
 		if(data->yAxisR < -256) btns |= R_STICK_D;
 
@@ -137,6 +138,26 @@ static unsigned int getButtons(int Control){
 	}
 
 	return 0;
+}
+
+static void stick_out(int Control, unsigned int source, int invertY, const BUTTONS *c, u8 *px, u8 *py)
+{
+	int x = 0, y = 0;
+
+	if (source == DPAD_AS_ANALOG) {
+		controller_dpad_stick(c, invertY, px, py);
+		return;
+	}
+	if (source == L_STICK_AS_ANALOG) {
+		x = WUPC_lStickX(Control);
+		y = WUPC_lStickY(Control);
+	} else if (source == R_STICK_AS_ANALOG) {
+		x = WUPC_rStickX(Control);
+		y = WUPC_rStickY(Control);
+	}
+	/* Up reads positive here and is 0 on the PlayStation, so Y is inverted unless the setting says not */
+	*px = convertToPSRange(x);
+	*py = convertToPSRange(invertY ? y : -y);
 }
 
 static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config)
@@ -180,11 +201,11 @@ static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config)
 	// we need to invert the Y axes of both sticks, since it tends to
 	// cause funny side-effects if we don't, like making Snake run down
 	// instead of up in Metal Gear Solid, for example.
-	c->leftStickX = convertToPSRange(WUPC_lStickX(Control));
-	c->leftStickY = convertToPSRange(-WUPC_lStickY(Control));
-
-	c->rightStickX = convertToPSRange(WUPC_rStickX(Control));
-	c->rightStickY = convertToPSRange(-WUPC_rStickY(Control));
+	/* The sticks the mapping names, as every other driver does: either physical stick (or the
+	 * D-pad) can drive either PlayStation stick, and the Y inversion settings apply. The
+	 * conversion used to ignore both and always send left to left and right to right. */
+	stick_out(Control, config->analogL->mask, config->invertedYL, c, &c->leftStickX, &c->leftStickY);
+	stick_out(Control, config->analogR->mask, config->invertedYR, c, &c->rightStickX, &c->rightStickY);
 
 	// Return 1 if exit, 2 if fastforward
 	if (!isHeld(config->exit)) return 1;
@@ -226,8 +247,8 @@ controller_t controller_WiiUPro =
 		.L1 = &buttons[5],  // Full L
 		.R2 = &buttons[8],  // Right Z
 		.L2 = &buttons[7],  // Left Z
-		.R3 = &buttons[17],  // Left Stick Button
-		.L3 = &buttons[16],  // Right Stick Button
+		.R3 = &buttons[17],  // Right Stick Button
+		.L3 = &buttons[16],  // Left Stick Button
 		.DL = &buttons[2],  // D-Pad Left
 		.DR = &buttons[3],  // D-Pad Right
 		.DU = &buttons[1],  // D-Pad Up

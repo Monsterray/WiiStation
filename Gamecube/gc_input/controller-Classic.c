@@ -50,7 +50,7 @@ static int getStickValue(joystick_t* j, int axis, int maxAbsValue){
 }
 
 enum {
-	L_STICK_AS_ANALOG = 1, R_STICK_AS_ANALOG = 2,
+	L_STICK_AS_ANALOG = 1, R_STICK_AS_ANALOG = 2, DPAD_AS_ANALOG = 3,
 };
 
 enum {
@@ -94,6 +94,7 @@ static button_t buttons[] = {
 static button_t analog_sources[] = {
 	{ 0, L_STICK_AS_ANALOG,  "L-Stick" },
 	{ 1, R_STICK_AS_ANALOG,  "R-Stick" },
+	{ 2, DPAD_AS_ANALOG,     "PSX D-pad" },   /* appended: saved slots hold these indexes */
 };
 
 static button_t menu_combos[] = {
@@ -214,25 +215,34 @@ static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config)
 	//adjust values by 128 cause PSX sticks range 0-255 with a 128 center pos
 	int stickX = 0;
 	int stickY = 0;
-	if(config->analogL->mask == L_STICK_AS_ANALOG){
-		stickX = getStickValue(&wpad->exp.classic.ljs, STICK_X, 127);
-		stickY = getStickValue(&wpad->exp.classic.ljs, STICK_Y, 127);
-	} else if(config->analogL->mask == R_STICK_AS_ANALOG){
-		stickX = getStickValue(&wpad->exp.classic.rjs, STICK_X, 127);
-		stickY = getStickValue(&wpad->exp.classic.rjs, STICK_Y, 127);
+	if(config->analogL->mask == DPAD_AS_ANALOG){
+		controller_dpad_stick(c, config->invertedYL, &c->leftStickX, &c->leftStickY);
+	} else {
+		if(config->analogL->mask == L_STICK_AS_ANALOG){
+			stickX = getStickValue(&wpad->exp.classic.ljs, STICK_X, 127);
+			stickY = getStickValue(&wpad->exp.classic.ljs, STICK_Y, 127);
+		} else if(config->analogL->mask == R_STICK_AS_ANALOG){
+			stickX = getStickValue(&wpad->exp.classic.rjs, STICK_X, 127);
+			stickY = getStickValue(&wpad->exp.classic.rjs, STICK_Y, 127);
+		}
+		c->leftStickX = CCtoPSXAnalog(stickX);
+		c->leftStickY = CCtoPSXAnalog(config->invertedYL ? stickY : -stickY);
 	}
-	c->leftStickX = CCtoPSXAnalog(stickX);
-	c->leftStickY = CCtoPSXAnalog(config->invertedYL ? stickY : -stickY);
 
-	if(config->analogR->mask == L_STICK_AS_ANALOG){
-		stickX = getStickValue(&wpad->exp.classic.ljs, STICK_X, 127);
-		stickY = getStickValue(&wpad->exp.classic.ljs, STICK_Y, 127);
-	} else if(config->analogR->mask == R_STICK_AS_ANALOG){
-		stickX = getStickValue(&wpad->exp.classic.rjs, STICK_X, 127);
-		stickY = getStickValue(&wpad->exp.classic.rjs, STICK_Y, 127);
+	stickX = stickY = 0;
+	if(config->analogR->mask == DPAD_AS_ANALOG){
+		controller_dpad_stick(c, config->invertedYR, &c->rightStickX, &c->rightStickY);
+	} else {
+		if(config->analogR->mask == L_STICK_AS_ANALOG){
+			stickX = getStickValue(&wpad->exp.classic.ljs, STICK_X, 127);
+			stickY = getStickValue(&wpad->exp.classic.ljs, STICK_Y, 127);
+		} else if(config->analogR->mask == R_STICK_AS_ANALOG){
+			stickX = getStickValue(&wpad->exp.classic.rjs, STICK_X, 127);
+			stickY = getStickValue(&wpad->exp.classic.rjs, STICK_Y, 127);
+		}
+		c->rightStickX = CCtoPSXAnalog(stickX);
+		c->rightStickY = CCtoPSXAnalog(config->invertedYR ? stickY : -stickY);
 	}
-	c->rightStickX = CCtoPSXAnalog(stickX);
-	c->rightStickY = CCtoPSXAnalog(config->invertedYR ? stickY : -stickY);
 
 	// Return 1 if exit, 2 if fastforward
 	if (!isHeld(config->exit)) return 1;

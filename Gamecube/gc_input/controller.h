@@ -83,6 +83,16 @@ typedef struct {
 } BUTTONS;
 
 
+/* The analog source every driver lists last, "PSX D-pad": the stick follows the D-pad the
+ * mapping gives the PlayStation pad (the buttons are already read when a driver gets here),
+ * whatever the controller's own D-pad or sticks are. For a controller without a stick (a Wii
+ * Remote on its own, a digital USB pad) it is how a game that wants the sticks gets them. */
+static inline void controller_dpad_stick(const BUTTONS *c, int invertY, u8 *px, u8 *py)
+{
+	psx_dpad_stick(!c->btns.U_DPAD, !c->btns.D_DPAD, !c->btns.L_DPAD, !c->btns.R_DPAD,
+	               invertY, px, py);
+}
+
 typedef struct {
 	int index;
 	unsigned int mask;

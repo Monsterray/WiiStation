@@ -31,7 +31,7 @@
 #include "../wiiSXconfig.h"
 
 enum {
-	ANALOG_AS_ANALOG = 1, C_STICK_AS_ANALOG = 2,
+	ANALOG_AS_ANALOG = 1, C_STICK_AS_ANALOG = 2, DPAD_AS_ANALOG = 3,
 };
 
 enum {
@@ -82,6 +82,7 @@ static button_t buttons[] = {
 static button_t analog_sources[] = {
 	{ 0, ANALOG_AS_ANALOG,  "A-Stick" },
 	{ 1, C_STICK_AS_ANALOG, "C-Stick" },
+	{ 2, DPAD_AS_ANALOG,    "PSX D-pad" },   /* appended: saved slots hold these indexes */
 };
 
 static button_t menu_combos[] = {
@@ -331,8 +332,14 @@ static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config)
 	c->btns.L3_BUTTON    = isHeld(config->L3);
 	c->btns.SELECT_BUTTON = isHeld(config->SELECT);
 
-	GCtoPSX(&raw, config->analogL->mask, config->invertedYL, &c->leftStickX, &c->leftStickY);
-	GCtoPSX(&raw, config->analogR->mask, config->invertedYR, &c->rightStickX, &c->rightStickY);
+	if (config->analogL->mask == DPAD_AS_ANALOG)
+		controller_dpad_stick(c, config->invertedYL, &c->leftStickX, &c->leftStickY);
+	else
+		GCtoPSX(&raw, config->analogL->mask, config->invertedYL, &c->leftStickX, &c->leftStickY);
+	if (config->analogR->mask == DPAD_AS_ANALOG)
+		controller_dpad_stick(c, config->invertedYR, &c->rightStickX, &c->rightStickY);
+	else
+		GCtoPSX(&raw, config->analogR->mask, config->invertedYR, &c->rightStickX, &c->rightStickY);
 
 	// Return 1 if exit, 2 if fastforward
 	if (!isHeld(config->exit)) return 1;

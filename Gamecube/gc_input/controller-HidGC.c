@@ -91,7 +91,9 @@ static button_t analog_sources[] = {
     { 3, 0, "Axes Z/Rz" },
     { 4, 0, "Axes Rx/Ry" },
     { 5, 0, "Slider/Dial" },
+    { 6, 0, "PSX D-pad" },   /* appended: saved slots hold these indexes */
 };
+#define HID_SRC_DPAD 6
 static const int AXIS_PAIRS[][2] = {
     { HID_AX_X, HID_AX_Y }, { HID_AX_Z, HID_AX_RZ }, { HID_AX_RX, HID_AX_RY }, { HID_AX_SLIDER, HID_AX_DIAL } };
 
@@ -167,10 +169,12 @@ static void HIDtoPSX(int x, int y, int invertY, u8 *px, u8 *py)
     *py = psx_analog(fy);
 }
 
-static void stick(int src, const PADStatus *p, int invertY, u8 *px, u8 *py)
+static void stick(int src, const PADStatus *p, const BUTTONS *c, int invertY, u8 *px, u8 *py)
 {
     const u8 *r = (const u8 *)HID_MEM2_PACKET_ADDR;
-    if (src >= 2 && src < 2 + (int)(sizeof(AXIS_PAIRS) / sizeof(AXIS_PAIRS[0])))
+    if (src == HID_SRC_DPAD)
+        controller_dpad_stick(c, invertY, px, py);
+    else if (src >= 2 && src < 2 + (int)(sizeof(AXIS_PAIRS) / sizeof(AXIS_PAIRS[0])))
         HIDtoPSX(hidState.axis[AXIS_PAIRS[src - 2][0]], hidState.axis[AXIS_PAIRS[src - 2][1]], invertY, px, py);
     else if (hidAuto)
         HIDtoPSX(hid_map_stick(&hidMap, src ? HS_RX : HS_LX, &hidState, r, hidReportLen),
@@ -239,8 +243,8 @@ static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config)
     c->btns.L3_BUTTON    = isHeld(config->L3);
     c->btns.SELECT_BUTTON = isHeld(config->SELECT);
 
-    stick(config->analogL ? config->analogL->index : 0, &Pad[0], config->invertedYL, &c->leftStickX, &c->leftStickY);
-    stick(config->analogR ? config->analogR->index : 1, &Pad[0], config->invertedYR, &c->rightStickX, &c->rightStickY);
+    stick(config->analogL ? config->analogL->index : 0, &Pad[0], c, config->invertedYL, &c->leftStickX, &c->leftStickY);
+    stick(config->analogR ? config->analogR->index : 1, &Pad[0], c, config->invertedYR, &c->rightStickX, &c->rightStickY);
 
     // Return 1 if exit, 2 if fastforward
     if (!isHeld(config->exit))

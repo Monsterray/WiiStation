@@ -25,7 +25,7 @@ static u8 convertToPSRange(const int raw)
 }
 
 enum {
-	L_STICK_AS_ANALOG = 1, R_STICK_AS_ANALOG = 2,
+	L_STICK_AS_ANALOG = 1, R_STICK_AS_ANALOG = 2, DPAD_AS_ANALOG = 3,
 };
 
 enum {
@@ -71,6 +71,7 @@ static button_t buttons[] = {
 static button_t analog_sources[] = {
 		{ 0, L_STICK_AS_ANALOG, "L-Stick" },
 		{ 1, R_STICK_AS_ANALOG, "R-Stick" },
+		{ 2, DPAD_AS_ANALOG,    "PSX D-pad" },   /* appended: saved slots hold these indexes */
 };
 
 static button_t menu_combos[] = {
@@ -148,6 +149,30 @@ static unsigned int getButtons(int Control)
 	return 0;
 }
 
+/* Either physical stick (or the D-pad) can drive either PlayStation stick, and the Y
+ * inversion settings apply: the conversion used to ignore both and always send left to left
+ * and right to right. */
+static void stick_out(unsigned int source, int invertY, const BUTTONS *c, u8 *px, u8 *py)
+{
+	int x = 0, y = 0;
+
+	if (source == DPAD_AS_ANALOG) {
+		controller_dpad_stick(c, invertY, px, py);
+		return;
+	}
+	if (source == L_STICK_AS_ANALOG) {
+		x = WiiDRC_lStickX();
+		y = WiiDRC_lStickY();
+	} else if (source == R_STICK_AS_ANALOG) {
+		x = WiiDRC_rStickX();
+		y = WiiDRC_rStickY();
+	}
+	/* Up reads positive here and is 0 on the PlayStation, so Y is inverted unless the setting says not
+	 * (a stick that is not inverted drove Snake down instead of up in Metal Gear Solid) */
+	*px = convertToPSRange(x);
+	*py = convertToPSRange(invertY ? y : -y);
+}
+
 static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config)
 {
 	wpad_scan_if_needed();
@@ -189,11 +214,9 @@ static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config)
 	// we need to invert the Y axes of both sticks, since it tends to
 	// cause funny side-effects if we don't, like making Snake run down
 	// instead of up in Metal Gear Solid, for example.
-	c->leftStickX = convertToPSRange(WiiDRC_lStickX());
-	c->leftStickY = convertToPSRange(-WiiDRC_lStickY());
-
-	c->rightStickX = convertToPSRange(WiiDRC_rStickX());
-	c->rightStickY = convertToPSRange(-WiiDRC_rStickY());
+	// The sticks the mapping names, as every other driver does (see stick_out).
+	stick_out(config->analogL->mask, config->invertedYL, c, &c->leftStickX, &c->leftStickY);
+	stick_out(config->analogR->mask, config->invertedYR, c, &c->rightStickX, &c->rightStickY);
 
 	// Return 1 if exit, 2 if fastforward
 	if (!isHeld(config->exit)) return 1;
@@ -235,8 +258,8 @@ controller_t controller_WiiUGamepad =
 		.L1 = &buttons[5],  // Full L
 		.R2 = &buttons[8],  // Right Z
 		.L2 = &buttons[7],  // Left Z
-		.R3 = &buttons[17],  // Left Stick Button
-		.L3 = &buttons[16],  // Right Stick Button
+		.R3 = &buttons[17],  // Right Stick Button
+		.L3 = &buttons[16],  // Left Stick Button
 		.DL = &buttons[2],  // D-Pad Left
 		.DR = &buttons[3],  // D-Pad Right
 		.DU = &buttons[1],  // D-Pad Up

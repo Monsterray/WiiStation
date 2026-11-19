@@ -224,6 +224,39 @@ int main(void)
 		printf("  presses combine within each layout; the larger stick push wins\n");
 	}
 
+	printf("D-pad as a stick, tilt\n");
+	{
+		uint8_t x, y;
+		float u;
+		psx_dpad_stick(0, 0, 0, 0, 0, &x, &y);
+		if (x != 128 || y != 128) fail("dpad stick", "rest is not 128");
+		psx_dpad_stick(1, 0, 1, 0, 0, &x, &y);
+		if (x != 0 || y != 0) fail("dpad stick", "up-left is not the corner");
+		psx_dpad_stick(0, 1, 0, 1, 0, &x, &y);
+		if (x != 255 || y != 255) fail("dpad stick", "down-right is not the corner");
+		psx_dpad_stick(1, 1, 1, 1, 0, &x, &y);
+		if (x != 128 || y != 128) fail("dpad stick", "opposite directions do not cancel");
+		psx_dpad_stick(1, 0, 0, 0, 0, &x, &y);
+		if (x != 128 || y != 0) fail("dpad stick", "up is not full travel on Y only");
+		psx_dpad_stick(1, 0, 0, 0, 1, &x, &y);
+		if (y != 255) fail("dpad stick", "Y inversion did not flip up");
+		psx_dpad_stick(0, 0, 1, 0, 1, &x, &y);
+		if (x != 0 || y != 128) fail("dpad stick", "Y inversion moved X or rest");
+
+		if (psx_tilt_unit(0.0f) != 0.0f || psx_tilt_unit(TILT_DEAD_DEG) != 0.0f ||
+		    psx_tilt_unit(-TILT_DEAD_DEG) != 0.0f) fail("tilt", "the dead zone is not zero");
+		if (psx_tilt_unit(TILT_FULL_DEG) != 1.0f || psx_tilt_unit(90.0f) != 1.0f ||
+		    psx_tilt_unit(-TILT_FULL_DEG) != -1.0f || psx_tilt_unit(-90.0f) != -1.0f)
+			fail("tilt", "45 degrees and beyond is not full travel");
+		for (u = 0.0f; u <= 90.0f; u += 0.25f) {
+			if (psx_tilt_unit(-u) != -psx_tilt_unit(u)) { fail("tilt", "not symmetric"); break; }
+			if (psx_tilt_unit(u) < psx_tilt_unit(u - 0.25f) && u > 0.0f) { fail("tilt", "not monotonic"); break; }
+		}
+		if (psx_analog(psx_tilt_unit(TILT_FULL_DEG)) != 255 || psx_analog(psx_tilt_unit(-TILT_FULL_DEG)) != 0)
+			fail("tilt", "full tilt does not reach 0 and 255");
+		printf("  D-pad corners/cancel/invert, tilt dead zone and 45 degrees full\n");
+	}
+
 	printf(failures ? "\n%d failure(s)\n" : "\nall checks passed\n", failures);
 	return failures ? 1 : 0;
 }

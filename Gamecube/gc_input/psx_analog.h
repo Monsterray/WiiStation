@@ -85,6 +85,36 @@ static inline uint8_t apply_sensitivity(uint8_t val, float sensitivity)
 	return (uint8_t)(a + 128);
 }
 
+/* The D-pad as a stick, for a controller with no stick of its own or one whose sticks are
+ * taken (analog source "PSX D-pad", every driver lists it). Each direction pressed is full
+ * travel on its axis, so a diagonal is the square's corner, as a DualShock's is; opposite
+ * directions together cancel. up/down/left/right are non-zero when pressed. The result is a
+ * PlayStation stick position, 0 up/left, 255 down/right, 128 at rest; invertY flips the Y
+ * axis as the Y inversion setting does for a real stick. */
+static inline void psx_dpad_stick(int up, int down, int left, int right, int invertY,
+                                  uint8_t *px, uint8_t *py)
+{
+	float x = (right ? 1.0f : 0.0f) - (left ? 1.0f : 0.0f);
+	float y = (down ? 1.0f : 0.0f) - (up ? 1.0f : 0.0f);
+	if (invertY) y = -y;
+	*px = psx_analog(x);
+	*py = psx_analog(y);
+}
+
+/* Wii Remote tilt as a stick: an angle in degrees (negative left/up). A hand holding a remote
+ * level reaches about 45 degrees comfortably, not 90, so 45 is full travel; the raw angle
+ * over 127 stopped at 71% of the stick. A small dead zone keeps a remote at rest at 128. */
+#define TILT_FULL_DEG 45.0f
+#define TILT_DEAD_DEG 3.0f
+static inline float psx_tilt_unit(float deg)
+{
+	float a = deg < 0.0f ? -deg : deg, u;
+	if (a <= TILT_DEAD_DEG) return 0.0f;
+	u = (a - TILT_DEAD_DEG) / (TILT_FULL_DEG - TILT_DEAD_DEG);
+	if (u > 1.0f) u = 1.0f;
+	return deg < 0.0f ? -u : u;
+}
+
 /* Controller Type "Stick D-pad": which D-pad directions a stick position (0..255, 128 at
  * rest, 0 left/up) presses. Inside half of full travel it presses nothing. Outside, the
  * stick's angle picks one of eight 45-degree sectors, so a push within 22.5 degrees of
