@@ -149,7 +149,8 @@ slots filled or empty, ControllerType 0/1/2, a multitap -> pad -> multitap switc
 ROM runs (`padtype` lines), and two cells with `SioTiming=1` that also check the byte and
 /ACK times against hardware. GameCube pad 1 (the only one in Dolphin's test profile) plays
 port 1 or slot 1A through the real driver (`padsweep 1 fast`), in one cell on seat 2C with its
-left stick set to the D-pad (`padanalog`, checks LX and LY read exactly 0, 128, 255); every other port and slot
+left stick set to the D-pad (`padanalog`, checks LX and LY read exactly 0, 128, 255; the D-pad
+buttons are still sent to the game too, by design: expect both in the report); every other port and slot
 gets the input script's `sweep`, which presses the buttons in an order of its own, so a
 controller that turns up in the wrong slot fails its cell. `python scripts/padtest_dx.py
 show VRAM.BIN` prints one status block. The ROM goes on the test profile's card

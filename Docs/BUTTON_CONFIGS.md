@@ -94,7 +94,9 @@ maps L3 and R3 to entries 23 and 24 (before: None).
 
 Analog source lists (2026-11-18): every driver lists "PSX D-pad" last, as a source for either stick:
 the mapped PSX D-pad bits become full travel on that axis, a diagonal is the corner, opposite
-directions cancel, the Y inversion setting applies (`controller_sticks`, `controller.h`;
+directions cancel, the Y inversion setting applies. The D-pad buttons themselves are still sent to
+the game: a stick that follows the D-pad does not take the D-pad's own buttons away (decided
+2026-11-19; the stick code only reads the mapped bits). (`controller_sticks`, `controller.h`;
 `psx_dpad_unit`, `psx_stick_out`, `psx_analog.h`). Its index is the list's new last: 2 for the GameCube pad, Classic, Wii U Pro and GamePad (after
 the two sticks) and for Wiimote+Nunchuk (after Nunchuk, IR); 4 for the Wiimote alone (after Tilt,
 Wheel, IR, None); 6 for a USB HID pad (after Slider/Dial).
