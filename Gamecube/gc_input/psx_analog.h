@@ -1,7 +1,8 @@
 /**
  * WiiStation - psx_analog.h
  *
- * The whole analog-stick path, as two pure functions.
+ * The whole analog-stick path, as pure functions: each driver's raw reading to a fraction of
+ * travel (psx_unit_*, psx_dpad_unit, psx_tilt_g), then psx_stick_out() to the byte.
  *
  * A controller driver turns its own hardware's reading into a fraction of full travel
  * (-1.0 hard left or up, +1.0 hard right or down) and calls psx_analog() to put it in the
@@ -28,6 +29,7 @@
 #ifndef PSX_ANALOG_H
 #define PSX_ANALOG_H
 
+#include <math.h>
 #include <stdint.h>
 
 /* A stick position, as a fraction of its own full travel, in what the PlayStation reports:
@@ -85,18 +87,61 @@ static inline uint8_t apply_sensitivity(uint8_t val, float sensitivity)
 	return (uint8_t)(a + 128);
 }
 
-/* The D-pad as a stick, for a controller with no stick of its own or one whose sticks are
- * taken (analog source "PSX D-pad", every driver lists it). Each direction pressed is full
- * travel on its axis, so a diagonal is the square's corner, as a DualShock's is; opposite
- * directions together cancel. up/down/left/right are non-zero when pressed. The result is a
- * PlayStation stick position, 0 up/left, 255 down/right, 128 at rest; invertY flips the Y
- * axis as the Y inversion setting does for a real stick. */
-static inline void psx_dpad_stick(int up, int down, int left, int right, int invertY,
-                                  uint8_t *px, uint8_t *py)
+/* ---- The one stick path --------------------------------------------------------------
+ *
+ * Every driver reads its hardware into x, y: fractions of full travel, -1 left to +1 right
+ * and -1 down to +1 UP (the way a stick is pushed), and says whether the reading came from
+ * a gated stick. controller_stick() (controller.h) then calls psx_stick_out(): the gate is
+ * stretched to the square, Y is turned into the PlayStation's up = 0 unless the Y inversion
+ * setting says not, and both axes go through psx_analog(). Nothing else converts a stick.
+ *
+ * The raw-to-fraction conversions of the drivers are here too, so the host test runs the
+ * very code the Wii runs. */
+
+/* A reading with a known full travel (a Classic stick's 127, a Wii U Pro's 1024 ...) */
+static inline float psx_unit(int raw, float full) { return (float)raw / full; }
+
+#define PSX_CLASSIC_FULL 127.0f   /* Classic Controller and Nunchuk sticks, as getStickValue() scales them */
+#define PSX_WUPC_FULL    1024.0f  /* Wii U Pro Controller: full deflection reads about this */
+#define PSX_DRC_FULL     75.0f    /* Wii U GamePad: about this */
+/* The GamePad's sticks rest noisily: a dead zone comes out first and what is left is
+ * stretched back over the full travel. */
+#define PSX_DRC_DEADZONE 0.078f
+static inline float psx_unit_drc(int raw)
 {
-	float x = (right ? 1.0f : 0.0f) - (left ? 1.0f : 0.0f);
-	float y = (down ? 1.0f : 0.0f) - (up ? 1.0f : 0.0f);
-	if (invertY) y = -y;
+	float u = (float)raw / PSX_DRC_FULL;
+	if (u > PSX_DRC_DEADZONE)  return (u - PSX_DRC_DEADZONE) / (1.0f - PSX_DRC_DEADZONE);
+	if (u < -PSX_DRC_DEADZONE) return (u + PSX_DRC_DEADZONE) / (1.0f - PSX_DRC_DEADZONE);
+	return 0.0f;
+}
+
+/* A USB pad's axis: -128..127, which is asymmetric about rest like the PlayStation's */
+static inline float psx_unit_hid(int raw) { return (float)raw / (raw < 0 ? 128.0f : 127.0f); }
+
+/* The Wii Remote's IR pointer: sx 0..1023 and sy 0..767 of the sensor, 4 and 3 sensor steps
+ * to a stick step of 127. sy grows downward; the result is +up like every stick. The sensor
+ * range is the pointer's edge, and psx_analog() clamps anything the smoothing overshoots by. */
+static inline float psx_unit_ir_x(int sx) { return (float)(sx - 512) / (4.0f * 127.0f); }
+static inline float psx_unit_ir_y(int sy) { return (float)(384 - sy) / (3.0f * 127.0f); }
+
+/* The D-pad as a stick (analog source "PSX D-pad", every driver lists it): each direction
+ * pressed is full travel on its axis, so a diagonal is the square's corner, as a
+ * DualShock's is; opposite directions together cancel. Non-zero means pressed. */
+static inline void psx_dpad_unit(int up, int down, int left, int right, float *x, float *y)
+{
+	*x = (right ? 1.0f : 0.0f) - (left ? 1.0f : 0.0f);
+	*y = (up ? 1.0f : 0.0f) - (down ? 1.0f : 0.0f);
+}
+
+/* x, y (+y up) as a PlayStation stick: 0 up/left, 255 down/right, 128 at rest. gated: the
+ * reading is a Nintendo or USB stick's, to be stretched from its gate to the square
+ * (psx_square); tilt, the pointer and the D-pad are not gated. The PlayStation reads up as
+ * 0, so Y is negated unless the Y inversion setting is on (a stick that was not negated
+ * drove Snake down instead of up in Metal Gear Solid). */
+static inline void psx_stick_out(float x, float y, int gated, int invertY, uint8_t *px, uint8_t *py)
+{
+	if (gated) psx_square(&x, &y);
+	if (!invertY) y = -y;
 	*px = psx_analog(x);
 	*py = psx_analog(y);
 }
@@ -104,15 +149,26 @@ static inline void psx_dpad_stick(int up, int down, int left, int right, int inv
 /* Wii Remote tilt as a stick: an angle in degrees (negative left/up). A hand holding a remote
  * level reaches about 45 degrees comfortably, not 90, so 45 is full travel; the raw angle
  * over 127 stopped at 71% of the stick. A small dead zone keeps a remote at rest at 128. */
-#define TILT_FULL_DEG 45.0f
-#define TILT_DEAD_DEG 3.0f
+#define PSX_TILT_FULL_DEG 45.0f
+#define PSX_TILT_DEAD_DEG 3.0f
 static inline float psx_tilt_unit(float deg)
 {
 	float a = deg < 0.0f ? -deg : deg, u;
-	if (a <= TILT_DEAD_DEG) return 0.0f;
-	u = (a - TILT_DEAD_DEG) / (TILT_FULL_DEG - TILT_DEAD_DEG);
+	if (a <= PSX_TILT_DEAD_DEG) return 0.0f;
+	u = (a - PSX_TILT_DEAD_DEG) / (PSX_TILT_FULL_DEG - PSX_TILT_DEAD_DEG);
 	if (u > 1.0f) u = 1.0f;
 	return deg < 0.0f ? -u : u;
+}
+
+/* The remote held sideways as a steering wheel: a calibrated gravity component (gforce, 1.0
+ * is a full g, from the accelerometer's own calibration) is the sine of the angle the wheel
+ * is turned, so it goes through the same tilt scaling. The raw accelerometer was used before,
+ * over a fixed 127: it never reached full travel, which is what tilt's 71% was. */
+static inline float psx_tilt_g(float g)
+{
+	if (g > 1.0f) g = 1.0f;
+	else if (g < -1.0f) g = -1.0f;
+	return psx_tilt_unit(asinf(g) * (180.0f / 3.14159265f));
 }
 
 /* Controller Type "Stick D-pad": which D-pad directions a stick position (0..255, 128 at

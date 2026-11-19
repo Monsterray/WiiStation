@@ -6,26 +6,8 @@
 #include "controller.h"
 #include "../wiiSXconfig.h"
 
-/* Full deflection reads about +/-75. This pad's sticks rest noisily, so a dead zone is
- * taken out first and what is left is stretched back over the full travel. As WUPC, the
- * old body returned a negative float as an unsigned int, which C does not define. */
-#define DRC_DEADZONE 0.078f
-static u8 convertToPSRange(const int raw)
-{
-	float converted = (float)raw / 75.0f;
-
-	if (converted > DRC_DEADZONE)
-		converted = (converted - DRC_DEADZONE) / (1.0f - DRC_DEADZONE);
-	else if (converted < -DRC_DEADZONE)
-		converted = (converted + DRC_DEADZONE) / (1.0f - DRC_DEADZONE);
-	else
-		converted = 0.0f;
-
-	return psx_analog(converted);
-}
-
 enum {
-	L_STICK_AS_ANALOG = 1, R_STICK_AS_ANALOG = 2, DPAD_AS_ANALOG = 3,
+	L_STICK_AS_ANALOG = 1, R_STICK_AS_ANALOG = 2,
 };
 
 enum {
@@ -71,7 +53,7 @@ static button_t buttons[] = {
 static button_t analog_sources[] = {
 		{ 0, L_STICK_AS_ANALOG, "L-Stick" },
 		{ 1, R_STICK_AS_ANALOG, "R-Stick" },
-		{ 2, DPAD_AS_ANALOG,    "PSX D-pad" },   /* appended: saved slots hold these indexes */
+		ANALOG_SRC_DPAD_ENTRY(2),
 };
 
 static button_t menu_combos[] = {
@@ -104,10 +86,6 @@ static void pause(int Control){ }
 static void resume(int Control){ }
 
 static void rumble(int Control, int rumble){ }
-
-static void configure(int Control, controller_config_t* config){
-	// Don't know how this should be integrated
-}
 
 static void assign(int p, int v){
 	/* No LEDs to set: libogc2's wiidrc.h exposes none. */
@@ -149,28 +127,20 @@ static unsigned int getButtons(int Control)
 	return 0;
 }
 
-/* Either physical stick (or the D-pad) can drive either PlayStation stick, and the Y
- * inversion settings apply: the conversion used to ignore both and always send left to left
- * and right to right. */
-static void stick_out(unsigned int source, int invertY, const BUTTONS *c, u8 *px, u8 *py)
+/* The GamePad's sticks (up reads positive), about +/-75 at full deflection with a dead zone
+ * (psx_unit_drc); gated. The old conversion returned a negative float as an unsigned int,
+ * which C does not define. */
+static int read_stick(int Control, const button_t *source, float *x, float *y)
 {
-	int x = 0, y = 0;
-
-	if (source == DPAD_AS_ANALOG) {
-		controller_dpad_stick(c, invertY, px, py);
-		return;
-	}
-	if (source == L_STICK_AS_ANALOG) {
-		x = WiiDRC_lStickX();
-		y = WiiDRC_lStickY();
-	} else if (source == R_STICK_AS_ANALOG) {
-		x = WiiDRC_rStickX();
-		y = WiiDRC_rStickY();
-	}
-	/* Up reads positive here and is 0 on the PlayStation, so Y is inverted unless the setting says not
-	 * (a stick that is not inverted drove Snake down instead of up in Metal Gear Solid) */
-	*px = convertToPSRange(x);
-	*py = convertToPSRange(invertY ? y : -y);
+	if (source->mask == L_STICK_AS_ANALOG) {
+		*x = psx_unit_drc(WiiDRC_lStickX());
+		*y = psx_unit_drc(WiiDRC_lStickY());
+	} else if (source->mask == R_STICK_AS_ANALOG) {
+		*x = psx_unit_drc(WiiDRC_rStickX());
+		*y = psx_unit_drc(WiiDRC_rStickY());
+	} else
+		return 0;
+	return 1;
 }
 
 static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config)
@@ -210,13 +180,7 @@ static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config)
 	c->btns.L3_BUTTON = isHeld(config->L3);
 	c->btns.SELECT_BUTTON = isHeld(config->SELECT);
 
-	// When converting the stick coordinates to the PS1's range,
-	// we need to invert the Y axes of both sticks, since it tends to
-	// cause funny side-effects if we don't, like making Snake run down
-	// instead of up in Metal Gear Solid, for example.
-	// The sticks the mapping names, as every other driver does (see stick_out).
-	stick_out(config->analogL->mask, config->invertedYL, c, &c->leftStickX, &c->leftStickY);
-	stick_out(config->analogR->mask, config->invertedYR, c, &c->rightStickX, &c->rightStickY);
+	controller_sticks(c, Control, config, read_stick);
 
 	// Return 1 if exit, 2 if fastforward
 	if (!isHeld(config->exit)) return 1;
@@ -232,7 +196,6 @@ controller_t controller_WiiUGamepad =
 { 
 	'D', //for DRC I guess
 	_GetKeys,
-	configure,
 	assign,
 	pause,
 	resume,

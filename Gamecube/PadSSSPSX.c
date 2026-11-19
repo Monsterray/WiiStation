@@ -649,8 +649,8 @@ static void UpdateState (const int pad) //Note: pad = 0 or 1
 	 * 1.0 is a stick that is exactly what the player moved. What used to be here was a
 	 * fixed 1.40625 on top of that, which reached full deflection at roughly half the
 	 * throw on everything but a GameCube pad and threw the rest away.
-	 * An unassigned port has no config -- including multitap slots 2..9, which are never
-	 * assigned -- so it takes the default rather than dereferencing NULL. */
+	 * A seat with no controller assigned (an empty multitap slot) has no config, so it
+	 * takes the default rather than dereferencing NULL. */
 	sensitivity = virtualControllers[Control].config
 	            ? virtualControllers[Control].config->sensitivity : 1.0f;
 	if (sensitivity < 0.1f) sensitivity = 1.0f;

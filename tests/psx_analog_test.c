@@ -21,26 +21,17 @@
 
 #include "../Gamecube/gc_input/psx_analog.h"
 
-/* Each driver's own conversion, copied from its source. Keeping them here rather than
- * including the drivers (which need libogc) means a driver that changes its conversion
- * without changing this file will not be caught -- so the numbers are named after the
- * files they come from and the test prints them. */
-#define DRC_DEADZONE   0.078f    /* controller-WiiDRC.c */
-
-/* GC_MAIN_FULL and GC_CSTICK_FULL come from psx_analog.h, as the drivers take them */
-static uint8_t gc(int raw)       { return psx_analog((float)raw / GC_MAIN_FULL); }
-static uint8_t gc_c(int raw)     { return psx_analog((float)raw / GC_CSTICK_FULL); }
-static uint8_t classic(int raw)  { return psx_analog((float)raw / 127.0f); }
-static uint8_t nunchuk(int raw)  { return psx_analog((float)raw / 127.0f); }
-static uint8_t wupc(int raw)     { return psx_analog((float)raw / 1024.0f); }
-static uint8_t wiidrc(int raw)
-{
-	float c = (float)raw / 75.0f;
-	if (c > DRC_DEADZONE)       c = (c - DRC_DEADZONE) / (1.0f - DRC_DEADZONE);
-	else if (c < -DRC_DEADZONE) c = (c + DRC_DEADZONE) / (1.0f - DRC_DEADZONE);
-	else                        c = 0.0f;
-	return psx_analog(c);
-}
+/* Each driver's own raw-to-fraction conversion is in psx_analog.h, the file the drivers
+ * include: the constants and functions named here are the ones the Wii runs, not copies.
+ * What is not covered is which one a driver picks for which source; the padtest_dx
+ * cells run the real drivers for that (scripts/padtest_dx.py). */
+static uint8_t gc(int raw)       { return psx_analog(psx_unit(raw, GC_MAIN_FULL)); }
+static uint8_t gc_c(int raw)     { return psx_analog(psx_unit(raw, GC_CSTICK_FULL)); }
+static uint8_t classic(int raw)  { return psx_analog(psx_unit(raw, PSX_CLASSIC_FULL)); }   /* and the Nunchuk */
+static uint8_t wupc(int raw)     { return psx_analog(psx_unit(raw, PSX_WUPC_FULL)); }
+static uint8_t wiidrc(int raw)   { return psx_analog(psx_unit_drc(raw)); }
+static uint8_t hid(int raw)      { return psx_analog(psx_unit_hid(raw)); }
+#define DRC_DEADZONE PSX_DRC_DEADZONE
 
 static int failures;
 
@@ -106,7 +97,8 @@ int main(void)
 	if (gc(101) != 255 || gc(-101) != 0) fail("GameCube", "a full push (101) does not reach the end");
 	if (gc_c(92) != 255 || gc_c(-92) != 0) fail("GameCube C stick", "a full push (92) does not reach the end");
 	check("Classic",         classic, -127,  127,  0.0f);
-	check("Wiimote+Nunchuk", nunchuk, -127,  127,  0.0f);
+	check("Nunchuk (= Classic)", classic, -127, 127, 0.0f);
+	check("USB pad axis",    hid,     -128,  127,  0.0f);
 	check("Wii U Pro",       wupc,    -1024, 1024, 0.0f);
 	check("Wii U GamePad",   wiidrc,  -75,   75,   DRC_DEADZONE);
 
@@ -224,39 +216,83 @@ int main(void)
 		printf("  presses combine within each layout; the larger stick push wins\n");
 	}
 
-	printf("D-pad as a stick, tilt\n");
+	printf("one stick path: D-pad, Y, gate\n");
 	{
-		uint8_t x, y;
-		float u;
-		psx_dpad_stick(0, 0, 0, 0, 0, &x, &y);
-		if (x != 128 || y != 128) fail("dpad stick", "rest is not 128");
-		psx_dpad_stick(1, 0, 1, 0, 0, &x, &y);
-		if (x != 0 || y != 0) fail("dpad stick", "up-left is not the corner");
-		psx_dpad_stick(0, 1, 0, 1, 0, &x, &y);
-		if (x != 255 || y != 255) fail("dpad stick", "down-right is not the corner");
-		psx_dpad_stick(1, 1, 1, 1, 0, &x, &y);
-		if (x != 128 || y != 128) fail("dpad stick", "opposite directions do not cancel");
-		psx_dpad_stick(1, 0, 0, 0, 0, &x, &y);
-		if (x != 128 || y != 0) fail("dpad stick", "up is not full travel on Y only");
-		psx_dpad_stick(1, 0, 0, 0, 1, &x, &y);
-		if (y != 255) fail("dpad stick", "Y inversion did not flip up");
-		psx_dpad_stick(0, 0, 1, 0, 1, &x, &y);
-		if (x != 0 || y != 128) fail("dpad stick", "Y inversion moved X or rest");
+		uint8_t px, py;
+		float x, y;
+		/* The D-pad as a stick, in the order controller_stick() feeds it: psx_dpad_unit, then
+		 * psx_stick_out ungated. Up is +y and reads 0 unless Y is inverted. */
+		struct { int u, d, l, r, inv; int ex, ey; const char *what; } dp[] = {
+			{ 0, 0, 0, 0, 0, 128, 128, "rest is not 128" },
+			{ 1, 0, 1, 0, 0,   0,   0, "up-left is not the corner" },
+			{ 0, 1, 0, 1, 0, 255, 255, "down-right is not the corner" },
+			{ 1, 1, 1, 1, 0, 128, 128, "opposite directions do not cancel" },
+			{ 1, 0, 0, 0, 0, 128,   0, "up is not full travel on Y only" },
+			{ 1, 0, 0, 0, 1, 128, 255, "Y inversion did not flip up" },
+			{ 0, 0, 1, 0, 1,   0, 128, "Y inversion moved X or rest" },
+		};
+		unsigned i;
+		for (i = 0; i < sizeof dp / sizeof dp[0]; i++) {
+			psx_dpad_unit(dp[i].u, dp[i].d, dp[i].l, dp[i].r, &x, &y);
+			psx_stick_out(x, y, 0, dp[i].inv, &px, &py);
+			if (px != dp[i].ex || py != dp[i].ey) fail("dpad stick", dp[i].what);
+		}
+		/* A stick pushed full up-right is up (0) and right (255); inverted, down. */
+		psx_stick_out(1.0f, 1.0f, 0, 0, &px, &py);
+		if (px != 255 || py != 0) fail("stick out", "up-right is not (255, 0)");
+		psx_stick_out(1.0f, 1.0f, 0, 1, &px, &py);
+		if (px != 255 || py != 255) fail("stick out", "inverted up-right is not (255, 255)");
+		/* The gate: a full diagonal of a Classic or GameCube stick (about 0.71 each way) reaches the
+		 * square's corner; an ungated reading, tilt or the pointer, does not get stretched. */
+		x = y = 0.70710678f;
+		psx_stick_out(x, y, 1, 0, &px, &py);
+		if (px != 255 || py != 0) fail("stick out", "a gated full diagonal does not reach the corner");
+		psx_stick_out(x, y, 0, 0, &px, &py);
+		if (px >= 250 || py <= 5) fail("stick out", "an ungated diagonal was stretched");
+		psx_stick_out(0.0f, 0.0f, 1, 0, &px, &py);
+		if (px != 128 || py != 128) fail("stick out", "a gated rest is not 128");
+		printf("  D-pad corners/cancel/invert; the gate stretches gated sticks only\n");
+	}
 
-		if (psx_tilt_unit(0.0f) != 0.0f || psx_tilt_unit(TILT_DEAD_DEG) != 0.0f ||
-		    psx_tilt_unit(-TILT_DEAD_DEG) != 0.0f) fail("tilt", "the dead zone is not zero");
-		if (psx_tilt_unit(TILT_FULL_DEG) != 1.0f || psx_tilt_unit(90.0f) != 1.0f ||
-		    psx_tilt_unit(-TILT_FULL_DEG) != -1.0f || psx_tilt_unit(-90.0f) != -1.0f)
+	printf("tilt, wheel, pointer\n");
+	{
+		float u;
+		if (psx_tilt_unit(0.0f) != 0.0f || psx_tilt_unit(PSX_TILT_DEAD_DEG) != 0.0f ||
+		    psx_tilt_unit(-PSX_TILT_DEAD_DEG) != 0.0f) fail("tilt", "the dead zone is not zero");
+		if (psx_tilt_unit(PSX_TILT_FULL_DEG) != 1.0f || psx_tilt_unit(90.0f) != 1.0f ||
+		    psx_tilt_unit(-PSX_TILT_FULL_DEG) != -1.0f || psx_tilt_unit(-90.0f) != -1.0f)
 			fail("tilt", "45 degrees and beyond is not full travel");
+		/* 24 degrees is exactly halfway between the dead zone and full: (24 - 3) / 42 */
+		if (psx_analog(psx_tilt_unit(24.0f)) != 192 || psx_analog(psx_tilt_unit(-24.0f)) != 64)
+			fail("tilt", "halfway tilt does not read 192 / 64");
 		for (u = 0.0f; u <= 90.0f; u += 0.25f) {
 			if (psx_tilt_unit(-u) != -psx_tilt_unit(u)) { fail("tilt", "not symmetric"); break; }
 			if (psx_tilt_unit(u) < psx_tilt_unit(u - 0.25f) && u > 0.0f) { fail("tilt", "not monotonic"); break; }
 		}
-		if (psx_analog(psx_tilt_unit(TILT_FULL_DEG)) != 255 || psx_analog(psx_tilt_unit(-TILT_FULL_DEG)) != 0)
+		if (psx_analog(psx_tilt_unit(PSX_TILT_FULL_DEG)) != 255 || psx_analog(psx_tilt_unit(-PSX_TILT_FULL_DEG)) != 0)
 			fail("tilt", "full tilt does not reach 0 and 255");
-		printf("  D-pad corners/cancel/invert, tilt dead zone and 45 degrees full\n");
+
+		/* The wheel: the gravity component is the sine of the angle, so 45 degrees (0.7071 g) is
+		 * full travel, a level wheel and the dead zone rest, and more than 1 g (noise) clamps */
+		if (psx_analog(psx_tilt_g(0.0f)) != 128 || psx_analog(psx_tilt_g(0.05f)) != 128)
+			fail("wheel", "a level wheel is not 128");
+		if (psx_analog(psx_tilt_g(0.70710678f)) != 255 || psx_analog(psx_tilt_g(-0.70710678f)) != 0)
+			fail("wheel", "a wheel turned 45 degrees does not reach 0 and 255");
+		if (psx_analog(psx_tilt_g(1.0f)) != 255 || psx_analog(psx_tilt_g(-1.3f)) != 0)
+			fail("wheel", "1 g or more does not clamp to the ends");
+		for (u = -1.0f; u < 1.0f; u += 0.01f)
+			if (psx_tilt_g(u + 0.01f) < psx_tilt_g(u)) { fail("wheel", "not monotonic"); break; }
+
+		/* The pointer: sensor centre rests, the edges reach the ends (past them is clamped), +y up */
+		if (psx_analog(psx_unit_ir_x(512)) != 128 || psx_analog(psx_unit_ir_y(384)) != 128)
+			fail("pointer", "the sensor centre is not 128");
+		if (psx_analog(psx_unit_ir_x(0)) != 0 || psx_analog(psx_unit_ir_x(1023)) != 255)
+			fail("pointer", "the sensor's left and right edges do not reach 0 and 255");
+		if (psx_unit_ir_y(0) <= 0.0f || psx_analog(psx_unit_ir_y(0)) != 255 || psx_analog(psx_unit_ir_y(767)) != 0)
+			fail("pointer", "the top edge is not +y, or the edges do not reach the ends");
+		printf("  tilt dead zone, 45 degrees full; wheel from gforce; pointer edges\n");
 	}
 
-	printf(failures ? "\n%d failure(s)\n" : "\nall checks passed\n", failures);
+	printf(failures ? "\n%d checks failed\n" : "\n0 checks failed\n", failures);
 	return failures ? 1 : 0;
 }

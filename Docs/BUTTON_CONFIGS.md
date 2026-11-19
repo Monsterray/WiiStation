@@ -94,11 +94,11 @@ maps L3 and R3 to entries 23 and 24 (before: None).
 
 Analog source lists (2026-11-18): every driver lists "PSX D-pad" last, as a source for either stick:
 the mapped PSX D-pad bits become full travel on that axis, a diagonal is the corner, opposite
-directions cancel, the Y inversion setting applies (`controller_dpad_stick`, `controller.h`;
-`psx_dpad_stick`, `psx_analog.h`). Its index is the list's new last: 2 for the GameCube pad, Classic, Wii U Pro and GamePad (after
+directions cancel, the Y inversion setting applies (`controller_sticks`, `controller.h`;
+`psx_dpad_unit`, `psx_stick_out`, `psx_analog.h`). Its index is the list's new last: 2 for the GameCube pad, Classic, Wii U Pro and GamePad (after
 the two sticks) and for Wiimote+Nunchuk (after Nunchuk, IR); 4 for the Wiimote alone (after Tilt,
 Wheel, IR, None); 6 for a USB HID pad (after Slider/Dial).
-A file saved with it, read by a build from before, falls back to the list's default. The Wii U Pro
+A file saved with it, read by a build from before, falls back to the list's first entry (`getPointer`, `PlugPAD.c`). The Wii U Pro
 and GamePad drivers now follow the analog source and Y inversion settings too (they had a fixed
 mapping). Tilt is 45 degrees to full travel with a 3 degree dead zone (`psx_tilt_unit`).
 
