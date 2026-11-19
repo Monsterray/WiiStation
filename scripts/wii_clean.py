@@ -5,7 +5,7 @@ tty, lab, atrace, ptrace, vramio, ...), dumps (vram*, vsig_*, vtl_*, hprof_*, aq
 inputs (autoboot/autoinput, and input scripts that are copies of scripts/autoinput/*.txt),
 and stale files (settingsRX2022.cfg, smbtrace.log). settings.ini is never deleted (nor read:
 an SMB password may be in it); a run's settings are lab_settings.ini. Saves, button configs
-(control*.cfg), BIOS, games, fonts and languages stay. Queue it like any bench job:
+(control*.cfg), BIOS, games (also the ones --send-isos sent: a copy takes minutes), fonts and languages stay. Queue it like any bench job:
   python $WII_BENCH add --cwd <repo> -- \\
       python scripts/wii_clean.py
 """

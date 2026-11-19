@@ -15,13 +15,15 @@ The Wii must be sitting in the Homebrew Channel. This script:
   3. WiiStation connects back (Gamecube/lab_net.c) and gets the chain as autoboot.txt, the
      input scripts it names, the base settings (as scripts/wsx.sh uses, as lab_settings.ini: the card's own
      settings.ini is never read or written) and, with
-     --send-isos, the game folders; stale result files are emptied first;
+     --send-isos, the game folders that are not already on the card (same name and size: a game
+     sent once stays, and the next run skips it); stale result files are emptied first;
   4. when the chain is done WiiStation sends perf.log, vramio.log, ptrace.log, atrace.log
      and each game's vram_NN.bin back into .runs/NAME/, and exits to HBC;
   5. prints the chain table and waits until HBC answers again, ready for the next test.
 
 A chain file is the same as for `wsx.sh chain` (scripts/chains/). The games must be on the
-Wii's card under sd:/wiistation/isos/ (or sent once with --send-isos: slow over Wi-Fi).
+Wii's card under sd:/wiistation/isos/ (or sent once with --send-isos: slow over Wi-Fi, about
+330 KB/s; a sent game is never taken off, and the next --send-isos finds it there).
 A crash returns to HBC after 10 s with no results: the script says so and exits 3.
 Windows asks once to let python accept connections on the port.
 """
@@ -85,7 +87,8 @@ def collect_after_failure(wii, run, wait_s=300):
 # settings or lost the player's own). So a run never touches settings.ini, on any Wii: the run's
 # settings go in lab_settings.ini, which WiiStation reads instead of settings.ini and the
 # games' own files. Every file the run sends is new (or a leftover scripts/wii_clean.py takes
-# off first), and afterwards only the files the run made are taken off.
+# off first), and afterwards only the files the run made are taken off. Games sent with
+# --send-isos are not the run's files: they stay (a copy takes minutes), see missing_isos.
 CARD = {}   # the Wii, the card's names before the run, the files the run puts there
 
 
@@ -106,6 +109,21 @@ def protect_card(wii, names):
         sys.exit(f"these are already on the card and a run replaces nothing: {', '.join(there)} "
                  "(a run that did not finish? look before taking them off by hand)")
     CARD.update(wii=wii, before=set(sizes), ours=set(names))
+
+
+def missing_isos(wii, isos):
+    """The (card path, local file) of isos that the card does not hold yet: a file with the same
+    name and size is already there, from an earlier run, and is not sent again."""
+    folders, out = {}, []
+    for path, local in isos:
+        folder, _, name = path.rpartition("/")
+        if folder not in folders:
+            folders[folder] = card_ls(wii, f"sd:/wiistation/{folder}") or {}
+        if folders[folder].get(name) == local.stat().st_size:
+            print(f"  on the card already: {path}")
+        else:
+            out.append((path, local))
+    return out
 
 
 def finish_card():
@@ -288,6 +306,7 @@ def main():
     if not player_card:
         wii_clean.clean(a.wii)   # the bench Wii: and any other earlier run's files, which the player's card never gets
     protect_card(a.wii, [p for p, _ in puts])
+    isos = missing_isos(a.wii, isos)
     host = local_ip_towards(a.wii)
     srv = socket.create_server(("0.0.0.0", a.port))
     srv.settimeout(120)

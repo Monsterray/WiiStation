@@ -41,7 +41,7 @@ class FakeCard:
 
     def ls(self, wii, folder):
         """card_ls: the files directly in one folder; None when it has none (hbc.py ls fails)."""
-        found = {n[len(folder) + 1:]: 1 for n in self.files
+        found = {n[len(folder) + 1:]: (self.files[n] if isinstance(self.files[n], int) else 1) for n in self.files
                  if n.startswith(folder + "/") and "/" not in n[len(folder) + 1:]}
         return found or None
 
@@ -132,6 +132,21 @@ class CleanTest(unittest.TestCase):
                                 ROOT + "hb.log": 1, ROOT + "menu.log": 1, ROOT + "photo.jpg": 1})
         wii_lab.finish_card()
         self.assertEqual(set(self.card.files), {ROOT + "save.mcd", ROOT + "photo.jpg"})   # an unknown new file is left alone
+
+    def test_a_sent_game_is_kept_and_not_sent_again(self):
+        """--send-isos files are not the run's: finish_card leaves them, and the next run skips a game
+        that is on the card with the same name and size (a partial copy is sent again)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            whole, partial, absent = (pathlib.Path(tmp) / n for n in ("a.bin", "b.bin", "c.bin"))
+            for f in (whole, partial, absent):
+                f.write_bytes(b"12345")
+            isos = [(f"isos/G/{f.name}", f) for f in (whole, partial, absent)]
+            self.card.files.update({ROOT + "isos/G/a.bin": 5, ROOT + "isos/G/b.bin": 3, ROOT + "lab_settings.ini": LOGIN})
+            wii_lab.CARD.update(wii=WII, before=set(), ours={"lab_settings.ini"})   # the isos are not in ours
+            wii_lab.finish_card()
+            self.assertIn(ROOT + "isos/G/a.bin", self.card.files)
+            self.assertNotIn(ROOT + "lab_settings.ini", self.card.files)
+            self.assertEqual([p for p, _ in wii_lab.missing_isos(WII, isos)], ["isos/G/b.bin", "isos/G/c.bin"])
 
     def test_a_run_that_never_returns_records_the_logs_it_will_have_made(self):
         wii_lab.CARD.update(wii=WII, before={"save.mcd"}, ours={"lab_settings.ini"})
