@@ -10,9 +10,8 @@
  *   1 BLUE  full-screen blue tile                                     blue
  *   2 FILLB full-screen blue tile, then fill the DISPLAYED buffer     blue  (Micro Machines V3: the fill
  *           red, then flip                                             is the next frame's background)
- *   3 WIDE  as 2, with a drawing area of all of VRAM (the draw       blue
- *           offset picks the buffer: where the plugin cannot take
- *           the screen from the drawing area)
+ *   3 MOVE  full-screen blue tile, then move the drawing area to      blue  (Micro Machines V3's real order:
+ *           the DISPLAYED buffer, fill it red, then flip               the EFB still holds the picture)
  *   4 HALF  left-half blue tile, then fill the DISPLAYED buffer red   left blue, right red (the red
  *           background reaches the next frame's picture)
  *   5 ALL   fill ALL of VRAM red, then left-half blue tile            left blue, right red
@@ -53,16 +52,6 @@ static void tile(int w, uint32_t bgr)
 	gp0(0x60000000u | bgr, 0, (uint32_t)(H << 16 | w));
 }
 
-/* GP0 E3/E4: the drawing area is all of VRAM; the draw offset (set by PutDrawEnv) still picks the buffer */
-static void wide_drawing_area(void)
-{
-	uint32_t e3[2] = { 1u << 24, 0xe3000000u };
-	uint32_t e4[2] = { 1u << 24, 0xe4000000u | (511u << 10) | 1023u };
-	DrawPrim(e3);
-	DrawPrim(e4);
-	DrawSync(0);
-}
-
 #define RED  0x0000ffu
 #define BLUE 0xff0000u
 
@@ -73,8 +62,12 @@ static void frame(int phase, int back)
 	{
 	case 0: tile(W, RED); break;
 	case 1: tile(W, BLUE); break;
-	case 2:
-	case 3: tile(W, BLUE); fill(0, shown * H, W, H, RED); break;
+	case 2: tile(W, BLUE); fill(0, shown * H, W, H, RED); break;
+	case 3:
+		tile(W, BLUE);
+		PutDrawEnv(&draw[shown]);   /* E3/E4/E5 move to the displayed buffer, as Micro Machines V3 does */
+		fill(0, shown * H, W, H, RED);
+		break;
 	case 4: tile(W / 2, BLUE); fill(0, shown * H, W, H, RED); break;
 	case 5: fill(0, 0, 1024, 512, RED); tile(W / 2, BLUE); break;
 	}
@@ -101,8 +94,6 @@ int main(void)
 			if (phase < PHASES - 1)
 			{
 				PutDrawEnv(&draw[back]);
-				if (phase == 3)
-					wide_drawing_area();
 				frame(phase, back);
 				PutDispEnv(&disp[back]);   /* GP1 05: the picture just drawn is shown */
 				back ^= 1;

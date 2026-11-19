@@ -7,7 +7,7 @@ each, anchored on the end of the red one (phase 0).
 
 Phases 0 (full red) and 1 (full blue) calibrate the screen. A mean colour is linear in the
 pixels, so a picture that is half one colour and half the other has the mean of the two:
-  phases 2 FILLB and 3 WIDE (Micro Machines V3) must equal blue   (fails: red = the fill reached
+  phases 2 FILLB and 3 MOVE (Micro Machines V3) must equal blue   (fails: red = the fill reached
                 the picture being drawn)
   phase 4 HALF  must equal (red + blue) / 2   (fails: (black + blue) / 2 = the next frame's
                 background was cleared black instead of in the fill's colour)
@@ -23,7 +23,7 @@ PHASE = 40
 SKIP = 12            # frames of a phase not judged: the previous phase's last picture may still show
 TOL = 6              # per channel, 0-255
 START_STEP = 15      # a picture is another colour when a channel moves this far (red, blue and the mix are >= 19 apart)
-NAMES = ["RED", "BLUE", "FILLB", "WIDE", "HALF", "ALL", "ONCE"]
+NAMES = ["RED", "BLUE", "FILLB", "MOVE", "HALF", "ALL", "ONCE"]
 N = len(NAMES)
 XC = re.compile(r"xfbcol: vbl=(\d+) y=(\d+) cb=(\d+) cr=(\d+)")
 END = re.compile(r"=== chain (\d+)/\d+ end vblanks=\d+(?: set=(\S+))?")

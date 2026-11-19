@@ -1,0 +1,16 @@
+CHAIN
+# GP0 02 fill regression (GlesGpu primBlkFill): games that fill before, during and after flips.
+# Run with a build before and after a change, then: bash scripts/wsx.sh compare OLD NEW
+# bash scripts/wsx.sh chain fill_new fill_regress.txt --fast --secs 270
+900
+sd:/wiistation/isos/Crash Bandicoot 3 - Warped
+Crash Bandicoot 3 - Warped [U] [SCUS-94244].cue
+900
+sd:/wiistation/isos/Medievil
+Medievil [U] [SCUS-94227].cue
+900
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+1500
+sd:/wiistation/isos/Ape Escape
+Ape Escape [U] [SCUS-94423].cue
