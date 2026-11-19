@@ -1185,6 +1185,7 @@ extern "C" {
 	unsigned chain_stop_vbl;                   /* psxcounters.c stops the game here; 0 = never */
 	void autoinput_reset(const char *path);    /* PadWiiSX.c */
 	int statetool_service(void);               /* statetool.cpp */
+	int statetool_pending(void);               /* statetool.cpp */
 	void statetool_request(int op, const char *name, unsigned vbl, unsigned n);
 	extern u32 frame_counter;                  /* psxcounters.c: +1 per vblank */
 	extern unsigned short *psxVuw;             /* the PlayStation's VRAM, every GPU plugin */
@@ -2305,7 +2306,11 @@ void filterTourStart(void);
 void filterTourStop(void);
 void go(void) {
 	Config.PsxOut = 0;
-	stop = 0;
+	/* A stop left over from the last stretch is dropped, but a scripted request that came due while the game
+	 * booted (a chain's State=, due at vblank 1, inside the boot before this loop) keeps its stop: the CPU loop
+	 * returns at once and statetool_service carries it out. Clearing it here left the request waiting for the
+	 * chain's own stop, so the load ran at the step's end. */
+	stop = statetool_pending();
 	achievements_wait_loaded(8000);   /* Official: the set parses here, not in the game (the menu waited already) */
 	players_idle();   /* the Mii faces thread and its models: menu only */
 	perf_reset();

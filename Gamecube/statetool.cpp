@@ -283,6 +283,12 @@ void statetool_vblank(void)
 		}
 }
 
+/* 1 while a request has stopped the CPU and is not carried out yet */
+extern "C" int statetool_pending(void)
+{
+	return due >= 0;
+}
+
 /* A NAME is a file in ST_DIR; a full path (sd:/..., a menu slot's file) is taken as it is */
 static void state_path(char *out, int len, const char *name, const char *ext)
 {
