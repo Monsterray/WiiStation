@@ -15,6 +15,7 @@ written last and is what `wsx.sh wait NAME` waits for.
 --base RUN_DIR: also compare with an earlier run of the same test -- the speed change per game
 (matched by name), frames (frame_compare.py, when both runs dumped frames) and audio
 (wav_compare.py --exact, when both have a dump).
+A chain with a game from the share and the same game from the card also gets audio_silence.py's verdict.
 --menu-rc N: a menu comparison's result (menu_compare.py: 0 same, 1 differs, 2 the walk did not
 move, other: failed).
 
@@ -32,6 +33,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from chain_table import games, row  # noqa: E402
+from audio_silence import judge, silences  # noqa: E402
 from run_triage import read_rc, triggers  # noqa: E402
 
 
@@ -126,6 +128,14 @@ def main():
     elif reasons:
         status = 'CHECK'
 
+    audio_lines = []
+    if rows and not menu and a.menu_rc is None:   # a chain with a share game and its card control: is the share as audible?
+        audio, audio_lines = judge(silences(d))
+        if audio == 'CHECK':
+            reasons.append('audio: a share game is audibly worse than its card control, or played no XA')
+            if status == 'OK':
+                status = 'CHECK'
+
     fast = is_fast(d)
     games_txt = menu.replace('menu walk: ', 'menu walk ') if menu else ''
     if rows:   # "1 Crash Team Racing 0.99x": the game's settings are in `wsx.sh table`
@@ -146,7 +156,7 @@ def main():
     if wav_of(d):
         extra.append('audio dump')
 
-    cmp_lines = []
+    cmp_lines = ['audio: ' + l for l in audio_lines]
     if a.base:
         b = a.base.rstrip('/\\')
         if not os.path.isdir(b):
