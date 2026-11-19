@@ -141,6 +141,9 @@ const char *ra_transport_failure(void) { return "this build has no secure connec
 #define SEED_FILE ACH_DIR "tls_seed.bin"
 #define CA_FILE ACH_DIR "cacert.pem"
 #define ZONE_FILE ACH_DIR "utc_offset.txt"   /* the learned correction: this Wii's clock to UTC */
+#ifdef PERF_PROF
+#define FAULT_FILE ACH_DIR "test_fault.txt"  /* debug builds: answers requests as a failing server (fault_answer) */
+#endif
 #define MAX_BODY (2 * 1024 * 1024)
 
 static lwp_t worker = LWP_THREAD_NULL;
@@ -282,6 +285,13 @@ static int start(void)
 	char ip[16];
 	FILE *f;
 	failure[0] = 0;   /* a fresh try: no reason left from the last one */
+#ifdef PERF_PROF
+	if ((f = fopen(FAULT_FILE, "r"))) {   /* the test hook answers every request: no seed, no network needed */
+		fclose(f);
+		SysPrintf("Achievements: test fault file on the card: requests are answered by it, none goes out\n");
+		return 1;
+	}
+#endif
 	f = fopen(SEED_FILE, "rb");
 	if (!f) {
 		SysPrintf("Achievements: no TLS seed (%s); see Docs/ACHIEVEMENTS.md\n", SEED_FILE);
@@ -313,6 +323,13 @@ static int start(void)
 		return 0;
 	}
 	return 1;
+}
+
+/* The server answered with a refusal or an error page. Short: the warning card cuts its second line at about
+ * 36 characters, and the code is what a player can tell us */
+static void failure_http(int code)
+{
+	snprintf(failure, sizeof failure, "server answered HTTP %d", code);
 }
 
 /* A curl error in words (never the URL): the few a player can act on */
@@ -373,8 +390,64 @@ static int curl_note(CURL *c, curl_infotype type, char *text, size_t len, void *
 }
 #endif
 
+#ifdef PERF_PROF
+/* Test hook, debug builds only: the file below makes every request answer as a failing server would, without
+ * leaving the console, so the failure cards can be photographed with no account and no broken network.
+ * Its first line is one of
+ *   net             no connection (the request goes nowhere: "name lookup failed")
+ *   http <code>     the server answers every request with that HTTP status
+ *   set-http <code> the login and the game id succeed (canned), the set download gets that HTTP status
+ *   set-error       the same, and the set download is answered 200 with "Success": false
+ * No file, or any other first line: real requests. */
+static void fault_body(Request *r, int status, const char *json)
+{
+	r->status = status;
+	r->body = _mem2_strdup(json);
+	r->len = r->body ? strlen(json) : 0;
+}
+
+static int fault_answer(Request *r)
+{
+	char line[64];
+	const char *post = r->post ? r->post : "";
+	int code = 0;
+	FILE *f = fopen(FAULT_FILE, "r");
+	if (!f) return 0;
+	if (!fgets(line, sizeof line, f)) line[0] = 0;
+	fclose(f);
+
+	if (!strncmp(line, "net", 3)) {
+		r->status = RC_API_SERVER_RESPONSE_RETRYABLE_CLIENT_ERROR;
+		snprintf(failure, sizeof failure, "%s (curl %d)", curl_words(CURLE_COULDNT_RESOLVE_HOST), (int)CURLE_COULDNT_RESOLVE_HOST);
+		return 1;
+	}
+	if (sscanf(line, "http %d", &code) == 1 || sscanf(line, "set-http %d", &code) == 1) {
+		if (line[0] == 's' && strstr(post, "r=login2")) fault_body(r, 200, "{\"Success\":true,\"User\":\"Tester\",\"Token\":\"test\"}");
+		else if (line[0] == 's' && strstr(post, "r=gameid")) fault_body(r, 200, "{\"Success\":true,\"GameID\":1}");
+		else {
+			r->status = code;
+			failure_http(code);
+			return 1;
+		}
+		failure[0] = 0;
+		return 1;
+	}
+	if (!strncmp(line, "set-error", 9)) {
+		if (strstr(post, "r=login2")) fault_body(r, 200, "{\"Success\":true,\"User\":\"Tester\",\"Token\":\"test\"}");
+		else if (strstr(post, "r=gameid")) fault_body(r, 200, "{\"Success\":true,\"GameID\":1}");
+		else fault_body(r, 200, "{\"Success\":false,\"Error\":\"Test: this set cannot be served\"}");
+		failure[0] = 0;
+		return 1;
+	}
+	return 0;
+}
+#endif
+
 static void perform(Request *r)
 {
+#ifdef PERF_PROF
+	if (fault_answer(r)) return;
+#endif
 	/* One handle for every request, reset each time: its connection to the server stays open
 	 * between requests, so only the first one pays the TLS handshake (0.55-2.2 s on the bench
 	 * Wii, 2026-10-23); a closed connection is opened again by curl. */
@@ -430,7 +503,7 @@ static void perform(Request *r)
 		SysPrintf("Achievements: HTTPS request failed (curl %d)\n", (int)res);
 		snprintf(failure, sizeof failure, "%s (curl %d)", curl_words(res), (int)res);
 	} else if (http >= 400)   /* the server answered, with a refusal or an error page */
-		snprintf(failure, sizeof failure, "the server answered with an error (HTTP %d)", (int)http);
+		failure_http((int)http);
 	else
 		failure[0] = 0;
 #ifdef PERF_PROF

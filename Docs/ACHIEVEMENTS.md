@@ -968,12 +968,21 @@ a game reload: the mode is read when a game loads.
 | Local: no saved set | no answer from the server and no copy on the card: no network, TLS seed, clock or certificate problem, or a server error; the second line says which (for example "certificate not accepted: check cacert.pem and the Wii's date (curl 60)") |
 | Local: no account | no `ra_account.ini` and no linked Mii account |
 | Local: login failed | RetroAchievements refused the account in `ra_account.ini` |
-| Local: no achievements for this disc | RetroAchievements does not know this dump (another version of the game) |
-| Local: no set for this disc | any other answer of the server; the second line is its words |
-| Local: journal unreadable | the Local journal on the card cannot be read; nothing is earned |
-| No achievements for this game | a .exe has no disc to identify |
-| No achievements: disc not identified | the disc image has no PS1 boot file, or cannot be read for its hash |
+| Local: disc not on RA | RetroAchievements does not know this dump (another version of the game) |
+| Local: no set | any other answer of the server; the second line is its words |
+| Local: journal error | the Local journal on the card cannot be read; nothing is earned |
+| No set for a .exe | a .exe has no disc to identify |
+| Disc not identified | the disc image has no PS1 boot file, or cannot be read for its hash |
 | Official: no set | no answer from the server (login or game load); the second line says why, as for Local |
 | Official: not signed in | the account file is missing or RetroAchievements refused it |
-| Official: no set for this disc | the server answered but the set did not load; the second line is its words |
-| No achievements for this disc | Official: RetroAchievements does not know this dump |
+| Official: no set | the server answered but the set did not load; the second line is its words |
+| Disc not on RA | Official: RetroAchievements does not know this dump |
+
+Titles are cut after about 22 characters on the card ("..."), so the title says the kind and the
+second line says why.
+
+Test hook (debug builds only, `PERF_PROF`): a file `sd:/wiistation/achievements/test_fault.txt`
+makes `Gamecube/ra_transport.c` answer every request as a failing server. The first line is `net`
+(no connection), `http <code>` (HTTP error), `set-http <code>` (only the set request fails with
+that code) or `set-error` (the server answers with an error in its JSON). Chain and fixtures:
+`scripts/chains/ach_fault.txt`, `tests/fixtures/ach_fault/`.

@@ -975,10 +975,10 @@ static void local_fail(const char *why)
 		title = "Local: login failed";
 		desc = "RetroAchievements refused the account in ra_account.ini";
 	} else if (load_result == RC_NO_GAME_LOADED) {
-		title = "Local: no achievements for this disc";
+		title = "Local: disc not on RA";
 		desc = "RetroAchievements does not know this version";
 	} else {
-		title = "Local: no set for this disc";
+		title = "Local: no set";
 		desc = load_error[0] ? load_error : why;
 	}
 	snprintf(state, sizeof state, "%s", title + (strncmp(title, "Local: ", 7) ? 0 : 7));
@@ -1091,11 +1091,11 @@ static void game_loaded_cb(int result, const char *error, rc_client_t *c, void *
 			/* RetroAchievements answered and knows no game by this disc's hash: another release
 			 * or a changed image (Gex 3 SLUS-00806 here: a2812183..., while RA has a set for
 			 * the game). Said on the screen, or the player waits for achievements that never come. */
-			warn_screen("No achievements for this disc", "RetroAchievements does not know this version");
+			warn_screen("Disc not on RA", "RetroAchievements does not know this version");
 		} else if (connection_lost())
 			warn_screen("Official: no set", ra_transport_failure()[0] ? ra_transport_failure() : "No answer from RetroAchievements");
 		else
-			warn_screen("Official: no set for this disc", load_error[0] ? load_error : "RetroAchievements did not load it");
+			warn_screen("Official: no set", load_error[0] ? load_error : "RetroAchievements did not load it");
 		return;
 	}
 	game_loaded = 1;
@@ -1119,7 +1119,7 @@ static void game_loaded_cb(int result, const char *error, rc_client_t *c, void *
 	local_begin(g);
 	if (local_mode && !achievements_ra_active()) {   /* the journal could not be read: no player earns */
 		snprintf(state, sizeof state, "Local journal unreadable");
-		warn_screen("Local: journal unreadable", "Nothing will be earned for this game");
+		warn_screen("Local: journal error", "Nothing will be earned for this game");
 		return;
 	}
 	if (achievements_notify) {   /* the game card: the set is on */
@@ -1288,14 +1288,14 @@ int achievements_official_load(const char *image)
 	if (image && strlen(image) > 4 && !strcasecmp(image + strlen(image) - 4, ".exe")) {
 		SysPrintf("Achievements: a .exe has no disc to identify; no achievements for it\n");
 		snprintf(state, sizeof state, "None: a .exe has no disc");
-		warn_screen("No achievements for this game", "A .exe has no disc to identify");
+		warn_screen("No set for a .exe", "A .exe has no disc to identify");
 		return 0;
 	}
 	/* the hash now, while nothing else reads the disc; the set loads after the login */
 	if (!image || !hash_disc(image)) {
 		SysPrintf("Achievements: no PS1 boot executable on this disc; no RetroAchievements set\n");
 		snprintf(state, sizeof state, "No PS1 boot file to identify");
-		warn_screen("No achievements: disc not identified", "The disc image could not be read for its hash");
+		warn_screen("Disc not identified", "The disc image could not be read for its hash");
 		return 0;
 	}
 	snprintf(state, sizeof state, "Connecting...");
