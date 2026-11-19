@@ -1186,15 +1186,27 @@ extern "C" {
 	void autoinput_reset(const char *path);    /* PadWiiSX.c */
 	int statetool_service(void);               /* statetool.cpp */
 	int statetool_pending(void);               /* statetool.cpp */
+	void SysPrintf(const char *fmt, ...);      /* below: tty.log in a debug build */
 	void statetool_request(int op, const char *name, unsigned vbl, unsigned n);
 	extern u32 frame_counter;                  /* psxcounters.c: +1 per vblank */
 	extern unsigned short *psxVuw;             /* the PlayStation's VRAM, every GPU plugin */
 }
 
-/* The next line that is not blank and not a comment. */
+/* The next line that is not blank and not a comment. A line that does not fit the buffer is an error, not a
+ * shorter line: its tail would read as a line of its own, and a chain that lost its settings or its path would
+ * run something other than what its file says. chainTooLong tells chainLoad, which says so and starts no chain. */
+static bool chainTooLong;
 static bool chainLine(FILE *f, char *buf, int n)
 {
 	while (fgets(buf, n, f)) {
+		if (!strchr(buf, '\n') && !feof(f)) {
+			char msg[128];   /* stdout is the HBC agent's last log; SysPrintf is tty.log in a debug build */
+			snprintf(msg, sizeof msg, "chain: ERROR a line is longer than %d characters, starting \"%.40s\" (shorten it: scripts/chains)\n", n - 2, buf);
+			fputs(msg, stdout);
+			SysPrintf("%s", msg);
+			chainTooLong = true;
+			return false;
+		}
 		buf[strcspn(buf, "\r\n")] = 0;
 		if (buf[0] && buf[0] != '#')
 			return true;
@@ -1231,6 +1243,11 @@ static int chainLoad(FILE *f)
 		if (!chainLine(f, e->path, sizeof e->path) || !chainLine(f, e->rom, sizeof e->rom))
 			break;
 		chainN++;
+	}
+	if (chainTooLong) {   /* the message is printed: no chain, rather than the games before the bad line */
+		chainTooLong = false;
+		chainN = 0;
+		return 0;
 	}
 	/* The log belongs to this chain from here. perf_reset() empties it again at the first
 	 * go() in a debug build, before anything is written; a release build never does. */
