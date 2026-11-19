@@ -9,8 +9,8 @@ Start it with the Bash tool's run_in_background and read the end of its output: 
     VERDICT NAME: OK|CHECK|NO-RESULTS|DIFFERS | ...        (scripts/run_verdict.py, also .runs/NAME/verdict.txt)
 It queues scripts/wii_lab.py on the bench Wii through the wii-bench queue and lease server (the Wii
 is only ever the bench's $WII_BENCH_IP: no --wii here), waits for the job quietly (a progress line
-every 5 min), finds the run in .runs/NAME, and runs the verdict on it. wii_lab.py itself puts the
-card's own settings back and takes the run's files off the card. Nothing to poll.
+every 5 min), finds the run in .runs/NAME, and runs the verdict on it. wii_lab.py itself never touches the
+card's settings.ini (the run's settings are lab_settings.ini) and takes the run's files off the card. Nothing to poll.
 
 --menu FILE: the input script of a menu walk (menukeys / menupage / menutour / menuclick lines, see
 the wiistation-diagnostics skill). WiiStation ends the run when the script does, writes

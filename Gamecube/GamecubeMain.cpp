@@ -663,10 +663,9 @@ static void settingsPut(const SettingValues* v)
 	}
 }
 
-/* A lab run on a Wii someone plays (scripts/wii_lab.py on the living-room Wii) brings its
- * settings as lab_settings.ini: then that file over the defaults is all there is, and the
- * player's settings.ini and the games' own files are not read (nor written: the lab never
- * saves settings). The bench Wii's runs replace settings.ini instead, as before. */
+/* A lab run (scripts/wii_lab.py, on any Wii) brings its settings as lab_settings.ini: then
+ * that file over the defaults is all there is, and the card's settings.ini and the games' own
+ * files are not read (nor written: the lab never saves settings). */
 #define LAB_SETTINGS "sd:/wiistation/lab_settings.ini"
 static bool labSettings(void)
 {

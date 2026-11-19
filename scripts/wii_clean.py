@@ -3,9 +3,8 @@
 Deletes from sd:/wiistation only what wii_lab.py runs leave there: their logs (perf, hb, dvd,
 tty, lab, atrace, ptrace, vramio, ...), dumps (vram*, vsig_*, vtl_*, hprof_*, aq_*, xfb*.bin), run
 inputs (autoboot/autoinput, and input scripts that are copies of scripts/autoinput/*.txt),
-and stale files (settingsRX2022.cfg, smbtrace.log). settings.ini goes only when it is the
-runner's own minimal file (the size of wii_lab.BASE_SETTINGS): the card's settings are the
-user's, and are never read here (an SMB password may be in them). Saves, button configs
+and stale files (settingsRX2022.cfg, smbtrace.log). settings.ini is never deleted (nor read:
+an SMB password may be in it); a run's settings are lab_settings.ini. Saves, button configs
 (control*.cfg), BIOS, games, fonts and languages stay. Queue it like any bench job:
   python $WII_BENCH add --cwd <repo> -- \\
       python scripts/wii_clean.py
@@ -19,7 +18,7 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 LOGS = ["perf.log", "hb.log", "dvd.log", "tty.log", "lab.log", "atrace.log", "ptrace.log",
         "vramio.log", "menu.log", "pcring.log", "emu.log", "smbtrace.log", "padtrace.csv", "quit.log"]
 DUMPS = ["vram.bin", "vram_*.bin", "vsig_*.bin", "vtl_*.bin", "hprof_*.bin", "aq_*.bin", "xfb.bin", "xfb_*.bin"]
-INPUTS = ["autoboot.txt", "autoboot.txt.disabled", "autoinput.txt", "crashtest.txt", "hangtest.txt"]
+INPUTS = ["lab_settings.ini", "autoboot.txt", "autoboot.txt.disabled", "autoinput.txt", "crashtest.txt", "hangtest.txt"]
 STALE = ["settingsRX2022.cfg"]
 
 
@@ -82,19 +81,12 @@ def process_pending(wii, path=None):
     _pending_save(data, path)
 
 
-def lab_settings_size():
-    import wii_lab
-    return len(wii_lab.BASE_SETTINGS.encode())
-
-
 def doomed(files):
     scripts = {p.name for p in (REPO / "scripts/autoinput").glob("*.txt")}
     out = []
     for name, size in sorted(files.items()):
         if (name in LOGS or name in INPUTS or name in STALE or name in scripts
                 or any(fnmatch.fnmatch(name, p) for p in DUMPS)):
-            out.append(name)
-        elif name == "settings.ini" and size == lab_settings_size():
             out.append(name)
     return out
 

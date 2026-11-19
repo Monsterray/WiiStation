@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory() as d:
 
     # finish_card, protected branch, Wii down then up
     wii_lab.CARD.clear()
-    wii_lab.CARD.update(wii=WII, backup=None, before={"save.mcd"}, ours={"lab_settings.ini", "achievements/x.txt"})
+    wii_lab.CARD.update(wii=WII, before={"save.mcd"}, ours={"lab_settings.ini", "achievements/x.txt"})
     wii_lab.hbc_ready = lambda w, s: ONLINE[0]
     wii_lab.card_ls = lambda w, f: {"save.mcd": 5, "lab_settings.ini": 9}
     wii_lab.hbc = fake_hbc
@@ -68,4 +68,21 @@ with tempfile.TemporaryDirectory() as d:
     ONLINE[0] = True
     wii_clean.process_pending(WII)
     check(not CARD, "later job cleans the protected card")
+
+    # settings.ini is never the lab's to delete or replace, whatever its size
+    for size in (len(wii_lab.BASE_SETTINGS.encode()), 5, 900):
+        check("settings.ini" not in wii_clean.doomed({"settings.ini": size, "perf.log": 1}), f"settings.ini ({size} bytes) is never doomed")
+    check("lab_settings.ini" in wii_clean.doomed({"lab_settings.ini": 9}), "a leftover lab_settings.ini is doomed")
+
+    # a whole run on a bench Wii: finish_card leaves settings.ini alone and takes the run's files off
+    CARD.clear()
+    CARD.update({"sd:/wiistation/settings.ini": LOGIN, "sd:/wiistation/save.mcd": 1})
+    wii_lab.CARD.clear()
+    wii_lab.CARD.update(wii=WII, before={"settings.ini", "save.mcd"}, ours={"lab_settings.ini", "autoboot.txt"})
+    CARD["sd:/wiistation/lab_settings.ini"] = LOGIN
+    CARD["sd:/wiistation/autoboot.txt"] = 1
+    wii_lab.card_ls = lambda w, f: {n.rsplit("/", 1)[1]: 1 for n in CARD}
+    wii_lab.finish_card()
+    check(set(CARD) == {"sd:/wiistation/settings.ini", "sd:/wiistation/save.mcd"}, "run files off; settings.ini and saves untouched")
+    check(not any(c[0] != "rm" or "settings.ini" in c[1] and "lab_" not in c[1] for c in CALLS[-4:]), "no call touched settings.ini")
 print("all passed")
