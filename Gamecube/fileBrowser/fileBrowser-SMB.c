@@ -196,6 +196,24 @@ void init_network_thread(void)
 	LWP_CreateThread (&initnetthread, init_network, NULL, NULL, 0, 40);
 }
 
+/* Blocks until the share is mounted, for at most timeout_ms. 0 when it is; else why not: the
+ * same codes as readDir (SMB_SMBCFGERR: nothing configured, SMB_NETINITERR: no network
+ * address, SMB_SMBERR: the share did not answer, see smb2dev_error()). For a caller that is
+ * handed an smb: path straight after start-up, when the thread is still bringing it up. */
+int fileBrowser_SMB_waitMounted(int timeout_ms)
+{
+	if(!smb_configured())
+		return SMB_SMBCFGERR;
+
+	resume_netinit_thread();   /* no-op unless a game paused it */
+	for(; timeout_ms > 0 && !(smb_initialized && smb2dev_mounted()); timeout_ms -= NET_STEP_US / 1000)
+		usleep(NET_STEP_US);
+
+	if(smb_initialized && smb2dev_mounted())
+		return 0;
+	return net_initialized ? SMB_SMBERR : SMB_NETINITERR;
+}
+
 /* A read failed, so the session is gone. Ask the thread for a new one: it owns the
  * session, and smbClose() must not run while it is inside smbInit(). */
 static void smb_drop(void)

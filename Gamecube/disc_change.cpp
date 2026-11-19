@@ -14,6 +14,10 @@ extern "C" {
 #include "../cdriso.h"     /* cdrIsoMultidiskCount / Select: the discs inside a PBP */
 #include "fileBrowser/fileBrowser.h"
 #include "fileBrowser/m3u.h"
+#ifdef HW_RVL
+#include "fileBrowser/fileBrowser-SMB.h"   /* fileBrowser_SMB_waitMounted */
+#include "fileBrowser/smb2dev.h"           /* smb2dev_error */
+#endif
 }
 #include "disc_change.h"
 #include "perf_prof.h"   /* perf_log_open */
@@ -151,6 +155,35 @@ static int playlistFail(const char *what, const char *name)
 
 extern "C" const char *discChange_playlistError(void) { return playlistError; }
 
+/* An entry on "smb:" needs the share, which the network thread mounts a few seconds after start-up (and a
+ * game paused). A playlist opened early (autoboot, or the menu right after boot) must wait for it, or its
+ * first disc "does not open". 0 when no entry needs the share or it is mounted; else the reason is in
+ * playlistError. */
+static int waitForShare(char (*entries)[M3U_PATH], int n, const char *name)
+{
+#ifdef HW_RVL
+	bool needed = false;
+	for (int i = 0; i < n; i++)
+		needed = needed || !strncasecmp(entries[i], "smb:", 4);
+	if (!needed)
+		return 0;
+	switch (fileBrowser_SMB_waitMounted(30 * 1000)) {
+	case 0:
+		return 0;
+	case SMB_SMBCFGERR:
+		return playlistFail("The network share is not set up", name);
+	case SMB_NETINITERR:
+		return playlistFail("The network is not connected", name);
+	default:
+		snprintf(playlistError, sizeof playlistError, "Cannot reach the network share\n%.44s", smb2dev_error());
+		return -1;
+	}
+#else
+	(void)entries; (void)n; (void)name;
+	return 0;
+#endif
+}
+
 extern "C" int discChange_openPlaylist(fileBrowser_file *file)
 {
 	static char entries[DC_MAX_DISCS][M3U_PATH];   /* off the menu's stack; copied to playlist once the first disc opens */
@@ -167,6 +200,8 @@ extern "C" int discChange_openPlaylist(fileBrowser_file *file)
 		return playlistFail("Cannot open the playlist", name);
 	if (n == 0)
 		return playlistFail("The playlist has no discs", name);
+	if (waitForShare(entries, n < DC_MAX_DISCS ? n : DC_MAX_DISCS, name))
+		return -1;
 	if (!opens(entries[0]) || strlen(entries[0]) >= sizeof file->name)
 		return playlistFail("Cannot open Disc 1", name);
 
@@ -181,7 +216,7 @@ extern "C" int discChange_openPlaylist(fileBrowser_file *file)
 static bool listPlaylist(dc_list *out)
 {
 	int current = -1;
-	for (int i = 0; i < playlistN; i++)
+	for (int i = 0; i < playlistN && current < 0; i++)   /* a disc listed twice is the first entry */
 		if (!strcmp(playlist[i], isoFile.name))
 			current = i;
 	if (current < 0)

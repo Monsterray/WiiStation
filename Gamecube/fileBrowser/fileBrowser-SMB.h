@@ -43,6 +43,7 @@ int fileBrowser_SMB_init(fileBrowser_file* file);
 int fileBrowser_SMB_deinit(fileBrowser_file* file);
 
 void init_network_thread(void);
+int fileBrowser_SMB_waitMounted(int timeout_ms);   /* 0, or an SMB_ error code (Wii only) */
 #if PERF_PROF_NETWAIT
 void net_wait_measure(void);   /* what the old wait cost, and what the new one costs */
 #endif
