@@ -14,21 +14,12 @@ extern "C" {
 #include "../cdriso.h"     /* cdrIsoMultidiskCount / Select: the discs inside a PBP */
 #include "fileBrowser/fileBrowser.h"
 #include "fileBrowser/m3u.h"
-#ifdef HW_RVL
-#include "fileBrowser/fileBrowser-SMB.h"   /* fileBrowser_SMB_waitMounted */
-#include "fileBrowser/smb2dev.h"           /* smb2dev_error */
-#endif
+#include "fileBrowser/fileBrowser-SMB.h"   /* fileBrowser_waitForShare */
 }
 #include "disc_change.h"
 #include "perf_prof.h"   /* perf_log_open */
-#ifdef HW_RVL
-#include "libgui/InputManager.h"   /* the pads, to read B while waiting for the share */
-namespace menu { extern u16 menu_script_keys; }           /* libgui/InputManager.cpp: a script's menu presses */
-extern "C" void LoadingBar_showBar(float percent, const char *text);   /* libgui/LoadingBar.cpp */
-#endif
 
 extern "C" int perf_chain_index(void);                 /* GamecubeMain.cpp: > 0 during a chain */
-extern "C" char autoinput_discprompt[64];              /* PadWiiSX.c: "discprompt <keys>" */
 
 extern "C" volatile int stop;   /* GamecubeMain.cpp: the emulation returns to its caller at the next safe point */
 extern bool executingBios;      /* SettingsFrame.cpp: the BIOS shell, which has no game to ask for a disc */
@@ -63,15 +54,11 @@ extern "C" void discChange_log(const char *fmt, ...)
 	}
 }
 
-/* A chained run has nobody to answer an Ask prompt, and the host watchdog is its only way out of one. So there a
- * request the script gave no "discprompt" keys for is kept (the game goes on with its disc) and noted in perf.log.
- * Auto answers by itself after its countdown, so it is left to run. */
-extern "C" int discChange_unattended(void)
+extern "C" void discChange_logSummary(void)
 {
-	if (!perf_chain_index() || discChange != DISCCHANGE_ASK || autoinput_discprompt[0])
-		return 0;
-	discChange_log("discprompt: no keys scripted in a chain: keeping the disc in the drive\n");
-	return 1;
+	unsigned windows, armed, requests;
+	cdrDiscWatchStats(&windows, &armed, &requests);
+	discChange_log("discwatch: windows=%u armed=%u requests=%u\n", windows, armed, requests);
 }
 
 extern "C" int discChange_pending(void) { return pending; }
@@ -79,17 +66,14 @@ extern "C" void discChange_clear(void) { pending = 0; }
 extern "C" void discChange_answered(void) { pending = 0; cdrDiscRequestDone(); }
 
 /* The folder listing next_disc.c asks for. FAT, SMB and the DVD mount all answer opendir. */
-static int listDir(void *, const char *dir, char names[][ND_NAME], unsigned char *isdir, int max)
+static int listDir(void *, const char *dir, nd_visit_fn visit, void *ctx)
 {
 	DIR *d = opendir(dir);
 	int n = 0;
 	if (!d)
 		return -1;
 	while (struct dirent *e = readdir(d)) {
-		if (n >= max)
-			break;
-		snprintf(names[n], ND_NAME, "%s", e->d_name);
-		isdir[n] = (e->d_type & DT_DIR) != 0;
+		visit(ctx, e->d_name, e->d_type == DT_DIR);
 		n++;
 	}
 	closedir(d);
@@ -160,70 +144,6 @@ static int playlistFail(const char *what, const char *name)
 
 extern "C" const char *discChange_playlistError(void) { return playlistError; }
 
-/* An entry on "smb:" needs the share, which the network thread mounts a few seconds after start-up (and a
- * game paused). A playlist opened early (autoboot, or the menu right after boot) must wait for it, or its
- * first disc "does not open". 0 when no entry needs the share or it is mounted; else the reason is in
- * playlistError. */
-#ifdef HW_RVL
-enum { SHARE_WAIT_MS = 30 * 1000, SHARE_SLICE_MS = 200 };
-
-static bool onShare(const char *path) { return !strncasecmp(path, "smb:", 4); }
-
-/* B on any controller the menu reads, pressed now and not held since the wait began. */
-static bool cancelPressed(bool &wasHeld)
-{
-	menu::Input &in = menu::Input::getInstance();
-	const bool held = (PAD_ButtonsHeld(0) & PAD_BUTTON_B) || (menu::menu_script_keys & PAD_BUTTON_B) ||
-		(in.getWpad() && (in.getWpad()->btns_h & (WPAD_BUTTON_B | WPAD_CLASSIC_BUTTON_B)));
-	const bool pressed = held && !wasHeld;
-	wasHeld = held;
-	return pressed;
-}
-
-/* Blocks for the share, a slice at a time so the menu can say what it waits for (the loading box, as the menu's
- * other long jobs) and B can stop it. A chained run has no menu to show or player to press B: it just waits. */
-static int shareWait(const char *name)
-{
-	const bool menuUp = !perf_chain_index();
-	bool bHeld = true;   /* a B still down from the click that began this is not a cancel */
-	int rc = SMB_SMBERR;
-
-	for (int waited = 0; waited < SHARE_WAIT_MS; waited += SHARE_SLICE_MS) {
-		rc = fileBrowser_SMB_waitMounted(SHARE_SLICE_MS);
-		if (rc == 0 || rc == SMB_SMBCFGERR)
-			break;
-		if (menuUp) {
-			LoadingBar_showBar((float)waited / SHARE_WAIT_MS, "Waiting for the network share (B cancels)");
-			if (cancelPressed(bHeld))
-				return playlistFail("Cancelled while waiting for the network share", name);
-		}
-	}
-	switch (rc) {
-	case 0:
-		return 0;
-	case SMB_SMBCFGERR:
-		return playlistFail("The network share is not set up", name);
-	case SMB_NETINITERR:
-		return playlistFail("The network is not connected", name);
-	default:
-		snprintf(playlistError, sizeof playlistError, "Cannot reach the network share\n%.44s", smb2dev_error());
-		return -1;
-	}
-}
-#endif
-
-/* 0 when the path is not on the share or the share is mounted (asked again, it answers at once). */
-static int waitForShare(const char *path, const char *name)
-{
-#ifdef HW_RVL
-	if (onShare(path))
-		return shareWait(name);
-#else
-	(void)path; (void)name;
-#endif
-	return 0;
-}
-
 extern "C" int discChange_openPlaylist(fileBrowser_file *file)
 {
 	static char entries[DC_MAX_DISCS][M3U_PATH];   /* off the menu's stack; copied to playlist once the first disc opens */
@@ -235,17 +155,16 @@ extern "C" int discChange_openPlaylist(fileBrowser_file *file)
 		playlistN = 0;
 		return 0;
 	}
-	/* The playlist file itself may be on the share (a Recent entry, right after boot): wait before reading it. */
-	if (waitForShare(file->name, name))
-		return -1;
+	/* The playlist, and the discs it names, are on one share or none: wait for it once, before reading. */
+	if (int rc = fileBrowser_waitForShare(file->name))
+		return rc;
 	int n = m3u_read(file->name, entries, DC_MAX_DISCS);
 	if (n < 0)
 		return playlistFail("Cannot open the playlist", name);
 	if (n == 0)
 		return playlistFail("The playlist has no discs", name);
-	for (int i = 0; i < n && i < DC_MAX_DISCS; i++)   /* the discs may be on it though the file is not */
-		if (waitForShare(entries[i], name))
-			return -1;
+	if (int rc = fileBrowser_waitForShare(entries[0]))   /* the discs may be on the share though the file is not */
+		return rc;
 	if (!opens(entries[0]) || strlen(entries[0]) >= sizeof file->name)
 		return playlistFail("Cannot open Disc 1", name);
 
@@ -287,14 +206,30 @@ extern "C" void discChange_list(dc_list *out)
 	out->next = out->n > 1 ? (out->current + 1) % out->n : -1;
 }
 
+int loadRomSourceOf(const char *path);                       /* menu/ExplorerSources.cpp */
+void loadRomUseSource(int src);
+
+/* The swap goes through the open/read handlers of the device the disc in the drive came from, so a playlist
+ * whose discs sit on two devices points them at the new disc's device first, and back if the swap fails. */
 extern "C" int discChange_swap(const dc_list *list, int i)
 {
-	fileBrowser_file disc = isoFile;   /* the device and its handlers stay: only the name changes */
+	fileBrowser_file disc = isoFile;
 	/* ND_PATH is longer than a fileBrowser name: refuse a path that would be cut. */
 	if (i < 0 || i >= list->n || strlen(list->disc[i].path) >= sizeof disc.name)
 		return -1;
 	snprintf(disc.name, sizeof disc.name, "%s", list->disc[i].path);
-	const int ok = loadISOSwapDisc(&disc, list->disc[i].pbpDisc) == 0;
+
+	const fileBrowser_file inDrive = isoFile;
+	const int from = loadRomSourceOf(inDrive.name), to = loadRomSourceOf(disc.name);
+	const bool crossDevice = from >= 0 && to >= 0 && from != to;
+	if (crossDevice)
+		loadRomUseSource(to);
+	bool ok = loadISOSwapDisc(&disc, list->disc[i].pbpDisc) == 0;
+	if (!ok && crossDevice) {   /* loadISOSwapDisc put the old image back through the new device's handlers */
+		loadRomUseSource(from);
+		fileBrowser_file back = inDrive;
+		loadISOSwapDisc(&back, -1);
+	}
 	discChange_log("discprompt: swap to %s %s\n", list->disc[i].label, ok ? "ok" : "FAILED");
 	return ok ? 0 : -1;
 }

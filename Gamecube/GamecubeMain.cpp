@@ -18,6 +18,7 @@
  */
 
 #include <gccore.h>
+#include <ogc/lwp_watchdog.h>   /* gettime, millisecs_to_ticks: the chain step deadline */
 #include <malloc.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1109,10 +1110,17 @@ char AutobootPath[1024];
 #define CHAIN_MAX 64   /* entries past it are dropped: ps1tests_gpu.txt has 42 */
 #define CHAIN_SETS 16   /* a PadTest DX matrix cell sets 13: PadType1..10, PadAutoAssign, ... */
 struct chainEntry {
-	unsigned vbl; char input[128]; char path[256]; char rom[256]; char state[48];
+	unsigned vbl; char input[128]; char path[256]; char rom[256]; char state[48]; char discprompt[48];
 	char set[CHAIN_SETS][32]; int nset;
 };
 static chainEntry *chainList;   /* CHAIN_MAX of them (75 KB) in MEM2, taken by chainLoad */
+
+/* A chain step is timed in vblanks, which stop while a modal page (the disc change prompt) waits for a press. So
+ * each step also has a wall-clock deadline, a multiple of its vblank budget plus a fixed boot allowance, past
+ * which anything that waits on a person gives up and the step ends. */
+#define CHAIN_DEADLINE_SLACK 3      /* times the step's own length: a slow game runs at a third of full speed */
+#define CHAIN_DEADLINE_BOOT_SECS 60 /* load, BIOS and the first disc */
+static u64 chainDeadline;
 
 /* The settings a chain entry changed, with the values to put back. */
 static struct { char *value; char orig; } chainSaved[CHAIN_SETS * CHAIN_MAX];
@@ -1171,6 +1179,8 @@ extern "C" void chain_fill_hook(void)
 	chain_vram_dump();
 }
 extern "C" int perf_chain_index(void) { return chainN ? chainI + 1 : 0; }   /* perf_prof.c breadcrumb */
+extern "C" int chain_step_overdue(void) { return chainN && (s64)(gettime() - chainDeadline) >= 0; }
+extern "C" const char *chain_discprompt(void) { return chainN ? chainList[chainI].discprompt : ""; }
 extern "C" {
 	unsigned chain_stop_vbl;                   /* psxcounters.c stops the game here; 0 = never */
 	void autoinput_reset(const char *path);    /* PadWiiSX.c */
@@ -1201,6 +1211,7 @@ static int chainLoad(FILE *f)
 		char *tok = strtok(line, " \t");
 		e->input[0] = 0;
 		e->state[0] = 0;
+		e->discprompt[0] = 0;
 		e->nset = 0;
 		e->vbl = tok ? strtoul(tok, NULL, 10) : 0;
 		if (!e->vbl)
@@ -1208,6 +1219,8 @@ static int chainLoad(FILE *f)
 		while ((tok = strtok(NULL, " \t"))) {
 			if (!strncasecmp(tok, "State=", 6))   /* start from a save state (statetool.cpp) */
 				snprintf(e->state, sizeof e->state, "%s", tok + 6);
+			else if (!strncasecmp(tok, "DiscPrompt=", 11))   /* the disc change prompt's keys: "R.A" (disc_change.h) */
+				snprintf(e->discprompt, sizeof e->discprompt, "%s", tok + 11);
 			else if (strchr(tok, '=')) {
 				if (e->nset < CHAIN_SETS)
 					snprintf(e->set[e->nset++], sizeof e->set[0], "%s", tok);
@@ -1304,6 +1317,7 @@ static void chainStart(int i)
 	snprintf(AutobootPath, sizeof AutobootPath, "%s", chainList[i].path);
 	snprintf(AutobootROM, sizeof AutobootROM, "%s", chainList[i].rom);
 	chain_stop_vbl = chainList[i].vbl;
+	chainDeadline = gettime() + millisecs_to_ticks((u64)((chainList[i].vbl * CHAIN_DEADLINE_SLACK / 59.94 + CHAIN_DEADLINE_BOOT_SECS) * 1000));
 	chainVramDumped = false;
 	chain_fill_wait = 0;
 	frame_counter = 0;
@@ -1339,6 +1353,7 @@ static bool chainNext(void)
 		perf_vtl_flush(chainI + 1);   /* the per-vblank timeline: vtl_NN.bin */
 		perf_report();
 	}
+	discChange_logSummary();   /* its own line of this game's section, before the end marker */
 	f = perf_log_open();
 	if (f) {
 		achievements_bench_chain_end(f, chainList[chainI].input[0] != 0);
@@ -1920,8 +1935,12 @@ int loadISO(fileBrowser_file* picked)
 	// not resolve is refused here, before the game that runs is closed. The caller's entry keeps the playlist's name.
 	fileBrowser_file disc1 = *picked;
 	fileBrowser_file* file = &disc1;
-	if (discChange_openPlaylist(file) < 0)
-		return -1;
+	int rc = fileBrowser_waitForShare(picked->name);   /* a game on the share, right after boot */
+	if (rc)
+		return rc;
+	rc = discChange_openPlaylist(file);
+	if (rc < 0)
+		return rc;
 
 	// Refresh file pointers
 	memset(&isoFile, 0, sizeof(fileBrowser_file));

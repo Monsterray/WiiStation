@@ -197,9 +197,6 @@ unsigned autoinput_menuclick_frame = 0;   /* 0 = 40 */
  * then Yes on its question (the HBC agent's `key` presses never reach the menu). */
 unsigned autoinput_menukeys_frame = 0;
 char autoinput_menukeys[64];
-/* "discprompt <keys>": the same keys, started 20 menu frames after each disc change prompt opens (menukeys counts
- * from boot, so it cannot reach a prompt that opens after a game has run). Every prompt gets them. */
-char autoinput_discprompt[64];
 /*
  * Read in MenuContext.cpp. */
 unsigned autoinput_menupage = 0;
@@ -381,7 +378,6 @@ void autoinput_load(void)
 			if (sscanf(line, "achdump %u", &v) == 1) { statetool_achdump(v); continue; }
 			if (sscanf(line, "menukeys %u %63[^\r\n]", &v, autoinput_menukeys) == 2)
 				{ autoinput_menukeys_frame = v; continue; }
-			if (sscanf(line, "discprompt %63[^\r\n]", autoinput_discprompt) == 1) continue;
 			{
 				char name[32];
 				unsigned t, fr = 0;
@@ -483,7 +479,6 @@ void autoinput_reset(const char *path)
 	autoinput_menuclicks = autoinput_menuclick_frame = 0;
 	autoinput_menukeys_frame = 0;
 	autoinput_menukeys[0] = 0;
-	autoinput_discprompt[0] = 0;
 	autoinput_atrace_vbl = 0;
 	statetool_reset();
 	/* Parse it now, not at the first pad poll: a game that polls late (FF7: vblank 876)

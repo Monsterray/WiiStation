@@ -29,14 +29,12 @@ extern MenuContext *pMenuContext;
 extern "C" void SysPrintf(const char *fmt, ...);
 extern volatile char ws_shutdown;   /* GamecubeMain.cpp: the power button or the loader's exit is on its way */
 extern "C" void menu_script_start(const char *keys, unsigned delay);   /* libgui/InputManager.cpp */
-extern "C" char autoinput_discprompt[64];                              /* PadWiiSX.c: "discprompt <keys>" */
-extern "C" int perf_chain_index(void);                                 /* GamecubeMain.cpp: > 0 during a chain */
+extern "C" const char *chain_discprompt(void);                         /* GamecubeMain.cpp: the chain line's DiscPrompt= keys */
+extern "C" int chain_step_overdue(void);                               /* GamecubeMain.cpp: the chain step's wall-clock deadline has passed */
 
 namespace eng = menu::engine;
 
-/* A chained (unattended) run's prompt that is still open after UNATTENDED_SECS has keys that never answer it: it
- * keeps the disc, so no test run can hold the Wii for ever. */
-enum { COUNTDOWN_SECS = 10, SLOTS = eng::MAX_SLOTS, SCRIPT_DELAY_FRAMES = 20, UNATTENDED_SECS = 45 };
+enum { COUNTDOWN_SECS = 10, SLOTS = eng::MAX_SLOTS, SCRIPT_DELAY_FRAMES = 20 };
 
 /* The one page, as the Account and Options frames keep theirs. */
 static menu::glue::PageView *view;
@@ -53,8 +51,12 @@ static int shownTarget;
 static bool armed, failed;
 static char failedText[menu::glue::PageView::VALUE_LEN];
 static unsigned long long deadline;         /* the time base when Auto swaps */
-static unsigned long long giveUp;           /* the time base when an unattended run keeps the disc */
 static DiscChangeFrame::Answer result;
+
+/* The theme's inactive tone is barely darker than an active button, so the disc in the drive is faded on this
+ * page: it reads as a label, not a choice. (Order: focus, inactive, active, selected, label.) */
+static GXColor choiceColors[5] = {{255, 255, 255, 255}, {200, 200, 200, 255}, {255, 255, 255, 255}, {255, 255, 255, 255}, {255, 255, 255, 255}};
+static GXColor inDriveColors[5] = {{255, 255, 255, 255}, {255, 255, 255, 90}, {255, 255, 255, 255}, {255, 255, 255, 255}, {255, 255, 255, 255}};
 
 static const char *const SWAP_HELP[2] = {
 	"A swaps to the disc that is lit. Left and Right pick another disc.",
@@ -150,11 +152,7 @@ static void layout()
 	for (int i = 0; i < discs.n && swapRows; i++)
 	{
 		view->setLit(rowSwap[i / SLOTS], i % SLOTS, i == target);
-		/* The theme's inactive tone is barely darker than an active button, so the disc in the drive is faded
-		 * on this page: it reads as a label, not a choice. (Order: focus, inactive, active, selected, label.) */
-		static GXColor choice[5] = {{255, 255, 255, 255}, {200, 200, 200, 255}, {255, 255, 255, 255}, {255, 255, 255, 255}, {255, 255, 255, 255}};
-		static GXColor inDrive[5] = {{255, 255, 255, 255}, {255, 255, 255, 90}, {255, 255, 255, 255}, {255, 255, 255, 255}, {255, 255, 255, 255}};
-		discButton(i)->setButtonColors(i == discs.current ? inDrive : choice);
+		discButton(i)->setButtonColors(i == discs.current ? inDriveColors : choiceColors);
 	}
 	shownTarget = target;
 }
@@ -222,44 +220,40 @@ void DiscChangeFrame::arm()
 {
 	armed = true;
 	deadline = gettime() + millisecs_to_ticks(COUNTDOWN_SECS * 1000);
-	giveUp = gettime() + millisecs_to_ticks(UNATTENDED_SECS * 1000);
-	if (autoinput_discprompt[0])
-		menu_script_start(autoinput_discprompt, SCRIPT_DELAY_FRAMES);
+	if (chain_discprompt()[0])   /* a chain line's scripted answer */
+		menu_script_start(chain_discprompt(), SCRIPT_DELAY_FRAMES);
 }
 
 DiscChangeFrame::Answer DiscChangeFrame::answer() const { return result; }
+
+/* What the page does between frames: the lit disc follows the focus, Auto counts down, and the text is laid out
+ * again when it or the lit disc changed (the text is centred; once a second at most). */
+void DiscChangeFrame::update()
+{
+	if (result != OPEN)
+		return;
+	for (int i = 0; i < discs.n && swapRows; i++)
+		if (i != discs.current && discButton(i)->getFocus())
+			target = i;
+	if (armed && counting() && secondsLeft() == 0)
+		swapTo(target);
+	if (result != OPEN)
+		return;
+	char text[menu::glue::PageView::VALUE_LEN];
+	statusText(text, sizeof text);
+	if (strcmp(text, view->value(rowStatus)) || target != shownTarget)
+		layout();
+}
 
 void DiscChangeFrame::drawChildren(menu::Graphics &gfx)
 {
 	if (!isVisible())
 		return;
-
-	if (result == OPEN)
-	{
-		for (int i = 0; i < discs.n && swapRows; i++)   /* the lit disc is the focused one */
-			if (i != discs.current && discButton(i)->getFocus())
-				target = i;
-		if (armed && counting() && secondsLeft() == 0)
-			swapTo(target);
-		if (armed && result == OPEN && perf_chain_index() && (long long)(gettime() - giveUp) >= 0)
-		{
-			discChange_log("discprompt: no answer in %d s in a chain: keeping the disc in the drive\n", UNATTENDED_SECS);
-			keep();
-		}
-
-		/* The text is laid out centred, so a new text, or a new lit disc, is laid out again (once a second at most) */
-		char text[menu::glue::PageView::VALUE_LEN];
-		statusText(text, sizeof text);
-		if (strcmp(text, view->value(rowStatus)) || target != shownTarget)
-		{
-			layout();
-		}
-	}
 	view->update(page);
 	Frame::drawChildren(gfx);
 }
 
-void discChangeFrame_Run(const dc_list &list)
+bool discChangeFrame_Run(const dc_list &list)
 {
 	DiscChangeFrame *frame = static_cast<DiscChangeFrame*>(pMenuContext->getFrame(MenuContext::FRAME_DISCCHANGE));
 	const int previous = pMenuContext->shownFrame(), previousSubmenu = pMenuContext->shownSubmenu();
@@ -267,7 +261,11 @@ void discChangeFrame_Run(const dc_list &list)
 	frame->open(list);
 	pMenuContext->setActiveFrame(MenuContext::FRAME_DISCCHANGE);
 	frame->arm();
-	while (frame->answer() == DiscChangeFrame::OPEN && !ws_shutdown)
+	while (frame->answer() == DiscChangeFrame::OPEN && !ws_shutdown && !chain_step_overdue())
+	{
 		menu::Gui::getInstance().draw();
+		frame->update();
+	}
 	pMenuContext->setActiveFrame(previous, previousSubmenu);
+	return frame->answer() != DiscChangeFrame::OPEN;
 }

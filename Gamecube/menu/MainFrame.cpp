@@ -300,16 +300,23 @@ static void leaveGame()
 		switchToTVMode(640, 480, 1);
 }
 
+extern "C" int chain_step_overdue(void);   /* GamecubeMain.cpp: this chain step's wall-clock deadline has passed */
+
 /* go() returned because the game asked for another disc (disc_change.h): the page asks the player (or counts
  * down), and the game goes on with the disc it settles on. False when go() returned for any other reason. */
 static bool answerDiscRequest()
 {
 	if (!discChange_pending() || ws_shutdown)
 		return false;
-	if (!discChange_unattended()) {
-		dc_list discs;
-		discChange_list(&discs);
-		discChangeFrame_Run(discs);
+	dc_list discs;
+	discChange_list(&discs);
+	/* A chain step has no one to answer, and its vblanks do not run while the prompt waits: past its wall-clock
+	 * deadline the step ends, as a game end would, and the prompt is not entered again. */
+	if (chain_step_overdue() || !discChangeFrame_Run(discs)) {
+		if (!ws_shutdown)
+			discChange_log("discprompt: chain step deadline passed: the step ends\n");
+		discChange_clear();
+		return false;
 	}
 	discChange_answered();
 	waitForARelease();   /* the A that swapped must not be the game's first press */

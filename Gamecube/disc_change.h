@@ -46,14 +46,15 @@ void discChange_clear(void);
 /* A line for perf.log, in a chained (test) run only. */
 void discChange_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
-/* 1 (and a perf.log line) when the request is to be kept without a prompt: an Ask-mode request in a chained run
- * that scripted no "discprompt" keys, which would wait for ever. */
-int  discChange_unattended(void);
+/* One perf.log line at a chain game's end: how often the disc detector looked, armed and asked. It shows whether
+ * a game that must not ask (a false-positive test) was watched at all. */
+void discChange_logSummary(void);
 
 /* The playlist step of loading a game (loadISO, before it closes the game that runs). A file that is not an
  * .m3u: 0, and the game has no playlist. An .m3u: its first disc replaces file->name, its discs are kept for
  * discChange_list, and 0. When the playlist does not open, is empty or its first disc is missing: -1, file is
- * unchanged, the game that runs goes on, and discChange_playlistError() says why in a few short lines. */
+ * unchanged, the game that runs goes on, and discChange_playlistError() says why in a few short lines. When the
+ * share it is on does not come up: fileBrowser_waitForShare's SMB_ code (a loading box shows meanwhile). */
 int  discChange_openPlaylist(fileBrowser_file *file);
 const char *discChange_playlistError(void);
 

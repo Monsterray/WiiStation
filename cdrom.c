@@ -149,6 +149,8 @@ static struct {
 	u8  armed;               /* the game stopped the motor and has not read data since */
 	u8  requested;           /* the watch fired: the game wants another disc */
 } dw;
+/* What the watch did over the game, for a test to tell "never asked" from "never looked" (cdrDiscWatchStats). */
+static struct { u32 windows, armed, requests; } dwStats;
 extern u32 frame_counter;
 extern int autoinput_cdlog;   /* the "cdlog" input line: print every window */
 static void dwNote(unsigned cmd) { dw.cmd[cmd < DW_NCMD ? cmd : DW_NCMD - 1]++; }
@@ -161,6 +163,13 @@ static void dwReset(void)
 {
 	memset(&dw, 0, sizeof dw);
 	dw.start_vbl = frame_counter;
+}
+
+void cdrDiscWatchStats(unsigned *windows, unsigned *armed, unsigned *requests)
+{
+	*windows = dwStats.windows;
+	*armed = dwStats.armed;
+	*requests = dwStats.requests;
 }
 extern char fastLoad; // variable for see if game has reduce load time
 
@@ -2013,11 +2022,14 @@ void cdrDiscWatchVblank(void)
 		dw.armed = 1;
 	else if (dw.sectors > DW_ID_SECTORS)
 		dw.armed = 0;
+	dwStats.windows++;
+	dwStats.armed += dw.armed;
 	waiting = dw.armed && !(cdr.StatP & STATUS_ROTATING) && polls >= DW_MIN_POLLS && !busy;
 	dw.waiting_windows = waiting ? dw.waiting_windows + 1 : 0;
 
 	if (!dw.requested && dw.waiting_windows >= DW_FIRE_WINDOWS) {
 		dw.requested = 1;
+		dwStats.requests++;
 		SysPrintf("disc change requested: vbl=%u polls=%u statP=%02x\n", (unsigned)frame_counter, polls, cdr.StatP);
 		cdrDiscChangeRequested();
 	} else if (dw.requested && dw.sectors > DW_ID_SECTORS) {
@@ -2031,6 +2043,7 @@ void cdrDiscWatchVblank(void)
 
 void cdrReset() {
 	dwReset();
+	memset(&dwStats, 0, sizeof dwStats);   /* the game begins: a state load keeps counting */
 	memset(&cdr, 0, sizeof(cdr));
 	cdr.CurTrack = 1;
 	cdr.FilterFile = 0;

@@ -30,12 +30,15 @@ public:
 	void open(const dc_list &discs);
 	/* The page is on screen and the buttons are released: Auto's countdown starts now. */
 	void arm();
+	/* Between frames, after each Gui::draw: the lit disc follows the focus, Auto's countdown runs, the text updates. */
+	void update();
 	Answer answer() const;
 };
 
 /* Asks the player (or the Auto countdown) what to do with a disc change request, on a page of its own over
- * the menu. Returns when the request is answered, by a swap (already done) or by keeping the disc. Called by
+ * the menu. Returns when the request is answered, by a swap (already done) or by keeping the disc: true. False when it is left open (a
+ * shutdown, or the chain step's deadline). Called by
  * Func_PlayGame with the game stopped and the menu active. */
-void discChangeFrame_Run(const dc_list &discs);
+bool discChangeFrame_Run(const dc_list &discs);
 
 #endif
