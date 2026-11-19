@@ -172,6 +172,49 @@ static int efb_geom_eq(const EfbGeom *a, const EfbGeom *b)
            a->vx == b->vx && a->vy == b->vy && a->vw == b->vw && a->vh == b->vh;
 }
 
+/* The origin of the buffer the EFB holds. That is GDrawOffset, except while the drawing area has
+ * moved into the displayed buffer over an unshown picture (bFrontEnterPending): GDrawOffset is
+ * then the displayed buffer, but the EFB still holds the picture drawn into the other one. */
+static void efb_held_origin(int *x, int *y)
+{
+    if (bFrontEnterPending)
+    {
+        *x = PreviousPSXDisplay.DisplayPosition.x;
+        *y = PreviousPSXDisplay.DisplayPosition.y;
+    }
+    else
+    {
+        *x = PSXDisplay.GDrawOffset.x;
+        *y = PSXDisplay.GDrawOffset.y;
+    }
+}
+
+/* GP0 02 (fill): does the rectangle reach the EFB? Exactly when it overlaps the buffer the EFB
+ * holds (the display's size), however the game flips. A game that fills the displayed buffer
+ * while it draws the other one (Micro Machines V3 moves its drawing area to the displayed buffer,
+ * fills it, then flips with GP1 05) fills the next frame's buffer, not the picture in the EFB. */
+enum { EFB_FILL_MISSES = 0, EFB_FILL_PART = 1, EFB_FILL_COVERS = 2 };
+static int efb_fill_vs_draw_buffer(int x, int y, int w, int h)
+{
+    int gx, gy;
+    const int gw = PSXDisplay.DisplayEnd.x - PSXDisplay.DisplayPosition.x;
+    const int gh = PSXDisplay.DisplayEnd.y - PSXDisplay.DisplayPosition.y;
+    efb_held_origin(&gx, &gy);
+    if (gw <= 0 || gh <= 0 || x >= gx + gw || gx >= x + w || y >= gy + gh || gy >= y + h)
+        return EFB_FILL_MISSES;
+    return x <= gx && y <= gy && x + w >= gx + gw && y + h >= gy + gh
+               ? EFB_FILL_COVERS : EFB_FILL_PART;
+}
+
+/* The EFB holds a buffer other than the displayed one (double buffering): the displayed
+ * buffer is what the next frame will be drawn into */
+static int efb_draws_other_than_displayed(void)
+{
+    int gx, gy;
+    efb_held_origin(&gx, &gy);
+    return gx != PSXDisplay.DisplayPosition.x || gy != PSXDisplay.DisplayPosition.y;
+}
+
 /* Tile range of a VRAM rect clipped to VRAM (no wrap: every caller clips first) */
 static void efb_tiles(int x0, int y0, int x1, int y1, int *tx0, int *ty0, int *tx1, int *ty1)
 {

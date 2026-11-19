@@ -1685,7 +1685,7 @@ void PrepareFullScreenUpload ( int Position )
         {
             if ( lClearOnSwap )
             {
-//       lClearOnSwap=0;
+                /* a fill of the next frame's buffer is pending (reset at the present, flipEGL) */
             }
             else if ( PSXDisplay.Interlaced && PreviousPSXDisplay.RGB24 < 2 ) // in interlaced mode we upload at least two full frames (GT1 menu)
             {
@@ -3294,24 +3294,19 @@ static void primBlkFill ( unsigned char * baseAddr )
     logType = 0;
     #endif // DISP_DEBUG
 
-    // mmm... will clean all stuff, also if not all _should_ be cleaned...
-    /* "Next screen" is the displayed buffer, which a double-buffered game draws into after
-     * the next flip: its fill becomes the clear after the present. A game that does not
-     * flip (displayed = drawn buffer) clears the screen it is drawing, now: Ape Escape's
-     * 480i intro clears (0,0)-(640,256) and (0,256)-(640,512); the first was deferred to
-     * after the present, which showed the old picture's top half for the ~60 vblanks
-     * until the next one. */
-    BOOL clearNext = IsCompleteInsideNextScreen(sprtX, sprtY, sprtW, sprtH) &&
-                     (PSXDisplay.DisplayPosition.x != PreviousPSXDisplay.DisplayPosition.x ||
-                      PSXDisplay.DisplayPosition.y != PreviousPSXDisplay.DisplayPosition.y);
-    /* A fill of the displayed buffer while the game flips is the "next screen" clear (deferred to
-     * the present). It must not also be drawn now: the EFB holds the picture being drawn for the
-     * next present, and Micro Machines V3 fills the displayed buffer BEFORE its GP1 05 flip, so
-     * drawing it wiped every race frame (all dark red). */
-    BOOL clearCurrent = !clearNext && CLEAR_SCREEN(sprtX, sprtY, sprtX + sprtW, sprtY + sprtH);
-    perf_prim_trace(0xCA, (clearNext ? 1 : 0) | (clearCurrent ? 2 : 0), 0,
-                    (unsigned)(PSXDisplay.DisplayPosition.y & 0xfff) | ((unsigned)(PreviousPSXDisplay.DisplayPosition.y & 0xfff) << 12),
-                    screenX, screenY, screenX1, screenY1);   /* CA = a fill's verdict: S next, T current; col = display y | previous y << 12 */
+    /* Where the fill goes is decided by the buffer the EFB is drawing, not by how the game flips:
+     *  - it overlaps the drawn buffer: GX draws it now (a game that never flips, like Ape Escape's
+     *    480i intro, clears (0,0)-(640,256) and (0,256)-(640,512) of the screen it draws);
+     *  - it is inside the displayed buffer while the game draws the other one: that buffer is the
+     *    next frame's, so its fill is the clear after the next present, in the fill's colour
+     *    (Micro Machines V3 fills the displayed buffer before its GP1 05 flip: drawing that now
+     *    wiped every race frame). */
+    const int fillVsDrawn = efb_fill_vs_draw_buffer(sprtX, sprtY, sprtW, sprtH);
+    BOOL clearNext = efb_draws_other_than_displayed() &&
+                     IsCompleteInsideNextScreen(sprtX, sprtY, sprtW, sprtH);
+    perf_prim_trace(0xCA, (clearNext ? 1 : 0) | (fillVsDrawn << 1), 0,
+                    (unsigned)(PSXDisplay.DisplayPosition.y & 0xfff) | ((unsigned)(PSXDisplay.GDrawOffset.y & 0xfff) << 12),
+                    sprtX, sprtY, sprtX + sprtW, sprtY + sprtH);   /* CA = a fill's verdict: bit 0 next frame's clear, bits 1-2 reach of the drawn buffer (0 misses, 1 part, 2 covers); col = display y | drawn buffer y << 12 */
 
     if (clearNext)
     {
@@ -3324,18 +3319,22 @@ static void primBlkFill ( unsigned char * baseAddr )
         canClearFrameBuf = TRUE;
     }
 
-    if (clearCurrent)
+    if (fillVsDrawn != EFB_FILL_MISSES)
     {
         #if defined(DISP_DEBUG) && defined(CMD_LOG_2D)
         sprintf(txtbuffer, "clear Current Screen\r\n");
         writeLogFile(txtbuffer);
         #endif // DISP_DEBUG
 
-        needUploadScreen = FALSE;
-        uploadedScreen = FALSE;
+        if (fillVsDrawn == EFB_FILL_COVERS)
+        {
+            needUploadScreen = FALSE;
+            uploadedScreen = FALSE;
+        }
+        else
+            CheckFullScreenUpload();
 
-        // Clear all Screen
-        if ((sprtX + sprtW) >= 1023 && (sprtY + sprtH) >= 511)
+        if (fillVsDrawn == EFB_FILL_COVERS && (sprtX + sprtW) >= 1023 && (sprtY + sprtH) >= 511)
         {
             unsigned char g, b, r;
             r = baseAddr[0];
@@ -3361,29 +3360,6 @@ static void primBlkFill ( unsigned char * baseAddr )
             bSetClip = TRUE; bDisplayNotSet = TRUE;                  /* next primitive re-applies the clip */
         }
         gl_z = 0.0f;
-    }
-    else if (!clearNext)
-    {
-        #if defined(DISP_DEBUG) && defined(CMD_LOG_2D)
-        sprintf(txtbuffer, "clear Part Screen\r\n");
-        writeLogFile(txtbuffer);
-        #endif // DISP_DEBUG
-
-        CheckFullScreenUpload();
-        //CheckClearUploadArea(lx0, ly0, lx1, ly2);
-
-        // Clear part of screen
-        bDrawTextured     = FALSE;
-        bDrawSmoothShaded = FALSE;
-        SetRenderState ( ( unsigned int ) 0x01000000 );
-        SetRenderMode ( ( unsigned int ) 0x01000000, FALSE );
-        glScissor(rRatioRect.left, rRatioRect.top, rRatioRect.right, rRatioRect.bottom); /* GP0 02 ignores the drawing area */
-        vertex[0].c.lcol = gpuData[0] | 0xFF;
-        SETCOL ( vertex[0] );
-        glSetMaskMode ( OGX_MASK_FILL );   /* bit 15 = 0, no mask check (gc_gl.c) */
-        PERF_TIME(gpu_fill_gx_ticks, glPRIMdrawQuad ( &vertex[0] ));
-        glSetMaskMode ( OGX_MASK_DRAW );
-        bSetClip = TRUE; bDisplayNotSet = TRUE;                  /* next primitive re-applies the clip */
     }
 
     /* psxVuw gets the fill too, the next screen's included (it used to be skipped there:
