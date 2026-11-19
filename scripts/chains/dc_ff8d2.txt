@@ -1,4 +1,0 @@
-CHAIN
-4000 sd:/wiistation/dc_ff8d2.txt PadAutoAssign=1 ControllerType=0 gpuPlugin=2
-sd:/wiistation/isos/Final Fantasy VIII/Final Fantasy VIII [NTSC-U] [Disc2of4] [SLUS-00908]
-Final Fantasy VIII [NTSC-U] [Disc2of4] [SLUS-00908].cue

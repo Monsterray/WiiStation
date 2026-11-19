@@ -5,7 +5,8 @@
  *     G/<Game> (Disc N)/<Game> (Disc N).cue      one folder per disc (the share's layout, and the library's)
  *     G/<Game> [U] [Disc N] [SLUS-xxxxx]/<same>.cue
  *     G/<Game> (Disc N).chd                       loose files, flat
- * Names are matched after dropping every (...) and [...] group and the extension, so a disc number, a
+ * The game folder is only looked at when the disc's own folder is named like the game; a flat file's parent is
+ * never listed. Names are matched after dropping every (...) and [...] group and the extension, so a disc number, a
  * serial, a region tag and "Disc N of M" never matter. A multi-disc PBP is ONE file: the lookup returns
  * just that file, and the caller advances cdrIsoMultidiskSelect (loadISOSwap does) instead. */
 #ifndef NEXT_DISC_H
@@ -19,9 +20,11 @@ extern "C" {
 #define ND_PATH 384
 #define ND_MAX  16
 
-/* One directory entry. Fills names[]/isdir[] (at most max entries), returns the count, or < 0 if the
- * folder cannot be read. dir has no trailing slash. */
-typedef int (*nd_list_fn)(void *ud, const char *dir, char names[][ND_NAME], unsigned char *isdir, int max);
+/* A folder's listing, streamed: calls visit(ctx, name, isdir) once for each entry (name is only valid during the
+ * call), returns how many, or < 0 if the folder cannot be read. dir has no trailing slash. Streaming means no
+ * buffer to outgrow: a folder of a thousand games is read whole. */
+typedef void (*nd_visit_fn)(void *ctx, const char *name, int isdir);
+typedef int (*nd_list_fn)(void *ud, const char *dir, nd_visit_fn visit, void *ctx);
 
 typedef struct {
 	char path[ND_PATH];   /* the image file to load */
@@ -41,12 +44,6 @@ int nd_is_image(const char *name);
  * marked. Returns the count (>= 1: the current image is always in the list), 0 if cur_path is not a
  * path with a file name. */
 int nd_find(const char *cur_path, nd_list_fn list, void *ud, nd_disc *out, int max);
-
-/* Index of the disc numbered wanted, or -1. */
-int nd_pick(const nd_disc *d, int n, int wanted);
-
-/* Index of the disc after the current one, wrapping to the first; -1 if there is no other disc. */
-int nd_next(const nd_disc *d, int n);
 
 #ifdef __cplusplus
 }

@@ -102,7 +102,16 @@ void nd_key(const char *name, char *out, int outlen, int *disc, int *total)
 
 /* ---- gathering ------------------------------------------------------------------------------ */
 
-typedef struct { int n, max; nd_disc *d; const char *key; const char *cur_dir; const char *cur_name; } gather;
+#define ND_SUBS ND_MAX   /* subfolders named like the game that one scan of a game folder remembers */
+
+typedef struct {
+	nd_list_fn list; void *ud;
+	int n, max; nd_disc *d; const char *key; const char *cur_dir; const char *cur_name;
+	const char *dir;            /* the folder being scanned */
+	int base, rank[ND_MAX];     /* where this scan's discs start in d[], and each one's extension rank */
+	int collect, nsubs;         /* a game folder's scan also remembers the subfolders named like the game */
+	char subs[ND_SUBS][ND_NAME];
+} gather;
 
 static void join(char *out, const char *dir, const char *name)
 {
@@ -124,65 +133,69 @@ static int same_dir(const char *a, const char *b)
 	return 1;
 }
 
-/* Adds the images of KEY in DIR, one per disc number (.cue before .bin). */
-static void gather_dir(gather *g, nd_list_fn list, void *ud, const char *dir)
+/* One entry of the folder being scanned. The listing is streamed, so a folder of any size is read whole. */
+static void visit(void *ctx, const char *name, int isdir)
 {
-	static char names[ND_MAX * 8][ND_NAME];   /* not re-entrant; one folder at a time */
-	unsigned char isdir[ND_MAX * 8];
-	int rank[ND_MAX];
-	int cnt = list(ud, dir, names, isdir, ND_MAX * 8), i, j, base = g->n;
-	if (cnt < 0) return;
-	for (i = 0; i < cnt; i++) {
-		char key[ND_NAME];
-		int d = 0, t = 0, r;
-		if (isdir[i]) continue;
-		r = ext_rank(names[i]);
-		if (r < 0) continue;
-		nd_key(names[i], key, sizeof key, &d, &t);
-		if (strcmp(key, g->key)) continue;
-		for (j = base; j < g->n; j++)
-			if (g->d[j].disc == d) break;
-		if (j < g->n) {   /* the same disc again (.bin beside .cue): the better extension wins */
-			if (r < rank[j - base]) { join(g->d[j].path, dir, names[i]); rank[j - base] = r; }
-			continue;
+	gather *g = ctx;
+	char key[ND_NAME];
+	int d = 0, t = 0, r, j;
+	if (isdir) {
+		if (g->collect && g->nsubs < ND_SUBS) {
+			nd_key(name, key, sizeof key, NULL, NULL);
+			if (!strncmp(key, g->key, strlen(g->key)))   /* only folders named like the game */
+				snprintf(g->subs[g->nsubs++], ND_NAME, "%s", name);
 		}
-		if (g->n >= g->max || g->n - base >= ND_MAX) continue;
-		memset(&g->d[g->n], 0, sizeof g->d[0]);
-		join(g->d[g->n].path, dir, names[i]);
-		g->d[g->n].disc = d;
-		g->d[g->n].total = t;
-		rank[g->n - base] = r;
-		g->n++;
+		return;
 	}
+	r = ext_rank(name);
+	if (r < 0) return;
+	nd_key(name, key, sizeof key, &d, &t);
+	if (strcmp(key, g->key)) return;
+	for (j = g->base; j < g->n; j++)
+		if (g->d[j].disc == d) break;
+	if (j < g->n) {   /* the same disc again (.bin beside .cue): the better extension wins */
+		if (r < g->rank[j - g->base]) { join(g->d[j].path, g->dir, name); g->rank[j - g->base] = r; }
+		return;
+	}
+	if (g->n >= g->max || g->n - g->base >= ND_MAX) return;
+	memset(&g->d[g->n], 0, sizeof g->d[0]);
+	join(g->d[g->n].path, g->dir, name);
+	g->d[g->n].disc = d;
+	g->d[g->n].total = t;
+	g->rank[g->n - g->base] = r;
+	g->n++;
+}
+
+/* Adds the images of the game in DIR, one per disc number (.cue before .bin). */
+static void gather_dir(gather *g, const char *dir, int collect)
+{
+	int i;
+	g->dir = dir;
+	g->base = g->n;
+	g->collect = collect;
+	if (collect) g->nsubs = 0;
+	if (g->list(g->ud, dir, visit, g) < 0) return;
 	if (same_dir(dir, g->cur_dir)) {   /* the folder that is playing: keep the file that is playing */
-		for (i = base; i < g->n; i++) {
-			char key[ND_NAME];
-			int d = 0;
-			nd_key(g->cur_name, key, sizeof key, &d, NULL);
+		char key[ND_NAME];
+		int d = 0;
+		nd_key(g->cur_name, key, sizeof key, &d, NULL);
+		for (i = g->base; i < g->n; i++)
 			if (g->d[i].disc == d) {
 				join(g->d[i].path, dir, g->cur_name);
 				g->d[i].current = 1;
 			}
-		}
 	}
 }
 
-static void gather_game(gather *g, nd_list_fn list, void *ud, const char *game_dir)
+/* The game folder: its own images, then the subfolders named like the game (one folder per disc). */
+static void gather_game(gather *g, const char *game_dir)
 {
-	static char names[ND_MAX * 8][ND_NAME];
-	unsigned char isdir[ND_MAX * 8];
 	char sub[ND_PATH];
-	int cnt, i;
-	gather_dir(g, list, ud, game_dir);
-	cnt = list(ud, game_dir, names, isdir, ND_MAX * 8);
-	for (i = 0; i < cnt && g->n < g->max; i++) {
-		char key[ND_NAME];
-		size_t kl = strlen(g->key);
-		if (!isdir[i]) continue;
-		nd_key(names[i], key, sizeof key, NULL, NULL);
-		if (strncmp(key, g->key, kl)) continue;   /* only folders named like the game */
-		join(sub, game_dir, names[i]);
-		gather_dir(g, list, ud, sub);
+	int i;
+	gather_dir(g, game_dir, 1);
+	for (i = 0; i < g->nsubs && g->n < g->max; i++) {
+		join(sub, game_dir, g->subs[i]);
+		gather_dir(g, sub, 0);   /* g->subs is not touched: collect is off */
 	}
 }
 
@@ -223,8 +236,8 @@ static void sort_discs(nd_disc *d, int n)
 
 int nd_find(const char *cur_path, nd_list_fn list, void *ud, nd_disc *out, int max)
 {
-	char cur_dir[ND_PATH], game_dir[ND_PATH], key[ND_NAME];
-	const char *cur_name, *unused;
+	char cur_dir[ND_PATH], game_dir[ND_PATH], key[ND_NAME], folder_key[ND_NAME];
+	const char *cur_name, *folder;
 	gather g;
 	int d0 = 0, t0 = 0;
 	if (!cur_path || !*cur_path || max < 1) return 0;
@@ -232,14 +245,17 @@ int nd_find(const char *cur_path, nd_list_fn list, void *ud, nd_disc *out, int m
 	if (!*cur_name) return 0;
 	nd_key(cur_name, key, sizeof key, &d0, &t0);
 	memset(&g, 0, sizeof g);
+	g.list = list; g.ud = ud;
 	g.d = out; g.max = max; g.key = key; g.cur_dir = cur_dir; g.cur_name = cur_name;
-	/* one folder per disc: the game folder is the parent of the disc folder */
-	parent_of(cur_dir, game_dir, sizeof game_dir, &unused);
-	if (*game_dir)
-		gather_game(&g, list, ud, game_dir);
+	/* One folder per disc (the game folder is the parent of the disc folder) is the layout where the folder
+	 * is named like the game. Anything else is flat, and its parent is no business of ours. */
+	parent_of(cur_dir, game_dir, sizeof game_dir, &folder);
+	nd_key(folder, folder_key, sizeof folder_key, NULL, NULL);
+	if (*game_dir && !strncmp(folder_key, key, strlen(key)))
+		gather_game(&g, game_dir);
 	if (!has_current(&g)) {   /* flat: the discs sit beside the current file */
 		g.n = 0;
-		gather_dir(&g, list, ud, cur_dir);
+		gather_dir(&g, cur_dir, 0);
 	}
 	if (!has_current(&g)) {   /* nothing listable: the current disc alone */
 		g.n = 0;
@@ -250,21 +266,4 @@ int nd_find(const char *cur_path, nd_list_fn list, void *ud, nd_disc *out, int m
 	}
 	sort_discs(out, g.n);
 	return g.n;
-}
-
-int nd_pick(const nd_disc *d, int n, int wanted)
-{
-	int i;
-	for (i = 0; i < n; i++)
-		if (d[i].disc == wanted) return i;
-	return -1;
-}
-
-int nd_next(const nd_disc *d, int n)
-{
-	int i;
-	if (n < 2) return -1;
-	for (i = 0; i < n; i++)
-		if (d[i].current) return (i + 1) % n;
-	return -1;
 }

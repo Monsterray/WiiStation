@@ -1,4 +1,0 @@
-CHAIN
-6000 sd:/wiistation/dc_ff9m3u8b.txt PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
-sd:/wiistation/isos/Tests/FF9M3U8
-FF9.m3u

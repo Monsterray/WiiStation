@@ -73,13 +73,31 @@ static const char *const fs[] = {
 	NULL
 };
 
-static int list(void *ud, const char *dir, char names[][ND_NAME], unsigned char *isdir, int max)
+#define BIG 1000   /* the folder "root/big" holds this many other games' discs and one game's three */
+
+static char listed[16][64];   /* every folder the lookup asked for, to show which ones it never opens */
+static int nlisted;
+
+static int list(void *ud, const char *dir, nd_visit_fn visit, void *ctx)
 {
 	size_t dl = strlen(dir);
 	int n = 0, known = 0, i;
 	(void)ud;
+	if (nlisted < 16) snprintf(listed[nlisted++], sizeof listed[0], "%s", dir);
+	if (!strcmp(dir, "root/big")) {   /* a library folder: far more entries than any fixed buffer holds */
+		char name[ND_NAME];
+		for (i = 0; i < BIG; i++) {
+			snprintf(name, sizeof name, "Filler Game %d (USA).chd", i);
+			visit(ctx, name, 0);
+		}
+		visit(ctx, "Gex (USA) (Disc 1 of 3).chd", 0);
+		visit(ctx, "Gex (USA) (Disc 2 of 3).chd", 0);
+		visit(ctx, "Gex (USA) (Disc 3 of 3).chd", 0);
+		return BIG + 3;
+	}
 	for (i = 0; fs[i]; i++) {
 		const char *p = fs[i], *rest, *slash;
+		char name[ND_NAME];
 		size_t rl;
 		if (strncmp(p, dir, dl) || p[dl] != '/') {
 			if (!strncmp(p, dir, dl) && p[dl] == 0) known = 1;
@@ -91,14 +109,20 @@ static int list(void *ud, const char *dir, char names[][ND_NAME], unsigned char 
 		slash = strchr(rest, '/');
 		rl = slash ? (size_t)(slash - rest) : strlen(rest);
 		if (slash && slash[1]) continue;   /* deeper than one level */
-		if (n < max) {
-			memcpy(names[n], rest, rl);
-			names[n][rl] = 0;
-			isdir[n] = slash ? 1 : 0;
-			n++;
-		}
+		memcpy(name, rest, rl);
+		name[rl] = 0;
+		visit(ctx, name, slash != NULL);
+		n++;
 	}
 	return known ? n : -1;
+}
+
+static int was_listed(const char *dir)
+{
+	int i;
+	for (i = 0; i < nlisted; i++)
+		if (!strcmp(listed[i], dir)) return 1;
+	return 0;
 }
 
 static const char *base(const char *p) { const char *s = strrchr(p, '/'); return s ? s + 1 : p; }
@@ -131,15 +155,12 @@ static void ff9(void)
 	for (i = 0; i < n; i++) CHECK(d[i].disc == i + 1);
 	CHECK(d[0].current && !d[1].current && !d[2].current && !d[3].current);
 	CHECK(!strcmp(d[0].path, cur));
-	CHECK(nd_next(d, n) == 1);
-	i = nd_pick(d, n, 3);
-	CHECK(i == 2 && !strcmp(d[i].path,
+	CHECK(!strcmp(d[2].path,
 		"lib/Final Fantasy IX/Final Fantasy IX [U] [Disc 3] [SLUS-01296]/Final Fantasy IX [U] [Disc 3] [SLUS-01296].cue"));
-	CHECK(nd_pick(d, n, 5) == -1);
-	/* playing disc 4: the next one wraps to disc 1; a .cue, never the .bin beside it */
+	/* playing disc 4: a .cue for every disc, never the .bin beside it */
 	cur = "lib/Final Fantasy IX/Final Fantasy IX [U] [Disc 4] [SLUS-01297]/Final Fantasy IX [U] [Disc 4] [SLUS-01297].cue";
 	n = nd_find(cur, list, NULL, d, ND_MAX);
-	CHECK(n == 4 && d[3].current && nd_next(d, n) == 0);
+	CHECK(n == 4 && d[3].current);
 	for (i = 0; i < n; i++) CHECK(!strcmp(base(d[i].path) + strlen(base(d[i].path)) - 4, ".cue"));
 	/* playing the .bin of disc 2 (no .cue loaded): that file stays the current one */
 	cur = "lib/Final Fantasy IX/Final Fantasy IX [U] [Disc 2] [SLUS-01295]/Final Fantasy IX [U] [Disc 2] [SLUS-01295].bin";
@@ -154,7 +175,7 @@ static void ff8(void)
 		list, NULL, d, ND_MAX), i;
 	CHECK(n == 4);
 	for (i = 0; i < n; i++) CHECK(d[i].disc == i + 1 && d[i].total == 4);
-	CHECK(d[1].current && nd_next(d, n) == 2);
+	CHECK(d[1].current);
 	CHECK(strstr(d[0].path, "Disc1of4") && strstr(d[0].path, ".cue"));   /* .cue beats .ccd and .img */
 }
 
@@ -163,12 +184,11 @@ static void ff7(void)
 	nd_disc d[ND_MAX];
 	/* the library today: "Final Fantasy VII 1" holds disc 1 only */
 	int n = nd_find("lib/Final Fantasy VII/Final Fantasy VII 1/Final Fantasy VII [U] [Disc 1] [SLUS-94163].cue", list, NULL, d, ND_MAX);
-	CHECK(n == 1 && d[0].current && d[0].disc == 1 && nd_next(d, n) == -1);
+	CHECK(n == 1 && d[0].current && d[0].disc == 1);
 	/* the share's new layout: USA, Europe and USA discs of one game, _originals ignored */
 	n = nd_find("share/Final Fantasy VII/Final Fantasy VII (USA) (Disc 1)/Final Fantasy VII (USA) (Disc 1).cue", list, NULL, d, ND_MAX);
 	CHECK(n == 3 && d[0].disc == 1 && d[1].disc == 2 && d[2].disc == 3 && d[0].current);
 	CHECK(strstr(d[1].path, "(Europe) (Disc 2)/Final Fantasy VII (Europe) (Disc 2).cue"));
-	CHECK(nd_pick(d, n, 3) == 2);
 }
 
 static void flat(void)
@@ -177,8 +197,14 @@ static void flat(void)
 	int n = nd_find("flat/Gex (USA) (Disc 2 of 3).chd", list, NULL, d, ND_MAX);
 	CHECK(n == 3 && d[0].disc == 1 && d[1].disc == 2 && d[2].disc == 3 && d[1].current);
 	CHECK(!strcmp(base(d[0].path), "Gex (USA) (Disc 1 of 3).chd"));   /* Gex Deep Cover is another game */
+	nlisted = 0;
 	n = nd_find("flat/Crash Bandicoot (USA).chd", list, NULL, d, ND_MAX);
-	CHECK(n == 1 && d[0].current && nd_next(d, n) == -1);
+	CHECK(n == 1 && d[0].current);
+	/* a folder with a thousand other games' files: every disc of the one game is still found */
+	nlisted = 0;
+	n = nd_find("root/big/Gex (USA) (Disc 2 of 3).chd", list, NULL, d, ND_MAX);
+	CHECK(n == 3 && d[0].disc == 1 && d[1].disc == 2 && d[2].disc == 3 && d[1].current);
+	CHECK(nlisted == 1 && !was_listed("root"));   /* the parent of a flat folder is not read */
 }
 
 static void single(void)
@@ -195,7 +221,6 @@ static void single(void)
 	CHECK(nd_find("dir/", list, NULL, d, ND_MAX) == 0);
 	n = nd_find("Game.cue", list, NULL, d, ND_MAX);
 	CHECK(n == 1);
-	CHECK(nd_next(d, 0) == -1);
 }
 
 int main(void)
