@@ -74,9 +74,9 @@ class CleanTest(unittest.TestCase):
         self.assertEqual(wii_clean.remove_paths(WII, ["a.txt"]), ["a.txt"])
 
     def test_pending_record_holds_names_only_and_is_per_wii(self):
-        self.card.files[ROOT + "lab_settings.ini"] = LOGIN
+        self.card.files[ROOT + "autoboot.txt"] = LOGIN
         self.card.files[ROOT + "achievements/test_fault.txt"] = 1
-        wii_clean.record_pending(WII, ["lab_settings.ini", "achievements/test_fault.txt"])
+        wii_clean.record_pending(WII, ["autoboot.txt", "achievements/test_fault.txt"])
         self.assertNotIn(LOGIN, self.pending.read_text())
         self.card.online = False
         wii_clean.process_pending(WII)
@@ -90,11 +90,11 @@ class CleanTest(unittest.TestCase):
         self.assertFalse(self.pending.exists())
 
     def test_finish_card_wii_down_then_up(self):
-        wii_lab.CARD.update(wii=WII, before={"save.mcd"}, ours={"lab_settings.ini", "achievements/x.txt"})
-        self.card.files.update({ROOT + "save.mcd": 1, ROOT + "lab_settings.ini": LOGIN, ROOT + "achievements/x.txt": 1})
+        wii_lab.CARD.update(wii=WII, before={"save.mcd"}, ours={"autoboot.txt", "achievements/x.txt"})
+        self.card.files.update({ROOT + "save.mcd": 1, ROOT + "autoboot.txt": LOGIN, ROOT + "achievements/x.txt": 1})
         self.card.online = False
         wii_lab.finish_card()
-        self.assertLessEqual({"lab_settings.ini", "achievements/x.txt"}, set(wii_clean._pending_load()[WII]))
+        self.assertLessEqual({"autoboot.txt", "achievements/x.txt"}, set(wii_clean._pending_load()[WII]))
         self.card.online = True
         wii_clean.process_pending(WII)
         self.assertEqual(set(self.card.files), {ROOT + "save.mcd"})
@@ -102,33 +102,35 @@ class CleanTest(unittest.TestCase):
     def test_protect_card_refuses_a_nested_put_over_a_real_file(self):
         """achievements/tls_seed.bin is the player's: a --put of the same path must stop the run,
         or finish_card would delete the player's file."""
-        self.card.files.update({ROOT + "save.mcd": 1, ROOT + "achievements/tls_seed.bin": 1})
+        self.card.files.update({ROOT + "save.mcd": 1, ROOT + "achievements/tls_seed.bin": 1, ROOT + "lab_settings.ini": LOGIN})
         with self.assertRaises(SystemExit) as e:
-            wii_lab.protect_card(WII, ["lab_settings.ini", "achievements/tls_seed.bin"])
+            wii_lab.protect_card(WII, ["autoboot.txt", "achievements/tls_seed.bin"])
         self.assertIn("achievements/tls_seed.bin", str(e.exception))
         self.assertEqual(wii_lab.CARD, {})
-        wii_lab.protect_card(WII, ["lab_settings.ini", "achievements/new.bin", "other/x.bin"])   # new files and a new folder: fine
-        self.assertEqual(wii_lab.CARD["ours"], {"lab_settings.ini", "achievements/new.bin", "other/x.bin"})
+        # new files, a new folder, and last run's lab_settings.ini (replaced by this run, so not "ours" to take off)
+        wii_lab.protect_card(WII, ["lab_settings.ini", "autoboot.txt", "achievements/new.bin", "other/x.bin"])
+        self.assertEqual(wii_lab.CARD["ours"], {"autoboot.txt", "achievements/new.bin", "other/x.bin"})
 
     def test_settings_ini_is_never_doomed(self):
         for size in (len(wii_lab.BASE_SETTINGS.encode()), 5, 900):
             self.assertNotIn("settings.ini", wii_clean.doomed({"settings.ini": size, "perf.log": 1}))
-        self.assertIn("lab_settings.ini", wii_clean.doomed({"lab_settings.ini": 9}))
+        self.assertIn("autoboot.txt", wii_clean.doomed({"autoboot.txt": 9}))
+        self.assertNotIn("lab_settings.ini", wii_clean.doomed({"lab_settings.ini": 9}))   # replaced by the next run, never taken off
 
     def test_a_whole_run_takes_off_its_files_and_not_the_players(self):
         self.card.files.update({ROOT + "settings.ini": LOGIN, ROOT + "save.mcd": 1,
                                 ROOT + "lab_settings.ini": LOGIN, ROOT + "autoboot.txt": 1})
-        wii_lab.CARD.update(wii=WII, before={"settings.ini", "save.mcd"}, ours={"lab_settings.ini", "autoboot.txt"})
+        wii_lab.CARD.update(wii=WII, before={"settings.ini", "save.mcd"}, ours={"autoboot.txt"})
         wii_lab.finish_card()
-        self.assertEqual(set(self.card.files), {ROOT + "settings.ini", ROOT + "save.mcd"})
+        self.assertEqual(set(self.card.files), {ROOT + "settings.ini", ROOT + "save.mcd", ROOT + "lab_settings.ini"})   # the share login stays
         touched = [c[1] for c in self.card.calls]
-        self.assertEqual(sorted(touched), [ROOT + "autoboot.txt", ROOT + "lab_settings.ini"])
+        self.assertEqual(touched, [ROOT + "autoboot.txt"])
 
     def test_files_wiistation_made_itself_come_off_too(self):
         """hb.log and menu.log are not the run's puts: they are new on the card after it, and a Wii that
         never comes back to HBC must still have them recorded."""
-        wii_lab.CARD.update(wii=WII, before={"save.mcd"}, ours={"lab_settings.ini"})
-        self.card.files.update({ROOT + "save.mcd": 1, ROOT + "lab_settings.ini": LOGIN,
+        wii_lab.CARD.update(wii=WII, before={"save.mcd"}, ours={"autoboot.txt"})
+        self.card.files.update({ROOT + "save.mcd": 1, ROOT + "autoboot.txt": LOGIN,
                                 ROOT + "hb.log": 1, ROOT + "menu.log": 1, ROOT + "photo.jpg": 1})
         wii_lab.finish_card()
         self.assertEqual(set(self.card.files), {ROOT + "save.mcd", ROOT + "photo.jpg"})   # an unknown new file is left alone
@@ -141,19 +143,19 @@ class CleanTest(unittest.TestCase):
             for f in (whole, partial, absent):
                 f.write_bytes(b"12345")
             isos = [(f"isos/G/{f.name}", f) for f in (whole, partial, absent)]
-            self.card.files.update({ROOT + "isos/G/a.bin": 5, ROOT + "isos/G/b.bin": 3, ROOT + "lab_settings.ini": LOGIN})
-            wii_lab.CARD.update(wii=WII, before=set(), ours={"lab_settings.ini"})   # the isos are not in ours
+            self.card.files.update({ROOT + "isos/G/a.bin": 5, ROOT + "isos/G/b.bin": 3, ROOT + "autoboot.txt": LOGIN})
+            wii_lab.CARD.update(wii=WII, before=set(), ours={"autoboot.txt"})   # the isos are not in ours
             wii_lab.finish_card()
             self.assertIn(ROOT + "isos/G/a.bin", self.card.files)
-            self.assertNotIn(ROOT + "lab_settings.ini", self.card.files)
+            self.assertNotIn(ROOT + "autoboot.txt", self.card.files)
             self.assertEqual([p for p, _ in wii_lab.missing_isos(WII, isos)], ["isos/G/b.bin", "isos/G/c.bin"])
 
     def test_a_run_that_never_returns_records_the_logs_it_will_have_made(self):
-        wii_lab.CARD.update(wii=WII, before={"save.mcd"}, ours={"lab_settings.ini"})
+        wii_lab.CARD.update(wii=WII, before={"save.mcd"}, ours={"autoboot.txt"})
         self.card.online = False
         wii_lab.finish_card()
         recorded = set(wii_clean._pending_load()[WII])
-        self.assertIn("lab_settings.ini", recorded)
+        self.assertIn("autoboot.txt", recorded)
         self.assertTrue({"hb.log", "menu.log"} <= recorded)
         self.assertNotIn("save.mcd", recorded)   # it was there before the run
         self.assertNotIn("settings.ini", recorded)

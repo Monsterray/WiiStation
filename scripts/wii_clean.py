@@ -4,7 +4,8 @@ Deletes from sd:/wiistation only what wii_lab.py runs leave there: their logs (p
 tty, lab, atrace, ptrace, vramio, ...), dumps (vram*, vsig_*, vtl_*, hprof_*, aq_*, xfb*.bin), run
 inputs (autoboot/autoinput, and input scripts that are copies of scripts/autoinput/*.txt),
 and stale files (settingsRX2022.cfg, smbtrace.log). settings.ini is never deleted (nor read:
-an SMB password may be in it); a run's settings are lab_settings.ini. Saves, button configs
+an SMB password may be in it); a run's settings are lab_settings.ini, which stays (only a lab run
+reads it, and the next run replaces it). Saves, button configs
 (control*.cfg), BIOS, games (also the ones --send-isos sent: a copy takes minutes), fonts and languages stay. Queue it like any bench job:
   python $WII_BENCH add --cwd <repo> -- \\
       python scripts/wii_clean.py
@@ -18,7 +19,7 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 LOGS = ["perf.log", "hb.log", "dvd.log", "tty.log", "lab.log", "atrace.log", "ptrace.log",
         "vramio.log", "menu.log", "pcring.log", "emu.log", "smbtrace.log", "padtrace.csv", "quit.log"]
 DUMPS = ["vram.bin", "vram_*.bin", "vsig_*.bin", "vtl_*.bin", "hprof_*.bin", "aq_*.bin", "xfb.bin", "xfb_*.bin"]
-INPUTS = ["lab_settings.ini", "autoboot.txt", "autoboot.txt.disabled", "autoinput.txt", "crashtest.txt", "hangtest.txt"]
+INPUTS = ["autoboot.txt", "autoboot.txt.disabled", "autoinput.txt", "crashtest.txt", "hangtest.txt"]
 STALE = ["settingsRX2022.cfg"]
 
 
