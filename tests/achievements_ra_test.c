@@ -152,7 +152,7 @@ static void test_local_mii_earns_into_the_journal(void)
 	CHECK(achievements_ra_trigger(102, &n) == 0, "again: nobody lacks it");
 	CHECK(achievements_ra_trigger(999, &n) == 0, "an id not in the set");
 	CHECK(count_in(read_file(journal), digest) == 1, "no second line");
-	CHECK(strstr(logtext, KEY_B) == NULL, "the log has no whole key: %s", logtext);
+	CHECK(strstr(logtext, KEY_B) == NULL, "the log has no whole key: %.200s", logtext);
 
 	/* the next game load: Ollie has it, Kat's trigger does nothing for the Local side */
 	achievements_close();

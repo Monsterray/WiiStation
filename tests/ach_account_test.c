@@ -44,7 +44,10 @@ static void test_ra_digest_and_journal(void)
 	CHECK(!strcmp(d, "52410000000000000000" "0000" "deadbeef"), "the digest: %s", d);
 	CHECK(ach_ra_journal_path(1234, path, sizeof path), "the path fits");
 	CHECK(!strcmp(path, "sd:/wiistation/achievements/ra_local/1234.unlocks"), "path: %s", path);
-	CHECK(!ach_ra_journal_path(1234, path, 20), "a path that does not fit is refused");
+	/* one byte short of the path and its terminator is refused, the exact size fits */
+	size_t need = strlen(path) + 1;
+	CHECK(!ach_ra_journal_path(1234, path, need - 1), "a path that does not fit is refused");
+	CHECK(ach_ra_journal_path(1234, path, need), "the exact size fits");
 }
 
 static const struct hc_test tests[] = {

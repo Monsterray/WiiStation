@@ -83,7 +83,11 @@ static void test_shot_paths(void)
 	CHECK(!ach_shot_path("../x", 1, path, sizeof path), "a set id is never a path");
 	CHECK(!ach_shot_path("12/34", 1, path, sizeof path), "no slash");
 	CHECK(!ach_shot_path("ABCD", 1, path, sizeof path), "lowercase hex only");
-	CHECK(!ach_shot_path("1234", 1, path, 20) && !path[0], "a path that does not fit is refused");
+	/* one byte short of the path and its terminator is refused, the exact size fits */
+	CHECK(ach_shot_path("1234", 1, path, sizeof path), "the path to measure");
+	size_t need = strlen(path) + 1;
+	CHECK(!ach_shot_path("1234", 1, path, need - 1) && !path[0], "a path that does not fit is refused");
+	CHECK(ach_shot_path("1234", 1, path, need), "the exact size fits");
 	CHECK(!ach_shot_set_ok("0123456789abcdef01234567"), "24 characters are too long");
 	CHECK(ach_shot_set_ok("0123456789abcdef0123456"), "23 fit");
 }

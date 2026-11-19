@@ -44,7 +44,11 @@ static void test_file_names(void)
 	CHECK(!ach_cache_path(ACH_REQ_SETS, "r=achievementsets&g=", path, sizeof path), "an empty id: no file");
 	CHECK(!ach_cache_path(ACH_REQ_LOGIN, "r=login2&u=Kat&p=x", path, sizeof path), "a login has no file");
 	CHECK(!ach_cache_path(ACH_REQ_GAMEID, "r=gameid", path, sizeof path), "no m=: no file");
-	CHECK(!ach_cache_path(ACH_REQ_SETS, "r=achievementsets&m=" HASH, path, 20), "a path too long for its buffer: no file");
+	/* one byte short of the path and its terminator: no file; the exact size fits */
+	CHECK(ach_cache_path(ACH_REQ_SETS, "r=achievementsets&m=" HASH, path, sizeof path), "the path to measure");
+	size_t need = strlen(path) + 1;
+	CHECK(!ach_cache_path(ACH_REQ_SETS, "r=achievementsets&m=" HASH, path, need - 1), "a path too long for its buffer: no file");
+	CHECK(ach_cache_path(ACH_REQ_SETS, "r=achievementsets&m=" HASH, path, need), "the exact size fits");
 	CHECK(!strstr(ACH_CACHE_DIR, "ra_local"), "the cache is not the journal's folder");
 }
 
