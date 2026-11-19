@@ -67,7 +67,12 @@
 #define SMB_OPEN_MAX   8
 #define SMB_TIMEOUT    10             /* seconds before a request counts as lost */
 #define PUMP_PRIO      67             /* above the emulator (64), whose frame limiter busy-waits */
-#define PUMP_POLL_MS   20             /* the pump's longest wait: libsmb2's timeouts run then */
+/* The pump's longest wait: libsmb2's timeouts run then, and a reply that arrives between two
+ * polls is taken at the next one. Game of Life from the share, debug build, XA gaps and put-off
+ * reads per 2400-vblank run (2026-11-19): 20 ms: 33 / 10 / 9 gaps (68 / 21 / 20 reads) on
+ * devwii, then LRWii twice; 5 ms: 7 / 5 / 5 gaps (15 / 16 / 9). Worth tuning per network, but
+ * not a setting: 5 ms costs a wake-up per tick only while a request is in flight. */
+#define PUMP_POLL_MS   5
 #define STREAM_RUN     (2 * SMB_BLOCK) /* bytes read in a row before the device reads far ahead */
 #define STREAM_AHEAD   8              /* blocks (128 KB) requested ahead of a streaming reader */
 #define AHEAD_INFLIGHT 3              /* read-ahead requests in flight at once: a jump waits behind at most these */
