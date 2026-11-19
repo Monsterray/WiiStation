@@ -19,9 +19,20 @@ void ra_transport_post(const char *url, const char *post, const char *content_ty
 void ra_transport_complete(rc_client_server_callback_t done, void *done_data, int status, const char *body, size_t len);
 void ra_transport_poll(void);       /* deliver completed responses (emulator thread) */
 int ra_transport_available(void);   /* 0: this build has no HTTPS stack, every request fails */
-/* Why the secure connection last failed, in a few words for the screen ("no TLS seed", "certificate
- * not accepted: check the date"...); "" when nothing failed. Read on the emulator thread. */
+/* Why a request got no answer, in a few words for the screen (ra_why.h): the transport is off (no
+ * seed, no clock, no network), a curl error, or an HTTP 5xx. Empty when nothing like that happened
+ * since the last ra_transport_failure_clear(). An HTTP 4xx is an answer, not a failure: rc_client
+ * reads its body. Kept until cleared, so a later request that succeeds does not hide it. Read on
+ * the emulator thread. */
 const char *ra_transport_failure(void);
+void ra_transport_failure_clear(void);
+
+/* A request backend answers instead of curl, and the network is not started (tests: ra_fault.c). It runs
+ * on the worker thread with the POST body (NULL for a GET). It returns 0 and sets *http (the HTTP status)
+ * and, when there is a body, *body (MEM2 memory, the transport frees it) and *len; or it returns a curl
+ * error code, as if the request had failed with it. */
+typedef int (*ra_backend_fn)(const char *post, long *http, char **body, size_t *len);
+void ra_transport_set_backend(ra_backend_fn fn);
 
 #ifdef __cplusplus
 }

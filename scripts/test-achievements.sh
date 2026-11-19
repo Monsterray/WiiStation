@@ -68,3 +68,7 @@ UBSAN_OPTIONS=halt_on_error=1 "$task_dir/boards_test" "$task_dir"
   -Ideps/rcheevos/include achievements.c tests/achievements_boards_test.c \
   "$task_dir"/*.o -lm -o "$task_dir/engine_boards_test"
 UBSAN_OPTIONS=halt_on_error=1 "$task_dir/engine_boards_test" "$task_dir"
+# the failure cards: the kind from rc_client's result code, and every card text fits at the menu font's real widths
+"${CC:-cc}" -std=c99 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -Ideps/rcheevos/include \
+  tests/ach_cards_test.c -o "$task_dir/cards_test"
+UBSAN_OPTIONS=halt_on_error=1 "$task_dir/cards_test"

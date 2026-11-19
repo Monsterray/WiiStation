@@ -17,6 +17,10 @@
 #include <string.h>
 #include <strings.h>
 #include "ra_transport.h"
+#include "ra_why.h"
+#ifdef PERF_PROF
+#include "ra_fault.h"
+#endif
 #include <stdbool.h>
 #include "../mem2_manager.h"   /* the requests, curl and Mbed TLS live in MEM2: MEM1 is the emulator's */
 
@@ -112,7 +116,9 @@ void ra_transport_poll(void)
 }
 
 int ra_transport_available(void) { return 0; }
-const char *ra_transport_failure(void) { return "this build has no secure connection"; }
+const char *ra_transport_failure(void) { return RA_WHY_NO_HTTPS; }
+void ra_transport_failure_clear(void) {}
+void ra_transport_set_backend(ra_backend_fn fn) { (void)fn; }
 
 #else /* RA_HTTPS */
 
@@ -141,9 +147,6 @@ const char *ra_transport_failure(void) { return "this build has no secure connec
 #define SEED_FILE ACH_DIR "tls_seed.bin"
 #define CA_FILE ACH_DIR "cacert.pem"
 #define ZONE_FILE ACH_DIR "utc_offset.txt"   /* the learned correction: this Wii's clock to UTC */
-#ifdef PERF_PROF
-#define FAULT_FILE ACH_DIR "test_fault.txt"  /* debug builds: answers requests as a failing server (fault_answer) */
-#endif
 #define MAX_BODY (2 * 1024 * 1024)
 
 static lwp_t worker = LWP_THREAD_NULL;
@@ -274,76 +277,69 @@ static void *curl_m_calloc(size_t n, size_t size) { return _mem2_calloc(n, size)
 void *ws_tls_calloc(size_t n, size_t size) { return _mem2_calloc(n, size); }
 void ws_tls_free(void *p) { _mem2_free(p); }
 
-/* Why the transport is off or a request failed: a few words the screen can show (the worker
- * writes it before it sets ready or state 2; the emulator thread reads it after) */
-static char failure[96];
+/* Why the transport is off (start() failed: kept for good) or the last requests got no answer (a curl
+ * error, an HTTP 5xx: kept until the next game load clears it). Words for the screen (ra_why.h); the
+ * worker writes them before it sets ready or state 2, the emulator thread reads them after. */
+static char start_why[96], failure[96];
+static ra_backend_fn backend;   /* answers instead of curl, when set */
 
-const char *ra_transport_failure(void) { return failure; }
+const char *ra_transport_failure(void) { return ready == 0 ? start_why : failure; }
+void ra_transport_failure_clear(void) { failure[0] = 0; }
+void ra_transport_set_backend(ra_backend_fn fn) { backend = fn; }
 
 static int start(void)
 {
 	char ip[16];
 	FILE *f;
-	failure[0] = 0;   /* a fresh try: no reason left from the last one */
 #ifdef PERF_PROF
-	if ((f = fopen(FAULT_FILE, "r"))) {   /* the test hook answers every request: no seed, no network needed */
-		fclose(f);
-		SysPrintf("Achievements: test fault file on the card: requests are answered by it, none goes out\n");
-		return 1;
-	}
+	ra_fault_install();   /* a fixture on the card: it answers instead of curl */
 #endif
 	f = fopen(SEED_FILE, "rb");
 	if (!f) {
 		SysPrintf("Achievements: no TLS seed (%s); see Docs/ACHIEVEMENTS.md\n", SEED_FILE);
-		snprintf(failure, sizeof failure, "no TLS seed on the card");
+		snprintf(start_why, sizeof start_why, RA_WHY_NO_SEED);
 		return 0;
 	}
 	fclose(f);
 	if (seed_open() != 0 || mbedtls_platform_set_nv_seed(achievement_seed_read, achievement_seed_write)) {
 		SysPrintf("Achievements: the TLS seed was left half written; put a fresh one there\n");
-		snprintf(failure, sizeof failure, "TLS seed unusable: put a fresh one");
+		snprintf(start_why, sizeof start_why, RA_WHY_BAD_SEED);
 		return 0;
 	}
 	zone_load();
 	if (mbedtls_platform_set_time(tls_time) ||
 	    achievement_clock_start(zone, (int64_t)time(NULL), system_ms())) {
 		SysPrintf("Achievements: the clock or AchievementUTCOffset is out of range\n");
-		snprintf(failure, sizeof failure, "the Wii's clock is out of range");
+		snprintf(start_why, sizeof start_why, RA_WHY_CLOCK);
 		return 0;
 	}
+	if (backend) return 1;   /* the backend is the network */
 	hbc_home_net_wait();
 	if (ws_if_config(ip, NULL, NULL, true) < 0) {
 		SysPrintf("Achievements: no network\n");
-		snprintf(failure, sizeof failure, "no network connection");
+		snprintf(start_why, sizeof start_why, RA_WHY_NO_NET);
 		return 0;
 	}
 	if (curl_global_init_mem(CURL_GLOBAL_DEFAULT, curl_m_malloc, _mem2_free, curl_m_realloc, _mem2_strdup,
 	                         curl_m_calloc) != CURLE_OK) {
-		snprintf(failure, sizeof failure, "the secure connection did not start");
+		snprintf(start_why, sizeof start_why, RA_WHY_NO_START);
 		return 0;
 	}
 	return 1;
-}
-
-/* The server answered with a refusal or an error page. Short: the warning card cuts its second line at about
- * 36 characters, and the code is what a player can tell us */
-static void failure_http(int code)
-{
-	snprintf(failure, sizeof failure, "server answered HTTP %d", code);
 }
 
 /* A curl error in words (never the URL): the few a player can act on */
 static const char *curl_words(CURLcode res)
 {
 	switch (res) {
-	case CURLE_COULDNT_RESOLVE_HOST: return "name lookup failed (DNS)";
-	case CURLE_COULDNT_CONNECT: return "cannot connect to the server";
-	case CURLE_OPERATION_TIMEDOUT: return "the server did not answer in time";
+	case CURLE_COULDNT_RESOLVE_HOST: return RA_WHY_DNS;
+	case CURLE_COULDNT_CONNECT: return RA_WHY_CONNECT;
+	case CURLE_OPERATION_TIMEDOUT: return RA_WHY_TIMEOUT;
 	case CURLE_PEER_FAILED_VERIFICATION:
 	case CURLE_SSL_CACERT_BADFILE:
-	case CURLE_SSL_CERTPROBLEM: return "certificate not accepted: check cacert.pem and the Wii's date";
-	case CURLE_SSL_CONNECT_ERROR: return "secure handshake failed";
-	default: return "the request failed";
+	case CURLE_SSL_CERTPROBLEM: return RA_WHY_CERT;
+	case CURLE_SSL_CONNECT_ERROR: return RA_WHY_HANDSHAKE;
+	default: return RA_WHY_OTHER;
 	}
 }
 
@@ -390,74 +386,18 @@ static int curl_note(CURL *c, curl_infotype type, char *text, size_t len, void *
 }
 #endif
 
-#ifdef PERF_PROF
-/* Test hook, debug builds only: the file below makes every request answer as a failing server would, without
- * leaving the console, so the failure cards can be photographed with no account and no broken network.
- * Its first line is one of
- *   net             no connection (the request goes nowhere: "name lookup failed")
- *   http <code>     the server answers every request with that HTTP status
- *   set-http <code> the login and the game id succeed (canned), the set download gets that HTTP status
- *   set-error       the same, and the set download is answered 200 with "Success": false
- * No file, or any other first line: real requests. */
-static void fault_body(Request *r, int status, const char *json)
+/* One request with curl: curl's result, and the HTTP status in *http */
+static CURLcode perform_curl(Request *r, long *http)
 {
-	r->status = status;
-	r->body = _mem2_strdup(json);
-	r->len = r->body ? strlen(json) : 0;
-}
-
-static int fault_answer(Request *r)
-{
-	char line[64];
-	const char *post = r->post ? r->post : "";
-	int code = 0;
-	FILE *f = fopen(FAULT_FILE, "r");
-	if (!f) return 0;
-	if (!fgets(line, sizeof line, f)) line[0] = 0;
-	fclose(f);
-
-	if (!strncmp(line, "net", 3)) {
-		r->status = RC_API_SERVER_RESPONSE_RETRYABLE_CLIENT_ERROR;
-		snprintf(failure, sizeof failure, "%s (curl %d)", curl_words(CURLE_COULDNT_RESOLVE_HOST), (int)CURLE_COULDNT_RESOLVE_HOST);
-		return 1;
-	}
-	if (sscanf(line, "http %d", &code) == 1 || sscanf(line, "set-http %d", &code) == 1) {
-		if (line[0] == 's' && strstr(post, "r=login2")) fault_body(r, 200, "{\"Success\":true,\"User\":\"Tester\",\"Token\":\"test\"}");
-		else if (line[0] == 's' && strstr(post, "r=gameid")) fault_body(r, 200, "{\"Success\":true,\"GameID\":1}");
-		else {
-			r->status = code;
-			failure_http(code);
-			return 1;
-		}
-		failure[0] = 0;
-		return 1;
-	}
-	if (!strncmp(line, "set-error", 9)) {
-		if (strstr(post, "r=login2")) fault_body(r, 200, "{\"Success\":true,\"User\":\"Tester\",\"Token\":\"test\"}");
-		else if (strstr(post, "r=gameid")) fault_body(r, 200, "{\"Success\":true,\"GameID\":1}");
-		else fault_body(r, 200, "{\"Success\":false,\"Error\":\"Test: this set cannot be served\"}");
-		failure[0] = 0;
-		return 1;
-	}
-	return 0;
-}
-#endif
-
-static void perform(Request *r)
-{
-#ifdef PERF_PROF
-	if (fault_answer(r)) return;
-#endif
 	/* One handle for every request, reset each time: its connection to the server stays open
 	 * between requests, so only the first one pays the TLS handshake (0.55-2.2 s on the bench
 	 * Wii, 2026-10-23); a closed connection is opened again by curl. */
 	static CURL *c;
 	CURLcode res;
-	long http = 0;
 	struct curl_slist *headers = NULL;
 	if (!c) c = curl_easy_init();
 	else curl_easy_reset(c);
-	if (!c) { r->status = RC_API_SERVER_RESPONSE_RETRYABLE_CLIENT_ERROR; return; }
+	if (!c) return CURLE_FAILED_INIT;
 	curl_easy_setopt(c, CURLOPT_URL, r->url);
 	curl_easy_setopt(c, CURLOPT_CAINFO, CA_FILE);
 	curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 1L);
@@ -489,11 +429,31 @@ static void perform(Request *r)
 		}
 	}
 	res = curl_easy_perform(c);
-	curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &http);
-	if (res == CURLE_OK) {
-		r->status = (int)http;
-		learn_zone(r->server_utc);   /* verified TLS: the peer and its Date are the server's */
+	curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, http);
+	if (res == CURLE_OK) learn_zone(r->server_utc);   /* verified TLS: the peer and its Date are the server's */
+#ifdef PERF_PROF
+	{	/* the cost of a request: wall time, of which the TLS handshake; bytes back */
+		double total = 0, tls = 0;
+		curl_easy_getinfo(c, CURLINFO_TOTAL_TIME, &total);
+		curl_easy_getinfo(c, CURLINFO_APPCONNECT_TIME, &tls);
+		SysPrintf("Achievements: request http=%d total_ms=%d tls_ms=%d bytes=%u\n", (int)*http,
+		          (int)(total * 1000), (int)(tls * 1000), (unsigned)r->len);
 	}
+#endif
+	curl_slist_free_all(headers);
+	return res;
+}
+
+/* The request, by the backend if there is one, else by curl; then what rc_client is told (status) and
+ * why a player sees no answer (failure) */
+static void perform(Request *r)
+{
+	long http = 0;
+	CURLcode res;
+	if (backend) res = (CURLcode)backend(r->post, &http, &r->body, &r->len);
+	else res = perform_curl(r, &http);
+	if (res == CURLE_OK)
+		r->status = (int)http;
 	else if (res == CURLE_COULDNT_RESOLVE_HOST || res == CURLE_COULDNT_CONNECT || res == CURLE_OPERATION_TIMEDOUT ||
 	         res == CURLE_SEND_ERROR || res == CURLE_RECV_ERROR || res == CURLE_GOT_NOTHING)
 		r->status = RC_API_SERVER_RESPONSE_RETRYABLE_CLIENT_ERROR;   /* rc_client tries again */
@@ -501,21 +461,9 @@ static void perform(Request *r)
 		r->status = RC_API_SERVER_RESPONSE_CLIENT_ERROR;
 	if (res != CURLE_OK) {   /* the operation and the code only: never the URL or the body */
 		SysPrintf("Achievements: HTTPS request failed (curl %d)\n", (int)res);
-		snprintf(failure, sizeof failure, "%s (curl %d)", curl_words(res), (int)res);
-	} else if (http >= 400)   /* the server answered, with a refusal or an error page */
-		failure_http((int)http);
-	else
-		failure[0] = 0;
-#ifdef PERF_PROF
-	{	/* the cost of a request: wall time, of which the TLS handshake; bytes back */
-		double total = 0, tls = 0;
-		curl_easy_getinfo(c, CURLINFO_TOTAL_TIME, &total);
-		curl_easy_getinfo(c, CURLINFO_APPCONNECT_TIME, &tls);
-		SysPrintf("Achievements: request http=%d total_ms=%d tls_ms=%d bytes=%u\n", r->status,
-		          (int)(total * 1000), (int)(tls * 1000), (unsigned)r->len);
-	}
-#endif
-	curl_slist_free_all(headers);
+		snprintf(failure, sizeof failure, RA_WHY_CURL_FMT, curl_words(res), (int)res);
+	} else if (http >= 500)   /* the server answered with an error page; a 4xx is an answer rc_client reads */
+		snprintf(failure, sizeof failure, RA_WHY_HTTP_FMT, (int)http);
 }
 
 static void *work(void *arg)
