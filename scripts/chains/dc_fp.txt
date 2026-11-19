@@ -1,17 +1,49 @@
 CHAIN
-# disc-change detector false-positive run A
+# Disc-change detector false positives: games that play, pause, load and fade in ways a disc request looks like must
+# never ask. Each step expects the watch to have run (windows >= 1) and never to have raised a request: an armed,
+# polling game that asks for no disc is the case the watch must tell from a real one (Docs/DISC_CHANGE.md).
+#expect discwatch: windows=[1-9]\d* armed=\d+ requests=0
+#expect !discprompt:
 7200 sd:/wiistation/final_fantasy_vii_1_play.txt PadAutoAssign=1 ControllerType=0
 sd:/wiistation/isos/Final Fantasy VII/Final Fantasy VII 1
 Final Fantasy VII [U] [Disc 1] [SCUS-94163].cue
+#expect discwatch: windows=[1-9]\d* armed=\d+ requests=0
+#expect !discprompt:
 3600 sd:/wiistation/crash_team_racing_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1 gpuPlugin=2
 sd:/wiistation/isos/Crash Team Racing
 Crash Team Racing [U] [SCUS-94426].cue
+#expect discwatch: windows=[1-9]\d* armed=\d+ requests=0
+#expect !discprompt:
 3600 sd:/wiistation/spyro_tornado_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
 sd:/wiistation/isos/Spyro the Dragon
 Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+#expect discwatch: windows=[1-9]\d* armed=\d+ requests=0
+#expect !discprompt:
 7200 PadAutoAssign=1 ControllerType=0
 sd:/wiistation/isos/Crash Bash
 Crash Bash [U] [SCUS-94570].cue
+#expect discwatch: windows=[1-9]\d* armed=\d+ requests=0
+#expect !discprompt:
 3600 PadAutoAssign=1 ControllerType=0
 sd:/wiistation/isos/Rayman (USA)
 Rayman (USA).cue
+#expect discwatch: windows=[1-9]\d* armed=\d+ requests=0
+#expect !discprompt:
+7200 sd:/wiistation/dc_fp_ff8.txt PadAutoAssign=1 ControllerType=0 gpuPlugin=2
+sd:/wiistation/isos/Final Fantasy VIII/Final Fantasy VIII [NTSC-U] [Disc1of4] [SLUS-00892]
+Final Fantasy VIII [NTSC-U] [Disc1of4] [SLUS-00892].cue
+#expect discwatch: windows=[1-9]\d* armed=\d+ requests=0
+#expect !discprompt:
+11000 sd:/wiistation/dc_fp_ctrpause.txt PadAutoAssign=1 ControllerType=0 PadType2=1 gpuPlugin=2
+sd:/wiistation/isos/Crash Team Racing
+Crash Team Racing [U] [SCUS-94426].cue
+#expect discwatch: windows=[1-9]\d* armed=\d+ requests=0
+#expect !discprompt:
+7200 PadAutoAssign=1 ControllerType=1 gpuPlugin=2
+sd:/wiistation/isos/Ape Escape
+Ape Escape [U] [SCUS-94423].cue
+#expect discwatch: windows=[1-9]\d* armed=\d+ requests=0
+#expect !discprompt:
+7200 PadAutoAssign=1 ControllerType=0 gpuPlugin=2
+sd:/wiistation/isos/Gex 2 - Enter the Gecko
+Gex 2 - Enter the Gecko [NTSC-U] [SLUS-00598].ccd

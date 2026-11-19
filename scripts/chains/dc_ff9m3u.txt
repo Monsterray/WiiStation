@@ -1,0 +1,23 @@
+CHAIN
+# .m3u playlists: the prompt lists the playlist's discs, not the folder's. FF9M3U mixes a full path, ..\ with
+# backslashes, a leading slash and a bare name. FF9M3U8 has eight discs: the keys move the lit disc about and keep.
+# The first game saves a state before the game asks (see dc_ff9prompt); the others load it.
+2900 sd:/wiistation/dc_ff9save.txt PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/FF9M3U
+FF9.m3u
+#expect discprompt: swap to Disc \d ok
+500 sd:/wiistation/dc_ff9after.txt State=ff9ask DiscPrompt=R.A PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/FF9M3U
+FF9.m3u
+#expect discprompt: kept Disc 1
+500 sd:/wiistation/dc_ff9after.txt State=ff9ask DiscPrompt=L...............B PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/FF9M3U8
+FF9.m3u
+#expect discprompt: kept Disc 1
+500 sd:/wiistation/dc_ff9after.txt State=ff9ask DiscPrompt=D.R.R...............B PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/FF9M3U8
+FF9.m3u
+#expect discprompt: kept Disc 1
+500 sd:/wiistation/dc_ff9after.txt State=ff9ask DiscPrompt=D.L.L.L.L...............B PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/FF9M3U8
+FF9.m3u

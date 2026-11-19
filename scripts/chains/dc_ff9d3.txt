@@ -1,4 +1,4 @@
 CHAIN
-6000 sd:/wiistation/dc_ff9d3x.txt PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
+6000 sd:/wiistation/dc_ff9mash.txt PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
 sd:/wiistation/isos/Final Fantasy IX/Final Fantasy IX [U] [Disc 3] [SLUS-01296]
 Final Fantasy IX [U] [Disc 3] [SLUS-01296].cue

@@ -10,6 +10,9 @@ Nothing here is to be deleted: the investigation records are kept as the exact s
 ## Rules for a new chain
 
 - Line 2 is a `#` comment that says what the chain is for, which build and which Wii (if not Dolphin).
+- A line is at most 254 characters (WiiStation reads it into 256 bytes). `wsx.sh chain` refuses a longer one, and
+  WiiStation prints "chain: ERROR a line is longer than ..." and starts no chain.
+- A `State=` step counts its vblanks from the state's own, after the load: `State=x` with 500 runs 500 vblanks past the load.
 - A chain that pairs with an input script uses the same name (`scripts/autoinput/NAME.txt`).
 - A chain that becomes a standing test goes in the first table below, and the doc that uses it names it.
 - `python scripts/library_check.py` checks that every game a chain names is in the library.
@@ -281,12 +284,16 @@ One-off runs from a finished investigation; no doc names them. Kept as the setup
 - **Most used** (bench.sqlite runs): `thread_check` 54, `ff7_green` 40, `ff7_dump450` 33, `all` and `replay3` 21,
   `spyro_demo75` 18, `smoke`, `lab_check` and `tiger_temple_trace` 17.
 
-## Disc change prompt inputs (`discprompt`, Docs/DISC_CHANGE.md)
+## Disc change prompt: `DiscPrompt=` and `#expect` (Docs/DISC_CHANGE.md)
 
-A prompt that nobody answers keeps the disc after 45 s in any chain run (`UNATTENDED_SECS`, `DiscChangeFrame.cpp`), so
-no run can hold a Wii for ever. Even so, a committed input ends its `discprompt` keys with an answer (A swaps, B keeps).
-
-- **Hardware-safe** (answer B after a 3 s pause for the screenshot): `dc_ff9m3u8a`, `dc_ff9m3u8b`, `dc_ff9m3u8c`
-  (also `dc_hw_m3u8ape`, which uses `dc_ff9m3u8a`), `dc_ff9prompt_ask` (R A), `dc_ff9prompt_keep` (B), `dc_ff9m3u` (R A).
-- **Dolphin-only holds** (no answer on purpose, so a frame dump can photograph the open page; on a Wii they end by the
-  45 s give-up, not by a key): `dc_ff9m3uhold`, `dc_ff9prompt_hold`. Run them only with a short `KEEP`.
+- **`DiscPrompt=<keys>`** on a chain line: the keys (U D L R A B; `.` is a 12-frame pause, no spaces: `R.A`) pressed 20 menu
+  frames after the disc change prompt opens in that step. A step without it leaves the prompt unanswered.
+- **A step that nobody answers** ends by its wall-clock deadline (its vblanks / 59.94 x 3 + 60 s), not by the vblank
+  count, which stands still while the prompt waits. No chain can hold a Wii for ever; end committed keys with B or A anyway.
+- **`#expect REGEX` / `#expect !REGEX`** comment lines above a step (the parser skips them) are checked against that step's
+  part of perf.log by `run_verdict.py` (`wsx.sh chain` and `wii_run.py` copy the chain file to `.runs/NAME/chain.txt`).
+  A regex that is not found, or a `!` one that is, makes the verdict CHECK. Host test: `tests/run_verdict_expect_test.py`.
+- **Files**: `dc_ff9prompt` (a state saved before the game asks, then four steps that load it: three answers and the deadline), `dc_ff9m3u` (playlists, the 8-disc prompt),
+  `dc_ff9swap`, `dc_ff9swap2`, `dc_ff9d2`, `dc_ff9d3` and `dc_two` (a disc loaded and its mash input), `dc_fp` (false positives:
+  `discwatch: windows>0 requests=0`), and for a Wii `dc_hw_m3u`, `dc_hw_prompt` (games from the share); `autoinput/dc_hw_browse.txt` is the
+  menu walk of the share page (`wii_run.py --menu`: it ends at its script, and the verdict says so). The inputs `dc_ff9mash.txt` and `dc_cdmash.txt` are shared by every step that only presses A on the pad.

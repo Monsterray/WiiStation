@@ -1,7 +1,7 @@
 CHAIN
-4000 sd:/wiistation/dc_ff9d1.txt PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
+4000 sd:/wiistation/dc_cdmash.txt PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
 sd:/wiistation/isos/Final Fantasy IX/Final Fantasy IX [U] [Disc 1] [SLUS-01251]
 Final Fantasy IX [U] [Disc 1] [SLUS-01251].ccd
-4000 sd:/wiistation/dc_ff8d2.txt PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
+4000 sd:/wiistation/dc_cdmash.txt PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
 sd:/wiistation/isos/Final Fantasy VIII/Final Fantasy VIII [NTSC-U] [Disc2of4] [SLUS-00908]
 Final Fantasy VIII [NTSC-U] [Disc2of4] [SLUS-00908].ccd

@@ -35,7 +35,7 @@ Status: detector, next-disc lookup, the on-screen prompt and `.m3u` playlists ar
 `nd_find(current_path, list_fn, ...)` lists the game folder through a caller-provided function, matches
 files by a name key (extension and every `(...)`/`[...]` group dropped, so serials, regions and
 "Disc N of M" never matter), and returns the discs ordered by number with the current one marked.
-`nd_pick(n)` and `nd_next()` choose. A multi-disc PBP is one file: the lookup returns it alone and the
+The lister is a visitor (`nd_list_fn` calls a callback per entry), so a folder of any size is read whole. It lists the game's folder only when that folder's own name starts with the game key, and never the card root. A multi-disc PBP is one file: the lookup returns it alone and the
 caller advances `cdrIsoMultidiskSelect` (loadISOSwap does).
 
 ## Testing a swap: stage the target disc (2026-11-16)
@@ -55,14 +55,22 @@ reads on from disc 3 (run dc_sw8, stills SLUS01296_*.png show the field after "C
 the next one preselected and lit, a status line, and Keep. A swaps to the lit disc, Left/Right move, B keeps. A
 swap that does not open leaves the old disc in the drive and shows "Disc N did not open".
 Setting `DiscChange` (System, Advanced, CD tab): 0 Ask (waits), 1 Auto (10 s countdown on real time, then swaps to the next disc).
-In a chained run, Ask with no `discprompt` keys keeps the disc at once (`discChange_unattended`), so a false
-detection cannot hang a test, and a prompt still open after 45 s (keys that never answer it) keeps the disc too
-(`UNATTENDED_SECS`). perf.log (chains only) gets `discprompt:` lines (swap ok/FAILED, kept).
-Test hook: input line `discprompt <keys>` (U D L R A B) is pressed 20 menu frames after each prompt opens.
+In Auto, B keeps the disc, as in Ask. Auto's risk: it asks nothing, so a false detection swaps the game's disc after
+10 s (see "Detector"): use Ask for a game that trips it.
+A chain step is timed in vblanks, which stand still while the prompt waits, so each chain step has a wall-clock deadline
+(`chainDeadline` in `GamecubeMain.cpp`: its vblanks / 59.94 x 3 + 60 s). The prompt page stops waiting when it passes,
+`answerDiscRequest` logs `discprompt: chain step deadline passed: the step ends` and the step ends as if the game had
+ended, with no second visit. A prompt nobody answers (no keys) therefore ends its step by the deadline, not by a hidden
+"keep" that left the game and entered it again. Shutdown leaves the prompt the same way, unanswered.
+perf.log (chains only) gets `discprompt:` lines (swap ok/FAILED, kept) and, at each game's end, `discwatch: windows=N armed=N
+requests=N` (the detector's windows, the windows it found armed, the requests it raised): a game that must not ask is
+checked by `requests=0` with `windows` above 0, so a detector that never looked cannot pass.
+Test hook: the chain line key `DiscPrompt=<keys>` (U D L R A B; `.` is a pause of 12 frames: `R.A`) is pressed 20 menu frames
+after each prompt opens in that step.
 Chains (stage discs 2-4 with `WSX_ISOS=...`, the save `--card .runs/ff9card/saves` = ff9_all.mcd as saves/chain/SLUS01251.mcd):
-`dc_ff9prompt_ask` (R A: disc 3), `dc_ff9prompt_auto` (DiscChange=1: disc 2, then 3 when the game asks again),
-`dc_ff9prompt_keep` (B), `dc_ff9prompt_hold` (L: leaves the page open; `--env FRAMES_DUMP=True --env KEEP=60`
-photographs it, since the CPU is stopped and vblank xfb dumps freeze). `d_type` comes from the devoptab's `st_mode`
+`dc_ff9prompt` (five steps: the first plays to vblank 2900 and saves the state `ff9ask` at 2800, before the game asks; the others load it and run 500 vblanks, `DiscPrompt=R.A` disc 3, `B` keeps, `DiscChange=1` disc 2, and no keys: the deadline). Their input, `dc_ff9after.txt`, presses nothing while the game waits (2900-3300): a press ends a waiting window and the game moves on before the request,
+Each chain file says what it expects: `#expect REGEX` lines above a step (Docs/CHAINS.md) that the verdict checks.
+`d_type` comes from the devoptab's `st_mode`
 (libfat, SMB, iso9660 all fill it), and `discChange_swap` refuses a path longer than a fileBrowser name.
 
 ## Playlists (`.m3u`; `Gamecube/fileBrowser/m3u.c`, host test `tests/m3u_test.c`)
@@ -80,13 +88,14 @@ Disc 1..N) while the disc in the drive is one of them, and falls back to the fol
 that does not open, is empty, or whose first disc is missing is refused with a message box ("Cannot open
 Disc 1", the playlist's name under it) and the running game is untouched. A missing later disc shows
 "Cannot open Disc N" in the prompt; the old disc stays in the drive. The Recent list keeps the `.m3u` path.
-The shares mount in a network thread a few seconds after start-up, so a playlist file on `smb:` (read first), or one
-whose entries start with `smb:`, waits for the mount (`fileBrowser_SMB_waitMounted`, up to 30 s, in `shareWait` of
-`disc_change.cpp`); a Recent entry or an autoboot chain of a playlist on the share no longer fails with "Cannot open
-the playlist" or "Cannot open Disc 1". In the menu the wait shows the loading box "Waiting for the network share
-(B cancels)" and B stops it ("Cancelled while waiting for the network share"); a chained run waits without a box. When
-the wait fails the message box says why: "The network share is not set up", "The network is not connected" or
-"Cannot reach the network share" with the SMB error under it. A disc listed twice in a playlist is found at its
+The shares mount in a network thread a few seconds after start-up, so a game or playlist on `smb:` (also a Recent entry or an
+autoboot) waits for it in one place, `fileBrowser_waitForShare` (`fileBrowser-SMB.c`), which `loadISO`, the autoboot and
+the script page 71 call; it returns at once for any other path. While it waits the loading box shows "Waiting for the
+network share (B cancels)", drawn through the menu's own frame (the hang watchdog is fed by it) and read through the
+menu's own input; B returns `SMB_CANCELLED` and says nothing. At 30 s it gives up: the explorer's own error message says why
+("SMB is not configured", "Still connecting to the network", "Cannot connect to the share" with the SMB error under it).
+Only the playlist and its first disc are waited for: a playlist's discs sit on one share. A disc listed twice in a playlist is found at its
 first entry.
-Test: `scripts/chains/dc_ff9m3u.txt` (a playlist mixing a full path, `..\` with backslashes, a leading slash and
-`../`; the fixture is `.runs/m3u_fixture`, passed as `WSX_EXTRA_ISOS`).
+Tests: `scripts/chains/dc_ff9m3u.txt` and, on a Wii, `dc_hw_m3u.txt` (a playlist mixing a full path, `..\` with backslashes, a leading slash and
+`../`; `scripts/m3u_fixture.sh` writes the fixture, `.runs/m3u_fixture`, passed as `WSX_EXTRA_ISOS`; it holds `FF9M3U` and the 8-disc `FF9M3U8`,
+and both go in `WSX_ISOS` with disc 1 to 4 of FF9).

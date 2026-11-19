@@ -1,0 +1,26 @@
+CHAIN
+# The disc change prompt on FF9 disc 1, answered four ways (Docs/DISC_CHANGE.md). The first game plays to vblank 2800,
+# just before the game stops the motor and asks (at about 3000), and saves a state; each step loads it and runs 500 vblanks
+# (a State= step counts the vblanks it runs after the load, not the state's own 2800).
+# The last step has no keys and nobody to answer: it ends by the chain step's wall-clock deadline, not by the game's
+# vblanks (they stand still while the prompt waits): 500 vblanks = 500 x 3 / 59.94 + 60 = about 85 s.
+2900 sd:/wiistation/dc_ff9save.txt PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Final Fantasy IX/Final Fantasy IX [U] [Disc 1] [SLUS-01251]
+Final Fantasy IX [U] [Disc 1] [SLUS-01251].cue
+#expect discprompt: swap to Disc 3 ok
+#expect !FAILED
+500 sd:/wiistation/dc_ff9after.txt State=ff9ask DiscPrompt=R.A PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Final Fantasy IX/Final Fantasy IX [U] [Disc 1] [SLUS-01251]
+Final Fantasy IX [U] [Disc 1] [SLUS-01251].cue
+#expect discprompt: kept Disc 1
+500 sd:/wiistation/dc_ff9after.txt State=ff9ask DiscPrompt=B PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Final Fantasy IX/Final Fantasy IX [U] [Disc 1] [SLUS-01251]
+Final Fantasy IX [U] [Disc 1] [SLUS-01251].cue
+#expect discprompt: swap to Disc 2 ok
+500 sd:/wiistation/dc_ff9after.txt State=ff9ask DiscChange=1 PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Final Fantasy IX/Final Fantasy IX [U] [Disc 1] [SLUS-01251]
+Final Fantasy IX [U] [Disc 1] [SLUS-01251].cue
+#expect discprompt: chain step deadline passed
+500 sd:/wiistation/dc_ff9after.txt State=ff9ask PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Final Fantasy IX/Final Fantasy IX [U] [Disc 1] [SLUS-01251]
+Final Fantasy IX [U] [Disc 1] [SLUS-01251].cue
