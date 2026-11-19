@@ -31,11 +31,12 @@ def card_path(p):
 
 def remove_paths(wii, paths):
     """rm each path (relative to sd:/wiistation, may be nested); returns those that failed.
-    Only names this tool or a run itself recorded: never a listing of the card."""
+    Only names this tool or a run itself recorded: never a listing of the card. A file that is not
+    there is not a failure; hbc.py says so as "Wii returned ENOENT (No such file or directory)"."""
     failed = []
     for p in paths:
         r = hbc(wii, "rm", card_path(p), timeout=60)
-        if r.rc and "not found" not in r.text.lower() and "no such" not in r.text.lower():
+        if r.rc and "ENOENT" not in r.text:
             failed.append(p)
     return failed
 

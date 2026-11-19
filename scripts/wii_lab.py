@@ -93,7 +93,15 @@ def protect_card(wii, names):
     sizes = card_ls(wii, "sd:/wiistation")
     if sizes is None:
         sys.exit("hbc.py ls sd:/wiistation failed: cannot tell what is the player's; not starting")
-    there = sorted(n for n in names if n in sizes)
+    folders = {}   # a nested put is checked in its own folder, not by its top-level name
+    there = []
+    for n in names:
+        parent, _, base = n.rpartition("/")
+        if parent not in folders:
+            folders[parent] = sizes if not parent else (card_ls(wii, f"sd:/wiistation/{parent}") or {})   # a missing folder holds nothing
+        if base in folders[parent]:
+            there.append(n)
+    there.sort()
     if there:
         sys.exit(f"these are already on the card and a run replaces nothing: {', '.join(there)} "
                  "(a run that did not finish? look before taking them off by hand)")
@@ -109,10 +117,12 @@ def finish_card():
     if not hbc_ready(wii, 120):
         # lab_settings.ini may hold the share's login: do not leave it to chance. The names
         # go in a pending record (never the contents) that the next job on this Wii, or
-        # scripts/wii_clean.py, takes off first.
-        wii_clean.record_pending(wii, sorted(CARD["ours"]))
+        # scripts/wii_clean.py, takes off first: the run's own files, and the logs WiiStation makes
+        # itself (lab.log, quit.log ...) that were not on the card before and are not the player's.
+        left = sorted(CARD["ours"] | {n for n in wii_clean.LOGS if n not in CARD["before"]})
+        wii_clean.record_pending(wii, left)
         print(f"WARNING: the Wii is not in HBC: lab_settings.ini (it may hold the share login) and "
-              f"{len(CARD['ours']) - 1} other run files are still on the card of {wii}. They are "
+              f"{len(left) - 1} other run files are still on the card of {wii}. They are "
               f"recorded in {wii_clean.PENDING}; the next wii_lab.py or wii_clean.py job on this Wii "
               "removes them, or run wii_clean.py through the queue once it is back in HBC")
         return
@@ -185,8 +195,8 @@ def main():
     ap.add_argument("--set", default="", help="extra settings, K=V,K=V")
     ap.add_argument("--smb-from", type=existing_file, default=None,
                     help="a settings.ini with the SMB share login: its smb* and RomDir* lines go to the "
-                         "Wii's settings, unread and unprinted (not into run.info). Without it a run on "
-                         "any Wii uses the share its own settings.ini holds, which a run never changes")
+                         "Wii's settings, unread and unprinted (not into run.info). Not on the living-room Wii. "
+                         "Without it a run on any Wii uses the share its own settings.ini holds, which a run never changes")
     ap.add_argument("--autoinput", type=existing_file, default=None,
                     help="the run's autoinput.txt (a menu walk: menukeys/menupage/menutour lines; with a chain of no games "
                          "WiiStation ends the run when the script does, writes menu.log and goes back to HBC)")
@@ -216,6 +226,9 @@ def main():
         chain_text = a.chain.read_text(encoding="utf-8", errors="replace")
         if a.send_isos or a.put:
             sys.exit("--send-isos and --put write into a player's card: not on the living-room Wii")
+        if a.smb_from:   # the living-room Wii holds its own share keys in its settings.ini, which labShareFromCard reads
+            sys.exit("--smb-from would write a login onto a player's card: not on the living-room Wii, "
+                     "which uses the share its own settings.ini holds")
         if re.search(r"(^|[\s,])Achievement[A-Za-z]*\s*=", chain_text + "," + a.set):
             sys.exit("achievement settings in a run on the living-room Wii: its Miis have real accounts; refused")
 

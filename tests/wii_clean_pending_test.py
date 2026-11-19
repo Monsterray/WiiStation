@@ -1,88 +1,148 @@
-"""Host test of the lab cleanup against a fake card (no Wii): python tests/wii_clean_pending_test.py
+"""Host test of the lab cleanup against a fake card (no Wii): python -m unittest tests/wii_clean_pending_test.py
 
-A --put file in a sub-folder is removed, a run that cannot reach the Wii leaves a pending
-record of names only, and the next job takes them off. hbc() is replaced by a fake card."""
-import os, pathlib, sys, tempfile
+What a run leaves on a card, and what takes it off: a --put file in a sub-folder goes, a run that cannot
+reach the Wii leaves a pending record of names only (never contents) and the next job takes them off,
+a file WiiStation made itself goes too, and settings.ini is never touched. hbc() is a fake card that
+answers as the real tools/hbc.py does."""
+import contextlib
+import io
+import pathlib
+import sys
+import tempfile
+import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
-import wii_clean, wii_lab  # noqa: E402
+import wii_clean  # noqa: E402
+import wii_lab  # noqa: E402
 from wii_targets import Result  # noqa: E402
 
-CARD = {}
-ONLINE = [True]
-CALLS = []
-
-
-def fake_hbc(wii, *args, **kw):
-    CALLS.append(args)
-    if not ONLINE[0]:
-        return Result(124, "", "timeout")
-    if args[0] == "rm":
-        return Result(0, "") if CARD.pop(args[1], None) is not None else Result(1, "", "not found")
-    raise AssertionError(args)
-
-
-def check(cond, what):
-    print(("PASS " if cond else "FAIL ") + what)
-    if not cond:
-        sys.exit(1)
-
-
-wii_clean.hbc = fake_hbc
 WII = "192.168.8.213"
 LOGIN = "smbPassword = secret"
-with tempfile.TemporaryDirectory() as d:
-    pend = pathlib.Path(d) / "pending.json"
-    wii_clean.PENDING = pend
+ROOT = "sd:/wiistation/"
 
-    # remove_paths: nested file goes, an already absent one is not a failure
-    CARD["sd:/wiistation/achievements/test_fault.txt"] = 1
-    check(wii_clean.remove_paths(WII, ["achievements/test_fault.txt", "gone.txt"]) == [], "nested --put removed")
-    check(not CARD, "card empty after remove_paths")
 
-    # Wii down: names recorded, contents never
-    CARD["sd:/wiistation/lab_settings.ini"] = LOGIN
-    CARD["sd:/wiistation/achievements/test_fault.txt"] = 1
-    wii_clean.record_pending(WII, ["lab_settings.ini", "achievements/test_fault.txt"])
-    check(LOGIN not in pend.read_text(), "pending record holds no contents")
-    ONLINE[0] = False
-    wii_clean.process_pending(WII)
-    check(len(CARD) == 2 and len(wii_clean._pending_load()[WII]) == 2, "Wii down: files stay recorded")
-    ONLINE[0] = True
-    wii_clean.process_pending("192.168.8.99")   # another Wii: untouched
-    check(len(CARD) == 2, "a pending record applies to its own Wii only")
-    wii_clean.process_pending(WII)
-    check(not CARD and not pend.exists(), "next job removes them and drops the record")
+class FakeCard:
+    """The files under sd:/wiistation (path -> contents) and whether the Wii answers."""
 
-    # finish_card, protected branch, Wii down then up
-    wii_lab.CARD.clear()
-    wii_lab.CARD.update(wii=WII, before={"save.mcd"}, ours={"lab_settings.ini", "achievements/x.txt"})
-    wii_lab.hbc_ready = lambda w, s: ONLINE[0]
-    wii_lab.card_ls = lambda w, f: {"save.mcd": 5, "lab_settings.ini": 9}
-    wii_lab.hbc = fake_hbc
-    CARD["sd:/wiistation/lab_settings.ini"] = LOGIN
-    CARD["sd:/wiistation/achievements/x.txt"] = 1
-    ONLINE[0] = False
-    wii_lab.finish_card()
-    check(set(wii_clean._pending_load()[WII]) == {"lab_settings.ini", "achievements/x.txt"}, "protected, Wii down: recorded")
-    ONLINE[0] = True
-    wii_clean.process_pending(WII)
-    check(not CARD, "later job cleans the protected card")
+    def __init__(self, files=()):
+        self.files = {ROOT + n: c for n, c in dict(files).items()}
+        self.online = True
+        self.calls = []
 
-    # settings.ini is never the lab's to delete or replace, whatever its size
-    for size in (len(wii_lab.BASE_SETTINGS.encode()), 5, 900):
-        check("settings.ini" not in wii_clean.doomed({"settings.ini": size, "perf.log": 1}), f"settings.ini ({size} bytes) is never doomed")
-    check("lab_settings.ini" in wii_clean.doomed({"lab_settings.ini": 9}), "a leftover lab_settings.ini is doomed")
+    def hbc(self, wii, *args, **kw):
+        self.calls.append(args)
+        if not self.online:
+            return Result(124, "", "timeout")
+        assert args[0] == "rm", args
+        if self.files.pop(args[1], None) is None:   # hbc.py's own words for a missing file
+            return Result(1, "", "Wii returned ENOENT (No such file or directory)")
+        return Result(0, "")
 
-    # a whole run on a bench Wii: finish_card leaves settings.ini alone and takes the run's files off
-    CARD.clear()
-    CARD.update({"sd:/wiistation/settings.ini": LOGIN, "sd:/wiistation/save.mcd": 1})
-    wii_lab.CARD.clear()
-    wii_lab.CARD.update(wii=WII, before={"settings.ini", "save.mcd"}, ours={"lab_settings.ini", "autoboot.txt"})
-    CARD["sd:/wiistation/lab_settings.ini"] = LOGIN
-    CARD["sd:/wiistation/autoboot.txt"] = 1
-    wii_lab.card_ls = lambda w, f: {n.rsplit("/", 1)[1]: 1 for n in CARD}
-    wii_lab.finish_card()
-    check(set(CARD) == {"sd:/wiistation/settings.ini", "sd:/wiistation/save.mcd"}, "run files off; settings.ini and saves untouched")
-    check(not any(c[0] != "rm" or "settings.ini" in c[1] and "lab_" not in c[1] for c in CALLS[-4:]), "no call touched settings.ini")
-print("all passed")
+    def ls(self, wii, folder):
+        """card_ls: the files directly in one folder; None when it has none (hbc.py ls fails)."""
+        found = {n[len(folder) + 1:]: 1 for n in self.files
+                 if n.startswith(folder + "/") and "/" not in n[len(folder) + 1:]}
+        return found or None
+
+
+class CleanTest(unittest.TestCase):
+    def setUp(self):
+        self.card = FakeCard()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.pending = pathlib.Path(tmp.name) / "pending.json"
+        for target, attr, value in ((wii_clean, "hbc", self.card.hbc), (wii_clean, "PENDING", self.pending),
+                                    (wii_lab, "hbc", self.card.hbc), (wii_lab, "card_ls", self.card.ls),
+                                    (wii_lab, "hbc_ready", lambda w, s: self.card.online)):
+            patcher = mock.patch.object(target, attr, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.addCleanup(wii_lab.CARD.clear)
+        wii_lab.CARD.clear()
+        out = contextlib.redirect_stdout(io.StringIO())   # the scripts print their warnings
+        out.__enter__()
+        self.addCleanup(out.__exit__, None, None, None)
+
+    def test_remove_paths_nested_and_absent(self):
+        self.card.files[ROOT + "achievements/test_fault.txt"] = 1
+        self.assertEqual(wii_clean.remove_paths(WII, ["achievements/test_fault.txt", "gone.txt"]), [])
+        self.assertEqual(self.card.files, {})
+
+    def test_remove_paths_reports_a_real_failure(self):
+        self.card.online = False
+        self.assertEqual(wii_clean.remove_paths(WII, ["a.txt"]), ["a.txt"])
+
+    def test_pending_record_holds_names_only_and_is_per_wii(self):
+        self.card.files[ROOT + "lab_settings.ini"] = LOGIN
+        self.card.files[ROOT + "achievements/test_fault.txt"] = 1
+        wii_clean.record_pending(WII, ["lab_settings.ini", "achievements/test_fault.txt"])
+        self.assertNotIn(LOGIN, self.pending.read_text())
+        self.card.online = False
+        wii_clean.process_pending(WII)
+        self.assertEqual(len(self.card.files), 2)   # the Wii is down: still recorded
+        self.assertEqual(len(wii_clean._pending_load()[WII]), 2)
+        self.card.online = True
+        wii_clean.process_pending("192.168.8.99")   # another Wii: untouched
+        self.assertEqual(len(self.card.files), 2)
+        wii_clean.process_pending(WII)
+        self.assertEqual(self.card.files, {})
+        self.assertFalse(self.pending.exists())
+
+    def test_finish_card_wii_down_then_up(self):
+        wii_lab.CARD.update(wii=WII, before={"save.mcd"}, ours={"lab_settings.ini", "achievements/x.txt"})
+        self.card.files.update({ROOT + "save.mcd": 1, ROOT + "lab_settings.ini": LOGIN, ROOT + "achievements/x.txt": 1})
+        self.card.online = False
+        wii_lab.finish_card()
+        self.assertLessEqual({"lab_settings.ini", "achievements/x.txt"}, set(wii_clean._pending_load()[WII]))
+        self.card.online = True
+        wii_clean.process_pending(WII)
+        self.assertEqual(set(self.card.files), {ROOT + "save.mcd"})
+
+    def test_protect_card_refuses_a_nested_put_over_a_real_file(self):
+        """achievements/tls_seed.bin is the player's: a --put of the same path must stop the run,
+        or finish_card would delete the player's file."""
+        self.card.files.update({ROOT + "save.mcd": 1, ROOT + "achievements/tls_seed.bin": 1})
+        with self.assertRaises(SystemExit) as e:
+            wii_lab.protect_card(WII, ["lab_settings.ini", "achievements/tls_seed.bin"])
+        self.assertIn("achievements/tls_seed.bin", str(e.exception))
+        self.assertEqual(wii_lab.CARD, {})
+        wii_lab.protect_card(WII, ["lab_settings.ini", "achievements/new.bin", "other/x.bin"])   # new files and a new folder: fine
+        self.assertEqual(wii_lab.CARD["ours"], {"lab_settings.ini", "achievements/new.bin", "other/x.bin"})
+
+    def test_settings_ini_is_never_doomed(self):
+        for size in (len(wii_lab.BASE_SETTINGS.encode()), 5, 900):
+            self.assertNotIn("settings.ini", wii_clean.doomed({"settings.ini": size, "perf.log": 1}))
+        self.assertIn("lab_settings.ini", wii_clean.doomed({"lab_settings.ini": 9}))
+
+    def test_a_whole_run_takes_off_its_files_and_not_the_players(self):
+        self.card.files.update({ROOT + "settings.ini": LOGIN, ROOT + "save.mcd": 1,
+                                ROOT + "lab_settings.ini": LOGIN, ROOT + "autoboot.txt": 1})
+        wii_lab.CARD.update(wii=WII, before={"settings.ini", "save.mcd"}, ours={"lab_settings.ini", "autoboot.txt"})
+        wii_lab.finish_card()
+        self.assertEqual(set(self.card.files), {ROOT + "settings.ini", ROOT + "save.mcd"})
+        touched = [c[1] for c in self.card.calls]
+        self.assertEqual(sorted(touched), [ROOT + "autoboot.txt", ROOT + "lab_settings.ini"])
+
+    def test_files_wiistation_made_itself_come_off_too(self):
+        """hb.log and menu.log are not the run's puts: they are new on the card after it, and a Wii that
+        never comes back to HBC must still have them recorded."""
+        wii_lab.CARD.update(wii=WII, before={"save.mcd"}, ours={"lab_settings.ini"})
+        self.card.files.update({ROOT + "save.mcd": 1, ROOT + "lab_settings.ini": LOGIN,
+                                ROOT + "hb.log": 1, ROOT + "menu.log": 1, ROOT + "photo.jpg": 1})
+        wii_lab.finish_card()
+        self.assertEqual(set(self.card.files), {ROOT + "save.mcd", ROOT + "photo.jpg"})   # an unknown new file is left alone
+
+    def test_a_run_that_never_returns_records_the_logs_it_will_have_made(self):
+        wii_lab.CARD.update(wii=WII, before={"save.mcd"}, ours={"lab_settings.ini"})
+        self.card.online = False
+        wii_lab.finish_card()
+        recorded = set(wii_clean._pending_load()[WII])
+        self.assertIn("lab_settings.ini", recorded)
+        self.assertTrue({"hb.log", "menu.log"} <= recorded)
+        self.assertNotIn("save.mcd", recorded)   # it was there before the run
+        self.assertNotIn("settings.ini", recorded)
+
+
+if __name__ == "__main__":
+    unittest.main()
