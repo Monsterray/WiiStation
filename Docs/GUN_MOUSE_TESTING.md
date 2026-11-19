@@ -95,7 +95,7 @@ Fast, GunCon with `GunReticle=0`, Mouse on OpenGX. `scripts/autoinput/gun_reticl
 | Mouse movement, once per vblank | `padtrace.csv` of the chain (the last game's): out_rx, out_ry = dX, dY | vbl 10: 127, 127; vbl 11: 0, 0; vbl 701: 128, 128 (-128, -128); vbl 702: 0, 0 |
 | Reticle drawn, both plugins, setting honoured | `xfb_01..06.bin` (`scripts/xfb2png.py`) | games 1 and 2: a green ring and cross at (400, 300) and (200, 150); game 3: none |
 | LED: own number in the menu, PlayStation player in the game | `tty.log`, `led ...` | each game: `leds=2 game=1`; each return to the menu: `leds=1 game=0` |
-| Settings read from settings.ini | `--set` writes the run's `settings.ini` | the ID above follows `LightGun` |
+| Settings read from the run's settings | `--set` goes in the run's `lab_settings.ini` (the card's `settings.ini` is never touched) | the ID above follows `LightGun` |
 
 What Dolphin cannot check: the real pointer (sensor bar, distance, jitter), the Justifier's timing
 against a game that reads it (none is in the library), the menu's Save writing `LightGun` and

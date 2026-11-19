@@ -1,5 +1,0 @@
-CHAIN
-# Game of Life from the share through the real BIOS, release DOL: does it boot and play? (2026-11-16)
-2400 BiosDevice=1 BootThruBios=1
-smb:/Modding Systems/PSX/ROMs/Game of Life, The
-Game of Life, The (USA).cue

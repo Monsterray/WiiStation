@@ -1,0 +1,8 @@
+CHAIN
+# Game of Life (XA speech) from the share and then from the card, one boot: are the share's audible silences within 1 of the card's? Debug DOL (PERF_PROF). Judged by scripts/audio_silence.py (run_verdict.py runs it); wii_run.py NAME CHAIN --smb-from <settings.ini>
+2400 BiosDevice=1 BootThruBios=1
+smb:/Modding Systems/PSX/ROMs/Game of Life, The
+Game of Life, The (USA).cue
+2400 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Game of Life, The
+Game of Life, The (USA).cue
