@@ -674,14 +674,37 @@ static bool labSettings(void)
 	return lab_active() && !stat(LAB_SETTINGS, &s);
 }
 
+/* A lab run that brings no share of its own (smbipaddr empty) uses the one the Wii's own
+ * settings.ini holds: the login is read where it already lives and goes nowhere, so a lab
+ * run on a player's Wii can open the share without the PC sending or the card gaining it.
+ * Only the share's keys are taken; every other line of settings.ini stays unread. */
+static bool readingShareOnly;   /* setOption: only the share's keys */
+static bool isShareKey(const char* key)
+{
+	return !strncmp(key, "smb", 3) || !strcmp(key, "RomDirSMB");
+}
+static void labShareFromCard(void)
+{
+	if (smbIpAddr[0])
+		return;
+	FILE* f = fopen("sd:/wiistation/settings.ini", "r");
+	if (!f)
+		return;
+	readingShareOnly = true;
+	readSettingsIni(f);
+	readingShareOnly = false;
+	fclose(f);
+}
+
 /* The global layer: the defaults, then settings.ini, USB before SD. A game's own file goes on
  * top of it (loadGameSettings), and This Game saves only what differs from it. */
 static void loadGlobalSettings(void)
 {
 	settingsPut(&settingDefaults);
-	if (labSettings())
+	if (labSettings()) {
 		loadSeparatelySettingItem(LAB_SETTINGS);
-	else if (!loadSeparatelySettingItem("usb:/wiistation/settings.ini"))
+		labShareFromCard();
+	} else if (!loadSeparatelySettingItem("usb:/wiistation/settings.ini"))
 		loadSeparatelySettingItem("sd:/wiistation/settings.ini");
 	readPlayers();
 }
@@ -1477,6 +1500,8 @@ int main(int argc, char *argv[])
 		if (lf) {
 			readSettingsIni(lf);
 			fclose(lf);
+			if (labSettings())
+				labShareFromCard();
 		}
 	}
 
@@ -1997,6 +2022,8 @@ void setOption(char* key, char* valuePointer){
 		if(OPTIONS[i].value && !strcmp(OPTIONS[i].key, key)){   /* a section row has no value */
 			if (settingKeep[i])   /* an unsaved menu change: the read leaves it */
 				break;
+			if (readingShareOnly && !isShareKey(key))   /* labShareFromCard */
+				break;
 			if (seatsIgnored && isSeat(i))   /* seats start empty: players.ini's old Player1= ... lines are ignored */
 				break;
 			if (readingFile && !settingStored(key, readingGameFile))   /* not this file's to set */
@@ -2030,7 +2057,7 @@ void readConfig(FILE* f){
 		if(l){
 			/* Files from before Frame Rate had Unlimited: "LimitFrames = 0" was the limit off */
 			char* eq = strchr(l, '=');
-			if(eq && !strncmp(l, "LimitFrames", 11) && atoi(eq + 1) == 0)
+			if(eq && !readingShareOnly && !strncmp(l, "LimitFrames", 11) && atoi(eq + 1) == 0)
 				limitOff = true;
 			handleConfigPair(l);
 		}

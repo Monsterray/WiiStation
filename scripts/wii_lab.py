@@ -209,7 +209,11 @@ def main():
     ap.add_argument("--set", default="", help="extra settings, K=V,K=V")
     ap.add_argument("--smb-from", type=existing_file, default=None,
                     help="a settings.ini with the SMB share login: its smb* and RomDir* lines go to the "
-                         "Wii's settings, unread and unprinted (not into run.info)")
+                         "Wii's settings, unread and unprinted (not into run.info). Without it a run on "
+                         "the living-room Wii (or with --lab-card) uses the share its own settings.ini holds")
+    ap.add_argument("--lab-card", action="store_true",
+                    help="run the living-room way on any bench Wii: lab_settings.ini beside the card's own "
+                         "settings.ini, which is neither read nor replaced (to rehearse a run for the living-room Wii)")
     ap.add_argument("--autoinput", type=existing_file, default=None,
                     help="the run's autoinput.txt (a menu walk: menukeys/menupage/menutour lines; with a chain of no games "
                          "WiiStation ends the run when the script does, writes menu.log and goes back to HBC)")
@@ -230,13 +234,13 @@ def main():
         sys.exit(f"{a.chain}: the first line is {head[:40]!r}, not CHAIN -- "
                  "WiiStation would sit on a blocking message box instead of booting the chain")
     a.wii = bench_wii("wii_lab.py", a.wii, allow=(LRWII,))   # the bench Wii, or the living-room one (protect_card)
-    protected = is_production(a.wii)
+    protected = is_production(a.wii) or a.lab_card
     if a.port is None:
-        a.port = 4301 if protected else 4300
+        a.port = 4301 if is_production(a.wii) else 4300
     if protected:
         chain_text = a.chain.read_text(encoding="utf-8", errors="replace")
-        if a.send_isos or a.put or a.smb_from:
-            sys.exit("--send-isos, --put and --smb-from write into a player's card: not on the living-room Wii")
+        if a.send_isos or a.put:
+            sys.exit("--send-isos and --put write into a player's card: not on the living-room Wii")
         if re.search(r"(^|[\s,])Achievement[A-Za-z]*\s*=", chain_text + "," + a.set):
             sys.exit("achievement settings in a run on the living-room Wii: its Miis have real accounts; refused")
         if b"lab_settings.ini" not in dol.read_bytes():
@@ -254,7 +258,8 @@ def main():
         RUN_DIR = None   # a menu walk has no perf block to triage
     settings = BASE_SETTINGS + "".join(
         f"{k.strip()} = {v.strip()}\n" for k, v in (kv.split("=", 1) for kv in a.set.split(",") if "=" in kv))
-    # the share login: only into what the Wii gets, never into `settings` (run.info prints it)
+    # the share login: only into what the Wii gets, never into `settings` (run.info prints it); on a
+    # card that is a player's it goes in lab_settings.ini, which the run takes off again
     share = ""
     if a.smb_from:
         share = "".join(l if l.endswith("\n") else l + "\n"
