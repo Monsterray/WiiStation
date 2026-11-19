@@ -23,6 +23,65 @@ INPUTS = ["autoboot.txt", "autoboot.txt.disabled", "autoinput.txt", "crashtest.t
 STALE = ["settingsRX2022.cfg"]
 
 
+PENDING = pathlib.Path.home() / ".wiistation_pending_clean.json"   # {wii ip: [paths under sd:/wiistation]}
+
+
+def card_path(p):
+    return p if ":" in p else f"sd:/wiistation/{p}"
+
+
+def remove_paths(wii, paths):
+    """rm each path (relative to sd:/wiistation, may be nested); returns those that failed.
+    Only names this tool or a run itself recorded: never a listing of the card."""
+    failed = []
+    for p in paths:
+        r = hbc(wii, "rm", card_path(p), timeout=60)
+        if r.rc and "not found" not in r.text.lower() and "no such" not in r.text.lower():
+            failed.append(p)
+    return failed
+
+
+def _pending_load(path=None):
+    import json
+    try:
+        return json.loads((path or PENDING).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _pending_save(data, path=None):
+    import json
+    path = path or PENDING
+    if data:
+        path.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    elif path.exists():
+        path.unlink()
+
+
+def record_pending(wii, paths, path=None):
+    """A run could not clean the card (the Wii never came back to HBC): remember the file
+    names (never contents) so the next job on this Wii takes them off first."""
+    data = _pending_load(path)
+    data[wii] = sorted(set(data.get(wii, [])) | set(paths))
+    _pending_save(data, path)
+
+
+def process_pending(wii, path=None):
+    """Take off what an earlier run left behind on this Wii; call it before anything else."""
+    data = _pending_load(path)
+    todo = data.get(wii)
+    if not todo:
+        return
+    failed = remove_paths(wii, todo)
+    if failed:
+        data[wii] = failed
+        print(f"still on {wii}'s card from an earlier run: {', '.join(failed)}")
+    else:
+        data.pop(wii)
+        print(f"took off the earlier run's {len(todo)} left-over files from {wii}'s card")
+    _pending_save(data, path)
+
+
 def lab_settings_size():
     import wii_lab
     return len(wii_lab.BASE_SETTINGS.encode())
@@ -66,4 +125,7 @@ if __name__ == "__main__":
     ap.add_argument("--dry-run", action="store_true", help="list what would go; delete nothing")
     ap.add_argument("--wii", help="another bench Wii than the queue's $WII_BENCH_IP")
     a = ap.parse_args()
-    clean(bench_wii("wii_clean.py", a.wii), a.dry_run)
+    target = bench_wii("wii_clean.py", a.wii)
+    if not a.dry_run:
+        process_pending(target)
+    clean(target, a.dry_run)

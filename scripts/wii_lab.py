@@ -124,23 +124,43 @@ def finish_card():
         return
     if "before" in CARD:   # protect_card: only what the run made goes
         wii = CARD["wii"]
-        if not hbc_ready(wii, 120):
-            print("the Wii is not in HBC: the run's files are still on the card")
-            return
         import wii_clean
+        if not hbc_ready(wii, 120):
+            # lab_settings.ini may hold the share's login: do not leave it to chance. The names
+            # go in a pending record (never the contents) that the next job on this Wii, or
+            # scripts/wii_clean.py, takes off first.
+            wii_clean.record_pending(wii, sorted(CARD["ours"]))
+            print(f"WARNING: the Wii is not in HBC: lab_settings.ini (it may hold the share login) and "
+                  f"{len(CARD['ours']) - 1} other run files are still on the card of {wii}. They are "
+                  f"recorded in {wii_clean.PENDING}; the next wii_lab.py or wii_clean.py job on this Wii "
+                  "removes them, or run wii_clean.py through the queue once it is back in HBC")
+            return
         after = card_ls(wii, "sd:/wiistation") or {}
         new = set(after) - CARD["before"]
         gone = sorted(n for n in new if n in CARD["ours"] or n in wii_clean.doomed({n: after[n]}))
-        for n in gone:
-            hbc(wii, "rm", f"sd:/wiistation/{n}", timeout=60)
+        nested = sorted(n for n in CARD["ours"] if "/" in n)   # not in the top-level listing
+        failed = wii_clean.remove_paths(wii, gone + nested)
         left = sorted(new - set(gone))
-        print(f"took off the run's {len(gone)} files" + (f"; new and left alone: {', '.join(left)}" if left else ""))
+        print(f"took off the run's {len(gone) + len(nested)} files" +
+              (f"; new and left alone: {', '.join(left)}" if left else ""))
+        if failed:
+            wii_clean.record_pending(wii, failed)
+            print(f"WARNING: could not delete {', '.join(failed)} on {wii}; recorded for the next job")
         return
     wii, backup = CARD["wii"], CARD["backup"]
+    import wii_clean
+    extra = CARD.get("extra", [])   # --put files: the sweep below only sees sd:/wiistation itself
     if not hbc_ready(wii, 120):
+        if extra:
+            wii_clean.record_pending(wii, extra)
         print("the Wii is not in HBC: the card was not tidied" +
-              (f"; the user's settings are in {backup}" if backup else ""))
+              (f"; the user's settings are in {backup}" if backup else "") +
+              (f"; --put files {', '.join(extra)} are recorded for the next job" if extra else ""))
         return
+    failed = wii_clean.remove_paths(wii, extra)
+    if failed:
+        wii_clean.record_pending(wii, failed)
+        print(f"WARNING: could not delete {', '.join(failed)}; recorded for the next job")
     if backup:
         if hbc(wii, "put", backup, "sd:/wiistation/settings.ini", timeout=120).rc == 0:
             backup.unlink()   # it may hold a password: no copy left behind
@@ -149,7 +169,6 @@ def finish_card():
             print(f"could not put settings.ini back: it is in {backup}")
     else:   # the runner's own, perhaps with the share's login (--smb-from): none of it stays
         hbc(wii, "rm", "sd:/wiistation/settings.ini", timeout=60)
-    import wii_clean
     wii_clean.clean(wii)
 
 
@@ -297,10 +316,13 @@ def main():
 
     if not hbc_ready(a.wii, 60):
         sys.exit(f"no Homebrew Channel at {a.wii}:4299 (is the Wii on, in HBC, on the network?)")
+    import wii_clean
+    wii_clean.process_pending(a.wii)   # an earlier run's leftovers first: protect_card refuses a card that has them
     if protected:
         protect_card(a.wii, [p for p, _ in puts])
     else:
         backup_settings(a.wii, run)
+        CARD["extra"] = [spec.partition("=")[2] for spec in a.put]   # nested ones the sweep cannot see
     host = local_ip_towards(a.wii)
     srv = socket.create_server(("0.0.0.0", a.port))
     srv.settimeout(120)
