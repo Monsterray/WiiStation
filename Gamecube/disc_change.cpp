@@ -21,6 +21,11 @@ extern "C" {
 }
 #include "disc_change.h"
 #include "perf_prof.h"   /* perf_log_open */
+#ifdef HW_RVL
+#include "libgui/InputManager.h"   /* the pads, to read B while waiting for the share */
+namespace menu { extern u16 menu_script_keys; }           /* libgui/InputManager.cpp: a script's menu presses */
+extern "C" void LoadingBar_showBar(float percent, const char *text);   /* libgui/LoadingBar.cpp */
+#endif
 
 extern "C" int perf_chain_index(void);                 /* GamecubeMain.cpp: > 0 during a chain */
 extern "C" char autoinput_discprompt[64];              /* PadWiiSX.c: "discprompt <keys>" */
@@ -159,15 +164,41 @@ extern "C" const char *discChange_playlistError(void) { return playlistError; }
  * game paused). A playlist opened early (autoboot, or the menu right after boot) must wait for it, or its
  * first disc "does not open". 0 when no entry needs the share or it is mounted; else the reason is in
  * playlistError. */
-static int waitForShare(char (*entries)[M3U_PATH], int n, const char *name)
-{
 #ifdef HW_RVL
-	bool needed = false;
-	for (int i = 0; i < n; i++)
-		needed = needed || !strncasecmp(entries[i], "smb:", 4);
-	if (!needed)
-		return 0;
-	switch (fileBrowser_SMB_waitMounted(30 * 1000)) {
+enum { SHARE_WAIT_MS = 30 * 1000, SHARE_SLICE_MS = 200 };
+
+static bool onShare(const char *path) { return !strncasecmp(path, "smb:", 4); }
+
+/* B on any controller the menu reads, pressed now and not held since the wait began. */
+static bool cancelPressed(bool &wasHeld)
+{
+	menu::Input &in = menu::Input::getInstance();
+	const bool held = (PAD_ButtonsHeld(0) & PAD_BUTTON_B) || (menu::menu_script_keys & PAD_BUTTON_B) ||
+		(in.getWpad() && (in.getWpad()->btns_h & (WPAD_BUTTON_B | WPAD_CLASSIC_BUTTON_B)));
+	const bool pressed = held && !wasHeld;
+	wasHeld = held;
+	return pressed;
+}
+
+/* Blocks for the share, a slice at a time so the menu can say what it waits for (the loading box, as the menu's
+ * other long jobs) and B can stop it. A chained run has no menu to show or player to press B: it just waits. */
+static int shareWait(const char *name)
+{
+	const bool menuUp = !perf_chain_index();
+	bool bHeld = true;   /* a B still down from the click that began this is not a cancel */
+	int rc = SMB_SMBERR;
+
+	for (int waited = 0; waited < SHARE_WAIT_MS; waited += SHARE_SLICE_MS) {
+		rc = fileBrowser_SMB_waitMounted(SHARE_SLICE_MS);
+		if (rc == 0 || rc == SMB_SMBCFGERR)
+			break;
+		if (menuUp) {
+			LoadingBar_showBar((float)waited / SHARE_WAIT_MS, "Waiting for the network share (B cancels)");
+			if (cancelPressed(bHeld))
+				return playlistFail("Cancelled while waiting for the network share", name);
+		}
+	}
+	switch (rc) {
 	case 0:
 		return 0;
 	case SMB_SMBCFGERR:
@@ -178,10 +209,19 @@ static int waitForShare(char (*entries)[M3U_PATH], int n, const char *name)
 		snprintf(playlistError, sizeof playlistError, "Cannot reach the network share\n%.44s", smb2dev_error());
 		return -1;
 	}
-#else
-	(void)entries; (void)n; (void)name;
-	return 0;
+}
 #endif
+
+/* 0 when the path is not on the share or the share is mounted (asked again, it answers at once). */
+static int waitForShare(const char *path, const char *name)
+{
+#ifdef HW_RVL
+	if (onShare(path))
+		return shareWait(name);
+#else
+	(void)path; (void)name;
+#endif
+	return 0;
 }
 
 extern "C" int discChange_openPlaylist(fileBrowser_file *file)
@@ -195,13 +235,17 @@ extern "C" int discChange_openPlaylist(fileBrowser_file *file)
 		playlistN = 0;
 		return 0;
 	}
+	/* The playlist file itself may be on the share (a Recent entry, right after boot): wait before reading it. */
+	if (waitForShare(file->name, name))
+		return -1;
 	int n = m3u_read(file->name, entries, DC_MAX_DISCS);
 	if (n < 0)
 		return playlistFail("Cannot open the playlist", name);
 	if (n == 0)
 		return playlistFail("The playlist has no discs", name);
-	if (waitForShare(entries, n < DC_MAX_DISCS ? n : DC_MAX_DISCS, name))
-		return -1;
+	for (int i = 0; i < n && i < DC_MAX_DISCS; i++)   /* the discs may be on it though the file is not */
+		if (waitForShare(entries[i], name))
+			return -1;
 	if (!opens(entries[0]) || strlen(entries[0]) >= sizeof file->name)
 		return playlistFail("Cannot open Disc 1", name);
 

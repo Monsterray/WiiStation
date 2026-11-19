@@ -56,7 +56,8 @@ the next one preselected and lit, a status line, and Keep. A swaps to the lit di
 swap that does not open leaves the old disc in the drive and shows "Disc N did not open".
 Setting `DiscChange` (System, Advanced, CD tab): 0 Ask (waits), 1 Auto (10 s countdown on real time, then swaps to the next disc).
 In a chained run, Ask with no `discprompt` keys keeps the disc at once (`discChange_unattended`), so a false
-detection cannot hang a test. perf.log (chains only) gets `discprompt:` lines (swap ok/FAILED, kept).
+detection cannot hang a test, and a prompt still open after 45 s (keys that never answer it) keeps the disc too
+(`UNATTENDED_SECS`). perf.log (chains only) gets `discprompt:` lines (swap ok/FAILED, kept).
 Test hook: input line `discprompt <keys>` (U D L R A B) is pressed 20 menu frames after each prompt opens.
 Chains (stage discs 2-4 with `WSX_ISOS=...`, the save `--card .runs/ff9card/saves` = ff9_all.mcd as saves/chain/SLUS01251.mcd):
 `dc_ff9prompt_ask` (R A: disc 3), `dc_ff9prompt_auto` (DiscChange=1: disc 2, then 3 when the game asks again),
@@ -79,9 +80,11 @@ Disc 1..N) while the disc in the drive is one of them, and falls back to the fol
 that does not open, is empty, or whose first disc is missing is refused with a message box ("Cannot open
 Disc 1", the playlist's name under it) and the running game is untouched. A missing later disc shows
 "Cannot open Disc N" in the prompt; the old disc stays in the drive. The Recent list keeps the `.m3u` path.
-The shares mount in a network thread a few seconds after start-up, so a playlist whose first entry starts with
-`smb:` waits for the mount (`fileBrowser_SMB_waitMounted`, up to 30 s, in `waitForShare` of `disc_change.cpp`);
-a Recent entry or an autoboot chain of a playlist on the share no longer fails with "Cannot open Disc 1". When
+The shares mount in a network thread a few seconds after start-up, so a playlist file on `smb:` (read first), or one
+whose entries start with `smb:`, waits for the mount (`fileBrowser_SMB_waitMounted`, up to 30 s, in `shareWait` of
+`disc_change.cpp`); a Recent entry or an autoboot chain of a playlist on the share no longer fails with "Cannot open
+the playlist" or "Cannot open Disc 1". In the menu the wait shows the loading box "Waiting for the network share
+(B cancels)" and B stops it ("Cancelled while waiting for the network share"); a chained run waits without a box. When
 the wait fails the message box says why: "The network share is not set up", "The network is not connected" or
 "Cannot reach the network share" with the SMB error under it. A disc listed twice in a playlist is found at its
 first entry.

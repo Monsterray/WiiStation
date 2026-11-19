@@ -1,4 +1,4 @@
-discprompt L
+discprompt L...............B
 cdlog
 gcpress 300 70
 gcpress 600 70

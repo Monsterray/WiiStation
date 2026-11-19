@@ -30,10 +30,13 @@ extern "C" void SysPrintf(const char *fmt, ...);
 extern volatile char ws_shutdown;   /* GamecubeMain.cpp: the power button or the loader's exit is on its way */
 extern "C" void menu_script_start(const char *keys, unsigned delay);   /* libgui/InputManager.cpp */
 extern "C" char autoinput_discprompt[64];                              /* PadWiiSX.c: "discprompt <keys>" */
+extern "C" int perf_chain_index(void);                                 /* GamecubeMain.cpp: > 0 during a chain */
 
 namespace eng = menu::engine;
 
-enum { COUNTDOWN_SECS = 10, SLOTS = eng::MAX_SLOTS, SCRIPT_DELAY_FRAMES = 20 };
+/* A chained (unattended) run's prompt that is still open after UNATTENDED_SECS has keys that never answer it: it
+ * keeps the disc, so no test run can hold the Wii for ever. */
+enum { COUNTDOWN_SECS = 10, SLOTS = eng::MAX_SLOTS, SCRIPT_DELAY_FRAMES = 20, UNATTENDED_SECS = 45 };
 
 /* The one page, as the Account and Options frames keep theirs. */
 static menu::glue::PageView *view;
@@ -50,6 +53,7 @@ static int shownTarget;
 static bool armed, failed;
 static char failedText[menu::glue::PageView::VALUE_LEN];
 static unsigned long long deadline;         /* the time base when Auto swaps */
+static unsigned long long giveUp;           /* the time base when an unattended run keeps the disc */
 static DiscChangeFrame::Answer result;
 
 static const char *const SWAP_HELP[2] = {
@@ -218,6 +222,7 @@ void DiscChangeFrame::arm()
 {
 	armed = true;
 	deadline = gettime() + millisecs_to_ticks(COUNTDOWN_SECS * 1000);
+	giveUp = gettime() + millisecs_to_ticks(UNATTENDED_SECS * 1000);
 	if (autoinput_discprompt[0])
 		menu_script_start(autoinput_discprompt, SCRIPT_DELAY_FRAMES);
 }
@@ -236,6 +241,11 @@ void DiscChangeFrame::drawChildren(menu::Graphics &gfx)
 				target = i;
 		if (armed && counting() && secondsLeft() == 0)
 			swapTo(target);
+		if (armed && result == OPEN && perf_chain_index() && (long long)(gettime() - giveUp) >= 0)
+		{
+			discChange_log("discprompt: no answer in %d s in a chain: keeping the disc in the drive\n", UNATTENDED_SECS);
+			keep();
+		}
 
 		/* The text is laid out centred, so a new text, or a new lit disc, is laid out again (once a second at most) */
 		char text[menu::glue::PageView::VALUE_LEN];

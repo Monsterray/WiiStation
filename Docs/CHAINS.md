@@ -280,3 +280,13 @@ One-off runs from a finished investigation; no doc names them. Kept as the setup
   files say "A/B of the jitq queue settings").
 - **Most used** (bench.sqlite runs): `thread_check` 54, `ff7_green` 40, `ff7_dump450` 33, `all` and `replay3` 21,
   `spyro_demo75` 18, `smoke`, `lab_check` and `tiger_temple_trace` 17.
+
+## Disc change prompt inputs (`discprompt`, Docs/DISC_CHANGE.md)
+
+A prompt that nobody answers keeps the disc after 45 s in any chain run (`UNATTENDED_SECS`, `DiscChangeFrame.cpp`), so
+no run can hold a Wii for ever. Even so, a committed input ends its `discprompt` keys with an answer (A swaps, B keeps).
+
+- **Hardware-safe** (answer B after a 3 s pause for the screenshot): `dc_ff9m3u8a`, `dc_ff9m3u8b`, `dc_ff9m3u8c`
+  (also `dc_hw_m3u8ape`, which uses `dc_ff9m3u8a`), `dc_ff9prompt_ask` (R A), `dc_ff9prompt_keep` (B), `dc_ff9m3u` (R A).
+- **Dolphin-only holds** (no answer on purpose, so a frame dump can photograph the open page; on a Wii they end by the
+  45 s give-up, not by a key): `dc_ff9m3uhold`, `dc_ff9prompt_hold`. Run them only with a short `KEEP`.
