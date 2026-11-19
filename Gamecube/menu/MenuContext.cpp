@@ -145,18 +145,9 @@ extern "C" {
 bool MainFrame_gameStarted();   /* MainFrame.cpp */
 void Func_PlayGame();            /* MainFrame.cpp */
 namespace menu { extern u16 menu_script_keys; }   /* InputManager.cpp */
+extern "C" unsigned autoinput_menutourgap;   /* PadWiiSX.c: "menutourgap <frames>" */
 #ifdef PERF_PROF
-namespace menu { extern u16 menu_probe_keys[4]; }
-extern "C" { extern unsigned autoinput_menubacktest; void SysPrintf(const char *fmt, ...); }
-#endif
-
-#ifdef PERF_PROF
-/* Which screen is up (the probe asks whether a B left it: every B goes to another frame) */
-static unsigned backSignature()
-{
-	return (unsigned)(size_t)menu::Focus::getInstance().getCurrentFrame();
-}
-
+extern "C" void SysPrintf(const char *fmt, ...);
 #endif
 
 static int smbPageWait;   /* menupage 71: frames left to wait for the share */
@@ -191,11 +182,10 @@ bool MenuContext::isRunning()
 		static int framesUntilMenuPage = 30, framesUntilOpenPage = 10;
 		unsigned page = 0;
 		static unsigned tourI, tourWait;
-#ifdef PERF_PROF   /* the focus probes (menu_focus_check.py, menubacktest): debug builds only */
+#ifdef PERF_PROF   /* the focus probes (menu_focus_check.py, menu_back_real.py): debug builds only */
 		/* A scripted page: 30 frames on, once it has settled, its buttons and focus links go to the
 		 * log (scripts/menu_focus_check.py reads them). */
-		static unsigned graphPage, graphIn, probeT, probeIter;
-		static unsigned probeSig, graphLogged;
+		static unsigned graphPage, graphIn, graphLogged;
 		if (graphIn && --graphIn == 0) {
 			if (graphPage != graphLogged) {   /* a page the tour repeats is logged once (tty.log holds 64 KB) */
 				char tag[16];
@@ -203,36 +193,11 @@ bool MenuContext::isRunning()
 				menu::Focus::getInstance().logGraph(tag);
 				graphLogged = graphPage;
 			}
-			if (autoinput_menubacktest) {
-				probeSig = backSignature();
-				probeT = 1;
-			}
-		}
-		/* "menubacktest": B from each kind of controller on the page just logged (mode = how many
-		 * pages the tour has opened so far, mod 5): pad 0, pads 2-4 before they joined, then pad 2
-		 * after joining with a D-pad press. The page must have changed 28 frames on. */
-		if (probeT) {
-			const unsigned mode = probeIter % 5;
-			const unsigned pad = mode < 4 ? mode : 1;
-			if (probeT == 4)
-				menu::menu_probe_keys[pad] = mode < 4 ? PAD_BUTTON_B : PAD_BUTTON_DOWN;
-			else if (probeT == 10 || probeT == 22)
-				menu::menu_probe_keys[pad] = 0;
-			else if (probeT == 16 && mode == 4)
-				menu::menu_probe_keys[pad] = PAD_BUTTON_B;
-			else if (probeT == 28) {   /* before the tour's next page, 30 frames after this one's graph */
-				const bool left = backSignature() != probeSig;
-				SysPrintf("BK p%u mode%u pad%u %s\n", graphPage, mode, pad + 1, left ? "left" : "STAYED");
-				probeT = 0;
-				probeIter++;
-			}
-			if (probeT)
-				probeT++;
 		}
 #endif
 		if (tourI && tourI < autoinput_menutours && --tourWait == 0) {
 			page = autoinput_menutour[tourI++];
-			tourWait = 60;
+			tourWait = autoinput_menutourgap ? autoinput_menutourgap : 60;
 		}
 		if (framesUntilMenuPage > 0 && --framesUntilMenuPage == 0) {
 			perf_stack_log("menu frame 30");
@@ -241,13 +206,14 @@ bool MenuContext::isRunning()
 			autoinput_reset("sd:/wiistation/autoinput.txt");
 			autoinput_load();
 			page = autoinput_menupage;
-			if (autoinput_menutours) { page = autoinput_menutour[0]; tourI = 1; tourWait = 60; }
+			const unsigned tourGap = autoinput_menutourgap ? autoinput_menutourgap : 60;
+			if (autoinput_menutours) { page = autoinput_menutour[0]; tourI = 1; tourWait = tourGap; }
 			/* Lab mode: the walk's last scheduled action plus ~1 s ends the run (labEnd, in menu
 			 * frames); a script with nothing to do ends it at once. Without this a menu-only lab
 			 * run sat in the menu until someone at the Wii left it (LRWii, 2026-11-04). */
 			unsigned e = 0, n = strlen(autoinput_menukeys);
 			if (autoinput_menupage || autoinput_menuopen_page) e = 90;
-			if (autoinput_menutours && 30 + 60 * autoinput_menutours + 60 > e) e = 30 + 60 * autoinput_menutours + 60;
+			if (autoinput_menutours && 30 + tourGap * autoinput_menutours + 60 > e) e = 30 + tourGap * autoinput_menutours + 60;
 			if (n && autoinput_menukeys_frame + 12 * n + 60 > e) e = autoinput_menukeys_frame + 12 * n + 60;
 			if (autoinput_menuclicks) {
 				unsigned c = (autoinput_menuclick_frame ? autoinput_menuclick_frame : 40) + 60;
@@ -265,6 +231,7 @@ bool MenuContext::isRunning()
 #ifdef PERF_PROF
 			graphPage = page;
 			graphIn = 30;
+			SysPrintf("TP page=%u\n", page);   /* a tour page opens: scripts/menu_back_real.py reads the B presses that follow */
 #endif
 			labPages++;
 			labLastPage = page;
@@ -373,6 +340,9 @@ void MenuContext::enterFrame(int frameIndex, int submenu)
 	menu::Focus &focus = menu::Focus::getInstance();
 	bool back = focus.actionIsBack();
 	menu::Component *returnTo = NULL;
+#ifdef PERF_PROF
+	SysPrintf("EF frame=%d sub=%d back=%d\n", frameIndex, submenu, back ? 1 : 0);   /* every page change: scripts/menu_back_real.py --flow */
+#endif
 
 	/* A screen left by a press that is not B remembers the button pressed, so that a Back to
 	 * it can return there. A screen left with no press (a script) remembers nothing. */

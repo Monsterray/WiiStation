@@ -208,8 +208,9 @@ unsigned autoinput_menupage = 0;
 /* "menutour <n> <n> ...": menupage for each page in turn, 60 menu frames apart from frame 30
  * (MenuContext.cpp; scripts/menu_pages_walk.sh: one boot photographs every page). */
 unsigned autoinput_menutour[160], autoinput_menutours = 0;   /* several "menutour" lines add up */
-/* "menubacktest": with a menutour, B from each kind of controller on every page (MenuContext.cpp) */
-unsigned autoinput_menubacktest = 0;
+/* "menutourgap <frames>": the menu frames each tour page stays (default 60). Long enough for a real
+ * controller's B presses to arrive (scripts/menu_back_real.py). */
+unsigned autoinput_menutourgap = 0;
 /* "menuopen <vblank> <page>": stop the game at that vblank, as the menu combination does, and
  * open that menupage (above) in the menu that comes up: e.g. 15, the achievements list of the
  * game being played. */
@@ -372,9 +373,7 @@ void autoinput_load(void)
 				continue;
 			}
 			if (sscanf(line, "menupage %u", &v) == 1) { autoinput_menupage = v; continue; }
-#ifdef PERF_PROF   /* the focus probes: debug builds only */
-			if (!strncmp(line, "menubacktest", 12)) { autoinput_menubacktest = 1; continue; }
-#endif
+			if (sscanf(line, "menutourgap %u", &v) == 1) { autoinput_menutourgap = v; continue; }
 			if (!strncmp(line, "menutour", 8)) {
 				const char *s = line + 8; int w;
 				while (autoinput_menutours < 160 && sscanf(s, "%u%n", &v, &w) == 1)
@@ -484,7 +483,7 @@ void autoinput_reset(const char *path)
 	autoinput_padsweep_fast = 0;
 	autoinput_menupage = 0;
 	autoinput_menutours = 0;
-	autoinput_menubacktest = 0;
+	autoinput_menutourgap = 0;
 	autoinput_menuopen_vblank = menuopen_page = 0;
 	autoinput_menuclick[0] = 0;
 	autoinput_menuclicks = autoinput_menuclick_frame = 0;

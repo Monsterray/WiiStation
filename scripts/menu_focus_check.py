@@ -101,7 +101,7 @@ def main():
         print(__doc__)
         return 3
     pages, order = parse(sys.argv[1:])
-    if not pages and not any("BK p" in l for p in sys.argv[1:] for l in open(p, errors="replace")):
+    if not pages:
         print("no FG lines in the log (a debug build with PERF_PROF and a menutour/menupage run?)")
         return 3
     fails = 0
@@ -113,20 +113,6 @@ def main():
             print("      " + b)
         fails += bool(bad)
     print("%d pages, %d with a problem" % (len(order), fails))
-    # "menubacktest": B from each kind of controller must leave every page (MenuContext.cpp)
-    stayed, total = [], 0
-    for path in sys.argv[1:]:
-        for line in open(path, errors="replace"):
-            m = re.search(r"BK (\S+) mode(\d) pad(\d) (left|STAYED)", line)
-            if m:
-                total += 1
-                if m.group(4) != "left":
-                    stayed.append("%s B from pad %s (mode %s)" % (m.group(1), m.group(3), m.group(2)))
-    if total:
-        print("B leaves the page: %d of %d presses did" % (total - len(stayed), total))
-        for x in stayed:
-            print("      STAYED " + x)
-        fails += len(stayed)
     return 1 if fails else 0
 
 

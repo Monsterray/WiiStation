@@ -373,6 +373,14 @@ void Focus::updateFocus()
 		int buttonsDown = 0;
 		if (down & k.a) buttonsDown |= ACTION_SELECT;
 		if (down & k.b) buttonsDown |= ACTION_BACK;
+#ifdef PERF_PROF   /* every B a controller delivers (the page change it causes is the EF line, MenuContext.cpp): scripts/menu_back_real.py */
+		const bool logBack = !freezeAction && (buttonsDown & ACTION_BACK);
+		if (logBack)
+			SysPrintf("BD src=%d shown=%d shared=%d\n", s, srcShown[s] ? 1 : 0, shared ? 1 : 0);
+		if (!freezeAction && (focusDirection != DIRECTION_NONE || (buttonsDown & ACTION_SELECT)))
+			SysPrintf("KD src=%d dir=%d sel=%d shown=%d on=\"%s\"\n", s, focusDirection, (buttonsDown & ACTION_SELECT) ? 1 : 0, srcShown[s] ? 1 : 0,
+				srcOwner[s] && srcOwner[s]->getType() == Component::TYPE_BUTTON ? static_cast<Button*>(srcOwner[s])->getText() : "-");
+#endif
 		if (freezeAction)
 		{
 			focusDirection = DIRECTION_NONE;
