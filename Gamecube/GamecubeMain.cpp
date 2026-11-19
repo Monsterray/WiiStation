@@ -1102,7 +1102,7 @@ char AutobootPath[1024];
  * out: on hardware, moving the card is the slow part, so one boot should collect every
  * game. */
 #define CHAIN_MAX 64   /* entries past it are dropped: ps1tests_gpu.txt has 42 */
-#define CHAIN_SETS 16   /* a PadTest DX matrix cell sets 13: PadType1..10, PadAutoAssign, ... */
+#define CHAIN_SETS 17   /* a PadTest DX matrix cell sets 16: PadType1..10, PadAssign x4, PadAutoAssign, ... */
 struct chainEntry {
 	unsigned vbl; char input[128]; char path[256]; char rom[256]; char state[48];
 	char set[CHAIN_SETS][32]; int nset;

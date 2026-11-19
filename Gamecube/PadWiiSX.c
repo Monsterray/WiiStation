@@ -139,7 +139,13 @@ unsigned autoinput_crash_vbl = 0;  /* "crashtest <vblank>": debug build stores t
 #define AUTOIN_PADTYPES 8
 static struct { unsigned vbl, port, type; } autoin_padtype[AUTOIN_PADTYPES];
 static int autoin_padtype_n, autoin_padtype_i;
-unsigned autoinput_hang_vbl = 0;   /* "hangtest <vblank>": debug build spins for good then (ws_crash.c watchdog) */
+/* "padanalog <vblank> <seat 1..10> <L|R> <source>": set_port_analog() then, the analog source (an
+ * index into the controller's analog sources: 0 and 1 its own sticks, "PSX D-pad" last) of that
+ * seat's left or right stick, as Configure Buttons sets it. Up to four lines, in vblank order. */
+#define AUTOIN_PADANALOGS 4
+static struct { unsigned vbl, seat, right, source; } autoin_padanalog[AUTOIN_PADANALOGS];
+static int autoin_padanalog_n, autoin_padanalog_i;
+unsigned autoinput_hang_vbl = 0;  /* "hangtest <vblank>": debug build spins for good then (ws_crash.c watchdog) */
 int autoinput_crumbs = 0;          /* "crumbs": debug build writes sd:/wiistation/crumb.log once a second (crash hunts) */
 /* "irfake <vblank> <x> <y>": from that vblank, a Wii Remote that reports no pointer points at
  * x, y (640x480 TV pixels) in debug builds -- for the light gun, the mouse and the reticle.
@@ -259,6 +265,7 @@ void autoinput_load(void)
 	autoin_irfake_n = 0;
 	autoin_gcpress_n = 0;
 	autoin_padtype_n = autoin_padtype_i = 0;
+	autoin_padanalog_n = autoin_padanalog_i = 0;
 	if (!autoin)
 		autoin = (struct autoin_line *)_mem2_malloc(AUTOIN_MAX * sizeof(*autoin));
 	f = (autoin && autoin_path[0]) ? fopen(autoin_path, "r") : NULL;
@@ -286,8 +293,21 @@ void autoinput_load(void)
 				}
 			}
 			{
+				unsigned seat, src;
+				char lr;
 				int off, sp;
 				char *q;
+				if (sscanf(line, "padanalog %u %u %c %u", &v, &seat, &lr, &src) == 4 &&
+				    seat >= 1 && seat <= 10 && (lr == 'L' || lr == 'R')) {
+					if (autoin_padanalog_n < AUTOIN_PADANALOGS) {
+						autoin_padanalog[autoin_padanalog_n].vbl = v;
+						autoin_padanalog[autoin_padanalog_n].seat = seat - 1;
+						autoin_padanalog[autoin_padanalog_n].right = lr == 'R';
+						autoin_padanalog[autoin_padanalog_n].source = src;
+						autoin_padanalog_n++;
+					}
+					continue;
+				}
 				if (sscanf(line, "sweep %u%n", &v, &off) == 1) {
 					for (q = strtok(line + off, " \t\r\n"); q; q = strtok(NULL, " \t\r\n"))
 						if ((sp = script_port_name(q)) >= 0) {
@@ -459,6 +479,7 @@ void autoinput_reset(const char *path)
 	autoinput_dump_vbl = 0;
 	autoinput_crash_vbl = 0;
 	autoin_padtype_n = autoin_padtype_i = 0;
+	autoin_padanalog_n = autoin_padanalog_i = 0;
 	autoin_sweeps = 0;
 	autoinput_hang_vbl = 0;
 	autoinput_crumbs = 0;
@@ -500,6 +521,18 @@ int autoinput_padtype_due(unsigned now, unsigned *port, unsigned *type)
 	*port = autoin_padtype[autoin_padtype_i].port;
 	*type = autoin_padtype[autoin_padtype_i].type;
 	autoin_padtype_i++;
+	return 1;
+}
+
+/* perf_prof.c, once a vblank: the next "padanalog" line that is due, if any. */
+int autoinput_padanalog_due(unsigned now, unsigned *seat, unsigned *right, unsigned *source)
+{
+	if (autoin_padanalog_i >= autoin_padanalog_n || now < autoin_padanalog[autoin_padanalog_i].vbl)
+		return 0;
+	*seat = autoin_padanalog[autoin_padanalog_i].seat;
+	*right = autoin_padanalog[autoin_padanalog_i].right;
+	*source = autoin_padanalog[autoin_padanalog_i].source;
+	autoin_padanalog_i++;
 	return 1;
 }
 

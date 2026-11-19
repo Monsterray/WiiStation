@@ -1,0 +1,6 @@
+# PadTest DX, cell gcseat_2c_ct1 (scripts/padtest_dx.py): GameCube pad 1 plays multitap 2 slot C
+# (seat 9) through the driver's short sweep, its left stick set to the D-pad from the script
+# ("padanalog": the menu's analog source, ANALOG_SRC_DPAD). The scripted sweep plays the rest.
+padsweep 1 fast
+padanalog 2 9 L 2
+sweep 1 p2 p1b p1c p1d p2b p2d

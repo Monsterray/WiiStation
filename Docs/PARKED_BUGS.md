@@ -6,6 +6,17 @@ without doing the investigation a second time.
 
 ---
 
+## Multitap light gun: a Wiimote seat other than port 1 or 2 gets a gun ID and no gun IRQ -- PARKED 2026-11-19
+
+Found in the try/pad-modes audit; older than that branch. `padLightgun[]` is on by default for
+all ten seats (`GamecubeMain.cpp`), so with Light Gun on, any Wiimote seat, multitap slots
+included, answers as a gun (ID 63h/12h/31h). `lightgunInterrupt` serves only ports 1 and 2, so
+a gun in a multitap slot has the gun ID and never the gun IRQ.
+To reproduce: Light Gun on, a Wiimote on multitap slot B, a gun game. To fix: serve the
+multitap seats in `lightgunInterrupt`, or default `padLightgun[]` off for seats 2..9.
+
+---
+
 ## ps1-tests io-access-bitwidth.exe: DSI in Lightrec code on the Wii -- PARKED 2026-11-09, new
 
 Found in the 6.0.0 release pass (dev Wii, job 20261109-224603-b8cd5f, release DOL, Tier 1 chain game 16 of 39;
