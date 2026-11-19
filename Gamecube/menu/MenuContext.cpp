@@ -18,7 +18,6 @@
  *
 **/
 
-#include <unistd.h>   /* usleep: the wait for the share */
 #include "MenuEngine.h"	/* before the libgui headers: Button.h's include guard is BUTTON_H, a name the engine uses */
 #include "MenuContext.h"
 #include "MenuLayout.h"
@@ -35,7 +34,9 @@ void Func_LoadFromSD();        /* ExplorerSources.cpp */
 void Func_LoadFromDVD();       /* ExplorerSources.cpp */
 void ExitToLoaderNow();       /* MainFrame.cpp: Quit, answered Yes */
 void Func_LoadFromSamba();     /* ExplorerSources.cpp */
-#include "../fileBrowser/smb2dev.h"
+extern "C" {
+#include "../fileBrowser/fileBrowser-SMB.h"   /* fileBrowser_waitForShare */
+}
 extern "C" void glResetCacheRegion(void);
 extern int backFromMenu;
 extern char originalMode;
@@ -150,8 +151,6 @@ bool MainFrame_gameStarted();   /* MainFrame.cpp */
 void Func_PlayGame();            /* MainFrame.cpp */
 namespace menu { extern u16 menu_script_keys; }   /* InputManager.cpp */
 
-static int smbPageWait;   /* menupage 71: frames left to wait for the share */
-
 bool MenuContext::isRunning()
 {
 	bool isRunning = true;
@@ -242,17 +241,13 @@ bool MenuContext::isRunning()
 			else if (autoinput_menupage == 72)
 				Func_LoadFromDVD();   /* Load ROM > Load from DVD: the disc mounted as dvd: */
 			else if (autoinput_menupage == 71)
-				smbPageWait = 60 * 30;
+			{
+				fileBrowser_waitForShare("smb:/");   /* the share mounts a few seconds after the menu comes up */
+				Func_LoadFromSamba();
+			}
 			else if (autoinput_menupage == 90)
-				ExitToLoaderNow();   /* Main > Quit, answered Yes */   /* Load from SMB, once the share is mounted (below) */
+				ExitToLoaderNow();   /* Main > Quit, answered Yes */
 		}
-	}
-
-	/* menupage 71: the share mounts a few seconds after the menu comes up (network, then
-	 * the SMB session), so wait for it -- at most 30 s -- then open Load from SMB. */
-	if (smbPageWait > 0 && (smb2dev_mounted() || --smbPageWait == 0)) {
-		smbPageWait = 0;
-		Func_LoadFromSamba();
 	}
 
 	/* Ten frames after that (or at the script's frame), press what the script asked for: late
@@ -487,9 +482,7 @@ void MenuContext::Autoboot()
 		Func_LoadFromSD();
 	else if(strcasestr(AutobootPath,"smb:/") != NULL)
 	{
-		/* a game on the share: wait for the network thread to mount it, at most 30 s */
-		for (int i = 0; i < 300 && !smb2dev_mounted(); i++)
-			usleep(100 * 1000);
+		fileBrowser_waitForShare("smb:/");   /* a game on the share: the network thread mounts it after start-up */
 		Func_LoadFromSamba();
 	}
 	else if(strcasestr(AutobootPath,"dvd:/") != NULL)

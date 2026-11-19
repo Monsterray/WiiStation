@@ -23,10 +23,12 @@
 #ifdef HW_RVL
 
 #include <string.h>
+#include <strings.h>
 #include <unistd.h>
 #include <malloc.h>
 #include <network.h>
 #include <ogcsys.h>
+#include <ogc/lwp_watchdog.h>
 #include "../ogc_compat.h"   /* ws_if_config() */
 #include "smb2dev.h"   /* "smb:" over libsmb2: SMB2/3 (libtinysmb spoke only SMB1) */
 #include "../wiiSXconfig.h"
@@ -196,22 +198,33 @@ void init_network_thread(void)
 	LWP_CreateThread (&initnetthread, init_network, NULL, NULL, 0, 40);
 }
 
-/* Blocks until the share is mounted, for at most timeout_ms. 0 when it is; else why not: the
- * same codes as readDir (SMB_SMBCFGERR: nothing configured, SMB_NETINITERR: no network
- * address, SMB_SMBERR: the share did not answer, see smb2dev_error()). For a caller that is
- * handed an smb: path straight after start-up, when the thread is still bringing it up. */
-int fileBrowser_SMB_waitMounted(int timeout_ms)
+/* The loading box (libgui/LoadingBar.cpp): draws one menu frame; 1 when the player pressed Back in it. */
+int LoadingBar_showBar(float percent, const char *text);
+
+#define SHARE_WAIT_MS 30000   /* how long the share gets to come up before a load gives up */
+
+int fileBrowser_waitForShare(const char *path)
 {
+	u64 t0;
+
+	if(strncasecmp(path, "smb:", 4))
+		return 0;
 	if(!smb_configured())
 		return SMB_SMBCFGERR;
 
 	resume_netinit_thread();   /* no-op unless a game paused it */
-	for(; timeout_ms > 0 && !(smb_initialized && smb2dev_mounted()); timeout_ms -= NET_STEP_US / 1000)
+	t0 = gettime();   /* not perf_now_us(): that is 0 in a release build */
+	while(!(smb_initialized && smb2dev_mounted())) {
+		u64 waited_ms = ticks_to_millisecs(gettime() - t0);
+		if(waited_ms >= SHARE_WAIT_MS)
+			return net_initialized ? SMB_SMBERR : SMB_NETINITERR;
+		/* The box is only up while there is something to wait for. It draws a menu frame, which is also what
+		 * keeps the hang watchdog fed, and reads Back through the menu's own input. */
+		if(LoadingBar_showBar((float)waited_ms / SHARE_WAIT_MS, "Waiting for the network share (B cancels)"))
+			return SMB_CANCELLED;
 		usleep(NET_STEP_US);
-
-	if(smb_initialized && smb2dev_mounted())
-		return 0;
-	return net_initialized ? SMB_SMBERR : SMB_NETINITERR;
+	}
+	return 0;
 }
 
 /* A read failed, so the session is gone. Ask the thread for a new one: it owns the

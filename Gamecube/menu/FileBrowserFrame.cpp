@@ -1814,9 +1814,17 @@ void fileBrowserFrame_LoadFile(int i)
 		}
 		else		// If not.
 		{
-			if (*discChange_playlistError())	/* a playlist that did not resolve says which disc and why */
-				snprintf(feedback_string, sizeof(feedback_string), "%s", discChange_playlistError());
-			menu::MessageBox::getInstance().setMessage(feedback_string);
+			if (ret >= SMB_CANCELLED && ret <= SMB_NETINITERR)   /* the share did not come up for a game on it */
+			{
+				if (ret != SMB_CANCELLED)   /* the player's own B needs no message */
+					fileBrowserFrame_Error(&dir_entries[i], ret);
+			}
+			else
+			{
+				if (*discChange_playlistError())	/* a playlist that did not resolve says which disc and why */
+					snprintf(feedback_string, sizeof(feedback_string), "%s", discChange_playlistError());
+				menu::MessageBox::getInstance().setMessage(feedback_string);
+			}
 		}
 
 

@@ -33,6 +33,10 @@ namespace menu {
 #define LOADINGBAR_TEXT_WIDTH 100
 char loadingBarText[LOADINGBAR_TEXT_WIDTH];
 
+/* Back, pressed while the bar is up (the focus frame is the bar itself, so the press reaches Frame::updateFocus). */
+static bool cancelled;
+static void Func_LoadingBarCancel() { cancelled = true; }
+
 LoadingBar::LoadingBar()
 		: buttonImage(0),
 		  buttonFocusImage(0),
@@ -45,6 +49,8 @@ LoadingBar::LoadingBar()
 	buttonFocusImage = Resources::getInstance().getImage(Resources::IMAGE_DEFAULT_BUTTONFOCUS);
 
 	showFrame();
+	setBackFunc(Func_LoadingBarCancel);
+	setEnabled(true);
 
 	boxColor = (GXColor) {100, 100, 100, 210};
 	backColor = (GXColor) {0, 0, 0, 210};
@@ -58,25 +64,28 @@ LoadingBar::~LoadingBar()
 {
 }
 
-void LoadingBar::showBar(float percent, const char* string)
+bool LoadingBar::showBar(float percent, const char* string)
 {
 	loadingBarActive = true;
 	currentCursorFrame = Cursor::getInstance().getCurrentFrame();
 	Cursor::getInstance().setCurrentFrame(NULL);
 	currentFocusFrame = Focus::getInstance().getCurrentFrame();
-	Focus::getInstance().setCurrentFrame(NULL);
+	Focus::getInstance().setCurrentFrame(this);
 	percentComplete = percent;
 	//memset(loadingBarText, 0, LOADINGBAR_TEXT_WIDTH);
 	strncpy(loadingBarText, string, LOADINGBAR_TEXT_WIDTH);
 	loadingBarText[LOADINGBAR_TEXT_WIDTH - 1] = '\0';
 
+	cancelled = false;
 	menu::Gui::getInstance().draw();
+	const bool wasCancelled = cancelled;
 
 	loadingBarActive = false;
 	if (currentCursorFrame) Cursor::getInstance().setCurrentFrame(currentCursorFrame);
 	currentCursorFrame = NULL;
 	if (currentFocusFrame) Focus::getInstance().setCurrentFrame(currentFocusFrame);
 	currentFocusFrame = NULL;
+	return wasCancelled;
 }
 
 bool LoadingBar::getActive()
@@ -129,12 +138,13 @@ void LoadingBar::drawLoadingBar(Graphics& gfx)
 }
 
 extern "C" {
-	void LoadingBar_showBar(float percent, const char* string);
+	int LoadingBar_showBar(float percent, const char* string);
 }
 
-void LoadingBar_showBar(float percent, const char* string)
+/* 1 when the player pressed Back in the box. */
+int LoadingBar_showBar(float percent, const char* string)
 {
-	LoadingBar::getInstance().showBar(percent, string);
+	return LoadingBar::getInstance().showBar(percent, string);
 }
 
 } //namespace menu 

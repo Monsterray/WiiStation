@@ -558,7 +558,7 @@ int Load(fileBrowser_file *exe) {
 }
 
 // STATES
-void LoadingBar_showBar(float percent, const char* string);
+int LoadingBar_showBar(float percent, const char* string);
 
 /* Set by statetool.cpp around scripted saves and loads: no loading bar. It is drawn with raw
  * GX calls in the middle of a running game, which changes the GPU plugin's state -- and the
