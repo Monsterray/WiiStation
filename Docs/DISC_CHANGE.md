@@ -79,5 +79,11 @@ Disc 1..N) while the disc in the drive is one of them, and falls back to the fol
 that does not open, is empty, or whose first disc is missing is refused with a message box ("Cannot open
 Disc 1", the playlist's name under it) and the running game is untouched. A missing later disc shows
 "Cannot open Disc N" in the prompt; the old disc stays in the drive. The Recent list keeps the `.m3u` path.
+The shares mount in a network thread a few seconds after start-up, so a playlist whose first entry starts with
+`smb:` waits for the mount (`fileBrowser_SMB_waitMounted`, up to 30 s, in `waitForShare` of `disc_change.cpp`);
+a Recent entry or an autoboot chain of a playlist on the share no longer fails with "Cannot open Disc 1". When
+the wait fails the message box says why: "The network share is not set up", "The network is not connected" or
+"Cannot reach the network share" with the SMB error under it. A disc listed twice in a playlist is found at its
+first entry.
 Test: `scripts/chains/dc_ff9m3u.txt` (a playlist mixing a full path, `..\` with backslashes, a leading slash and
 `../`; the fixture is `.runs/m3u_fixture`, passed as `WSX_EXTRA_ISOS`).

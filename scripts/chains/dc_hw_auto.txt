@@ -1,0 +1,4 @@
+CHAIN
+6000 sd:/wiistation/dc_ff9prompt_auto.txt DiscChange=1 PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
+smb:/Modding Systems/PSX/ROMs/Final Fantasy IX/Final Fantasy IX (USA) (Disc 1)
+.cue
