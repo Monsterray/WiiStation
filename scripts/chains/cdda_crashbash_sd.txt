@@ -1,5 +1,0 @@
-CHAIN
-# Crash Bash on SD: does it also request CD audio that reads as zeros (seen on the DVD run)?
-3600 BiosDevice=1 BootThruBios=1
-sd:/wiistation/isos/Crash Bash
-Crash Bash [U] [SCUS-94570].cue

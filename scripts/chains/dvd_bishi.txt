@@ -1,5 +1,0 @@
-CHAIN
-# Bishi Bashi Special: a lone .bin with no sheet, from the real DVD
-3600 BiosDevice=1 BootThruBios=1
-dvd:/PSX Games/Bishi Bashi Special
-Bishi Bashi Special [E] [SLES-02537].bin

@@ -814,17 +814,6 @@ void cdrPlayReadInterrupt(void)
 
 	if (cdr.Play && !Config.Cdda) {
         cdrPrepCdda(read_buf, CD_FRAMESIZE_RAW / 4);
-#ifdef PERF_PROF
-		{
-			const u32 *w = (const u32 *)read_buf;
-			int i, nz = 0;
-			for (i = 0; i < CD_FRAMESIZE_RAW / 4 && !nz; i++)
-				nz = w[i] != 0;
-			PERF_INC(cdda_sectors);
-			if (nz)
-				PERF_INC(cdda_nonzero);
-		}
-#endif
 		SPU_playCDDAchannel(read_buf, CD_FRAMESIZE_RAW, psxRegs.cycle, 0);
 	}
 
