@@ -188,11 +188,14 @@ bool MenuContext::isRunning()
 		/* A scripted page: 30 frames on, once it has settled, its buttons and focus links go to the
 		 * log (scripts/menu_focus_check.py reads them). */
 		static unsigned graphPage, graphIn, probeT, probeIter;
-		static unsigned probeSig;
+		static unsigned probeSig, graphLogged;
 		if (graphIn && --graphIn == 0) {
-			char tag[16];
-			snprintf(tag, sizeof tag, "p%u", graphPage);
-			menu::Focus::getInstance().logGraph(tag);
+			if (graphPage != graphLogged) {   /* a page the tour repeats is logged once (tty.log holds 64 KB) */
+				char tag[16];
+				snprintf(tag, sizeof tag, "p%u", graphPage);
+				menu::Focus::getInstance().logGraph(tag);
+				graphLogged = graphPage;
+			}
 			if (autoinput_menubacktest) {
 				probeSig = backSignature();
 				probeT = 1;
@@ -200,7 +203,7 @@ bool MenuContext::isRunning()
 		}
 		/* "menubacktest": B from each kind of controller on the page just logged (mode = how many
 		 * pages the tour has opened so far, mod 5): pad 0, pads 2-4 before they joined, then pad 2
-		 * after joining with a D-pad press. The page must have changed 40 frames on. */
+		 * after joining with a D-pad press. The page must have changed 28 frames on. */
 		if (probeT) {
 			const unsigned mode = probeIter % 5;
 			const unsigned pad = mode < 4 ? mode : 1;
@@ -210,7 +213,7 @@ bool MenuContext::isRunning()
 				menu::menu_probe_keys[pad] = 0;
 			else if (probeT == 16 && mode == 4)
 				menu::menu_probe_keys[pad] = PAD_BUTTON_B;
-			else if (probeT == 40) {
+			else if (probeT == 28) {   /* before the tour's next page, 30 frames after this one's graph */
 				const bool left = backSignature() != probeSig;
 				SysPrintf("BK p%u mode%u pad%u %s\n", graphPage, mode, pad + 1, left ? "left" : "STAYED");
 				probeT = 0;
@@ -276,6 +279,10 @@ bool MenuContext::isRunning()
 				setActiveFrame(FRAME_CUSTOMIZECOOP, (int)autoinput_menupage - 21);
 			else if (autoinput_menupage >= 40 && autoinput_menupage <= 65)
 				setActiveFrame(FRAME_CONFIGUREBUTTONS, (int)autoinput_menupage - 40);   /* Configure Buttons, by virtual controller */
+			else if (autoinput_menupage == 66)   /* USB Pad Test */
+				setActiveFrame(FRAME_USBPADTEST, 0);
+			else if (autoinput_menupage == 67)   /* Account (a Mii's login) */
+				setActiveFrame(FRAME_ACCOUNT, 0);
 			else if (autoinput_menupage == 70)
 				Func_LoadFromSD();   /* Load ROM > Load from SD: the RomDir folders */
 			else if (autoinput_menupage == 72)

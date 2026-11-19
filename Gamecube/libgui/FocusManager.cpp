@@ -26,6 +26,7 @@
 #include "Button.h"
 #include "GraphicsGX.h"
 #include "FocusMarks.h"
+extern "C" void SysPrintf(const char *fmt, ...);
 
 #include "../../HidController/KernelHID.h"
 #include "../menu/ListRepeat.h"
@@ -207,7 +208,7 @@ Focus::Focus()
 		  shared(true),
 		  joinTarget(0),
 		  joinLit(false),
-		  switchSource(-1),
+		  lastSource(-1),
 		  primaryFocusOwner(0),
 		  secondaryFocusOwner(0),
 		  returnFocus(0),
@@ -302,10 +303,11 @@ void Focus::updateFocus()
 		if (shared && joinLit) primaryFocusOwner->setFocus(true);
 		returnFocus = NULL;
 		frameSwitch = false;
-		/* The controller whose press changed the page keeps its marker, on the new page's
-		 * default button (or the one a Back returns to). The others stay hidden until they move. */
-		const int carry = mark_carry_source(switchSource, shared, joinTarget != NULL);
-		switchSource = -1;
+		/* The controller that pressed last keeps its marker, on the new page's default button (or
+		 * the one a Back returns to), whether its own press changed the page or code did later
+		 * (a deferred switch). The others stay hidden until they move. */
+		const int carry = mark_carry_source(lastSource, shared, joinTarget != NULL);
+		SysPrintf("FC last=%d shared=%d carry=%d\n", lastSource, shared ? 1 : 0, carry);   /* the seat carry, for the focus probes */
 		if (carry >= 0)
 		{
 			srcOwner[carry] = joinTarget;
@@ -374,6 +376,8 @@ void Focus::updateFocus()
 			focusDirection = DIRECTION_NONE;
 			buttonsDown = 0;
 		}
+		else if (focusDirection != DIRECTION_NONE || buttonsDown)
+			lastSource = s;
 
 		if (shared)
 			primaryFocusOwner = pressOn(primaryFocusOwner, focusDirection, buttonsDown);
@@ -411,7 +415,6 @@ void Focus::updateFocus()
 		{
 			changed = true;
 			hideAll();
-			switchSource = s;
 		}
 	}
 
@@ -592,7 +595,6 @@ void Focus::removeComponent(Component* component)
 
 /* One line per button of the frame on screen: where it is, whether it can take focus, and where each
  * direction leads (an index into the same listing, -1 for none). scripts/menu_focus_check.py reads it. */
-extern "C" void SysPrintf(const char *fmt, ...);
 void Focus::logGraph(const char *tag)
 {
 	if (!currentFrame)

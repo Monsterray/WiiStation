@@ -52,6 +52,9 @@ public:
 	/* A Wii Remote's pointer moved onto a button: that remote's focus goes there. False when it
 	 * cannot (a page change is pending). */
 	bool pointAt(int source, Component* button);
+	/* A press that did not come through updateFocus (a pointer click) was this source's: its marker is
+	 * the one a page change keeps. */
+	void notePress(int source) { if (source >= 0 && source < NUM_SRC) lastSource = source; }
 	/* The corner tiles of the buttons that have a focus (multi-focus mode only) */
 	void drawMarks(Graphics& gfx);
 	/* A source's seat: the player 1..8 (0 = none) and its label ("1", "1A", "-") */
@@ -93,7 +96,8 @@ private:
 	bool shared;					/* the mode of the last frame */
 	Component* joinTarget;			/* where a controller's first press puts its focus */
 	bool joinLit;
-	int switchSource;				/* the source whose press changed the page (-1 none): its marker stays */
+	int lastSource;					/* the source that pressed last (-1 none): after a page change, from its press or from
+									 * code (a deferred switch, a script), its marker stays */
 	void hideAll();
 	void relight();
 	ComponentList focusList;

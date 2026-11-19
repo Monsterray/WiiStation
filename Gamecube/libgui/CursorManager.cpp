@@ -322,6 +322,7 @@ void Cursor::setCursorFocus(Component* component)
 	if (buttonsPressed & WPAD_BUTTON_B) buttonsDown |= Focus::ACTION_BACK;
 #endif
 	if (freezeAction) buttonsDown = 0;
+	if (buttonsDown && activeChan >= 0) Focus::getInstance().notePress(Focus::SRC_WII + activeChan);
 	if (component) newHoverOverComponent = Focus::getInstance().pressOn(component, 0/*focusDirection*/, buttonsDown);
 	if (newHoverOverComponent) 
 	{

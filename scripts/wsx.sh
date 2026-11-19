@@ -500,8 +500,9 @@ menu)
 		cp -f "$input" "$out/input.txt"; flag=(--input "$out/input.txt")
 	fi
 	inp="$out/input.txt"
+	menu_env=KEEP=100000; [ -z "${MENU_NOFRAMES:-}" ] || menu_env=FRAMES_DUMP=False   # MENU_NOFRAMES=1: no frames, so tty.log flushes sooner (focus probes)
 	menu_run() {   # menu_run RUN DOL: every frame kept (KEEP), no audio dump
-		bash "$0" run "$1" --realtime --dol "$2" --autoboot none --input "$inp" --secs "$secs" --nodump --env KEEP=100000 ${msets:+--set "$msets"} > "$out/$1.log" 2>&1
+		bash "$0" run "$1" --realtime --dol "$2" --autoboot none --input "$inp" --secs "$secs" --nodump --env "$menu_env" ${msets:+--set "$msets"} > "$out/$1.log" 2>&1
 		echo "run $1: exit $? (log $out/$1.log)"
 	}
 	menu_run "menu_${name}_a" "$dolA"

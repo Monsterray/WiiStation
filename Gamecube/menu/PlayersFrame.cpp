@@ -647,7 +647,7 @@ menu::Component *PlayersBoard::updateFocus(int direction, int buttonsPressed)
 		for (int i = 0; i < 4; i++)
 			aHeld |= (w[i].btns_h & WPAD_BUTTON_A) != 0;
 		int k = coinAt(px, py), c = cardAt(px, py);
-		if (b && !aHeld && !dragging && k < 0 && c < 0) {   /* B over nothing: put back, leave Co-Op, Back */
+		if (b && !aHeld && !dragging) {   /* B anywhere: put back, leave Co-Op, Back */
 			if (held >= 0) held = -1;
 			else if (coop >= 0) { leaveCoop(); onCards = false; }
 			else Func_ReturnFromPlayers();
@@ -712,6 +712,7 @@ menu::Component *PlayersBoard::updateFocus(int direction, int buttonsPressed)
 		if (held >= 0) { held = -1; onCards = false; }
 		else if (!group && playerSeat[seats[card]][0]) playerSeat[seats[card]][0] = 0;
 		else if (coop >= 0) leaveCoop();
+		else Func_ReturnFromPlayers();   /* B is Back on every page: an empty seat has nothing left to clear */
 	}
 	return this;
 }

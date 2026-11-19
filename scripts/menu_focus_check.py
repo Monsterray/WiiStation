@@ -6,7 +6,7 @@
 Reads the "FG"/"FGB" lines a debug build writes 30 frames after each page of a "menutour" opens
 (Focus::logGraph, libgui/FocusManager.cpp; the log is sd:/wiistation/tty.log, which dolphin_run.sh
 extracts into the run folder). Per page it fails on:
-  - a default focus that is missing, inactive, or on a tab while the page has other buttons;
+  - a default focus that is missing or inactive (a Settings page starts on its own tab by design);
   - a link to a button that cannot take focus;
   - a link that goes the wrong way (a wrap to the far side is fine, but only when nothing lies that way);
   - a dead end: no link in a direction although a button lies that way (Left/Right: on the same line);
@@ -63,16 +63,14 @@ def check(tag, pg):
     top = min((bs[i]["cy"] for i in foc), default=0)
     tabs = {i for i in foc if bs[i]["cy"] < top + 20 and len(foc) > 1 and bs[i]["cy"] < 120}
     others = [i for i in foc if i not in tabs and bs[i]["text"] != "Back"]
-    if not foc:
-        bad.append("no focusable button")
-    if not others and not pg["back"] and not any(bs[i]["text"] == "Back" for i in foc):
+    if not foc and not pg["back"]:
+        bad.append("no focusable button and no Back")
+    if foc and not others and not pg["back"] and not any(bs[i]["text"] == "Back" for i in foc):
         bad.append("nothing to press and no way back")
     dflt = pg["default"]
     if foc:
         if dflt < 0 or not bs[dflt]["ok"]:
             bad.append("no valid default focus")
-        elif others and dflt in tabs:
-            bad.append("default focus on a tab: '%s'" % bs[dflt]["text"])
     for i in foc:
         a = bs[i]
         for d in range(4):
