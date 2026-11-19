@@ -54,6 +54,7 @@ extern "C" char achievementUTCOffset[256];   /* ra_transport.c: Official mode's 
 #include "menu/MenuContext.h"
 #include "libgui/IPLFont.h"
 #include "libgui/MessageBox.h"
+#include "libgui/FocusManager.h"
 
 extern char * GetGameBios(char * biosPath, char * fileName, int isoFileNameLen);
 extern char* filenameFromAbsPath(char* absPath);
@@ -2319,6 +2320,7 @@ void go(void) {
 	ach_shot_flush();           /* the unlock pictures of this stretch are files before the book can show them */
 	ach_toast_menu_opened();    /* a pop-up on screen: the menu opens the book on its achievement */
 	hb_phase("menu", "game stopped");
+	menu::Focus::getInstance().forgetPresses();   /* the menu opens with no marker from the last session */
 #if PERF_PLAY
 	perf_report();   /* this stretch's counters: the next start from the menu zeroes them */
 	playLogGo("menu");

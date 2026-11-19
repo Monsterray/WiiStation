@@ -307,7 +307,9 @@ void Focus::updateFocus()
 		 * the one a Back returns to), whether its own press changed the page or code did later
 		 * (a deferred switch). The others stay hidden until they move. */
 		const int carry = mark_carry_source(lastSource, shared, joinTarget != NULL);
+#ifdef PERF_PROF
 		SysPrintf("FC last=%d shared=%d carry=%d\n", lastSource, shared ? 1 : 0, carry);   /* the seat carry, for the focus probes */
+#endif
 		if (carry >= 0)
 		{
 			srcOwner[carry] = joinTarget;
@@ -593,6 +595,7 @@ void Focus::removeComponent(Component* component)
 	}
 }
 
+#ifdef PERF_PROF
 /* One line per button of the frame on screen: where it is, whether it can take focus, and where each
  * direction leads (an index into the same listing, -1 for none). scripts/menu_focus_check.py reads it. */
 void Focus::logGraph(const char *tag)
@@ -624,6 +627,7 @@ void Focus::logGraph(const char *tag)
 		          l[DIRECTION_LEFT], l[DIRECTION_RIGHT], l[DIRECTION_DOWN], l[DIRECTION_UP]);
 	}
 }
+#endif /* PERF_PROF */
 
 Frame* Focus::getCurrentFrame()
 {

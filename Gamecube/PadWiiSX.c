@@ -372,7 +372,9 @@ void autoinput_load(void)
 				continue;
 			}
 			if (sscanf(line, "menupage %u", &v) == 1) { autoinput_menupage = v; continue; }
+#ifdef PERF_PROF   /* the focus probes: debug builds only */
 			if (!strncmp(line, "menubacktest", 12)) { autoinput_menubacktest = 1; continue; }
+#endif
 			if (!strncmp(line, "menutour", 8)) {
 				const char *s = line + 8; int w;
 				while (autoinput_menutours < 160 && sscanf(s, "%u%n", &v, &w) == 1)

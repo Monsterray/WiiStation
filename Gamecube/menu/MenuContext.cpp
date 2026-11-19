@@ -144,14 +144,20 @@ extern "C" {
 
 bool MainFrame_gameStarted();   /* MainFrame.cpp */
 void Func_PlayGame();            /* MainFrame.cpp */
-namespace menu { extern u16 menu_script_keys; extern u16 menu_probe_keys[4]; }   /* InputManager.cpp */
+namespace menu { extern u16 menu_script_keys; }   /* InputManager.cpp */
+#ifdef PERF_PROF
+namespace menu { extern u16 menu_probe_keys[4]; }
 extern "C" { extern unsigned autoinput_menubacktest; void SysPrintf(const char *fmt, ...); }
+#endif
 
+#ifdef PERF_PROF
 /* Which screen is up (the probe asks whether a B left it: every B goes to another frame) */
 static unsigned backSignature()
 {
 	return (unsigned)(size_t)menu::Focus::getInstance().getCurrentFrame();
 }
+
+#endif
 
 static int smbPageWait;   /* menupage 71: frames left to wait for the share */
 
@@ -185,6 +191,7 @@ bool MenuContext::isRunning()
 		static int framesUntilMenuPage = 30, framesUntilOpenPage = 10;
 		unsigned page = 0;
 		static unsigned tourI, tourWait;
+#ifdef PERF_PROF   /* the focus probes (menu_focus_check.py, menubacktest): debug builds only */
 		/* A scripted page: 30 frames on, once it has settled, its buttons and focus links go to the
 		 * log (scripts/menu_focus_check.py reads them). */
 		static unsigned graphPage, graphIn, probeT, probeIter;
@@ -222,6 +229,7 @@ bool MenuContext::isRunning()
 			if (probeT)
 				probeT++;
 		}
+#endif
 		if (tourI && tourI < autoinput_menutours && --tourWait == 0) {
 			page = autoinput_menutour[tourI++];
 			tourWait = 60;
@@ -254,8 +262,10 @@ bool MenuContext::isRunning()
 			framesUntilOpenPage = 10;
 		}
 		if (page) {
+#ifdef PERF_PROF
 			graphPage = page;
 			graphIn = 30;
+#endif
 			labPages++;
 			labLastPage = page;
 			autoinput_menupage = page;

@@ -163,12 +163,14 @@ void Func_ReturnFromPlayers()
 
 } // namespace
 
+static const int BACK_GRACE = 8;   /* frames a pointer B over a Mii waits for its A (about 130 ms) */
+
 class PlayersBoard : public menu::glue::Board
 {
 public:
 	PlayersBoard() { turn = 0; memset(img, 0, sizeof img); memset(serial, 0, sizeof serial); memset(imgSrc, 0, sizeof imgSrc); reset(); }
 	~PlayersBoard() { for (int i = 0; i < PLAYERS_MAX; i++) delete img[i]; }
-	void reset() { page = 0; focus = 0; onCards = false; onEdit = false; card = 0; held = -1; dragging = false; pointer = false; coop = -1; checked = false; editKey[0] = 0; editRow = 0; }
+	void reset() { page = 0; focus = 0; onCards = false; onEdit = false; card = 0; held = -1; dragging = false; pointer = false; backWait = 0; coop = -1; checked = false; editKey[0] = 0; editRow = 0; }
 	menu::Component *updateFocus(int direction, int buttonsPressed);
 
 private:
@@ -181,6 +183,7 @@ private:
 	int page, focus, card, held;     /* held: the Mii picked up (pad, or a pointer click), -1 none */
 	int coop;                        /* the port whose Co-Op players are shown, -1 the ports */
 	bool onCards, onEdit, dragging, pointer;
+	int backWait;                    /* frames until a pointer B over a coin or card acts: A may still join it as a drag */
 	char editKey[PLAYERS_KEY];       /* the Mii whose player settings show, "" the board */
 	int editRow;                     /* the settings' focus: 0 the account, 1 Official */
 	bool checked;                    /* the seats were checked against the Miis on this Wii */
@@ -195,6 +198,7 @@ private:
 	int pages() const { int n = players_count(); return n > 0 ? (n + PER_PAGE - 1) / PER_PAGE : 1; }
 	int onPage() const { int n = players_count() - page * PER_PAGE; return n < 0 ? 0 : n < PER_PAGE ? n : PER_PAGE; }
 	void seatOn(int c, int mii);
+	void pointerBack();
 	void openCoop(int port);
 	void leaveCoop() { card = coop == 1 && padType[0] == PADTYPE_MULTITAP ? 4 : coop; coop = -1; }
 	void drawCoin(menu::Graphics &gfx, int i, int x, int y, int size, u8 alpha);
@@ -413,6 +417,7 @@ void PlayersBoard::readPointer()
 	pointer = chan >= 0;
 	if (!pointer) {
 		dragging = false;
+		backWait = 0;
 		return;
 	}
 	px = screenMode ? (int)(w[chan].ir.x * 848 / 640 - 104) : (int)w[chan].ir.x;
@@ -422,6 +427,10 @@ void PlayersBoard::readPointer()
 		return;
 	}
 	bool ab = (w[chan].btns_h & WPAD_BUTTON_A) && (w[chan].btns_h & WPAD_BUTTON_B);
+	if (backWait > 0 && (ab || dragging))   /* A came with the B: the start of a drag, not a Back */
+		backWait = 0;
+	else if (backWait > 0 && --backWait == 0)
+		pointerBack();
 	if (!dragging && ab) {
 		int k = coinAt(px, py), c = cardAt(px, py);
 		int mii = k >= 0 ? page * PER_PAGE + k : c >= 0 && !isGroup(seats[c]) ? players_find(playerSeat[seats[c]]) : -1;
@@ -632,6 +641,14 @@ void PlayersBoard::paint(menu::Graphics &gfx)
 	gfx.setTEV(GX_PASSCLR);
 }
 
+/* B from the pointer: put the Mii back, leave Co-Op, else leave the page. */
+void PlayersBoard::pointerBack()
+{
+	if (held >= 0) held = -1;
+	else if (coop >= 0) { leaveCoop(); onCards = false; }
+	else Func_ReturnFromPlayers();
+}
+
 /* Presses, from the pointer (direction 0) and from the pads. Always this: B never falls
  * through to the frame unless it means Back. */
 menu::Component *PlayersBoard::updateFocus(int direction, int buttonsPressed)
@@ -648,9 +665,10 @@ menu::Component *PlayersBoard::updateFocus(int direction, int buttonsPressed)
 			aHeld |= (w[i].btns_h & WPAD_BUTTON_A) != 0;
 		int k = coinAt(px, py), c = cardAt(px, py);
 		if (b && !aHeld && !dragging) {   /* B anywhere: put back, leave Co-Op, Back */
-			if (held >= 0) held = -1;
-			else if (coop >= 0) { leaveCoop(); onCards = false; }
-			else Func_ReturnFromPlayers();
+			/* A drag is A+B held on a Mii, and the two rarely land on one frame: over a coin or
+			 * card the B waits a few frames to see whether the A follows. Over empty space it goes at once. */
+			if (k >= 0 || c >= 0) backWait = BACK_GRACE;
+			else pointerBack();
 		} else if (a && !b) {
 			int o = officialAt(px, py);
 			if (o >= 0 && held < 0) snprintf(playersOfficial, sizeof playersOfficial, "%s", playerSeat[seats[o]]);   /* one is on */

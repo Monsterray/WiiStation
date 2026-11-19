@@ -90,8 +90,12 @@ extern "C" char autoinput_menukeys[64];
 u16 menu_script_keys;
 /* The same for GameCube pads 2..4 ("menukeysp"): each is that pad's own press, so it joins first */
 u16 menu_script_keys_pad[4];
+#ifdef PERF_PROF
 /* Keys the menu probe (MenuContext.cpp, "menubacktest") holds on each pad, from code */
 u16 menu_probe_keys[4];
+#else
+static const u16 menu_probe_keys[4] = { 0, 0, 0, 0 };   /* no probe in release builds */
+#endif
 extern "C" unsigned autoinput_padkeys_frame[4];
 extern "C" char autoinput_padkeys[4][64];
 

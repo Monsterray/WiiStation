@@ -32,8 +32,10 @@ public:
 	void addComponent(Component* component);
 	void removeComponent(Component* component);
 	Frame* getCurrentFrame();
+#ifdef PERF_PROF
 	/* Debug: writes the frame's buttons and their focus links to the log (menu focus check). */
 	void logGraph(const char *tag);
+#endif
 	void setCurrentFrame(Frame* frame);
 	void setFocusActive(bool active);
 	void clearInputData();
@@ -55,6 +57,8 @@ public:
 	/* A press that did not come through updateFocus (a pointer click) was this source's: its marker is
 	 * the one a page change keeps. */
 	void notePress(int source) { if (source >= 0 && source < NUM_SRC) lastSource = source; }
+	/* The menu opens anew (the game stopped): the last press belonged to a seat that may be unplugged now. */
+	void forgetPresses() { lastSource = -1; }
 	/* The corner tiles of the buttons that have a focus (multi-focus mode only) */
 	void drawMarks(Graphics& gfx);
 	/* A source's seat: the player 1..8 (0 = none) and its label ("1", "1A", "-") */
