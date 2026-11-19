@@ -1,4 +1,0 @@
-CHAIN
-650 sd:/wiistation/ach_hw_local.txt Achievements=4 AchievementSpectator=1 FPS=0 PadAutoAssign=1 Player1="" Player2=""
-sd:/wiistation/isos/Spyro the Dragon
-Spyro the Dragon [NTSC-U] [SCUS-94228].cue

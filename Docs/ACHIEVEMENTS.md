@@ -963,26 +963,37 @@ Every way a set can fail to appear shows a warning card, in Local and in Officia
 to the log as `Achievements: on screen: TITLE / DESCRIPTION` (debug builds). A change of mode needs
 a game reload: the mode is read when a game loads.
 
-| Title | Meaning |
-|---|---|
-| Local: no saved set | no answer from the server and no copy on the card: no network, TLS seed, clock or certificate problem, or a server error; the second line says which (for example "certificate not accepted: check cacert.pem and the Wii's date (curl 60)") |
-| Local: no account | no `ra_account.ini` and no linked Mii account |
-| Local: login failed | RetroAchievements refused the account in `ra_account.ini` |
-| Local: disc not on RA | RetroAchievements does not know this dump (another version of the game) |
-| Local: no set | any other answer of the server; the second line is its words |
-| Local: journal error | the Local journal on the card cannot be read; nothing is earned |
-| No set for a .exe | a .exe has no disc to identify |
-| Disc not identified | the disc image has no PS1 boot file, or cannot be read for its hash |
-| Official: no set | no answer from the server (login or game load); the second line says why, as for Local |
-| Official: not signed in | the account file is missing or RetroAchievements refused it |
-| Official: no set | the server answered but the set did not load; the second line is its words |
-| Disc not on RA | Official: RetroAchievements does not know this dump |
+The kind of the failure comes from the code rc_client reports for the request that failed
+(`ach_fail_classify` in `Gamecube/ach_cards.h`), never from the words of an error. The texts are in the
+same file (`ACH_CARDS_LOCAL`, `ACH_CARDS_OFFICIAL`); the transport's reasons are in `Gamecube/ra_why.h`.
 
-Titles are cut after about 22 characters on the card ("..."), so the title says the kind and the
-second line says why.
+| Kind | Local title | Official title | Second line |
+|---|---|---|---|
+| no account file | Local: no account | Official: no account | Add ra_account.ini or link one |
+| login refused | Local: login failed | Official: login failed | RA refused this account's login |
+| account denied | Local: access denied | Official: access denied | RA denied this account access |
+| disc not known to RA | Local: disc not on RA | Disc not on RA | RA has no set for this version |
+| no answer (a curl error, HTTP 5xx, or the transport never started) | Local: no saved set | Official: no connection | the transport's reason, for example "Name lookup failed (curl 6)", "Server error: HTTP 503", "tls_seed.bin missing on the card", "Bad cacert.pem or Wii date (curl 77)" |
+| any other answer | Local: no set | Official: no set | the server's words |
 
-Test hook (debug builds only, `PERF_PROF`): a file `sd:/wiistation/achievements/test_fault.txt`
-makes `Gamecube/ra_transport.c` answer every request as a failing server. The first line is `net`
-(no connection), `http <code>` (HTTP error), `set-http <code>` (only the set request fails with
-that code) or `set-error` (the server answers with an error in its JSON). Chain and fixtures:
-`scripts/chains/ach_fault.txt`, `tests/fixtures/ach_fault/`.
+Cards that are not a failure kind: "Local: journal error" (the Local journal on the card cannot be read;
+nothing is earned), "No set for a .exe", "Disc not identified" (no PS1 boot file, or the disc cannot be read
+for its hash).
+
+Each text must fit its line (234 px at scale 0.8 for a title, 240 px at 0.56 for a second line):
+`tests/ach_cards_test.c` measures all of them with `fonts/En.dat` and runs in `scripts/test-achievements.sh`.
+
+Test server (debug and play builds, `PERF_PROF`; `scripts/make_release.py` refuses a DOL that contains it):
+a file `sd:/wiistation/achievements/test_fault.txt` makes `Gamecube/ra_fault.c` answer every request in place
+of the network (`ra_transport_set_backend`): nothing leaves the console. One rule per line, the first that
+matches answers: `WHEN... : ANSWER [BODY]`. WHEN is `*` or `name=value` pairs: a parameter of the request
+(`r=login2`, `u=`, `m=`, `g=`) and `load=N`, the Nth game load of the boot. ANSWER is an HTTP status with
+the JSON body after it, or `curl:N` for a request that failed with curl's error N. A request no rule
+matches fails as `curl:7` and the log says so. `scripts/ach_cards_check.py dolphin` runs
+`scripts/chains/ach_cards.txt` (11 loads of one game, each against its own rule in
+`tests/fixtures/ach_cards/achievements/test_fault.txt`), compares each `on screen:` line with the one
+expected, and boots twice more with no TLS seed and with a bad `cacert.pem`. It exits 1 on any
+difference. `ach_cards_check.py wii` runs the first boot on the bench Wii (only `test_fault.txt` is
+put on its card; a Local load may use a saved set there instead of failing). One thing to know when
+writing rules: rc_client remembers a hash RA does not know, so an unknown-disc answer must be the last set
+load of a boot.

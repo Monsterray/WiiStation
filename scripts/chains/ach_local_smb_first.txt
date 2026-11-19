@@ -1,6 +1,0 @@
-CHAIN
-# Local mode on the bench Wii: the first game of the boot is from the SMB share (no network use before it),
-# the set read out with achdump. wii_lab.py --smb-from <settings.ini>
-400 sd:/wiistation/ach_local_dump.txt Achievements=4 FPS=0
-smb:/Modding Systems/PSX/ROMs/Ape Escape
-.cue

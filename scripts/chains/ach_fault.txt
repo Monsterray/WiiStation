@@ -1,8 +1,0 @@
-CHAIN
-# A failing RetroAchievements server, from a test file on the card (Gamecube/ra_transport.c, fault_answer; debug builds only):
-# Official or Local, Mii 82625a00 (linked to rina_ra) seated; the failure card shows over the game for a few seconds.
-#   scripts/wsx.sh chain NAME scripts/chains/ach_fault.txt --card tests/fixtures/ach_fault/net --set Achievements=3 --env FRAMES_DUMP=True --env KEEP=100000
-#   (net | http404 | http500 | seterr; Achievements=4 for Local; hardware: scripts/wii_run.py ... --put tests/fixtures/ach_fault/net/achievements/test_fault.txt=sd:/wiistation/achievements/test_fault.txt)
-1000 sd:/wiistation/ach_fault.txt FPS=0 PadAutoAssign=1 Player1="82625a00c2123456" Player2="82626573c2123456"
-sd:/wiistation/isos/Spyro the Dragon
-Spyro the Dragon [NTSC-U] [SCUS-94228].cue

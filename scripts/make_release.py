@@ -47,6 +47,8 @@ def main():
     if o.dol.read_bytes().find(b"WS-RA-TRANSPORT:curl+mbedtls") < 0:
         sys.exit(f"{o.dol.name} has the stub achievement transport (no HTTPS): Official mode cannot work.\n"
                  "Run scripts/build-ra-https.sh, then rebuild (SETUP.md, 'Official mode HTTPS stack').")
+    if o.dol.read_bytes().find(b"test_fault.txt") >= 0:   # Gamecube/ra_fault.c: a fake RetroAchievements server, test builds only
+        sys.exit(f"{o.dol.name} contains the achievement test server (PERF_PROF): build it with scripts/wsx.sh build release.")
     newest = int(git("log", "-1", "--format=%ct"))
     if o.dol.stat().st_mtime < newest:
         sys.exit(f"{o.dol.name} is older than the newest commit: rebuild it")

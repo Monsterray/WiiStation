@@ -1,3 +1,0 @@
-# scripts/chains/ach_fault.txt: a pad on ports 1 and 2 (a seat counts only with a pad)
-1 0000
-p2 1 0000

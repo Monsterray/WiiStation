@@ -1,9 +1,0 @@
-CHAIN
-# Local mode (Achievements=4) on the bench Wii: a game from the SD card, then one from the SMB share
-# (wii_lab.py --smb-from <settings.ini>). The log says what each load did: disc hash, set, errors.
-400 sd:/wiistation/ach_local_dump.txt Achievements=4 FPS=0
-sd:/wiistation/isos/Spyro the Dragon
-Spyro the Dragon [NTSC-U] [SCUS-94228].cue
-400 sd:/wiistation/ach_local_dump.txt Achievements=4 FPS=0
-smb:/Modding Systems/PSX/ROMs/Ape Escape
-.cue
