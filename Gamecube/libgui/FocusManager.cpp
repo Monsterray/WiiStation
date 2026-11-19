@@ -548,6 +548,8 @@ void Focus::drawMarks(Graphics &gfx)
 /* Runs a press on target. NULL means the frame itself (its Back func). */
 Component* Focus::pressOn(Component* target, int direction, int buttons)
 {
+	if (!target && !currentFrame)
+		return NULL;
 	bool prevBack = actionBack;
 	Component* prevOwner = actionOwner;
 	actionBack = (buttons & ACTION_BACK) != 0;
@@ -585,6 +587,39 @@ void Focus::removeComponent(Component* component)
 	if(iter != focusList.end())
 	{
 		focusList.erase(iter);
+	}
+}
+
+/* One line per button of the frame on screen: where it is, whether it can take focus, and where each
+ * direction leads (an index into the same listing, -1 for none). scripts/menu_focus_check.py reads it. */
+extern "C" void SysPrintf(const char *fmt, ...);
+void Focus::logGraph(const char *tag)
+{
+	if (!currentFrame)
+		return;
+	const ComponentList &kids = currentFrame->children();
+	Button *btn[96];
+	int n = 0;
+	for (ComponentList::const_iterator it = kids.begin(); it != kids.end() && n < 96; ++it)
+		if ((*it)->getType() == Component::TYPE_BUTTON && (*it)->isVisible())
+			btn[n++] = static_cast<Button *>(*it);
+	int def = -1;
+	for (int i = 0; i < n; i++)
+		if (btn[i] == currentFrame->getDefaultFocus())
+			def = i;
+	SysPrintf("FG %s n=%d back=%d default=%d\n", tag, n, currentFrame->hasBack() ? 1 : 0, def);
+	for (int i = 0; i < n; i++) {
+		int l[5] = { -1, -1, -1, -1, -1 };
+		for (int d = DIRECTION_LEFT; d <= DIRECTION_UP; d++) {
+			Component *t = btn[i]->focusTarget(d);
+			for (int j = 0; t && j < n; j++)
+				if (btn[j] == t)
+					l[d] = j;
+		}
+		SysPrintf("FGB %s %d \"%s\" %d %d %d %d act=%d ok=%d L=%d R=%d D=%d U=%d\n", tag, i, btn[i]->getText(),
+		          (int)btn[i]->getX(), (int)btn[i]->getY(), (int)btn[i]->getWidth(), (int)btn[i]->getHeight(),
+		          btn[i]->getActive() ? 1 : 0, btn[i]->canTakeFocus() ? 1 : 0,
+		          l[DIRECTION_LEFT], l[DIRECTION_RIGHT], l[DIRECTION_DOWN], l[DIRECTION_UP]);
 	}
 }
 

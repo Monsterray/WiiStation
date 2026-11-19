@@ -245,21 +245,22 @@ static bool known(const char *page, int kind)
 }
 
 /* Where the focus goes (the engine's job, so every page is held to the same rules):
- *  - the default focus is a focusable control that is not a tab (a page with a Back button lands on it);
- *  - a page with nothing to press but tabs has a Back button (a readout page can be left), and a page
- *    with something to press has none;
+ *  - the default focus is a focusable control, and not a tab when the page has something to press;
  *  - a link goes to a focusable control on its side of the source, or wraps round to the far side
  *    when nothing lies on its side;
  *  - a link is never missing while a focusable control lies strictly on that side (no dead end), except
  *    off a list item, whose Left/Right belong to the list. */
 static void checkFocusGraph(const Page &p, const Layout &lay, const char *name)
 {
-	bool pressable = false;
-	for (int i = 0; i < lay.n; i++)
-		if (lay.c[i].focusable && lay.c[i].role != ROLE_TAB && lay.c[i].role != ROLE_BACK)
+	bool pressable = false, any = false;
+	for (int i = 0; i < lay.n; i++) {
+		any = any || lay.c[i].focusable;
+		if (lay.c[i].focusable && lay.c[i].role != ROLE_TAB)
 			pressable = true;
-	check(p.backText ? (lay.back >= 0) == !pressable : lay.back < 0, "Back button exactly on pages with nothing to press", name);
-	if (lay.defaultFocus >= 0) {
+	}
+	if (!any)
+		check(lay.defaultFocus < 0, "a page with nothing focusable has no default focus", name);   /* B must leave it all the same */
+	else if (lay.defaultFocus >= 0) {
 		check(lay.c[lay.defaultFocus].focusable, "default focus is focusable", name);
 		check(pressable ? lay.c[lay.defaultFocus].role != ROLE_TAB : true, "default focus is a control, not a tab", name);
 	} else

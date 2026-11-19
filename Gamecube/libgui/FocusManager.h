@@ -32,6 +32,8 @@ public:
 	void addComponent(Component* component);
 	void removeComponent(Component* component);
 	Frame* getCurrentFrame();
+	/* Debug: writes the frame's buttons and their focus links to the log (menu focus check). */
+	void logGraph(const char *tag);
 	void setCurrentFrame(Frame* frame);
 	void setFocusActive(bool active);
 	void clearInputData();

@@ -311,7 +311,6 @@ static inline void buildOptionsPage(int page, int curTab, const SetBind &bind, S
 	o.page.standard = p.standard;
 	o.page.columns  = p.columns;
 	o.page.footer   = o.footer;
-	o.page.backText = "Back";		/* a page of readouts (Memory, ISO Info) gets one; any other page ignores it */
 }
 
 #endif

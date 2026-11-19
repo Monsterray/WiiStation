@@ -39,8 +39,8 @@ enum { nRows = engine::MAX_ROWS, nSlots = engine::MAX_SLOTS, nTexts = engine::MA
 static int rowTag(int row, int slot) { return (row + 1) * 256 + slot + 1; }
 
 PageView::PageView(Frame *owner, ActFn actFn, void *userData, ButtonFunc back, const char *title)
-	: frame(owner), pool(new Pool(owner, nTabs + nRows * nSlots + 1)),
-	  act(actFn), user(userData), backFn(back), titleString((char*)title), footerRow(-1), footerShown(-1)
+	: frame(owner), pool(new Pool(owner, nTabs + nRows * nSlots)),
+	  act(actFn), user(userData), titleString((char*)title), footerRow(-1), footerShown(-1)
 {
 	titleBox = new TextBox(&titleString, 0.0f, 0.0f, engine::grid::TEXT_SCALE, true);
 	frame->add(titleBox);
@@ -80,11 +80,6 @@ PageView::PageView(Frame *owner, ActFn actFn, void *userData, ButtonFunc back, c
 		}
 	}
 
-	/* The Back button of a page with nothing else to press (engine::Page::backText); tag 0 */
-	backString = emptyStr;
-	backW = pool->button(engine::ROLE_BACK, -1, 0, BTN_A_NRM, &backString, 0.0f, 0.0f, 0.0f, 0.0f, 0, back);
-	backW->setClickedCtx(click, this, BACK_TAG);
-
 	for (int i = 0; i < STD_HELP_LINES; i++)
 	{
 		footerString[i] = emptyStr;
@@ -116,12 +111,7 @@ PageView::~PageView()
 void PageView::click(void *self, int tag)
 {
 	PageView *v = (PageView*)self;
-	if (tag == BACK_TAG)
-	{
-		if (v->backFn)
-			v->backFn();
-	}
-	else if (tag < 0)
+	if (tag < 0)
 		v->act(v->user, -1, -tag - 1);
 	else
 		v->act(v->user, tag / 256 - 1, tag % 256 - 1);
@@ -147,8 +137,6 @@ void PageView::hideAll(void)
 		tabW[t]->setActive(false);
 		tabW[t]->setSelected(false);
 	}
-	backW->setVisible(false);
-	backW->setActive(false);
 	for (int i = 0; i < nRows; i++)
 	{
 		RowW &r = rowW[i];
@@ -173,7 +161,6 @@ Button *PageView::buttonFor(const engine::Control &c) const
 	switch (c.role)
 	{
 	case engine::ROLE_TAB:    return tabW[c.slot];
-	case engine::ROLE_BACK:   return backW;
 	case engine::ROLE_BUTTON:
 	case engine::ROLE_CHOICE: return rowW[c.row].btn[c.slot];
 	default:                  return NULL;
@@ -246,13 +233,6 @@ bool PageView::show(const engine::Page &page, bool engineLit)
 			placeButton(b, c, engineLit);
 			break;
 		}
-		case engine::ROLE_BACK:
-			backString = (char*)c.text;
-			backW->setStyle(BTN_STD);
-			backW->setPlain(true);
-			backW->setArrows(false);
-			placeButton(backW, c, false);
-			break;
 		}
 	}
 	linkButtons();

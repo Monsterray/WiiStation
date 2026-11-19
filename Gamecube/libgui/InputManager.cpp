@@ -90,6 +90,8 @@ extern "C" char autoinput_menukeys[64];
 u16 menu_script_keys;
 /* The same for GameCube pads 2..4 ("menukeysp"): each is that pad's own press, so it joins first */
 u16 menu_script_keys_pad[4];
+/* Keys the menu probe (MenuContext.cpp, "menubacktest") holds on each pad, from code */
+u16 menu_probe_keys[4];
 extern "C" unsigned autoinput_padkeys_frame[4];
 extern "C" char autoinput_padkeys[4][64];
 
@@ -124,8 +126,8 @@ static u16 scripted_menu_keys(void)
 	static unsigned frame;
 	unsigned f = ++frame;
 	for (int p = 1; p < 4; p++)
-		menu_script_keys_pad[p] = scripted_keys(autoinput_padkeys[p], autoinput_padkeys_frame[p], f);
-	return scripted_keys(autoinput_menukeys, autoinput_menukeys_frame, f);
+		menu_script_keys_pad[p] = scripted_keys(autoinput_padkeys[p], autoinput_padkeys_frame[p], f) | menu_probe_keys[p];
+	return scripted_keys(autoinput_menukeys, autoinput_menukeys_frame, f) | menu_probe_keys[0];
 }
 
 void Input::refreshInput()

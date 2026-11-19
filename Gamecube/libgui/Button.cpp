@@ -151,7 +151,9 @@ void Button::setReturn(ButtonFunc newReturnFunc)
 
 void Button::doReturn()
 {
+	/* B is Back on every page: a button with no Back of its own leaves by the frame's */
 	if (returnFunc) returnFunc();
+	else Focus::getInstance().pressOn(NULL, Focus::DIRECTION_NONE, Focus::ACTION_BACK);
 }
 
 void Button::setClicked(ButtonFunc newClickedFunc)

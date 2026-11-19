@@ -133,7 +133,7 @@ extern "C" {
 	void autoinput_load(void);
 	void autoinput_reset(const char *path);
 	extern unsigned autoinput_menupage;
-	extern unsigned autoinput_menutour[40], autoinput_menutours;
+	extern unsigned autoinput_menutour[160], autoinput_menutours;
 	extern unsigned autoinput_menuopen_page;
 	extern unsigned autoinput_menukeys_frame;
 	extern char autoinput_menukeys[64];
@@ -144,7 +144,14 @@ extern "C" {
 
 bool MainFrame_gameStarted();   /* MainFrame.cpp */
 void Func_PlayGame();            /* MainFrame.cpp */
-namespace menu { extern u16 menu_script_keys; }   /* InputManager.cpp */
+namespace menu { extern u16 menu_script_keys; extern u16 menu_probe_keys[4]; }   /* InputManager.cpp */
+extern "C" { extern unsigned autoinput_menubacktest; void SysPrintf(const char *fmt, ...); }
+
+/* Which screen is up (the probe asks whether a B left it: every B goes to another frame) */
+static unsigned backSignature()
+{
+	return (unsigned)(size_t)menu::Focus::getInstance().getCurrentFrame();
+}
 
 static int smbPageWait;   /* menupage 71: frames left to wait for the share */
 
@@ -178,6 +185,40 @@ bool MenuContext::isRunning()
 		static int framesUntilMenuPage = 30, framesUntilOpenPage = 10;
 		unsigned page = 0;
 		static unsigned tourI, tourWait;
+		/* A scripted page: 30 frames on, once it has settled, its buttons and focus links go to the
+		 * log (scripts/menu_focus_check.py reads them). */
+		static unsigned graphPage, graphIn, probeT, probeIter;
+		static unsigned probeSig;
+		if (graphIn && --graphIn == 0) {
+			char tag[16];
+			snprintf(tag, sizeof tag, "p%u", graphPage);
+			menu::Focus::getInstance().logGraph(tag);
+			if (autoinput_menubacktest) {
+				probeSig = backSignature();
+				probeT = 1;
+			}
+		}
+		/* "menubacktest": B from each kind of controller on the page just logged (mode = how many
+		 * pages the tour has opened so far, mod 5): pad 0, pads 2-4 before they joined, then pad 2
+		 * after joining with a D-pad press. The page must have changed 40 frames on. */
+		if (probeT) {
+			const unsigned mode = probeIter % 5;
+			const unsigned pad = mode < 4 ? mode : 1;
+			if (probeT == 4)
+				menu::menu_probe_keys[pad] = mode < 4 ? PAD_BUTTON_B : PAD_BUTTON_DOWN;
+			else if (probeT == 10 || probeT == 22)
+				menu::menu_probe_keys[pad] = 0;
+			else if (probeT == 16 && mode == 4)
+				menu::menu_probe_keys[pad] = PAD_BUTTON_B;
+			else if (probeT == 40) {
+				const bool left = backSignature() != probeSig;
+				SysPrintf("BK p%u mode%u pad%u %s\n", graphPage, mode, pad + 1, left ? "left" : "STAYED");
+				probeT = 0;
+				probeIter++;
+			}
+			if (probeT)
+				probeT++;
+		}
 		if (tourI && tourI < autoinput_menutours && --tourWait == 0) {
 			page = autoinput_menutour[tourI++];
 			tourWait = 60;
@@ -210,6 +251,8 @@ bool MenuContext::isRunning()
 			framesUntilOpenPage = 10;
 		}
 		if (page) {
+			graphPage = page;
+			graphIn = 30;
 			labPages++;
 			labLastPage = page;
 			autoinput_menupage = page;

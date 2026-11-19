@@ -220,9 +220,4 @@
 #define STD_HELP_LINES	 2
 #define STD_HELP_COLOR	{ 44, 44, 44, 255 }	/* opaque and dark, as the mock-ups (render.py HELP_COL) */
 
-/* The Back button of a page with nothing else to press (a readout page: Memory, ISO Info): centered, in the
- * footer band (such a page has no help line to show), so a pointer can leave it as B does. */
-#define STD_BACK_Y		430.0
-#define STD_BACK_H		 40.0
-
 #endif

@@ -80,6 +80,13 @@ touch** anything (gap 12).
 
 Focus is the salmon fill; the current value is the cyan underline (as today).
 
+**B is Back, from every controller, on every page** (2026-11-19). It does not need a focused button, a
+joined controller, or a button on the page: a readout page (Memory, ISO Info, SPU) has none. libgui's
+`Focus::updateFocus` sends it to the frame's Back function when no focused button takes it (a controller that
+has not joined yet; `Button::doReturn` for a button with no Back of its own). Checked in Dolphin by
+`menubacktest` (B from pad 1, pads 2-4 unjoined, pad 2 joined, on each page) and
+`scripts/menu_focus_check.py`.
+
 ### 1.4 The screen types
 
 | Type | Screens | Body |

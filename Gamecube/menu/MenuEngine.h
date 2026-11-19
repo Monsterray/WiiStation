@@ -307,10 +307,6 @@ struct Page {
 	/* Footer help: footer[i] is the help of row i (0-2 lines, either NULL), shown for the focused row
 	 * only, see layoutFooter. NULL = the page has none. Standard pages only. */
 	const FooterHelp *footer;
-	/* A standard page whose rows have nothing to press (a page of readouts; tabs do not count) gets one Back
-	 * button with this text, centered under the body: a page with no button was left only by B, and a pointer
-	 * has no B-less way out. NULL = never (Layout::back is then -1). */
-	const char       *backText;
 };
 
 /*  Layout output  */
@@ -331,8 +327,7 @@ enum CtrlRole {
 	ROLE_FREE_TEXT,	/* a free text: at its own anchor (FreeText) */
 	ROLE_LIST_TAG,	/* an explorer row's format tag: right-aligned text, row = list row, slot = window slot */
 	ROLE_LIST_NOTE,	/* an explorer row's note, left of the tag */
-	ROLE_FOOTER,	/* a line of footer help (layoutFooter); never part of a Layout */
-	ROLE_BACK		/* the Back button of a standard page with nothing else to press (Page::backText) */
+	ROLE_FOOTER		/* a line of footer help (layoutFooter); never part of a Layout */
 };
 
 enum TextAlign {
@@ -373,7 +368,6 @@ struct Layout {
 	int     n;
 	int     tab[MAX_TABS];			/* index of each tab, -1 when there is no tab row */
 	int     title;					/* index, or -1 */
-	int     back;					/* index of the Back button (Page::backText), or -1 */
 	int     slot[MAX_ROWS][MAX_SLOTS];	/* focusable control of each row slot, or -1; a list row's
 	                                 * slots 0 and 1 are its Prev and Next buttons */
 	int     list;					/* the list row's index, or -1 */
