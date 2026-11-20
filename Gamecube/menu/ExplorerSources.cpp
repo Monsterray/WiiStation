@@ -19,6 +19,8 @@
 **/
 
 #include <sys/stat.h>
+#include <strings.h>
+#include <string.h>
 #include "MenuContext.h"
 #include "ExplorerSources.h"
 #include "FileBrowserFrame.h"
@@ -88,6 +90,16 @@ void loadRomUseSource(int src)
 	isoFile_init     = o.init;
 	isoFile_deinit   = o.deinit;
 	isoFile_init( isoFile_topLevel );	/* mounts it (DVD: as "dvd:"; a failure is said by the browser) */
+}
+
+/* The source a path lives on, by its device prefix: 0 SD, 1 USB, 2 DVD, 3 network, -1 for any other path. */
+int loadRomSourceOf(const char *path)
+{
+	static const char *const PREFIX[4] = { "sd:", "usb:", "dvd:", "smb:" };
+	for (int src = 0; src < 4; src++)
+		if (!strncasecmp(path, PREFIX[src], strlen(PREFIX[src])))
+			return src;
+	return -1;
 }
 
 /* Is the device of source src there now? A probe that mounts nothing. */

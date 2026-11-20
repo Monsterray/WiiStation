@@ -28,10 +28,6 @@ typedef int (*ei_read_fn)(void *ctx, unsigned long off, void *buf, unsigned n);
  * reads); 0 when the file is not a readable PBP. At most three small reads. */
 int ei_pbp_discs(ei_read_fn rd, void *ctx);
 
-/* Discs in an M3U playlist: its lines that are not empty and not "#" comments. `text` need not
- * end with NUL; `n` bytes are used. */
-int ei_m3u_discs(const char *text, unsigned n);
-
 /* ---- The facts strip's texts (all pure: the frame reads the files and passes what it learned) ---- */
 
 /* "CHD", or "PBP, 4 discs" for 2 or more discs; "-" for a file ei_format does not know. */

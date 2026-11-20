@@ -409,6 +409,12 @@ void autoinput_load(void)
 				if (sscanf(line, "statecheck %u %u", &v, &n2) == 2) { statetool_request(3, "", v, n2); continue; }
 				if (sscanf(line, "statetest %u", &v) == 1) { statetool_request(3, "", v, 120); continue; }
 				if (sscanf(line, "statefp %u", &v) == 1) { statetool_request(4, "", v, strstr(line, "dump") != NULL); continue; }
+				if (!strncmp(line, "discswapauto ", 13)) {   /* swap when the game asks for another disc */
+					char *path = line + 13;
+					path[strcspn(path, "\r\n")] = 0;
+					statetool_request(6, path, 0, 0);
+					continue;
+				}
 				{	/* "discswap <vblank> <path>": Swap CD to that image at that vblank (the path may hold spaces) */
 					int at = 0;
 					if (sscanf(line, "discswap %u %n", &v, &at) == 1 && at) {

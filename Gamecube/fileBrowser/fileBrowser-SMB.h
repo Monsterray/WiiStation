@@ -32,6 +32,7 @@
 #define SMB_SMBCFGERR  -111
 #define SMB_SMBERR -112
 #define SMB_SMBRETRY   -113   /* the share is not ready yet, or has gone away */
+#define SMB_CANCELLED  -114   /* the player gave up waiting for it */
 
 extern fileBrowser_file topLevel_SMB;
 
@@ -43,6 +44,16 @@ int fileBrowser_SMB_init(fileBrowser_file* file);
 int fileBrowser_SMB_deinit(fileBrowser_file* file);
 
 void init_network_thread(void);
+/* The one wait for the share, for any caller handed an smb: path (a load, an autoboot, a script's page) while the
+ * network thread is still bringing it up after start-up. 0 at once when the path is not on the share or it is
+ * mounted; else blocks, with the loading box up, until it is: 0, or why not (SMB_SMBCFGERR nothing configured,
+ * SMB_NETINITERR no network address, SMB_SMBERR the share did not answer in 30 s: smb2dev_error(), SMB_CANCELLED
+ * the player pressed B). */
+#ifdef HW_RVL
+int fileBrowser_waitForShare(const char *path);
+#else
+static inline int fileBrowser_waitForShare(const char *path) { (void)path; return 0; }
+#endif
 #if PERF_PROF_NETWAIT
 void net_wait_measure(void);   /* what the old wait cost, and what the new one costs */
 #endif

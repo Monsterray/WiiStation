@@ -326,6 +326,13 @@ enum dynacore
 	DYNACORE_DYNAREC_OLD // 'new' PPC dynarec
 };
 
+extern char discChange;   /* DiscChange: what a game's request for another disc does (disc_change.h) */
+enum discChange
+{
+	DISCCHANGE_ASK=0, // the prompt page waits for an answer
+	DISCCHANGE_AUTO   // the prompt page counts down, then swaps to the next disc
+};
+
 extern char biosDevice;
 enum biosDevice
 {

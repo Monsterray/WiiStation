@@ -1,0 +1,5 @@
+# Load from Samba with a share that never mounts (a fake login), then Back in the loading box: the walk must not wait the
+# 30 s and must not open the browser. WiiStation reports what fileBrowser_waitForShare returned (SMB_CANCELLED = -114).
+#expect share_rc=-114\b
+menupage 71
+menukeys 150 B

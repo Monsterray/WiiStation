@@ -223,9 +223,12 @@ static void achdump_vblank(void)
 	}
 }
 
+static char autoswap[256];   /* "discswapauto <path>": swap to this image once the game asks for another disc */
+
 void statetool_reset(void)
 {
 	nreq = 0;
+	autoswap[0] = 0;
 	due = -1;
 	snap_free();
 	achdump_n = 0;
@@ -234,6 +237,7 @@ void statetool_reset(void)
 
 void statetool_request(int op, const char *name, unsigned vbl, unsigned n)
 {
+	if (op == 6) { snprintf(autoswap, sizeof autoswap, "%s", name); return; }
 	if (nreq >= ST_MAX) return;
 	memset(&req[nreq], 0, sizeof(req[nreq]));
 	req[nreq].op = op;
@@ -247,6 +251,18 @@ void statetool_request(int op, const char *name, unsigned vbl, unsigned n)
 static unsigned when(int i)
 {
 	return req[i].op == ST_CHECK && req[i].step ? req[i].vbl + req[i].n : req[i].vbl;
+}
+
+/* The disc-change watch fired (disc_change.cpp, inside a vblank). A "discswapauto" line answers it by swapping,
+ * the vblank after, as the menu's Swap CD would: 1 when it did, and the prompt does not open. */
+extern "C" int statetool_discswapauto(void)
+{
+	if (!autoswap[0])
+		return 0;
+	log_line("discswapauto: disc requested at vblank %u, swapping\n", (unsigned)frame_counter);
+	statetool_request(ST_SWAP, autoswap, frame_counter + 1, 0);
+	autoswap[0] = 0;
+	return 1;
 }
 
 /* psxcounters.c, once per vblank: stop the CPU if a request is due */
@@ -265,6 +281,12 @@ void statetool_vblank(void)
 			stop = 1;
 			return;
 		}
+}
+
+/* 1 while a request has stopped the CPU and is not carried out yet */
+extern "C" int statetool_pending(void)
+{
+	return due >= 0;
 }
 
 /* A NAME is a file in ST_DIR; a full path (sd:/..., a menu slot's file) is taken as it is */

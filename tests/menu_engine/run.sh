@@ -26,8 +26,10 @@ bin6=$(mktemp "${TMPDIR:-/tmp}/menu_pages_test.XXXXXX") || exit 2
 bin7=$(mktemp "${TMPDIR:-/tmp}/disc_serial_test.XXXXXX") || exit 2
 bin8=$(mktemp "${TMPDIR:-/tmp}/focus_marks_test.XXXXXX") || exit 2
 bin9=$(mktemp "${TMPDIR:-/tmp}/pointer_art_test.XXXXXX") || exit 2
+bin10=$(mktemp "${TMPDIR:-/tmp}/next_disc_test.XXXXXX") || exit 2
+bin11=$(mktemp "${TMPDIR:-/tmp}/m3u_test.XXXXXX") || exit 2
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/recent_list_dir.XXXXXX") || exit 2
-trap 'rm -f "$bin" "$bin2" "$bin3" "$bin4" "$bin5" "$bin6" "$bin7" "$bin8" "$bin9"; rm -rf "$scratch"' EXIT
+trap 'rm -f "$bin" "$bin2" "$bin3" "$bin4" "$bin5" "$bin6" "$bin7" "$bin8" "$bin9" "$bin10" "$bin11"; rm -rf "$scratch"' EXIT
 
 "$cxx" -std=c++11 -Wall -Wextra -Wno-unused-parameter -O0 \
 	-o "$bin" \
@@ -83,6 +85,19 @@ rc=$((rc + $?))
 "$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -I "$root/Gamecube/libgui" -o "$bin9" \
 	"$root/tests/pointer_art_test.c" "$root/Gamecube/libgui/PointerArt.c" || exit 2
 (cd "$root" && mkdir -p .runs/pointers/parts && "$bin9")
+rc=$((rc + $?))
+# The next-disc lookup (the other discs of the playing game; real library names, the share's layout).
+"$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$bin10" \
+	"$root/tests/next_disc_test.c" \
+	"$root/Gamecube/fileBrowser/next_disc.c" || exit 2
+"$bin10"
+rc=$((rc + $?))
+
+# The .m3u playlist parser (BOM, line ends, comments, slashes, device and relative paths, limits).
+"$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$bin11" \
+	"$root/tests/m3u_test.c" \
+	"$root/Gamecube/fileBrowser/m3u.c" || exit 2
+"$bin11" "$scratch"
 rc=$((rc + $?))
 
 # Decoding a cover (stb_image, JPEG and PNG) into the explorer's RGB5A3 slot; the real pack's covers when it is here.

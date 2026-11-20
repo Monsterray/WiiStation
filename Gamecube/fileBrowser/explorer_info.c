@@ -179,30 +179,6 @@ int ei_pbp_discs(ei_read_fn rd, void *ctx)
 	return n;
 }
 
-int ei_m3u_discs(const char *text, unsigned n)
-{
-	unsigned i = 0;
-	int lines = 0;
-	if (n >= 3 && !memcmp(text, "\xEF\xBB\xBF", 3))		/* a UTF-8 byte order mark */
-		i = 3;
-	while (i < n && text[i])
-	{
-		unsigned s = i, e;
-		while (i < n && text[i] && text[i] != '\n' && text[i] != '\r')
-			i++;
-		e = i;
-		while (i < n && (text[i] == '\n' || text[i] == '\r'))
-			i++;
-		while (s < e && (text[s] == ' ' || text[s] == '\t'))
-			s++;
-		while (e > s && (text[e - 1] == ' ' || text[e - 1] == '\t'))
-			e--;
-		if (e > s && text[s] != '#')
-			lines++;
-	}
-	return lines;
-}
-
 /* ---- The facts strip's texts ---- */
 
 #include <stdio.h>

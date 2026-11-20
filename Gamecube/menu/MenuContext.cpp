@@ -18,7 +18,6 @@
  *
 **/
 
-#include <unistd.h>   /* usleep: the wait for the share */
 #include "MenuEngine.h"	/* before the libgui headers: Button.h's include guard is BUTTON_H, a name the engine uses */
 #include "MenuContext.h"
 #include "MenuLayout.h"
@@ -35,7 +34,9 @@ void Func_LoadFromSD();        /* ExplorerSources.cpp */
 void Func_LoadFromDVD();       /* ExplorerSources.cpp */
 void ExitToLoaderNow();       /* MainFrame.cpp: Quit, answered Yes */
 void Func_LoadFromSamba();     /* ExplorerSources.cpp */
-#include "../fileBrowser/smb2dev.h"
+extern "C" {
+#include "../fileBrowser/fileBrowser-SMB.h"   /* fileBrowser_waitForShare */
+}
 extern "C" void glResetCacheRegion(void);
 extern int backFromMenu;
 extern char originalMode;
@@ -66,11 +67,12 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 		  achievementsFrame(0),
 		  playersFrame(0),
 		  accountFrame(0),
+		  discChangeFrame(0),
 		  activeIndex(0),
 		  activeSubmenu(0)
 {
 	pMenuContext = this;
-	for (int i = 0; i <= FRAME_ACCOUNT; i++)
+	for (int i = 0; i <= FRAME_DISCCHANGE; i++)
 	{
 		focusMemory[i].button = NULL;
 		focusMemory[i].submenu = 0;
@@ -90,6 +92,7 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 	achievementsFrame = new AchievementsFrame();
 	playersFrame = new PlayersFrame();
 	accountFrame = new AccountFrame();
+	discChangeFrame = new DiscChangeFrame();
 
 	menu::Gui::getInstance().addFrame(mainFrame);
 	menu::Gui::getInstance().addFrame(fileBrowserFrame);
@@ -103,6 +106,7 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 	menu::Gui::getInstance().addFrame(achievementsFrame);
 	menu::Gui::getInstance().addFrame(playersFrame);
 	menu::Gui::getInstance().addFrame(accountFrame);
+	menu::Gui::getInstance().addFrame(discChangeFrame);
 
 	menu::Focus::getInstance().setPointer(-1);
 
@@ -113,6 +117,7 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 
 MenuContext::~MenuContext()
 {
+	delete discChangeFrame;
 	delete accountFrame;
 	delete playersFrame;
 	delete achievementsFrame;
@@ -150,8 +155,6 @@ extern "C" unsigned autoinput_menutourgap;   /* PadWiiSX.c: "menutourgap <frames
 extern "C" void SysPrintf(const char *fmt, ...);
 #endif
 
-static int smbPageWait;   /* menupage 71: frames left to wait for the share */
-
 bool MenuContext::isRunning()
 {
 	bool isRunning = true;
@@ -175,6 +178,8 @@ bool MenuContext::isRunning()
 //	printf("MenuContext isRunning\n");
 
 	static unsigned labPages, labLastPage, labFrame, labEnd;   /* lab menu walk: see the end of this function's script block */
+	static int labShareRc;   /* page 71: what fileBrowser_waitForShare returned (0, or an SMB_ code); only reported once labShareWaited */
+	static bool labShareWaited;
 
 	/* A few frames in, so that the menu has drawn itself once and the video mode has
 	 * settled, open the page the script asked for -- then never again. */
@@ -250,17 +255,16 @@ bool MenuContext::isRunning()
 			else if (autoinput_menupage == 72)
 				Func_LoadFromDVD();   /* Load ROM > Load from DVD: the disc mounted as dvd: */
 			else if (autoinput_menupage == 71)
-				smbPageWait = 60 * 30;
+			{
+				/* the share mounts a few seconds after the menu comes up; a Back or a failure to mount opens no browser */
+				labShareRc = fileBrowser_waitForShare("smb:/");
+				labShareWaited = true;
+				if (!labShareRc)
+					Func_LoadFromSamba();
+			}
 			else if (autoinput_menupage == 90)
-				ExitToLoaderNow();   /* Main > Quit, answered Yes */   /* Load from SMB, once the share is mounted (below) */
+				ExitToLoaderNow();   /* Main > Quit, answered Yes */
 		}
-	}
-
-	/* menupage 71: the share mounts a few seconds after the menu comes up (network, then
-	 * the SMB session), so wait for it -- at most 30 s -- then open Load from SMB. */
-	if (smbPageWait > 0 && (smb2dev_mounted() || --smbPageWait == 0)) {
-		smbPageWait = 0;
-		Func_LoadFromSamba();
 	}
 
 	/* Ten frames after that (or at the script's frame), press what the script asked for: late
@@ -298,10 +302,12 @@ bool MenuContext::isRunning()
 			labT0 = perf_now_us();
 		bool late = perf_now_us() - labT0 > 15ULL * 60 * 1000000;
 		if (++labFrame >= 30 && ((labEnd && labFrame >= labEnd) || late)) {
-			char rep[160];
-			snprintf(rep, sizeof rep, "menu walk: ok=%d pages=%u last_page=%u keys=%u frames=%u end=%s",
+			char rep[200];
+			int n = snprintf(rep, sizeof rep, "menu walk: ok=%d pages=%u last_page=%u keys=%u frames=%u end=%s",
 				late ? 0 : 1, labPages, labLastPage, (unsigned)strlen(autoinput_menukeys), labFrame,
 				late ? "time limit" : "script end");
+			if (labShareWaited)   /* 0 mounted, else an SMB_ code (SMB_CANCELLED = -114: Back in the loading box) */
+				snprintf(rep + n, sizeof rep - n, " share_rc=%d", labShareRc);
 			lab_menu_exit(rep);
 		}
 	}
@@ -338,7 +344,7 @@ void MenuContext::enterFrame(int frameIndex, int submenu)
 	}
 
 	/* A Back takes what the screen remembers, but only for the tab it was left from. */
-	if (back && frameIndex >= FRAME_MAIN && frameIndex <= FRAME_ACCOUNT)
+	if (back && frameIndex >= FRAME_MAIN && frameIndex <= FRAME_DISCCHANGE)
 	{
 		if (focusMemory[frameIndex].submenu == submenu)
 			returnTo = focusMemory[frameIndex].button;
@@ -384,6 +390,12 @@ void MenuContext::enterFrame(int frameIndex, int submenu)
 		break;
 	case FRAME_ACCOUNT:
 		currentActiveFrame = accountFrame;
+		break;
+	case FRAME_DISCCHANGE:
+		currentActiveFrame = discChangeFrame;
+		break;
+	default:	/* 0: no screen yet (a game started by an autoboot, with the menu never shown) */
+		currentActiveFrame = NULL;
 		break;
 	}
 
@@ -458,6 +470,9 @@ menu::Frame* MenuContext::getFrame(int frameIndex)
 	case FRAME_ACCOUNT:
 		pFrame = accountFrame;
 		break;
+	case FRAME_DISCCHANGE:
+		pFrame = discChangeFrame;
+		break;
 	}
 
 	return pFrame;
@@ -489,9 +504,7 @@ void MenuContext::Autoboot()
 		Func_LoadFromSD();
 	else if(strcasestr(AutobootPath,"smb:/") != NULL)
 	{
-		/* a game on the share: wait for the network thread to mount it, at most 30 s */
-		for (int i = 0; i < 300 && !smb2dev_mounted(); i++)
-			usleep(100 * 1000);
+		fileBrowser_waitForShare("smb:/");   /* a game on the share: the network thread mounts it after start-up */
 		Func_LoadFromSamba();
 	}
 	else if(strcasestr(AutobootPath,"dvd:/") != NULL)

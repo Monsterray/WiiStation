@@ -749,6 +749,7 @@ typedef struct {
 	uint32_t state_saves, state_loads, state_fails;
 	uint64_t state_save_us, state_load_us;
 	uint32_t state_bytes;          /* the last state file, uncompressed */
+	uint32_t loadbar_draws;        /* frames the loading box was drawn: 0 after a save state means no bar showed */
 	uint32_t mcd_saves, mcd_fails;
 	uint64_t mcd_save_us;
 

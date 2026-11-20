@@ -32,7 +32,9 @@ namespace menu {
 class LoadingBar : public Frame
 {
 public:
-	void showBar(float percent, const char* text);
+	void open();   /* takes the focus and the cursor; showBar frames follow, then close() gives them back */
+	bool showBar(float percent, const char* text);   /* draws one frame; true when Back was pressed in the box since open() */
+	void close();
 	bool getActive();
 	void drawLoadingBar(Graphics& gfx);
 

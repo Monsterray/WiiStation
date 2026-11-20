@@ -1,0 +1,17 @@
+CHAIN
+# Hardware: the share's first game (the wait for the share, Docs/DISC_CHANGE.md), then both playlists on the SD card.
+#expect !FAILED
+300 PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
+smb:/Modding Systems/PSX/ROMs/Ape Escape
+.cue
+2900 sd:/wiistation/dc_ff9save.txt PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/FF9M3U
+FF9.m3u
+#expect discprompt: swap to Disc \d ok
+500 sd:/wiistation/dc_ff9after.txt State=ff9ask DiscPrompt=R.A PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/FF9M3U
+FF9.m3u
+#expect discprompt: kept Disc 1
+500 sd:/wiistation/dc_ff9after.txt State=ff9ask DiscPrompt=L...............B PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/FF9M3U8
+FF9.m3u

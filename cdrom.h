@@ -60,6 +60,15 @@ extern int msf2SectMNoItob[];
 extern int msf2SectSNoItob[];
 
 void cdrReset();
+/* Disc-change watch (cdrom.c): the game asks for another disc (see cdrDiscWatchVblank). */
+bool cdrDiscRequested(void);
+void cdrDiscRequestDone(void);       /* answered (swapped, or kept): quiet until the game stops the motor again */
+void cdrDiscWatchVblank(void);       /* psxcounters.c, once per vblank */
+/* Windows the watch looked at, how many it found armed (the game had stopped the motor), requests raised: since the game began. */
+void cdrDiscWatchStats(unsigned *windows, unsigned *armed, unsigned *requests);
+/* Raised once when the watch fires; implemented by the front end (Gamecube/disc_change.cpp), which asks the
+ * player and calls cdrDiscRequestDone() when it is answered. */
+void cdrDiscChangeRequested(void);
 
 void cdrInterrupt(void);
 void cdrPlayReadInterrupt(void);

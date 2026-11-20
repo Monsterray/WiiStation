@@ -28,6 +28,7 @@ void Func_LoadFromDVD();
 void Func_LoadFromUSB();
 void Func_LoadFromSamba();
 void loadRomUseSource(int src);      /* 0 SD, 1 USB, 2 DVD, 3 network: points isoFile at it and mounts, no browser */
+int  loadRomSourceOf(const char *path);   /* the source a path lives on by its prefix (-1: none) */
 int  loadRomSourceReady(int src);    /* is that device there now (a probe, mounts nothing) */
 
 #endif

@@ -34,6 +34,8 @@
 #include "../libgui/MessageBox.h"
 #include "../../achievements.h"
 #include "../players.h"
+#include "../disc_change.h"
+#include "DiscChangeFrame.h"
 #include <ogc/lwp_watchdog.h>
 #include "MenuGlue.h"
 #ifdef DEBUGON
@@ -234,15 +236,10 @@ extern "C" unsigned int usleep(unsigned int us);
 extern "C" void switchToTVMode(short dWidth, short dHeight, bool retMenu);
 extern "C" void gxApplyEfbFormat(int game);
 
-void Func_PlayGame()
+/* Waits until 'A' is released on every pad: the press that started the game (or answered the disc change page)
+ * must not reach it. */
+static void waitForARelease()
 {
-	if(!hasLoadedISO)
-	{
-		menu::MessageBox::getInstance().setMessage("Please load an ISO first");
-		return;
-	}
-
-	//Wait until 'A' button released before play/resume game
 	menu::Cursor::getInstance().setFreezeAction(true);
 	menu::Focus::getInstance().setFreezeAction(true);
 	int buttonHeld = 1;
@@ -270,8 +267,72 @@ void Func_PlayGame()
 	}
 	menu::Cursor::getInstance().setFreezeAction(false);
 	menu::Focus::getInstance().setFreezeAction(false);
+}
 
+/* The screen, the sound and the pads as the game has them, until go() returns; leaveGame gives them back to the menu. */
+static void enterGame()
+{
 	menu::Gui::getInstance().gfx->clearEFB((GXColor){0, 0, 0, 0xFF}, GX_MAX_Z24);   /* far: OpenGX reads depth as bit 15 = 0 there (STP_BIT15.md) */
+	resumeAudio();
+	resumeInput();
+	menuActive = 0;
+#ifdef DEBUGON
+	_break();
+#endif
+	if (originalMode)
+		backFromMenu = 1;
+	syncFrameLimit();
+	glResetCacheRegion();
+	gxApplyEfbFormat(1);	/* GxColor: the game's EFB format (GraphicsGX.cpp) */
+}
+
+static void leaveGame()
+{
+	gxApplyEfbFormat(0);
+#ifdef DEBUGON
+	_break();
+#endif
+	menuActive = 1;
+	pauseInput();
+	pauseAudio();
+
+	if (originalMode)
+		switchToTVMode(640, 480, 1);
+}
+
+extern "C" int chain_step_overdue(void);   /* GamecubeMain.cpp: this chain step's wall-clock deadline has passed */
+
+/* go() returned because the game asked for another disc (disc_change.h): the page asks the player (or counts
+ * down), and the game goes on with the disc it settles on. False when go() returned for any other reason. */
+static bool answerDiscRequest()
+{
+	if (!discChange_pending() || ws_shutdown)
+		return false;
+	dc_list discs;
+	discChange_list(&discs);
+	/* A chain step has no one to answer, and its vblanks do not run while the prompt waits: past its wall-clock
+	 * deadline the step ends, as a game end would, and the prompt is not entered again. */
+	if (chain_step_overdue() || !discChangeFrame_Run(discs)) {
+		if (!ws_shutdown)
+			discChange_log("discprompt: chain step deadline passed: the step ends\n");
+		discChange_clear();
+		return false;
+	}
+	discChange_answered();
+	waitForARelease();   /* the A that swapped must not be the game's first press */
+	return true;
+}
+
+void Func_PlayGame()
+{
+	if(!hasLoadedISO)
+	{
+		menu::MessageBox::getInstance().setMessage("Please load an ISO first");
+		return;
+	}
+
+	waitForARelease();   /* before play/resume game */
+	discChange_clear();
 	extern bool executingBios;
 	executingBios = false;
 #ifdef HW_RVL
@@ -286,29 +347,11 @@ void Func_PlayGame()
 			menu::Gui::getInstance().draw();
 		}
 	}
-	resumeAudio();
-	resumeInput();
-	menuActive = 0;
-#ifdef DEBUGON
-	_break();
-#endif
-	if (originalMode)
-		backFromMenu = 1;
-	syncFrameLimit();
-	glResetCacheRegion();
-	gxApplyEfbFormat(1);	/* GxColor: the game's EFB format (GraphicsGX.cpp) */
-	go();
-	gxApplyEfbFormat(0);
-
-#ifdef DEBUGON
-	_break();
-#endif
-	menuActive = 1;
-	pauseInput();
-	pauseAudio();
-
-	if (originalMode)
-		switchToTVMode(640, 480, 1);
+	do {
+		enterGame();
+		go();
+		leaveGame();
+	} while (answerDiscRequest());
 
 
   if(autoSave==AUTOSAVE_ENABLE) {

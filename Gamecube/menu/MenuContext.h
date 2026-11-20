@@ -37,6 +37,7 @@
 #include "AchievementsFrame.h"
 #include "PlayersFrame.h"
 #include "AccountFrame.h"
+#include "DiscChangeFrame.h"
 
 #include "MenuTypes.h"
 
@@ -50,6 +51,9 @@ public:
 	void setActiveFrame(int frameIndex);
 	void setActiveFrame(int frameIndex, int submenu);
 	menu::Frame* getFrame(int frameIndex);
+	/* The screen shown now (a FrameIndices value, 0 before the first), and its submenu: to come back to it. */
+	int shownFrame() const { return activeIndex; }
+	int shownSubmenu() const { return activeSubmenu; }
 	enum FrameIndices
 	{
 		FRAME_MAIN=1,
@@ -63,7 +67,8 @@ public:
 		FRAME_USBPADTEST,
 		FRAME_ACHIEVEMENTS,
 		FRAME_PLAYERS,
-		FRAME_ACCOUNT
+		FRAME_ACCOUNT,
+		FRAME_DISCCHANGE
 	};
 
 private:
@@ -82,6 +87,7 @@ private:
 	AchievementsFrame *achievementsFrame;
 	PlayersFrame *playersFrame;
 	AccountFrame *accountFrame;
+	DiscChangeFrame *discChangeFrame;
 
 	/* Where focus goes on a Back: the button a screen was left by, and the submenu (tab) it
 	 * was left from. Set when the screen is left by a press; see enterFrame().
@@ -92,7 +98,7 @@ private:
 		menu::Component *button;
 		int submenu;
 	};
-	FocusMemory focusMemory[FRAME_ACCOUNT + 1];
+	FocusMemory focusMemory[FRAME_DISCCHANGE + 1];
 	int activeIndex, activeSubmenu;
 
 };

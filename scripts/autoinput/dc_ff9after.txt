@@ -1,0 +1,12 @@
+cdlog
+# After the state ff9ask (vblank 2800): no press while the game waits to be asked for a disc (2900-3300);
+# a press at 3000 ended the second waiting window early and the game moved on before the request.
+gcpress 3300 70
+gcpress 3600 70
+gcpress 3900 70
+gcpress 4200 70
+gcpress 4500 70
+gcpress 4800 70
+gcpress 5100 70
+gcpress 5400 70
+gcpress 5700 70

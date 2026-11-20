@@ -2122,9 +2122,14 @@ static long CALLBACK ISOopen(void) {
 		return 0; // it's already open
 	}
 
-	if (strlen(GetIsoFile()) == 0 || isoFile_open(GetIsoFile()) == FILE_BROWSER_ERROR_NO_FILE) {
-        return 0;
-    }
+	if (strlen(GetIsoFile()) == 0)
+		return 0;   /* no disc: BIOS only */
+	if (isoFile_open(&isoFile) == FILE_BROWSER_ERROR_NO_FILE) {
+		/* Used to return 0 here: a swap to a missing image reported "ok", the drive had no image,
+		 * and every read failed (FF9 disc swap test, 2026-11-16: disc 3 was not on the card). */
+		SysPrintf("CD image not found: %s\n", GetIsoFile());
+		return -1;
+	}
 
 	cdHandle = fopen(GetIsoFile(), "rb");
 	if (cdHandle == NULL) {

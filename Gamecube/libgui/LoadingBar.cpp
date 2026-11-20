@@ -25,13 +25,19 @@
 #include "CursorManager.h"
 #include "FocusManager.h"
 #include "IPLFont.h"
+#include <assert.h>
 #include <stdio.h>
+#include "../perf_prof.h"
 #include <debug.h>
 
 namespace menu {
 
 #define LOADINGBAR_TEXT_WIDTH 100
 char loadingBarText[LOADINGBAR_TEXT_WIDTH];
+
+/* Back, pressed while the bar is up (the focus frame is the bar itself, so the press reaches Frame::updateFocus). */
+static bool cancelled;
+static void Func_LoadingBarCancel() { cancelled = true; }
 
 LoadingBar::LoadingBar()
 		: buttonImage(0),
@@ -45,6 +51,8 @@ LoadingBar::LoadingBar()
 	buttonFocusImage = Resources::getInstance().getImage(Resources::IMAGE_DEFAULT_BUTTONFOCUS);
 
 	showFrame();
+	setBackFunc(Func_LoadingBarCancel);
+	setEnabled(true);
 
 	boxColor = (GXColor) {100, 100, 100, 210};
 	backColor = (GXColor) {0, 0, 0, 210};
@@ -58,20 +66,33 @@ LoadingBar::~LoadingBar()
 {
 }
 
-void LoadingBar::showBar(float percent, const char* string)
+/* The box takes the focus once, for all of its frames: every Focus::setCurrentFrame clears the input edges
+ * (the buttons held now count as already pressed), so a focus switch per frame could never see Back go down. */
+void LoadingBar::open()
 {
 	loadingBarActive = true;
+	cancelled = false;
 	currentCursorFrame = Cursor::getInstance().getCurrentFrame();
 	Cursor::getInstance().setCurrentFrame(NULL);
 	currentFocusFrame = Focus::getInstance().getCurrentFrame();
-	Focus::getInstance().setCurrentFrame(NULL);
+	Focus::getInstance().setCurrentFrame(this);
+}
+
+/* Only between open() and close(): without open() the box is never drawn (Gui::draw asks getActive()) and
+ * the menu underneath keeps the input -- a save state that called showBar alone showed no bar at all. */
+bool LoadingBar::showBar(float percent, const char* string)
+{
+	assert(loadingBarActive);
 	percentComplete = percent;
-	//memset(loadingBarText, 0, LOADINGBAR_TEXT_WIDTH);
 	strncpy(loadingBarText, string, LOADINGBAR_TEXT_WIDTH);
 	loadingBarText[LOADINGBAR_TEXT_WIDTH - 1] = '\0';
 
 	menu::Gui::getInstance().draw();
+	return cancelled;
+}
 
+void LoadingBar::close()
+{
 	loadingBarActive = false;
 	if (currentCursorFrame) Cursor::getInstance().setCurrentFrame(currentCursorFrame);
 	currentCursorFrame = NULL;
@@ -86,6 +107,7 @@ bool LoadingBar::getActive()
 
 void LoadingBar::drawLoadingBar(Graphics& gfx)
 {
+	PERF_INC(loadbar_draws);
 	gfx.setColor(boxColor);
 
 	gfx.enableBlending(true);
@@ -129,12 +151,17 @@ void LoadingBar::drawLoadingBar(Graphics& gfx)
 }
 
 extern "C" {
-	void LoadingBar_showBar(float percent, const char* string);
+	void LoadingBar_open(void);
+	int LoadingBar_showBar(float percent, const char* string);
+	void LoadingBar_close(void);
 }
 
-void LoadingBar_showBar(float percent, const char* string)
+/* open, then showBar once a frame (1 when the player pressed Back in the box), then close */
+void LoadingBar_open(void) { LoadingBar::getInstance().open(); }
+int LoadingBar_showBar(float percent, const char* string)
 {
-	LoadingBar::getInstance().showBar(percent, string);
+	return LoadingBar::getInstance().showBar(percent, string);
 }
+void LoadingBar_close(void) { LoadingBar::getInstance().close(); }
 
 } //namespace menu 

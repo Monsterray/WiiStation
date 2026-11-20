@@ -80,6 +80,10 @@ Off by default. Choose the mode in Settings > System > Achievements.
 - Disc images: `.cue/.bin`, `.ccd/.img/.sub`, `.toc`, `.mds/.mdf`, `.iso`, `.pbp` (every disc of a
   multi-disc PBP), `.cbn`, `.chd` (v1 to v5) and PS-X `.exe`. Compressed images are unpacked ahead, so they
   load as fast as a plain `.bin`.
+- **Disc change prompt**: when a multi-disc game asks for another disc, play stops and a page lists the
+  game's discs (found next to the playing image, or inside a multi-disc `.pbp`). The next disc is
+  preselected; pick one to swap, or Keep to carry on with the disc in the drive. The `DiscChange`
+  setting (System, Advanced, CD tab) can make the page count down 10 s and swap to the next disc by itself (B keeps the disc). An `.m3u` playlist gives the page its own discs. A game on a network share waits for the share to mount, with a loading box and B to cancel, instead of failing right after start-up.
 - **Load from DVD**: burn your games to a data DVD-R and choose Load from DVD. No cIOS needed. Many Wiis
   made after 2008 (and the Wii mini and Wii U) cannot read DVD-R.
 - **Network shares** (SMB2/SMB3): games from a NAS or PC, with `RomDirSMB`.
@@ -119,7 +123,7 @@ cacert.pem`, in this zip) and a random seed file on the card. The setup is in
 - **CPU core "Old PPC dynarec" (Core = 2) is broken**: some games jump to address 0 as they start. The
   default (Lightrec) and the interpreter are not affected. Do not select it.
 - Games from the network share and DVD are not read ahead, so compressed images cost more there.
-- Not supported: `.ecm`, `.nrg`, `.cdi`, `.m3u` playlists, and loose audio-track files.
+- `.m3u` playlists open their first disc and give the disc change prompt the playlist's discs. Not supported: `.ecm`, `.nrg`, `.cdi`, and loose audio-track files.
 
 Details: [PARKED_BUGS.md](PARKED_BUGS.md).
 

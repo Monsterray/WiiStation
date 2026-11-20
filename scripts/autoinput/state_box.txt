@@ -1,0 +1,9 @@
+# A player's Save State from the menu draws the loading box (the run's verdict checks perf.log, run_verdict.py run_expectations).
+# The game stops at vblank 300 and the menu opens on Current ISO (page 16), a few frames after the keys start: two pauses first; Down four times
+# (Restart, MemCards, ISO Info, Load State, Save State), A, A on the message, then M to go back to the game.
+# Scripted states are quiet and draw nothing, so only the menu's save counts; states=1 also fails if a press leaks to the page under the box (HEAD: 2 saves):
+#   scripts/wsx.sh run NAME --autoboot spyro --input scripts/autoinput/state_box.txt --fast --secs 40
+#expect save: states=1 .*loadbar_draws=[1-9]\d*
+1 0000
+menuopen 300 16
+menukeys 90 . . D D D D A . . A . M

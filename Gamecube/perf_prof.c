@@ -1720,12 +1720,12 @@ void perf_report(void)
 			(unsigned long)(g_perf.rate_updates ? g_perf.rate_occ_sum / g_perf.rate_updates : 0),
 			(unsigned long)g_perf.rate_updates, (unsigned long)g_perf.rate_sat, (unsigned long)g_perf.rate_changes,
 			(unsigned long)g_perf.rate_prefill, (unsigned long)g_perf.limit_debt_max, (unsigned long)g_perf.limit_debt_drops);
-		fprintf(f, "save: states=%lu save_us=%llu loads=%lu load_us=%llu bytes=%lu fails=%lu mcd=%lu mcd_us=%llu mcd_fails=%lu\n",
+		fprintf(f, "save: states=%lu save_us=%llu loads=%lu load_us=%llu bytes=%lu fails=%lu mcd=%lu mcd_us=%llu mcd_fails=%lu loadbar_draws=%lu\n",
 			(unsigned long)g_perf.state_saves, g_perf.state_save_us,
 			(unsigned long)g_perf.state_loads, g_perf.state_load_us,
 			(unsigned long)g_perf.state_bytes, (unsigned long)g_perf.state_fails,
 			(unsigned long)g_perf.mcd_saves, g_perf.mcd_save_us,
-			(unsigned long)g_perf.mcd_fails);
+			(unsigned long)g_perf.mcd_fails, (unsigned long)g_perf.loadbar_draws);
 		if(g_netwait_old_us)
 			fprintf(f, "netwait: old_us=%llu old_wakes=%lu new_us=%llu new_wakes=%lu\n",
 				g_netwait_old_us, g_netwait_old_wakes,

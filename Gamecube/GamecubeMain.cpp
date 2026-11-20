@@ -18,6 +18,7 @@
  */
 
 #include <gccore.h>
+#include <ogc/lwp_watchdog.h>   /* gettime, millisecs_to_ticks: the chain step deadline */
 #include <malloc.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -66,6 +67,7 @@ extern "C" {
 #include "DEBUG.h"
 #include "perf_prof.h"
 #include "hb_probe.h"   /* sd:/wiistation/hb.log, debug builds */
+#include "disc_change.h"
 #include "lc.h"
 #include "fileBrowser/fileBrowser.h"
 #include "fileBrowser/fileBrowser-libfat.h"
@@ -203,6 +205,7 @@ char explorerOpensOn;
 char numMultitaps;
 char lang = 0;
 char fastLoad = 0;
+char discChange = DISCCHANGE_ASK;   /* what a game's request for another disc does (disc_change.h) */
 char tabWrap = 1;
 char originalMode = 0;
 char displayModeChanged = 0;
@@ -273,6 +276,7 @@ static const char* const OPT_PAD_ASSIGN[]    = { "Manual", "Automatic" };
 static const char* const OPT_CONTROLLER[]    = { "Digital", "Analog", "Stick Pad", "Dual Analog", "Analog Joystick" };
 static const char* const OPT_SLOT[]          = { "Slot 1", "Slot 2", "Slot 3", "Slot 4", "Default", "Auto" };
 static const char* const OPT_LIGHTGUN[]      = { "Off", "GunCon", "Justifier", "Mouse" };
+static const char* const OPT_DISC_CHANGE[]   = { "Ask", "Auto" };
 
 static SettingOption OPTIONS[] =
 {
@@ -283,6 +287,7 @@ static SettingOption OPTIONS[] =
   { "TabWrap", &tabWrap, 0, 1 },
   { "Core", &dynacore, DYNACORE_DYNAREC, DYNACORE_DYNAREC_OLD, NULL, "CPU Core", OPT_CORE, "Lightrec: fastest. Interpreter: exact but slow. Dynarec: old. Restarts the game." },
   { "fastLoad", &fastLoad, 0, 1, NULL, "Fast Load", OPT_OFF_ON, "Shorter CD drive waits, at once. Some games break with it on." },
+  { "DiscChange", &discChange, DISCCHANGE_ASK, DISCCHANGE_AUTO, NULL, "Disc Change", OPT_DISC_CHANGE, "For a game that asks for another disc. Ask waits; Auto counts down, then swaps." },
   { "Files", NULL, 0, 0, "Where WiiStation finds the games and the BIOS." },
   { "RomDirSD", romDirSD, CONFIG_STRING_TYPE, CONFIG_STRING_TYPE },
   { "RomDirUSB", romDirUSB, CONFIG_STRING_TYPE, CONFIG_STRING_TYPE },
@@ -925,6 +930,7 @@ void loadSettings(int argc, char *argv[])
 	LoadCdBios = BOOTTHRUBIOS_NO;
 	lang = 0;
 	fastLoad = 0;
+	discChange = DISCCHANGE_ASK;
 	originalMode = 0;
 	settingsTake(&settingDefaults);   /* what a game start puts back before it reads settings.ini */
 
@@ -1105,10 +1111,17 @@ char AutobootPath[1024];
 #define CHAIN_MAX 64   /* entries past it are dropped: ps1tests_gpu.txt has 42 */
 #define CHAIN_SETS 16   /* a PadTest DX matrix cell sets 13: PadType1..10, PadAutoAssign, ... */
 struct chainEntry {
-	unsigned vbl; char input[128]; char path[256]; char rom[256]; char state[48];
+	unsigned vbl; char input[128]; char path[256]; char rom[256]; char state[48]; char discprompt[48];
 	char set[CHAIN_SETS][32]; int nset;
 };
 static chainEntry *chainList;   /* CHAIN_MAX of them (75 KB) in MEM2, taken by chainLoad */
+
+/* A chain step is timed in vblanks, which stop while a modal page (the disc change prompt) waits for a press. So
+ * each step also has a wall-clock deadline, a multiple of its vblank budget plus a fixed boot allowance, past
+ * which anything that waits on a person gives up and the step ends. */
+#define CHAIN_DEADLINE_SLACK 3      /* times the step's own length: a slow game runs at a third of full speed */
+#define CHAIN_DEADLINE_BOOT_SECS 60 /* load, BIOS and the first disc */
+static u64 chainDeadline;
 
 /* The settings a chain entry changed, with the values to put back. */
 static struct { char *value; char orig; } chainSaved[CHAIN_SETS * CHAIN_MAX];
@@ -1167,19 +1180,34 @@ extern "C" void chain_fill_hook(void)
 	chain_vram_dump();
 }
 extern "C" int perf_chain_index(void) { return chainN ? chainI + 1 : 0; }   /* perf_prof.c breadcrumb */
+extern "C" int chain_step_overdue(void) { return chainN && (s64)(gettime() - chainDeadline) >= 0; }
+extern "C" const char *chain_discprompt(void) { return chainN ? chainList[chainI].discprompt : ""; }
 extern "C" {
 	unsigned chain_stop_vbl;                   /* psxcounters.c stops the game here; 0 = never */
 	void autoinput_reset(const char *path);    /* PadWiiSX.c */
 	int statetool_service(void);               /* statetool.cpp */
+	int statetool_pending(void);               /* statetool.cpp */
+	void SysPrintf(const char *fmt, ...);      /* below: tty.log in a debug build */
 	void statetool_request(int op, const char *name, unsigned vbl, unsigned n);
 	extern u32 frame_counter;                  /* psxcounters.c: +1 per vblank */
 	extern unsigned short *psxVuw;             /* the PlayStation's VRAM, every GPU plugin */
 }
 
-/* The next line that is not blank and not a comment. */
+/* The next line that is not blank and not a comment. A line that does not fit the buffer is an error, not a
+ * shorter line: its tail would read as a line of its own, and a chain that lost its settings or its path would
+ * run something other than what its file says. chainTooLong tells chainLoad, which says so and starts no chain. */
+static bool chainTooLong;
 static bool chainLine(FILE *f, char *buf, int n)
 {
 	while (fgets(buf, n, f)) {
+		if (!strchr(buf, '\n') && !feof(f)) {
+			char msg[128];   /* stdout is the HBC agent's last log; SysPrintf is tty.log in a debug build */
+			snprintf(msg, sizeof msg, "chain: ERROR a line is longer than %d characters, starting \"%.40s\" (shorten it: scripts/chains)\n", n - 2, buf);
+			fputs(msg, stdout);
+			SysPrintf("%s", msg);
+			chainTooLong = true;
+			return false;
+		}
 		buf[strcspn(buf, "\r\n")] = 0;
 		if (buf[0] && buf[0] != '#')
 			return true;
@@ -1197,6 +1225,7 @@ static int chainLoad(FILE *f)
 		char *tok = strtok(line, " \t");
 		e->input[0] = 0;
 		e->state[0] = 0;
+		e->discprompt[0] = 0;
 		e->nset = 0;
 		e->vbl = tok ? strtoul(tok, NULL, 10) : 0;
 		if (!e->vbl)
@@ -1204,6 +1233,8 @@ static int chainLoad(FILE *f)
 		while ((tok = strtok(NULL, " \t"))) {
 			if (!strncasecmp(tok, "State=", 6))   /* start from a save state (statetool.cpp) */
 				snprintf(e->state, sizeof e->state, "%s", tok + 6);
+			else if (!strncasecmp(tok, "DiscPrompt=", 11))   /* the disc change prompt's keys: "R.A" (disc_change.h) */
+				snprintf(e->discprompt, sizeof e->discprompt, "%s", tok + 11);
 			else if (strchr(tok, '=')) {
 				if (e->nset < CHAIN_SETS)
 					snprintf(e->set[e->nset++], sizeof e->set[0], "%s", tok);
@@ -1213,6 +1244,11 @@ static int chainLoad(FILE *f)
 		if (!chainLine(f, e->path, sizeof e->path) || !chainLine(f, e->rom, sizeof e->rom))
 			break;
 		chainN++;
+	}
+	if (chainTooLong) {   /* the message is printed: no chain, rather than the games before the bad line */
+		chainTooLong = false;
+		chainN = 0;
+		return 0;
 	}
 	/* The log belongs to this chain from here. perf_reset() empties it again at the first
 	 * go() in a debug build, before anything is written; a release build never does. */
@@ -1300,6 +1336,7 @@ static void chainStart(int i)
 	snprintf(AutobootPath, sizeof AutobootPath, "%s", chainList[i].path);
 	snprintf(AutobootROM, sizeof AutobootROM, "%s", chainList[i].rom);
 	chain_stop_vbl = chainList[i].vbl;
+	chainDeadline = gettime() + millisecs_to_ticks((u64)((chainList[i].vbl * CHAIN_DEADLINE_SLACK / 59.94 + CHAIN_DEADLINE_BOOT_SECS) * 1000));
 	chainVramDumped = false;
 	chain_fill_wait = 0;
 	frame_counter = 0;
@@ -1335,6 +1372,7 @@ static bool chainNext(void)
 		perf_vtl_flush(chainI + 1);   /* the per-vblank timeline: vtl_NN.bin */
 		perf_report();
 	}
+	discChange_logSummary();   /* its own line of this game's section, before the end marker */
 	f = perf_log_open();
 	if (f) {
 		achievements_bench_chain_end(f, chainList[chainI].input[0] != 0);
@@ -1853,13 +1891,21 @@ static void loadSeparatelySetting()
         gpuPtr->setframelimit(0);
 }
 
-// loadISO loads an ISO file as current media to read from.
-int loadISOSwap(fileBrowser_file* file) {
+// loadISOSwapDisc puts an image in the drive as a disc change. pbpDisc >= 0 names the disc inside a multi-disc
+// PBP (the disc change prompt knows it); -1 lets the file name decide.
+int loadISOSwapDisc(fileBrowser_file* file, int pbpDisc) {
+	const fileBrowser_file previous = isoFile;           /* kept: a swap to a missing image must not strand the game */
+	const unsigned previousDisc = cdrIsoMultidiskSelect;
+	char previousId[sizeof CdromId];
+	memcpy(previousId, CdromId, sizeof previousId);
 
-	/* A multi-disc PBP holds every disc in one file: picking the file that is in the drive
-	 * moves to its next disc (handlepbp wraps past the last to disc 1); another file starts
-	 * at its disc 1. Before, every PBP opened disc 1, so discs 2+ were unreachable. */
-	cdrIsoMultidiskSelect = !strcmp(isoFile.name, file->name) ? cdrIsoMultidiskSelect + 1 : 0;
+	/* A multi-disc PBP holds every disc in one file. Without a named disc, picking the file that is in the
+	 * drive moves to its next disc (handlepbp wraps past the last to disc 1); another file starts at its
+	 * disc 1. Before, every PBP opened disc 1, so discs 2+ were unreachable. */
+	if (pbpDisc >= 0)
+		cdrIsoMultidiskSelect = pbpDisc;
+	else
+		cdrIsoMultidiskSelect = !strcmp(isoFile.name, file->name) ? cdrIsoMultidiskSelect + 1 : 0;
 
   // Refresh file pointers
 	memset(&isoFile, 0, sizeof(fileBrowser_file));
@@ -1874,7 +1920,13 @@ int loadISOSwap(fileBrowser_file* file) {
 	SetIsoFile(&file->name[0]);
 
 	if (ReloadCdromPlugin() < 0 || CDR_open() < 0) {
-		achievements_close();
+		/* The new image is missing or damaged: put the old disc back, so the game goes on from it */
+		isoFile = previous;
+		cdrIsoMultidiskSelect = previousDisc;
+		SetIsoFile(&isoFile.name[0]);
+		memcpy(CdromId, previousId, sizeof previousId);
+		if (ReloadCdromPlugin() < 0 || CDR_open() < 0)
+			achievements_close();   /* not even the old one opens: nothing left to earn on */
 		return -1;
 	}
 	/* Official mode keeps the set through the swap if the disc is the same game's; a Local set
@@ -1889,10 +1941,26 @@ int loadISOSwap(fileBrowser_file* file) {
 	return 0;
 }
 
+// loadISOSwap: the menu's Swap CD, a test script's swap.
+int loadISOSwap(fileBrowser_file* file) {
+	return loadISOSwapDisc(file, -1);
+}
+
 
 // loadISO loads an ISO, resets the system and loads the save.
-int loadISO(fileBrowser_file* file)
+int loadISO(fileBrowser_file* picked)
 {
+	// An .m3u playlist boots its first disc and keeps its discs for the disc change prompt. A playlist that does
+	// not resolve is refused here, before the game that runs is closed. The caller's entry keeps the playlist's name.
+	fileBrowser_file disc1 = *picked;
+	fileBrowser_file* file = &disc1;
+	int rc = fileBrowser_waitForShare(picked->name);   /* a game on the share, right after boot */
+	if (rc)
+		return rc;
+	rc = discChange_openPlaylist(file);
+	if (rc < 0)
+		return rc;
+
 	// Refresh file pointers
 	memset(&isoFile, 0, sizeof(fileBrowser_file));
 	memset(&cddaFile, 0, sizeof(fileBrowser_file));
@@ -2256,7 +2324,11 @@ void filterTourStart(void);
 void filterTourStop(void);
 void go(void) {
 	Config.PsxOut = 0;
-	stop = 0;
+	/* A stop left over from the last stretch is dropped, but a scripted request that came due while the game
+	 * booted (a chain's State=, due at vblank 1, inside the boot before this loop) keeps its stop: the CPU loop
+	 * returns at once and statetool_service carries it out. Clearing it here left the request waiting for the
+	 * chain's own stop, so the load ran at the step's end. */
+	stop = statetool_pending();
 	achievements_wait_loaded(8000);   /* Official: the set parses here, not in the game (the menu waited already) */
 	players_idle();   /* the Mii faces thread and its models: menu only */
 	perf_reset();

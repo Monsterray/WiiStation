@@ -10,6 +10,9 @@ Nothing here is to be deleted: the investigation records are kept as the exact s
 ## Rules for a new chain
 
 - Line 2 is a `#` comment that says what the chain is for, which build and which Wii (if not Dolphin).
+- A line is at most 254 characters (WiiStation reads it into 256 bytes). `wsx.sh chain` refuses a longer one, and
+  WiiStation prints "chain: ERROR a line is longer than ..." and starts no chain.
+- A `State=` step counts its vblanks from the state's own, after the load: `State=x` with 500 runs 500 vblanks past the load.
 - A chain that pairs with an input script uses the same name (`scripts/autoinput/NAME.txt`).
 - A chain that becomes a standing test goes in the first table below, and the doc that uses it names it.
 - `python scripts/library_check.py` checks that every game a chain names is in the library.
@@ -280,3 +283,26 @@ One-off runs from a finished investigation; no doc names them. Kept as the setup
   files say "A/B of the jitq queue settings").
 - **Most used** (bench.sqlite runs): `thread_check` 54, `ff7_green` 40, `ff7_dump450` 33, `all` and `replay3` 21,
   `spyro_demo75` 18, `smoke`, `lab_check` and `tiger_temple_trace` 17.
+
+## Disc change prompt: `DiscPrompt=` and `#expect` (Docs/DISC_CHANGE.md)
+
+- **`DiscPrompt=<keys>`** on a chain line: the keys (U D L R A B; `.` is a 12-frame pause, no spaces: `R.A`) pressed 20 menu
+  frames after the disc change prompt opens in that step. A step without it leaves the prompt unanswered.
+- **A step that nobody answers** ends by its wall-clock deadline (its vblanks / 59.94 x 3 + 60 s), not by the vblank
+  count, which stands still while the prompt waits. No chain can hold a Wii for ever; end committed keys with B or A anyway.
+- **`#expect REGEX` / `#expect !REGEX`** comment lines above a step (the parser skips them) are checked against that step's
+  part of perf.log by `run_verdict.py` (`wsx.sh chain` and `wii_run.py` copy the chain file to `.runs/NAME/chain.txt`).
+  A regex that is not found, or a `!` one that is, makes the verdict CHECK. Host test: `tests/run_verdict_expect_test.py`.
+- A single run (no chain file) checks the `#expect` lines of its input script, in autoinput.txt of the run folder, against all of
+  perf.log (`run_expectations`). `autoinput/state_box.txt` uses it: Save State pressed in the menu (`menuopen` + `menukeys`) must
+  draw the loading box (`save: ... loadbar_draws=N`, N above 0) and save once. Without the fix `LoadingBar_showBar` ran without
+  `open`: the box was never drawn (`loadbar_draws=0`) and the A that dismissed the message pressed Save State again (`states=2`).
+- **Files**: `dc_ff9prompt` (a state saved before the game asks, then four steps that load it: three answers and the deadline), `dc_ff9m3u` (playlists, the 8-disc prompt),
+  `dc_ff9swap`, `dc_ff9swap2`, `dc_ff9d2`, `dc_ff9d3` and `dc_two` (a disc loaded and its mash input), `dc_fp` (false positives:
+  `discwatch: windows>0 requests=0`), and for a Wii `dc_hw_m3u`, `dc_hw_prompt` (games from the share); `autoinput/dc_hw_browse.txt` is the
+  menu walk of the share page (`wii_run.py --menu`: it ends at its script, and the verdict says so).
+  `autoinput/dc_hw_lb_back.txt` is Back in the loading box of that page with a share that never mounts (a fake login in
+  `--smb-from`): the walk's report in menu.log ends in `share_rc=N`, what `fileBrowser_waitForShare` returned, and the script's
+  `#expect share_rc=-114` (SMB_CANCELLED) is checked against it by `run_verdict.py` (`#expect` lines work in a menu walk's input
+  too; `wii_run.py` copies the script to `.runs/NAME/autoinput.txt`). Without the fix the Back was never seen: the box took the
+  focus again every frame, which clears the input edges, and the walk ended with `share_rc=-112` after 30 s. The inputs `dc_ff9mash.txt` and `dc_cdmash.txt` are shared by every step that only presses A on the pad.
