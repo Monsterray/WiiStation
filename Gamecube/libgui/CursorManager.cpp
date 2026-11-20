@@ -233,6 +233,7 @@ void Cursor::updateCursor()
 {
 	if (!Focus::getInstance().sharedNow())
 	{
+		Focus::getInstance().setPointer(-1);   /* each remote's pointer is its own focus here */
 		updateMulti();
 		return;
 	}

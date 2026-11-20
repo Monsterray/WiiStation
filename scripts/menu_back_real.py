@@ -19,6 +19,13 @@ The debug build logs every B a controller delivers ("BD src= shown= shared=") an
 changed ("EF frame= sub= back=1" is a page left by a Back), and each tour page ("TP page="). Per page the FIRST B after the page opened must
 leave it; a page with no B at all fails too (the press never arrived). Exit 0 all runs clean, 1 a failure.
 Runs go to .runs/mbr_NAME_TYPE_MODE/ (tty.log has the lines).
+
+A Nunchuk or Classic Controller is plugged in a few seconds after the remote connects (a held DSU button, "Y", is
+Dolphin's Extension expression): an extension that is already attached when the remote first connects is never
+handshaken by libogc (WPAD_Probe stays 0 and the remote's buttons arrive as a plain Wii Remote), a hot-plugged one is. The debug build
+logs "WX chan= exp=" when libogc's extension changes: 1 Nunchuk, 2 Classic. The pointer types, and a pad flow, keep a remote
+connected with its pointer on screen. "unjoined" is not run for them: the pointer joins the controller on the first button it
+hovers, and the unjoined branch needs a controller that has not.
 """
 import argparse
 import re
@@ -39,6 +46,8 @@ TESTED_B, TESTED_DOWN, JOINER_DOWN = "B", "DD", "X"
 DEFAULT_PAGES = "10,17,13,14,6,7,8,9,11,12,1,2,3,4,5,16,18,66,67"
 FLOW_BOOT, FLOW_GAP = 30, 6000   # seconds from the pad connecting to the first press; frames a flow's tour page stays
 TYPES = ("gc", "wm", "nunchuk", "classic", "wmptr")
+EXTENSIONS = ("nunchuk", "classic")   # plugged in after the remote connects (see the module doc)
+PLUG_AFTER = 10   # seconds from the pad connecting to the plug-in: after libogc has connected to the remote (an extension attached before that is never handshaken), before the menu tour starts
 
 
 def dsu(device_line, **groups):
@@ -89,7 +98,7 @@ def press(sock, name, hold):
     sock.sendto(f"{name}=0".encode(), ("127.0.0.1", DSU_PORT_CONTROL))
 
 
-def analyze(tty, mode=None):
+def analyze(tty, warm=1):
     """{page: ('ok'|'FAIL', why)} from a tty.log, plus the BD shown/shared counts. A B left its page when a page
     change by a Back ("EF ... back=1") follows it before the next B or tour page (a Back over a Mii waits a few frames)."""
     lines = Path(tty).read_text(errors="replace").splitlines() if Path(tty).exists() else []
@@ -113,14 +122,10 @@ def analyze(tty, mode=None):
         if last is not None and re.search(r"EF frame=\d+ sub=\d+ back=1", line):
             last["left"] = True
     res = []
-    for p in pages[1:]:   # the first page opens while Dolphin is still starting: presses may not have begun
+    for p in pages[warm:]:   # the first pages open while Dolphin is still starting (and an extension still plugs in): presses may not have begun
         f = p["first"]
         if f is None:
             res.append((p["page"], "FAIL", "no B arrived while the page was open"))
-        elif mode == "unjoined" and f["shown"]:
-            # the controller was joined before it pressed (the seat carry, or a pointer that hovers a button joins it): the
-            # unjoined branch of FocusManager was not what this B ran through
-            res.append((p["page"], "FAIL", "the run is not unjoined: the controller was already shown on the page"))
         elif f["left"]:
             res.append((p["page"], "ok", "src%d %s %s" % (f["src"], "joined" if f["shown"] else "unjoined", "shared" if f["shared"] else "own focus")))
         else:
@@ -206,10 +211,11 @@ def run_one(a, kind, mode, run=None, tour=None, flow=None, keys=(), start=None):
     for f in ("verdict.json", "verdict.txt"):
         (out / f).unlink(missing_ok=True)
     inp = out / "input.txt"
+    warm = 3 if kind in EXTENSIONS else 1   # tour pages that only warm up: not judged (an extension takes about 5 s to plug in)
     if flow:
         inp.write_text(f"menutourgap {FLOW_GAP}\nmenutour {tour}\n" if tour else "\n")
     else:
-        inp.write_text(f"menutourgap {a.gap}\nmenutour 6 {' '.join(a.pages.split(','))}\n")
+        inp.write_text(f"menutourgap {a.gap}\nmenutour {' '.join(['6', '7', '8'][:warm])} {' '.join(a.pages.split(','))}\n")
     sh(REPO / "scripts/profile.sh", "rm", prof)
     r = sh(REPO / "scripts/profile.sh", "new", prof)
     if r.returncode:
@@ -233,17 +239,19 @@ def run_one(a, kind, mode, run=None, tour=None, flow=None, keys=(), start=None):
     proc = subprocess.Popen(cmd, cwd=REPO, env=env, stdout=log, stderr=subprocess.STDOUT)
     try:
         time.sleep(a.start)   # Dolphin and the menu come up; presses before that go nowhere
-        if flow:
-            # tty.log exists only after the run (the app writes it on exit), so there is no live "the page is up" signal:
-            # wait for Dolphin to start polling the pad (the DSU client connects), then FLOW_BOOT s for the menu and the
-            # tour page. The tour stays FLOW_GAP frames, longer than the presses take; a flow that missed its page fails
-            # in analyze_flow ("never entered"), it cannot pass by luck.
+        # tty.log exists only after the run (the app writes it on exit), so there is no live "the page is up" signal:
+        # wait for Dolphin to start polling the pad (the DSU client connects), plug the extension in, and a flow waits
+        # FLOW_BOOT s from the connection for the menu and the tour page. The tour stays FLOW_GAP frames, longer than the
+        # presses take; a flow that missed its page fails in analyze_flow ("never entered"), it cannot pass by luck.
+        if flow or kind in EXTENSIONS:
             while proc.poll() is None and "asks 0x100002" not in (out / "dsu.log").read_text(errors="replace"):
                 time.sleep(0.5)
-            time.sleep(FLOW_BOOT)
-            if kind in ("nunchuk", "classic"):
-                sock.sendto(b"Y=1", ("127.0.0.1", DSU_PORT_CONTROL))   # plug the extension in (held); libogc handshakes it
-                time.sleep(5)
+        if kind in EXTENSIONS:
+            time.sleep(PLUG_AFTER)
+            sock.sendto(b"Y=1", ("127.0.0.1", DSU_PORT_CONTROL))   # plug the extension in (held); libogc handshakes it
+            time.sleep(5)
+        if flow:
+            time.sleep(FLOW_BOOT - (PLUG_AFTER + 5 if kind in EXTENSIONS else 0))
             for k in keys:
                 press(sock, k, 0.12)
                 time.sleep(1.5)
@@ -261,8 +269,14 @@ def run_one(a, kind, mode, run=None, tour=None, flow=None, keys=(), start=None):
         sh(REPO / "scripts/profile.sh", "rm", prof)
     if flow:
         return analyze_flow(out / "tty.log", flow, start)
-    res, stats = analyze(out / "tty.log", mode)
+    res, stats = analyze(out / "tty.log", warm)
     bad = [r for r in res if r[1] != "ok"]
+    # The seat carry joins a controller on the pages after its own Back, so only some pages run the unjoined branch
+    # (the first B's "unjoined" label): a run named unjoined with none exercised nothing
+    n_unjoined = sum("unjoined" in why for _, st, why in res if st == "ok")
+    if mode == "unjoined" and res and not n_unjoined:
+        bad.append(("-", "FAIL", "no page ran the unjoined branch"))
+    print(f"   {n_unjoined} of {len(res)} pages ran the first B unjoined")
     print(f"== {kind} {mode}: {len(res) - len(bad)}/{len(res)} pages left on the first B "
           f"({stats['bd']} B delivered: {stats['shown0']} unjoined, {stats['shown1']} joined; {time.time() - t0:.0f} s) -> {out}")
     if not res:
@@ -288,7 +302,7 @@ def main():
     if not a.secs and a.flows:
         a.secs = 150
     if not a.secs:
-        a.secs = 60 + a.gap * (a.pages.count(",") + 2) // 60 + 30
+        a.secs = 60 + a.gap * (a.pages.count(",") + 4) // 60 + 30
     ok = True
     for kind in a.types.split(","):
         if kind not in TYPES:

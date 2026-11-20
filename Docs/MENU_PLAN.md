@@ -83,9 +83,24 @@ Focus is the salmon fill; the current value is the cyan underline (as today).
 **B is Back, from every controller, on every page** (2026-11-19). It does not need a focused button, a
 joined controller, or a button on the page: a readout page (Memory, ISO Info, SPU) has none. libgui's
 `Focus::updateFocus` sends it to the frame's Back function when no focused button takes it (a controller that
-has not joined yet; `Button::doReturn` for a button with no Back of its own). Checked in Dolphin by
-`scripts/menu_back_real.py` (B on a real emulated GameCube pad, Wii Remote, Nunchuk, Classic Controller and pointer, joined and unjoined, on every page, and by A-press flows into Memory, ISO Info and Players) and
-`scripts/menu_focus_check.py`.
+has not joined yet; `Button::doReturn` for a button with no Back of its own). On a shared page (Players, message boxes,
+lists) a pad presses while a remote is aimed at the screen: `updateFocus` drops only the pointing remote's own A and B,
+which the Cursor runs.
+
+Checked in Dolphin by `scripts/menu_back_real.py`, through the real input path (a DSU server feeds an emulated GameCube
+pad, Wii Remote, Wii Remote with a Nunchuk or a Classic Controller plugged in, or the remote's pointer):
+- **Tour**, every page in the list, the first B after a page opens must leave it: GameCube pad joined and unjoined, and
+  Wii Remote, Nunchuk, Classic Controller and pointer joined. A pointer joins on the first button it hovers, so
+  "unjoined" is run for the pad only, and only some pages run the unjoined branch (the seat carry joins a controller after
+  its own Back; the run reports how many).
+- **Flows**, the way a person gets there (A presses, then B): Settings > General > Memory, Current ISO > Show ISO Info
+  and Main > Players, for all five controllers. The pad Players flow runs with a remote aimed at the screen.
+- Breaking the code makes them fail: the unjoined Back removed, the Classic B removed, and the old early return on a shared
+  page (`.runs/mbr_k1_*`, `.runs/mbr_p0_*`).
+- A Nunchuk or Classic Controller must be plugged in after the remote connects: Dolphin attaches an extension that is
+  already there at the first connection, and libogc then never handshakes it (`WPAD_Probe` stays 0). The test plugs it in
+  15 s after the pad connects and the debug build logs `WX chan= exp=` (1 Nunchuk, 2 Classic).
+Not checked: real hardware (the Wiis run older builds). `scripts/menu_focus_check.py` checks the focus graph.
 
 ### 1.4 The screen types
 

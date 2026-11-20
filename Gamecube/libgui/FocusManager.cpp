@@ -401,7 +401,11 @@ void Focus::updateFocus()
 			lastSource = s;
 
 		if (shared)
+		{
+			/* a pad's press while a remote is aimed: the one focus is hidden then (setPointer), and a hidden button takes no press */
+			if (primaryFocusOwner && (focusDirection != DIRECTION_NONE || buttonsDown)) primaryFocusOwner->setFocus(true);
 			primaryFocusOwner = pressOn(primaryFocusOwner, focusDirection, buttonsDown, s);
+		}
 		else if (!freezeAction && down && !srcShown[s] && (buttonsDown & ACTION_BACK))
 		{
 			/* B is Back on every page, from a controller that has not joined yet and on a page with nothing to
@@ -580,7 +584,7 @@ Component* Focus::pressOn(Component* target, int direction, int buttons, int sou
 	actionSrc = source;
 #ifdef PERF_PROF   /* every B a controller delivers, once, from the pointer or a pad (the page it changes is the EF line, MenuContext.cpp): scripts/menu_back_real.py */
 	if ((buttons & ACTION_BACK) && source >= 0)
-		SysPrintf("BD src=%d shown=%d shared=%d ptr=%d\n", source, srcShown[source] ? 1 : 0, shared ? 1 : 0, source == pointerSrc ? 1 : 0);
+		SysPrintf("BD src=%d shown=%d shared=%d ptr=%d\n", source, srcShown[source] ? 1 : 0, shared ? 1 : 0, shared && source == pointerSrc ? 1 : 0);
 #endif
 	actionBack = (buttons & ACTION_BACK) != 0;
 	actionOwner = target;
