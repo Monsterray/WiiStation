@@ -52,6 +52,7 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <malloc.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -76,7 +77,12 @@
  * things at once, so it does not say which one hurt; 5 ms is the measured-safe value. */
 #define PUMP_POLL_MS   5
 #define STREAM_RUN     (2 * SMB_BLOCK) /* bytes read in a row before the device reads far ahead */
-#define STREAM_AHEAD   8              /* blocks (128 KB) requested ahead of a streaming reader */
+/* Blocks (128 KB) requested ahead of a streaming reader. 20 blocks in 32 (in MEM2) were tried against the
+ * raw-read benchmark's finding (smb2dev_bench, chain smb_bench, 2026-11-20: the slow stretches are the
+ * Wi-Fi link's, 0.5 s TCP retransmission stalls and 250-330 KB/s where the game streams at 2x, 350 KB/s):
+ * 21 silences against 14 for this build in the same hour on devwii. A deeper buffer cannot make up for
+ * a link slower than the stream, so the size stays. */
+#define STREAM_AHEAD   8
 #define AHEAD_INFLIGHT 3              /* read-ahead requests in flight at once: a jump waits behind at most these (measured: see PUMP_POLL_MS) */
 #define DEMAND         SMB_BLOCKS     /* no cap: a read that is wanted now (never more in flight than blocks) */
 #define READ_SPAN_MAX  (4 * SMB_BLOCK) /* the most one stdio read puts in flight at once */
@@ -888,6 +894,191 @@ static int smb_dirclose(struct _reent *r, DIR_ITER *ds)
 	LWP_MutexUnlock(lock);
 	return 0;
 }
+
+#ifdef PERF_PROF
+/* The raw-read benchmark (smb2dev.h): what the link and the NAS give with nothing of the emulator
+ * in the way. It reads the largest file of a folder with libsmb2's own requests, one pattern at a
+ * time, on the calling thread with the lock held (the pump has no requests of its own to service
+ * meanwhile). Each request's latency runs from its issue to its reply being taken, the same span
+ * as the game's req_us. */
+#define BENCH_SLOTS    4
+#define BENCH_LAT_MAX  600           /* latencies kept per pattern run */
+#define BENCH_RUN_MS   8000
+#define BENCH_ROUNDS   2
+#define BENCH_LOG_MAX  (24 * 1024)
+#define BENCH_EDGES    5
+static struct { u64 t0; int busy; } bslot[BENCH_SLOTS];
+static u32 bench_lat[BENCH_LAT_MAX];
+static unsigned bench_n, bench_fail;
+static u64 bench_bytes;
+static char bench_log[BENCH_LOG_MAX];
+static unsigned bench_log_n;
+
+static void bench_say(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void bench_say(const char *fmt, ...)
+{
+	va_list ap;
+	int n;
+
+	va_start(ap, fmt);
+	n = vsnprintf(bench_log + bench_log_n, BENCH_LOG_MAX - bench_log_n, fmt, ap);
+	va_end(ap);
+	if (n > 0)
+		bench_log_n = (bench_log_n + n < BENCH_LOG_MAX) ? bench_log_n + n : BENCH_LOG_MAX - 1;
+}
+
+static void bench_cb(struct smb2_context *c, int status, void *command_data, void *priv)
+{
+	unsigned i = (unsigned)priv;
+	u32 us = (u32)ticks_to_microsecs(diff_ticks(bslot[i].t0, gettime()));
+
+	(void)c;
+	(void)command_data;
+	bslot[i].busy = 0;
+	if (status < 0) {
+		bench_fail++;
+		return;
+	}
+	bench_bytes += (u32)status;
+	if (bench_n < BENCH_LAT_MAX)
+		bench_lat[bench_n++] = us;
+}
+
+static int cmp_u32(const void *a, const void *b)
+{
+	u32 x = *(const u32 *)a, y = *(const u32 *)b;
+	return x < y ? -1 : x > y;
+}
+
+/* One pattern for BENCH_RUN_MS: `depth` requests of len bytes kept in flight, reading on from *pos.
+ * Lock held. */
+static void bench_pattern(smb_file *f, u8 *buf, unsigned depth, u32 len, u64 *pos, int round)
+{
+	static const u32 edge_ms[BENCH_EDGES] = { 20, 40, 80, 160, 320 };
+	u32 hist[BENCH_EDGES + 1] = { 0 };
+	u64 t0 = gettime(), elapsed_us, pt, wait_us = 0;
+	unsigned i, k, busy;
+	struct smb2_wii_counters c0 = smb2_wii_count;   /* the socket calls this pattern cost */
+
+	memset(bslot, 0, sizeof bslot);
+	bench_n = bench_fail = 0;
+	bench_bytes = 0;
+	for (;;) {
+		int open = ticks_to_millisecs(diff_ticks(t0, gettime())) < BENCH_RUN_MS && !broken && !bench_fail;
+		struct pollsd p;
+		s32 n;
+
+		for (busy = 0, i = 0; i < depth; i++) {
+			if (!bslot[i].busy && open) {
+				if (*pos + len > f->size)
+					*pos = 0;
+				bslot[i].busy = 1;
+				bslot[i].t0 = gettime();
+				if (smb2_pread_async(ctx, f->fh, buf + i * len, len, *pos, bench_cb, (void *)i) < 0) {
+					bslot[i].busy = 0;
+					bench_fail++;
+					open = 0;
+				} else
+					*pos += len;
+			}
+			busy += bslot[i].busy;
+		}
+		if (!busy || !ctx)
+			break;
+		if (service(POLLOUT) < 0)   /* libsmb2 only queued them: send now */
+			break;
+		p.socket = smb2_get_fd(ctx);
+		p.events = smb2_which_events(ctx);
+		p.revents = 0;
+		pt = gettime();
+		n = net_poll(&p, 1, PUMP_POLL_MS);
+		wait_us += ticks_to_microsecs(diff_ticks(pt, gettime()));
+		if (service(n > 0 ? p.revents : 0) < 0)
+			break;
+	}
+	elapsed_us = ticks_to_microsecs(diff_ticks(t0, gettime()));
+	bench_say("smbbench_ms: round=%d depth=%u req=%u", round, depth, (unsigned)len);   /* every request, in order */
+	for (i = 0; i < bench_n; i++)
+		bench_say("%c%u", i ? ',' : ' ', bench_lat[i] / 1000);
+	bench_say("\n");
+	qsort(bench_lat, bench_n, sizeof bench_lat[0], cmp_u32);
+	for (i = 0; i < bench_n; i++) {
+		for (k = 0; k < BENCH_EDGES && bench_lat[i] >= edge_ms[k] * 1000; k++)
+			;
+		hist[k]++;
+	}
+	bench_say("smbbench: round=%d depth=%u req=%u n=%u fail=%u kibs=%u p50_ms=%u p90_ms=%u max_ms=%u"
+	          " hist_ms=<20/<40/<80/<160/<320/more:%u/%u/%u/%u/%u/%u"
+	          " recvs=%u recv_ms=%llu recv_kib=%llu wait_ms=%llu elapsed_ms=%llu\n",
+	          round, depth, (unsigned)len, bench_n, bench_fail,
+	          elapsed_us ? (unsigned)(bench_bytes * 1000000ull / 1024 / elapsed_us) : 0,
+	          bench_n ? bench_lat[bench_n / 2] / 1000 : 0, bench_n ? bench_lat[bench_n * 9 / 10] / 1000 : 0,
+	          bench_n ? bench_lat[bench_n - 1] / 1000 : 0,
+	          hist[0], hist[1], hist[2], hist[3], hist[4], hist[5],
+	          smb2_wii_count.recvs - c0.recvs, (smb2_wii_count.recv_us - c0.recv_us) / 1000,
+	          (smb2_wii_count.recv_bytes - c0.recv_bytes) / 1024, wait_us / 1000, elapsed_us / 1000);
+}
+
+/* The folder's largest file, "dir/name": the disc image of a game's folder. Lock held. */
+static int bench_pick(const char *dir, char *out, size_t outn, u64 *size)
+{
+	struct smb2dir *d = smb2_opendir(ctx, dir);
+	struct smb2dirent *e;
+
+	*size = 0;
+	if (!d)
+		return -1;
+	while ((e = smb2_readdir(ctx, d)))
+		if (e->st.smb2_type == SMB2_TYPE_FILE && e->st.smb2_size > *size) {
+			*size = e->st.smb2_size;
+			snprintf(out, outn, "%s/%s", dir, e->name);
+		}
+	smb2_closedir(ctx, d);
+	return *size ? 0 : -1;
+}
+
+int smb2dev_bench(const char *dir)
+{
+	static const struct { unsigned depth; u32 len; } pat[] = { { 1, 16 * 1024 }, { 1, 64 * 1024 }, { 4, 16 * 1024 } };
+	smb_file f;
+	u8 *buf;
+	u64 pos;
+	int r, k;
+
+	if (!mounted || !ctx)
+		return -ENODEV;
+	buf = (u8 *)memalign(32, BENCH_SLOTS * 64 * 1024);
+	if (!buf)
+		return -ENOMEM;
+	memset(&f, 0, sizeof f);
+	LWP_MutexLock(lock);
+	if (bench_pick(share_path(dir), f.path, sizeof f.path, &f.size) < 0 || !(f.fh = smb2_open(ctx, f.path, O_RDONLY))) {
+		note_error("bench open");
+		LWP_MutexUnlock(lock);
+		free(buf);
+		return -ENOENT;
+	}
+	bench_say("smbbench: file=\"%s\" size=%llu pump_poll_ms=%d\n", f.path, f.size, PUMP_POLL_MS);
+	for (r = 1; r <= BENCH_ROUNDS; r++)
+		for (k = 0; k < (int)(sizeof pat / sizeof pat[0]); k++) {
+			/* a region of its own per run: the NAS's read-ahead cache holds nothing of it */
+			pos = (f.size / (BENCH_ROUNDS * 3 + 1)) * (u64)((r - 1) * 3 + k + 1) & ~(u64)(64 * 1024 - 1);
+			bench_pattern(&f, buf, pat[k].depth, pat[k].len, &pos, r);
+		}
+	if (ctx && !broken)
+		smb2_close(ctx, f.fh);
+	LWP_MutexUnlock(lock);
+	free(buf);
+	return 0;
+}
+
+void smb2dev_bench_report(FILE *out)
+{
+	bench_log[bench_log_n] = 0;
+	fputs(bench_log, out);
+	bench_log_n = 0;
+}
+#endif /* PERF_PROF */
 
 static const devoptab_t smb_devoptab = {
 	"smb", sizeof(smb_file),

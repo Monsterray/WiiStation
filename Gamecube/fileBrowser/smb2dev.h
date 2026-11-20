@@ -14,6 +14,8 @@
 #ifndef SMB2DEV_H
 #define SMB2DEV_H
 
+#include <stdio.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -68,6 +70,17 @@ int smb2dev_trace(unsigned i, unsigned *ms, unsigned long long *off, unsigned *l
  * The emulated CD drive (cdrom.c) puts its read off while this says 0, instead of blocking in
  * fread(). */
 int smb2dev_cread(const char *path, unsigned long long off, void *dst, unsigned len, int sub);
+
+#ifdef PERF_PROF
+/* The raw-read benchmark (PERF_PROF builds only; a chain line with SmbBench=1 runs it before its
+ * game starts, see scripts/chains/smb_bench.txt): reads the largest file of the share folder `dir`
+ * with one request in flight at 16 KB, one at 64 KB and four at 16 KB, 8 s each, twice over, and
+ * keeps per-request latency, a histogram and KiB/s as lines for perf.log ("smbbench:",
+ * "smbbench_ms:"). Nothing of the emulator is in the path, so it separates the link and the NAS
+ * from the stream pump. Returns 0 or a negative errno. */
+int smb2dev_bench(const char *dir);
+void smb2dev_bench_report(FILE *out);   /* writes the lines kept so far to out, then forgets them */
+#endif
 
 #ifdef __cplusplus
 }

@@ -1127,7 +1127,9 @@ char AutobootPath[1024];
 struct chainEntry {
 	unsigned vbl; char input[128]; char path[256]; char rom[256]; char state[48];
 	char set[CHAIN_SETS][32]; int nset;
+	bool smbBench;   /* SmbBench=1: PERF_PROF builds run the share's raw-read benchmark first (smb2dev_bench) */
 };
+bool AutobootSmbBench;   /* the running entry's smbBench, read by MenuContext::Autoboot */
 static chainEntry *chainList;   /* CHAIN_MAX of them (75 KB) in MEM2, taken by chainLoad */
 
 /* The settings a chain entry changed, with the values to put back. */
@@ -1218,12 +1220,15 @@ static int chainLoad(FILE *f)
 		e->input[0] = 0;
 		e->state[0] = 0;
 		e->nset = 0;
+		e->smbBench = false;
 		e->vbl = tok ? strtoul(tok, NULL, 10) : 0;
 		if (!e->vbl)
 			continue;
 		while ((tok = strtok(NULL, " \t"))) {
 			if (!strncasecmp(tok, "State=", 6))   /* start from a save state (statetool.cpp) */
 				snprintf(e->state, sizeof e->state, "%s", tok + 6);
+			else if (!strncasecmp(tok, "SmbBench=", 9))
+				e->smbBench = atoi(tok + 9) != 0;
 			else if (strchr(tok, '=')) {
 				if (e->nset < CHAIN_SETS)
 					snprintf(e->set[e->nset++], sizeof e->set[0], "%s", tok);
@@ -1320,6 +1325,7 @@ static void chainStart(int i)
 	snprintf(AutobootPath, sizeof AutobootPath, "%s", chainList[i].path);
 	snprintf(AutobootROM, sizeof AutobootROM, "%s", chainList[i].rom);
 	chain_stop_vbl = chainList[i].vbl;
+	AutobootSmbBench = chainList[i].smbBench;
 	chainVramDumped = false;
 	chain_fill_wait = 0;
 	frame_counter = 0;

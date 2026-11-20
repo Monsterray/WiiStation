@@ -89,6 +89,7 @@ with `scripts/autoinput/ctr_vs4.txt`, `ctr_a1.txt` and `ctr_vs4_rep.txt`) came b
 | `smb_ccd` | 2 | CloneCD (.ccd/.img/.sub) from the share through the real BIOS: the .sub file's scattered small reads. |  |
 | `smb_gex2_release` | 1 | Gex 2 from the share, real BIOS, release DOL: a boot check only (a release DOL keeps no PERF_PROF counters). |  |
 | `smb_gol` | 2 | Game of Life (XA speech) from the share, then from the card, one boot, debug DOL: the share may have at most 1 more audible silence than the card. `scripts/audio_silence.py` judges it; `wii_run.py NAME CHAIN --smb-from <settings.ini>` prints it in the VERDICT line. Needs the game on the card (`--send-isos`). |  |
+| `smb_bench` | 1 | The share's raw-read benchmark (PERF_PROF build, chain token `SmbBench=1`, `smb2dev_bench`): 1x16 KB, 1x64 KB and 4x16 KB requests in flight over the largest file of the game folder, 8 s each, twice; perf.log `smbbench:` (KiB/s, p50/p90/max latency, histogram, socket-call cost) and `smbbench_ms:` (every request). Tells the link from the NAS from the stream pump. `wii_run.py NAME scripts/chains/smb_bench.txt`; on the LRWii through the queue with `wii_lab.py ... --wii 192.168.8.243`. | |
 | `smb_only` | 1 | SMB share only (libogc3 HAVE_POLL_H fix check). wii_lab.py --smb-from <settings.ini> |  |
 | `spyro600` | 1 | Spyro to vblank 600 (the title), read-ahead on: game 1 of thread_check.txt alone. |  |
 | `spyro_30s` | 1 | Spyro left alone for 30 s (title and the first demo), for quick hardware checks. |  |

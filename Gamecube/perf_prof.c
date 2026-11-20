@@ -1680,6 +1680,7 @@ void perf_report(void)
 				now.polls - last.polls, now.poll_us - last.poll_us, now.recvs - last.recvs,
 				now.recv_us - last.recv_us, now.recv_bytes - last.recv_bytes,
 				now.sends - last.sends, now.send_us - last.send_us, smb2dev_error());
+			smb2dev_bench_report(f);
 			fprintf(f, "smbsend: n=%u avg_us=%u max_us=%u hist=%u/%u/%u/%u/%u/%u\n", now.sendw_n - last.sendw_n,
 				now.sendw_n - last.sendw_n ? (unsigned)((now.sendw_us - last.sendw_us) / (now.sendw_n - last.sendw_n)) : 0,
 				now.sendw_max_us, now.sendw_hist[0] - last.sendw_hist[0], now.sendw_hist[1] - last.sendw_hist[1],
