@@ -87,6 +87,10 @@ has not joined yet; `Button::doReturn` for a button with no Back of its own). On
 lists) a pad presses while a remote is aimed at the screen: `updateFocus` drops only the pointing remote's own A and B,
 which the Cursor runs.
 
+**Decided (Monty, 2026-11-20): B on the Players page.** A pad's B on a filled seat empties that seat and stays on the page;
+the pointer's B (a Wii Remote aimed at the screen) leaves the page from any card. This is the one place where B is not Back
+for a pad: the seat has to be freed some way, and a second press on an empty board leaves.
+
 Checked in Dolphin by `scripts/menu_back_real.py`, through the real input path (a DSU server feeds an emulated GameCube
 pad, Wii Remote, Wii Remote with a Nunchuk or a Classic Controller plugged in, or the remote's pointer):
 - **Tour**, every page in the list, the first B after a page opens must leave it: GameCube pad joined and unjoined, and
