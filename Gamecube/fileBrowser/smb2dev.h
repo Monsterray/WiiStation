@@ -24,6 +24,7 @@ extern "C" {
  * smb2dev_error() says why in words. Blocks for up to the connect timeout. */
 int  smb2dev_mount(const char *ip, const char *share, const char *user, const char *password);
 void smb2dev_unmount(void);
+void smb2dev_shutdown(void);   /* unmount for good: later mounts fail */
 int  smb2dev_mounted(void);
 const char *smb2dev_error(void);
 

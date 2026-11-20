@@ -164,8 +164,9 @@ static void* init_network(void *args)
 			netInitPending = 0;
 		}
 
-		/* Only this thread touches the session, so a menu that found a dead share can
-		 * ask for a new one without a lock. */
+		/* This thread makes and drops the session, so a menu that found a dead share can
+		 * ask for a new one without a lock. smb_shutdown() runs on another thread; smb2dev's
+		 * lock orders it against a mount here, and afterwards mounts fail. */
 		if(net_initialized && smb_configured()) {
 			if(smb_dropped) {
 				smb2dev_unmount();
@@ -201,7 +202,7 @@ void init_network_thread(void)
  * and a half-open TCP connection until its own timeout. */
 void smb_shutdown(void)
 {
-	smb2dev_unmount();
+	smb2dev_shutdown();
 }
 
 /* A read failed, so the session is gone. Ask the thread for a new one: it owns the

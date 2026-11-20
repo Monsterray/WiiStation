@@ -68,13 +68,16 @@
 #define SMB_BLOCK      (16 * 1024)    /* one request: one stdio buffer */
 #define SMB_OPEN_MAX   8
 #define SMB_TIMEOUT    10             /* seconds before a request counts as lost */
-#define PUMP_PRIO      67             /* above the emulator (64), whose frame limiter busy-waits */
+#define UNMOUNT_TIMEOUT 2             /* seconds the log off may wait per request: bounds power off on a dead share */
+#define PUMP_PRIO      67            /* above the emulator (64), whose frame limiter busy-waits */
 /* The pump's longest wait: libsmb2's timeouts run then. A reply ends the poll at once and issue()
  * sends a request itself, so the wait delays neither. Game of Life from the share (chain smb_gol,
  * 2400 vblanks, devwii, 11-19/20): poll 5 ms, 3 read-aheads in flight, 8-block stream: 1 and 0
- * audio silences in two runs, 22 and 24 in two later ones (the NAS answered half as many
- * requests then); poll 20 ms with 8 read-aheads in flight: 16 and 5. That build changed three
- * things at once, so it does not say which one hurt; 5 ms is the measured-safe value. */
+ * audio silences in two runs, 22 and 24 in two later ones; poll 20 ms with 8 read-aheads in
+ * flight: 16 and 5. That build changed three things at once, so it does not say which one hurt;
+ * 5 ms is the measured-safe value. The run-to-run spread is devwii's Wi-Fi, not the NAS: the
+ * raw-read benchmark (chain SmbBench, .runs/smb_bench_*) reads 250-330 KiB/s there at best
+ * against 450-660 KiB/s on the LRWii, whatever the pump does. */
 #define PUMP_POLL_MS   5
 #define STREAM_RUN     (2 * SMB_BLOCK) /* bytes read in a row before the device reads far ahead */
 /* Blocks (128 KB) requested ahead of a streaming reader. 20 blocks in 32 (in MEM2) were tried against the
@@ -137,7 +140,8 @@ static mutex_t lock = LWP_MUTEX_NULL;
 static cond_t work_cond = LWP_COND_NULL;   /* a request went out: the pump has work */
 static cond_t done_cond = LWP_COND_NULL;   /* a request ended */
 static lwp_t pump_thread = LWP_THREAD_NULL;
-static volatile int mounted;   /* set by the pump thread, polled by the menu (GCC 16 + LTO hoisted the load) */
+static int shut_down;          /* the program is leaving: no new mount (lock) */
+static volatile int mounted;  /* set by the pump thread, polled by the menu (GCC 16 + LTO hoisted the load) */
 static volatile int pending;            /* requests in flight; set by the menu and pump threads, polled by the pump thread */
 static volatile u32 generation;         /* a new context: the pump's poll of the old socket is stale; set by the menu thread, polled by the pump thread */
 static volatile u32 failures;           /* requests that failed, for a reader waiting on one; set by the pump thread, polled by the menu thread */
@@ -455,7 +459,9 @@ static smb_block *issue(smb_file *f, u64 off, u32 len, int cause)
 	 * The pump is usually inside its poll, which was asked for POLLIN alone, so a request left to it
 	 * waited for that poll to end: send it now (the socket does not block; what it will not take
 	 * stays queued for the pump's next poll). Measured (chain smb_gol, devwii, 11-20): the send
-	 * took 4.8-5.3 ms on average without this, 0.7-1.8 ms with it. */
+	 * wait averaged 4.8-5.3 ms without this (22 and 24 silences) and 0.6-2.4 ms with it (5, 23 and
+	 * 24 silences). It roughly halves the wait or better, but no run shows it changes the
+	 * silences: those are set by the link's throughput. */
 	if (service(POLLOUT) < 0)
 		return NULL;
 	return b;
@@ -1096,6 +1102,10 @@ int smb2dev_mount(const char *ip, const char *share, const char *user, const cha
 	if (lock == LWP_MUTEX_NULL)
 		LWP_MutexInit(&lock, true);
 	LWP_MutexLock(lock);
+	if (shut_down) {
+		LWP_MutexUnlock(lock);
+		return -ENODEV;
+	}
 	if (work_cond == LWP_COND_NULL) {
 		LWP_CondInit(&work_cond);
 		LWP_CondInit(&done_cond);
@@ -1117,11 +1127,13 @@ int smb2dev_mount(const char *ip, const char *share, const char *user, const cha
 	return ret;
 }
 
-void smb2dev_unmount(void)
+static void unmount(int final)
 {
 	if (lock == LWP_MUTEX_NULL)
 		LWP_MutexInit(&lock, true);
 	LWP_MutexLock(lock);
+	if (final)
+		shut_down = 1;
 	if (mounted) {
 		RemoveDevice("smb:");
 		mounted = 0;
@@ -1129,11 +1141,26 @@ void smb2dev_unmount(void)
 	fail_pending();
 	generation++;
 	if (ctx) {
+		/* A dead share would hold the program here for a full SMB_TIMEOUT per request (tree
+		 * disconnect, then log off). A live one answers in milliseconds, so wait little. */
+		smb2_set_timeout(ctx, UNMOUNT_TIMEOUT);
 		smb2_disconnect_share(ctx);
 		smb2_destroy_context(ctx);
 		ctx = NULL;
 	}
 	LWP_MutexUnlock(lock);
+}
+
+void smb2dev_unmount(void)
+{
+	unmount(0);
+}
+
+/* The program is leaving: unmount, and refuse every later mount (the session thread may be
+ * about to make a new one). The lock makes this safe against a mount in progress: it waits. */
+void smb2dev_shutdown(void)
+{
+	unmount(1);
 }
 
 int smb2dev_mounted(void)
