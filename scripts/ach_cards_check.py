@@ -89,9 +89,15 @@ def verdict(label, got, want, skippable=()):
     if got is None:
         print(f"FAIL {label}: no tty.log in the run")
         return False
-    if skippable:   # drop the skippable loads' expectations, in order, when the card count says they were skipped
-        if len(got) == len(want) - len(skippable):
-            want = [w for i, w in enumerate(want, 1) if i not in skippable]
+    if skippable:   # a skippable load may show no card (each on its own: load 11 can show one while 5-7 do not)
+        kept, j = [], 0
+        for i, w in enumerate(want, 1):
+            if j < len(got) and got[j] == w:
+                kept.append(w)
+                j += 1
+            elif i not in skippable:
+                kept.append(w)
+        want = kept
     if got == want:
         print(f"ok   {label}: {len(got)} cards as expected")
         return True
