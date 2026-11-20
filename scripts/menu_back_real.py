@@ -46,7 +46,7 @@ def dsu(device_line, **groups):
     return device_line + "".join(f"{k} = {v}\n" for k, v in groups.items())
 
 
-def controllers(kind):
+def controllers(kind, flow=False):
     """GCPadNew.ini and WiimoteNew.ini text for a tested type: the tested controller maps B and Down,
     the joiner (the other family) maps Down only. Controllers not used are off."""
     dev = f"DSUClient/0/{NAME}"
@@ -59,14 +59,16 @@ def controllers(kind):
             s += f"Extension = {ext}\n"
         return s + "".join(f"{k} = {v}\n" for k, v in mapping.items())
     if kind == "gc":
-        gc = pad(1, {"Buttons/B": "Circle", "Buttons/A": "Cross", "D-Pad/Down": "`Pad S`", "D-Pad/Right": "`Pad E`"})
-        wiimote = wm(1, {"D-Pad/Down": "Square"})
+        gc = pad(1, {"Buttons/B": "Circle", "Buttons/A": "Cross", "D-Pad/Up": "`Pad N`", "D-Pad/Down": "`Pad S`", "D-Pad/Right": "`Pad E`"})
+        # a flow needs no joiner; and a connected remote's pointer (Dolphin reports one at the screen centre) takes the
+        # shared-focus pages (Players) away from every pad, so no remote is connected
+        wiimote = wm(1, {}, source=0) if flow else wm(1, {"D-Pad/Down": "Square"})
     elif kind == "classic":
         gc = pad(1, {"D-Pad/Down": "Square"})
-        wiimote = wm(1, {"Classic/Buttons/B": "Circle", "Classic/Buttons/A": "Cross", "Classic/D-Pad/Down": "`Pad S`", "Classic/D-Pad/Right": "`Pad E`"}, ext="Classic")
+        wiimote = wm(1, {"Classic/Buttons/B": "Circle", "Classic/Buttons/A": "Cross", "Classic/D-Pad/Up": "`Pad N`", "Classic/D-Pad/Down": "`Pad S`", "Classic/D-Pad/Right": "`Pad E`"}, ext="Classic")
     else:
         gc = pad(1, {"D-Pad/Down": "Square"})
-        m = {"Buttons/B": "Circle", "Buttons/A": "Cross", "D-Pad/Down": "`Pad S`", "D-Pad/Right": "`Pad E`"}
+        m = {"Buttons/B": "Circle", "Buttons/A": "Cross", "D-Pad/Up": "`Pad N`", "D-Pad/Down": "`Pad S`", "D-Pad/Right": "`Pad E`"}
         if kind == "wmptr":   # the pointer on, centered: the remote reports a valid IR position
             m.update({"IR/Up": "`Right Y+`", "IR/Down": "`Right Y-`", "IR/Left": "`Right X-`", "IR/Right": "`Right X+`"})
         wiimote = wm(1, m, ext="Nunchuk" if kind == "nunchuk" else None)
@@ -123,22 +125,40 @@ def analyze(tty):
 
 
 # The real flow, the way a person gets there: a tour opens the parent page only, then the tested controller
-# presses its way in (moves, A) and presses B. (tour page, presses, the page entered: frame sub, the frame B must return to)
-# The keys start from the page's default button. A GameCube pad has to join first (its first press only shows its focus),
-# a Wii Remote is already shown by its pointer (Focus::pointAt), so only a pad's flow starts with a join press (run_flow).
-# frames: MenuContext.h FrameIndices (3 Current ISO, 4 Settings, 7 Options), subs: OptionsFrame.h (4 Memory, 9 ISO Info)
+# presses its way in (moves, A) and presses B.
+# frames: MenuContext.h FrameIndices (1 Main, 3 Current ISO, 4 Settings, 7 Options, 11 Players), subs: OptionsFrame.h (4 Memory, 9 ISO Info)
+# Where the keys start depends on the controller family. A pad (GameCube pad, Classic Controller) has no focus until its
+# first press, which only shows it (the "join" press, a Down); a Wii Remote with its pointer on (Wii Remote, Nunchuk,
+# pointer) is shown already by Focus::pointAt and its first press moves from the button under the pointer. The
+# pointer sits at the screen centre in these runs, so that button is fixed per page; the first KD line of the run
+# ("KD src= dir= sel= shown= on=") is checked against it, a wrong start fails loudly instead of pressing into the wrong page.
+# flow: (tour page or None, enter (frame, sub), parent frame, pad keys, pointer keys, pointer start: the button the pointer is on)
 FLOWS = {
-    "memory": (1, ["DD", "DR", "DR", "A"], (7, 4), 4),   # Settings > General (the System tab has focus): Down to Advanced, Achievements, Memory
-    "players": (None, ["DD", "DD", "DD", "A"], (11, 0), 1),   # Main (no tour): from Load ISO: Current ISO, Settings, Players
-    "iso": (16, ["DD", "DD", "A"], (7, 9), 3),       # Current ISO: from Restart Game: Load MemCards, Show ISO Info
+    # Settings > General: a pad's focus starts on the System tab: Down to Advanced, Achievements, Memory.
+    # The pointer is on HLE (row 2): Up to Advanced, then the same two Rights
+    "memory": (1, (7, 4), 4, ["DD", "DR", "DR", "A"], ["DU", "DR", "DR", "A"], "HLE"),
+    # Main has no tour page: from Load ISO, Down to Current ISO, Settings, Players. The pointer hovers nothing: a pad's keys
+    "players": (None, (11, 0), 1, ["DD", "DD", "DD", "A"], None, None),
+    # Current ISO: a pad starts on Restart Game: Load MemCards, Show ISO Info. The pointer is already on Show ISO Info
+    "iso": (16, (7, 9), 3, ["DD", "DD", "A"], ["A"], "Show ISO Info"),
 }
+POINTER = ("wm", "nunchuk", "wmptr")
 
 
-def analyze_flow(tty, flow):
-    """(ok, why): the presses entered the page, and the FIRST B after that left it for its parent."""
-    _, _, enter, parent = FLOWS[flow]
+def flow_keys(kind, flow):
+    """(keys, expected first KD (shown, on label or None)) for a controller type."""
+    _, _, _, pad, pointer, on = FLOWS[flow]
+    if kind in POINTER and pointer:
+        return pointer, (1, on)
+    return ["DD"] + pad, (0, None)   # the join press, then the keys
+
+
+def analyze_flow(tty, flow, start):
+    """(ok, why): the first press started where the keys assume, the presses entered the page, and the FIRST B after
+    that left it for its parent."""
+    _, enter, parent = FLOWS[flow][:3]
     lines = Path(tty).read_text(errors="replace").splitlines() if Path(tty).exists() else []
-    entered, seen, after_b = False, [], None
+    entered, seen, after_b, first_kd = False, [], None, None
     for l in lines:
         m = re.search(r"EF frame=(\d+) sub=(\d+) back=(\d)", l)
         if m:
@@ -147,10 +167,16 @@ def analyze_flow(tty, flow):
             entered = entered or (e[:2] == enter and not e[2])
             if after_b is not None:
                 after_b.append(e)
+            continue
+        m = re.search(r'KD src=\d+ dir=\d+ sel=\d+ shown=(\d) on="([^"]*)"', l)
+        if m and first_kd is None:
+            first_kd = (int(m.group(1)), m.group(2))
         elif entered and "BD src=" in l:
             if after_b is not None:
                 break   # the second B: only the first counts
             after_b = []
+    if first_kd is None or first_kd[0] != start[0] or (start[1] and first_kd[1] != start[1]):
+        return False, "the first press started at %s, the keys assume %s" % (first_kd, start)
     if not entered:
         return False, "the presses never entered the page (page changes: %s)" % seen
     if after_b is None:
@@ -161,16 +187,14 @@ def analyze_flow(tty, flow):
 
 
 def run_flow(a, kind, flow):
-    page, keys, _, _ = FLOWS[flow]
-    if kind == "gc":
-        keys = ["DD"] + keys   # the join press (it only shows the focus), then the flow
+    keys, start = flow_keys(kind, flow)
     run = f"mbr_{a.name}_{kind}_flow_{flow}"
-    ok, why = run_one(a, kind, "flow", run=run, tour=page, flow=flow, keys=keys)
+    ok, why = run_one(a, kind, "flow", run=run, tour=FLOWS[flow][0], flow=flow, keys=keys, start=start)
     print(f"== {kind} flow {flow}: {'ok' if ok else 'FAIL'}: {why} -> {RUNS / run}")
     return ok
 
 
-def run_one(a, kind, mode, run=None, tour=None, flow=None, keys=()):
+def run_one(a, kind, mode, run=None, tour=None, flow=None, keys=(), start=None):
     run = run or f"mbr_{a.name}_{kind}_{mode}"
     prof = f"mbr_{a.name}"
     out = RUNS / run
@@ -190,7 +214,7 @@ def run_one(a, kind, mode, run=None, tour=None, flow=None, keys=()):
     cfg = profdir / "Config"
     # the DSU server, the client entry, background input (no window focus needed)
     subprocess.run([sys.executable, REPO / "scripts/dsu_pad.py", "profile", profdir], check=True, capture_output=True)
-    gc, wiimote = controllers(kind)
+    gc, wiimote = controllers(kind, bool(flow))
     (cfg / "GCPadNew.ini").write_text(gc)
     (cfg / "WiimoteNew.ini").write_text(wiimote)
     server = subprocess.Popen([sys.executable, "-u", REPO / "scripts/dsu_pad.py", "serve"], stdout=open(out / "dsu.log", "w"), stderr=subprocess.STDOUT)
@@ -227,7 +251,7 @@ def run_one(a, kind, mode, run=None, tour=None, flow=None, keys=()):
         server.terminate()
         sh(REPO / "scripts/profile.sh", "rm", prof)
     if flow:
-        return analyze_flow(out / "tty.log", flow)
+        return analyze_flow(out / "tty.log", flow, start)
     res, stats = analyze(out / "tty.log")
     bad = [r for r in res if r[1] != "ok"]
     print(f"== {kind} {mode}: {len(res) - len(bad)}/{len(res)} pages left on the first B "

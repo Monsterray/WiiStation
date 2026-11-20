@@ -323,6 +323,9 @@ void Cursor::setCursorFocus(Component* component)
 #endif
 	if (freezeAction) buttonsDown = 0;
 	if (buttonsDown && activeChan >= 0) Focus::getInstance().notePress(Focus::SRC_WII + activeChan);
+#ifdef PERF_PROF   /* a pointer's B reaches the frame here, not through FocusManager's key path: same line as its "BD" */
+	if ((buttonsDown & Focus::ACTION_BACK) && component) SysPrintf("BD src=%d shown=1 shared=0 ptr=1\n", Focus::SRC_WII + activeChan);
+#endif
 	if (component) newHoverOverComponent = Focus::getInstance().pressOn(component, 0/*focusDirection*/, buttonsDown);
 	if (newHoverOverComponent) 
 	{
