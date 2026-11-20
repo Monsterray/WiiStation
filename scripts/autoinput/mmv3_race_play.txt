@@ -1,6 +1,7 @@
 # Micro Machines V3 from power-on into a race: X every 100 vblanks (title, menus, character pick),
 # Start from 3850 on. The race starts at about vblank 4750; nothing is pressed after 4700 (a Start pauses it).
-# The save state mmv3_4800 (scripts/states.txt) is taken from this; tests/mmv3_race starts there.
+# The save state mmv3_4800 (scripts/states.txt) is taken from this (the run stops at 4800, before the
+# xfb lines at the end); tests/gpu_fill/mmv3_race.sh starts there. The chain mmv3_hw plays all of it on a Wii.
 # folder: sd:/wiistation/isos/Micro Machines V3 (USA)
 # cue: Micro Machines V3 (USA).cue
 600 4000
@@ -111,3 +112,7 @@ gcpress 4430 70
 4658 0000
 4700 4000
 4708 0000
+xfb 4850
+xfb 4950
+xfb 5050
+xfb 5150
