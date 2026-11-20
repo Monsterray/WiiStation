@@ -2,4 +2,4 @@
 # WSX_ISOS="Formats/Frogger (USA) [CBN],..." (11 Frogger formats) scripts/wsx.sh menu NAME --dol A --dol2 B --input THIS
 1 0000
 menupage 70
-menukeys 60 A . . D D D D D D D D D . > . < . Z . . Z . U U . R A . . B
+menukeys 60 S . A . . D D D D D D D D D . > . < . Z . . Z . U U . R A . . B

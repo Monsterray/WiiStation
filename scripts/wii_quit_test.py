@@ -6,7 +6,7 @@ the crash report, the app's last output, a screen before the quit.
         [--game FOLDER ROM --secs N] [--set K=V ...]
 
 Without --game: the menu's Quit button, pressed by the input script in
-sd:/wiistation/autoinput.txt ("menukeys 60 UUA..LA": up, up, A on Quit, then left and A on
+sd:/wiistation/autoinput.txt ("menukeys 60 S . UUA..LA": join, up, up, A on Quit, then left and A on
 OK in its question; --direct: "menupage 90", the same code without the question); the file is
 removed at the end. The agent's `key` presses do not reach WiiStation's menu.
 With --game: the game boots (wiiload arguments FOLDER ROM), and after --secs an `hbc.py exit`
@@ -46,7 +46,7 @@ if not in_hbc(wii):                               # an app left running: back to
 run(["crash", "--clear"])
 if not a.game:
     script = os.path.join(tempfile.mkdtemp(), "autoinput.txt")
-    open(script, "w").write("menupage 90\n" if a.direct else "menukeys 60 UUA..LA\n")
+    open(script, "w").write("menupage 90\n" if a.direct else "menukeys 60 S . UUA..LA\n")
     run(["put", script, "sd:/wiistation/autoinput.txt"])
 run(["send", dol] + (list(a.game) if a.game else []) + a.set)
 t0 = time.monotonic()

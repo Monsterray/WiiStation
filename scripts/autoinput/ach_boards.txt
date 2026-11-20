@@ -9,4 +9,4 @@
 1 0000
 p2 1 0000
 menuopen 1700 15
-menukeys 90 ......RRR.....D.....U.....B
+menukeys 90 S.....RRR.....D.....U.....B

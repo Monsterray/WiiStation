@@ -543,7 +543,7 @@ from Wii64: a DSU/cemuhook UDP server Dolphin reads as pad 1; no keyboard, mouse
 it the menu has no controller and Configure Buttons (`--page 40..65`) shows only empty buttons --
 which is how the ANALOG combo's cut-off label shipped. `--set K=V,...` passes settings to the runs.
 Game folders for a browser walk: `WSX_EXTRA_ISOS=DIR WSX_ISOS=FOLDER` (page 70 lists them; the
-cursor starts on the first folder, so `menukeys 90 A` opens it).
+cursor starts on the first folder, so `menukeys 90 S . A` opens it: S is the pad's join press, see PadWiiSX.c).
 
 - `wsx.sh menu NAME --dol A.dol [--dol2 B.dol] --page N` opens menu page N (`menupage N`) in
   each build and compares the still picture. `--input FILE` walks the menu frame by frame (a

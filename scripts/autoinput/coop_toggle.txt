@@ -1,2 +1,2 @@
 menupage 21
-menukeys 400 DDDA....A....RA
+menukeys 400 S.DDDA....A....RA
