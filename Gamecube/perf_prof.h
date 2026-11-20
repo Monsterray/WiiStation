@@ -533,6 +533,9 @@ typedef struct {
 	uint32_t cd_pf_miss_worst_us, cd_pf_bmiss_worst_us;
 	uint64_t cd_pf_miss_us, cd_pf_bmiss_us;
 	uint32_t cd_slow1, cd_slow4;  /* emulator CD reads over 1 ms, over 4 ms */
+	uint32_t cd_slow50, cd_slow100, cd_slow200;   /* ... over 50 / 100 / 200 ms: the ring holds about 120 ms */
+	uint32_t cdda_sectors, cdda_nonzero;   /* CD audio sectors played, and how many held a non-zero sample */
+	uint32_t cd_defer_reads, cd_defer_steps, cd_defer_fallbacks;   /* smb: sector reads put off until the network block came, 1 ms steps waited, reads that gave up waiting */
 	/* The front SD card's own commands, beneath libfat's cache and stdio's buffers
 	 * (fileBrowser-libfat.c wraps the driver). Times are real on a Wii and ~0 under
 	 * Dolphin, whose card answers at once; the counts are exact on both. "bg" = issued by
@@ -700,6 +703,15 @@ typedef struct {
 	uint32_t pmc_last[4];
 	uint32_t out_dry;             /* output frames the driver had no data for (SDL: zero-filled; AESND: silence) */
 	uint32_t out_drop;            /* feed() calls that found the driver full and dropped the rest */
+	uint32_t out_dry_runs;        /* separate stretches of silence (AESND driver): each one is a click or a gap */
+	uint32_t out_dry_run_max;     /* the longest stretch, output frames */
+	uint32_t out_dry_cur;         /* the stretch in progress */
+	/* Audible silences during an XA stream (perf_silence): the one figure to compare a share with
+	 * the card. Guest: the XA ring ran empty and the silence ended with XA resuming. Host: the output
+	 * driver had nothing to play (the emulation stalled). Counted from SILENCE_MIN_MS up, in five
+	 * duration classes (perf_silence). */
+	uint32_t xa_stream_on;        /* a sector was queued and the silence since is under ~2 s */
+	uint32_t silence[2][5];       /* [0] guest, [1] host */
 
 	/* Output-stage rate control (dfsound/ratectl.c): the nudge applied to the playback
 	 * rate, in ppm, and the queue occupancy it was computed from, in 44.1 kHz frames. */
@@ -801,6 +813,11 @@ extern perf_carry_t g_carry;
  * event belongs to; a, b, c are event-specific and documented in perf_prof.c. */
 void perf_audio_event(unsigned kind, unsigned cycle, int a, int b, unsigned c);
 
+/* A silence of `ms` ended (host 0: the XA ring ran empty and XA resumed; 1: the output driver
+ * ran dry during an XA stream). Under SILENCE_MIN_MS it is not counted: a sector is 13 ms. */
+#define SILENCE_MIN_MS 20
+void perf_silence(int host, unsigned ms);
+
 /* Microsecond timestamp (libogc ticks). Declared here, defined in
  * perf_prof.c so this header stays dependency-free (no gccore.h). */
 unsigned long long perf_now_us(void);
@@ -889,6 +906,7 @@ void perf_pad_event(unsigned pad, unsigned type, unsigned drv_btns, unsigned drv
 #define PERF_SET(f, v) ((void)(v))
 #define PERF_MAX(f, v) ((void)(v))
 #define perf_audio_event(k, cy, a, b, c) ((void)0)
+#define perf_silence(host, ms) ((void)0)
 #define perf_aq_log(q, ppm) ((void)0)
 static inline unsigned long long perf_now_us(void) { return 0; }
 static inline unsigned long long perf_now_ticks(void) { return 0; }

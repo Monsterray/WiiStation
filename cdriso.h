@@ -28,6 +28,11 @@ extern "C" {
 void cdrIsoInit(void);
 int cdrIsoActive(void);
 
+/* An image on the smb: share (cue/bin, ccd/img, iso): 1 if sector time (BCD msf) can be read
+ * without waiting for the network; 0 = not yet, the fetch has started. See cdriso.c. */
+int cdrIsoNetImage(void);
+int cdrIsoNetReady(const unsigned char *time);
+
 extern unsigned int cdrIsoMultidiskCount;
 extern unsigned int cdrIsoMultidiskSelect;
 

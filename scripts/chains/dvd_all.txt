@@ -1,0 +1,53 @@
+CHAIN
+# every format copy and game from the real DVD, real BIOS, ~60 s each
+3600 BiosDevice=1 BootThruBios=1
+dvd:/PSX Games/Formats/Frogger (USA) [CBN]
+Frogger (USA).cbn
+3600 BiosDevice=1 BootThruBios=1
+dvd:/PSX Games/Formats/Frogger (USA) [CCD]
+Frogger (USA).ccd
+3600 BiosDevice=1 BootThruBios=1
+dvd:/PSX Games/Formats/Frogger (USA) [CHD]
+Frogger (USA).chd
+3600 BiosDevice=1 BootThruBios=1
+dvd:/PSX Games/Formats/Frogger (USA) [CHDZS]
+Frogger (USA).chd
+3600 BiosDevice=1 BootThruBios=1
+dvd:/PSX Games/Formats/Frogger (USA) [CUE1]
+Frogger (USA).cue
+3600 BiosDevice=1 BootThruBios=1
+dvd:/PSX Games/Formats/Frogger (USA) [ISO]
+Frogger (USA).iso
+3600 BiosDevice=1 BootThruBios=1
+dvd:/PSX Games/Formats/Frogger (USA) [MDS]
+Frogger (USA).mds
+3600 BiosDevice=1 BootThruBios=1
+dvd:/PSX Games/Formats/Frogger (USA) [PBP]
+Frogger (USA).pbp
+3600 BiosDevice=1 BootThruBios=1
+dvd:/PSX Games/Formats/Frogger (USA) [TOC]
+Frogger (USA).toc
+3600 BiosDevice=1 BootThruBios=1
+dvd:/PSX Games/Frogger (USA)
+Frogger (USA).cue
+3600 BiosDevice=1 BootThruBios=1
+dvd:/PSX Games/Crash Bandicoot 3 - Warped
+Crash Bandicoot 3 - Warped [U] [SCUS-94244].cue
+3600 BiosDevice=1 BootThruBios=1
+dvd:/PSX Games/Crash Bash
+Crash Bash [U] [SCUS-94570].cue
+3600 BiosDevice=1 BootThruBios=1
+dvd:/PSX Games/Dino Crisis 2 (USA)
+Dino Crisis 2 (USA).cue
+3600 BiosDevice=1 BootThruBios=1
+dvd:/PSX Games/Gex (USA)
+Gex (USA).cue
+3600 BiosDevice=1 BootThruBios=1
+dvd:/PSX Games/Gex 2 - Enter the Gecko
+Gex 2 - Enter the Gecko [NTSC-U] [SLUS-00598].ccd
+3600 BiosDevice=1 BootThruBios=1
+dvd:/PSX Games/Point Blank (USA)
+Point Blank (USA).cue
+3600 BiosDevice=1 BootThruBios=1
+dvd:/PSX Games/Tests/PadTest
+padtest.cue

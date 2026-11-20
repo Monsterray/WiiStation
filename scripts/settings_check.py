@@ -117,6 +117,7 @@ def table():
     None), help, stored (a settings file holds it) and global_only (settings.ini only, never a
     game's own file). A NULL value starts a section."""
     unstored, global_only = key_list("UNSTORED_KEYS"), key_list("GLOBAL_ONLY_KEYS")
+    assert key_list("SHARE_KEYS") <= global_only, "SHARE_KEYS holds a key that is not global-only"
     consts = c_constants()
     s = (REPO / "Gamecube/GamecubeMain.cpp").read_text(encoding="utf-8")
     texts = {m.group(1): re.findall(r'"((?:[^"\\]|\\.)*)"', m.group(2))

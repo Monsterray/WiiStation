@@ -2,13 +2,14 @@
 
 `scripts/chains/` holds the chain files that `wsx.sh chain`, `wii_lab.py` and `wii_run.py` run: one file, one or more
 games in one boot, each with its own settings and input script (format: `.claude/skills/wiistation-diagnostics/references/measuring.md`).
-This page sorts the 201 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
+This page sorts the 210 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
 in docs and scripts, use counts in `baselines/bench.sqlite`, every game checked against the library).
 
 Nothing here is to be deleted: the investigation records are kept as the exact setup behind a past result.
 
 ## Rules for a new chain
 
+- A chain on a release DOL is a boot check only: the release build has no PERF_PROF counters, so it cannot be judged by speed, silences or request counts. Measuring chains name a debug DOL.
 - Line 2 is a `#` comment that says what the chain is for, which build and which Wii (if not Dolphin).
 - A line is at most 254 characters (WiiStation reads it into 256 bytes). `wsx.sh chain` refuses a longer one, and
   WiiStation prints "chain: ERROR a line is longer than ..." and starts no chain.
@@ -54,7 +55,7 @@ Run these when a change touches their area; the skill and AGENTS.md name most of
 | `thread_check` | 8 | Thread leak check: eight games of 10 s, read-ahead on (2026-09-30). |  |
 | `three` | 3 | One game of each kind, 3600 vblanks each, about 3.5 minutes: 3D (Spyro, with its | Docs/PERFORMANCE_PLAN.md, Docs/done/LIBOGC3_PLAN.md, measuring.md |
 
-## Reusable checks no doc names yet (27)
+## Reusable checks no doc names yet (35)
 
 Short A/B or feature checks worth running again. `ctr_vs4`, `ctr_1p_4p` and `ctr_vs4_rep` (4-player CTR on a multitap,
 with `scripts/autoinput/ctr_vs4.txt`, `ctr_a1.txt` and `ctr_vs4_rep.txt`) came back from the deleted `ws-ctr-4p` and
@@ -83,6 +84,15 @@ with `scripts/autoinput/ctr_vs4.txt`, `ctr_a1.txt` and `ctr_vs4_rep.txt`) came b
 | `gte_ab` | 4 | GTE-heavy games, for an A/B of two builds that differ only in gte.c (one job per DOL). |  |
 | `hprof_games` | 4 | whole-game CPU profile on the bench Wii (hprof, no windows), 2026-10-21 |  |
 | `limiter_ab` | 4 | The frame limiter spinning (0) against sleeping on a timer alarm (1), same game, same boot. |  |
+| `dvd_all` | 17 | Every format copy and game from the real DVD ("dvd:" mount), real BIOS, about 60 s each. |  |
+| `sd_bios_ref` | 3 | The card reference for `smb_bios_a`: the same games from SD through the real BIOS. |  |
+| `smb_bios_a` | 7 | Games from the share through the real BIOS, set A (2026-11-15). Compare with `sd_bios_ref`. |  |
+| `smb_bios_b` | 7 | The same, set B. |  |
+| `smb_bios_c` | 5 | The same, set C: more disc formats. |  |
+| `smb_ccd` | 2 | CloneCD (.ccd/.img/.sub) from the share through the real BIOS: the .sub file's scattered small reads. |  |
+| `smb_gex2_release` | 1 | Gex 2 from the share, real BIOS, release DOL: a boot check only (a release DOL keeps no PERF_PROF counters). |  |
+| `smb_gol` | 2 | Game of Life (XA speech) from the share, then from the card, one boot, debug DOL: the share may have at most 1 more audible silence than the card. `scripts/audio_silence.py` judges it; `wii_run.py NAME CHAIN --smb-from <settings.ini>` prints it in the VERDICT line. Needs the game on the card (`--send-isos`). **Only meaningful on a Wii whose link carries the stream**: the game needs about 2x the CD rate, roughly 290-350 kB/s from the share. devwii's Wi-Fi reads 250-330 KiB/s (`.runs/smb_bench_dw*`), so every build fails the rule there (22-24 silences more than the card, whatever the code does); the LRWii reads 450-660 KiB/s (`.runs/smb_bench_lr*`) and is the Wii to judge on. Run the `SmbBench` chain (`smb_bench`) first and check the link is above that rate. |  |
+| `smb_bench` | 1 | The share's raw-read benchmark (PERF_PROF build, chain token `SmbBench=1`, `smb2dev_bench`): 1x16 KB, 1x64 KB and 4x16 KB requests in flight over the largest file of the game folder, 8 s each, twice; perf.log `smbbench:` (KiB/s, p50/p90/max latency, histogram, socket-call cost) and `smbbench_ms:` (every request). Tells the link from the NAS from the stream pump. `wii_run.py NAME scripts/chains/smb_bench.txt`; on the LRWii through the queue with `wii_lab.py ... --wii 192.168.8.243`. | |
 | `smb_only` | 1 | SMB share only (libogc3 HAVE_POLL_H fix check). wii_lab.py --smb-from <settings.ini> |  |
 | `spyro600` | 1 | Spyro to vblank 600 (the title), read-ahead on: game 1 of thread_check.txt alone. |  |
 | `spyro_30s` | 1 | Spyro left alone for 30 s (title and the first demo), for quick hardware checks. |  |

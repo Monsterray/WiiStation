@@ -26,6 +26,7 @@
 #include "misc.h"
 #include "ppf.h"
 #include "psxdma.h"
+#include "cdriso.h"
 #include <ogc/lwp_watchdog.h>
 #include "Gamecube/DEBUG.h"
 #include "Gamecube/perf_prof.h"
@@ -628,6 +629,73 @@ static int ReadTrack(const u8 *time)
     return read_ok;
 }
 
+/* A game on the smb: share: a sector the block cache does not hold yet is fetched while the
+ * emulated drive carries on, and its read interrupt is put off in 1 ms steps, as a drive that
+ * seeks slowly would; the games wait for the drive's interrupt and the emulation keeps
+ * running frames and audio, instead of blocking in fread() for the network (150 ms and more
+ * after a jump). Data and order do not change, only when the read completes.
+ *
+ * NET_DEFER_STEP: how often a put-off read looks again, in guest time. A step costs one
+ * scheduler event and one lookup in the block cache, so 1 ms (about 30 steps per frame at
+ * most) is fine enough for a 13 ms sector period and cheap.
+ * NET_DEFER_MAX_MS: how long to wait for the share before reading blocking, in WALL time:
+ * the network does not run on guest time, so a count of steps would give up early when the
+ * emulation runs fast (Dolphin unthrottled) and late when it runs slow. 2 s is well past a
+ * normal wait (35 ms idle, 150 ms with a stream running); after it the share is stuck or
+ * gone, and the blocking read waits for the request and reconnects (smb2dev.c, whose own
+ * request timeout is 10 s). Not for any other kind of image (cdrIsoNetImage() is 0: nothing
+ * here runs). */
+#define NET_DEFER_STEP   (PSXCLK / 1000)
+#define NET_DEFER_MAX_MS 2000
+static u32 net_defer_steps;   /* steps the current read has been put off: 0 = not put off */
+static u64 net_defer_t0;      /* gettime() when it was first put off */
+
+/* The sector time in the BCD form the CD plugin takes (as ReadTrack makes it) */
+static void cdrNetTime(u8 *bcd, const u8 *time)
+{
+	bcd[0] = itob(time[0]);
+	bcd[1] = itob(time[1]);
+	bcd[2] = itob(time[2]);
+	bcd[3] = 0;
+}
+
+/* Start the fetch of a sector that is going to be read soon (a seek, a read command). */
+static void cdrNetKick(const u8 *time)
+{
+	u8 bcd[4];
+
+	if (!cdrIsoNetImage())
+		return;
+	cdrNetTime(bcd, time);
+	cdrIsoNetReady(bcd);
+}
+
+/* 1 = not there yet, read again in a step */
+static int cdrNetDefer(const u8 *time)
+{
+	u8 bcd[4];
+
+	if (!cdrIsoNetImage())
+		return 0;
+	cdrNetTime(bcd, time);
+	/* the sector the drive read last is still in the plugin's buffer (ReadTrack) */
+	if (!memcmp(cdr.Prev, bcd, sizeof bcd) || cdrIsoNetReady(bcd)) {
+		net_defer_steps = 0;
+		return 0;
+	}
+	if (!net_defer_steps) {
+		net_defer_t0 = gettime();
+		PERF_INC(cd_defer_reads);
+	} else if (ticks_to_millisecs(diff_ticks(net_defer_t0, gettime())) >= NET_DEFER_MAX_MS) {
+		PERF_INC(cd_defer_fallbacks);
+		net_defer_steps = 0;
+		return 0;
+	}
+	net_defer_steps++;
+	PERF_INC(cd_defer_steps);
+	return 1;
+}
+
 static void UpdateSubq(const u8 *time)
 {
 	const struct SubQ *subq;
@@ -856,6 +924,17 @@ void cdrPlayReadInterrupt(void)
 
 	if (cdr.Play && !Config.Cdda) {
         cdrPrepCdda(read_buf, CD_FRAMESIZE_RAW / 4);
+#ifdef PERF_PROF
+		{
+			const u32 *w = (const u32 *)read_buf;
+			int i, nz = 0;
+			for (i = 0; i < CD_FRAMESIZE_RAW / 4 && !nz; i++)
+				nz = w[i] != 0;
+			PERF_INC(cdda_sectors);
+			if (nz)
+				PERF_INC(cdda_nonzero);
+		}
+#endif
 		SPU_playCDDAchannel(read_buf, CD_FRAMESIZE_RAW, psxRegs.cycle, 0);
 	}
 
@@ -1310,6 +1389,7 @@ void cdrInterrupt(void) {
 				seekTime = cdrSeekTime(cdr.SetSector);
 			}
 			*((u32*)cdr.SetSectorPlay) = *((u32*)cdr.SetSector);
+			cdrNetKick(cdr.SetSectorPlay);
 			cdr.DriveState = DRIVESTATE_SEEK;
 			/*
 			Crusaders of Might and Magic = 0.5x-4x
@@ -1460,6 +1540,8 @@ void cdrInterrupt(void) {
 				cdr.SetlocPending = 0;
 			}
 			cdr.Reading = 1;
+			net_defer_steps = 0;
+			cdrNetKick(cdr.SetSectorPlay);
 			cdr.FileChannelSelected = 0;
 			cdr.AdpcmActive = 0;
 
@@ -1582,6 +1664,11 @@ static void cdrReadInterrupt(void)
 	if (cdr.SubqForwardSectors < SUBQ_FORWARD_SECTORS) {
 		cdr.SubqForwardSectors++;
 		CDRPLAYREAD_INT((cdr.Mode & MODE_SPEED) ? (cdReadTime / 2) : cdReadTime, 0);
+		return;
+	}
+
+	if (cdrNetDefer(cdr.SetSectorPlay)) {   // smb: the sector is still on its way
+		CDRPLAYREAD_INT(NET_DEFER_STEP, 0);
 		return;
 	}
 

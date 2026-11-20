@@ -43,6 +43,7 @@ extern "C" {
 #ifdef WII
 #include <di/di.h>
 extern "C" void fileBrowser_DVD_shutdown(void);   /* fileBrowser-DVD.c */
+extern "C" void smb_shutdown(void);               /* fileBrowser-SMB.c */
 #include <ogc/machine/processor.h>
 #endif
 }
@@ -215,6 +216,9 @@ void Gui::draw()
 			}
 #endif
 			play_session_end("power_off");   /* the play build (play_log.c); Quit ended it in SysClose */
+#ifdef WII
+			smb_shutdown();   /* log off from the share before power off or the loader */
+#endif
 			if(ws_shutdown==1)	//Power off System
 				SYS_ResetSystem(SYS_POWEROFF, 0, 0);
 			else			//Return to Loader

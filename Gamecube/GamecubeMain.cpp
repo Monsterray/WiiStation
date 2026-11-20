@@ -594,6 +594,8 @@ void biosFileInit();
  * so a full game file from 5.14.0 or before cannot hold back the share's login or a folder.
  * scripts/settings_check.py reads both lists. */
 static const char* const UNSTORED_KEYS[] = { "FilterTour" };
+/* What a lab run takes from the Wii's own settings.ini; every one is also global-only (settings_check.py checks). */
+static const char* const SHARE_KEYS[] = { "smbipaddr", "smbsharename", "smbusername", "smbpassword", "RomDirSMB" };
 static const char* const GLOBAL_ONLY_KEYS[] = {
 	"lang", "MenuFont", "FileSortMode", "TabWrap", "RomDirSD", "RomDirUSB", "ExplorerOpensOn",
 	"NativeDevice", "StatesDevice", "AchievementFile", "AchievementLog", "AchievementUTCOffset", "AchievementBenchRoot",
@@ -669,10 +671,9 @@ static void settingsPut(const SettingValues* v)
 	}
 }
 
-/* A lab run on a Wii someone plays (scripts/wii_lab.py on the living-room Wii) brings its
- * settings as lab_settings.ini: then that file over the defaults is all there is, and the
- * player's settings.ini and the games' own files are not read (nor written: the lab never
- * saves settings). The bench Wii's runs replace settings.ini instead, as before. */
+/* A lab run (scripts/wii_lab.py, on any Wii) brings its settings as lab_settings.ini: then
+ * that file over the defaults is all there is, and the card's settings.ini and the games' own
+ * files are not read (nor written: the lab never saves settings). */
 #define LAB_SETTINGS "sd:/wiistation/lab_settings.ini"
 static bool labSettings(void)
 {
@@ -680,14 +681,34 @@ static bool labSettings(void)
 	return lab_active() && !stat(LAB_SETTINGS, &s);
 }
 
+/* A lab run that brings no share of its own (smbipaddr empty) uses the one the Wii's own
+ * settings.ini holds: the login is read where it already lives and goes nowhere, so a lab
+ * run on a player's Wii can open the share without the PC sending or the card gaining it.
+ * Only the share's keys are taken; every other line of settings.ini stays unread. */
+static bool readingShareOnly;   /* setOption: only the share's keys */
+static bool isShareKey(const char* key)
+{
+	return keyIn(key, SHARE_KEYS, sizeof SHARE_KEYS / sizeof *SHARE_KEYS);
+}
+static void labShareFromCard(void)
+{
+	if (smbIpAddr[0])
+		return;
+	readingShareOnly = true;
+	if (!loadSeparatelySettingItem("usb:/wiistation/settings.ini"))   /* USB before SD, as loadGlobalSettings */
+		loadSeparatelySettingItem("sd:/wiistation/settings.ini");
+	readingShareOnly = false;
+}
+
 /* The global layer: the defaults, then settings.ini, USB before SD. A game's own file goes on
  * top of it (loadGameSettings), and This Game saves only what differs from it. */
 static void loadGlobalSettings(void)
 {
 	settingsPut(&settingDefaults);
-	if (labSettings())
+	if (labSettings()) {
 		loadSeparatelySettingItem(LAB_SETTINGS);
-	else if (!loadSeparatelySettingItem("usb:/wiistation/settings.ini"))
+		labShareFromCard();
+	} else if (!loadSeparatelySettingItem("usb:/wiistation/settings.ini"))
 		loadSeparatelySettingItem("sd:/wiistation/settings.ini");
 	readPlayers();
 }
@@ -1113,7 +1134,9 @@ char AutobootPath[1024];
 struct chainEntry {
 	unsigned vbl; char input[128]; char path[256]; char rom[256]; char state[48]; char discprompt[48];
 	char set[CHAIN_SETS][32]; int nset;
+	bool smbBench;   /* SmbBench=1: PERF_PROF builds run the share's raw-read benchmark first (smb2dev_bench) */
 };
+bool AutobootSmbBench;   /* the running entry's smbBench, read by MenuContext::Autoboot */
 static chainEntry *chainList;   /* CHAIN_MAX of them (75 KB) in MEM2, taken by chainLoad */
 
 /* A chain step is timed in vblanks, which stop while a modal page (the disc change prompt) waits for a press. So
@@ -1227,6 +1250,7 @@ static int chainLoad(FILE *f)
 		e->state[0] = 0;
 		e->discprompt[0] = 0;
 		e->nset = 0;
+		e->smbBench = false;
 		e->vbl = tok ? strtoul(tok, NULL, 10) : 0;
 		if (!e->vbl)
 			continue;
@@ -1235,6 +1259,8 @@ static int chainLoad(FILE *f)
 				snprintf(e->state, sizeof e->state, "%s", tok + 6);
 			else if (!strncasecmp(tok, "DiscPrompt=", 11))   /* the disc change prompt's keys: "R.A" (disc_change.h) */
 				snprintf(e->discprompt, sizeof e->discprompt, "%s", tok + 11);
+			else if (!strncasecmp(tok, "SmbBench=", 9))
+				e->smbBench = atoi(tok + 9) != 0;
 			else if (strchr(tok, '=')) {
 				if (e->nset < CHAIN_SETS)
 					snprintf(e->set[e->nset++], sizeof e->set[0], "%s", tok);
@@ -1337,6 +1363,7 @@ static void chainStart(int i)
 	snprintf(AutobootROM, sizeof AutobootROM, "%s", chainList[i].rom);
 	chain_stop_vbl = chainList[i].vbl;
 	chainDeadline = gettime() + millisecs_to_ticks((u64)((chainList[i].vbl * CHAIN_DEADLINE_SLACK / 59.94 + CHAIN_DEADLINE_BOOT_SECS) * 1000));
+	AutobootSmbBench = chainList[i].smbBench;
 	chainVramDumped = false;
 	chain_fill_wait = 0;
 	frame_counter = 0;
@@ -1398,6 +1425,9 @@ static bool chainNext(void)
 	chain_stop_vbl = 0;
 	autoinput_reset(NULL);   /* closes a recording ("record"), before the card is unmounted */
 	play_session_end("chain_end");   /* the play build's queued logs, before the unmount */
+#ifdef HW_RVL
+	smb_shutdown();   /* log off from the share before every way out below */
+#endif
 	/* Unmount first: a Wii that powers off with the FAT cache dirty loses the log. */
 	if (lab_active()) {   /* send the results, then back to the Homebrew Channel for the next test */
 		hb_phase("lab report", "");
@@ -1430,6 +1460,9 @@ void lab_menu_exit(const char *report)
 	autoinput_reset(NULL);
 	lab_report();
 	hb_phase("exit", "lab");
+#ifdef HW_RVL
+	smb_shutdown();
+#endif
 	net_deinit();
 	fatUnmount("sd");
 	exit(0);
@@ -1510,13 +1543,7 @@ int main(int argc, char *argv[])
 		 * files. Games read it again when they load, but what is decided before that -- the
 		 * share (init_network_thread below) -- needs it now. lab_settings.ini replaces
 		 * the player's settings, not adds to them. */
-		FILE *lf = fopen(labSettings() ? LAB_SETTINGS : "sd:/wiistation/settings.ini", "r");
-		if (lf && labSettings())
-			settingsPut(&settingDefaults);
-		if (lf) {
-			readSettingsIni(lf);
-			fclose(lf);
-		}
+		loadGlobalSettings();
 	}
 
 	rememberFileSettings();   /* what the boot read is the file's: the base for unsaved changes */
@@ -2066,6 +2093,8 @@ void setOption(char* key, char* valuePointer){
 		if(OPTIONS[i].value && !strcmp(OPTIONS[i].key, key)){   /* a section row has no value */
 			if (settingKeep[i])   /* an unsaved menu change: the read leaves it */
 				break;
+			if (readingShareOnly && !isShareKey(key))   /* labShareFromCard */
+				break;
 			if (seatsIgnored && isSeat(i))   /* seats start empty: players.ini's old Player1= ... lines are ignored */
 				break;
 			if (readingFile && !settingStored(key, readingGameFile))   /* not this file's to set */
@@ -2099,7 +2128,7 @@ void readConfig(FILE* f){
 		if(l){
 			/* Files from before Frame Rate had Unlimited: "LimitFrames = 0" was the limit off */
 			char* eq = strchr(l, '=');
-			if(eq && !strncmp(l, "LimitFrames", 11) && atoi(eq + 1) == 0)
+			if(eq && !readingShareOnly && !strncmp(l, "LimitFrames", 11) && atoi(eq + 1) == 0)
 				limitOff = true;
 			handleConfigPair(l);
 		}

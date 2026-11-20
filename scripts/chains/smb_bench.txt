@@ -1,0 +1,5 @@
+CHAIN
+# Raw-read benchmark of the share (smb2dev_bench, PERF_PROF build): 1x16 KB, 1x64 KB, 4x16 KB in flight, 8 s each, twice, over the largest file of the game folder, then the game for 60 vblanks. perf.log "smbbench:" lines. wii_run.py NAME CHAIN (the Wii holds the share login)
+60 BiosDevice=1 BootThruBios=1 SmbBench=1
+smb:/Modding Systems/PSX/ROMs/Game of Life, The
+Game of Life, The (USA).cue

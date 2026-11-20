@@ -13,14 +13,17 @@ The Wii must be sitting in the Homebrew Channel. This script:
   1. waits for HBC's wiiload port (TCP 4299) and listens on --port (4300) itself;
   2. sends the DOL with wiiload, with the argument lab=<this PC>:<port>;
   3. WiiStation connects back (Gamecube/lab_net.c) and gets the chain as autoboot.txt, the
-     input scripts it names, the base settings (as scripts/wsx.sh uses) and, with
-     --send-isos, the game folders; stale result files are emptied first;
+     input scripts it names, the base settings (as scripts/wsx.sh uses, as lab_settings.ini: the card's own
+     settings.ini is never read or written) and, with
+     --send-isos, the game folders that are not already on the card (same name and size: a game
+     sent once stays, and the next run skips it); stale result files are emptied first;
   4. when the chain is done WiiStation sends perf.log, vramio.log, ptrace.log, atrace.log
      and each game's vram_NN.bin back into .runs/NAME/, and exits to HBC;
   5. prints the chain table and waits until HBC answers again, ready for the next test.
 
 A chain file is the same as for `wsx.sh chain` (scripts/chains/). The games must be on the
-Wii's card under sd:/wiistation/isos/ (or sent once with --send-isos: slow over Wi-Fi).
+Wii's card under sd:/wiistation/isos/ (or sent once with --send-isos: slow over Wi-Fi, about
+330 KB/s; a sent game is never taken off, and the next --send-isos finds it there).
 A crash returns to HBC after 10 s with no results: the script says so and exits 3.
 Windows asks once to let python accept connections on the port.
 """
@@ -79,78 +82,81 @@ def collect_after_failure(wii, run, wait_s=300):
     return True
 
 
-# The card is also the one the user plays from: a run replaces its settings.ini with the
-# runner's and leaves logs and dumps behind (2026-10-09: the user played with the FPS overlay
-# and manual pads, and 14 MB of test files, on their Wii). So the user's settings.ini is
-# fetched before a run -- never printed: it can hold the share's password -- and put back
-# afterwards, and scripts/wii_clean.py takes the run's files off the card.
-CARD = {}
-
-
-def backup_settings(wii, run):
-    sizes = card_ls(wii, "sd:/wiistation")
-    if sizes is None:
-        sys.exit("hbc.py ls sd:/wiistation failed: the card's settings.ini cannot be kept; not starting")
-    run.mkdir(parents=True, exist_ok=True)
-    CARD["wii"] = wii
-    CARD["backup"] = None
-    if "settings.ini" in sizes and sizes["settings.ini"] != len(BASE_SETTINGS.encode()):
-        dst = run / "settings.user.ini"
-        if hbc(wii, "get", "sd:/wiistation/settings.ini", dst, timeout=120).rc == 0:
-            CARD["backup"] = dst
-            print(f"the card's settings.ini ({sizes['settings.ini']} bytes) is kept for after the run")
-        else:
-            sys.exit("could not save the card's settings.ini before the run; not starting")
+# The card is also the one a player uses (2026-10-09: a run replaced the player's settings.ini
+# and left 14 MB of test files; 2026-11-19: a run that never came back to HBC kept the runner's
+# settings or lost the player's own). So a run never touches settings.ini, on any Wii: the run's
+# settings go in lab_settings.ini, which WiiStation reads instead of settings.ini and the
+# games' own files. lab_settings.ini stays on the card afterwards (WiiStation reads it only in a
+# lab run, and the next run replaces it, so it cannot touch normal play; the share login in it
+# is the one the Wii already holds). Every other file the run sends is new (or a leftover
+# scripts/wii_clean.py takes off first), and afterwards only the fixtures and outputs the run
+# made are taken off. Games sent with --send-isos are not the run's files: they stay (a copy
+# takes minutes), see missing_isos.
+KEPT = "lab_settings.ini"   # the run's settings: replaced by the next run, never taken off
+CARD = {}   # the Wii, the card's names before the run, the files the run puts there
 
 
 def protect_card(wii, names):
-    """The living-room Wii (a player's card, 2026-11-02): nothing on it is replaced or deleted.
-    The run's settings go in lab_settings.ini (WiiStation reads it instead of settings.ini and
-    the games' own files), every file the run sends must be new, and afterwards only the files
-    the run made are taken off."""
     sizes = card_ls(wii, "sd:/wiistation")
     if sizes is None:
         sys.exit("hbc.py ls sd:/wiistation failed: cannot tell what is the player's; not starting")
-    there = sorted(n for n in names if n in sizes)
+    folders = {}   # a nested put is checked in its own folder, not by its top-level name
+    there = []
+    for n in (n for n in names if n != KEPT):   # the last run's is replaced
+        parent, _, base = n.rpartition("/")
+        if parent not in folders:
+            folders[parent] = sizes if not parent else (card_ls(wii, f"sd:/wiistation/{parent}") or {})   # a missing folder holds nothing
+        if base in folders[parent]:
+            there.append(n)
+    there.sort()
     if there:
-        sys.exit(f"these are already on the card and a run here replaces nothing: {', '.join(there)} "
+        sys.exit(f"these are already on the card and a run replaces nothing: {', '.join(there)} "
                  "(a run that did not finish? look before taking them off by hand)")
-    CARD.update(wii=wii, backup=None, before=set(sizes), ours=set(names))
+    CARD.update(wii=wii, before=set(sizes), ours=set(names) - {KEPT})
+
+
+def missing_isos(wii, isos):
+    """The (card path, local file) of isos that the card does not hold yet: a file with the same
+    name and size is already there, from an earlier run, and is not sent again."""
+    folders, out = {}, []
+    for path, local in isos:
+        folder, _, name = path.rpartition("/")
+        if folder not in folders:
+            folders[folder] = card_ls(wii, f"sd:/wiistation/{folder}") or {}
+        if folders[folder].get(name) == local.stat().st_size:
+            print(f"  on the card already: {path}")
+        else:
+            out.append((path, local))
+    return out
 
 
 def finish_card():
-    """After any run: the user's settings.ini back (or the runner's removed), the run's files off."""
+    """After any run: the fixtures and outputs the run made come off the card; nothing else is touched."""
     if not CARD:
         return
-    if "before" in CARD:   # protect_card: only what the run made goes
-        wii = CARD["wii"]
-        if not hbc_ready(wii, 120):
-            print("the Wii is not in HBC: the run's files are still on the card")
-            return
-        import wii_clean
-        after = card_ls(wii, "sd:/wiistation") or {}
-        new = set(after) - CARD["before"]
-        gone = sorted(n for n in new if n in CARD["ours"] or n in wii_clean.doomed({n: after[n]}))
-        for n in gone:
-            hbc(wii, "rm", f"sd:/wiistation/{n}", timeout=60)
-        left = sorted(new - set(gone))
-        print(f"took off the run's {len(gone)} files" + (f"; new and left alone: {', '.join(left)}" if left else ""))
-        return
-    wii, backup = CARD["wii"], CARD["backup"]
-    if not hbc_ready(wii, 120):
-        print("the Wii is not in HBC: the card was not tidied" +
-              (f"; the user's settings are in {backup}" if backup else ""))
-        return
-    if backup:
-        if hbc(wii, "put", backup, "sd:/wiistation/settings.ini", timeout=120).rc == 0:
-            backup.unlink()   # it may hold a password: no copy left behind
-            print("the card's own settings.ini is back")
-        else:
-            print(f"could not put settings.ini back: it is in {backup}")
-    else:   # the runner's own, perhaps with the share's login (--smb-from): none of it stays
-        hbc(wii, "rm", "sd:/wiistation/settings.ini", timeout=60)
     import wii_clean
-    wii_clean.clean(wii)
+    wii = CARD["wii"]
+    if not hbc_ready(wii, 120):
+        # The names go in a pending record that the next job on this Wii, or scripts/wii_clean.py,
+        # takes off first: the run's fixtures, and the logs WiiStation makes itself (lab.log,
+        # quit.log ...) that were not on the card before and are not the player's.
+        left = sorted(CARD["ours"] | {n for n in wii_clean.LOGS if n not in CARD["before"]})
+        wii_clean.record_pending(wii, left)
+        print(f"WARNING: the Wii is not in HBC: {len(left)} run files are still on the card of {wii}. They are "
+              f"recorded in {wii_clean.PENDING}; the next wii_lab.py or wii_clean.py job on this Wii "
+              "removes them, or run wii_clean.py through the queue once it is back in HBC")
+        return
+    after = card_ls(wii, "sd:/wiistation") or {}
+    new = set(after) - CARD["before"]
+    gone = sorted(n for n in new if n in CARD["ours"] or n in wii_clean.doomed({n: after[n]}))
+    nested = sorted(n for n in CARD["ours"] if "/" in n)   # not in the top-level listing
+    failed = wii_clean.remove_paths(wii, gone + nested)
+    left = sorted(new - set(gone))
+    print(f"took off the run's {len(gone) + len(nested)} files" +
+          (f"; new and left alone: {', '.join(left)}" if left else ""))
+    if failed:
+        wii_clean.record_pending(wii, failed)
+        print(f"WARNING: could not delete {', '.join(failed)} on {wii}; recorded for the next job")
 
 
 def recv_line(c):
@@ -209,7 +215,8 @@ def main():
     ap.add_argument("--set", default="", help="extra settings, K=V,K=V")
     ap.add_argument("--smb-from", type=existing_file, default=None,
                     help="a settings.ini with the SMB share login: its smb* and RomDir* lines go to the "
-                         "Wii's settings, unread and unprinted (not into run.info)")
+                         "Wii's settings, unread and unprinted (not into run.info). "
+                         "Without it a run on any Wii uses the share its own settings.ini holds, which a run never changes (the usual case)")
     ap.add_argument("--autoinput", type=existing_file, default=None,
                     help="the run's autoinput.txt (a menu walk: menukeys/menupage/menutour lines; with a chain of no games "
                          "WiiStation ends the run when the script does, writes menu.log and goes back to HBC)")
@@ -230,17 +237,17 @@ def main():
         sys.exit(f"{a.chain}: the first line is {head[:40]!r}, not CHAIN -- "
                  "WiiStation would sit on a blocking message box instead of booting the chain")
     a.wii = bench_wii("wii_lab.py", a.wii, allow=(LRWII,))   # the bench Wii, or the living-room one (protect_card)
-    protected = is_production(a.wii)
+    player_card = is_production(a.wii)   # the living-room Wii: real data, so even less is allowed
     if a.port is None:
-        a.port = 4301 if protected else 4300
-    if protected:
+        a.port = 4301 if is_production(a.wii) else 4300
+    if b"lab_settings.ini" not in dol.read_bytes():   # on every Wii: an older DOL would read the card's settings.ini
+        sys.exit(f"{dol.name} is older than lab_settings.ini (2026-11-02): it would read the card's settings.ini")
+    if player_card:
         chain_text = a.chain.read_text(encoding="utf-8", errors="replace")
-        if a.send_isos or a.put or a.smb_from:
-            sys.exit("--send-isos, --put and --smb-from write into a player's card: not on the living-room Wii")
+        if a.send_isos or a.put:
+            sys.exit("--send-isos and --put write into a player's card: not on the living-room Wii")
         if re.search(r"(^|[\s,])Achievement[A-Za-z]*\s*=", chain_text + "," + a.set):
             sys.exit("achievement settings in a run on the living-room Wii: its Miis have real accounts; refused")
-        if b"lab_settings.ini" not in dol.read_bytes():
-            sys.exit(f"{dol.name} is older than lab_settings.ini (2026-11-02): it would read the player's settings.ini")
 
     global RUN_DIR
     run = REPO / ".runs" / a.name
@@ -254,16 +261,17 @@ def main():
         RUN_DIR = None   # a menu walk has no perf block to triage
     settings = BASE_SETTINGS + "".join(
         f"{k.strip()} = {v.strip()}\n" for k, v in (kv.split("=", 1) for kv in a.set.split(",") if "=" in kv))
-    # the share login: only into what the Wii gets, never into `settings` (run.info prints it)
+    # the share login: only into what the Wii gets, never into `settings` (run.info prints it); on the
+    # card it goes in lab_settings.ini, which stays
     share = ""
     if a.smb_from:
         share = "".join(l if l.endswith("\n") else l + "\n"
                         for l in a.smb_from.read_text(encoding="utf-8").splitlines(True)
                         if re.match(r"\s*(smb[A-Za-z]+|RomDir[A-Za-z]+)\s*=", l))
-    if protected:   # no achievement can sign in or be sent, whatever the player's Miis are linked to
+    if player_card:   # no achievement can sign in or be sent, whatever the player's Miis are linked to
         settings += "Achievements = 0\nAchievementSpectator = 1\n"
     puts = [("autoboot.txt", a.chain.read_bytes()),
-            ("lab_settings.ini" if protected else "settings.ini", (settings + share).encode()),
+            ("lab_settings.ini", (settings + share).encode()),
             ("autoinput.txt", a.autoinput.read_bytes() if a.autoinput else b"")]
     for f in scripts:
         p = REPO / "scripts/autoinput" / f
@@ -292,10 +300,12 @@ def main():
 
     if not hbc_ready(a.wii, 60):
         sys.exit(f"no Homebrew Channel at {a.wii}:4299 (is the Wii on, in HBC, on the network?)")
-    if protected:
-        protect_card(a.wii, [p for p, _ in puts])
-    else:
-        backup_settings(a.wii, run)
+    import wii_clean
+    wii_clean.process_pending(a.wii)   # an earlier run's leftovers first: protect_card refuses a card that has them
+    if not player_card:
+        wii_clean.clean(a.wii)   # the bench Wii: and any other earlier run's files, which the player's card never gets
+    protect_card(a.wii, [p for p, _ in puts])
+    isos = missing_isos(a.wii, isos)
     host = local_ip_towards(a.wii)
     srv = socket.create_server(("0.0.0.0", a.port))
     srv.settimeout(120)

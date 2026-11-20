@@ -29,6 +29,7 @@
 #include "../gc_input/controller.h"
 
 extern bool AutobootBios;      /* GamecubeMain.cpp: autoboot.txt said "BIOS" */
+extern bool AutobootSmbBench;  /* GamecubeMain.cpp: the chain line said SmbBench=1 */
 void Func_ExecuteBios();       /* SettingsFrame.cpp */
 void Func_LoadFromSD();        /* ExplorerSources.cpp */
 void Func_LoadFromDVD();       /* ExplorerSources.cpp */
@@ -505,6 +506,13 @@ void MenuContext::Autoboot()
 	else if(strcasestr(AutobootPath,"smb:/") != NULL)
 	{
 		fileBrowser_waitForShare("smb:/");   /* a game on the share: the network thread mounts it after start-up */
+#ifdef PERF_PROF
+		if (AutobootSmbBench) {   /* a chain line's SmbBench=1: the raw reads first, over the game's folder */
+			int r = smb2dev_bench(AutobootPath);
+			hb_phase("smb bench", r ? "failed" : "done");
+			AutobootSmbBench = false;
+		}
+#endif
 		Func_LoadFromSamba();
 	}
 	else if(strcasestr(AutobootPath,"dvd:/") != NULL)

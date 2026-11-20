@@ -57,6 +57,7 @@ static inline int fileBrowser_waitForShare(const char *path) { (void)path; retur
 #if PERF_PROF_NETWAIT
 void net_wait_measure(void);   /* what the old wait cost, and what the new one costs */
 #endif
+void smb_shutdown(void);       /* Wii only: log off and close the share's socket before the program leaves */
 void pause_netinit_thread(void);
 void resume_netinit_thread(void);
 
