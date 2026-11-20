@@ -1,4 +1,4 @@
-# dvd_image.ps1 -Out FILE.iso -GameRoot DIR [-Games "Name1","Name2"] [-Folder "PSX Games"]
+# dvd_image.ps1 -Out FILE.iso -GameRoot DIR [-Games "Name1","Name2"] [-Folder "PSX Games"] [-VolumeName LABEL]
 #
 # A test disc for Load from DVD (src/wii/fileBrowser/fileBrowser-DVD.c): an ISO9660 + Joliet
 # image with the named game folders of GameRoot under one folder, made by Windows' own IMAPI2
@@ -18,14 +18,16 @@ param(
     [Parameter(Mandatory)] [string]$Out,
     [Parameter(Mandatory)] [string]$GameRoot,
     [string[]]$Games = @('Ape Escape', 'Frogger (USA)'),
-    [string]$Folder = 'PSX Games'
+    [string]$Folder = 'PSX Games',
+    [string]$VolumeName = 'WIISTATION_TEST'     # Joliet allows 16 characters
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'dvd_tree.ps1')
 
 $fs = New-Object -ComObject IMAPI2FS.MsftFileSystemImage
 $fs.FileSystemsToCreate = 3          # ISO9660 | Joliet
 $fs.FreeMediaBlocks = 2295104        # a single-layer DVD
-$fs.VolumeName = 'WIISTATION_TEST'
+$fs.VolumeName = $VolumeName
 foreach ($g in $Games) {
     if (-not (Test-Path -LiteralPath (Join-Path $GameRoot $g) -PathType Container)) {
         throw "dvd_image.ps1: no such game folder $(Join-Path $GameRoot $g)"
@@ -39,14 +41,7 @@ $fs.Root.AddDirectory($Folder)
 $top = $fs.Root.Item($Folder)
 foreach ($g in $Games) {
     $top.AddDirectory($g)
-    $d = $top.Item($g)
-    Get-ChildItem -LiteralPath (Join-Path $GameRoot $g) -File | ForEach-Object {
-        $stream = New-Object -ComObject ADODB.Stream
-        $stream.Type = 1
-        $stream.Open()
-        $stream.LoadFromFile($_.FullName)
-        $d.AddFile($_.Name, $stream)
-    }
+    $null = Add-DvdTree $top.Item($g) (Join-Path $GameRoot $g)
 }
 $result = $fs.CreateResultImage()
 
