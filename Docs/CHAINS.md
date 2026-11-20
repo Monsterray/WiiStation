@@ -293,6 +293,10 @@ One-off runs from a finished investigation; no doc names them. Kept as the setup
 - **`#expect REGEX` / `#expect !REGEX`** comment lines above a step (the parser skips them) are checked against that step's
   part of perf.log by `run_verdict.py` (`wsx.sh chain` and `wii_run.py` copy the chain file to `.runs/NAME/chain.txt`).
   A regex that is not found, or a `!` one that is, makes the verdict CHECK. Host test: `tests/run_verdict_expect_test.py`.
+- A single run (no chain file) checks the `#expect` lines of its input script, in autoinput.txt of the run folder, against all of
+  perf.log (`run_expectations`). `autoinput/state_box.txt` uses it: Save State pressed in the menu (`menuopen` + `menukeys`) must
+  draw the loading box (`save: ... loadbar_draws=N`, N above 0) and save once. Without the fix `LoadingBar_showBar` ran without
+  `open`: the box was never drawn (`loadbar_draws=0`) and the A that dismissed the message pressed Save State again (`states=2`).
 - **Files**: `dc_ff9prompt` (a state saved before the game asks, then four steps that load it: three answers and the deadline), `dc_ff9m3u` (playlists, the 8-disc prompt),
   `dc_ff9swap`, `dc_ff9swap2`, `dc_ff9d2`, `dc_ff9d3` and `dc_two` (a disc loaded and its mash input), `dc_fp` (false positives:
   `discwatch: windows>0 requests=0`), and for a Wii `dc_hw_m3u`, `dc_hw_prompt` (games from the share); `autoinput/dc_hw_browse.txt` is the

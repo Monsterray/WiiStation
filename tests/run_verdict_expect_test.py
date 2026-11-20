@@ -109,5 +109,31 @@ class MenuExpect(unittest.TestCase):
             self.assertEqual(rv.menu_expectations(d, self.REPORT), [])
 
 
+class RunExpect(unittest.TestCase):
+    """A single run: the input script's `#expect` lines against perf.log (the state_box.txt check)."""
+    SCRIPT = "#expect save: states=1 .*loadbar_draws=[1-9]\\d*\n1 0000\n"
+
+    def check(self, save_line, script=SCRIPT, menu_log=False):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "autoinput.txt").write_text(script, newline="\n")
+            Path(d, "perf.log").write_text("x: 1\n" + save_line + "\n", newline="\n")
+            if menu_log:
+                Path(d, "menu.log").write_text("menu walk: ok=1\n")
+            return rv.expectations(d)
+
+    def test_box_drawn(self):
+        self.assertEqual(self.check("save: states=1 save_us=9 loadbar_draws=9"), [])
+
+    def test_box_never_drawn(self):   # the regression: showBar without open
+        self.assertEqual(len(self.check("save: states=1 save_us=9 loadbar_draws=0")), 1)
+
+    def test_press_leaked_to_the_page_below(self):   # a second save from the dismissing A
+        self.assertEqual(len(self.check("save: states=2 save_us=9 loadbar_draws=9")), 1)
+
+    def test_negated_and_menu_walk(self):
+        self.assertEqual(len(self.check("save: states=1", "#expect !save:\n")), 1)
+        self.assertEqual(self.check("save: states=0", menu_log=True), [])   # a menu walk's lines are for its report
+
+
 if __name__ == "__main__":
     unittest.main()

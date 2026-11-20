@@ -42,13 +42,26 @@ def short_name(rom):
     return (name + (' ' + sets.rstrip('}') if sets else ''))[:40]
 
 
+def run_expectations(d):
+    """A single run's `#expect REGEX` / `#expect !REGEX` lines, comments of its input script (copied to autoinput.txt
+    in the run folder): each must match a line of perf.log, a `!` one none. Not a lab menu walk (menu.log): its
+    expectations are about the walk's own report (menu_expectations)."""
+    ai, log = os.path.join(d, 'autoinput.txt'), os.path.join(d, 'perf.log')
+    if not os.path.isfile(ai) or not os.path.isfile(log) or os.path.isfile(os.path.join(d, 'menu.log')):
+        return []
+    wants = re.findall(r'^#expect\s+(!?)(.*\S)', Path(ai).read_text(encoding='utf-8', errors='replace'), re.M)
+    lines = Path(log).read_text(encoding='utf-8', errors='replace').splitlines()
+    return ['perf.log %s /%s/' % ('has' if neg else 'lacks', rx)
+            for neg, rx in wants if bool(any(re.search(rx, ln) for ln in lines)) == bool(neg)]
+
+
 def expectations(d):
     """Reasons from the chain file's `#expect REGEX` / `#expect !REGEX` lines (Docs/CHAINS.md). They sit above the
     game line they are about (the line the WiiStation parser skips as a comment); each regex must match a line of
     that game's part of perf.log, a `!` one must match none. A game with none is checked for nothing."""
     cf, log = os.path.join(d, 'chain.txt'), os.path.join(d, 'perf.log')
     if not os.path.isfile(cf):
-        return []
+        return run_expectations(d)
     wants, pending, spec = [], [], 0   # wants: [(game number, "!"-or-"", regex)]
     for ln in Path(cf).read_text(encoding='utf-8', errors='replace').splitlines()[1:]:
         ln = ln.rstrip('\r')
