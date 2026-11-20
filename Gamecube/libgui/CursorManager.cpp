@@ -280,7 +280,7 @@ void Cursor::updateCursor()
 			previousButtonsPressed[i] = wiiPad[i].btns_h;
 			pressed = (wiiPad[i].btns_h & (WPAD_BUTTON_A | WPAD_BUTTON_B)) ? true : false;
 			aHeld = (wiiPad[i].btns_h & WPAD_BUTTON_A) != 0;
-			Focus::getInstance().setFocusActive(false);
+			Focus::getInstance().setPointer(Focus::SRC_WII + i);
 			if (hoverOverComponent) 
 			{
 				hoverOverComponent->setFocus(false);
@@ -307,7 +307,7 @@ void Cursor::updateCursor()
 	//if not: clear cursorX, cursorY, cursorRot, set focusActive
 	cursorX = cursorY = cursorRot = 0.0f;
 	setCursorFocus(NULL);
-	Focus::getInstance().setFocusActive(true);
+	Focus::getInstance().setPointer(-1);
 	activeChan = -1;
 }
 
@@ -323,10 +323,7 @@ void Cursor::setCursorFocus(Component* component)
 #endif
 	if (freezeAction) buttonsDown = 0;
 	if (buttonsDown && activeChan >= 0) Focus::getInstance().notePress(Focus::SRC_WII + activeChan);
-#ifdef PERF_PROF   /* a pointer's B reaches the frame here, not through FocusManager's key path: same line as its "BD" */
-	if ((buttonsDown & Focus::ACTION_BACK) && component) SysPrintf("BD src=%d shown=1 shared=0 ptr=1\n", Focus::SRC_WII + activeChan);
-#endif
-	if (component) newHoverOverComponent = Focus::getInstance().pressOn(component, 0/*focusDirection*/, buttonsDown);
+	if (component) newHoverOverComponent = Focus::getInstance().pressOn(component, 0/*focusDirection*/, buttonsDown, activeChan >= 0 ? Focus::SRC_WII + activeChan : -1);
 	if (newHoverOverComponent) 
 	{
 		if (hoverOverComponent) hoverOverComponent->setFocus(false);

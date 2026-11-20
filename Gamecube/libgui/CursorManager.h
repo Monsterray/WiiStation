@@ -43,6 +43,10 @@ public:
 	void clearInputData();
 	void clearCursorFocus();
 	void setFreezeAction(bool freezeAction);
+	/* The pointer on the 640x480 menu screen, as of the last updateCursor (only meaningful while
+	 * Focus::pointerSource() >= 0) */
+	int getPointerX() const { return (int)cursorX; }
+	int getPointerY() const { return (int)cursorY; }
 	static Cursor& getInstance()
 	{
 		static Cursor obj;

@@ -163,14 +163,12 @@ void Func_ReturnFromPlayers()
 
 } // namespace
 
-static const int BACK_GRACE = 8;   /* frames a pointer B over a Mii waits for its A (about 130 ms) */
-
 class PlayersBoard : public menu::glue::Board
 {
 public:
 	PlayersBoard() { turn = 0; memset(img, 0, sizeof img); memset(serial, 0, sizeof serial); memset(imgSrc, 0, sizeof imgSrc); reset(); }
 	~PlayersBoard() { for (int i = 0; i < PLAYERS_MAX; i++) delete img[i]; }
-	void reset() { page = 0; focus = 0; onCards = false; onEdit = false; card = 0; held = -1; dragging = false; pointer = false; backWait = 0; coop = -1; checked = false; editKey[0] = 0; editRow = 0; }
+	void reset() { page = 0; focus = 0; onCards = false; onEdit = false; card = 0; held = -1; dragging = false; pointer = false; backPending = false; ptrChan = -1; coop = -1; checked = false; editKey[0] = 0; editRow = 0; }
 	menu::Component *updateFocus(int direction, int buttonsPressed);
 
 private:
@@ -183,7 +181,8 @@ private:
 	int page, focus, card, held;     /* held: the Mii picked up (pad, or a pointer click), -1 none */
 	int coop;                        /* the port whose Co-Op players are shown, -1 the ports */
 	bool onCards, onEdit, dragging, pointer;
-	int backWait;                    /* frames until a pointer B over a coin or card acts: A may still join it as a drag */
+	bool backPending;                /* a pointer B went down over a coin or card: a Back unless A joins it as a drag before B is let go */
+	int ptrChan;                     /* the remote the pointer is, -1 none */
 	char editKey[PLAYERS_KEY];       /* the Mii whose player settings show, "" the board */
 	int editRow;                     /* the settings' focus: 0 the account, 1 Official */
 	bool checked;                    /* the seats were checked against the Miis on this Wii */
@@ -410,27 +409,29 @@ void PlayersBoard::drawCard(menu::Graphics &gfx, int c)
 void PlayersBoard::readPointer()
 {
 	WPADData *w = menu::Input::getInstance().getWpad();
-	int chan = -1;
-	for (int i = 0; i < 4 && chan < 0; i++)
-		if (w[i].ir.valid && w[i].err == WPAD_ERR_NONE)
-			chan = i;
-	pointer = chan >= 0;
+	const int src = menu::Focus::getInstance().pointerSource();   /* the Cursor's pick: the first remote aimed at the screen */
+	ptrChan = src >= menu::Focus::SRC_WII && src < menu::Focus::SRC_WII + 4 ? src - menu::Focus::SRC_WII : -1;
+	pointer = ptrChan >= 0;
+	const u32 btns = pointer ? w[ptrChan].btns_h : 0;
+	/* B over a coin or card waits for the A of a drag (A+B held, rarely on one frame); let go with no A it was a Back.
+	 * A pointer that left the screen counts as let go. */
+	if (backPending && (btns & WPAD_BUTTON_A))
+		backPending = false;
+	else if (backPending && !(btns & WPAD_BUTTON_B)) {
+		backPending = false;
+		pointerBack();
+	}
 	if (!pointer) {
 		dragging = false;
-		backWait = 0;
 		return;
 	}
-	px = screenMode ? (int)(w[chan].ir.x * 848 / 640 - 104) : (int)w[chan].ir.x;
-	py = (int)w[chan].ir.y;
+	px = menu::Cursor::getInstance().getPointerX();
+	py = menu::Cursor::getInstance().getPointerY();
 	if (editKey[0]) {   /* the settings page: no drag */
 		dragging = false;
 		return;
 	}
-	bool ab = (w[chan].btns_h & WPAD_BUTTON_A) && (w[chan].btns_h & WPAD_BUTTON_B);
-	if (backWait > 0 && (ab || dragging))   /* A came with the B: the start of a drag, not a Back */
-		backWait = 0;
-	else if (backWait > 0 && --backWait == 0)
-		pointerBack();
+	bool ab = (btns & WPAD_BUTTON_A) && (btns & WPAD_BUTTON_B);
 	if (!dragging && ab) {
 		int k = coinAt(px, py), c = cardAt(px, py);
 		int mii = k >= 0 ? page * PER_PAGE + k : c >= 0 && !isGroup(seats[c]) ? players_find(playerSeat[seats[c]]) : -1;
@@ -658,16 +659,13 @@ menu::Component *PlayersBoard::updateFocus(int direction, int buttonsPressed)
 	if (editKey[0])
 		return updateEdit(direction, a, b);
 
-	if (pointer) {
-		WPADData *w = menu::Input::getInstance().getWpad();
-		bool aHeld = false;
-		for (int i = 0; i < 4; i++)
-			aHeld |= (w[i].btns_h & WPAD_BUTTON_A) != 0;
+	if (menu::Focus::getInstance().actionIsPointer() && ptrChan >= 0) {   /* the pointing remote's own press, not a pad's */
+		const bool aHeld = (menu::Input::getInstance().getWpad()[ptrChan].btns_h & WPAD_BUTTON_A) != 0;
 		int k = coinAt(px, py), c = cardAt(px, py);
 		if (b && !aHeld && !dragging) {   /* B anywhere: put back, leave Co-Op, Back */
 			/* A drag is A+B held on a Mii, and the two rarely land on one frame: over a coin or
-			 * card the B waits a few frames to see whether the A follows. Over empty space it goes at once. */
-			if (k >= 0 || c >= 0) backWait = BACK_GRACE;
+			 * card the B waits (readPointer) to see whether the A follows. Over empty space it goes at once. */
+			if (k >= 0 || c >= 0) backPending = true;
 			else pointerBack();
 		} else if (a && !b) {
 			int o = officialAt(px, py);

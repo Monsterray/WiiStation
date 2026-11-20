@@ -37,7 +37,10 @@ public:
 	void logGraph(const char *tag);
 #endif
 	void setCurrentFrame(Frame* frame);
-	void setFocusActive(bool active);
+	/* The remote whose pointer is on screen (a source, SRC_WII + channel; -1 none): on a shared page the Cursor
+	 * runs that remote's A and B, so updateFocus leaves those two to it. Every other controller still presses. */
+	void setPointer(int source);
+	int pointerSource() const { return pointerSrc; }
 	void clearInputData();
 	void clearPrimaryFocus();
 	void setFreezeAction(bool freezeAction);
@@ -46,7 +49,7 @@ public:
 	void setListRepeat(bool on) { listRepeat = on; }
 	/* Runs a press on target: the focused button, or the one under the Wii pointer; NULL means
 	 * the frame itself. While it runs, actionIsBack() and actionTarget() say what was pressed. */
-	Component* pressOn(Component* target, int direction, int buttons);
+	Component* pressOn(Component* target, int direction, int buttons, int source = -1);
 	/* Every controller has its own focus (a "source": one device on one channel), except while a
 	 * list is on screen or on a frame with setSharedFocus: then there is one focus all drive. */
 	enum { SRC_GC = 0, SRC_WII = 4, SRC_WUPC = 8, SRC_HID = 12, SRC_DRC = 16, NUM_SRC = 17 };
@@ -66,6 +69,8 @@ public:
 	/* One seat tile, as the corner tiles are drawn, with its right edge at right and top at y */
 	static int drawSeatTile(Graphics& gfx, int right, int y, int player, char* label);
 	bool actionIsBack() const;
+	/* The press running is the pointer's (a pointing remote's A or B), not a pad's */
+	bool actionIsPointer() const { return actionSrc >= 0 && actionSrc == pointerSrc; }
 	Component* actionTarget() const;
 	/* The button the next frame switch gives focus to. MenuContext sets it on a Back. */
 	void setReturnFocus(Component* component);
@@ -92,7 +97,8 @@ public:
 private:
 	Focus();
 	~Focus();
-	bool focusActive, pressed, frameSwitch, clearInput, freezeAction;
+	int pointerSrc, actionSrc;
+	bool pressed, frameSwitch, clearInput, freezeAction;
 	int buttonsPressed, previousButtonsPressed;
 	u32 prevKeys[NUM_SRC];			/* each source's keys last frame */
 	Component* srcOwner[NUM_SRC];	/* each source's own focus */

@@ -104,7 +104,7 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 	menu::Gui::getInstance().addFrame(playersFrame);
 	menu::Gui::getInstance().addFrame(accountFrame);
 
-	menu::Focus::getInstance().setFocusActive(true);
+	menu::Focus::getInstance().setPointer(-1);
 
 	// Don't show the menu if we autoboot a game.
 	if (!strlen(&AutobootROM[0]))

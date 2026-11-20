@@ -56,22 +56,22 @@ def controllers(kind, flow=False):
     def wm(n, mapping, source=1, ext=None):
         s = f"[Wiimote{n}]\nSource = {source}\nDevice = {dev if mapping else 'None/0/Unbound'}\n"
         if ext:
-            s += f"Extension = {ext}\n"
+            s += f"Extension = Triangle * {ext}\nExtension/Attach MotionPlus = False\n"
         return s + "".join(f"{k} = {v}\n" for k, v in mapping.items())
     if kind == "gc":
         gc = pad(1, {"Buttons/B": "Circle", "Buttons/A": "Cross", "D-Pad/Up": "`Pad N`", "D-Pad/Down": "`Pad S`", "D-Pad/Right": "`Pad E`"})
-        # a flow needs no joiner; and a connected remote's pointer (Dolphin reports one at the screen centre) takes the
-        # shared-focus pages (Players) away from every pad, so no remote is connected
-        wiimote = wm(1, {}, source=0) if flow else wm(1, {"D-Pad/Down": "Square"})
+        # the remote is connected in a pad flow too: its pointer sits on screen (Dolphin reports it at the centre), which is
+        # what a pad meets on a shared page (Players) when a Wii Remote is aimed at the screen
+        wiimote = wm(1, {"D-Pad/Down": "Square"})
     elif kind == "classic":
         gc = pad(1, {"D-Pad/Down": "Square"})
-        wiimote = wm(1, {"Classic/Buttons/B": "Circle", "Classic/Buttons/A": "Cross", "Classic/D-Pad/Up": "`Pad N`", "Classic/D-Pad/Down": "`Pad S`", "Classic/D-Pad/Right": "`Pad E`"}, ext="Classic")
+        wiimote = wm(1, {"Classic/Buttons/B": "Circle", "Classic/Buttons/A": "Cross", "Classic/D-Pad/Up": "`Pad N`", "Classic/D-Pad/Down": "`Pad S`", "Classic/D-Pad/Right": "`Pad E`"}, ext=2)
     else:
         gc = pad(1, {"D-Pad/Down": "Square"})
         m = {"Buttons/B": "Circle", "Buttons/A": "Cross", "D-Pad/Up": "`Pad N`", "D-Pad/Down": "`Pad S`", "D-Pad/Right": "`Pad E`"}
         if kind == "wmptr":   # the pointer on, centered: the remote reports a valid IR position
             m.update({"IR/Up": "`Right Y+`", "IR/Down": "`Right Y-`", "IR/Left": "`Right X-`", "IR/Right": "`Right X+`"})
-        wiimote = wm(1, m, ext="Nunchuk" if kind == "nunchuk" else None)
+        wiimote = wm(1, m, ext=1 if kind == "nunchuk" else None)
     for n in (2, 3, 4):
         gc += pad(n, {})
         wiimote += wm(n, {}, source=0)
@@ -89,7 +89,7 @@ def press(sock, name, hold):
     sock.sendto(f"{name}=0".encode(), ("127.0.0.1", DSU_PORT_CONTROL))
 
 
-def analyze(tty):
+def analyze(tty, mode=None):
     """{page: ('ok'|'FAIL', why)} from a tty.log, plus the BD shown/shared counts. A B left its page when a page
     change by a Back ("EF ... back=1") follows it before the next B or tour page (a Back over a Mii waits a few frames)."""
     lines = Path(tty).read_text(errors="replace").splitlines() if Path(tty).exists() else []
@@ -117,6 +117,10 @@ def analyze(tty):
         f = p["first"]
         if f is None:
             res.append((p["page"], "FAIL", "no B arrived while the page was open"))
+        elif mode == "unjoined" and f["shown"]:
+            # the controller was joined before it pressed (the seat carry, or a pointer that hovers a button joins it): the
+            # unjoined branch of FocusManager was not what this B ran through
+            res.append((p["page"], "FAIL", "the run is not unjoined: the controller was already shown on the page"))
         elif f["left"]:
             res.append((p["page"], "ok", "src%d %s %s" % (f["src"], "joined" if f["shown"] else "unjoined", "shared" if f["shared"] else "own focus")))
         else:
@@ -142,7 +146,7 @@ FLOWS = {
     # Current ISO: a pad starts on Restart Game: Load MemCards, Show ISO Info. The pointer is already on Show ISO Info
     "iso": (16, (7, 9), 3, ["DD", "DD", "A"], ["A"], "Show ISO Info"),
 }
-POINTER = ("wm", "nunchuk", "wmptr")
+POINTER = ("wm", "nunchuk", "wmptr", "classic")
 
 
 def flow_keys(kind, flow):
@@ -218,7 +222,9 @@ def run_one(a, kind, mode, run=None, tour=None, flow=None, keys=(), start=None):
     (cfg / "GCPadNew.ini").write_text(gc)
     (cfg / "WiimoteNew.ini").write_text(wiimote)
     server = subprocess.Popen([sys.executable, "-u", REPO / "scripts/dsu_pad.py", "serve"], stdout=open(out / "dsu.log", "w"), stderr=subprocess.STDOUT)
-    env = dict(__import__("os").environ, WSX_PROFILE=prof, PATH="/c/Python312:" + __import__("os").environ["PATH"])
+    # Dolphin's WIIMOTE log says "Switching to Extension N" when the emulated remote attaches its extension
+    env = dict(__import__("os").environ, WSX_PROFILE=prof, PATH="/c/Python312:" + __import__("os").environ["PATH"],
+               DOLPHIN_ARGS=__import__("os").environ.get("MBR_DARGS", "-C Logger.Logs.WIIMOTE=True"))
     cmd = [BASH, (REPO / "scripts/wsx.sh").as_posix(), "run", run, "--realtime", "--dol", Path(a.dol).resolve().as_posix(),
            "--autoboot", "none", "--input", inp.as_posix(), "--secs", str(a.secs), "--nodump", "--env", "FRAMES_DUMP=False", "--set", "PadAutoAssign=1"]
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -235,6 +241,9 @@ def run_one(a, kind, mode, run=None, tour=None, flow=None, keys=(), start=None):
             while proc.poll() is None and "asks 0x100002" not in (out / "dsu.log").read_text(errors="replace"):
                 time.sleep(0.5)
             time.sleep(FLOW_BOOT)
+            if kind in ("nunchuk", "classic"):
+                sock.sendto(b"Y=1", ("127.0.0.1", DSU_PORT_CONTROL))   # plug the extension in (held); libogc handshakes it
+                time.sleep(5)
             for k in keys:
                 press(sock, k, 0.12)
                 time.sleep(1.5)
@@ -252,7 +261,7 @@ def run_one(a, kind, mode, run=None, tour=None, flow=None, keys=(), start=None):
         sh(REPO / "scripts/profile.sh", "rm", prof)
     if flow:
         return analyze_flow(out / "tty.log", flow, start)
-    res, stats = analyze(out / "tty.log")
+    res, stats = analyze(out / "tty.log", mode)
     bad = [r for r in res if r[1] != "ok"]
     print(f"== {kind} {mode}: {len(res) - len(bad)}/{len(res)} pages left on the first B "
           f"({stats['bd']} B delivered: {stats['shown0']} unjoined, {stats['shown1']} joined; {time.time() - t0:.0f} s) -> {out}")
@@ -287,6 +296,9 @@ def main():
         for flow in filter(None, a.flows.split(",")):
             ok &= run_flow(a, kind, flow)
         for mode in ([] if a.flows else a.modes.split(",")):
+            if mode == "unjoined" and kind in POINTER:
+                print(f"== {kind} unjoined: not run, a pointer joins the controller on the first button it hovers")
+                continue
             ok &= run_one(a, kind, mode)
     print("RESULT:", "every page left on the first B" if ok else "FAIL: a page kept the first B")
     return 0 if ok else 1

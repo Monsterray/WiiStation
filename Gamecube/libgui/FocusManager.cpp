@@ -198,7 +198,8 @@ static bool srcKeys(int s, SrcKeys &k)
 }
 
 Focus::Focus()
-		: focusActive(false),
+		: pointerSrc(-1),
+		  actionSrc(-1),
 		  pressed(false),
 		  frameSwitch(true),
 		  clearInput(true),
@@ -276,10 +277,19 @@ void Focus::updateFocus()
 	{
 		HidFormatData();
 	}
+#ifdef PERF_PROF   /* the extension libogc reports on each remote, when it changes: proves a Nunchuk or Classic attached (menu_back_real.py) */
+	for (int c = 0; c < 4; c++)
+	{
+		static int lastExp[4] = {-2, -2, -2, -2};
+		u32 exp = 0;
+		const int e = WPAD_Probe(c, &exp) == WPAD_ERR_NONE ? (int)exp : -1;
+		if (e != lastExp[c]) SysPrintf("WX chan=%d exp=%d\n", c, e);
+		lastExp[c] = e;
+	}
+#endif
 #endif
 
 	const bool nowShared = sharedNow();
-	if (!focusActive && nowShared) return;
 
 	if (frameSwitch)
 	{
@@ -363,8 +373,12 @@ void Focus::updateFocus()
 			repHeld = g == k.up ? DIRECTION_UP : g == k.down ? DIRECTION_DOWN : 0;
 		}
 		if (k.cur == prevKeys[s]) continue;
-		const u32 down = (k.cur ^ prevKeys[s]) & k.cur;
+		u32 down = (k.cur ^ prevKeys[s]) & k.cur;
 		prevKeys[s] = k.cur;
+#ifdef HW_RVL
+		if (shared && s == pointerSrc)
+			down &= ~(u32)(WPAD_BUTTON_A | WPAD_BUTTON_B);   /* the Cursor runs the pointing remote's own A and B */
+#endif
 		if (changed) continue;		/* the page changed: a press in the same frame was not meant for the new page, dropped */
 
 		const u32 d = down & k.mask;
@@ -373,10 +387,7 @@ void Focus::updateFocus()
 		int buttonsDown = 0;
 		if (down & k.a) buttonsDown |= ACTION_SELECT;
 		if (down & k.b) buttonsDown |= ACTION_BACK;
-#ifdef PERF_PROF   /* every B a controller delivers (the page change it causes is the EF line, MenuContext.cpp): scripts/menu_back_real.py */
-		const bool logBack = !freezeAction && (buttonsDown & ACTION_BACK);
-		if (logBack)
-			SysPrintf("BD src=%d shown=%d shared=%d\n", s, srcShown[s] ? 1 : 0, shared ? 1 : 0);
+#ifdef PERF_PROF
 		if (!freezeAction && (focusDirection != DIRECTION_NONE || (buttonsDown & ACTION_SELECT)))
 			SysPrintf("KD src=%d dir=%d sel=%d shown=%d on=\"%s\"\n", s, focusDirection, (buttonsDown & ACTION_SELECT) ? 1 : 0, srcShown[s] ? 1 : 0,
 				srcOwner[s] && srcOwner[s]->getType() == Component::TYPE_BUTTON ? static_cast<Button*>(srcOwner[s])->getText() : "-");
@@ -390,12 +401,12 @@ void Focus::updateFocus()
 			lastSource = s;
 
 		if (shared)
-			primaryFocusOwner = pressOn(primaryFocusOwner, focusDirection, buttonsDown);
+			primaryFocusOwner = pressOn(primaryFocusOwner, focusDirection, buttonsDown, s);
 		else if (!freezeAction && down && !srcShown[s] && (buttonsDown & ACTION_BACK))
 		{
 			/* B is Back on every page, from a controller that has not joined yet and on a page with nothing to
 			 * focus: the frame's own Back (a first press otherwise only joins; a page of readouts has no join target) */
-			pressOn(NULL, DIRECTION_NONE, ACTION_BACK);
+			pressOn(NULL, DIRECTION_NONE, ACTION_BACK, s);
 		}
 		else if (!freezeAction && down && (srcShown[s] || joinTarget))
 		{
@@ -417,7 +428,7 @@ void Focus::updateFocus()
 			for (int t=0; t<NUM_SRC; t++)		/* only this one is lit while it presses */
 				if (srcOwner[t]) srcOwner[t]->setFocus(false);
 			owner->setFocus(true);
-			Component* result = pressOn(owner, focusDirection, buttonsDown);
+			Component* result = pressOn(owner, focusDirection, buttonsDown, s);
 			if (result) srcOwner[s] = result;
 			relight();
 		}
@@ -559,18 +570,25 @@ void Focus::drawMarks(Graphics &gfx)
 }
 
 /* Runs a press on target. NULL means the frame itself (its Back func). */
-Component* Focus::pressOn(Component* target, int direction, int buttons)
+Component* Focus::pressOn(Component* target, int direction, int buttons, int source)
 {
 	if (!target && !currentFrame)
 		return NULL;
 	bool prevBack = actionBack;
 	Component* prevOwner = actionOwner;
+	const int prevSrc = actionSrc;
+	actionSrc = source;
+#ifdef PERF_PROF   /* every B a controller delivers, once, from the pointer or a pad (the page it changes is the EF line, MenuContext.cpp): scripts/menu_back_real.py */
+	if ((buttons & ACTION_BACK) && source >= 0)
+		SysPrintf("BD src=%d shown=%d shared=%d ptr=%d\n", source, srcShown[source] ? 1 : 0, shared ? 1 : 0, source == pointerSrc ? 1 : 0);
+#endif
 	actionBack = (buttons & ACTION_BACK) != 0;
 	actionOwner = target;
 	Component* result = target ? target->updateFocus(direction, buttons)
 		: currentFrame->updateFocus(direction, buttons);
 	actionBack = prevBack;
 	actionOwner = prevOwner;
+	actionSrc = prevSrc;
 	return result;
 }
 
@@ -649,10 +667,10 @@ void Focus::setCurrentFrame(Frame* frame)
 	Input::getInstance().clearInputData();
 }
 
-void Focus::setFocusActive(bool focusActiveBool)
+void Focus::setPointer(int source)
 {
-	focusActive = focusActiveBool;
-	if (primaryFocusOwner) primaryFocusOwner->setFocus(focusActive);
+	pointerSrc = source;
+	if (primaryFocusOwner) primaryFocusOwner->setFocus(source < 0);   /* the focus ring hides while a pointer is aimed */
 }
 
 void Focus::clearInputData()
