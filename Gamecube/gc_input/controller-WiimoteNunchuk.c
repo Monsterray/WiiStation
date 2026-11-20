@@ -87,6 +87,7 @@ static button_t buttons[] = {
 static button_t analog_sources_wmn[] = {
 	{ 0, NUNCHUK_AS_ANALOG,  "Nunchuk" },
 	{ 1, IR_AS_ANALOG,       "IR" },
+	ANALOG_SRC_DPAD_ENTRY(2),
 };
 
 static button_t analog_sources_wm[] = {
@@ -94,6 +95,7 @@ static button_t analog_sources_wm[] = {
 	{ 1, WHEEL_AS_ANALOG,    "Wheel" },
 	{ 2, IR_AS_ANALOG,       "IR" },
 	{ 3, NO_ANALOG,          "None" },
+	ANALOG_SRC_DPAD_ENTRY(4),
 };
 
 static button_t menu_combos[] = {
@@ -119,6 +121,36 @@ static button_t analog_combos[] = {
 	{ 0, 0, "Off" },
 	{ 1, WPAD_BUTTON_A|WPAD_BUTTON_B|WPAD_BUTTON_2, "A+B+2" },
 };
+
+/* One stick from its analog source. Only the Nunchuk's has a gate; tilt, the wheel and the
+ * pointer are angles and positions (tilt and the wheel through psx_tilt_unit: 45 degrees is
+ * full travel). The wheel's gravity comes from gforce, which is calibrated; the pointer
+ * reads nothing while it is off the sensor. */
+static int read_stick(int Control, const button_t *source, float *x, float *y)
+{
+	WPADData *wpad = WPAD_Data(Control);
+	switch(source->mask){
+	case NUNCHUK_AS_ANALOG:
+		*x = psx_unit(getStickValue(&wpad->exp.nunchuk.js, STICK_X, 127), PSX_CLASSIC_FULL);
+		*y = psx_unit(getStickValue(&wpad->exp.nunchuk.js, STICK_Y, 127), PSX_CLASSIC_FULL);
+		return 1;
+	case IR_AS_ANALOG:
+		if(wpad->ir.smooth_valid){
+			*x = psx_unit_ir_x(wpad->ir.sx);
+			*y = psx_unit_ir_y(wpad->ir.sy);
+		}
+		break;
+	case TILT_AS_ANALOG:
+		*x = psx_tilt_unit(-wpad->orient.pitch);
+		*y = psx_tilt_unit(wpad->orient.roll);
+		break;
+	case WHEEL_AS_ANALOG:
+		*x = psx_tilt_g(-wpad->gforce.y);
+		*y = psx_tilt_g(wpad->gforce.z);
+		break;
+	}
+	return 0;
+}
 
 static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config,
                     int (*available)(int),
@@ -161,54 +193,7 @@ static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config,
 	c->btns.L3_BUTTON    = isHeld(config->L3);
 	c->btns.SELECT_BUTTON = isHeld(config->SELECT);
 
-	//adjust values by 128 cause PSX sticks range 0-255 with a 128 center pos
-	s8 stickX = 0;
-	s8 stickY = 0;
-	if(config->analogL->mask == NUNCHUK_AS_ANALOG){
-		stickX = getStickValue(&wpad->exp.nunchuk.js, STICK_X, 127);
-		stickY = getStickValue(&wpad->exp.nunchuk.js, STICK_Y, 127);
-	} else if(config->analogL->mask == IR_AS_ANALOG){
-		if(wpad->ir.smooth_valid){
-			stickX = ((short)(wpad->ir.sx - 512)) >> 2;
-			stickY = -(signed char)((wpad->ir.sy - 384) / 3);
-		} else {
-			stickX = 0;
-			stickY = 0;
-		}
-	} else if(config->analogL->mask == TILT_AS_ANALOG){
-		stickX = -wpad->orient.pitch;
-		stickY = wpad->orient.roll;
-	} else if(config->analogL->mask == WHEEL_AS_ANALOG){
-		stickX = 512 - wpad->accel.y;
-		stickY = wpad->accel.z - 512;
-	}
-	/* +127 centred this stick one below every other controller, so it rested just left
-	 * of centre and drifted in any game that reads the analog sticks. */
-	c->leftStickX  = psx_analog((float)stickX / 127.0f);
-	c->leftStickY  = psx_analog((float)(config->invertedYL ? stickY : -stickY) / 127.0f);
-
-	stickX = 0;
-	stickY = 0;
-	if(config->analogR->mask == NUNCHUK_AS_ANALOG){
-		stickX = getStickValue(&wpad->exp.nunchuk.js, STICK_X, 127);
-		stickY = getStickValue(&wpad->exp.nunchuk.js, STICK_Y, 127);
-	} else if(config->analogR->mask == IR_AS_ANALOG){
-		if(wpad->ir.smooth_valid){
-			stickX = ((short)(wpad->ir.sx - 512)) >> 2;
-			stickY = -(signed char)((wpad->ir.sy - 384) / 3);
-		} else {
-			stickX = 0;
-			stickY = 0;
-		}
-	} else if(config->analogR->mask == TILT_AS_ANALOG){
-		stickX = -wpad->orient.pitch;
-		stickY = wpad->orient.roll;
-	} else if(config->analogR->mask == WHEEL_AS_ANALOG){
-		stickX = 512 - wpad->accel.y;
-		stickY = wpad->accel.z - 512;
-	}
-	c->rightStickX  = psx_analog((float)stickX / 127.0f);
-	c->rightStickY  = psx_analog((float)(config->invertedYR ? stickY : -stickY) / 127.0f);
+	controller_sticks(c, Control, config, read_stick);
 
 	// Return 1 if exit, 2 if fastforward
 	if (!isHeld(config->exit)) return 1;
@@ -294,17 +279,6 @@ static void rumble(int Control, int rumble){
 	WPAD_Rumble(Control, (rumble && rumbleEnabled) ? 1 : 0);
 }
 
-static void configure(int Control, controller_config_t* config){
-	static s32 analog_fmts[] = {
-		WPAD_DATA_EXPANSION, // Nunchuk
-		WPAD_DATA_IR,        // IR
-		WPAD_DATA_ACCEL,     // Tilt
-		WPAD_DATA_ACCEL,     // Wheel
-		WPAD_DATA_BUTTONS,   // None
-	};
-	WPAD_SetDataFormat(Control, analog_fmts[config->analogL->mask] | analog_fmts[config->analogR->mask]);
-}
-
 /* Player LEDs. In the menu a Wii Remote shows its own player number: the channel it synced
  * on, LED 1 for remote 1, as the System Menu shows it. While a game runs it shows the
  * PlayStation player it plays (PlugPAD.c led_player: port, multitap slot or Co-Op player),
@@ -382,7 +356,6 @@ static void refreshAvailableWMN(void);
 controller_t controller_Wiimote =
 	{ 'W',
 	  GetKeysWM,
-	  configure,
 	  assign,
 	  pause,
 	  resume,
@@ -430,7 +403,6 @@ controller_t controller_Wiimote =
 controller_t controller_WiimoteNunchuk =
 	{ 'N',
 	  GetKeysWMN,
-	  configure,
 	  assign,
 	  pause,
 	  resume,

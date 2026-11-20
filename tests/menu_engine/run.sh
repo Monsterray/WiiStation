@@ -28,8 +28,9 @@ bin8=$(mktemp "${TMPDIR:-/tmp}/focus_marks_test.XXXXXX") || exit 2
 bin9=$(mktemp "${TMPDIR:-/tmp}/pointer_art_test.XXXXXX") || exit 2
 bin10=$(mktemp "${TMPDIR:-/tmp}/next_disc_test.XXXXXX") || exit 2
 bin11=$(mktemp "${TMPDIR:-/tmp}/m3u_test.XXXXXX") || exit 2
+bin12=$(mktemp "${TMPDIR:-/tmp}/psx_analog_test.XXXXXX") || exit 2
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/recent_list_dir.XXXXXX") || exit 2
-trap 'rm -f "$bin" "$bin2" "$bin3" "$bin4" "$bin5" "$bin6" "$bin7" "$bin8" "$bin9" "$bin10" "$bin11"; rm -rf "$scratch"' EXIT
+trap 'rm -f "$bin" "$bin2" "$bin3" "$bin4" "$bin5" "$bin6" "$bin7" "$bin8" "$bin9" "$bin10" "$bin11" "$bin12"; rm -rf "$scratch"' EXIT
 
 "$cxx" -std=c++11 -Wall -Wextra -Wno-unused-parameter -O0 \
 	-o "$bin" \
@@ -98,6 +99,12 @@ rc=$((rc + $?))
 	"$root/tests/m3u_test.c" \
 	"$root/Gamecube/fileBrowser/m3u.c" || exit 2
 "$bin11" "$scratch"
+rc=$((rc + $?))
+
+# The analog-stick maths and every controller driver's conversion (Gamecube/gc_input/psx_analog.h, the code the Wii runs).
+lm=-lm; "$cc" -dumpmachine 2>/dev/null | grep -q msvc && lm=   # clang for Windows has math in its runtime
+"$cc" -std=c11 -Wall -Wextra -O2 -o "$bin12" "$root/tests/psx_analog_test.c" $lm || exit 2
+"$bin12"
 rc=$((rc + $?))
 
 # Decoding a cover (stb_image, JPEG and PNG) into the explorer's RGB5A3 slot; the real pack's covers when it is here.

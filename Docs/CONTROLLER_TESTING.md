@@ -7,7 +7,11 @@ different reasons and neither tool can see the other's half.
 
 `tests/psx_analog_test.c` compiles with any host compiler and runs every possible input
 through the conversion the Wii runs, because `Gamecube/gc_input/psx_analog.h` is plain C
-with no libogc in it.
+with no libogc in it. The drivers call the same header functions (`psx_stick_out`, `psx_tilt_g`,
+`psx_unit_*`, `psx_dpad_unit`), so the test includes them and copies no constants. `sh tests/menu_engine/run.sh`
+runs it. It covers the conversions only: which axis a driver reads, driver dispatch and the active-low
+D-pad bits are covered by the PadTest DX matrix (section 3), which runs the real GameCube driver,
+including a GameCube pad on seat 2C with its left stick on the D-pad (`padanalog` lines).
 
 ```
 cc -O2 -o psx_analog_test tests/psx_analog_test.c -lm && ./psx_analog_test
@@ -144,7 +148,9 @@ bash scripts/padtest_dx.sh --cells taps_ct1,switch_ct1   # some cells; --frames 
 slots filled or empty, ControllerType 0/1/2, a multitap -> pad -> multitap switch while the
 ROM runs (`padtype` lines), and two cells with `SioTiming=1` that also check the byte and
 /ACK times against hardware. GameCube pad 1 (the only one in Dolphin's test profile) plays
-port 1 or slot 1A through the real driver (`padsweep 1 fast`); every other port and slot
+port 1 or slot 1A through the real driver (`padsweep 1 fast`), in one cell on seat 2C with its
+left stick set to the D-pad (`padanalog`, checks LX and LY read exactly 0, 128, 255; the D-pad
+buttons are still sent to the game too, by design: expect both in the report); every other port and slot
 gets the input script's `sweep`, which presses the buttons in an order of its own, so a
 controller that turns up in the wrong slot fails its cell. `python scripts/padtest_dx.py
 show VRAM.BIN` prints one status block. The ROM goes on the test profile's card
@@ -216,9 +222,10 @@ right.
   `wpadNeedScan` flag guarding three different hardware polls, so whichever driver ran
   first left the others unscanned -- needs a Classic Controller and a Wii U Pro Controller
   plugged in together. It was found by reading, not by testing.
-- **The Wiimote, Classic, Wii U Pro and GamePad drivers' own readings.** The sweep
+- **The Wiimote, Classic, Wii U Pro, GamePad and USB drivers' own readings.** The sweep
   substitutes a GameCube pad only; the other drivers' conversions are covered by the host
-  test but their live paths are not.
+  test (including the D-pad source and tilt) but their live paths are not.
+  Each needs its controller in a person's hands, one run per analog source and per seat.
 - **Anything about real controller hardware**: worn sticks, dead zones in practice,
   Bluetooth latency, how much travel a Classic Controller really has.
 - **Rumble**, which has no observable output in a trace.

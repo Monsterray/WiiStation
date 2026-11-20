@@ -6,24 +6,6 @@
 #include "controller.h"
 #include "../wiiSXconfig.h"
 
-/* Full deflection reads about +/-75. This pad's sticks rest noisily, so a dead zone is
- * taken out first and what is left is stretched back over the full travel. As WUPC, the
- * old body returned a negative float as an unsigned int, which C does not define. */
-#define DRC_DEADZONE 0.078f
-static u8 convertToPSRange(const int raw)
-{
-	float converted = (float)raw / 75.0f;
-
-	if (converted > DRC_DEADZONE)
-		converted = (converted - DRC_DEADZONE) / (1.0f - DRC_DEADZONE);
-	else if (converted < -DRC_DEADZONE)
-		converted = (converted + DRC_DEADZONE) / (1.0f - DRC_DEADZONE);
-	else
-		converted = 0.0f;
-
-	return psx_analog(converted);
-}
-
 enum {
 	L_STICK_AS_ANALOG = 1, R_STICK_AS_ANALOG = 2,
 };
@@ -71,6 +53,7 @@ static button_t buttons[] = {
 static button_t analog_sources[] = {
 		{ 0, L_STICK_AS_ANALOG, "L-Stick" },
 		{ 1, R_STICK_AS_ANALOG, "R-Stick" },
+		ANALOG_SRC_DPAD_ENTRY(2),
 };
 
 static button_t menu_combos[] = {
@@ -103,10 +86,6 @@ static void pause(int Control){ }
 static void resume(int Control){ }
 
 static void rumble(int Control, int rumble){ }
-
-static void configure(int Control, controller_config_t* config){
-	// Don't know how this should be integrated
-}
 
 static void assign(int p, int v){
 	/* No LEDs to set: libogc2's wiidrc.h exposes none. */
@@ -148,6 +127,22 @@ static unsigned int getButtons(int Control)
 	return 0;
 }
 
+/* The GamePad's sticks (up reads positive), about +/-75 at full deflection with a dead zone
+ * (psx_unit_drc); gated. The old conversion returned a negative float as an unsigned int,
+ * which C does not define. */
+static int read_stick(int Control, const button_t *source, float *x, float *y)
+{
+	if (source->mask == L_STICK_AS_ANALOG) {
+		*x = psx_unit_drc(WiiDRC_lStickX());
+		*y = psx_unit_drc(WiiDRC_lStickY());
+	} else if (source->mask == R_STICK_AS_ANALOG) {
+		*x = psx_unit_drc(WiiDRC_rStickX());
+		*y = psx_unit_drc(WiiDRC_rStickY());
+	} else
+		return 0;
+	return 1;
+}
+
 static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config)
 {
 	wpad_scan_if_needed();
@@ -185,15 +180,7 @@ static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config)
 	c->btns.L3_BUTTON = isHeld(config->L3);
 	c->btns.SELECT_BUTTON = isHeld(config->SELECT);
 
-	// When converting the stick coordinates to the PS1's range,
-	// we need to invert the Y axes of both sticks, since it tends to
-	// cause funny side-effects if we don't, like making Snake run down
-	// instead of up in Metal Gear Solid, for example.
-	c->leftStickX = convertToPSRange(WiiDRC_lStickX());
-	c->leftStickY = convertToPSRange(-WiiDRC_lStickY());
-
-	c->rightStickX = convertToPSRange(WiiDRC_rStickX());
-	c->rightStickY = convertToPSRange(-WiiDRC_rStickY());
+	controller_sticks(c, Control, config, read_stick);
 
 	// Return 1 if exit, 2 if fastforward
 	if (!isHeld(config->exit)) return 1;
@@ -209,7 +196,6 @@ controller_t controller_WiiUGamepad =
 { 
 	'D', //for DRC I guess
 	_GetKeys,
-	configure,
 	assign,
 	pause,
 	resume,
@@ -235,8 +221,8 @@ controller_t controller_WiiUGamepad =
 		.L1 = &buttons[5],  // Full L
 		.R2 = &buttons[8],  // Right Z
 		.L2 = &buttons[7],  // Left Z
-		.R3 = &buttons[17],  // Left Stick Button
-		.L3 = &buttons[16],  // Right Stick Button
+		.R3 = &buttons[17],  // Right Stick Button
+		.L3 = &buttons[16],  // Left Stick Button
 		.DL = &buttons[2],  // D-Pad Left
 		.DR = &buttons[3],  // D-Pad Right
 		.DU = &buttons[1],  // D-Pad Up

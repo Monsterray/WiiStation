@@ -94,6 +94,7 @@ static button_t buttons[] = {
 static button_t analog_sources[] = {
 	{ 0, L_STICK_AS_ANALOG,  "L-Stick" },
 	{ 1, R_STICK_AS_ANALOG,  "R-Stick" },
+	ANALOG_SRC_DPAD_ENTRY(2),
 };
 
 static button_t menu_combos[] = {
@@ -164,12 +165,18 @@ static int available(int Control) {
 	}
 }
 
-static inline u8 CCtoPSXAnalog(int a)
+/* A Classic Controller's stick has an octagonal gate: gated. getStickValue() already scales it
+ * to +/-127, so a further gain (a 4/3 used to be here) made it hit full deflection at three
+ * quarters of its travel and the rest of the throw did nothing. */
+static int read_stick(int Control, const button_t *source, float *x, float *y)
 {
-	/* getStickValue() already scales this stick to +/-127, so the 4/3 that used to be
-	 * here was a second gain on top of a full-scale value: the stick hit full deflection
-	 * at three quarters of its travel and the rest of the throw did nothing. */
-	return psx_analog((float)a / 127.0f);
+	classic_ctrl_t *cc = &WPAD_Data(Control)->exp.classic;
+	joystick_t *js = source->mask == L_STICK_AS_ANALOG ? &cc->ljs :
+	                 source->mask == R_STICK_AS_ANALOG ? &cc->rjs : NULL;
+	if (!js) return 0;
+	*x = psx_unit(getStickValue(js, STICK_X, 127), PSX_CLASSIC_FULL);
+	*y = psx_unit(getStickValue(js, STICK_Y, 127), PSX_CLASSIC_FULL);
+	return 1;
 }
 
 static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config)
@@ -211,28 +218,7 @@ static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config)
 	c->btns.L3_BUTTON    = isHeld(config->L3);
 	c->btns.SELECT_BUTTON = isHeld(config->SELECT);
 
-	//adjust values by 128 cause PSX sticks range 0-255 with a 128 center pos
-	int stickX = 0;
-	int stickY = 0;
-	if(config->analogL->mask == L_STICK_AS_ANALOG){
-		stickX = getStickValue(&wpad->exp.classic.ljs, STICK_X, 127);
-		stickY = getStickValue(&wpad->exp.classic.ljs, STICK_Y, 127);
-	} else if(config->analogL->mask == R_STICK_AS_ANALOG){
-		stickX = getStickValue(&wpad->exp.classic.rjs, STICK_X, 127);
-		stickY = getStickValue(&wpad->exp.classic.rjs, STICK_Y, 127);
-	}
-	c->leftStickX = CCtoPSXAnalog(stickX);
-	c->leftStickY = CCtoPSXAnalog(config->invertedYL ? stickY : -stickY);
-
-	if(config->analogR->mask == L_STICK_AS_ANALOG){
-		stickX = getStickValue(&wpad->exp.classic.ljs, STICK_X, 127);
-		stickY = getStickValue(&wpad->exp.classic.ljs, STICK_Y, 127);
-	} else if(config->analogR->mask == R_STICK_AS_ANALOG){
-		stickX = getStickValue(&wpad->exp.classic.rjs, STICK_X, 127);
-		stickY = getStickValue(&wpad->exp.classic.rjs, STICK_Y, 127);
-	}
-	c->rightStickX = CCtoPSXAnalog(stickX);
-	c->rightStickY = CCtoPSXAnalog(config->invertedYR ? stickY : -stickY);
+	controller_sticks(c, Control, config, read_stick);
 
 	// Return 1 if exit, 2 if fastforward
 	if (!isHeld(config->exit)) return 1;
@@ -252,10 +238,6 @@ static void rumble(int Control, int rumble){
 	WPAD_Rumble(Control, (rumble && rumbleEnabled) ? 1 : 0);
 }
 
-static void configure(int Control, controller_config_t* config){
-	// Don't know how this should be integrated
-}
-
 void wpad_player_led(int chan, int player);   /* controller-WiimoteNunchuk.c */
 
 static void assign(int p, int v){
@@ -267,7 +249,6 @@ static void refreshAvailable(void);
 controller_t controller_Classic =
 	{ 'C',
 	  _GetKeys,
-	  configure,
 	  assign,
 	  pause,
 	  resume,

@@ -148,8 +148,9 @@ controller_t *assign_port_as(int i, int ptype, int w)
 }
 
 /* Every port the manual assignment uses: 1 and 2, or a multitap's four slots in their place.
- * One whose type is None gives its controller up: a chain game that set a slot to None
- * (PadTest DX's matrix) kept the controller an earlier game had assigned there. */
+ * One whose type is None, or whose controller does not answer, gives its controller up: a
+ * chain game that set a slot to None, or to a pad that is not there (PadTest DX's matrix), kept
+ * the controller an earlier game had assigned there. */
 void manual_assign_controllers(void)
 {
 	int i;
@@ -163,7 +164,8 @@ void manual_assign_controllers(void)
 				coop_assign_port(i);
 			continue;
 		}
-		manual_assign_port(i);
+		if (!manual_assign_port(i) && virtualControllers[i].inUse)
+			unassign_controller(i);   /* its pad is gone: do not keep the last game's */
 	}
 }
 
@@ -176,6 +178,21 @@ void manual_assign_controllers(void)
  * games look for their controllers again when one goes away. */
 unsigned char pad_unplug[2];
 #define PAD_UNPLUG_VBLANKS 30
+
+/* The analog source (an index into the device's analog_sources) of one stick of the pad on
+ * seat 0..9, as the Configure Input menu sets it. Ignored for an empty seat or a bad index. */
+void set_port_analog(int seat, int right, int index)
+{
+	virtualControllers_t *vc = &virtualControllers[seat];
+
+	if (seat < 0 || seat >= 10 || !vc->inUse || !vc->control || !vc->config ||
+	    index < 0 || index >= vc->control->num_analog_sources)
+		return;
+	if (right)
+		vc->config->analogR = vc->control->analog_sources + index;
+	else
+		vc->config->analogL = vc->control->analog_sources + index;
+}
 
 void set_port_type(int port, int type)
 {

@@ -91,6 +91,7 @@ static button_t analog_sources[] = {
     { 3, 0, "Axes Z/Rz" },
     { 4, 0, "Axes Rx/Ry" },
     { 5, 0, "Slider/Dial" },
+    ANALOG_SRC_DPAD_ENTRY(6),
 };
 static const int AXIS_PAIRS[][2] = {
     { HID_AX_X, HID_AX_Y }, { HID_AX_Z, HID_AX_RZ }, { HID_AX_RX, HID_AX_RY }, { HID_AX_SLIDER, HID_AX_DIAL } };
@@ -147,38 +148,37 @@ int hidgc_combo_inside(const button_t *a, const button_t *b)
     return (a->mask & b->mask) == a->mask;
 }
 
-/* As controller-GC.c; full is the stick's travel, GC_MAIN_FULL or GC_CSTICK_FULL (psx_analog.h). */
-static void GCtoPSX(int x, int y, int invertY, float full, u8 *px, u8 *py)
+/* A HID axis pair (-128..127; its Y reads + down, a stick's +y is up) as a stick: the full
+ * range, the square's corners reachable. */
+static void hid_axes(int x, int y, float *fx, float *fy)
 {
-    float fx = (float)x / full, fy = (float)(invertY ? y : -y) / full;
-    psx_square(&fx, &fy);
-    *px = psx_analog(fx);
-    *py = psx_analog(fy);
+    *fx = psx_unit_hid(x);
+    *fy = -psx_unit_hid(y);
 }
 
-/* A HID axis pair (-128..127, + right / down) as a PlayStation stick: the one mapping, the
- * same shape as GCtoPSX (the full range, the square's corners reachable) */
-static void HIDtoPSX(int x, int y, int invertY, u8 *px, u8 *py)
+/* The stick the source names (its index in analog_sources: 0 and 1 the GameCube-style sticks,
+ * the ini's or the automatic layout's, then the axis pairs); the gate of all of them is the
+ * octagon's or the square's, so it is gated. Only pad 0: one USB controller. */
+static int read_stick(int Control, const button_t *source, float *x, float *y)
 {
-    if (invertY) y = -y;
-    float fx = x / (x < 0 ? 128.0f : 127.0f), fy = y / (y < 0 ? 128.0f : 127.0f);
-    psx_square(&fx, &fy);
-    *px = psx_analog(fx);
-    *py = psx_analog(fy);
-}
-
-static void stick(int src, const PADStatus *p, int invertY, u8 *px, u8 *py)
-{
+    const PADStatus *p = (const PADStatus *)HID_MEM2_PAD_BUFF;   /* PadBuff */
     const u8 *r = (const u8 *)HID_MEM2_PACKET_ADDR;
+    int src = source->index;
     if (src >= 2 && src < 2 + (int)(sizeof(AXIS_PAIRS) / sizeof(AXIS_PAIRS[0])))
-        HIDtoPSX(hidState.axis[AXIS_PAIRS[src - 2][0]], hidState.axis[AXIS_PAIRS[src - 2][1]], invertY, px, py);
+        hid_axes(hidState.axis[AXIS_PAIRS[src - 2][0]], hidState.axis[AXIS_PAIRS[src - 2][1]], x, y);
+    else if (src > 1)
+        return 0;
     else if (hidAuto)
-        HIDtoPSX(hid_map_stick(&hidMap, src ? HS_RX : HS_LX, &hidState, r, hidReportLen),
-                 hid_map_stick(&hidMap, src ? HS_RY : HS_LY, &hidState, r, hidReportLen), invertY, px, py);
-    else if (src)
-        GCtoPSX(p->substickX, p->substickY, invertY, GC_CSTICK_FULL, px, py);
-    else
-        GCtoPSX(p->stickX, p->stickY, invertY, GC_MAIN_FULL, px, py);
+        hid_axes(hid_map_stick(&hidMap, src ? HS_RX : HS_LX, &hidState, r, hidReportLen),
+                 hid_map_stick(&hidMap, src ? HS_RY : HS_LY, &hidState, r, hidReportLen), x, y);
+    else if (src) {
+        *x = psx_unit(p[0].substickX, GC_CSTICK_FULL);
+        *y = psx_unit(p[0].substickY, GC_CSTICK_FULL);
+    } else {
+        *x = psx_unit(p[0].stickX, GC_MAIN_FULL);
+        *y = psx_unit(p[0].stickY, GC_MAIN_FULL);
+    }
+    return 1;
 }
 
 /* The GameCube-style sticks' directions, as the A-/C- entries' bits: past half of full travel */
@@ -239,8 +239,7 @@ static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config)
     c->btns.L3_BUTTON    = isHeld(config->L3);
     c->btns.SELECT_BUTTON = isHeld(config->SELECT);
 
-    stick(config->analogL ? config->analogL->index : 0, &Pad[0], config->invertedYL, &c->leftStickX, &c->leftStickY);
-    stick(config->analogR ? config->analogR->index : 1, &Pad[0], config->invertedYR, &c->rightStickX, &c->rightStickY);
+    controller_sticks(c, Control, config, read_stick);
 
     // Return 1 if exit, 2 if fastforward
     if (!isHeld(config->exit))
@@ -269,10 +268,6 @@ static void rumble(int Control, int rumble){
     *MotorCommand = (rumble && rumbleEnabled) ? PAD_MOTOR_RUMBLE : PAD_MOTOR_STOP;
 }
 
-static void configure(int Control, controller_config_t* config){
-    // Don't know how this should be integrated
-}
-
 static void assign(int p, int v){
     // Nothing to do here
 }
@@ -280,7 +275,6 @@ static void assign(int p, int v){
 controller_t controller_HidGC =
     { 'H',
       _GetKeys,
-      configure,
       assign,
       pause,
       resume,

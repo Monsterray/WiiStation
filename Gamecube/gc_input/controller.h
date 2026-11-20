@@ -91,6 +91,38 @@ typedef struct {
 
 typedef button_t* button_tp;
 
+/* ---- The one stick path (psx_analog.h has the maths) ----
+ *
+ * Each driver fills in its buttons first, then calls controller_sticks() with a read function
+ * for its hardware: read(chan, source, &x, &y) stores the stick the source entry names as
+ * fractions of full travel, -1..+1 with +y UP, and returns non-zero if that reading came from
+ * a gated stick (to be stretched to the PlayStation's square), 0 for tilt, the pointer and
+ * anything else without a gate. A source it does not know leaves x = y = 0, a stick at rest.
+ * This is where a driver declares the gate of its sticks; the Y inversion, the square, the
+ * centre and the D-pad source below are done once, here, for every driver.
+ *
+ * The analog source every driver lists last, "PSX D-pad": the stick follows the D-pad the
+ * mapping gives the PlayStation pad, whatever the controller's own D-pad or sticks are. For
+ * a controller without a stick (a Wii Remote on its own, a digital USB pad) it is how a game
+ * that wants the sticks gets them. The mask tells it from the driver's own sources, which
+ * are all small numbers. */
+#define ANALOG_SRC_DPAD 100u
+#define ANALOG_SRC_DPAD_ENTRY(i) { (i), ANALOG_SRC_DPAD, "PSX D-pad" }   /* appended: saved slots hold indexes */
+
+typedef int (*stick_read_fn)(int chan, const button_t *source, float *x, float *y);
+
+static inline void controller_stick(const BUTTONS *c, int chan, const button_t *source,
+                                    int invertY, stick_read_fn read, u8 *px, u8 *py)
+{
+	float x = 0.0f, y = 0.0f;
+	int gated = 0;
+	if (source && source->mask == ANALOG_SRC_DPAD)   /* buttons are active low */
+		psx_dpad_unit(!c->btns.U_DPAD, !c->btns.D_DPAD, !c->btns.L_DPAD, !c->btns.R_DPAD, &x, &y);
+	else if (source)
+		gated = read(chan, source, &x, &y);
+	psx_stick_out(x, y, gated, invertY, px, py);
+}
+
 #define CONTROLLER_CONFIG_VERSION 1
 typedef struct {
 	button_tp SQU, CRO, CIR, TRI;
@@ -104,6 +136,14 @@ typedef struct {
 	button_tp screenshot;	/* the screenshot combination; mask 0 (Off) takes no picture */
 	button_tp analog;	/* the DualShock's ANALOG button; mask 0 (Off): none */
 } controller_config_t;
+
+/* Both PlayStation sticks, from the sources and Y inversions the mapping names */
+static inline void controller_sticks(BUTTONS *c, int chan, const controller_config_t *config,
+                                     stick_read_fn read)
+{
+	controller_stick(c, chan, config->analogL, config->invertedYL, read, &c->leftStickX, &c->leftStickY);
+	controller_stick(c, chan, config->analogR, config->invertedYR, read, &c->rightStickX, &c->rightStickY);
+}
 
 typedef struct HidController
 {
@@ -126,9 +166,6 @@ typedef struct {
 	//   Not for the player number assigned
 	//   (eg use GC Controller 1, not player 1)
 	int (*GetKeys)(int, BUTTONS*, controller_config_t*);
-	// Set the configuration for a controller of this type
-	// You should pass in physical controller num as above
-	void (*configure)(int, controller_config_t*);
 	// Assign actual controller to virtual controller.
 	// Second argument is the virtual controller (the player), or -1 when the
 	// physical controller is being given up.
@@ -243,6 +280,7 @@ void init_controller_ts(void);
 void assign_controller(int whichVirtual, controller_t*, int whichPhysical);
 controller_t *manual_assign_port(int i);   /* PlugPAD.c: PadAutoAssign off */
 void manual_assign_controllers(void);
+void set_port_analog(int seat, int right, int index);   /* PlugPAD.c: a seat's stick source, as the menu sets it */
 void set_port_type(int port, int type);   /* PlugPAD.c: a port's type, as the menu sets it */
 void unassign_controller(int whichVirtual);
 

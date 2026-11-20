@@ -96,7 +96,11 @@ after, Ape Escape 278 (vblank 29, then 307). An immediate switch changed their S
 a recorded Ape Escape replay; with the wait their runs are bit-identical to before (vsig_cmp on
 the user's 14399-vblank recording, replay_rest, replay3). Measured: Gex 3 leaves config mode at
 vblank 58 and switches at 658, MediEvil 19 and 619. Only once, only on a connected pad, and never after
-a 44h to any pad or a combination press, so a player's later choice stands. A game that never enters config mode
+a 44h to any pad or a combination press, so a player's later choice stands. The 44h rule is global, not
+per pad, on purpose: Ape Escape and Spyro set port 1 and only probe a second pad (config in and out, no
+44h), and a per-pad rule put that pad in analog 10 s in, which parted the guest from the recordings made
+with two pads connected (vsig_cmp, analog_regress, 2026-11-19: first difference at vblank 629 Ape Escape,
+611 Spyro, with PadAutoAssign giving a second pad). A game that never enters config mode
 is not touched: it is a digital-only game or a Dual Analog era game, and 73h could make a
 digital-only one ignore its buttons. `AnalogAuto = 2` starts every game in analog mode for those
 Dual Analog era games; `0` is the real pad.

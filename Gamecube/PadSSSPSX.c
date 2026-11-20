@@ -129,8 +129,12 @@ static u8 analog_chosen[10];
 #define ANALOG_AUTO_DELAY 600
 static u8 analog_armed[10];
 /* The game sent 44h to some pad: it manages the modes itself, so AnalogAuto leaves every pad
- * alone (Ape Escape sets port 1 and never port 2, and a recording of it must replay as it
- * was made) */
+ * alone. Global on purpose, though each real DualShock holds its own mode: Ape Escape and Spyro
+ * set port 1 and only probe a second pad (config mode in and out, never 44h), and a per-pad
+ * rule switched that second pad to analog 10 s in, which parted the guest from every recording
+ * made with two pads connected (measured 2026-11-19: vsig first differs at vblank 629 in Ape
+ * Escape, 611 in Spyro). AnalogAuto is a convenience for games that never choose a mode, not
+ * what a pad does, so it keys on the game. */
 static u8 analog_game_chose;
 static u32 analog_due[10];
 
@@ -645,8 +649,8 @@ static void UpdateState (const int pad) //Note: pad = 0 or 1
 	 * 1.0 is a stick that is exactly what the player moved. What used to be here was a
 	 * fixed 1.40625 on top of that, which reached full deflection at roughly half the
 	 * throw on everything but a GameCube pad and threw the rest away.
-	 * An unassigned port has no config -- including multitap slots 2..9, which are never
-	 * assigned -- so it takes the default rather than dereferencing NULL. */
+	 * A seat with no controller assigned (an empty multitap slot) has no config, so it
+	 * takes the default rather than dereferencing NULL. */
 	sensitivity = virtualControllers[Control].config
 	            ? virtualControllers[Control].config->sensitivity : 1.0f;
 	if (sensitivity < 0.1f) sensitivity = 1.0f;

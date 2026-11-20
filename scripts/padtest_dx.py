@@ -122,6 +122,10 @@ CELLS = [
     # commands; buttons rearranged, L3/R3 read 1)
     dict(name='pads_ct3', ct=3, ports=[('pad', ''), ('pad', '')]),
     dict(name='pad_ct4', ct=4, ports=[('pad', ''), ('none', '')]),
+    # GameCube pad 1 on seat 2C, its left stick set to the D-pad ("padanalog"): the seat's own
+    # driver path; LX and LY must give 0, 128 and 255 and nothing else (the D-pad as a stick).
+    dict(name='gcseat_2c_ct1', ct=1, ports=[('none', ''), ('tap', 'C')], gc=(1, 2), dpad_left=True,
+         script='padtest_dx_gcseat.txt'),
     dict(name='taps_ct1_sio', ct=1, ports=[('tap', 'ABCD'), ('tap', 'ABCD')], sets=['SioTiming=1']),
 ]
 # SioTiming Accurate, in system clock ticks as the ROM measures them: a byte is 8 bits at the
@@ -157,11 +161,22 @@ def filled(c, port, slot):
     return False
 
 
+def gc_seat(c):
+    """The seat (1..10, as PadType/PadAssign number them) GameCube pad 1 plays."""
+    port, slot = c.get('gc', (0, 0))
+    if c['ports'][port][0] == 'pad':
+        return port + 1
+    return (7 if port else 3) + slot
+
+
 def settings(c):
     """The chain line's settings: manual assignment, every port and slot type."""
     ptype = {'none': 0, 'pad': 1, 'tap': 4}
-    # GameCube pad 1 on port 1 or slot 1A only: multitap 2's slot A would take it too by default
-    s = ['PadAutoAssign=0', 'ControllerType=%d' % c['ct'], 'PadAssign1=0', 'PadAssign3=0', 'PadAssign7=1']
+    # GameCube pad 1 on its one seat only; the other seats a pad can reach (1, 3, 7, 9: port 1,
+    # slot 1A, slot 2A, slot 2C) name pad 2, which Dolphin's profile lacks. Set in every cell:
+    # a chain keeps the last cell's setting otherwise.
+    s = ['PadAutoAssign=0', 'ControllerType=%d' % c['ct']]
+    s += ['PadAssign%d=%d' % (seat, 0 if seat == gc_seat(c) else 1) for seat in (1, 3, 7, 9)]
     s += c.get('sets', [])
     for port in range(2):
         kind = c['ports'][port][0]
@@ -173,7 +188,7 @@ def settings(c):
 
 
 def cell_script(c):
-    return 'padtest_dx_switch.txt' if c.get('switch') else 'padtest_dx_matrix.txt'
+    return c.get('script') or ('padtest_dx_switch.txt' if c.get('switch') else 'padtest_dx_matrix.txt')
 
 
 def write_chain(path, cells):
@@ -326,7 +341,7 @@ def judge_timing(where, s):
     return fails
 
 
-def judge_device(where, s, ct, sp, tap, checks):
+def judge_device(where, s, ct, sp, tap, checks, dpad_left=False):
     """A filled port or slot. sp: the script port whose sweep order it must show, or None
     for GameCube pad 1 (the driver's padsweep)."""
     fails = []
@@ -349,7 +364,10 @@ def judge_device(where, s, ct, sp, tap, checks):
     if ct in (1, 3) and 'axes' in checks:   # the ROM reads axes of 73h only (controllers.c:291), not 53h
         for a in range(4):
             d = axis_values(s, a)
-            if s['axis_min'][a] != 0 or s['axis_max'][a] != 255 or d < LEAST_AXIS['gc' if sp is None else 'script']:
+            if dpad_left and a < 2:     # the D-pad as a stick: centre and the two ends, no more
+                if (s['axis_min'][a], s['axis_max'][a], d) != (0, 255, 3):
+                    fails.append('%s %s %d..%d %d values, want 0..255 and 3' % (where, AXES[a], s['axis_min'][a], s['axis_max'][a], d))
+            elif s['axis_min'][a] != 0 or s['axis_max'][a] != 255 or d < LEAST_AXIS['gc' if sp is None else 'script']:
                 fails.append('%s %s %d..%d %d values' % (where, AXES[a], s['axis_min'][a], s['axis_max'][a], d))
     if sp is not None and 'order' in checks:
         skip = DPAD if ct == 2 else set()
@@ -454,8 +472,9 @@ def judge(st, c):
             where = '%s%s' % (port, 'ABCD'[s] if tap else ('' if s == 0 else ' address %02X' % (s + 1)))
             sd = st['slots'][p][s]
             if filled(c, p, s):
-                gc = p == 0 and s == 0      # GameCube pad 1: the driver's padsweep, its own order
-                fails += judge_device(where, sd, c['ct'], None if gc else script_port(p, s), tap, checks)
+                gc = (p, s) == c.get('gc', (0, 0))      # GameCube pad 1: the driver's padsweep, its own order
+                fails += judge_device(where, sd, c['ct'], None if gc else script_port(p, s), tap, checks,
+                                      gc and c.get('dpad_left', False))
                 if 'SioTiming=1' in c.get('sets', []):
                     fails += judge_timing(where, sd)
             else:

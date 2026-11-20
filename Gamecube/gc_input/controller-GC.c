@@ -82,6 +82,7 @@ static button_t buttons[] = {
 static button_t analog_sources[] = {
 	{ 0, ANALOG_AS_ANALOG,  "A-Stick" },
 	{ 1, C_STICK_AS_ANALOG, "C-Stick" },
+	ANALOG_SRC_DPAD_ENTRY(2),
 };
 
 static button_t menu_combos[] = {
@@ -265,25 +266,23 @@ static unsigned int getButtons(const gc_raw_t *r)
 	return b;
 }
 
-/* One PlayStation stick from the GameCube stick the config names (psx_analog.h has the two
- * sticks' full travel). If a pad cannot quite reach the edges, raise its sensitivity setting
- * rather than the constants: the setting is per controller and needs no rebuild. A source
- * of none rests. */
-static void GCtoPSX(const gc_raw_t *r, unsigned int source, int invertY, u8 *px, u8 *py)
+/* The GameCube stick the source names, from the reading _GetKeys just took (gc_last: the
+ * last good one if this scan missed); octagonal gate. psx_analog.h has the two sticks' full
+ * travel. If a pad cannot quite reach the edges, raise its sensitivity setting rather than
+ * the constants: the setting is per controller and needs no rebuild. */
+static int read_stick(int Control, const button_t *source, float *x, float *y)
 {
-	float fx = 0.0f, fy = 0.0f;
+	const gc_raw_t *r = &gc_last[Control];
 
-	if (source == ANALOG_AS_ANALOG) {
-		fx = (float)r->sx / GC_MAIN_FULL;
-		fy = (float)r->sy / GC_MAIN_FULL;
-	} else if (source == C_STICK_AS_ANALOG) {
-		fx = (float)r->cx / GC_CSTICK_FULL;
-		fy = (float)r->cy / GC_CSTICK_FULL;
-	}
-	if (!invertY) fy = -fy;
-	psx_square(&fx, &fy);
-	*px = psx_analog(fx);
-	*py = psx_analog(fy);
+	if (source->mask == ANALOG_AS_ANALOG) {
+		*x = psx_unit(r->sx, GC_MAIN_FULL);
+		*y = psx_unit(r->sy, GC_MAIN_FULL);
+	} else if (source->mask == C_STICK_AS_ANALOG) {
+		*x = psx_unit(r->cx, GC_CSTICK_FULL);
+		*y = psx_unit(r->cy, GC_CSTICK_FULL);
+	} else
+		return 0;
+	return 1;
 }
 
 static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config)
@@ -331,8 +330,7 @@ static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config)
 	c->btns.L3_BUTTON    = isHeld(config->L3);
 	c->btns.SELECT_BUTTON = isHeld(config->SELECT);
 
-	GCtoPSX(&raw, config->analogL->mask, config->invertedYL, &c->leftStickX, &c->leftStickY);
-	GCtoPSX(&raw, config->analogR->mask, config->invertedYR, &c->rightStickX, &c->rightStickY);
+	controller_sticks(c, Control, config, read_stick);
 
 	// Return 1 if exit, 2 if fastforward
 	if (!isHeld(config->exit)) return 1;
@@ -352,10 +350,6 @@ static void rumble(int Control, int rumble){
 	PAD_ControlMotor(Control, (rumble && rumbleEnabled) ? PAD_MOTOR_RUMBLE : PAD_MOTOR_STOP);
 }
 
-static void configure(int Control, controller_config_t* config){
-	// Don't know how this should be integrated
-}
-
 static void assign(int p, int v){
 	// Nothing to do here
 }
@@ -365,7 +359,6 @@ static void refreshAvailable(void);
 controller_t controller_GC =
 	{ 'G',
 	  _GetKeys,
-	  configure,
 	  assign,
 	  pause,
 	  resume,

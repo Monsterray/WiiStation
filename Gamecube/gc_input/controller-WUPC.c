@@ -6,14 +6,6 @@
 #include "controller.h"
 #include "../wiiSXconfig.h"
 
-/* Full deflection reads about +/-1024. The old body returned a negative float as an
- * unsigned int and relied on the wrap to land in range, which C does not define, and it
- * centred on 127 going one way and 128 the other. */
-static u8 convertToPSRange(const int raw)
-{
-	return psx_analog((float)raw / 1024.0f);
-}
-
 enum {
 	L_STICK_AS_ANALOG = 1, R_STICK_AS_ANALOG = 2,
 };
@@ -61,6 +53,7 @@ static button_t buttons[] = {
 static button_t analog_sources[] = {
 		{ 0, L_STICK_AS_ANALOG, "L-Stick" },
 		{ 1, R_STICK_AS_ANALOG, "R-Stick" },
+		ANALOG_SRC_DPAD_ENTRY(2),
 };
 
 static button_t menu_combos[] = {
@@ -98,10 +91,6 @@ static void rumble(int Control, int rumble){
 	WUPC_Rumble(Control, (rumble && rumbleEnabled) ? 1 : 0);
 }
 
-static void configure(int Control, controller_config_t* config){
-	// Don't know how this should be integrated
-}
-
 static void assign(int p, int v){
 	/* No LEDs to set: libogc2's wupc.h exposes none. */
 }
@@ -124,8 +113,8 @@ static unsigned int getButtons(int Control){
 		if(data->yAxisL >  256) btns |= L_STICK_U;
 		if(data->yAxisL < -256) btns |= L_STICK_D;
 
-		if(data->xAxisL < -256) btns |= R_STICK_L;
-		if(data->xAxisL >  256) btns |= R_STICK_R;
+		if(data->xAxisR < -256) btns |= R_STICK_L;
+		if(data->xAxisR >  256) btns |= R_STICK_R;
 		if(data->yAxisR >  256) btns |= R_STICK_U;
 		if(data->yAxisR < -256) btns |= R_STICK_D;
 
@@ -137,6 +126,22 @@ static unsigned int getButtons(int Control){
 	}
 
 	return 0;
+}
+
+/* The Pro Controller's sticks (up reads positive), about +/-1024 at full deflection; gated.
+ * The old conversion returned a negative float as an unsigned int and relied on the wrap to
+ * land in range, which C does not define, and centred on 127 one way and 128 the other. */
+static int read_stick(int Control, const button_t *source, float *x, float *y)
+{
+	if (source->mask == L_STICK_AS_ANALOG) {
+		*x = psx_unit(WUPC_lStickX(Control), PSX_WUPC_FULL);
+		*y = psx_unit(WUPC_lStickY(Control), PSX_WUPC_FULL);
+	} else if (source->mask == R_STICK_AS_ANALOG) {
+		*x = psx_unit(WUPC_rStickX(Control), PSX_WUPC_FULL);
+		*y = psx_unit(WUPC_rStickY(Control), PSX_WUPC_FULL);
+	} else
+		return 0;
+	return 1;
 }
 
 static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config)
@@ -176,15 +181,7 @@ static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config)
 	c->btns.L3_BUTTON = isHeld(config->L3);
 	c->btns.SELECT_BUTTON = isHeld(config->SELECT);
 
-	// When converting the stick coordinates to the PS1's range,
-	// we need to invert the Y axes of both sticks, since it tends to
-	// cause funny side-effects if we don't, like making Snake run down
-	// instead of up in Metal Gear Solid, for example.
-	c->leftStickX = convertToPSRange(WUPC_lStickX(Control));
-	c->leftStickY = convertToPSRange(-WUPC_lStickY(Control));
-
-	c->rightStickX = convertToPSRange(WUPC_rStickX(Control));
-	c->rightStickY = convertToPSRange(-WUPC_rStickY(Control));
+	controller_sticks(c, Control, config, read_stick);
 
 	// Return 1 if exit, 2 if fastforward
 	if (!isHeld(config->exit)) return 1;
@@ -200,7 +197,6 @@ controller_t controller_WiiUPro =
 { 
 	'P',
 	_GetKeys,
-	configure,
 	assign,
 	pause,
 	resume,
@@ -226,8 +222,8 @@ controller_t controller_WiiUPro =
 		.L1 = &buttons[5],  // Full L
 		.R2 = &buttons[8],  // Right Z
 		.L2 = &buttons[7],  // Left Z
-		.R3 = &buttons[17],  // Left Stick Button
-		.L3 = &buttons[16],  // Right Stick Button
+		.R3 = &buttons[17],  // Right Stick Button
+		.L3 = &buttons[16],  // Left Stick Button
 		.DL = &buttons[2],  // D-Pad Left
 		.DR = &buttons[3],  // D-Pad Right
 		.DU = &buttons[1],  // D-Pad Up

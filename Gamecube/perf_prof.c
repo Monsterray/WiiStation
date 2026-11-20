@@ -1074,6 +1074,14 @@ void perf_vblank_tick(void)
 			}
 		}
 	}
+	/* "padanalog <vblank> <seat> <L|R> <source>": a stick's source changes, as in the menu */
+	{
+		extern int autoinput_padanalog_due(unsigned now, unsigned *seat, unsigned *right, unsigned *source);   /* PadWiiSX.c */
+		extern void set_port_analog(int seat, int right, int index);
+		unsigned pa_seat, pa_right, pa_source;
+		while (autoinput_padanalog_due(frame_counter, &pa_seat, &pa_right, &pa_source))
+			set_port_analog((int)pa_seat, (int)pa_right, (int)pa_source);
+	}
 	/* "xfb <vblank>" lines: the picture on the TV at each of those vblanks, xfb_01.bin ...
 	 * (scripts/xfb2png.py), so two builds or plugins compare at the same guest moment. Each game
 	 * has its own schedule (PadWiiSX.c); the files are numbered on through a chain, so a run
