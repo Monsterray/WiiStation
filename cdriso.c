@@ -24,6 +24,7 @@
 #include "plugins.h"
 #include "cdrom.h"
 #include "cdriso.h"
+#include "sub_cache.h"
 #include "ppf.h"
 
 #include <errno.h>
@@ -65,10 +66,12 @@ static bool multifile = FALSE;
 
 static unsigned char cdbuffer[CD_FRAMESIZE_RAW];
 static unsigned char subbuffer[SUB_FRAMESIZE];
-#define SUB_CACHE_SECTORS 512   /* a power of two; 48 KB: a DVD seek between the .img and the .sub costs ~100 ms, so few, long reads */
-static unsigned char sub_cache[SUB_CACHE_SECTORS * SUB_FRAMESIZE];
-static int sub_cache_sector = -1;   /* first sector held, -1 = none */
-static int sub_cache_count;
+/* The .sub's read cache (sub_cache.c). Its 48 KB window buffer is in MEM2 and exists only
+ * while a .sub is open: most games have none. */
+static SubCache sub_cache;
+static unsigned char *sub_cache_buf;
+static bool sub_cache_failed_logged;
+_Static_assert(SUB_CACHE_FRAME == SUB_FRAMESIZE, "sub_cache.h frame size != cdrom.h");
 
 static bool cddaBigEndian = TRUE;
 /* Frame offset into CD image where pregap data would be found if it was there.
@@ -1727,7 +1730,6 @@ static int opensubfile(const char *isoname) {
 	}
 
 	subHandle = fopen(subname, "rb");
-	sub_cache_sector = -1;
 	cd_sub_path[0] = 0;
 	if (subHandle != NULL && !strncasecmp(subname, "smb:", 4)) {
 		strncpy(cd_sub_path, subname, sizeof(cd_sub_path) - 1);
@@ -1735,6 +1737,14 @@ static int opensubfile(const char *isoname) {
 	}
 	if (subHandle == NULL)
 		return -1;
+	sub_cache_buf = (unsigned char *)_mem2_memalign(32, SUB_CACHE_BYTES);
+	if (sub_cache_buf == NULL) {
+		fclose(subHandle);
+		subHandle = NULL;
+		return -1;
+	}
+	sub_cache_init(&sub_cache, sub_cache_buf);
+	sub_cache_failed_logged = false;
 	/* A small buffer, not the image's 16-256 KB one: ISOgetBufferSub reads the .sub in whole
 	 * windows (SUB_CACHE_SECTORS) and keeps them itself, so a big stdio buffer would only be
 	 * a second copy. (Before the windows, each 96-byte read at a scattered position cost a
@@ -2347,7 +2357,10 @@ static long CALLBACK ISOclose(void) {
 		subHandle = NULL;
 		cd_sub_path[0] = 0;
 	}
-	sub_cache_sector = -1;
+	if (sub_cache_buf != NULL) {
+		_mem2_free(sub_cache_buf);
+		sub_cache_buf = NULL;
+	}
 	// Either closed FILE* could be reused by a later fopen() -- don't let a
 	// stale tracked position falsely match against it.
 	cdimg_seek_forget();
@@ -2558,25 +2571,26 @@ static long CALLBACK ISOstop(void) {
 	return 0;
 }
 
-/* Load the window of SUB_CACHE_SECTORS sectors that starts at sector `first` into sub_cache.
- * 0 = loaded; a short window is fine, the .sub ends in it. -1 = the read failed (the share or
- * the disc dropped out): nothing is kept, so the next poll tries again instead of finding the
- * rest of the window "past the end". */
-static int sub_cache_load(int first)
+/* sub_cache.c's read function: `bytes` of the .sub from sector `first`. A short read is the end
+ * of the file (fine); -1 = the read failed (the share or the disc dropped out). A failed window is
+ * not retried (each try waits out the drive's timeout), so the failure is logged once. */
+static long sub_read_window(void *ctx, int first, unsigned char *dst, size_t bytes)
 {
 	long pos = (long)first * SUB_FRAMESIZE;
 	size_t got;
+	(void)ctx;
 
-	sub_cache_sector = -1;
-	if (cdimg_seek(subHandle, pos))
-		return -1;
-	got = fread(sub_cache, 1, sizeof sub_cache, subHandle);
-	cdimg_seek_advance(subHandle, pos, (int)got);
-	if (got < sizeof sub_cache && !feof(subHandle))
-		return -1;
-	sub_cache_sector = first;
-	sub_cache_count = (int)(got / SUB_FRAMESIZE);
-	return 0;
+	if (cdimg_seek(subHandle, pos) == 0) {
+		got = fread(dst, 1, bytes, subHandle);
+		cdimg_seek_advance(subHandle, pos, (int)got);
+		if (got == bytes || feof(subHandle))
+			return (long)got;
+	}
+	if (!sub_cache_failed_logged) {
+		sub_cache_failed_logged = true;
+		SysPrintf("cdriso: .sub read failed at sector %d; sub-channel data for that window is off\n", first);
+	}
+	return -1;
 }
 
 // gets subchannel data
@@ -2592,18 +2606,12 @@ static unsigned char* CALLBACK ISOgetBufferSub(int sector) {
 			return NULL;
 	}
 	else if (subHandle != NULL) {
-		/* A window of SUB_CACHE_SECTORS sectors read at once: the game polls the position
-		 * (GetlocP) close to where it is reading, so the next polls come from memory.
-		 * One seek + 96-byte read per poll cost a DVD sector read each on a disc (Gex 2 from
-		 * the real DVD: 52,000 seeks, 56 s of a 60 s run in CD reads, 0.38x). */
-		if (sector < 0)
+		/* Windows of the .sub, read at once (sub_cache.h): the game polls the position
+		 * close to where it reads, so the polls come from memory. */
+		const unsigned char *sub = sub_cache_get(&sub_cache, sector, sub_read_window, NULL);
+		if (sub == NULL)
 			return NULL;
-		if ((sub_cache_sector < 0 || sector < sub_cache_sector || sector >= sub_cache_sector + SUB_CACHE_SECTORS)
-		    && sub_cache_load(sector & ~(SUB_CACHE_SECTORS - 1)) < 0)
-			return NULL;
-		if (sector >= sub_cache_sector + sub_cache_count)
-			return NULL;   /* past the end of the .sub: known from the window, no read */
-		memcpy(subbuffer, sub_cache + (sector - sub_cache_sector) * SUB_FRAMESIZE, SUB_FRAMESIZE);
+		memcpy(subbuffer, sub, SUB_FRAMESIZE);
 	}
 	else {
 		return NULL;

@@ -29,8 +29,9 @@ bin9=$(mktemp "${TMPDIR:-/tmp}/pointer_art_test.XXXXXX") || exit 2
 bin10=$(mktemp "${TMPDIR:-/tmp}/next_disc_test.XXXXXX") || exit 2
 bin11=$(mktemp "${TMPDIR:-/tmp}/m3u_test.XXXXXX") || exit 2
 bin12=$(mktemp "${TMPDIR:-/tmp}/psx_analog_test.XXXXXX") || exit 2
+bin13=$(mktemp "${TMPDIR:-/tmp}/sub_cache_test.XXXXXX") || exit 2
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/recent_list_dir.XXXXXX") || exit 2
-trap 'rm -f "$bin" "$bin2" "$bin3" "$bin4" "$bin5" "$bin6" "$bin7" "$bin8" "$bin9" "$bin10" "$bin11" "$bin12"; rm -rf "$scratch"' EXIT
+trap 'rm -f "$bin" "$bin2" "$bin3" "$bin4" "$bin5" "$bin6" "$bin7" "$bin8" "$bin9" "$bin10" "$bin11" "$bin12" "$bin13"; rm -rf "$scratch"' EXIT
 
 "$cxx" -std=c++11 -Wall -Wextra -Wno-unused-parameter -O0 \
 	-o "$bin" \
@@ -105,6 +106,13 @@ rc=$((rc + $?))
 lm=-lm; "$cc" -dumpmachine 2>/dev/null | grep -q msvc && lm=   # clang for Windows has math in its runtime
 "$cc" -std=c11 -Wall -Wextra -O2 -o "$bin12" "$root/tests/psx_analog_test.c" $lm || exit 2
 "$bin12"
+rc=$((rc + $?))
+
+# The .sub read cache (sub_cache.c) against direct reads of every sector, window reads, a failed window.
+"$cc" -std=c11 -Wall -Wextra -O2 -o "$bin13" \
+	"$root/tests/sub_cache_test.c" \
+	"$root/sub_cache.c" || exit 2
+"$bin13"
 rc=$((rc + $?))
 
 # Decoding a cover (stb_image, JPEG and PNG) into the explorer's RGB5A3 slot; the real pack's covers when it is here.
