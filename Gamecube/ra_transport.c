@@ -17,6 +17,10 @@
 #include <string.h>
 #include <strings.h>
 #include "ra_transport.h"
+#include "ra_why.h"
+#ifdef PERF_PROF
+#include "ra_fault.h"
+#endif
 #include <stdbool.h>
 #include "../mem2_manager.h"   /* the requests, curl and Mbed TLS live in MEM2: MEM1 is the emulator's */
 
@@ -112,6 +116,9 @@ void ra_transport_poll(void)
 }
 
 int ra_transport_available(void) { return 0; }
+const char *ra_transport_failure(void) { return RA_WHY_NO_HTTPS; }
+void ra_transport_failure_clear(void) {}
+void ra_transport_set_backend(ra_backend_fn fn) { (void)fn; }
 
 #else /* RA_HTTPS */
 
@@ -270,33 +277,70 @@ static void *curl_m_calloc(size_t n, size_t size) { return _mem2_calloc(n, size)
 void *ws_tls_calloc(size_t n, size_t size) { return _mem2_calloc(n, size); }
 void ws_tls_free(void *p) { _mem2_free(p); }
 
+/* Why the transport is off (start() failed: kept for good) or the last requests got no answer (a curl
+ * error, an HTTP 5xx: kept until the next game load clears it). Words for the screen (ra_why.h); the
+ * worker writes them before it sets ready or state 2, the emulator thread reads them after. */
+static char start_why[96], failure[96];
+static ra_backend_fn backend;   /* answers instead of curl, when set */
+
+const char *ra_transport_failure(void) { return ready == 0 ? start_why : failure; }
+void ra_transport_failure_clear(void) { failure[0] = 0; }
+void ra_transport_set_backend(ra_backend_fn fn) { backend = fn; }
+
 static int start(void)
 {
 	char ip[16];
-	FILE *f = fopen(SEED_FILE, "rb");
+	FILE *f;
+#ifdef PERF_PROF
+	ra_fault_install();   /* a fixture on the card: it answers instead of curl */
+#endif
+	f = fopen(SEED_FILE, "rb");
 	if (!f) {
 		SysPrintf("Achievements: no TLS seed (%s); see Docs/ACHIEVEMENTS.md\n", SEED_FILE);
+		snprintf(start_why, sizeof start_why, RA_WHY_NO_SEED);
 		return 0;
 	}
 	fclose(f);
 	if (seed_open() != 0 || mbedtls_platform_set_nv_seed(achievement_seed_read, achievement_seed_write)) {
 		SysPrintf("Achievements: the TLS seed was left half written; put a fresh one there\n");
+		snprintf(start_why, sizeof start_why, RA_WHY_BAD_SEED);
 		return 0;
 	}
 	zone_load();
 	if (mbedtls_platform_set_time(tls_time) ||
 	    achievement_clock_start(zone, (int64_t)time(NULL), system_ms())) {
 		SysPrintf("Achievements: the clock or AchievementUTCOffset is out of range\n");
+		snprintf(start_why, sizeof start_why, RA_WHY_CLOCK);
 		return 0;
 	}
+	if (backend) return 1;   /* the backend is the network */
 	hbc_home_net_wait();
 	if (ws_if_config(ip, NULL, NULL, true) < 0) {
 		SysPrintf("Achievements: no network\n");
+		snprintf(start_why, sizeof start_why, RA_WHY_NO_NET);
 		return 0;
 	}
 	if (curl_global_init_mem(CURL_GLOBAL_DEFAULT, curl_m_malloc, _mem2_free, curl_m_realloc, _mem2_strdup,
-	                         curl_m_calloc) != CURLE_OK) return 0;
+	                         curl_m_calloc) != CURLE_OK) {
+		snprintf(start_why, sizeof start_why, RA_WHY_NO_START);
+		return 0;
+	}
 	return 1;
+}
+
+/* A curl error in words (never the URL): the few a player can act on */
+static const char *curl_words(CURLcode res)
+{
+	switch (res) {
+	case CURLE_COULDNT_RESOLVE_HOST: return RA_WHY_DNS;
+	case CURLE_COULDNT_CONNECT: return RA_WHY_CONNECT;
+	case CURLE_OPERATION_TIMEDOUT: return RA_WHY_TIMEOUT;
+	case CURLE_PEER_FAILED_VERIFICATION:
+	case CURLE_SSL_CACERT_BADFILE:
+	case CURLE_SSL_CERTPROBLEM: return RA_WHY_CERT;
+	case CURLE_SSL_CONNECT_ERROR: return RA_WHY_HANDSHAKE;
+	default: return RA_WHY_OTHER;
+	}
 }
 
 /* The response's Date header (case-insensitive name), for learn_zone */
@@ -342,18 +386,18 @@ static int curl_note(CURL *c, curl_infotype type, char *text, size_t len, void *
 }
 #endif
 
-static void perform(Request *r)
+/* One request with curl: curl's result, and the HTTP status in *http */
+static CURLcode perform_curl(Request *r, long *http)
 {
 	/* One handle for every request, reset each time: its connection to the server stays open
 	 * between requests, so only the first one pays the TLS handshake (0.55-2.2 s on the bench
 	 * Wii, 2026-10-23); a closed connection is opened again by curl. */
 	static CURL *c;
 	CURLcode res;
-	long http = 0;
 	struct curl_slist *headers = NULL;
 	if (!c) c = curl_easy_init();
 	else curl_easy_reset(c);
-	if (!c) { r->status = RC_API_SERVER_RESPONSE_RETRYABLE_CLIENT_ERROR; return; }
+	if (!c) return CURLE_FAILED_INIT;
 	curl_easy_setopt(c, CURLOPT_URL, r->url);
 	curl_easy_setopt(c, CURLOPT_CAINFO, CA_FILE);
 	curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 1L);
@@ -385,28 +429,41 @@ static void perform(Request *r)
 		}
 	}
 	res = curl_easy_perform(c);
-	curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &http);
-	if (res == CURLE_OK) {
-		r->status = (int)http;
-		learn_zone(r->server_utc);   /* verified TLS: the peer and its Date are the server's */
-	}
-	else if (res == CURLE_COULDNT_RESOLVE_HOST || res == CURLE_COULDNT_CONNECT || res == CURLE_OPERATION_TIMEDOUT ||
-	         res == CURLE_SEND_ERROR || res == CURLE_RECV_ERROR || res == CURLE_GOT_NOTHING)
-		r->status = RC_API_SERVER_RESPONSE_RETRYABLE_CLIENT_ERROR;   /* rc_client tries again */
-	else
-		r->status = RC_API_SERVER_RESPONSE_CLIENT_ERROR;
-	if (res != CURLE_OK)   /* the operation and the code only: never the URL or the body */
-		SysPrintf("Achievements: HTTPS request failed (curl %d)\n", (int)res);
+	curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, http);
+	if (res == CURLE_OK) learn_zone(r->server_utc);   /* verified TLS: the peer and its Date are the server's */
 #ifdef PERF_PROF
 	{	/* the cost of a request: wall time, of which the TLS handshake; bytes back */
 		double total = 0, tls = 0;
 		curl_easy_getinfo(c, CURLINFO_TOTAL_TIME, &total);
 		curl_easy_getinfo(c, CURLINFO_APPCONNECT_TIME, &tls);
-		SysPrintf("Achievements: request http=%d total_ms=%d tls_ms=%d bytes=%u\n", r->status,
+		SysPrintf("Achievements: request http=%d total_ms=%d tls_ms=%d bytes=%u\n", (int)*http,
 		          (int)(total * 1000), (int)(tls * 1000), (unsigned)r->len);
 	}
 #endif
 	curl_slist_free_all(headers);
+	return res;
+}
+
+/* The request, by the backend if there is one, else by curl; then what rc_client is told (status) and
+ * why a player sees no answer (failure) */
+static void perform(Request *r)
+{
+	long http = 0;
+	CURLcode res;
+	if (backend) res = (CURLcode)backend(r->post, &http, &r->body, &r->len);
+	else res = perform_curl(r, &http);
+	if (res == CURLE_OK)
+		r->status = (int)http;
+	else if (res == CURLE_COULDNT_RESOLVE_HOST || res == CURLE_COULDNT_CONNECT || res == CURLE_OPERATION_TIMEDOUT ||
+	         res == CURLE_SEND_ERROR || res == CURLE_RECV_ERROR || res == CURLE_GOT_NOTHING)
+		r->status = RC_API_SERVER_RESPONSE_RETRYABLE_CLIENT_ERROR;   /* rc_client tries again */
+	else
+		r->status = RC_API_SERVER_RESPONSE_CLIENT_ERROR;
+	if (res != CURLE_OK) {   /* the operation and the code only: never the URL or the body */
+		SysPrintf("Achievements: HTTPS request failed (curl %d)\n", (int)res);
+		snprintf(failure, sizeof failure, RA_WHY_CURL_FMT, curl_words(res), (int)res);
+	} else if (http >= 500)   /* the server answered with an error page; a 4xx is an answer rc_client reads */
+		snprintf(failure, sizeof failure, RA_WHY_HTTP_FMT, (int)http);
 }
 
 static void *work(void *arg)

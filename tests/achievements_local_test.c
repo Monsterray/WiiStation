@@ -212,7 +212,7 @@ static void test_modes_with_no_rc_client_load_nothing(void)
 	snprintf(achievementFile, sizeof achievementFile, "%s/does_not_exist.txt", dir);
 	CHECK(achievements_load("SLUS00000") == 0, "no set");
 	CHECK(achievements_count() == 0, "empty");
-	CHECK(strstr(logtext, "not in this build") != NULL, "says so: %s", logtext);
+	CHECK(strstr(logtext, "not in this build") != NULL, "says so: %.200s", logtext);
 	CHECK(strstr(achievements_status(), "Official") != NULL || strstr(achievements_status(), "not in this build") != NULL,
 	      "the status line: %s", achievements_status());
 }

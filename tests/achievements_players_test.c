@@ -192,7 +192,7 @@ static void test_two_miis_both_earn(void)
 	/* the log has first characters only, never a name or a whole key */
 	CHECK(!strstr(logtext, KEY_A) && !strstr(logtext, KEY_B), "no whole key in the log");
 	CHECK(!strstr(logtext, "Kat") && !strstr(logtext, "Ollie"), "no name in the log");
-	CHECK(strstr(logtext, "82625a00") && strstr(logtext, "82625dd1"), "the 8-character prefixes are logged: %s", logtext);
+	CHECK(strstr(logtext, "82625a00") && strstr(logtext, "82625dd1"), "the 8-character prefixes are logged: %.200s", logtext);   /* the message buffer is 512 bytes, the log 16 KB */
 }
 
 static void test_swap_and_union(void)

@@ -1,0 +1,20 @@
+# The RetroAchievements server for scripts/chains/ach_cards.txt (Gamecube/ra_fault.c): one rule per line,
+# the first that matches answers. load=N is the Nth game load of the boot. Loads 5-7 and 11 run in Local
+# mode, 1-4 and 8-10 in Official (scripts/ach_cards_check.py holds what each must show). The unknown disc is load 10 and
+# the last set load: rc_client remembers a hash RA does not know.
+#
+# Official: the login (loads 1-4)
+r=login2 load=1 : curl:6
+r=login2 load=2 : 503
+r=login2 load=3 : 401 {"Success":false,"Status":401,"Code":"invalid_credentials","Error":"Invalid credentials"}
+r=login2 load=4 : 401 {"Success":false,"Status":401,"Code":"access_denied","Error":"Access denied"}
+# Local: the set download (loads 5-7)
+r=achievementsets load=5 : curl:6
+r=achievementsets load=6 : 401 {"Success":false,"Status":401,"Code":"invalid_credentials","Error":"Invalid credentials"}
+r=achievementsets load=7 : 200 {"Success":false,"Error":"Test: this set cannot be served"}
+# Official: the set
+r=achievementsets load=8 : 200 {"Success":false,"Error":"Test: this set cannot be served"}
+r=achievementsets load=9 : 404
+r=achievementsets load=10 : 404 {"Success":false,"Status":404,"Code":"not_found","Error":"Unknown game"}
+# every other request: a login
+r=login2 : 200 {"Success":true,"User":"dummy_ra","Token":"dummy","Score":0,"SoftcoreScore":0,"Messages":0}

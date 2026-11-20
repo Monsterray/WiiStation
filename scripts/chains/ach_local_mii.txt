@@ -1,0 +1,8 @@
+CHAIN
+# Local mode on the bench Wii with a Mii seated on port 1 (a fixture key from ach_players.txt), an SD game, then an SMB game
+400 sd:/wiistation/ach_local_dump_pad.txt Achievements=4 FPS=0 PadAutoAssign=1 Player1="82625a00c2123456" Player2=""
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+400 sd:/wiistation/ach_local_dump_pad.txt Achievements=4 FPS=0 PadAutoAssign=1 Player1="82625a00c2123456" Player2=""
+smb:/Modding Systems/PSX/ROMs/Ape Escape
+.cue
