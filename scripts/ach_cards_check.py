@@ -15,7 +15,8 @@ connection. Boot 3: a garbage cacert.pem against the real server: "Bad cacert.pe
 The card folder is built here under .runs/NAME_src/achievements: a dummy account and a random TLS seed,
 never committed. On the bench Wii only test_fault.txt is put (wii_run.py --put): the card's own account,
 seed and certificates stay, and with the fake server no request leaves the console. There the Local loads
-(5-7, 11) may use the set saved on the card instead of failing, so a missing Local card is accepted.
+(5-7, 11) may load the set saved on the card instead of failing; a Local load with no card is accepted only when
+its own log lines say it loaded that saved set (`Local: set from the card`).
 """
 import os
 import pathlib
@@ -30,9 +31,10 @@ CHAIN = "scripts/chains/ach_cards.txt"
 FIXTURE = REPO / "tests/fixtures/ach_cards/achievements/test_fault.txt"
 DUMMY_ACCOUNT = "User=dummy_ra\nToken=dummy\n"
 CARD = re.compile(r"Achievements: on screen: (.*)")
+SAVED_SET = "Achievements: Local: set from the card"   # logged when a Local load used the set saved on the card
 
 LOCAL_LOADS = (5, 6, 7, 11)   # the chain's Achievements=4 loads
-# Boot 1: the card of each load. None = a Local load that hardware may skip (the saved set is used)
+# Boot 1: the card of each load, in order
 EXPECTED = [
     "Official: no connection / Name lookup failed (curl 6)",
     "Official: no connection / Server error: HTTP 503",
@@ -77,38 +79,44 @@ def make_card(name, fixture=True, seed=True, cacert=None):
     return card
 
 
-def cards_of(name):
+def loads_of(name):
+    """One (card, from_card) per set load of the run's tty.log: the `on screen:` card it showed (None = no card)
+    and whether it loaded the set saved on the card. A load starts at its `disc hash` line."""
     tty = REPO / ".runs" / name / "tty.log"
     if not tty.exists():
         return None
-    return [m[1] for m in map(CARD.search, tty.read_text(errors="replace").splitlines()) if m]
+    loads = []
+    for line in tty.read_text(errors="replace").splitlines():
+        if "Achievements: disc hash" in line:
+            loads.append([None, False])
+        elif loads and (m := CARD.search(line)):
+            loads[-1][0] = m[1]
+        elif loads and SAVED_SET in line:
+            loads[-1][1] = True
+    return [tuple(x) for x in loads]
 
 
-def verdict(label, got, want, skippable=()):
-    """Compare the cards shown with the cards expected; skippable: 1-based loads that may show none (hardware)."""
-    if got is None:
+def verdict(label, loads, want, skippable=()):
+    """Each load must show its expected card. A skippable (Local) load may show none, but only if its own log
+    lines say it loaded the set saved on the card: then no card is the right outcome (hardware, where the
+    card holds a saved set). A load with no card that did not load the saved set fails."""
+    if loads is None:
         print(f"FAIL {label}: no tty.log in the run")
         return False
-    if skippable:   # a skippable load may show no card (each on its own: load 11 can show one while 5-7 do not)
-        kept, j = [], 0
-        for i, w in enumerate(want, 1):
-            if j < len(got) and got[j] == w:
-                kept.append(w)
-                j += 1
-            elif i not in skippable:
-                kept.append(w)
-        want = kept
-    if got == want:
-        print(f"ok   {label}: {len(got)} cards as expected")
-        return True
-    print(f"FAIL {label}: {len(got)} cards shown, {len(want)} expected")
-    for i in range(max(len(got), len(want))):
-        g = got[i] if i < len(got) else "(none)"
-        w = want[i] if i < len(want) else "(none)"
-        if g != w:
-            print(f"  card {i + 1}: shows  {g}\n          expects {w}")
-            break
-    return False
+    if len(loads) != len(want):
+        print(f"FAIL {label}: {len(loads)} set loads in the log, {len(want)} expected")
+        return False
+    for i, ((card, from_card), w) in enumerate(zip(loads, want), 1):
+        if card == w:
+            continue
+        if card is None and i in skippable and from_card:
+            print(f"     {label}: load {i} showed no card: it loaded the set saved on the card")
+            continue
+        print(f"FAIL {label}: load {i} shows {card or 'no card'}"
+              + (" (and did not load the saved set)" if card is None else "") + f"\n          expects {w}")
+        return False
+    print(f"ok   {label}: {len(loads)} loads as expected")
+    return True
 
 
 def boot_dolphin(name, card):
@@ -126,21 +134,21 @@ def has_internet():
 def dolphin():
     ok = True
     boot_dolphin("ach_cards", make_card("ach_cards"))
-    ok &= verdict("fake server", cards_of("ach_cards"), EXPECTED)
+    ok &= verdict("fake server", loads_of("ach_cards"), EXPECTED)
 
     # no seed: nothing can connect, whatever the mode; Local falls back to "no saved set"
     why = "tls_seed.bin missing on the card"
     want = [f"Local: no saved set / {why}" if i in LOCAL_LOADS else f"Official: no connection / {why}"
             for i in range(1, 12)]
     boot_dolphin("ach_cards_noseed", make_card("ach_cards_noseed", fixture=False, seed=False))
-    ok &= verdict("no seed", cards_of("ach_cards_noseed"), want)
+    ok &= verdict("no seed", loads_of("ach_cards_noseed"), want)
 
     if has_internet():
         why = "Bad cacert.pem or Wii date (curl 77)"
         want = [f"Local: no saved set / {why}" if i in LOCAL_LOADS else f"Official: no connection / {why}"
                 for i in range(1, 12)]
         boot_dolphin("ach_cards_cert", make_card("ach_cards_cert", fixture=False, cacert="not a certificate\n"))
-        ok &= verdict("bad cacert", cards_of("ach_cards_cert"), want)
+        ok &= verdict("bad cacert", loads_of("ach_cards_cert"), want)
     else:
         print("skip bad cacert: no internet to reach the server's certificate")
     return ok
@@ -153,7 +161,7 @@ def wii():
     if r.returncode in (2, 3):
         print(f"FAIL hardware run: wii_run.py exit {r.returncode}")
         return False
-    return verdict("fake server on the Wii", cards_of(name), EXPECTED, skippable=LOCAL_LOADS)
+    return verdict("fake server on the Wii", loads_of(name), EXPECTED, skippable=LOCAL_LOADS)
 
 
 def main():
