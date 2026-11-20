@@ -558,13 +558,19 @@ int Load(fileBrowser_file *exe) {
 }
 
 // STATES
+void LoadingBar_open(void);
 int LoadingBar_showBar(float percent, const char* string);
+void LoadingBar_close(void);
 
 /* Set by statetool.cpp around scripted saves and loads: no loading bar. It is drawn with raw
  * GX calls in the middle of a running game, which changes the GPU plugin's state -- and the
  * point of a scripted state is that nothing but the state changes. */
 int state_quiet;
 #define STATE_BAR(v, msg) do { if (!state_quiet) LoadingBar_showBar((v), (msg)); } while (0)
+/* The box is open for the whole save or load, however it ends: SaveStateFile and LoadStateFile open
+ * it and call the body, which has many early returns and so cannot close it itself. */
+#define WITH_STATE_BOX(call) \
+	do { int r_; if (!state_quiet) LoadingBar_open(); r_ = (call); if (!state_quiet) LoadingBar_close(); return r_; } while (0)
 /* Bump this whenever the layout of anything a state holds changes, because the whole
  * file is read back as raw structs and a shifted field is silently wrong, not an error.
  * LoadState refuses a state whose header does not match and offers "load it anyway";
@@ -757,7 +763,7 @@ static int stateExtRead(gzFile f)
 }
 
 /* A state in a file of its own name (statetool.cpp), rather than a slot. */
-int SaveStateFile(const char *filename) {
+static int saveStateBody(const char *filename) {
 	unsigned long long t0 = perf_now_us();
 	struct misc_save_data *misc = (void *)(psxH + 0xf000);
     gzFile f;
@@ -875,6 +881,10 @@ int SaveStateFile(const char *filename) {
 	return 1; //ok
 }
 
+int SaveStateFile(const char *filename) {
+	WITH_STATE_BOX(saveStateBody(filename));
+}
+
 /* For statetool.cpp's check: a CRC of each part of the emulated machine a state holds, so a
  * state that loses something shows which part. out[]: RAM, VRAM, hardware registers, CPU
  * registers, SPU RAM, and the CPU cycle count itself. */
@@ -923,7 +933,7 @@ static int stateTruncated(gzFile f)
 
 /* `force` = 1 loads a file that fails the checks: one from another build, or one that is
  * cut short. What comes out may not run, which is why the menu asks first. */
-int LoadStateFile(const char *filename, int force) {
+static int loadStateBody(const char *filename, int force) {
 	unsigned long long t0 = perf_now_us();
 	typeof(psxRegs.intCycle[0]) savedEvents[32];
 	u32 savedPending;
@@ -1062,6 +1072,10 @@ int LoadStateFile(const char *filename, int force) {
 	PERF_ADD(state_load_us, perf_now_us() - t0);
 
 	return 1;
+}
+
+int LoadStateFile(const char *filename, int force) {
+	WITH_STATE_BOX(loadStateBody(filename, force));
 }
 
 int LoadState(int force) {

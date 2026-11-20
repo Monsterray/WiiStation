@@ -25,7 +25,9 @@
 #include "CursorManager.h"
 #include "FocusManager.h"
 #include "IPLFont.h"
+#include <assert.h>
 #include <stdio.h>
+#include "../perf_prof.h"
 #include <debug.h>
 
 namespace menu {
@@ -76,8 +78,11 @@ void LoadingBar::open()
 	Focus::getInstance().setCurrentFrame(this);
 }
 
+/* Only between open() and close(): without open() the box is never drawn (Gui::draw asks getActive()) and
+ * the menu underneath keeps the input -- a save state that called showBar alone showed no bar at all. */
 bool LoadingBar::showBar(float percent, const char* string)
 {
+	assert(loadingBarActive);
 	percentComplete = percent;
 	strncpy(loadingBarText, string, LOADINGBAR_TEXT_WIDTH);
 	loadingBarText[LOADINGBAR_TEXT_WIDTH - 1] = '\0';
@@ -102,6 +107,7 @@ bool LoadingBar::getActive()
 
 void LoadingBar::drawLoadingBar(Graphics& gfx)
 {
+	PERF_INC(loadbar_draws);
 	gfx.setColor(boxColor);
 
 	gfx.enableBlending(true);
