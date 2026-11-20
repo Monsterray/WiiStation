@@ -83,6 +83,7 @@ void Func_ReturnFromConfigureButtonsFrame();
 
 
 #define NUM_FRAME_BUTTONS 32
+typedef char cb_rects_match[NUM_FRAME_BUTTONS == CB_BUTTONS ? 1 : -1];   /* one rectangle per button (pages/FreePages.h) */
 #define FRAME_BUTTONS configureButtonsFrameButtons
 #define FRAME_STRINGS configureButtonsFrameStrings
 #define NUM_FRAME_TEXTBOXES 7

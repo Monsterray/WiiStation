@@ -256,7 +256,7 @@ void Cursor::updateCursor()
 	{
 	//cycle through all 4 wiimotes
 	//take first one pointing at screen
-	//if (aimed at screen): set cursorX, cursorY, cursorRot, clear focusActive
+	//if (aimed at screen): set cursorX, cursorY, cursorRot, tell Focus the pointer (setPointer): the focus hides
 		if(wiiPad[i].ir.valid && wiiPad[i].err == WPAD_ERR_NONE)
 		{
 			if(activeChan != i)
@@ -305,7 +305,7 @@ void Cursor::updateCursor()
 		}
 	}
 #endif
-	//if not: clear cursorX, cursorY, cursorRot, set focusActive
+	//if not: clear cursorX, cursorY, cursorRot, tell Focus there is none
 	cursorX = cursorY = cursorRot = 0.0f;
 	setCursorFocus(NULL);
 	Focus::getInstance().setPointer(-1);

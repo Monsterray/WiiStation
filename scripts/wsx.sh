@@ -433,8 +433,9 @@ audio)
 menu)
 	# A guarded menu comparison (scripts/menu_compare.py): one or two DOLs, each photographed
 	# (--page N) or walked (--input FILE) with every frame kept. The emulated Wiimotes are off
-	# (Source=0) for the whole comparison, because menukeys is ignored while an IR pointer is
-	# valid, and their WiimoteNew.ini is put back byte for byte however the script ends.
+	# (Source=0) for the whole comparison, because an aimed pointer is drawn and hovers a
+	# button (a focus the keys did not put there), and their WiimoteNew.ini is put back byte for
+	# byte however the script ends.
 	name="${1:-}"; shift || true
 	[ -n "$name" ] || { echo "menu NAME --dol A.dol [--dol2 B.dol] (--page N | --input FILE) [--secs S] [--set K=V,...] [--pad] [--sd DIR]"; exit 2; }
 	dolA=""; dolB=""; page=""; input=""; secs=20; msets=""; mpad=""; msd=""
