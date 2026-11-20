@@ -6,6 +6,24 @@ without doing the investigation a second time.
 
 ---
 
+## Quit in Dolphin: "Unknown instruction 00000000" after exit(0) -- PARKED 2026-11-20
+
+Monty decided to park it (Q17). Pre-existing: old and new builds both do it.
+
+**Symptom.** Quit (Main > Quit, or the lab's menu_quit_keys walk) in Dolphin faults with
+`Unknown instruction 00000000` right after `exit(0)` has written SYSCONF and closed ES. The PC is in
+the heap (0x8106xxxx), not in the ELF's text: an indirect call into zeroed memory.
+
+**Candidates.** An atexit handler (hbc_agent, `VM_Deinit`) or a reset callback (hbc_agent `safety.c`,
+`lab_net.c`) whose code or object was freed or never set before the exit.
+
+**Next steps.** Read `sd:/wiistation/quit.log` after a Quit; run Quit on hardware (devwii) to see whether
+it is Dolphin-only. Then find the call with the fault's LR.
+
+**Run folders** (ws-menu-focus/.runs): `f7_quit_NEW` (new build) and `q_OLD*` (old build).
+
+---
+
 ## Multitap light gun: a Wiimote seat other than port 1 or 2 gets a gun ID and no gun IRQ -- PARKED 2026-11-19
 
 Found in the try/pad-modes audit; older than that branch. `padLightgun[]` is on by default for
