@@ -1,17 +1,17 @@
 CHAIN
 # SMB through the real BIOS, set C: more formats (2026-11-15)
 3000 BiosDevice=1 BootThruBios=1
-smb:/Modding Systems/PSX/ROMs/Chrono Trigger
+smb:/Modding Systems/PSX/ROMs/Chrono Trigger (USA)
 Final Fantasy Chronicles - Chrono Trigger [U] [SLUS-01363].cue
 3000 BiosDevice=1 BootThruBios=1
-smb:/Modding Systems/PSX/ROMs/Rugrats - Search for Reptar
+smb:/Modding Systems/PSX/ROMs/Rugrats - Search for Reptar (USA)
 Rugrats - Search for Reptar [U] [SLUS-00650].iso
 3000 BiosDevice=1 BootThruBios=1
 smb:/Modding Systems/PSX/ROMs/Spyro the Dragon 3 - Year of the Dragon
 Spyro the Dragon 3 - Year of the Dragon [NTSC-U] [SCUS-94467].ccd
 3000 BiosDevice=1 BootThruBios=1
-smb:/Modding Systems/PSX/ROMs/Medievil II
+smb:/Modding Systems/PSX/ROMs/Medievil II (USA)
 Medievil 2 [U] [SCUS-94564].ccd
 3000 BiosDevice=1 BootThruBios=1
-smb:/Modding Systems/PSX/ROMs/Breath of Fire III
+smb:/Modding Systems/PSX/ROMs/Breath of Fire III (USA)
 Breath of Fire III [U] [SLUS-00422].ccd

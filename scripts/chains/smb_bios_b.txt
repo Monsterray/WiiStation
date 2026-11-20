@@ -1,22 +1,22 @@
 CHAIN
 # SMB through the real BIOS, set B (2026-11-15)
 3000 BiosDevice=1 BootThruBios=1
-smb:/Modding Systems/PSX/ROMs/Final Fantasy VIII/Final Fantasy VIII [NTSC-U] [Disc1of4] [SLUS-00892]
-Final Fantasy VIII [NTSC-U] [Disc1of4] [SLUS-00892].cue
+smb:/Modding Systems/PSX/ROMs/Final Fantasy VIII/Final Fantasy VIII (USA) (Disc 1)
+.cue
 3000 BiosDevice=1 BootThruBios=1
-smb:/Modding Systems/PSX/ROMs/Vagrant Story
+smb:/Modding Systems/PSX/ROMs/Vagrant Story (USA)
 Vagrant Story [U] [NO_SYSTEM_CNF].iso
 3000 BiosDevice=1 BootThruBios=1
 smb:/Modding Systems/PSX/ROMs/PaRappa the Rapper (USA) (En,Fr,De,Es,It)
 PaRappa the Rapper (USA) (En,Fr,De,Es,It).cue
 3000 BiosDevice=1 BootThruBios=1
-smb:/Modding Systems/PSX/ROMs/Gran Turismo
+smb:/Modding Systems/PSX/ROMs/Gran Turismo (USA) (v1.1)
 Gran Turismo (USA) (v1.1).cue
 3000 BiosDevice=1 BootThruBios=1
-smb:/Modding Systems/PSX/ROMs/Akuji the Heartless
+smb:/Modding Systems/PSX/ROMs/Akuji the Heartless (USA)
 Akuji the Heartless [U] [SLUS-00715].cue
 3000 BiosDevice=1 BootThruBios=1
-smb:/Modding Systems/PSX/ROMs/Crash Bandicoot
+smb:/Modding Systems/PSX/ROMs/Crash Bandicoot (USA)
 Crash Bandicoot [U] [SCUS-94900].ccd
 3000 BiosDevice=1 BootThruBios=1
 smb:/Modding Systems/PSX/ROMs/Silent Hill (USA)
