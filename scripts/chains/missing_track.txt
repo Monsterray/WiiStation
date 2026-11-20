@@ -1,0 +1,10 @@
+CHAIN
+# A .cue whose FILE is missing must fail the load with a message naming the file (the chain logs it
+# as "message (chain 1, not shown)"); the next game, a good one, must still load and run.
+# Needs WSX_EXTRA_ISOS=<dir holding MissingTrack/>: padtest.bin with a cue naming "padtest (Track 1).bin".
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/MissingTrack
+padtest.cue
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/PadTest
+padtest.cue

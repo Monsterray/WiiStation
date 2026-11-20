@@ -46,6 +46,7 @@
 #include "../libgui/CursorManager.h"
 
 #include "../../psxcommon.h"
+#include "../../cdriso.h"   /* cdrIsoLoadError: why an image would not open */
 
 #include "../../HidController/KernelHID.h"
 
@@ -1821,9 +1822,10 @@ void fileBrowserFrame_LoadFile(int i)
 			}
 			else
 			{
+				const char *why = cdrIsoLoadError();   /* e.g. the cue's missing track file */
 				if (*discChange_playlistError())	/* a playlist that did not resolve says which disc and why */
 					snprintf(feedback_string, sizeof(feedback_string), "%s", discChange_playlistError());
-				menu::MessageBox::getInstance().setMessage(feedback_string);
+				menu::MessageBox::getInstance().setMessage(*why ? why : feedback_string);
 			}
 		}
 
