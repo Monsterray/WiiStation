@@ -1420,6 +1420,10 @@ void perf_report(void)
 				(unsigned long)g_perf.softcall_escapes,
 				(unsigned long)g_perf.softcall_run_escapes,
 				(unsigned long)g_perf.softcall_hle_exits);
+		if (g_perf.card_async_reads || g_perf.card_async_writes || g_perf.card_done_wait || g_perf.card_done_vint)
+			fprintf(f, "card: async_reads=%lu async_writes=%lu done_wait=%lu done_vint=%lu\n",
+				(unsigned long)g_perf.card_async_reads, (unsigned long)g_perf.card_async_writes,
+				(unsigned long)g_perf.card_done_wait, (unsigned long)g_perf.card_done_vint);
 		if (g_perf.jit_nested)
 			fprintf(f, "nested: n=%lu sched_us=%llu jit_us=%llu limit_us=%llu\n",
 				(unsigned long)g_perf.jit_nested,

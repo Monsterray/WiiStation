@@ -1,0 +1,5 @@
+# HLE BIOS memory card regression: a screenshot every 600 vblanks
+gcpress 900 70
+gcpress 1500 70
+gcpress 2100 70
+gcpress 2700 70

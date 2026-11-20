@@ -1,0 +1,9 @@
+CHAIN
+# tests/card_io: the BIOS card file calls on the real BIOS, then on the HLE BIOS; tests/card_io/run.sh compares the two result tables
+1500 sd:/wiistation/card_io_bios.txt PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1
+sd:/wiistation/isos/Tests/card_io
+card_io.exe
+
+1500 sd:/wiistation/card_io_hle.txt PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=0
+sd:/wiistation/isos/Tests/card_io
+card_io.exe

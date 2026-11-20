@@ -602,6 +602,10 @@ typedef struct {
 	uint32_t softcall_runs, softcall_steps, softcall_escapes, softcall_run_escapes;
 	uint32_t softcall_hle_exits;  /* left through the HLE's ReturnFromException: safe */
 
+	/* The HLE BIOS memory card (psxbios.c): asynchronous reads and writes started, and the
+	 * operations finished by a game's _card_wait and by the vblank handler. */
+	uint32_t card_async_reads, card_async_writes, card_done_wait, card_done_vint;
+
 	/* The locked cache's DMA (Gamecube/lc.c). */
 	uint32_t lc_stores, lc_loads;
 	uint64_t lc_store_bytes, lc_load_bytes, lc_wait_ticks;

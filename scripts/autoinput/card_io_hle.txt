@@ -1,0 +1,2 @@
+# card_io on the HLE BIOS: the result table is in RAM at vblank 1400; save it
+state save card_io_hle 1400
