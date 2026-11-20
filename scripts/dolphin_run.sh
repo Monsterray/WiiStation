@@ -364,7 +364,7 @@ for i in $(seq -w 1 64); do
 	"$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/aq_$i.bin" "$OUT/aq_$i.bin" >/dev/null 2>&1 || break
 done
 # the TV pictures of "xfb <vblank>" lines (debug builds; scripts/xfb2png.py)
-for i in $(seq -w 1 32); do
+for i in $(seq -w 1 99); do
 	"$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/xfb_$i.bin" "$OUT/xfb_$i.bin" >/dev/null 2>&1 || break
 done
 ls "$OUT"/xfb_*.bin >/dev/null 2>&1 && echo "xfb: $(ls "$OUT"/xfb_*.bin | wc -l) picture(s)"
@@ -384,6 +384,14 @@ ls "$OUT"/vram_[0-9]*.bin >/dev/null 2>&1 && echo "vram-snaps: $(ls "$OUT"/vram_
 "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/atrace.log "$OUT/atrace.log" >/dev/null 2>&1 && [ -s "$OUT/atrace.log" ] && echo "atrace: $(wc -l < "$OUT/atrace.log") lines"
 # the front XFB a scheduled `dump` wrote (scripts/xfb2png.py; XFB_RAM=1 for the real TV image)
 "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/xfb.bin "$OUT/xfb.bin" >/dev/null 2>&1 && [ -s "$OUT/xfb.bin" ] && echo "xfb: $(wc -c < "$OUT/xfb.bin") bytes"
+# the other dumps of "dump <vblank>" lines, one per game and line (vram_gNN.bin, vram_gNN_dKK.bin,
+# vram_dKK.bin and the xfb files with the same tag): perf.log's "vramdump:" lines name them
+for v in $(grep -o 'file=vram[^ ]*\.bin' "$OUT/perf.log" 2>/dev/null | sed 's/^file=//' | sort -u); do
+	for f in "$v" "xfb${v#vram}"; do
+		[ -s "$OUT/$f" ] || "$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/$f" "$OUT/$f" >/dev/null 2>&1
+	done
+done
+grep -c "^vramdump:" "$OUT/perf.log" 2>/dev/null | grep -qv "^0$" && echo "dumps: $(grep -c "^vramdump:" "$OUT/perf.log") (vram[_gNN][_dNN].bin and xfb with the same tag)"
 # the interpreter's PC ring (psxinterpreter.c), written once if the PC leaves code
 "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/pcring.log "$OUT/pcring.log" >/dev/null 2>&1 && [ -s "$OUT/pcring.log" ] && echo "pcring: $(head -1 "$OUT/pcring.log")"
 # the play build's folder (Gamecube/play_log.c): .runs/NAME/debuglogs/, read with scripts/play_logs.py

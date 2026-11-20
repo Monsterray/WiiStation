@@ -21,6 +21,10 @@ int screenshot_save(char *name, unsigned size);
 unsigned char *screenshot_grab(unsigned *w, unsigned *h);
 unsigned long screenshot_png_seal(unsigned char *buf, unsigned long idat_len, unsigned w, unsigned h);
 
+/* Before the CPU reads all of psxVuw (a VRAM dump): OpenGX keeps its newest pixels in the EFB
+ * until a read, so they are copied into psxVuw first. Other renderers draw into psxVuw. */
+void screenshot_sync_vram(void);
+
 /* Saves a picture that a button combination asked for. Called at each vblank. */
 void screenshot_vblank(void);
 

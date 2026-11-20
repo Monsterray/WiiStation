@@ -50,6 +50,7 @@ extern "C" void __exception_setreload(int t);
 #include "../achievements.h"
 #include "ach_toast.h"
 #include "ach_shot.h"
+#include "screenshot.h"   /* screenshot_sync_vram */
 extern "C" char achievementUTCOffset[256];   /* ra_transport.c: Official mode's clock */
 #include "achievements_bench.h"   /* test-only; no-ops in product builds */
 #include "menu/MenuContext.h"
@@ -1152,7 +1153,6 @@ static int chainSavedN;
 void setOption(char* key, char* valuePointer);
 extern "C" void mcd_track_begin(void);   /* sio.c: note the card files games use */
 extern "C" void mcd_track_delete(void);  /* sio.c: delete them */
-extern "C" int gpu_screenshot_sync(int x, int y, int w, int h);   /* GlesGpu/gpuPlugin.c */
 static int chainN, chainI;
 static bool chainVramDumped;
 extern "C" unsigned short *psxVuw;   /* the PlayStation's VRAM, every GPU plugin */
@@ -1169,8 +1169,7 @@ static void chain_vram_dump(void)
 	chain_fill_wait = 0;
 	if (!chainN || !psxVuw || chainVramDumped)
 		return;
-	if (gpuPtr == &glesGpu)
-		gpu_screenshot_sync(0, 0, 1024, 512);
+	screenshot_sync_vram();
 	snprintf(vp, sizeof vp, "sd:/wiistation/vram_%02d.bin", chainI + 1);
 	if ((f = fopen(vp, "wb"))) {
 		fwrite(psxVuw, 2, 1024 * 512, f);
@@ -1391,6 +1390,7 @@ static bool chainNext(void)
 		char vp[40];
 		snprintf(vp, sizeof vp, "sd:/wiistation/vram_%02d.bin", chainI + 1);
 		if (!chainVramDumped && psxVuw && (f = fopen(vp, "wb"))) {
+			screenshot_sync_vram();
 			fwrite(psxVuw, 2, 1024 * 512, f);
 			fclose(f);
 		}

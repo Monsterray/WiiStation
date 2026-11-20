@@ -127,12 +127,31 @@ int autoinput_trace_n = 0;
 /* "tracebox x0 y0 x1 y1": the primitive trace keeps only primitives touching this screen
  * rectangle (PSX pixels), so small objects survive a busy scene (perf_prim_trace) */
 int autoinput_tbox[4], autoinput_tbox_on;
-unsigned autoinput_xfb_vbl[32];   /* "xfb <vblank>": save the TV picture then (perf_vblank_tick); a chain adds each game's */
-int autoinput_xfb_n;
+/* The schedules below belong to one game: autoinput_reset() empties them, so a chained game's
+ * lines start at the first slot, and perf_vblank_tick() walks them with the _next index. */
+#define AUTOIN_XFBS 32
+#define AUTOIN_REPORTS 64
+#define AUTOIN_DUMPS 8
+unsigned autoinput_xfb_vbl[AUTOIN_XFBS];   /* "xfb <vblank>": save the TV picture then (perf_vblank_tick) */
+int autoinput_xfb_n, autoinput_xfb_next;
 unsigned autoinput_xfbcol[2];   /* "xfbcol <from> <to>": the TV picture's mean colour every vblank in the window (perf_vblank_tick) */
-unsigned autoinput_report_vbl[64];   /* "report <vblank>": a perf report then (counters are cumulative: diff two to get a window) */
-int autoinput_report_n;
-unsigned autoinput_dump_vbl = 0;   /* "dump <vblank>": debug build writes sd:/wiistation/vram.bin then */
+unsigned autoinput_report_vbl[AUTOIN_REPORTS];   /* "report <vblank>": a perf report then (counters are cumulative: diff two to get a window) */
+int autoinput_report_n, autoinput_report_next;
+unsigned autoinput_dump_vbl[AUTOIN_DUMPS];   /* "dump <vblank>": the debug build writes the VRAM and the TV picture then (perf_vram_dump) */
+int autoinput_dump_n, autoinput_dump_next;
+
+/* One line of a vblank schedule, kept in vblank order; a line past the table is said, not dropped silently */
+static void sched_add(unsigned *tab, int *n, int max, unsigned vbl, const char *what)
+{
+	int i;
+	if (*n >= max) {
+		SysPrintf("autoinput: more than %d \"%s\" lines; \"%s %u\" is ignored\n", max, what, what, vbl);
+		return;
+	}
+	for (i = (*n)++; i > 0 && tab[i - 1] > vbl; i--)
+		tab[i] = tab[i - 1];
+	tab[i] = vbl;
+}
 unsigned autoinput_crash_vbl = 0;  /* "crashtest <vblank>": debug build stores through a NULL base then (a DSI) */
 /* "padtype <vblank> <port 1|2> <type>": set_port_type() then (perf_prof.c, through
  * autoinput_padtype_due()). Up to eight lines, in vblank order. */
@@ -280,7 +299,7 @@ void autoinput_load(void)
 					autoin_rec = fopen("sd:/wiistation/autoinput_rec.txt", "w");
 				continue;
 			}
-			if (sscanf(line, "dump %u", &v) == 1) { autoinput_dump_vbl = v; continue; }
+			if (sscanf(line, "dump %u", &v) == 1) { sched_add(autoinput_dump_vbl, &autoinput_dump_n, AUTOIN_DUMPS, v, "dump"); continue; }
 			if (sscanf(line, "crashtest %u", &v) == 1) { autoinput_crash_vbl = v; continue; }
 			if (sscanf(line, "hangtest %u", &v) == 1) { autoinput_hang_vbl = v; continue; }
 			{
@@ -432,8 +451,8 @@ void autoinput_load(void)
 			}
 			if (!strncmp(line, "ogxnomask", 9)) { extern int iUseMask; iUseMask = 0; continue; }   /* test: OpenGX mask-bit emulation off (GlesGpu/gpuDraw.c) */
 			if (sscanf(line, "xfbcol %u %u", &autoinput_xfbcol[0], &autoinput_xfbcol[1]) == 2) continue;
-			if (sscanf(line, "xfb %u", &v) == 1) { if (autoinput_xfb_n < 32) autoinput_xfb_vbl[autoinput_xfb_n++] = v; continue; }
-			if (sscanf(line, "report %u", &v) == 1) { if (autoinput_report_n < 64) autoinput_report_vbl[autoinput_report_n++] = v; continue; }
+			if (sscanf(line, "xfb %u", &v) == 1) { sched_add(autoinput_xfb_vbl, &autoinput_xfb_n, AUTOIN_XFBS, v, "xfb"); continue; }
+			if (sscanf(line, "report %u", &v) == 1) { sched_add(autoinput_report_vbl, &autoinput_report_n, AUTOIN_REPORTS, v, "report"); continue; }
 			{   /* "hprof <from> <to>": the sampling profiler counts only these vblanks (hprof.c) */
 				unsigned a, b; extern unsigned hprof_win_lo[8], hprof_win_hi[8]; extern int hprof_win_n;
 				extern unsigned hprof_watch_addr, hprof_watch_size;
@@ -479,7 +498,9 @@ void autoinput_reset(const char *path)
 		autoin_rec = NULL;
 	}
 	autoinput_trace_n = 0;
-	autoinput_dump_vbl = 0;
+	autoinput_dump_n = autoinput_dump_next = 0;
+	autoinput_xfb_n = autoinput_xfb_next = 0;
+	autoinput_report_n = autoinput_report_next = 0;
 	autoinput_crash_vbl = 0;
 	autoin_padtype_n = autoin_padtype_i = 0;
 	autoin_sweeps = 0;
