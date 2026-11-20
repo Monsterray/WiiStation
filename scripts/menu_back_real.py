@@ -3,6 +3,8 @@
 
   menu_back_real.py NAME --dol FILE.dol [--types gc,wm,nunchuk,classic,wmptr] [--modes joined,unjoined]
                     [--pages 10,17,...] [--gap FRAMES] [--secs S]
+  menu_back_real.py NAME --dol FILE.dol --flows memory,iso,players     the way a person gets there (see FLOWS)
+  menu_back_real.py NAME --dol FILE.dol --pb drag_then_tap,leave_while_held,pad_mark     the Players board, remote aimed
 
 The presses go through the same path a real controller takes: this script is a DSU (cemuhook) server,
 Dolphin reads it as a GameCube pad or an emulated Wii Remote (alone, with a Nunchuk, with a Classic
@@ -29,6 +31,7 @@ hovers, and the unjoined branch needs a controller that has not.
 """
 import argparse
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -195,6 +198,69 @@ def analyze_flow(tty, flow, start):
     return True, "entered by A, the first B left it for its parent"
 
 
+# The Players board (PlayersFrame.cpp) with a remote aimed at the screen. The debug build logs "PD drag" (a drag began),
+# "PB why=released|left" (a waiting pointer B ran), "PM mark=" (whose focus mark the board draws: 0 the pointer's only,
+# 1 the pad's too) and every page change.
+#  - The pointer B over a Mii or a seat waits for the A of a drag; let go with no A it is a Back; a pointer that leaves
+#    while it waits counts as let go. Driven on the wmptr remote, whose pointer starts at x 320, y 191.
+#  - A pad's press, with the remote aimed, draws the pad's focus mark as well (gc kind: a pad plus a remote that points).
+# scenario: (kind, steps, the events the page must log in order: only the kinds named here are compared). A step is a pause in
+# seconds or (DSU button, value): 1|0, or a stick's deflection 0..1.
+PLAYERS_FRAME = 11   # MenuContext.h FrameIndices
+PB_X, PB_Y = 0.78, 0.42   # stick deflections (left, down) that put the pointer over the first Mii coin (344 and 276 px per unit)
+PB_SCENARIOS = {
+    # B and A held together are a drag: no Back. B tapped afterwards over the same spot is a Back.
+    "drag_then_tap": ("wmptr", [("CL", PB_X), ("CD", PB_Y), 1.0, ("B", 1), 0.3, ("A", 1), 0.6, ("A", 0), ("B", 0), 2.0, ("B", 1), 0.15, ("B", 0), 2.0, ("CL", 0), ("CD", 0)],
+                      ["PD", "PB released", "LEFT"]),
+    # B held, the pointer moves off the screen (full left): the B counts as let go, the Back runs while B is still down.
+    "leave_while_held": ("wmptr", [("CL", PB_X), ("CD", PB_Y), 1.0, ("B", 1), 0.3, ("CL", 1), 3.0, ("CL", 0), ("CD", 0), ("B", 0), 2.0],
+                         ["PB left", "LEFT"]),
+    # a pad's Down while the remote is aimed: the pad's mark appears (a Dolphin screenshot of it goes to the run folder)
+    "pad_mark": ("gc", [1.0, ("DD", 1), 0.15, ("DD", 0), 1.0, ("TOUCH", 1), 0.3, ("TOUCH", 0), 1.0],
+                 ["PM 0", "PM 1"]),
+}
+
+
+def analyze_pb(tty, scenario):
+    """(ok, why): after the Players tour page opened, the events of the scenario's kinds happen in its order and no others."""
+    want = PB_SCENARIOS[scenario][2]
+    kinds = {w.split()[0] for w in want} | {"LEFT"}
+    lines = Path(tty).read_text(errors="replace").splitlines() if Path(tty).exists() else []
+    got, seen_tp = [], False
+    for l in lines:
+        if "TP page=" in l:
+            seen_tp = True
+        elif not seen_tp:
+            continue
+        elif "PD drag" in l:
+            got.append("PD")
+        elif (m := re.search(r"PB why=(\w+)", l)):
+            got.append("PB " + m.group(1))
+        elif (m := re.search(r"PM mark=([01])", l)):   # 2, no remote aimed, is the page still starting up
+            got.append("PM " + m.group(1))
+        elif (m := re.search(r"EF frame=(\d+)", l)) and int(m.group(1)) != PLAYERS_FRAME:
+            got.append("LEFT")
+    got = [g for g in got if g.split()[0] in kinds]
+    if got != want:
+        return False, "events %s, expected %s" % (got, want)
+    return True, "events %s" % got
+
+
+def run_pb(a, scenario):
+    kind, steps = PB_SCENARIOS[scenario][:2]
+
+    def drive(sock):
+        for s in steps:
+            if isinstance(s, float):
+                time.sleep(s)
+            else:
+                sock.sendto(f"{s[0]}={s[1]}".encode(), ("127.0.0.1", DSU_PORT_CONTROL))
+    run = f"mbr_{a.name}_{kind}_pb_{scenario}"
+    ok, why = run_one(a, kind, "flow", run=run, tour=18, flow="pb", drive=drive, check=lambda out: analyze_pb(out / "tty.log", scenario))
+    print(f"== {kind} Players {scenario}: {'ok' if ok else 'FAIL'}: {why} -> {RUNS / run}")
+    return ok
+
+
 def run_flow(a, kind, flow):
     keys, start = flow_keys(kind, flow)
     run = f"mbr_{a.name}_{kind}_flow_{flow}"
@@ -203,7 +269,7 @@ def run_flow(a, kind, flow):
     return ok
 
 
-def run_one(a, kind, mode, run=None, tour=None, flow=None, keys=(), start=None):
+def run_one(a, kind, mode, run=None, tour=None, flow=None, keys=(), start=None, drive=None, check=None):
     run = run or f"mbr_{a.name}_{kind}_{mode}"
     prof = f"mbr_{a.name}"
     out = RUNS / run
@@ -252,10 +318,12 @@ def run_one(a, kind, mode, run=None, tour=None, flow=None, keys=(), start=None):
             time.sleep(5)
         if flow:
             time.sleep(FLOW_BOOT - (PLUG_AFTER + 5 if kind in EXTENSIONS else 0))
+            if drive:
+                drive(sock)
             for k in keys:
                 press(sock, k, 0.12)
                 time.sleep(1.5)
-            for _ in range(3):   # the B under test, then two more in case a slow frame ate it (the first must do it)
+            for _ in range(3 if keys else 0):   # the B under test, then two more in case a slow frame ate it (the first must do it)
                 press(sock, TESTED_B, 0.15)
                 time.sleep(2.5)
         while not flow and proc.poll() is None:
@@ -266,7 +334,12 @@ def run_one(a, kind, mode, run=None, tour=None, flow=None, keys=(), start=None):
     finally:
         proc.wait()
         server.terminate()
+        shots = profdir / "ScreenShots"
+        if shots.is_dir():   # a SHOT press in a scenario (the pad's mark): keep the pictures with the run
+            shutil.copytree(shots, out / "shots", dirs_exist_ok=True)
         sh(REPO / "scripts/profile.sh", "rm", prof)
+    if check:
+        return check(out)
     if flow:
         return analyze_flow(out / "tty.log", flow, start)
     res, stats = analyze(out / "tty.log", warm)
@@ -293,14 +366,19 @@ def main():
     ap.add_argument("--dol", required=True)
     ap.add_argument("--types", default=",".join(TYPES))
     ap.add_argument("--flows", default="", help="memory,iso,players: reach the page by A presses (see FLOWS), then B; replaces the tour")
+    ap.add_argument("--pb", default="", help="the Players board with a remote aimed (%s), replaces the other runs" % ",".join(PB_SCENARIOS))
     ap.add_argument("--modes", default="unjoined,joined")
     ap.add_argument("--pages", default=DEFAULT_PAGES)
     ap.add_argument("--gap", type=int, default=180, help="menu frames each tour page stays")
     ap.add_argument("--secs", type=int, default=0, help="wall limit per run (default: from the pages)")
     ap.add_argument("--start", type=float, default=0.0, help="wall seconds before the first press")
     a = ap.parse_args()
-    if not a.secs and a.flows:
+    if not a.secs and (a.flows or a.pb):
         a.secs = 150
+    if a.pb:
+        ok = all([run_pb(a, s) for s in a.pb.split(",")])
+        print("RESULT:", "the Players board behaves" if ok else "FAIL")
+        return 0 if ok else 1
     if not a.secs:
         a.secs = 60 + a.gap * (a.pages.count(",") + 4) // 60 + 30
     ok = True

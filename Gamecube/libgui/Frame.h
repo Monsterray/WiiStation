@@ -39,8 +39,6 @@ public:
 	virtual void drawChildren(Graphics& gfx);
 	void remove(Component* component);
 	bool has(Component* component);
-	const ComponentList &children() const { return componentList; }
-	bool hasBack() const { return backFunc != NULL; }
 	void removeAll();
 	void add(Component* comp);
 	void updateTime(float deltaTime);

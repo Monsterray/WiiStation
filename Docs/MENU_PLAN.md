@@ -100,7 +100,10 @@ pad, Wii Remote, Wii Remote with a Nunchuk or a Classic Controller plugged in, o
 - A Nunchuk or Classic Controller must be plugged in after the remote connects: Dolphin attaches an extension that is
   already there at the first connection, and libogc then never handshakes it (`WPAD_Probe` stays 0). The test plugs it in
   15 s after the pad connects and the debug build logs `WX chan= exp=` (1 Nunchuk, 2 Classic).
-Not checked: real hardware (the Wiis run older builds). `scripts/menu_focus_check.py` checks the focus graph.
+The focus graph (defaults, links, dead ends, reachability) is checked on the host for every engine page, in
+`tests/menu_pages_test.cpp` (`checkFocusGraph`). Pages with hand-placed buttons (Players, Co-Op, Configure Buttons) are
+covered by the tour and flows above, not by a graph check.
+Not checked: real hardware (the Wiis run older builds).
 
 ### 1.4 The screen types
 

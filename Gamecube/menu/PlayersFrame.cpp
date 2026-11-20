@@ -26,6 +26,9 @@ extern "C" {
 #include "../gc_input/controller.h"
 #include "../wiiSXconfig.h"
 #include "../players.h"
+#ifdef PERF_PROF
+extern "C" void SysPrintf(const char *fmt, ...);
+#endif
 }
 
 extern MenuContext *pMenuContext;
@@ -168,7 +171,7 @@ class PlayersBoard : public menu::glue::Board
 public:
 	PlayersBoard() { turn = 0; memset(img, 0, sizeof img); memset(serial, 0, sizeof serial); memset(imgSrc, 0, sizeof imgSrc); reset(); }
 	~PlayersBoard() { for (int i = 0; i < PLAYERS_MAX; i++) delete img[i]; }
-	void reset() { page = 0; focus = 0; onCards = false; onEdit = false; card = 0; held = -1; dragging = false; pointer = false; backPending = false; ptrChan = -1; coop = -1; checked = false; editKey[0] = 0; editRow = 0; }
+	void reset() { page = 0; focus = 0; onCards = false; onEdit = false; card = 0; held = -1; dragging = false; pointer = false; padMark = false; backPending = false; ptrChan = -1; coop = -1; checked = false; editKey[0] = 0; editRow = 0; }
 	menu::Component *updateFocus(int direction, int buttonsPressed);
 
 private:
@@ -181,7 +184,8 @@ private:
 	int page, focus, card, held;     /* held: the Mii picked up (pad, or a pointer click), -1 none */
 	int coop;                        /* the port whose Co-Op players are shown, -1 the ports */
 	bool onCards, onEdit, dragging, pointer;
-	bool backPending;                /* a pointer B went down over a coin or card: a Back unless A joins it as a drag before B is let go */
+	bool padMark;                    /* a pad pressed since the pointer last did: its focus (onCards, card, focus, onEdit) is drawn beside the pointer's */
+	bool backPending;             /* a pointer B went down over a coin or card: a Back unless A joins it as a drag before B is let go */
 	int ptrChan;                     /* the remote the pointer is, -1 none */
 	char editKey[PLAYERS_KEY];       /* the Mii whose player settings show, "" the board */
 	int editRow;                     /* the settings' focus: 0 the account, 1 Official */
@@ -198,6 +202,7 @@ private:
 	int onPage() const { int n = players_count() - page * PER_PAGE; return n < 0 ? 0 : n < PER_PAGE ? n : PER_PAGE; }
 	void seatOn(int c, int mii);
 	void pointerBack();
+	bool padFocusShown() const { return !pointer || padMark; }   /* no remote aimed: always; else after a pad's press */
 	void openCoop(int port);
 	void leaveCoop() { card = coop == 1 && padType[0] == PADTYPE_MULTITAP ? 4 : coop; coop = -1; }
 	void drawCoin(menu::Graphics &gfx, int i, int x, int y, int size, u8 alpha);
@@ -345,7 +350,7 @@ void PlayersBoard::drawCard(menu::Graphics &gfx, int c)
 	const Rect &r = cards[c];
 	int seat = seats[c], mii = players_find(playerSeat[seat]);
 	bool big = r.w > 200, group = isGroup(seat), pad = padConnected(seat);
-	bool focused = pointer ? held >= 0 && cardAt(px, py) == c : onCards && card == c;
+	bool focused = (padFocusShown() && onCards && card == c) || (pointer && held >= 0 && cardAt(px, py) == c);
 
 	if (focused)
 		fill(gfx, r.x - 3, r.y - 3, r.w + 6, r.h + 6, RED);
@@ -418,6 +423,9 @@ void PlayersBoard::readPointer()
 	if (backPending && (btns & WPAD_BUTTON_A))
 		backPending = false;
 	else if (backPending && !(btns & WPAD_BUTTON_B)) {
+#ifdef PERF_PROF   /* scripts/menu_back_real.py players_b: why the waiting B ran */
+		SysPrintf("PB why=%s\n", pointer ? "released" : "left");
+#endif
 		backPending = false;
 		pointerBack();
 	}
@@ -436,6 +444,9 @@ void PlayersBoard::readPointer()
 		int k = coinAt(px, py), c = cardAt(px, py);
 		int mii = k >= 0 ? page * PER_PAGE + k : c >= 0 && !isGroup(seats[c]) ? players_find(playerSeat[seats[c]]) : -1;
 		if (mii >= 0) {
+#ifdef PERF_PROF
+			SysPrintf("PD drag mii=%d\n", mii);
+#endif
 			held = mii;
 			dragging = true;
 		}
@@ -535,6 +546,15 @@ void PlayersBoard::paint(menu::Graphics &gfx)
 {
 	layout();
 	readPointer();
+#ifdef PERF_PROF   /* whose focus mark the board draws, when it changes: 0 the pointer's only, 1 the pad's too, 2 no remote aimed (scripts/menu_back_real.py --pb) */
+	{
+		static int lastMark = -1;
+		const int mark = !pointer ? 2 : padFocusShown() ? 1 : 0;
+		if (mark != lastMark)
+			SysPrintf("PM mark=%d\n", mark);
+		lastMark = mark;
+	}
+#endif
 	if (editKey[0]) {
 		drawEdit(gfx);
 		return;
@@ -565,7 +585,7 @@ void PlayersBoard::paint(menu::Graphics &gfx)
 		if (dragging && held == i)
 			continue;
 		int seat = seatOf(i);
-		if (!onCards && !onEdit && focus == k && (held < 0 || dragging))
+		if (padFocusShown() && !onCards && !onEdit && focus == k && (held < 0 || dragging))
 			ring(gfx, x + COIN / 2, y + COIN / 2, COIN / 2 + 1, COIN / 2 + 5, RED);
 		drawCoin(gfx, i, x, y, COIN, seat >= 0 && held != i ? 115 : 255);
 		if (*players_account(players_get(i)->key)) {   /* linked to a RetroAchievements account */
@@ -580,7 +600,7 @@ void PlayersBoard::paint(menu::Graphics &gfx)
 		}
 	}
 	if (n > 0) {   /* the Edit slot: a Mii dropped here opens its player settings */
-		if (onEdit || (pointer && held >= 0 && editAt(px, py)))
+		if ((padFocusShown() && onEdit) || (pointer && held >= 0 && editAt(px, py)))
 			ring(gfx, EDIT_X, EDIT_Y, EDIT_R + 1, EDIT_R + 5, RED);
 		slot(gfx, EDIT_X, EDIT_Y, EDIT_R - 2);
 		if (onEdit && held >= 0)
@@ -660,11 +680,15 @@ menu::Component *PlayersBoard::updateFocus(int direction, int buttonsPressed)
 		return updateEdit(direction, a, b);
 
 	if (menu::Focus::getInstance().actionIsPointer() && ptrChan >= 0) {   /* the pointing remote's own press, not a pad's */
+		if (a || b) padMark = false;
 		const bool aHeld = (menu::Input::getInstance().getWpad()[ptrChan].btns_h & WPAD_BUTTON_A) != 0;
 		int k = coinAt(px, py), c = cardAt(px, py);
 		if (b && !aHeld && !dragging) {   /* B anywhere: put back, leave Co-Op, Back */
 			/* A drag is A+B held on a Mii, and the two rarely land on one frame: over a coin or
 			 * card the B waits (readPointer) to see whether the A follows. Over empty space it goes at once. */
+#ifdef PERF_PROF
+			SysPrintf("PW at=%d,%d coin=%d card=%d\n", px, py, k, c);   /* where a pointer B went down */
+#endif
 			if (k >= 0 || c >= 0) backPending = true;
 			else pointerBack();
 		} else if (a && !b) {
@@ -680,6 +704,7 @@ menu::Component *PlayersBoard::updateFocus(int direction, int buttonsPressed)
 		return this;
 	}
 
+	if (direction != menu::Focus::DIRECTION_NONE || a || b) padMark = true;   /* a press, not the Cursor's hover or the list repeat */
 	if (onEdit) {   /* the Edit slot: a Mii in hand opens its settings */
 		if (direction == menu::Focus::DIRECTION_LEFT && held < 0) { onEdit = false; focus = n < COLS ? n - 1 : COLS - 1; }
 		else if (direction == menu::Focus::DIRECTION_RIGHT && held < 0 && page + 1 < pages()) { onEdit = false; turnPage(1); }

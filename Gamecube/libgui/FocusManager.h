@@ -32,10 +32,6 @@ public:
 	void addComponent(Component* component);
 	void removeComponent(Component* component);
 	Frame* getCurrentFrame();
-#ifdef PERF_PROF
-	/* Debug: writes the frame's buttons and their focus links to the log (menu focus check). */
-	void logGraph(const char *tag);
-#endif
 	void setCurrentFrame(Frame* frame);
 	/* The remote whose pointer is on screen (a source, SRC_WII + channel; -1 none): on a shared page the Cursor
 	 * runs that remote's A and B, so updateFocus leaves those two to it. Every other controller still presses. */

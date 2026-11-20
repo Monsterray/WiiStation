@@ -414,19 +414,13 @@ void Focus::updateFocus()
 		}
 		else if (!freezeAction && down && (srcShown[s] || joinTarget))
 		{
-			/* A script's keys (pad 0) act at once, as they always did (the shared focus had the
-			 * default lit every frame, so a script's first press moves from it: old walks rely
-			 * on that); any other controller's first press only joins: its focus appears on
-			 * the page's default button. */
+			/* Any controller's first press only joins: its focus appears on the page's default button. */
 			if (!srcShown[s])
 			{
 				srcOwner[s] = joinTarget;
 				srcShown[s] = true;
-				if (!(s == SRC_GC && menu_script_keys))
-				{
-					relight();
-					continue;
-				}
+				relight();
+				continue;
 			}
 			Component* owner = srcOwner[s];
 			for (int t=0; t<NUM_SRC; t++)		/* only this one is lit while it presses */
@@ -624,40 +618,6 @@ void Focus::removeComponent(Component* component)
 		focusList.erase(iter);
 	}
 }
-
-#ifdef PERF_PROF
-/* One line per button of the frame on screen: where it is, whether it can take focus, and where each
- * direction leads (an index into the same listing, -1 for none). scripts/menu_focus_check.py reads it. */
-void Focus::logGraph(const char *tag)
-{
-	if (!currentFrame)
-		return;
-	const ComponentList &kids = currentFrame->children();
-	Button *btn[96];
-	int n = 0;
-	for (ComponentList::const_iterator it = kids.begin(); it != kids.end() && n < 96; ++it)
-		if ((*it)->getType() == Component::TYPE_BUTTON && (*it)->isVisible())
-			btn[n++] = static_cast<Button *>(*it);
-	int def = -1;
-	for (int i = 0; i < n; i++)
-		if (btn[i] == currentFrame->getDefaultFocus())
-			def = i;
-	SysPrintf("FG %s n=%d back=%d default=%d\n", tag, n, currentFrame->hasBack() ? 1 : 0, def);
-	for (int i = 0; i < n; i++) {
-		int l[5] = { -1, -1, -1, -1, -1 };
-		for (int d = DIRECTION_LEFT; d <= DIRECTION_UP; d++) {
-			Component *t = btn[i]->focusTarget(d);
-			for (int j = 0; t && j < n; j++)
-				if (btn[j] == t)
-					l[d] = j;
-		}
-		SysPrintf("FGB %s %d \"%s\" %d %d %d %d act=%d ok=%d L=%d R=%d D=%d U=%d\n", tag, i, btn[i]->getText(),
-		          (int)btn[i]->getX(), (int)btn[i]->getY(), (int)btn[i]->getWidth(), (int)btn[i]->getHeight(),
-		          btn[i]->getActive() ? 1 : 0, btn[i]->canTakeFocus() ? 1 : 0,
-		          l[DIRECTION_LEFT], l[DIRECTION_RIGHT], l[DIRECTION_DOWN], l[DIRECTION_UP]);
-	}
-}
-#endif /* PERF_PROF */
 
 Frame* Focus::getCurrentFrame()
 {

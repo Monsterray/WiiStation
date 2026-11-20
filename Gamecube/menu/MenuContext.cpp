@@ -182,19 +182,6 @@ bool MenuContext::isRunning()
 		static int framesUntilMenuPage = 30, framesUntilOpenPage = 10;
 		unsigned page = 0;
 		static unsigned tourI, tourWait;
-#ifdef PERF_PROF   /* the focus probes (menu_focus_check.py, menu_back_real.py): debug builds only */
-		/* A scripted page: 30 frames on, once it has settled, its buttons and focus links go to the
-		 * log (scripts/menu_focus_check.py reads them). */
-		static unsigned graphPage, graphIn, graphLogged;
-		if (graphIn && --graphIn == 0) {
-			if (graphPage != graphLogged) {   /* a page the tour repeats is logged once (tty.log holds 64 KB) */
-				char tag[16];
-				snprintf(tag, sizeof tag, "p%u", graphPage);
-				menu::Focus::getInstance().logGraph(tag);
-				graphLogged = graphPage;
-			}
-		}
-#endif
 		if (tourI && tourI < autoinput_menutours && --tourWait == 0) {
 			page = autoinput_menutour[tourI++];
 			tourWait = autoinput_menutourgap ? autoinput_menutourgap : 60;
@@ -229,8 +216,6 @@ bool MenuContext::isRunning()
 		}
 		if (page) {
 #ifdef PERF_PROF
-			graphPage = page;
-			graphIn = 30;
 			SysPrintf("TP page=%u\n", page);   /* a tour page opens: scripts/menu_back_real.py reads the B presses that follow */
 #endif
 			labPages++;

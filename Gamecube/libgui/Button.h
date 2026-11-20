@@ -109,7 +109,7 @@ public:
 	/* A button takes focus only when it is shown and active (Component::isVisible, getActive). */
 	bool canTakeFocus();
 	/* Where a press in that direction would move focus from this button: the first link that can take focus,
-	 * followed through the buttons that cannot; NULL when there is none. Changes nothing (the focus dump uses it). */
+	 * followed through the buttons that cannot; NULL when there is none. Changes nothing. */
 	Component* focusTarget(int direction);
 	const char *getText() const { return buttonText && *buttonText ? *buttonText : ""; }
 	void setButtonColors(GXColor *colors);

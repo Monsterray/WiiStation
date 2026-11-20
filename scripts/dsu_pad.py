@@ -65,7 +65,7 @@ def pad_data(state, counter):
             b[ANALOG[name]] = 255
         elif name in STICK:
             offset, value = STICK[name]
-            b[offset] = value
+            b[offset] = round(128 + (value - 128) * min(on, 1.0))   # on is the deflection, 1 = full
     body = PORT_INFO[:11] + b"\x01" + struct.pack("<I", counter) + bytes(b[:20]) + bytes(12) + \
         struct.pack("<Q6f", int(time.monotonic() * 1e6), 0, 1, 0, 0, 0, 0)
     return message(0x100002, body)
@@ -91,7 +91,7 @@ def serve(args):
             if s is control:            # "NAME=1 NAME=0 ..."
                 for item in data.decode().split():
                     name, _, value = item.partition("=")
-                    state[name.upper()] = value == "1"
+                    state[name.upper()] = float(value or 0)   # a stick takes a deflection 0..1, a button 0 or 1
                 continue
             if len(data) < 20 or data[:4] != b"DSUC":
                 continue

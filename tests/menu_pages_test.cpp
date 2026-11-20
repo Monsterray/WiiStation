@@ -249,7 +249,8 @@ static bool known(const char *page, int kind)
  *  - a link goes to a focusable control on its side of the source, or wraps round to the far side
  *    when nothing lies on its side;
  *  - a link is never missing while a focusable control lies strictly on that side (no dead end), except
- *    off a list item, whose Left/Right belong to the list. */
+ *    off a list item, whose Left/Right belong to the list;
+ *  - every focusable control can be reached from the default by following links. */
 static void checkFocusGraph(const Page &p, const Layout &lay, const char *name)
 {
 	bool pressable = false, any = false;
@@ -297,6 +298,27 @@ static void checkFocusGraph(const Page &p, const Layout &lay, const char *name)
 				snprintf(what, sizeof what, "dead end: '%s' has no link %d though a control lies that way", s.text, d);
 				check(false, what, name);
 			}
+		}
+	}
+	/* every focusable control can be reached from the default by following links */
+	if (any && lay.defaultFocus >= 0) {
+		bool seen[MAX_CONTROLS] = { false };
+		int todo[MAX_CONTROLS], nt = 0;
+		seen[lay.defaultFocus] = true;
+		todo[nt++] = lay.defaultFocus;
+		while (nt > 0) {
+			const Control &s = lay.c[todo[--nt]];
+			for (int d = 0; d < DIR_COUNT; d++)
+				if (s.link[d] >= 0 && s.link[d] < lay.n && !seen[s.link[d]]) {
+					seen[s.link[d]] = true;
+					todo[nt++] = s.link[d];
+				}
+		}
+		for (int i = 0; i < lay.n; i++) {
+			char what[160];
+			snprintf(what, sizeof what, "'%s' is reachable from the default focus", lay.c[i].text);
+			if (lay.c[i].focusable)
+				check(seen[i], what, name);
 		}
 	}
 }
