@@ -34,6 +34,7 @@
 #include "../libgui/CursorManager.h"
 #include "MenuGlue.h"
 #include "MenuPageView.h"
+#include "pages/FreePages.h"
 extern "C" {
 #include "../gc_input/controller.h"
 #include "../wiiSXconfig.h"
@@ -67,12 +68,7 @@ static const int NUM_FRAME_BUTTONS = NUM_PRESETS + NUM_INDICATORS;
 static char indicatorNames[NUM_INDICATORS][10] = {
 	"L1", "L2", "Select", "Start", "R1", "R2", "Up", "Left", "Right", "Down",
 	"Tri", "Squ", "Cir", "Cro", "L Stick", "R Stick", "L3", "R3" };
-static const float indicatorRect[NUM_INDICATORS][4] = {
-	{140, 130,  80, 40}, {140, 180,  80, 40}, {235, 140,  80, 40}, {325, 140,  80, 40},
-	{420, 130,  80, 40}, {420, 180,  80, 40}, { 75, 230,  80, 40}, { 30, 280,  80, 40},
-	{120, 280,  80, 40}, { 75, 330,  80, 40}, {485, 230,  80, 40}, {440, 280,  80, 40},
-	{530, 280,  80, 40}, {485, 330,  80, 40}, {160, 345, 100, 40}, {380, 345, 100, 40},
-	{235, 395,  80, 40}, {325, 395,  80, 40} };
+typedef char coop_rects_match[NUM_INDICATORS == COOP_INDICATORS && COOP_LAYOUT_CUSTOM == COOP_PRESET_COUNT ? 1 : -1];
 static char presetNames[NUM_PRESETS][16];
 
 /* Button i (coop.c coop_button_names' order, which is this page's) on or off for this
@@ -113,13 +109,6 @@ static char *buttonStrings[NUM_FRAME_BUTTONS];
 static char titleString[64];
 static menu::glue::Editor *editor;	/* the 24 buttons and the title: layout, focus, click by id */
 
-/* Presets in two rows of three: 0..2 at y=12, 3..5 at y=50, 34 high, clear of the title */
-static void presetRect(int i, float *x, float *y)
-{
-	*x = 20.0f + 205.0f * (i % 3);
-	*y = i < 3 ? 12.0f : 50.0f;
-}
-
 /* Each button at its rectangle, the title centred at y 112 (no logo). Focus is the engine's geometry rule. */
 CustomizeCoopFrame::CustomizeCoopFrame()
 {
@@ -127,21 +116,15 @@ CustomizeCoopFrame::CustomizeCoopFrame()
 	editor = new menu::glue::Editor(this, NUM_FRAME_BUTTONS, 0, coopClick, NULL, Func_ReturnFromCustomizeCoopFrame);
 	for (int i = 0; i < NUM_FRAME_BUTTONS; i++)
 	{
-		float x, y, w, h;
 		if (i < NUM_PRESETS)
 		{
 			snprintf(presetNames[i], sizeof(presetNames[i]), "%s", coop_layout_names[i]);
 			buttonStrings[i] = presetNames[i];
-			presetRect(i, &x, &y);
-			w = 190.0f; h = 34.0f;
 		}
 		else
-		{
 			buttonStrings[i] = indicatorNames[i - NUM_PRESETS];
-			const float *r = indicatorRect[i - NUM_PRESETS];
-			x = r[0]; y = r[1]; w = r[2]; h = r[3];
-		}
-		editor->add(i, BTN_A_SEL, &buttonStrings[i], x, y, w, h);
+		const FreeRect r = i < NUM_PRESETS ? coopPresetRect(i) : COOP_RECT[i - NUM_PRESETS];
+		editor->add(i, BTN_A_SEL, &buttonStrings[i], r.x, r.y, r.w, r.h);
 	}
 	editor->setTitle(titleString, 112.0f);
 	editor->relayout(false);	/* the title's box is made here, after the buttons */

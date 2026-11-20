@@ -34,6 +34,7 @@
 #include "../libgui/MessageBox.h"
 #include "MenuGlue.h"
 #include "MenuPageView.h"
+#include "pages/FreePages.h"
 //#include "../main/timers.h"
 //#include "../main/wii64config.h"
 
@@ -137,50 +138,46 @@ struct ConfigButtonInfo
 	menu::Button	*button;
 	int				buttonStyle;
 	char*			buttonString;
-	float			x;
-	float			y;
-	float			width;
-	float			height;
 	ButtonFunc		clickedFunc;
 } FRAME_BUTTONS[NUM_FRAME_BUTTONS] =
-{ //	button	buttonStyle buttonString		x		y		width	height	clickFunc
-	{	NULL,	BTN_STD,	TITLE_STRING,		 20.0,	 20.0,	280.0,	40.0,	Func_NextPad  }, // The pad, a Cycle (Next Pad)
-	{	NULL,	BTN_STD,	FRAME_STRINGS[1],	500.0,	 68.0,	120.0,	40.0,	Func_DefaultConfig  }, // Built-in: the shipped mapping
-	{	NULL,	BTN_STD,	FRAME_STRINGS[2],	 20.0,	 68.0,	220.0,	40.0,	Func_ToggleConfigSlot  }, // The slot, a Cycle
-	{	NULL,	BTN_STD,	FRAME_STRINGS[3],	250.0,	 68.0,	 80.0,	40.0,	Func_LoadConfig  }, // Load Config
-	{	NULL,	BTN_STD,	FRAME_STRINGS[4],	340.0,	 68.0,	 80.0,	40.0,	Func_SaveConfig  }, // Save Config
+{ //	button	buttonStyle buttonString	clickFunc (the rectangle is CB_RECT[i], pages/FreePages.h)
+	{	NULL,	BTN_STD,	TITLE_STRING,	Func_NextPad  }, // The pad, a Cycle (Next Pad)
+	{	NULL,	BTN_STD,	FRAME_STRINGS[1],	Func_DefaultConfig  }, // Built-in: the shipped mapping
+	{	NULL,	BTN_STD,	FRAME_STRINGS[2],	Func_ToggleConfigSlot  }, // The slot, a Cycle
+	{	NULL,	BTN_STD,	FRAME_STRINGS[3],	Func_LoadConfig  }, // Load Config
+	{	NULL,	BTN_STD,	FRAME_STRINGS[4],	Func_SaveConfig  }, // Save Config
 
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[5],	 15.0,	135.0,	110.0,	40.0,	Func_ToggleButtonExit  }, // Toggle Button Exit
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[5],	Func_ToggleButtonExit  }, // Toggle Button Exit
 
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[6],	140.0,	130.0,	 80.0,	40.0,	Func_ToggleButtonL1  }, // Toggle Button L1
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[7],	140.0,	180.0,	 80.0,	40.0,	Func_ToggleButtonL2  }, // Toggle Button L2
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[8],	235.0,	140.0,	 80.0,	40.0,	Func_ToggleButtonSelect  }, // Toggle Button Select
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[9],	325.0,	140.0,	 80.0,	40.0,	Func_ToggleButtonStart  }, // Toggle Button Start
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[10],	420.0,	130.0,	 80.0,	40.0,	Func_ToggleButtonR1  }, // Toggle Button R1
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[11],	420.0,	180.0,	 80.0,	40.0,	Func_ToggleButtonR2  }, // Toggle Button R2
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[6],	Func_ToggleButtonL1  }, // Toggle Button L1
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[7],	Func_ToggleButtonL2  }, // Toggle Button L2
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[8],	Func_ToggleButtonSelect  }, // Toggle Button Select
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[9],	Func_ToggleButtonStart  }, // Toggle Button Start
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[10],	Func_ToggleButtonR1  }, // Toggle Button R1
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[11],	Func_ToggleButtonR2  }, // Toggle Button R2
 
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[12],	 75.0,	250.0,	 80.0,	40.0,	Func_ToggleButtonDup  }, // Toggle Button D-up
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[13],	 30.0,	300.0,	 80.0,	40.0,	Func_ToggleButtonDleft  }, // Toggle Button D-left
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[14],	120.0,	300.0,	 80.0,	40.0,	Func_ToggleButtonDright  }, // Toggle Button D-right
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[15],	 75.0,	350.0,	 80.0,	40.0,	Func_ToggleButtonDdown  }, // Toggle Button D-down
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[12],	Func_ToggleButtonDup  }, // Toggle Button D-up
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[13],	Func_ToggleButtonDleft  }, // Toggle Button D-left
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[14],	Func_ToggleButtonDright  }, // Toggle Button D-right
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[15],	Func_ToggleButtonDdown  }, // Toggle Button D-down
 
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[16],	485.0,	250.0,	 80.0,	40.0,	Func_ToggleButtonTri  }, // Toggle Button Triangle
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[17],	440.0,	300.0,	 80.0,	40.0,	Func_ToggleButtonSqu  }, // Toggle Button Square
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[18],	530.0,	300.0,	 80.0,	40.0,	Func_ToggleButtonCir  }, // Toggle Button Circle
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[19],	485.0,	350.0,	 80.0,	40.0,	Func_ToggleButtonCro  }, // Toggle Button Cross
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[16],	Func_ToggleButtonTri  }, // Toggle Button Triangle
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[17],	Func_ToggleButtonSqu  }, // Toggle Button Square
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[18],	Func_ToggleButtonCir  }, // Toggle Button Circle
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[19],	Func_ToggleButtonCro  }, // Toggle Button Cross
 
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[20],	160.0,	345.0,	100.0,	40.0,	Func_ToggleAnalogL  }, // Toggle Analog Stick L
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[21],	380.0,	345.0,	100.0,	40.0,	Func_ToggleAnalogR  }, // Toggle Analog Stick R
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[22],	 95.0,	395.0,	130.0,	40.0,	Func_ToggleInvertYL  }, // Toggle Analog Invert Y L
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[23],	415.0,	395.0,	130.0,	40.0,	Func_ToggleInvertYR  }, // Toggle Analog Invert Y R
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[24],	235.0,	395.0,	 80.0,	40.0,	Func_ToggleButtonL3  }, // Toggle Button L3
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[25],	325.0,	395.0,	 80.0,	40.0,	Func_ToggleButtonR3  }, // Toggle Button R3
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[31],	325.0,	340.0,	 50.0,	40.0,	Func_SensPlus  }, // Stick Sensitivity +
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[28],	265.0,	340.0,	 50.0,	40.0,	Func_SensMinus  }, // Stick Sensitivity -
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[32],	515.0,	135.0,	110.0,	40.0,	Func_ToggleButtonFastF  }, // Toggle Button FastForward
-	{	NULL,	BTN_STD,	FRAME_STRINGS[35],	430.0,	 20.0,	190.0,	40.0,	Func_ToggleGunMouse  }, // Light Gun Off | On, a Cycle (Wiimote only)
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[36],	 15.0,	205.0,	110.0,	40.0,	Func_ToggleButtonScreenshot  }, // Toggle Button Screenshot
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[38],	515.0,	205.0,	110.0,	40.0,	Func_ToggleButtonAnalog  }, // Toggle Button ANALOG
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[20],	Func_ToggleAnalogL  }, // Toggle Analog Stick L
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[21],	Func_ToggleAnalogR  }, // Toggle Analog Stick R
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[22],	Func_ToggleInvertYL  }, // Toggle Analog Invert Y L
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[23],	Func_ToggleInvertYR  }, // Toggle Analog Invert Y R
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[24],	Func_ToggleButtonL3  }, // Toggle Button L3
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[25],	Func_ToggleButtonR3  }, // Toggle Button R3
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[31],	Func_SensPlus  }, // Stick Sensitivity +
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[28],	Func_SensMinus  }, // Stick Sensitivity -
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[32],	Func_ToggleButtonFastF  }, // Toggle Button FastForward
+	{	NULL,	BTN_STD,	FRAME_STRINGS[35],	Func_ToggleGunMouse  }, // Light Gun Off | On, a Cycle (Wiimote only)
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[36],	Func_ToggleButtonScreenshot  }, // Toggle Button Screenshot
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[38],	Func_ToggleButtonAnalog  }, // Toggle Button ANALOG
 };
 
 struct TextBoxInfo
@@ -216,16 +213,16 @@ static float mapMaxWidth[NUM_FRAME_BUTTONS], mapWidth[NUM_FRAME_BUTTONS];
 
 static float maxWidthFor(int i)
 {
-	const ConfigButtonInfo &b = FRAME_BUTTONS[i];
-	float cx = b.x + b.width / 2, half = b.width / 2;
+	const FreeRect &b = CB_RECT[i];
+	float cx = b.x + b.w / 2, half = b.w / 2;
 	float room = cx - 4.0f < 636.0f - cx ? cx - 4.0f : 636.0f - cx;   /* the screen edges */
 	for (int j = 0; j < NUM_FRAME_BUTTONS; j++)
 	{
-		const ConfigButtonInfo &o = FRAME_BUTTONS[j];
-		float ocx = o.x + o.width / 2, d = cx > ocx ? cx - ocx : ocx - cx;
-		if (j == i || o.y >= b.y + b.height || b.y >= o.y + o.height || d < 1.0f)
+		const FreeRect &o = CB_RECT[j];
+		float ocx = o.x + o.w / 2, d = cx > ocx ? cx - ocx : ocx - cx;
+		if (j == i || o.y >= b.y + b.h || b.y >= o.y + o.h || d < 1.0f)
 			continue;   /* not beside it */
-		float free = d - half - o.width / 2;   /* between the two as the table has them */
+		float free = d - half - o.w / 2;   /* between the two as the table has them */
 		float r = half + (free - MAP_GAP) / 2;
 		if (r < room) room = r;
 	}
@@ -242,10 +239,10 @@ static void fitMappingButtons(menu::Frame *frame)
 		btn->fitToLabel();
 		float w = btn->getWidth();
 		if (w == mapWidth[i]) continue;
-		const ConfigButtonInfo &b = FRAME_BUTTONS[i];
-		float x = floorf(b.x + b.width / 2 - w / 2);   /* whole pixels: see Button::fitToLabel */
-		btn->setBounds(x, b.y, w, b.height);
-		menu::Cursor::getInstance().moveComponent(frame, btn, x, x + w, b.y, b.y + b.height);
+		const FreeRect &b = CB_RECT[i];
+		float x = floorf(b.x + b.w / 2 - w / 2);   /* whole pixels: see Button::fitToLabel */
+		btn->setBounds(x, b.y, w, b.h);
+		menu::Cursor::getInstance().moveComponent(frame, btn, x, x + w, b.y, b.y + b.h);
 		mapWidth[i] = w;
 	}
 }
@@ -269,13 +266,12 @@ ConfigureButtonsFrame::ConfigureButtonsFrame()
 		/* the table's rectangle is the button's, the Cursor's and the layout's (style A makes itself 56 high; the
 		 * table's rows are 40 apart in places) */
 		FRAME_BUTTONS[i].button = cbEd->add(i, FRAME_BUTTONS[i].buttonStyle, &FRAME_BUTTONS[i].buttonString,
-										FRAME_BUTTONS[i].x, FRAME_BUTTONS[i].y,
-										FRAME_BUTTONS[i].width, FRAME_BUTTONS[i].height);
+										CB_RECT[i].x, CB_RECT[i].y, CB_RECT[i].w, CB_RECT[i].h);
 		if (isMapping(i))
 		{
 			mapMaxWidth[i] = maxWidthFor(i);
 			FRAME_BUTTONS[i].button->setPadding(10.0f, 6.0f);   /* tight: the slots are 90 apart */
-			FRAME_BUTTONS[i].button->setMinWidth(FRAME_BUTTONS[i].width);
+			FRAME_BUTTONS[i].button->setMinWidth(CB_RECT[i].w);
 			FRAME_BUTTONS[i].button->setMaxWidth(mapMaxWidth[i]);
 			FRAME_BUTTONS[i].button->setAutoSize(menu::Button::BTN_FIT_WIDTH);
 			mapWidth[i] = -1.0f;   /* placed on the first draw */

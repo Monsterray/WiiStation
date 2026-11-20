@@ -9,6 +9,7 @@
 #include "../Gamecube/menu/pages/OptionsPages.h"
 #include "../Gamecube/menu/pages/SettingsPages.h"
 #include "../Gamecube/menu/pages/ActionPages.h"
+#include "../Gamecube/menu/pages/FreePages.h"
 
 #include "menu_engine/font_metrics.h"
 
@@ -513,6 +514,43 @@ static void checkShippedPages(const char *root)
 		check(STD_DISC_X + STD_DISC_D < STD_DISC_TEXT_X, "the band's text starts right of the disc", "ISO Info (disc band)");
 		check(STD_DISC_LINE2_Y + 16 <= STD_DISC_ROWS_Y0 && STD_DISC_Y + STD_DISC_D <= STD_DISC_ROWS_Y0, "the band ends above the rows", "ISO Info (disc band)");
 		check(STD_DISC_Y + STD_DISC_D <= STD_LOGO_Y && STD_CTRL_X1 <= STD_LOGO_X + STD_LOGO_W, "the band is clear of the logo box", "ISO Info (disc band)");
+	}
+	/* The two pages that are a controller picture (Editor::relayout's page, rectangles from pages/FreePages.h):
+	 * all buttons shown and active, the engine's geometry rule over them, the same focus-graph checks. */
+	{
+		static FreeButton fb[CB_BUTTONS];
+		static char title[] = "PSX Port 1, player 1: GameCube pad 1";
+		for (int pg = 0; pg < 2; pg++) {
+			Page p;
+			memset(&p, 0, sizeof p);
+			memset(fb, 0, sizeof fb);
+			int n = 0;
+			if (pg == 0) {
+				for (int i = 0; i < CB_BUTTONS; i++, n++) {
+					const FreeRect &r = CB_RECT[i];
+					fb[n].text = r.name; fb[n].x = r.x; fb[n].y = r.y; fb[n].w = r.w; fb[n].h = r.h;
+				}
+				p.wrap = true;			/* the old table wrapped at the screen edges */
+			} else {
+				for (int i = 0; i < COOP_PRESET_COUNT + COOP_INDICATORS; i++, n++) {
+					const FreeRect r = i < COOP_PRESET_COUNT ? coopPresetRect(i) : COOP_RECT[i - COOP_PRESET_COUNT];
+					fb[n].text = r.name; fb[n].x = r.x; fb[n].y = r.y; fb[n].w = r.w; fb[n].h = r.h;
+				}
+				p.title = title;
+				p.titleY = 112.0f;
+			}
+			p.logo = LOGO_SPOT_NONE;
+			p.focus = FOCUS_GEOMETRY;
+			p.freeButtons = fb; p.nFreeButtons = n;
+			/* Focus only: the labels here are short names, the frames fit the real ones to the buttons (checkLayout's
+			 * label-width test is for the standard pages). */
+			static Layout lay;
+			const char *name = pg == 0 ? "Configure Buttons" : "Customize Co-Op";
+			check(layoutPage(p, kFont, lay) >= 0, "layoutPage accepts the page", name);
+			linkFocus(p, lay);
+			check(checkSymmetry(name, p, lay) == 0, "focus links are two-way", name);
+			checkFocusGraph(p, lay, name);
+		}
 	}
 	printf("shipped pages through the engine: %d checks\n", checks - before);
 }
