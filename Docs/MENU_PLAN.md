@@ -95,14 +95,26 @@ pad, Wii Remote, Wii Remote with a Nunchuk or a Classic Controller plugged in, o
   its own Back; the run reports how many).
 - **Flows**, the way a person gets there (A presses, then B): Settings > General > Memory, Current ISO > Show ISO Info
   and Main > Players, for all five controllers. The pad Players flow runs with a remote aimed at the screen.
+- **The Players board with a remote aimed** (`--pb`): `drag_then_tap` (a drag that ends on a coin, then a tap on Back:
+  the drag must not leave the page; Back runs only after the press is released), `leave_while_held` (the pointer leaves
+  the button while held: no Back) and `pad_mark` (a pad press shows the shared focus mark beside the pointer's
+  highlight; a pointer press clears it). Shared pages have one focus mark, so a pad press lights that one.
 - Breaking the code makes them fail: the unjoined Back removed, the Classic B removed, and the old early return on a shared
-  page (`.runs/mbr_k1_*`, `.runs/mbr_p0_*`).
+  page (`.runs/mbr_k1_*`, `.runs/mbr_p0_*`); for `--pb`, Back that never waits for the release (`drag_then_tap` and
+  `leave_while_held`), a left button not counted (`leave_while_held`) and a pad mark hidden while a pointer is shown
+  (`pad_mark`).
 - A Nunchuk or Classic Controller must be plugged in after the remote connects: Dolphin attaches an extension that is
   already there at the first connection, and libogc then never handshakes it (`WPAD_Probe` stays 0). The test plugs it in
-  15 s after the pad connects and the debug build logs `WX chan= exp=` (1 Nunchuk, 2 Classic).
+  10 s after the pad connects and the debug build logs `WX chan= exp=` (1 Nunchuk, 2 Classic).
+- Last full pass on the final build: the tour (19 pages; pad joined and unjoined, remote, Nunchuk, Classic and pointer
+  joined: 6 runs, all pages left on the first B), the three flows for all five controllers (15 runs) and the three `--pb`
+  scenarios. The scripted walks in `scripts/autoinput` start with a join press (Start), so they run on the same code as a
+  player's first press; each gave the same page changes and key presses as before the join gate was removed.
 The focus graph (defaults, links, dead ends, reachability) is checked on the host for every engine page, in
-`tests/menu_pages_test.cpp` (`checkFocusGraph`). Pages with hand-placed buttons (Players, Co-Op, Configure Buttons) are
-covered by the tour and flows above, not by a graph check.
+`tests/menu_pages_test.cpp` (`checkFocusGraph`), and for Configure Buttons and Customize Co-Op too: their rectangles
+are in `Gamecube/menu/pages/FreePages.h`, which the frames and the test both read. Not graph-checked: Configure Input (its
+buttons, shown and active states and hand links are set at run time by the frame) and Players (one board component; the
+cards, coins, Edit ring and pages are the board's own state machine, covered by the flows and the `--pb` scenarios).
 Not checked: real hardware (the Wiis run older builds).
 
 ### 1.4 The screen types
