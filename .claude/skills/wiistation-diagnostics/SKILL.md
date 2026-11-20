@@ -26,7 +26,7 @@ probe you can think of, because a build plus run costs about five minutes.
    works the same way) is left alone; the run goes ahead beside it and shares the CPU.
 
 2. **Decide what would distinguish the hypotheses, then instrument for all of them at once.**
-   The debug build (`bash scripts/build.sh debug`, only through the devkitPro bash — see
+   The debug build (`bash scripts/wsx.sh build debug all`, which runs `build.sh` through the devkitPro bash — see
    [references/tooling-pitfalls.md](references/tooling-pitfalls.md)) has `PERF_INC`
    counters, a per-present report in `perf.log`, a primitive trace (`ptrace.log`) that can be
    armed at a scheduled vblank, a one-shot VRAM dump, and custom trace lines you can emit
@@ -90,7 +90,7 @@ machinery decides what it may capture, why off-screen primitives go to the softw
 rasterizer, how the SIO decides a pad exists, and a GP0 command cheat sheet for reading
 traces. Read it before forming a theory about display buffers, textures or input.
 
-[references/case-studies.md](references/case-studies.md) walks through eight solved bugs as
+[references/case-studies.md](references/case-studies.md) walks through the solved bugs as
 symptom → probe → mechanism, including the wrong turns; skim it to calibrate how much theory
 a run should be spent on.
 
@@ -114,8 +114,9 @@ settings) to its vtable, its selector and its traps; start there before adding o
   already going, `wsx.sh wait NAME` (never `sleep N; tail`). `wsx.sh run` is short and fast by
   default (120 s, `--fast`; no speed in its verdict): add `--realtime` for anything about
   timing or sound rate control; chains stay real time. To test a moment in a game, start from
-  the state library (`wsx.sh states`, Docs/SAVE_STATES.md) with `abstate` instead of playing there. The 2026-11-09 audit found 97% of
-  result reads were hand-rolled (744 inline parsers, 999 frame images): about 3 h a week.
+  the state library (`wsx.sh states`, Docs/SAVE_STATES.md) with `abstate` instead of playing there.
+  Don't hand-roll parsers or open frame images to read a result: the verdict is faster and
+  cheaper.
 - **Code structure:** use the codebase MCP (`search_graph`, `trace_path`, `get_code_snippet`,
   project `wiistation`) for callers, callees and globals before grepping. Caveat: it cannot
   parse `GlesGpu/gpuVramReadback.inc` (unity-build include); grep that file. The Dolphin
