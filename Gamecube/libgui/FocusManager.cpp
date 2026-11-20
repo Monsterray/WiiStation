@@ -200,6 +200,7 @@ static bool srcKeys(int s, SrcKeys &k)
 Focus::Focus()
 		: pointerSrc(-1),
 		  actionSrc(-1),
+		  padShown(false),
 		  pressed(false),
 		  frameSwitch(true),
 		  clearInput(true),
@@ -294,6 +295,7 @@ void Focus::updateFocus()
 	if (frameSwitch)
 	{
 		shared = nowShared;
+		padShown = false;
 		hideAll();
 		if(primaryFocusOwner) primaryFocusOwner->setFocus(false);
 		joinTarget = NULL;
@@ -402,8 +404,10 @@ void Focus::updateFocus()
 
 		if (shared)
 		{
-			/* a pad's press while a remote is aimed: the one focus is hidden then (setPointer), and a hidden button takes no press */
-			if (primaryFocusOwner && (focusDirection != DIRECTION_NONE || buttonsDown)) primaryFocusOwner->setFocus(true);
+			/* a pad's press while a remote is aimed: the one focus is hidden then (setPointer), and a hidden button takes no press:
+			 * it shows again, and stays shown until the pointer presses (setPointer) */
+			if (focusDirection != DIRECTION_NONE || buttonsDown) padShown = true;
+			if (primaryFocusOwner && padShown) primaryFocusOwner->setFocus(true);
 			primaryFocusOwner = pressOn(primaryFocusOwner, focusDirection, buttonsDown, s);
 		}
 		else if (!freezeAction && down && !srcShown[s] && (buttonsDown & ACTION_BACK))
@@ -456,6 +460,12 @@ void Focus::updateFocus()
 		primaryFocusOwner = pressOn(primaryFocusOwner, repDir, 0);
 	}
 	listRepeat = false;
+#ifdef PERF_PROF   /* the shared focus, with a remote aimed, as the frame is drawn: each change (scripts/menu_back_real.py --pb shared_pad_focus) */
+	static int lastShown = -1;
+	const int shownNow = shared && pointerSrc >= 0 && primaryFocusOwner ? (primaryFocusOwner->getFocus() ? 1 : 0) : -1;
+	if (shownNow != lastShown && shownNow >= 0) SysPrintf("FS shown=%d\n", shownNow);
+	lastShown = shownNow;
+#endif
 }
 
 /* A small icon in front of a tile's label (none yet: drawTile takes NULL) */
@@ -576,6 +586,7 @@ Component* Focus::pressOn(Component* target, int direction, int buttons, int sou
 	Component* prevOwner = actionOwner;
 	const int prevSrc = actionSrc;
 	actionSrc = source;
+	if (buttons && direction == DIRECTION_NONE && source >= 0 && source == pointerSrc) padShown = false;   /* the pointer's own press */
 #ifdef PERF_PROF   /* every B a controller delivers, once, from the pointer or a pad (the page it changes is the EF line, MenuContext.cpp): scripts/menu_back_real.py */
 	if ((buttons & ACTION_BACK) && source >= 0)
 		SysPrintf("BD src=%d shown=%d shared=%d ptr=%d\n", source, srcShown[source] ? 1 : 0, shared ? 1 : 0, shared && source == pointerSrc ? 1 : 0);
@@ -634,7 +645,7 @@ void Focus::setCurrentFrame(Frame* frame)
 void Focus::setPointer(int source)
 {
 	pointerSrc = source;
-	if (primaryFocusOwner) primaryFocusOwner->setFocus(source < 0);   /* the focus ring hides while a pointer is aimed */
+	if (primaryFocusOwner) primaryFocusOwner->setFocus(source < 0 || padShown);   /* the focus ring hides while a pointer is aimed, unless a pad pressed since the pointer did */
 }
 
 void Focus::clearInputData()

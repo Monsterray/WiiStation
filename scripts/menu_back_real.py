@@ -58,7 +58,7 @@ def dsu(device_line, **groups):
     return device_line + "".join(f"{k} = {v}\n" for k, v in groups.items())
 
 
-def controllers(kind, flow=False):
+def controllers(kind):
     """GCPadNew.ini and WiimoteNew.ini text for a tested type: the tested controller maps B and Down,
     the joiner (the other family) maps Down only. Controllers not used are off."""
     dev = f"DSUClient/0/{NAME}"
@@ -206,7 +206,7 @@ def analyze_flow(tty, flow, start):
 #  - A pad's press, with the remote aimed, draws the pad's focus mark as well (gc kind: a pad plus a remote that points).
 # scenario: (kind, steps, the events the page must log in order: only the kinds named here are compared). A step is a pause in
 # seconds or (DSU button, value): 1|0, or a stick's deflection 0..1.
-PLAYERS_FRAME = 11   # MenuContext.h FrameIndices
+PLAYERS_FRAME, CONFIGURE_INPUT_FRAME = 11, 5   # MenuContext.h FrameIndices
 PB_X, PB_Y = 0.78, 0.42   # stick deflections (left, down) that put the pointer over the first Mii coin (344 and 276 px per unit)
 PB_SCENARIOS = {
     # B and A held together are a drag: no Back. B tapped afterwards over the same spot is a Back.
@@ -218,12 +218,16 @@ PB_SCENARIOS = {
     # a pad's Down while the remote is aimed: the pad's mark appears (a Dolphin screenshot of it goes to the run folder)
     "pad_mark": ("gc", [1.0, ("DD", 1), 0.15, ("DD", 0), 1.0, ("TOUCH", 1), 0.3, ("TOUCH", 0), 1.0],
                  ["PM 0", "PM 1"]),
+    # the same on a page with one shared focus that is not the Players board (Configure Input, page 20): the pad's focus stays shown
+    "shared_pad_focus": ("gc", [1.0, ("DD", 1), 0.15, ("DD", 0), 1.0, ("DD", 1), 0.15, ("DD", 0), 1.0],
+                         ["FS 0", "FS 1"], 20, CONFIGURE_INPUT_FRAME),
 }
 
 
 def analyze_pb(tty, scenario):
-    """(ok, why): after the Players tour page opened, the events of the scenario's kinds happen in its order and no others."""
+    """(ok, why): after the scenario's tour page opened, the events of the scenario's kinds happen in its order and no others."""
     want = PB_SCENARIOS[scenario][2]
+    frame = PB_SCENARIOS[scenario][4] if len(PB_SCENARIOS[scenario]) > 4 else PLAYERS_FRAME
     kinds = {w.split()[0] for w in want} | {"LEFT"}
     lines = Path(tty).read_text(errors="replace").splitlines() if Path(tty).exists() else []
     got, seen_tp = [], False
@@ -238,7 +242,9 @@ def analyze_pb(tty, scenario):
             got.append("PB " + m.group(1))
         elif (m := re.search(r"PM mark=([01])", l)):   # 2, no remote aimed, is the page still starting up
             got.append("PM " + m.group(1))
-        elif (m := re.search(r"EF frame=(\d+)", l)) and int(m.group(1)) != PLAYERS_FRAME:
+        elif (m := re.search(r"FS shown=([01])", l)):
+            got.append("FS " + m.group(1))
+        elif (m := re.search(r"EF frame=(\d+)", l)) and int(m.group(1)) != frame:
             got.append("LEFT")
     got = [g for g in got if g.split()[0] in kinds]
     if got != want:
@@ -248,6 +254,7 @@ def analyze_pb(tty, scenario):
 
 def run_pb(a, scenario):
     kind, steps = PB_SCENARIOS[scenario][:2]
+    page = PB_SCENARIOS[scenario][3] if len(PB_SCENARIOS[scenario]) > 3 else 18
 
     def drive(sock):
         for s in steps:
@@ -256,8 +263,8 @@ def run_pb(a, scenario):
             else:
                 sock.sendto(f"{s[0]}={s[1]}".encode(), ("127.0.0.1", DSU_PORT_CONTROL))
     run = f"mbr_{a.name}_{kind}_pb_{scenario}"
-    ok, why = run_one(a, kind, "flow", run=run, tour=18, flow="pb", drive=drive, check=lambda out: analyze_pb(out / "tty.log", scenario))
-    print(f"== {kind} Players {scenario}: {'ok' if ok else 'FAIL'}: {why} -> {RUNS / run}")
+    ok, why = run_one(a, kind, "flow", run=run, tour=page, flow="pb", drive=drive, check=lambda out: analyze_pb(out / "tty.log", scenario))
+    print(f"== {kind} {scenario}: {'ok' if ok else 'FAIL'}: {why} -> {RUNS / run}")
     return ok
 
 
@@ -290,7 +297,7 @@ def run_one(a, kind, mode, run=None, tour=None, flow=None, keys=(), start=None, 
     cfg = profdir / "Config"
     # the DSU server, the client entry, background input (no window focus needed)
     subprocess.run([sys.executable, REPO / "scripts/dsu_pad.py", "profile", profdir], check=True, capture_output=True)
-    gc, wiimote = controllers(kind, bool(flow))
+    gc, wiimote = controllers(kind)
     (cfg / "GCPadNew.ini").write_text(gc)
     (cfg / "WiimoteNew.ini").write_text(wiimote)
     server = subprocess.Popen([sys.executable, "-u", REPO / "scripts/dsu_pad.py", "serve"], stdout=open(out / "dsu.log", "w"), stderr=subprocess.STDOUT)

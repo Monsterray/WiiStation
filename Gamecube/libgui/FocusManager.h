@@ -37,6 +37,9 @@ public:
 	 * runs that remote's A and B, so updateFocus leaves those two to it. Every other controller still presses. */
 	void setPointer(int source);
 	int pointerSource() const { return pointerSrc; }
+	/* On a shared page with a remote aimed: a pad pressed since the pointer last did, so the one focus stays shown beside the pointer.
+	 * A page change clears it. Pages that draw their own focus (Players) read it too. */
+	bool padFocusShown() const { return padShown; }
 	void clearInputData();
 	void clearPrimaryFocus();
 	void setFreezeAction(bool freezeAction);
@@ -94,6 +97,7 @@ private:
 	Focus();
 	~Focus();
 	int pointerSrc, actionSrc;
+	bool padShown;
 	bool pressed, frameSwitch, clearInput, freezeAction;
 	int buttonsPressed, previousButtonsPressed;
 	u32 prevKeys[NUM_SRC];			/* each source's keys last frame */

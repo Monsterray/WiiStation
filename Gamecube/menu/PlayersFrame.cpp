@@ -171,7 +171,7 @@ class PlayersBoard : public menu::glue::Board
 public:
 	PlayersBoard() { turn = 0; memset(img, 0, sizeof img); memset(serial, 0, sizeof serial); memset(imgSrc, 0, sizeof imgSrc); reset(); }
 	~PlayersBoard() { for (int i = 0; i < PLAYERS_MAX; i++) delete img[i]; }
-	void reset() { page = 0; focus = 0; onCards = false; onEdit = false; card = 0; held = -1; dragging = false; pointer = false; padMark = false; backPending = false; ptrChan = -1; coop = -1; checked = false; editKey[0] = 0; editRow = 0; }
+	void reset() { page = 0; focus = 0; onCards = false; onEdit = false; card = 0; held = -1; dragging = false; pointer = false; backPending = false; ptrChan = -1; coop = -1; checked = false; editKey[0] = 0; editRow = 0; }
 	menu::Component *updateFocus(int direction, int buttonsPressed);
 
 private:
@@ -184,7 +184,6 @@ private:
 	int page, focus, card, held;     /* held: the Mii picked up (pad, or a pointer click), -1 none */
 	int coop;                        /* the port whose Co-Op players are shown, -1 the ports */
 	bool onCards, onEdit, dragging, pointer;
-	bool padMark;                    /* a pad pressed since the pointer last did: its focus (onCards, card, focus, onEdit) is drawn beside the pointer's */
 	bool backPending;             /* a pointer B went down over a coin or card: a Back unless A joins it as a drag before B is let go */
 	int ptrChan;                     /* the remote the pointer is, -1 none */
 	char editKey[PLAYERS_KEY];       /* the Mii whose player settings show, "" the board */
@@ -202,7 +201,7 @@ private:
 	int onPage() const { int n = players_count() - page * PER_PAGE; return n < 0 ? 0 : n < PER_PAGE ? n : PER_PAGE; }
 	void seatOn(int c, int mii);
 	void pointerBack();
-	bool padFocusShown() const { return !pointer || padMark; }   /* no remote aimed: always; else after a pad's press */
+	bool padFocusShown() const { return !pointer || menu::Focus::getInstance().padFocusShown(); }   /* no remote aimed: always; else after a pad's press (its focus: onCards, card, focus, onEdit) */
 	void openCoop(int port);
 	void leaveCoop() { card = coop == 1 && padType[0] == PADTYPE_MULTITAP ? 4 : coop; coop = -1; }
 	void drawCoin(menu::Graphics &gfx, int i, int x, int y, int size, u8 alpha);
@@ -680,7 +679,6 @@ menu::Component *PlayersBoard::updateFocus(int direction, int buttonsPressed)
 		return updateEdit(direction, a, b);
 
 	if (menu::Focus::getInstance().actionIsPointer() && ptrChan >= 0) {   /* the pointing remote's own press, not a pad's */
-		if (a || b) padMark = false;
 		const bool aHeld = (menu::Input::getInstance().getWpad()[ptrChan].btns_h & WPAD_BUTTON_A) != 0;
 		int k = coinAt(px, py), c = cardAt(px, py);
 		if (b && !aHeld && !dragging) {   /* B anywhere: put back, leave Co-Op, Back */
@@ -704,7 +702,6 @@ menu::Component *PlayersBoard::updateFocus(int direction, int buttonsPressed)
 		return this;
 	}
 
-	if (direction != menu::Focus::DIRECTION_NONE || a || b) padMark = true;   /* a press, not the Cursor's hover or the list repeat */
 	if (onEdit) {   /* the Edit slot: a Mii in hand opens its settings */
 		if (direction == menu::Focus::DIRECTION_LEFT && held < 0) { onEdit = false; focus = n < COLS ? n - 1 : COLS - 1; }
 		else if (direction == menu::Focus::DIRECTION_RIGHT && held < 0 && page + 1 < pages()) { onEdit = false; turnPage(1); }
