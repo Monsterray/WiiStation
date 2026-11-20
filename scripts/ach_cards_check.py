@@ -85,8 +85,13 @@ def loads_of(name):
     tty = REPO / ".runs" / name / "tty.log"
     if not tty.exists():
         return None
+    return parse_loads(tty.read_text(errors="replace"))
+
+
+def parse_loads(log):
+    """loads_of() on the text of a tty.log"""
     loads = []
-    for line in tty.read_text(errors="replace").splitlines():
+    for line in log.splitlines():
         if "Achievements: disc hash" in line:
             loads.append([None, False])
         elif loads and (m := CARD.search(line)):
