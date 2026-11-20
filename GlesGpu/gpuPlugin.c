@@ -648,49 +648,6 @@ FrameSkipGx();
 
 iDrawnSomething=0;
 
-//----------------------------------------------------//
-
-//if(lClearOnSwap)                                      // clear buffer after swap?
-// {
-//     #ifdef DISP_DEBUG
-//     sprintf(txtbuffer, "updateDisplayGl lClearOnSwap\r\n");
-//     //DEBUG_print(txtbuffer, DBG_CDR1);
-//     writeLogFile(txtbuffer);
-//     #endif // DISP_DEBUG
-//
-//  unsigned char g,b,r;
-//
-//  if(bDisplayNotSet)                                  // -> set new vals
-//   SetOGLDisplaySettings(1);
-//
-//  // lClearOnSwapColor (BGR)
-//  g=((unsigned char)GREEN(lClearOnSwapColor));      // -> get col
-//  b=((unsigned char)BLUE(lClearOnSwapColor));
-//  r=((unsigned char)RED(lClearOnSwapColor));
-//  glDisable(GL_SCISSOR_TEST); glError();
-//  glClearColor2(r,g,b,128); glError();                 // -> clear
-//  glClear(uiBufferBits); glError();
-//  glEnable(GL_SCISSOR_TEST); glError();
-//  lClearOnSwap=0;                                     // -> done
-// }
-//else
-// {
-////  if(bBlur) UnBlurBackBuffer();                       // unblur buff, if blurred before
-//
-//  if(iZBufferDepth)                                   // clear zbuffer as well (if activated)
-//   {
-//       #ifdef DISP_DEBUG
-//     sprintf(txtbuffer, "Not lClearOnSwap\r\n");
-//     //DEBUG_print(txtbuffer, DBG_CDR1);
-//     writeLogFile(txtbuffer);
-//     #endif // DISP_DEBUG
-//
-//    //glDisable(GL_SCISSOR_TEST); glError();
-//    //glClear(GL_DEPTH_BUFFER_BIT); glError();
-//    //glEnable(GL_SCISSOR_TEST); glError();
-//   }
-// }
-
 gl_z=0.0f;
 
 //----------------------------------------------------//
@@ -3222,6 +3179,19 @@ static void flipEGL(void)
         }
     }
 
+    /* The copy that clears the EFB leaves the colour of the fill of the next frame's buffer
+     * (gpuPrim.c primBlkFill); any other clear (a 24-bit upload) leaves black, the menu's. */
+    if (canClearFrameBuf)
+    {
+        GXColor clear = { 0, 0, 0, 0xFF };
+        if (lClearOnSwap)
+        {
+            clear.r = RED(lClearOnSwapColor);
+            clear.g = GREEN(lClearOnSwapColor);
+            clear.b = BLUE(lClearOnSwapColor);
+        }
+        GX_SetCopyClear(clear, GX_MAX_Z24);
+    }
     presentSubmitted = gx_vout_render(canClearFrameBuf);
     if (presentSubmitted && canClearFrameBuf)
         MIRROR_OFF(2);       /* the copy cleared the EFB */
@@ -3253,7 +3223,10 @@ static void flipEGL(void)
     uploadedScreen = FALSE;
     needFlipEGL = presentSubmitted ? FALSE : TRUE;
     if (presentSubmitted)
+    {
         canClearFrameBuf = FALSE;
+        lClearOnSwap = 0;   /* the pending fill's clear went out with this copy */
+    }
     RGB24Uploaded = 0;
     glSetLoadMtxFlg();
 
@@ -3300,6 +3273,7 @@ long GL_GPUopen()
  bSetClip = TRUE;
  CSTEXTURE = CSVERTEX = CSCOLOR = 0;
  canClearFrameBuf = FALSE;
+ lClearOnSwap = 0;
  bDisplayNudged = FALSE;
 
  InitializeTextureStore();                             // init texture mem

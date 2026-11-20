@@ -7,7 +7,8 @@ the run worked, how fast each game went, and where to look next -- without openi
 the frame dumps. Also written to RUN_DIR/verdict.txt and RUN_DIR/verdict.json; verdict.json is
 written last and is what `wsx.sh wait NAME` waits for.
 
-  status OK        nothing looks wrong (run_triage.triggers() found nothing)
+  status OK        nothing looks wrong (run_triage.triggers() found nothing, and every picture check the
+                   chain asked for with a `# verdict: xfb_flat [--max-flat F] [--per-game K]` line passed)
   status CHECK     the run finished but something looks wrong: the reasons follow, file:line
   status NO-RESULTS  no perf.log, or no game reached its perf block
   status DIFFERS   (with --base) frames or audio are not the same as the base run's
@@ -161,6 +162,31 @@ def tool(args):
     return p.returncode, pick[:110]
 
 
+def chain_checks(d):
+    """The `# verdict: xfb_flat [xfb_flat.py options]` lines of the chain the run came from (chain.txt):
+    a chain that takes TV pictures to be judged says so. Other runs that take pictures (to look at,
+    or of a screen that is meant to be dark) are not judged."""
+    try:
+        text = open(os.path.join(d, 'chain.txt'), encoding='utf-8', errors='replace').read()
+    except OSError:
+        return []
+    return [m.split() for m in re.findall(r'^#\s*verdict:\s*xfb_flat\b(.*)$', text, re.M)]
+
+
+def picture_reasons(d):
+    """Run xfb_flat.py as the chain asked: a CHECK reason for each flat picture, or for no pictures."""
+    out = []
+    for opts in chain_checks(d):
+        p = subprocess.run([sys.executable, os.path.join(HERE, 'xfb_flat.py'), d] + opts,
+                           capture_output=True, text=True, errors='replace')
+        lines = [l.strip() for l in p.stdout.splitlines() if l.strip()]
+        if p.returncode == 0:
+            continue
+        bad = [l for l in lines if l.startswith('FAIL')] or lines[-1:]
+        out += ['pictures: ' + l for l in bad]
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(add_help=False)
     ap.add_argument('run')
@@ -173,6 +199,7 @@ def main():
     reasons = triggers(d, rc) if a.menu_rc is None else []
     if a.menu_rc is None:
         reasons += expectations(d)
+        reasons += picture_reasons(d)
     rows = game_rows(d) if a.menu_rc is None else []
     menu = menu_report(d) if a.menu_rc is None else None
     if menu:   # a lab menu walk (wii_run.py --menu): no game, no perf.log; WiiStation's own report

@@ -1,0 +1,7 @@
+CHAIN
+# Micro Machines V3 into a race on hardware: the power-on recording, four TV pictures from 4850 (a flat one fails the verdict).
+# verdict: xfb_flat
+# bash scripts/wsx.sh chain NAME mmv3_hw.txt  (Dolphin needs --env XFB_RAM=1)
+5300 sd:/wiistation/mmv3_race_play.txt FrameRate=3
+sd:/wiistation/isos/Micro Machines V3 (USA)
+Micro Machines V3 (USA).cue

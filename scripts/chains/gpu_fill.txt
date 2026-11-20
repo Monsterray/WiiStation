@@ -1,0 +1,12 @@
+CHAIN
+# GP0 02 fill placement (tests/gpu_fill: build, run and check with tests/gpu_fill/run.sh).
+# Needs --env XFB_RAM=1 under Dolphin (run.sh sets it): the picture is read from the XFB.
+# The program shows seven phases of 40 vblanks; scripts/autoinput/gpu_fill.txt records the mean
+# colour of the picture on the TV at every vblank (xfbcol) and check.py judges each phase.
+# Per renderer: 0 Soft Fast (the reference), 2 OpenGX (the plugin under test).
+700 sd:/wiistation/gpu_fill.txt gpuPlugin=0
+sd:/wiistation/gpu_fill
+gpu_fill.exe
+700 sd:/wiistation/gpu_fill.txt gpuPlugin=2
+sd:/wiistation/gpu_fill
+gpu_fill.exe

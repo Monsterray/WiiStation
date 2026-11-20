@@ -24,9 +24,22 @@
 - The readback machinery's `g_activeMap` is the DISPLAYED buffer, so a game reading the buffer
   it just drew classifies as `MAPPING_PREVIOUS`. `TryCapturePreviousReadRect` accepts that read
   when the drawing area (E3/E4) overlaps the previous display. EFB tile coverage cannot gate
-  it: a GP0 02 fill covering the next screen is never drawn (`primBlkFill`,
-  `else if (!clearNext)`), it becomes the clear-on-swap colour, and
+  it: a GP0 02 fill that misses the drawn buffer is not drawn (`primBlkFill`); inside the
+  displayed buffer it becomes the clear after the next present, in the fill's colour
+  (`lClearOnSwap`/`lClearOnSwapColor`, applied in `flipEGL`), and
   `EfbDiscardedAfterPresent` zeroes the tile arrays.
+- Where a fill goes (rule, 2026-11): a GP0 02 reaches the EFB exactly when it overlaps the buffer
+  the EFB holds (`efb_fill_vs_draw_buffer`, efbSync.inc: the display's size at `efb_held_origin`),
+  however the game flips. The origin is GDrawOffset, except while `bFrontEnterPending`: Micro
+  Machines V3 moves its drawing area (E3/E4/E5) to the displayed buffer before its fill, so
+  GDrawOffset is the displayed buffer while the EFB still holds the picture just drawn into the
+  other one (previous display position). A fill of the DISPLAYED buffer while the game draws the other one is the next
+  frame's clear (Micro Machines V3 fills the displayed buffer, then GP1 05; drawing it into the
+  EFB wiped every race frame, one dark red). A game that never flips (Ape Escape 480i) or
+  flips once and then draws single-buffered has drawn buffer = displayed buffer: its fills draw
+  at once. A fill of all of VRAM does both. `lClearOnSwap` is reset at each present and at GPU
+  open. Probe: trace entry CA (flags: bit 0 next clear, bits 1-2 reach 0/1/2); a frame dump
+  of one flat colour while Soft Fast shows the scene.
 - Drawing-area clipping (E3/E4) is applied through `GX_SetScissor` in top-origin coordinates,
   lifted around fills (GP0 02 ignores the drawing area), re-armed on E3/E4. Without it,
   polygons spill into the 8 rows above/below a 224-line drawing area inside a 240-line display.
