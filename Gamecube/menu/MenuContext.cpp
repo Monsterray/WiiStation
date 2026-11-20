@@ -37,6 +37,7 @@ void ExitToLoaderNow();       /* MainFrame.cpp: Quit, answered Yes */
 void Func_LoadFromSamba();     /* ExplorerSources.cpp */
 extern "C" {
 #include "../fileBrowser/fileBrowser-SMB.h"   /* fileBrowser_waitForShare */
+#include "../fileBrowser/smb2dev.h"   /* smb2dev_bench (SmbBench=1 chain lines, PERF_PROF) */
 }
 extern "C" void glResetCacheRegion(void);
 extern int backFromMenu;
