@@ -68,10 +68,11 @@
 #define SMB_OPEN_MAX   8
 #define SMB_TIMEOUT    10             /* seconds before a request counts as lost */
 #define PUMP_PRIO      67             /* above the emulator (64), whose frame limiter busy-waits */
-/* The pump's longest wait: libsmb2's timeouts run then, and a request issued meanwhile goes out
- * when the poll ends. Game of Life from the share (chain smb_gol, 2400 vblanks, devwii, 11-19):
- * poll 5 ms, 3 read-aheads in flight: 1 and 0 audio silences in two runs. Poll 20 ms with 8
- * read-aheads in flight and an immediate send: 16 and 5 silences. That build changed three
+/* The pump's longest wait: libsmb2's timeouts run then. A reply ends the poll at once and issue()
+ * sends a request itself, so the wait delays neither. Game of Life from the share (chain smb_gol,
+ * 2400 vblanks, devwii, 11-19/20): poll 5 ms, 3 read-aheads in flight, 8-block stream: 1 and 0
+ * audio silences in two runs, 22 and 24 in two later ones (the NAS answered half as many
+ * requests then); poll 20 ms with 8 read-aheads in flight: 16 and 5. That build changed three
  * things at once, so it does not say which one hurt; 5 ms is the measured-safe value. */
 #define PUMP_POLL_MS   5
 #define STREAM_RUN     (2 * SMB_BLOCK) /* bytes read in a row before the device reads far ahead */
@@ -444,6 +445,13 @@ static smb_block *issue(smb_file *f, u64 off, u32 len, int cause)
 	if (f->sub)
 		stats.sm_req_bytes += len;
 	LWP_CondSignal(work_cond);
+	/* libsmb2 only queues the request; the bytes go out when the socket is serviced for POLLOUT.
+	 * The pump is usually inside its poll, which was asked for POLLIN alone, so a request left to it
+	 * waited for that poll to end: send it now (the socket does not block; what it will not take
+	 * stays queued for the pump's next poll). Measured (chain smb_gol, devwii, 11-20): the send
+	 * took 4.8-5.3 ms on average without this, 0.7-1.8 ms with it. */
+	if (service(POLLOUT) < 0)
+		return NULL;
 	return b;
 }
 
