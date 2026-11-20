@@ -5,7 +5,7 @@ smb:/Modding Systems/PSX/ROMs/Final Fantasy VIII/Final Fantasy VIII (USA) (Disc 
 Final Fantasy VIII (USA) (Disc 1).cue
 3000 BiosDevice=1 BootThruBios=1
 smb:/Modding Systems/PSX/ROMs/Vagrant Story (USA)
-Vagrant Story [U] [NO_SYSTEM_CNF].iso
+Vagrant Story (USA).cue
 3000 BiosDevice=1 BootThruBios=1
 smb:/Modding Systems/PSX/ROMs/PaRappa the Rapper (USA) (En,Fr,De,Es,It)
 PaRappa the Rapper (USA) (En,Fr,De,Es,It).cue
