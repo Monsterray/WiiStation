@@ -59,7 +59,7 @@ Run these when a change touches their area; the skill and AGENTS.md name most of
 | `thread_check` | 8 | Thread leak check: eight games of 10 s, read-ahead on (2026-09-30). |  |
 | `three` | 3 | One game of each kind, 3600 vblanks each, about 3.5 minutes: 3D (Spyro, with its | Docs/plans/PERFORMANCE_PLAN.md, Docs/history/LIBOGC3_PLAN.md, measuring.md |
 
-## Reusable checks no doc names yet (35)
+## Reusable checks no doc names yet (41)
 
 Short A/B or feature checks worth running again. `ctr_vs4`, `ctr_1p_4p` and `ctr_vs4_rep` (4-player CTR on a multitap,
 with `scripts/autoinput/ctr_vs4.txt`, `ctr_a1.txt` and `ctr_vs4_rep.txt`) came back from the deleted `ws-ctr-4p` and
@@ -89,6 +89,10 @@ with `scripts/autoinput/ctr_vs4.txt`, `ctr_a1.txt` and `ctr_vs4_rep.txt`) came b
 | `hprof_games` | 4 | whole-game CPU profile on the bench Wii (hprof, no windows), 2026-10-21 |  |
 | `limiter_ab` | 4 | The frame limiter spinning (0) against sleeping on a timer alarm (1), same game, same boot. |  |
 | `dvd_all` | 17 | Every format copy and game from the real DVD ("dvd:" mount), real BIOS, about 60 s each. |  |
+| `dvd2_all` | 10 | Test disc 2 (WS_TEST2_AUDIO, `scripts/dvd_stage.py 2` + `dvd_iso.py`): CD audio, PBPs (FF8's is over 2 GiB), XA, odd and long Joliet names. LRWii drive only. `sd2_all` is the same games from SD. | scripts/make_dvd_chains.py |
+| `dvd3_all` | 3 | Test disc 3 (WS_TEST3_MULTI): FF9 as four raw discs named by an .m3u, Micro Machines V3, Toy Story 2. LRWii drive only. `sd3_all` is the same games from SD. | scripts/make_dvd_chains.py |
+| `sd2_all` | 10 | The SD reference for `dvd2_all`. | scripts/make_dvd_chains.py |
+| `sd3_all` | 3 | The SD reference for `dvd3_all`. | scripts/make_dvd_chains.py |
 | `sd_bios_ref` | 3 | The card reference for `smb_bios_a`: the same games from SD through the real BIOS. |  |
 | `smb_bios_a` | 7 | Games from the share through the real BIOS, set A (2026-11-15). Compare with `sd_bios_ref`. |  |
 | `smb_bios_b` | 7 | The same, set B. |  |
