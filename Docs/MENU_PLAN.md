@@ -98,18 +98,29 @@ pad, Wii Remote, Wii Remote with a Nunchuk or a Classic Controller plugged in, o
 - **The Players board with a remote aimed** (`--pb`): `drag_then_tap` (a drag that ends on a coin, then a tap on Back:
   the drag must not leave the page; Back runs only after the press is released), `leave_while_held` (the pointer leaves
   the button while held: no Back) and `pad_mark` (a pad press shows the shared focus mark beside the pointer's
-  highlight; a pointer press clears it). Shared pages have one focus mark, so a pad press lights that one.
+  highlight; a pointer press clears it) and `shared_pad_focus` (the same on a page that is not the Players board, Configure
+  Input: the one shared focus stays shown after a pad press, it does not flash for a frame). One state does both:
+  `Focus::padFocusShown()` is set by a pad's press on a shared page and cleared by the pointer's own press or a page change;
+  `Focus::setPointer` keeps the focus shown while it is set, and the Players board draws its own marks from it too.
 - Breaking the code makes them fail: the unjoined Back removed, the Classic B removed, and the old early return on a shared
   page (`.runs/mbr_k1_*`, `.runs/mbr_p0_*`); for `--pb`, Back that never waits for the release (`drag_then_tap` and
   `leave_while_held`), a left button not counted (`leave_while_held`) and a pad mark hidden while a pointer is shown
-  (`pad_mark`).
+  (`pad_mark`), and for `shared_pad_focus` the old `setPointer` that hid the focus every frame (the focus
+  flashed on and off: `FS 0, FS 1, FS 0, ...` in the log).
 - A Nunchuk or Classic Controller must be plugged in after the remote connects: Dolphin attaches an extension that is
   already there at the first connection, and libogc then never handshakes it (`WPAD_Probe` stays 0). The test plugs it in
   10 s after the pad connects and the debug build logs `WX chan= exp=` (1 Nunchuk, 2 Classic).
 - Last full pass on the final build: the tour (19 pages; pad joined and unjoined, remote, Nunchuk, Classic and pointer
   joined: 6 runs, all pages left on the first B), the three flows for all five controllers (15 runs) and the three `--pb`
-  scenarios. The scripted walks in `scripts/autoinput` start with a join press (Start), so they run on the same code as a
-  player's first press; each gave the same page changes and key presses as before the join gate was removed.
+  scenarios. Most scripted walks in `scripts/autoinput` start with a join press (`S`, Start), so they run on the same code as a
+  player's first press; each gave the same page changes and key presses as before the join gate was removed. Four have no
+  join press, by design: `account_walk` and `ach_book_reseat` run on shared pages (one focus, no join), `menu_b_back` presses
+  B unjoined (B is Back from a controller that has not joined) and `ach_book_back` is a button combination. `menu_quit_keys`
+  ends in Quit, which leaves no `tty.log`, so its check is that the run ends by itself after the Quit (about 42 s): in both
+  the old and the new build Dolphin then reports `Unknown instruction 00000000` at an address in the heap, after
+  libogc's `exit()` has written SYSCONF and closed ES. That is the exit with no loader stub in a Dolphin DOL run; whether
+  it is a stale callback in the exit path is open (the app's text ends at 0x80378928, the fault PC is above it).
+  `ach_book_reseat` gave the same 6 page changes and 10 presses on the old and the new build.
 The focus graph (defaults, links, dead ends, reachability) is checked on the host for every engine page, in
 `tests/menu_pages_test.cpp` (`checkFocusGraph`), and for Configure Buttons and Customize Co-Op too: their rectangles
 are in `Gamecube/menu/pages/FreePages.h`, which the frames and the test both read. Not graph-checked: Configure Input (its
