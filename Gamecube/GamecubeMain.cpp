@@ -1380,6 +1380,9 @@ static bool chainNext(void)
 	chain_stop_vbl = 0;
 	autoinput_reset(NULL);   /* closes a recording ("record"), before the card is unmounted */
 	play_session_end("chain_end");   /* the play build's queued logs, before the unmount */
+#ifdef HW_RVL
+	smb_shutdown();   /* log off from the share before every way out below */
+#endif
 	/* Unmount first: a Wii that powers off with the FAT cache dirty loses the log. */
 	if (lab_active()) {   /* send the results, then back to the Homebrew Channel for the next test */
 		hb_phase("lab report", "");
@@ -1412,6 +1415,9 @@ void lab_menu_exit(const char *report)
 	autoinput_reset(NULL);
 	lab_report();
 	hb_phase("exit", "lab");
+#ifdef HW_RVL
+	smb_shutdown();
+#endif
 	net_deinit();
 	fatUnmount("sd");
 	exit(0);

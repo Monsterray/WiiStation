@@ -196,6 +196,14 @@ void init_network_thread(void)
 	LWP_CreateThread (&initnetthread, init_network, NULL, NULL, 0, 40);
 }
 
+/* Before the program leaves (exit to the loader, power off, end of a lab run): log off from
+ * the share and close the socket. Without it the server keeps this session, its open handles
+ * and a half-open TCP connection until its own timeout. */
+void smb_shutdown(void)
+{
+	smb2dev_unmount();
+}
+
 /* A read failed, so the session is gone. Ask the thread for a new one: it owns the
  * session, and smbClose() must not run while it is inside smbInit(). */
 static void smb_drop(void)
