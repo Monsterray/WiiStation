@@ -64,28 +64,35 @@ LoadingBar::~LoadingBar()
 {
 }
 
-bool LoadingBar::showBar(float percent, const char* string)
+/* The box takes the focus once, for all of its frames: every Focus::setCurrentFrame clears the input edges
+ * (the buttons held now count as already pressed), so a focus switch per frame could never see Back go down. */
+void LoadingBar::open()
 {
 	loadingBarActive = true;
+	cancelled = false;
 	currentCursorFrame = Cursor::getInstance().getCurrentFrame();
 	Cursor::getInstance().setCurrentFrame(NULL);
 	currentFocusFrame = Focus::getInstance().getCurrentFrame();
 	Focus::getInstance().setCurrentFrame(this);
+}
+
+bool LoadingBar::showBar(float percent, const char* string)
+{
 	percentComplete = percent;
-	//memset(loadingBarText, 0, LOADINGBAR_TEXT_WIDTH);
 	strncpy(loadingBarText, string, LOADINGBAR_TEXT_WIDTH);
 	loadingBarText[LOADINGBAR_TEXT_WIDTH - 1] = '\0';
 
-	cancelled = false;
 	menu::Gui::getInstance().draw();
-	const bool wasCancelled = cancelled;
+	return cancelled;
+}
 
+void LoadingBar::close()
+{
 	loadingBarActive = false;
 	if (currentCursorFrame) Cursor::getInstance().setCurrentFrame(currentCursorFrame);
 	currentCursorFrame = NULL;
 	if (currentFocusFrame) Focus::getInstance().setCurrentFrame(currentFocusFrame);
 	currentFocusFrame = NULL;
-	return wasCancelled;
 }
 
 bool LoadingBar::getActive()
@@ -138,13 +145,17 @@ void LoadingBar::drawLoadingBar(Graphics& gfx)
 }
 
 extern "C" {
+	void LoadingBar_open(void);
 	int LoadingBar_showBar(float percent, const char* string);
+	void LoadingBar_close(void);
 }
 
-/* 1 when the player pressed Back in the box. */
+/* open, then showBar once a frame (1 when the player pressed Back in the box), then close */
+void LoadingBar_open(void) { LoadingBar::getInstance().open(); }
 int LoadingBar_showBar(float percent, const char* string)
 {
 	return LoadingBar::getInstance().showBar(percent, string);
 }
+void LoadingBar_close(void) { LoadingBar::getInstance().close(); }
 
 } //namespace menu 

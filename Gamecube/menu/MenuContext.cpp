@@ -174,6 +174,8 @@ bool MenuContext::isRunning()
 //	printf("MenuContext isRunning\n");
 
 	static unsigned labPages, labLastPage, labFrame, labEnd;   /* lab menu walk: see the end of this function's script block */
+	static int labShareRc;   /* page 71: what fileBrowser_waitForShare returned (0, or an SMB_ code); only reported once labShareWaited */
+	static bool labShareWaited;
 
 	/* A few frames in, so that the menu has drawn itself once and the video mode has
 	 * settled, open the page the script asked for -- then never again. */
@@ -242,8 +244,11 @@ bool MenuContext::isRunning()
 				Func_LoadFromDVD();   /* Load ROM > Load from DVD: the disc mounted as dvd: */
 			else if (autoinput_menupage == 71)
 			{
-				fileBrowser_waitForShare("smb:/");   /* the share mounts a few seconds after the menu comes up */
-				Func_LoadFromSamba();
+				/* the share mounts a few seconds after the menu comes up; a Back or a failure to mount opens no browser */
+				labShareRc = fileBrowser_waitForShare("smb:/");
+				labShareWaited = true;
+				if (!labShareRc)
+					Func_LoadFromSamba();
 			}
 			else if (autoinput_menupage == 90)
 				ExitToLoaderNow();   /* Main > Quit, answered Yes */
@@ -285,10 +290,12 @@ bool MenuContext::isRunning()
 			labT0 = perf_now_us();
 		bool late = perf_now_us() - labT0 > 15ULL * 60 * 1000000;
 		if (++labFrame >= 30 && ((labEnd && labFrame >= labEnd) || late)) {
-			char rep[160];
-			snprintf(rep, sizeof rep, "menu walk: ok=%d pages=%u last_page=%u keys=%u frames=%u end=%s",
+			char rep[200];
+			int n = snprintf(rep, sizeof rep, "menu walk: ok=%d pages=%u last_page=%u keys=%u frames=%u end=%s",
 				late ? 0 : 1, labPages, labLastPage, (unsigned)strlen(autoinput_menukeys), labFrame,
 				late ? "time limit" : "script end");
+			if (labShareWaited)   /* 0 mounted, else an SMB_ code (SMB_CANCELLED = -114: Back in the loading box) */
+				snprintf(rep + n, sizeof rep - n, " share_rc=%d", labShareRc);
 			lab_menu_exit(rep);
 		}
 	}
