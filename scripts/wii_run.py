@@ -102,6 +102,8 @@ def main():
     d = str(run)
     if a.chain:
         shutil.copyfile(a.chain, run / "chain.txt")   # run_verdict.py reads its `#expect` lines
+    else:
+        shutil.copyfile(a.menu, run / "autoinput.txt")   # ... and a menu walk's, against menu.log
     # the job exit is the run's raw result; the verdict reads what came back
     v = subprocess.run([sys.executable, str(REPO / "scripts/run_verdict.py"), d] + (["--base", a.base] if a.base else []))
     if lost:

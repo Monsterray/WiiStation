@@ -78,6 +78,20 @@ def expectations(d):
     return out
 
 
+def menu_expectations(d, menu):
+    """A menu walk's `#expect REGEX` / `#expect !REGEX` lines (comments of its input script, copied to
+    autoinput.txt in the run folder by wii_run.py), checked against the walk's report line."""
+    try:
+        text = Path(d, 'autoinput.txt').read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return []
+    out = []
+    for neg, rx in re.findall(r'^#expect\s+(!?)(.*\S)', text, re.M):
+        if bool(re.search(rx, menu)) == bool(neg):
+            out.append('menu walk report %s /%s/: %s' % ('has' if neg else 'lacks', rx, menu[:100]))
+    return out
+
+
 def game_rows(d):
     """[(name, vblanks, speed or None)] for a chain; [] for a single run without chain lines."""
     log = os.path.join(d, 'perf.log')
@@ -153,6 +167,7 @@ def main():
     if menu:
         if ' ok=1 ' not in menu + ' ':
             reasons.append('the walk did not end at its script: ' + menu[:100])
+        reasons += menu_expectations(d, menu)
         status = 'CHECK' if reasons else 'OK'
     elif a.menu_rc is not None:
         status = {0: 'OK', 1: 'DIFFERS', 2: 'CHECK'}.get(a.menu_rc, 'NO-RESULTS')

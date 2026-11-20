@@ -84,5 +84,30 @@ class Expect(unittest.TestCase):
         self.assertEqual(verdict(None, "CHAIN\n6000 in.txt\nsd:/a\nA.cue\n"), [])
 
 
+def menu_verdict(script, report):
+    with tempfile.TemporaryDirectory() as d:
+        Path(d, "autoinput.txt").write_text(script, newline="\n")
+        return rv.menu_expectations(d, report)
+
+
+class MenuExpect(unittest.TestCase):
+    WALK = "#expect share_rc=-114\\b\nmenupage 71\nmenukeys 150 B\n"
+    REPORT = "menu walk: ok=1 pages=1 last_page=71 keys=1 frames=252 end=script end"
+
+    def test_cancel_reported(self):
+        self.assertEqual(menu_verdict(self.WALK, self.REPORT + " share_rc=-114"), [])
+
+    def test_timeout_or_open_is_not_a_cancel(self):
+        for rc in ("-113", "0", "-1140"):   # the share did not answer, mounted, a different code
+            self.assertEqual(len(menu_verdict(self.WALK, self.REPORT + " share_rc=" + rc)), 1)
+
+    def test_report_without_the_page_71_field(self):
+        self.assertEqual(len(menu_verdict(self.WALK, self.REPORT)), 1)
+
+    def test_no_script_no_expectations(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(rv.menu_expectations(d, self.REPORT), [])
+
+
 if __name__ == "__main__":
     unittest.main()
