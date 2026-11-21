@@ -49,7 +49,7 @@ import tools  # noqa: E402  (tool locations: ~/wii-tools.env; no workstation pat
 
 BENCH_WII = "192.168.8.213"
 PRODUCTION_WII = "192.168.8.200"
-LRWII = "192.168.8.243"      # the living-room Wii: production-style, real data (2026-10-20)
+LRWII = "192.168.8.243"      # the second bench Wii (queue name lrwii); a full dev Wii since 2026-11-21
 # More protected Wiis can be added on a workstation ($WII_PROTECTED, comma-separated; the project's
 # .dev/wiis.json; the workstation's wii-bench list, wiis.json beside $WII_BENCH's wiibench.py, the
 # wii-bench kit convention: {"protected": [...]}); never removed: a missing or empty config must not
@@ -68,7 +68,7 @@ def _extra_protected(repo):
     return tuple(found)
 
 
-PROTECTED_WIIS = (PRODUCTION_WII, LRWII) + _extra_protected(pathlib.Path(__file__).resolve().parents[1])
+PROTECTED_WIIS = (PRODUCTION_WII,) + _extra_protected(pathlib.Path(__file__).resolve().parents[1])
 PY = pathlib.Path(sys.executable).as_posix()   # the queue's shell has no python of its own: always the full path
 
 
@@ -120,15 +120,15 @@ def _same(a, b):
 
 
 def is_production(ip, protected=None):
-    """A production-style Wii (PROTECTED_WIIS: the everyday one and the living-room one)."""
+    """A protected Wii (PROTECTED_WIIS: the everyday one, plus any a workstation config adds)."""
     return any(_same(ip, p) for p in (PROTECTED_WIIS if protected is None else protected))
 
 
 def refuse_production(ip, what):
     """Stop a test tool aimed at the production Wii."""
     if is_production(ip):
-        sys.exit(f"{what}: refused -- {ip} is a PRODUCTION-style Wii (real saves and data, in "
-                 f"daily use: {PRODUCTION_WII} everyday, {LRWII} living room). Test tools run on the bench Wii ({BENCH_WII}) through the queue. "
+        sys.exit(f"{what}: refused -- {ip} is a PRODUCTION Wii (real saves and data, in "
+                 f"daily use: {PRODUCTION_WII}). Test tools run on the bench Wiis ({BENCH_WII}, {LRWII}) through the queue. "
                  "See scripts/wii_targets.py.")
 
 
@@ -291,8 +291,9 @@ def local_ip_towards(wii):
 
 if __name__ == "__main__":   # self-check: python scripts/wii_targets.py (touches no Wii)
     for ip in ("192.168.8.200", "http://192.168.8.200:4299", "3232237768", "0xC0A808C8", "192.168.8.200.",
-               "user@192.168.8.200", "::ffff:192.168.8.200", "192.168.8.243", "HTTP://192.168.8.243/"):
+               "user@192.168.8.200", "::ffff:192.168.8.200", "HTTP://192.168.8.200/"):
         assert is_production(ip), ip
+    assert not is_production(LRWII)
     assert not is_production("not-an-address")
     assert not is_production(BENCH_WII)
     os.environ.pop("WII_BENCH_JOB_START", None)

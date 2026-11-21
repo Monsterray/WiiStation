@@ -88,8 +88,9 @@ project sees it.
 - On a PC with `WII_BENCH` set (Monty's), Wii runs still go **only** through the queue. That rule
   does not change.
 - Without `WII_BENCH`, the run goes straight to `WII_IP`.
-- The protected-Wii guard stays in code (`wii_targets.py`): the production Wii and the LRWii are
-  refused whatever the file says. A missing or wrong file can never unprotect them.
+- The protected-Wii guard stays in code (`wii_targets.py`): the production Wii (.200) is
+  refused whatever the file says. A missing or wrong file can never unprotect it. (The LRWii became
+  a normal bench Wii on 2026-11-21.)
 
 **5. One setup doc.** `SETUP.md` holds the three levels, the extras and the table of names.
 README's "Compilation information" becomes one line pointing to it. CONTRIBUTING keeps only how to

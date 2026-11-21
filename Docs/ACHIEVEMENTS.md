@@ -732,9 +732,9 @@ here is typed by hand, and no secret passes through a log or a person's screen.
 | `ra/<name>.ini` | `scripts/ra_setup.py --account FILE --ra-name NAME` | The same, for an account a Mii links to: NAME is letters, digits, `_` and `-`, under 32 characters. |
 | `utc_offset.txt` | The Wii itself | The time zone, learnt from the `Date` header of a response that came over verified TLS: rounded to the quarter hour, bounded to 14 hours (a lying server moves the clock by hours, never a certificate's validity by years), written through a temp file. Summer time is learnt the same way. A clock more than 14 hours from the server's is reported, not learnt: set the Wii's date. |
 
-`ra_setup.py` runs on the bench Wii as a queue job; on a production-style Wii (`--production`,
-`--lrwii`) only when asked, directly, after the HBC-idle check, and it writes only those two
-files. Until the Wii has learnt its time zone (its first answer), its clock is taken as UTC (or
+`ra_setup.py` runs on a bench Wii as a queue job (`--lrwii` for the second one, queued with
+`--wii lrwii`); on the production Wii (`--production`) only when asked, directly, after the
+HBC-idle check, and it writes only those two files. Until the Wii has learnt its time zone (its first answer), its clock is taken as UTC (or
 `AchievementUTCOffset`): only a certificate issued in the last few hours could look not yet
 valid then.
 

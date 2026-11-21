@@ -5,7 +5,7 @@
         --timeout 2400 -- python scripts/wii_lab.py NAME CHAINFILE
         [--dol debug|release|PATH] [--set K=V,K=V] [--send-isos] [--timeout SECS] [--max-wants N]
 
-A wii-bench queue job only (it refuses to run directly, and refuses the production Wii);
+A wii-bench queue job only (it refuses to run directly, and refuses the production Wii (.200));
 the queue gives it the bench Wii ($WII_BENCH_IP). The queue's --timeout must exceed this
 script's (default 1800 s for the chain, plus up to 5 min to collect after a failure).
 
@@ -39,7 +39,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tools  # noqa: E402
 from wii_targets import (bench_wii, existing_file, hbc, hbc_ready, card_ls, local_ip_towards,  # noqa: E402
-                        in_hbc, is_production, parser, wiiload, LRWII)
+                        in_hbc, parser, wiiload, LRWII, _same)
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 # --send-isos sends game folders from the library (scripts/profile.sh, GAME_LIBRARY), as the Dolphin
@@ -210,7 +210,7 @@ def main():
     ap.add_argument("chain", type=existing_file, help="a chain file (scripts/chains/*.txt)")
     ap.add_argument("--wii", help="another bench Wii than the queue's $WII_BENCH_IP")
     ap.add_argument("--port", type=int, default=None,
-                    help="the port WiiStation connects back to (default 4300, the living-room Wii 4301: both can run at once; the firewall allows 4300-4315)")
+                    help="the port WiiStation connects back to (default 4300, the LRWii 4301: both can run at once; the firewall allows 4300-4315)")
     ap.add_argument("--dol", default="debug", help="debug, release or a DOL's path (default debug)")
     ap.add_argument("--set", default="", help="extra settings, K=V,K=V")
     ap.add_argument("--smb-from", type=existing_file, default=None,
@@ -244,18 +244,11 @@ def main():
     if head.upper() != "CHAIN" and not single:
         sys.exit(f"{a.chain}: the first line is {head[:40]!r}, not CHAIN -- "
                  "WiiStation would sit on a blocking message box instead of booting the chain")
-    a.wii = bench_wii("wii_lab.py", a.wii, allow=(LRWII,))   # the bench Wii, or the living-room one (protect_card)
-    player_card = is_production(a.wii)   # the living-room Wii: real data, so even less is allowed
+    a.wii = bench_wii("wii_lab.py", a.wii)   # a bench Wii (devwii or the LRWii); the production Wii is refused
     if a.port is None:
-        a.port = 4301 if is_production(a.wii) else 4300
+        a.port = 4301 if _same(a.wii, LRWII) else 4300   # a separate port per Wii: both can run at once
     if b"lab_settings.ini" not in dol.read_bytes():   # on every Wii: an older DOL would read the card's settings.ini
         sys.exit(f"{dol.name} is older than lab_settings.ini (2026-11-02): it would read the card's settings.ini")
-    if player_card:
-        chain_text = a.chain.read_text(encoding="utf-8", errors="replace")
-        if a.send_isos or a.put:
-            sys.exit("--send-isos and --put write into a player's card: not on the living-room Wii")
-        if re.search(r"(^|[\s,])Achievement[A-Za-z]*\s*=", chain_text + "," + a.set):
-            sys.exit("achievement settings in a run on the living-room Wii: its Miis have real accounts; refused")
 
     global RUN_DIR
     run = REPO / ".runs" / a.name
@@ -276,8 +269,6 @@ def main():
         share = "".join(l if l.endswith("\n") else l + "\n"
                         for l in a.smb_from.read_text(encoding="utf-8").splitlines(True)
                         if re.match(r"\s*(smb[A-Za-z]+|RomDir[A-Za-z]+)\s*=", l))
-    if player_card:   # no achievement can sign in or be sent, whatever the player's Miis are linked to
-        settings += "Achievements = 0\nAchievementSpectator = 1\n"
     puts = [("autoboot.txt", a.chain.read_bytes()),
             ("lab_settings.ini", (settings + share).encode()),
             ("autoinput.txt", a.autoinput.read_bytes() if a.autoinput else b"")]
@@ -318,8 +309,7 @@ def main():
         sys.exit(f"no Homebrew Channel at {a.wii}:4299 (is the Wii on, in HBC, on the network?)")
     import wii_clean
     wii_clean.process_pending(a.wii)   # an earlier run's leftovers first: protect_card refuses a card that has them
-    if not player_card:
-        wii_clean.clean(a.wii)   # the bench Wii: and any other earlier run's files, which the player's card never gets
+    wii_clean.clean(a.wii)   # any other earlier run's files, on either bench Wii
     protect_card(a.wii, [p for p, _ in puts])
     isos = missing_isos(a.wii, isos)
     host = local_ip_towards(a.wii)
