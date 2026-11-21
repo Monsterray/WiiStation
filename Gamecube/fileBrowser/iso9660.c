@@ -217,6 +217,40 @@ static char* iso_dirname(char *path)
 	return result;
 }
 
+/*
+ * WiiStation: a Joliet name is UCS-2 big-endian; libogc2 kept only the low byte of each unit, so
+ * "e" with an acute accent (U+00E9) came out as the single byte 0xE9 and never matched the UTF-8
+ * path every other device here uses ("Error opening directory" for such a folder). Convert to
+ * UTF-8 (units up to U+FFFF: Joliet has no surrogates), cut at a whole character if the name
+ * would not fit ISO_MAXPATHLEN. Returns the length in bytes; dst is NUL-terminated.
+ */
+static u32 ucs2be_to_utf8(const u8 *src, u32 units, char *dst)
+{
+	u32 n = 0;
+	for (u32 i = 0; i < units; i++)
+	{
+		u32 c = (src[i * 2] << 8) | src[i * 2 + 1];
+		u32 len = c < 0x80 ? 1 : c < 0x800 ? 2 : 3;
+		if (n + len >= ISO_MAXPATHLEN)
+			break;
+		if (len == 1)
+			dst[n++] = c;
+		else if (len == 2)
+		{
+			dst[n++] = 0xC0 | (c >> 6);
+			dst[n++] = 0x80 | (c & 0x3F);
+		}
+		else
+		{
+			dst[n++] = 0xE0 | (c >> 12);
+			dst[n++] = 0x80 | ((c >> 6) & 0x3F);
+			dst[n++] = 0x80 | (c & 0x3F);
+		}
+	}
+	dst[n] = '\0';
+	return n;
+}
+
 static s32 read_direntry(MOUNT_DESCR *mdescr, DIR_ENTRY *entry, u8 *buf)
 {
 	u8 extended_sectors = buf[OFFSET_EXTENDED];
@@ -255,11 +289,7 @@ static s32 read_direntry(MOUNT_DESCR *mdescr, DIR_ENTRY *entry, u8 *buf)
 		}
 		else if (mdescr->iso_unicode)
 		{
-			u32 i;
-			for (i = 0; i < (namelen / 2); i++)
-				name[i] = buf[OFFSET_NAME + i * 2 + 1];
-			name[i] = '\x00';
-			namelen = i;
+			namelen = ucs2be_to_utf8(buf + OFFSET_NAME, namelen / 2, name);
 		}
 		else
 		{
@@ -937,11 +967,7 @@ static bool read_directories(MOUNT_DESCR *mdescr)
 
 		if (mdescr->iso_unicode)
 		{
-			u32 i;
-			for (i = 0; i < (child->table_entry.name_length / 2); i++)
-				child->table_entry.name[i] = entry.name[i * 2 + 1];
-			child->table_entry.name[i] = '\x00';
-			child->table_entry.name_length = i;
+			child->table_entry.name_length = ucs2be_to_utf8((u8 *) entry.name, child->table_entry.name_length / 2, child->table_entry.name);
 		}
 		else
 		{
