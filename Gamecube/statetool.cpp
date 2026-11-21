@@ -44,6 +44,8 @@ extern "C" {
 	void state_fingerprint(unsigned out[6]);
 	void statetool_vblank(void);
 	int autoinput_menuopen_due(void);   /* PadWiiSX.c: "menuopen" */
+	extern unsigned autoinput_labend_vblank;   /* PadWiiSX.c: "labend" */
+	int lab_active(void);               /* lab_net.c */
 	void statetool_achdump(unsigned vbl);
 	int statetool_service(void);
 	void statetool_reset(void);
@@ -265,12 +267,25 @@ extern "C" int statetool_discswapauto(void)
 	return 1;
 }
 
+static int labend_hit;
+
+/* 1 once a single lab run's "labend" vblank has stopped the game (MenuContext::isRunning ends the run) */
+extern "C" int statetool_labend_hit(void)
+{
+	return labend_hit;
+}
+
 /* psxcounters.c, once per vblank: stop the CPU if a request is due */
 void statetool_vblank(void)
 {
 	int i;
 	if (achdump_n || scores_wait >= 0 || badge_wait >= 0) achdump_vblank();
 	if (due >= 0) return;
+	if (autoinput_labend_vblank && frame_counter >= autoinput_labend_vblank && lab_active()) {
+		labend_hit = 1;   /* a lab run of one game: the script says where it ends */
+		stop = 1;
+		return;
+	}
 	if (autoinput_menuopen_due()) {   /* "menuopen": no request is due, so the menu comes up */
 		stop = 1;
 		return;

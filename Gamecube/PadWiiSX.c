@@ -244,6 +244,12 @@ unsigned autoinput_menutourgap = 0;
 unsigned autoinput_menuopen_vblank = 0, autoinput_menuopen_page = 0;
 static unsigned menuopen_page, menuopen_fired;   /* fired: the vblank of the line that stopped the game, which a reload of the script at the resume must not arm again */
 
+/* "labend <vblank>": the end of a single lab run (scripts/wii_run.py --single). A chain ends its games by their
+ * vblank counts; a run of one game with no chain has no end of its own, so the script gives one: at that vblank the
+ * game stops and the run reports and goes back to HBC (GamecubeMain.cpp lab_game_exit). Plain data, so the reload
+ * of the script when a menu resumes the game finds it again. */
+unsigned autoinput_labend_vblank = 0;
+
 /* statetool_vblank, once per vblank: 1 when the game should stop for the menu now */
 int autoinput_menuopen_due(void)
 {
@@ -425,6 +431,7 @@ void autoinput_load(void)
 				if (!(v == menuopen_fired && frame_counter >= v)) { autoinput_menuopen_vblank = v; menuopen_page = k; }
 				continue;
 			}
+			if (sscanf(line, "labend %u", &v) == 1) { autoinput_labend_vblank = v; continue; }
 			if (sscanf(line, "achdump %u", &v) == 1) { statetool_achdump(v); continue; }
 			{
 				unsigned pad, fr;
@@ -535,6 +542,7 @@ void autoinput_reset(const char *path)
 	autoinput_menutours = 0;
 	autoinput_menutourgap = 0;
 	autoinput_menuopen_vblank = menuopen_page = 0;
+	autoinput_labend_vblank = 0;
 	autoinput_menuclick[0] = 0;
 	autoinput_menuclicks = autoinput_menuclick_frame = 0;
 	autoinput_menukeys_frame = 0;

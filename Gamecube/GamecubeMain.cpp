@@ -1468,6 +1468,36 @@ void lab_menu_exit(const char *report)
 	exit(0);
 }
 
+/* A single lab run (a two-line autoboot.txt, scripts/wii_run.py --single) has reached the script's "labend"
+ * vblank: close the game's section of perf.log as the end of a chain game does (it has no "=== chain" line),
+ * send the results and go back to HBC. Called by MenuContext::isRunning(); does not return. */
+void lab_game_exit(void)
+{
+	if (frame_counter) {
+		FILE *f;
+		if (psxVuw && (f = fopen("sd:/wiistation/vram_01.bin", "wb"))) {
+			screenshot_sync_vram();
+			fwrite(psxVuw, 2, 1024 * 512, f);
+			fclose(f);
+		}
+		perf_state_log(1);
+		perf_stack_log("game end");
+		perf_vtl_flush(1);
+		perf_report();
+	}
+	discChange_logSummary();
+	hb_phase("lab game end", "");
+	autoinput_reset(NULL);
+	lab_report();
+	hb_phase("exit", "lab");
+#ifdef HW_RVL
+	smb_shutdown();
+#endif
+	net_deinit();
+	fatUnmount("sd");
+	exit(0);
+}
+
 int main(int argc, char *argv[])
 {
 	/* INITIALIZE */

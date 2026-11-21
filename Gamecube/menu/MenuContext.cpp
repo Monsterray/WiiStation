@@ -45,6 +45,9 @@ extern char originalMode;
 #include "../hbc_home.h"
 #include "../lab_net.h"
 void lab_menu_exit(const char *report);   /* GamecubeMain.cpp: menu.log, results, back to HBC */
+void lab_game_exit(void);   /* GamecubeMain.cpp: a single lab run's report, results, back to HBC */
+extern "C" unsigned autoinput_labend_vblank;   /* PadWiiSX.c */
+extern "C" int statetool_labend_hit(void);   /* statetool.cpp: the script's "labend" vblank stopped the game */
 extern "C" int perf_chain_index(void);   /* GamecubeMain.cpp: 0 = no chain with games */
 #include "../../achievements.h"
 #include "../ach_toast.h"
@@ -293,6 +296,16 @@ bool MenuContext::isRunning()
 			armed = false;
 			Func_PlayGame();
 		}
+	}
+
+	/* Lab mode, a single game (scripts/wii_run.py --single): the script's "labend" vblank stopped the game, so the
+	 * run is over. Also over when a menu has stayed up for 15 minutes with nothing resuming the game. */
+	if (lab_active() && !perf_chain_index() && hasLoadedISO && (autoinput_labend_vblank || statetool_labend_hit())) {
+		static unsigned long long gameMenuT0;
+		if (!gameMenuT0)
+			gameMenuT0 = perf_now_us();
+		if (statetool_labend_hit() || perf_now_us() - gameMenuT0 > 15ULL * 60 * 1000000)
+			lab_game_exit();
 	}
 
 	/* Lab mode (scripts/wii_run.py --menu): the walk is over when its script is (labEnd), or after

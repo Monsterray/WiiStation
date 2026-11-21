@@ -4,6 +4,8 @@
     python scripts/wii_run.py NAME scripts/chains/foo.txt [--dol debug|release|PATH] [--set K=V,..]
                               [--timeout SECS] [--send-isos] [--put LOCAL=PATH] [--smb-from F] [--base RUN]
     python scripts/wii_run.py NAME --menu scripts/autoinput/walk.txt     (a menu walk, no game)
+    python scripts/wii_run.py NAME --single scripts/autoinput/state_box.txt [--boot AUTOBOOT] [--end-vbl N]
+                                                                         (one game, no chain: a menuopen line works)
 
 Start it with the Bash tool's run_in_background and read the end of its output: the last lines are
     VERDICT NAME: OK|CHECK|NO-RESULTS|DIFFERS | ...        (scripts/run_verdict.py, also .runs/NAME/verdict.txt)
@@ -16,6 +18,13 @@ card's settings.ini (the run's settings are lab_settings.ini) and takes off the 
 the wiistation-diagnostics skill). WiiStation ends the run when the script does, writes
 menu.log ("menu walk: ok=1 pages=N last_page=X ...") and goes back to HBC. Needs a DOL with that
 (2026-11-09 and later). Default --timeout for a menu walk is 600 s.
+
+--single FILE: one game with the input script FILE and no chain (a chain step ends at a `menuopen` line, so a
+script that opens the menu in a game cannot be a chain step). --boot is the game's two-line autoboot file (folder,
+file; default scripts/runfiles/autoboot_spyro.txt, the one wsx.sh run uses). The run needs an end: a `labend <vblank>`
+line in the script, or --end-vbl N, which appends it to a copy (WiiStation stops the game at that vblank, writes perf.log
+and goes back to HBC; a menu left open with nothing resuming the game ends after 15 minutes). Default --timeout 600 s.
+The verdict reads the script's `#expect` lines against perf.log, as for a Dolphin `wsx.sh run`.
 
 Exit code: 0 OK, 1 CHECK or DIFFERS, 2 NO-RESULTS (hung, crashed, or sent nothing),
            3 the Wii did not come back to HBC (needs a power cycle) or the job never finished.
@@ -40,17 +49,22 @@ def main():
     ap.add_argument("name")
     ap.add_argument("chain", nargs="?", help="a chain file (scripts/chains/*.txt)")
     ap.add_argument("--menu", metavar="AUTOINPUT", help="a menu walk: this input script, no game")
+    ap.add_argument("--single", metavar="AUTOINPUT", help="one game, no chain: this input script (needs labend)")
+    ap.add_argument("--boot", default="scripts/runfiles/autoboot_spyro.txt", help="--single: the game's autoboot file")
+    ap.add_argument("--end-vbl", type=int, help="--single: end the run at this vblank (appends a labend line to a copy)")
+    # wii_lab.py's options that take a value are named here: an unknown option's value would be read as the chain file
+    for opt in ("--dol", "--set", "--smb-from", "--timeout", "--max-wants"):
+        ap.add_argument(opt, dest=opt[2:].replace("-", "_"))
+    ap.add_argument("--put", action="append", default=[])
     ap.add_argument("--base", help="an earlier run to compare with (run_verdict.py --base)")
     ap.add_argument("--queue-wait", type=int, default=3600,
                     help="seconds to wait for the job to START (other jobs may hold the Wii); then it is cancelled")
     a, rest = ap.parse_known_args()
-    if bool(a.chain) == bool(a.menu):
-        ap.error("give a chain file, or --menu AUTOINPUT")
+    if bool(a.chain) + bool(a.menu) + bool(a.single) != 1:
+        ap.error("give a chain file, or --menu AUTOINPUT, or --single AUTOINPUT")
     if "--wii" in rest or "--port" in rest:
         ap.error("no --wii / --port: this is the bench Wii through the queue")
-    timeout = 600 if a.menu else 1800
-    if "--timeout" in rest:
-        timeout = int(rest[rest.index("--timeout") + 1])
+    timeout = int(a.timeout or (600 if a.menu or a.single else 1800))
     run = REPO / ".runs" / a.name
     run.mkdir(parents=True, exist_ok=True)
     for f in ("verdict.json", "verdict.txt", "menu.log"):   # nothing of an earlier try under this name
@@ -60,9 +74,21 @@ def main():
         chain = run / "chain_in.txt"
         chain.write_text("CHAIN\n", newline="\n")   # no games: the menu, and the script walks it
         cmd += [chain.as_posix(), "--autoinput", pathlib.Path(a.menu).resolve().as_posix()]
+    elif a.single:
+        text = pathlib.Path(a.single).read_text(encoding="utf-8", errors="replace")
+        if a.end_vbl:
+            text = text.rstrip("\n") + f"\nlabend {a.end_vbl}\n"
+        ai = run / "autoinput_in.txt"
+        ai.write_text(text, newline="\n")
+        cmd += [pathlib.Path(a.boot).resolve().as_posix(), "--autoinput", ai.as_posix()]
     else:
         cmd += [pathlib.Path(a.chain).resolve().as_posix()]
-    cmd += rest + ([] if "--timeout" in rest else ["--timeout", str(timeout)])
+    for opt in ("--dol", "--set", "--smb-from", "--max-wants"):
+        if getattr(a, opt[2:].replace("-", "_")):
+            cmd += [opt, getattr(a, opt[2:].replace("-", "_"))]
+    for spec in a.put:
+        cmd += ["--put", spec]
+    cmd += rest + ["--timeout", str(timeout)]
 
     q = [PY, queue()]
     p = subprocess.run(q + ["add", "--wii", "devwii", "--cwd", str(REPO), "--name", f"wii_run {a.name}",
@@ -102,6 +128,8 @@ def main():
     d = str(run)
     if a.chain:
         shutil.copyfile(a.chain, run / "chain.txt")   # run_verdict.py reads its `#expect` lines
+    elif a.single:
+        shutil.copyfile(run / "autoinput_in.txt", run / "autoinput.txt")   # ... and a single run's, against perf.log
     else:
         shutil.copyfile(a.menu, run / "autoinput.txt")   # ... and a menu walk's, against menu.log
     # the job exit is the run's raw result; the verdict reads what came back

@@ -233,7 +233,15 @@ def main():
     if not dol.is_file():
         ap.error(f"--dol {a.dol}: no such file ({dol})")
     head = chain_header(a.chain)
-    if head.upper() != "CHAIN":
+    # A single run: autoboot.txt is a game's two lines (folder, file) and not a chain; the autoinput script says
+    # where it ends ("labend <vblank>", WiiStation's lab_game_exit). scripts/wii_run.py --single.
+    single = bool(re.match(r"(sd|usb|smb|dvd):/", head))
+    if single and not a.autoinput:
+        sys.exit(f"{a.chain} is a single game's autoboot: give --autoinput with a 'labend <vblank>' line, "
+                 "or nothing ends the run")
+    if single and not re.search(r"(?m)^labend\s+\d+", a.autoinput.read_text(errors="replace")):
+        sys.exit(f"{a.autoinput}: a single run needs a 'labend <vblank>' line, or nothing ends it")
+    if head.upper() != "CHAIN" and not single:
         sys.exit(f"{a.chain}: the first line is {head[:40]!r}, not CHAIN -- "
                  "WiiStation would sit on a blocking message box instead of booting the chain")
     a.wii = bench_wii("wii_lab.py", a.wii, allow=(LRWII,))   # the bench Wii, or the living-room one (protect_card)
@@ -254,7 +262,7 @@ def main():
     RUN_DIR = run
     run.mkdir(parents=True, exist_ok=True)
     shutil.copy(dol, run / "boot.dol")          # a rebuild meanwhile cannot change what boots
-    shutil.copy(a.chain, run / "chain.txt")
+    shutil.copy(a.chain, run / ("autoboot.txt" if single else "chain.txt"))   # run_verdict.py reads chain.txt as a chain
 
     scripts, folders, games = chain_files(a.chain)
     if games == 0:
@@ -401,7 +409,8 @@ def main():
             hbc_ready(a.wii, 90)
             sys.exit(2)
     else:
-        subprocess.run([sys.executable, str(REPO / "scripts/chain_table.py"), str(run)])
+        if not single:   # its perf.log has no chain sections to tabulate
+            subprocess.run([sys.executable, str(REPO / "scripts/chain_table.py"), str(run)])
     subprocess.run([sys.executable, str(REPO / "scripts/benchdb.py"), "ingest", str(run)],
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)   # baselines/bench.sqlite
     print("HBC ready for the next test" if hbc_ready(a.wii, 90) else "HBC did not come back within 90 s")
