@@ -3,7 +3,8 @@
 
 RUN_DIR is a chain run of scripts/chains/gpu_fill.txt. Each chained game left one "xfbcol:" line
 per vblank in perf.log: the mean Y, Cb, Cr of the picture on the TV. Its seven phases are 40 vblanks
-each, anchored on the end of the red one (phase 0).
+each, anchored on the end of the red one (phase 0) and, for the mixed colour, on the end of the
+blue block (see judge).
 
 Phases 0 (full red) and 1 (full blue) calibrate the screen. A mean colour is linear in the
 pixels, so a picture that is half one colour and half the other has the mean of the two:
@@ -21,7 +22,8 @@ import sys
 
 PHASE = 40
 SKIP = 12            # frames of a phase not judged: the previous phase's last picture may still show
-TOL = 6              # per channel, 0-255
+EDGE_JITTER = 2      # frames the second colour edge may sit off the 3-phase grid
+TOL = 6            # per channel, 0-255
 START_STEP = 15      # a picture is another colour when a channel moves this far (red, blue and the mix are >= 19 apart)
 NAMES = ["RED", "BLUE", "FILLB", "MOVE", "HALF", "ALL", "ONCE"]
 N = len(NAMES)
@@ -65,8 +67,18 @@ def judge(cols):
     if t1 is None or t1 < PHASE or len(cols) < t1 + (N - 1) * PHASE:
         return [("run", False, "the program's pictures never appeared or the run ended early "
                  "(first change at %s, red ends at %s, %d vblanks)" % (t0, t1, len(cols)))]
-    steady = [cols[t1 - PHASE + SKIP: t1]] + [cols[t1 + (k - 1) * PHASE + SKIP: t1 + k * PHASE]
-                                               for k in range(1, N)]
+    # The TV shows the program's vblanks with a jitter of a frame or so (OpenGX on a Wii presents a
+    # vblank late or early now and then), so one grid anchored on the red end drifts. The mixed
+    # colour starts at a second edge, the end of the blue block (BLUE, FILLB, MOVE); the grid for
+    # HALF, ALL and ONCE is anchored on that edge, and MOVE ends there. The block must still be
+    # three phases long (within EDGE_JITTER frames), so a missing or doubled phase fails.
+    t2 = next((i for i in range(t1 + SKIP, len(cols)) if far(cols[i], cols[t1 + SKIP])), None)
+    if t2 is None or abs(t2 - t1 - 3 * PHASE) > EDGE_JITTER or len(cols) < t2 + 3 * PHASE:
+        return [("run", False, "the blue block does not end 3 phases after the red one "
+                 "(red ends at %d, the mix starts at %s, %d vblanks)" % (t1, t2, len(cols)))]
+    steady = ([cols[t1 - PHASE + SKIP: t1]] + [cols[t1 + (k - 1) * PHASE + SKIP: t1 + k * PHASE] for k in (1, 2)]
+              + [cols[t1 + 2 * PHASE + SKIP: t2]]
+              + [cols[t2 + j * PHASE + SKIP: t2 + (j + 1) * PHASE] for j in range(3)])
     red, blue = mean(steady[0]), mean(steady[1])
     half = tuple((a + b) / 2 for a, b in zip(red, blue))
     want = {0: red, 1: blue, 2: blue, 3: blue, 4: half, 5: half, 6: half}
