@@ -209,6 +209,11 @@ def main():
     if menu:
         if ' ok=1 ' not in menu + ' ':
             reasons.append('the walk did not end at its script: ' + menu[:100])
+        try:   # a chain that names games but ended as a menu walk: WiiStation rejected the chain (a line over 254 characters)
+            if re.search(r'(?m)^(sd|usb|smb|dvd):/', open(os.path.join(d, 'chain.txt'), encoding='utf-8', errors='replace').read()):
+                reasons.append('the chain names games but WiiStation ran a menu walk: it did not load the chain (see tty.log)')
+        except OSError:
+            pass
         reasons += menu_expectations(d, menu)
         status = 'CHECK' if reasons else 'OK'
     elif a.menu_rc is not None:
