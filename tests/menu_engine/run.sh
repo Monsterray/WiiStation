@@ -30,8 +30,9 @@ bin10=$(mktemp "${TMPDIR:-/tmp}/next_disc_test.XXXXXX") || exit 2
 bin11=$(mktemp "${TMPDIR:-/tmp}/m3u_test.XXXXXX") || exit 2
 bin12=$(mktemp "${TMPDIR:-/tmp}/psx_analog_test.XXXXXX") || exit 2
 bin13=$(mktemp "${TMPDIR:-/tmp}/sub_cache_test.XXXXXX") || exit 2
+bin14=$(mktemp "${TMPDIR:-/tmp}/smb_cache_test.XXXXXX") || exit 2
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/recent_list_dir.XXXXXX") || exit 2
-trap 'rm -f "$bin" "$bin2" "$bin3" "$bin4" "$bin5" "$bin6" "$bin7" "$bin8" "$bin9" "$bin10" "$bin11" "$bin12" "$bin13"; rm -rf "$scratch"' EXIT
+trap 'rm -f "$bin" "$bin2" "$bin3" "$bin4" "$bin5" "$bin6" "$bin7" "$bin8" "$bin9" "$bin10" "$bin11" "$bin12" "$bin13" "$bin14"; rm -rf "$scratch"' EXIT
 
 "$cxx" -std=c++11 -Wall -Wextra -Wno-unused-parameter -O0 \
 	-o "$bin" \
@@ -113,6 +114,11 @@ rc=$((rc + $?))
 	"$root/tests/sub_cache_test.c" \
 	"$root/sub_cache.c" || exit 2
 "$bin13"
+rc=$((rc + $?))
+
+# Which block of the share cache to reuse (smb_cache.h): the order of the rule, and a replay that fails on the old rule.
+"$cc" -std=c11 -Wall -Wextra -O2 -o "$bin14" "$root/tests/smb_cache_test.c" || exit 2
+"$bin14"
 rc=$((rc + $?))
 
 # Decoding a cover (stb_image, JPEG and PNG) into the explorer's RGB5A3 slot; the real pack's covers when it is here.

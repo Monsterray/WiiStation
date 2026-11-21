@@ -62,6 +62,7 @@
 #include <poll.h>   /* POLLOUT, the bits smb2_which_events() and smb2_service() speak */
 #include <time.h>
 #include "smb2dev.h"
+#include "smb_cache.h"      /* which block to reuse (host-tested) */
 #include "../perf_prof.h"   /* PERF_PROF: g_perf.xa_stream_on */
 
 #define BLOCK_BITS     4
@@ -92,7 +93,8 @@
 #define READ_SPAN_MAX  (4 * SMB_BLOCK) /* the most one stdio read puts in flight at once */
 #define SEQ_MASK       (0xFFFFFFFFu >> BLOCK_BITS)
 
-enum { B_FREE, B_PENDING, B_READY, B_FAILED };
+enum { B_FREE = SMBC_FREE, B_PENDING = SMBC_PENDING, B_READY = SMBC_READY, B_FAILED = SMBC_FAILED };
+#define NO_READ        (~(u64)0)      /* smb_file.at of a handle that has not asked for anything yet */
 enum { SMB_C_MISS, SMB_C_NEAR, SMB_C_FAR, SMB_C_SUB };   /* why a block was requested */
 
 /* The fetch trace (smb2dev_trace(), perf.log "smbtr:") and the per-cause accounting exist in
@@ -135,7 +137,9 @@ typedef struct smb_file_s {
 	char path[256];
 	u32 key;
 	u64 size, pos;
-	u64 last_end; /* where the previous read ended */	u32 run;      /* reads in a row that began where the one before ended */
+	u64 last_end; /* where the previous read ended */
+	u64 at;       /* where the reader last asked (NO_READ: not yet): its window in the cache starts there */
+	u32 run;      /* reads in a row that began where the one before ended */
 	u8 sub;       /* the disc's sub-channel (smb2dev_cread says so): filed apart in the counters */
 } smb_file;
 
@@ -385,25 +389,29 @@ static smb_block *find_block(u32 key, u64 at)
 	return NULL;
 }
 
-/* A block to reuse: a free or failed one, else the one least recently used */
+/* A block to reuse (smbc_victim(): stale blocks before the ones a reader is about to need). The
+ * readers are the open files that have asked for something. Lock held. */
 static smb_block *victim(void)
 {
-	smb_block *v = NULL;
-	int i;
+	smbc_block view[SMB_BLOCKS];
+	smbc_reader readers[SMB_OPEN_MAX];
+	int i, nr = 0, v;
 
 	for (i = 0; i < SMB_BLOCKS; i++) {
-		smb_block *b = &blocks[i];
-		if (!b->buf || b->state == B_PENDING)
-			continue;
-		if (b->state != B_READY)
-			return b;
-		/* Blocks a reader has used come first: one streaming ahead keeps blocks it has not
-		 * reached yet, and a second stream (the CD-DA handle on the same image) must not
-		 * push those out to be fetched again. */
-		if (!v || (b->touched && !v->touched) || (b->touched == v->touched && b->used < v->used))
-			v = b;
+		view[i].key = blocks[i].key;
+		view[i].off = blocks[i].off;
+		view[i].used = blocks[i].used;
+		view[i].state = blocks[i].buf ? blocks[i].state : B_PENDING;   /* no buffer: never chosen */
 	}
-	return v;
+	for (i = 0; i < SMB_OPEN_MAX; i++)
+		if (open_files[i] && open_files[i]->at != NO_READ) {
+			readers[nr].key = open_files[i]->key;
+			readers[nr++].at = open_files[i]->at;
+		}
+	/* read_ahead() asks for STREAM_AHEAD blocks from the end of a read; a sector that straddles a grid line
+	 * ends one block on, so the reader's window reaches STREAM_AHEAD + 1 blocks past its own */
+	v = smbc_victim(view, SMB_BLOCKS, readers, nr, SMB_BLOCK, STREAM_AHEAD + 1);
+	return v < 0 ? NULL : &blocks[v];
 }
 
 #ifdef PERF_PROF
@@ -613,6 +621,7 @@ static int smb_open(struct _reent *r, void *fs, const char *path, int flags, int
 		return -1;
 	}
 	memset(f, 0, sizeof(*f));
+	f->at = NO_READ;
 	snprintf(f->path, sizeof f->path, "%s", share_path(path));
 	LWP_MutexLock(lock);
 	if (!mounted || !ctx || smb2_stat(ctx, f->path, &st) < 0 || st.smb2_type == SMB2_TYPE_DIRECTORY
@@ -696,6 +705,7 @@ static ssize_t smb_read(struct _reent *r, void *fd, char *ptr, size_t len)
 		smb_block *b;
 		u32 k;
 
+		f->at = at;
 		/* The blocks this read touches, whole and on the grid, so the reads that follow hit
 		 * them: a short read (the .sub file's 2 KB buffer, at scattered but moving-on
 		 * positions) once cost a round trip of its own size each, and a read-ahead of
@@ -779,8 +789,10 @@ int smb2dev_cread(const char *path, unsigned long long off, void *dst, unsigned 
 			f = open_files[i];
 			break;
 		}
-	if (f)
+	if (f) {
 		f->sub = use == SMB2DEV_SUB;
+		f->at = off;   /* a jump moves the window: the blocks of the place the game left are stale */
+	}
 	if (f && !dst && off < f->size && off + len > f->size)
 		len = (unsigned)(f->size - off);   /* a fetch ahead of the last window: only what is there */
 	if (!f || off >= f->size || off + len > f->size || !ctx || broken || pump_thread == LWP_THREAD_NULL) {
