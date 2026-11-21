@@ -33,8 +33,9 @@ bin13=$(mktemp "${TMPDIR:-/tmp}/sub_cache_test.XXXXXX") || exit 2
 bin14=$(mktemp "${TMPDIR:-/tmp}/smb_cache_test.XXXXXX") || exit 2
 bin15=$(mktemp "${TMPDIR:-/tmp}/config_parse_test.XXXXXX") || exit 2
 bin16=$(mktemp "${TMPDIR:-/tmp}/psx_trigger_test.XXXXXX") || exit 2
+bin17=$(mktemp "${TMPDIR:-/tmp}/cdimg_util_test.XXXXXX") || exit 2
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/recent_list_dir.XXXXXX") || exit 2
-trap 'rm -f "$bin" "$bin2" "$bin3" "$bin4" "$bin5" "$bin6" "$bin7" "$bin8" "$bin9" "$bin10" "$bin11" "$bin12" "$bin13" "$bin14" "$bin15" "$bin16"; rm -rf "$scratch"' EXIT
+trap 'rm -f "$bin" "$bin2" "$bin3" "$bin4" "$bin5" "$bin6" "$bin7" "$bin8" "$bin9" "$bin10" "$bin11" "$bin12" "$bin13" "$bin14" "$bin15" "$bin16" "$bin17"; rm -rf "$scratch"' EXIT
 
 "$cxx" -std=c++11 -Wall -Wextra -Wno-unused-parameter -O0 \
 	-o "$bin" \
@@ -103,6 +104,14 @@ rc=$((rc + $?))
 	"$root/tests/m3u_test.c" \
 	"$root/Gamecube/fileBrowser/m3u.c" || exit 2
 "$bin11" "$scratch"
+rc=$((rc + $?))
+
+# cdriso.c's pure helpers: the case-blind extension check, the .cue FILE line and where its file is looked for,
+# a line reader that never splits a line, 64-bit sector offsets and file sizes (G1-G6 of ROM_TEST_PLAN.md).
+"$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$bin17" \
+	"$root/tests/cdimg_util_test.c" \
+	"$root/cdimg_util.c" || exit 2
+"$bin17" "$scratch"
 rc=$((rc + $?))
 
 # The analog-stick maths and every controller driver's conversion (Gamecube/gc_input/psx_analog.h, the code the Wii runs).
