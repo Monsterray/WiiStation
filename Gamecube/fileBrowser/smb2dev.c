@@ -79,15 +79,22 @@
  * flight: 16 and 5. That build changed three things at once, so it does not say which one hurt;
  * 5 ms is the measured-safe value. The run-to-run spread is devwii's Wi-Fi, not the NAS: the
  * raw-read benchmark (chain SmbBench, .runs/smb_bench_*) reads 250-330 KiB/s there at best
- * against 450-660 KiB/s on the LRWii, whatever the pump does. */
+ * against 450-660 KiB/s on the LRWii, whatever the pump does. Before 11-20 a second spread came
+ * from the cache: it threw out the block the reader needed next and fetched it again behind
+ * the read-aheads (smb_cache.h: 82 of 1872 requests were such refetches on the LRWii, 4 of 2222
+ * after). */
 #define PUMP_POLL_MS   5
 #define STREAM_RUN     (2 * SMB_BLOCK) /* bytes read in a row before the device reads far ahead */
-/* Blocks (128 KB) requested ahead of a streaming reader. 20 blocks in 32 (in MEM2) were tried against the
- * raw-read benchmark's finding (smb2dev_bench, chain smb_bench, 2026-11-20: the slow stretches are the
- * Wi-Fi link's, 0.5 s TCP retransmission stalls and 250-330 KB/s where the game streams at 2x, 350 KB/s):
- * 21 silences against 14 for this build in the same hour on devwii. A deeper buffer cannot make up for
- * a link slower than the stream, so the size stays. */
-#define STREAM_AHEAD   8
+/* Blocks (208 KB) requested ahead of a streaming reader. The link loses a whole flight of requests
+ * for 0.55-0.7 s now and then (every request in flight answers 547-560 ms late; the raw-read
+ * benchmark, chain smb_bench, sees the same: TCP's retransmission timeout), and the ring that plays
+ * an XA stream holds about 56 samples, so what rides out such a stall is the blocks held ahead: at
+ * the 2x the game reads, a block is 46 ms of sound, so 8 blocks (370 ms) ran dry in the stalls
+ * and 13 (600 ms) rarely do. Chain ctr_smb_sd on the LRWii, 11-20: XA stalls 36 and 22 (6.9 and 4.0 s)
+ * with 8, 16 and 7 (2.7 and 1.0 s) with 13. A deeper buffer cannot make up for a link slower than
+ * the stream: 20 blocks in 32 (in MEM2) were tried on devwii, 250-330 KiB/s against 350, and heard
+ * as 21 silences against 14, before smb_cache.h. */
+#define STREAM_AHEAD   13
 #define AHEAD_INFLIGHT 3              /* read-ahead requests in flight at once: a jump waits behind at most these (measured: see PUMP_POLL_MS) */
 #define DEMAND         SMB_BLOCKS     /* no cap: a read that is wanted now (never more in flight than blocks) */
 #define READ_SPAN_MAX  (4 * SMB_BLOCK) /* the most one stdio read puts in flight at once */
