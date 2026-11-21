@@ -305,6 +305,7 @@ static int connect_ctx(void)
 		note_error("connect");
 		smb2_destroy_context(ctx);
 		ctx = NULL;
+		fail_pending();   /* a request written down during the connect has no context to go to: submit_queued() stops on a NULL ctx */
 		return -EIO;
 	}
 	return 0;
@@ -618,9 +619,11 @@ static smb_block *issue(smb_file *f, u64 off, u32 len, int cause)
 	u32 refetch_ms;
 #endif
 
-	if (off >= f->size || !f->fh || !ctx || broken || pump_thread == LWP_THREAD_NULL)
+	if (off >= f->size || !f->fh || !mounted || !ctx || broken || pump_thread == LWP_THREAD_NULL)
 		return NULL;   /* the caller reads synchronously; on a broken connection that fails
-		                * and connects again */
+		                * and connects again. !mounted: unmount() fails what is pending and then
+		                * spends seconds closing the share; a request written down meanwhile would
+		                * never be answered or failed */
 	if (len > f->size - off)
 		len = (u32)(f->size - off);
 	b = victim();
@@ -672,7 +675,7 @@ static void submit_queued(void)
 		struct smb2fh *fh = NULL;
 		u32 len = 0, seq = 0, key = 0, j;
 		u64 off = 0;
-		int ok;
+		int ok, bad;
 
 		LWP_MutexLock(cache_lock);
 		if (b->state == B_PENDING && b->queued) {
@@ -691,14 +694,18 @@ static void submit_queued(void)
 		 * sit at the address of the old one) */
 		for (j = 0, ok = 0; j < SMB_OPEN_MAX; j++)
 			ok |= open_files[j] && open_files[j]->fh == fh && open_files[j]->key == key;
-		if (!ok || smb2_pread_async(ctx, fh, b->buf, len, off, block_cb,
-		                            (void *)((seq << BLOCK_BITS) | (u32)i)) < 0) {
-			note_error("read");
+		bad = !ok ? 0 : smb2_pread_async(ctx, fh, b->buf, len, off, block_cb,
+		                                 (void *)((seq << BLOCK_BITS) | (u32)i)) < 0;
+		if (!ok || bad) {
+			/* A stale handle is no sign of a bad connection (it is the new one that replaced it), so
+			 * only a failed request counts as a failure: smb_read() connects again on those. */
+			if (bad)
+				note_error("read");
 			LWP_MutexLock(cache_lock);
 			if (b->state == B_PENDING && b->seq == seq) {
 				b->state = B_FAILED;
 				b->fh = NULL;
-				failures++;
+				failures += bad;
 				pending--;
 				LWP_CondBroadcast(done_cond);
 			}
@@ -791,8 +798,19 @@ static int smb_close(struct _reent *r, void *fd)
 {
 	smb_file *f = (smb_file *)fd;
 	int i, busy = 1, tries;
+	u32 gen;
 
 	(void)r;
+	/* First out of open_files[]: from then on no read of the cache (smb2dev_cread() finds its file
+	 * there) writes down a request on this handle, and submit_queued() fails those already queued. */
+	LWP_MutexLock(lock);
+	LWP_MutexLock(cache_lock);
+	for (i = 0; i < SMB_OPEN_MAX; i++)
+		if (open_files[i] == f)
+			open_files[i] = NULL;
+	gen = generation;
+	LWP_MutexUnlock(cache_lock);
+	LWP_MutexUnlock(lock);
 	/* A reply still on its way names this handle (libsmb2's read callback writes to it), so
 	 * those come in first: the pump takes them while this waits, with `lock` free. */
 	LWP_MutexLock(cache_lock);
@@ -807,12 +825,8 @@ static int smb_close(struct _reent *r, void *fd)
 	}
 	LWP_MutexUnlock(cache_lock);
 	LWP_MutexLock(lock);
-	LWP_MutexLock(cache_lock);
-	for (i = 0; i < SMB_OPEN_MAX; i++)
-		if (open_files[i] == f)
-			open_files[i] = NULL;
-	LWP_MutexUnlock(cache_lock);
-	if (f->fh && ctx && !busy)
+	/* a new context (reconnect_all() skips a file that is out of open_files[]) took the handle with it */
+	if (f->fh && ctx && !busy && gen == generation)
 		smb2_close(ctx, f->fh);
 	LWP_MutexUnlock(lock);
 	memset(f, 0, sizeof(*f));
