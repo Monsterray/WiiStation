@@ -1,13 +1,13 @@
 CHAIN
 # Hardware: the prompt on a game from the share, Ask answered R A and Auto answering for itself.
-2900 sd:/wiistation/dc_ff9save.txt PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
+3300 sd:/wiistation/dc_hw_save.txt PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
 smb:/Modding Systems/PSX/ROMs/Final Fantasy IX/Final Fantasy IX (USA) (Disc 1)
 .cue
 #expect discprompt: swap to Disc 3 ok
-500 sd:/wiistation/dc_ff9after.txt State=ff9ask DiscPrompt=R.A PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
+500 sd:/wiistation/dc_hw_after.txt State=ff9ask DiscPrompt=R.A PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
 smb:/Modding Systems/PSX/ROMs/Final Fantasy IX/Final Fantasy IX (USA) (Disc 1)
 .cue
 #expect discprompt: swap to Disc 2 ok
-500 sd:/wiistation/dc_ff9after.txt State=ff9ask DiscChange=1 PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
+500 sd:/wiistation/dc_hw_after.txt State=ff9ask DiscChange=1 PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
 smb:/Modding Systems/PSX/ROMs/Final Fantasy IX/Final Fantasy IX (USA) (Disc 1)
 .cue
