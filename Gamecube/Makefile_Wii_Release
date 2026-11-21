@@ -273,6 +273,14 @@ DEPENDS	:=	$(OFILES:.o=.d)
 BUNDLED_LIBS := $(wildcard $(CURDIR)/$(BUNDLED_ROOT)/libsmb2/lib/wii/libsmb2.a $(CURDIR)/$(BUNDLED_ROOT)/hbc_agent/lib/libhbcagent.a)
 $(OUTPUT).elf: $(OFILES) $(BUNDLED_LIBS)
 
+# make compares times, not flags: an object built before the HTTPS stack existed stayed the stub
+# (2026-11-20, roundA-C had no transport). The flags go in a stamp that is rewritten only when
+# they change, and the object depends on it.
+ra_https.flags: FORCE
+	@echo '$(RA_HTTPS_FLAGS)' | cmp -s - $@ || echo '$(RA_HTTPS_FLAGS)' > $@
+ra_transport.o: ra_https.flags
+FORCE:
+
 # libogc's wiisd.o keeps its 64-byte SWITCHFUNC buffer (__sd0_functions) only 32-aligned. In a link
 # where it lands across a 4 KB boundary (0x...fe0), the SD card's first data command is never
 # answered and start-up hangs at "settings (SD/USB mount)" -- on the real Wii only, and only for
