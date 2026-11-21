@@ -1807,7 +1807,7 @@ static int opensbifile(const char *isoname) {
 static int cd_net_take(FILE *f, long pos, void *dest, int len)
 {
 	return cd_net_image && f == cdHandle
-		&& smb2dev_cread(cd_main_path, (unsigned long long)pos, dest, (unsigned)len, 0) == 1;
+		&& smb2dev_cread(cd_main_path, (unsigned long long)pos, dest, (unsigned)len, SMB2DEV_MAIN) == 1;
 }
 
 static int cdread_normal(FILE *f, unsigned int base, void *dest, int sector)
@@ -2551,8 +2551,10 @@ int cdrIsoNetImage(void)
 /* An image on the network share: can the sector be read now without waiting for the share?
  * time: BCD, as ISOreadTrack takes it. Starts the fetch when the sector is not in the block
  * cache (smb2dev.c). cdrom.c puts the emulated drive's read off while this says no, as a slow
- * seek would, instead of blocking the emulation in fread(). Any other image is always ready. */
-int cdrIsoNetReady(const unsigned char *time)
+ * seek would, instead of blocking the emulation in fread(). Any other image is always ready.
+ * wanted: the drive needs the sector now (else a read is only about to start there: its seek time
+ * is still to run, nobody waits yet). */
+int cdrIsoNetReady(const unsigned char *time, int wanted)
 {
 	int sector, ready;
 	long len;
@@ -2571,7 +2573,8 @@ int cdrIsoNetReady(const unsigned char *time)
 	else
 		len = CD_FRAMESIZE_RAW;
 	/* the sector first: its blocks go out before the sub-channel's, which nothing waits for yet */
-	ready = smb2dev_cread(cd_main_path, (unsigned long long)sector * len, NULL, (unsigned)len, 0) != 0;
+	ready = smb2dev_cread(cd_main_path, (unsigned long long)sector * len, NULL, (unsigned)len,
+	                      wanted ? SMB2DEV_MAIN : SMB2DEV_AHEAD) != 0;
 	if (cd_sub_path[0] && subHandle != NULL) {
 		/* the sub-channel window the position polls (GetlocP) will read, and the next one when
 		 * this one is nearly used: fetched ahead, so the fread() of the window finds it in the
@@ -2579,9 +2582,9 @@ int cdrIsoNetReady(const unsigned char *time)
 		unsigned long long win = (unsigned)(sector & ~(SUB_CACHE_SECTORS - 1));
 		const unsigned win_bytes = SUB_CACHE_SECTORS * SUB_FRAMESIZE;
 
-		smb2dev_cread(cd_sub_path, win * SUB_FRAMESIZE, NULL, win_bytes, 1);
+		smb2dev_cread(cd_sub_path, win * SUB_FRAMESIZE, NULL, win_bytes, SMB2DEV_SUB);
 		if (sector - win >= SUB_CACHE_SECTORS * 3 / 4)
-			smb2dev_cread(cd_sub_path, (win + SUB_CACHE_SECTORS) * SUB_FRAMESIZE, NULL, win_bytes, 1);
+			smb2dev_cread(cd_sub_path, (win + SUB_CACHE_SECTORS) * SUB_FRAMESIZE, NULL, win_bytes, SMB2DEV_SUB);
 	}
 	return ready;
 }

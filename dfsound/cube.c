@@ -198,6 +198,15 @@ static int cube_feed(void *data, int bytes)
     const int fed = bytes / 4;     /* frames this feed covers, for the rate control */
 
     if (voice == NULL) return 0;   /* the audioEnabled gate lives in DF_SPUasync */
+#ifdef PERF_PROF
+    {
+        static unsigned long long last_us;
+        unsigned long long now = perf_now_us();
+        if (last_us && now - last_us >= 30000 && g_perf.xa_stream_on)
+            perf_feedgap((unsigned)((now - last_us) / 1000));
+        last_us = now;
+    }
+#endif
 
     while (bytes > 0) {
         unsigned char *dst;

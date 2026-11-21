@@ -2,6 +2,7 @@
 expects, and passes on one that has it. Run: python3 tests/run_verdict_expect_test.py"""
 import importlib.util
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -174,6 +175,33 @@ class RunExpect(unittest.TestCase):
     def test_negated_and_menu_walk(self):
         self.assertEqual(len(self.check("save: states=1", "#expect !save:\n")), 1)
         self.assertEqual(self.check("save: states=0", menu_log=True), [])   # a menu walk's lines are for its report
+
+
+class ChainGames(unittest.TestCase):
+    """A run whose chain names games but whose result is a menu walk never started its chain (ss_gol, 11-20:
+    a 264-character comment line made WiiStation refuse the file, and the run ended OK as a menu walk)."""
+
+    def count(self, chain):
+        with tempfile.TemporaryDirectory() as d:
+            if chain is not None:
+                Path(d, "chain.txt").write_text(chain, newline="\n")
+            return rv.chain_games(d)
+
+    def test_games_counted(self):
+        self.assertEqual(self.count(CHAIN), 3)
+
+    def test_menu_walk_names_none(self):
+        self.assertEqual(self.count("CHAIN\n# no games: a menu walk\n"), 0)
+        self.assertEqual(self.count(None), 0)
+
+    def test_menu_walk_with_games_is_check(self):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "chain.txt").write_text(CHAIN, newline="\n")
+            Path(d, "menu.log").write_text("menu walk: ok=1 pages=0 last_page=0 keys=0 frames=120 end=script end\n", newline="\n")
+            p = subprocess.run([sys.executable, "-I", str(SCRIPTS / "run_verdict.py"), d],
+                               capture_output=True, text=True, env={**os.environ, "WSX_NO_LLM": "1"})
+        self.assertIn("CHECK", p.stdout)
+        self.assertIn("chain did not start", p.stdout)
 
 
 if __name__ == "__main__":

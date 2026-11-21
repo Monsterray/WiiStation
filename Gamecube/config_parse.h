@@ -127,6 +127,30 @@ static inline int config_getline(char* line, int size, FILE* f)
 	}
 }
 
+/* The next line of a chain file that is not blank and not a comment (a '#' line), into line
+ * (size bytes, newline cut off). Returns 1 for a line, 0 at the end of the file, -1 for a line
+ * that does not fit: its tail would read as a line of its own, so the caller has to refuse the
+ * chain. A comment of any length is skipped whole: it holds nothing to lose, and the chains'
+ * comments say what they are for, at whatever length that takes. */
+static inline int config_chain_line(char* line, int size, FILE* f)
+{
+	int c;
+
+	while(fgets(line, size, f)) {
+		int whole = strchr(line, '\n') != 0 || feof(f);
+
+		if(!whole && line[0] != '#')
+			return -1;
+		if(!whole)
+			while((c = fgetc(f)) != '\n' && c != EOF)
+				;
+		line[strcspn(line, "\r\n")] = 0;
+		if(line[0] && line[0] != '#')
+			return 1;
+	}
+	return 0;
+}
+
 #ifdef __cplusplus
 }
 #endif

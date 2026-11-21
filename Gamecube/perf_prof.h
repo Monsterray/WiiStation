@@ -821,6 +821,8 @@ void perf_audio_event(unsigned kind, unsigned cycle, int a, int b, unsigned c);
  * ran dry during an XA stream). Under SILENCE_MIN_MS it is not counted: a sector is 13 ms. */
 #define SILENCE_MIN_MS 20
 void perf_silence(int host, unsigned ms);
+/* The audio feed (cube_feed) came after a gap of `ms`: the emulation thread was away that long ("gapev:") */
+void perf_feedgap(unsigned ms);
 
 /* Microsecond timestamp (libogc ticks). Declared here, defined in
  * perf_prof.c so this header stays dependency-free (no gccore.h). */
@@ -911,6 +913,7 @@ void perf_pad_event(unsigned pad, unsigned type, unsigned drv_btns, unsigned drv
 #define PERF_MAX(f, v) ((void)(v))
 #define perf_audio_event(k, cy, a, b, c) ((void)0)
 #define perf_silence(host, ms) ((void)0)
+#define perf_feedgap(ms) ((void)0)
 #define perf_aq_log(q, ppm) ((void)0)
 static inline unsigned long long perf_now_us(void) { return 0; }
 static inline unsigned long long perf_now_ticks(void) { return 0; }

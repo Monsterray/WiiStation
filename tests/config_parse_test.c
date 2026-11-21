@@ -138,6 +138,39 @@ static void check_reader(const char* what, const char* content, const char* expe
 		printf("  ok    %-34s as expected\n", what);
 }
 
+/* chainLoad's reader over a whole file: the lines config_chain_line returns, joined with '|', must be
+ * `expect`; "!" ends the list at a line that does not fit (the chain is refused). */
+static void check_chain(const char* what, const char* content, const char* expect)
+{
+	FILE* f = tmpfile();
+	char line[LINE_MAX];
+	char got[1024] = "";
+	int r;
+
+	if(!f) {
+		fail(what, "tmpfile failed");
+		return;
+	}
+	fputs(content, f);
+	rewind(f);
+	while((r = config_chain_line(line, LINE_MAX, f)) != 0) {
+		if(strlen(got) + strlen(line) + 2 >= sizeof(got)) {
+			fail(what, "more text read than expected");
+			fclose(f);
+			return;
+		}
+		strcat(got, got[0] ? "|" : "");
+		strcat(got, r < 0 ? "!" : line);
+		if(r < 0)
+			break;
+	}
+	fclose(f);
+	if(strcmp(got, expect))
+		fail(what, "lines read differ from the expected ones");
+	else
+		printf("  ok    %-34s as expected\n", what);
+}
+
 int main(void)
 {
 	printf("Lines that are wrong -- the ones that used to walk off the buffer:\n");
@@ -223,6 +256,28 @@ int main(void)
 		check_reader("line that fits, with newline", content, expect);
 
 		check_reader("last line without newline", "FPS = 1", "FPS = 1");
+	}
+
+	printf("\nChain files read line by line (config_chain_line, as chainLoad reads them):\n");
+	{
+		char comment[400];
+		char data[400];
+		char content[1200];
+
+		/* smb_gol.txt's second line is a comment of 264 characters. When this reader refused it, the
+		 * chain did not start and the lab ran a game-less menu walk that ended "OK". */
+		comment[0] = '#';
+		memset(comment + 1, 'c', 263);
+		comment[264] = 0;
+		snprintf(content, sizeof(content), "CHAIN\n%s\n\n2400 BiosDevice=1\nsmb:/a\nA.cue\n", comment);
+		check_chain("long comment skipped, chain intact", content, "CHAIN|2400 BiosDevice=1|smb:/a|A.cue");
+
+		check_chain("comment at end of file, no newline", "A\n#", "A");
+
+		memset(data, 'p', 300);
+		data[300] = 0;
+		snprintf(content, sizeof(content), "2400\n%s\nA.cue\n", data);
+		check_chain("long data line is refused", content, "2400|!");
 	}
 
 	printf(failures ? "\n%d failure(s)\n" : "\nall checks passed\n", failures);

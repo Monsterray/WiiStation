@@ -127,6 +127,15 @@ def expected_load_failures(d):
     return out
 
 
+def chain_games(d):
+    """How many games the run's chain.txt names (a line that starts with a vblank count); 0 for a menu walk's."""
+    try:
+        text = open(os.path.join(d, 'chain.txt'), encoding='utf-8', errors='replace').read()
+    except OSError:
+        return 0
+    return len(re.findall(r'^\d+(?:\s|$)', text, re.M))
+
+
 def menu_expectations(d, menu):
     """A menu walk's `#expect REGEX` / `#expect !REGEX` lines (comments of its input script, copied to
     autoinput.txt in the run folder by wii_run.py), checked against the walk's report line."""
@@ -242,6 +251,8 @@ def main():
         rows = []
     status = 'OK'
     if menu:
+        if chain_games(d):   # the chain's games never started: WiiStation fell back to the menu (a chain file it refused?)
+            reasons.append('the chain names %d game(s) but the run was a menu walk: the chain did not start (see tty.log or hb.log: "chain: ERROR")' % chain_games(d))
         if ' ok=1 ' not in menu + ' ':
             reasons.append('the walk did not end at its script: ' + menu[:100])
         try:   # a chain that names games but ended as a menu walk: WiiStation rejected the chain (a line over 254 characters)

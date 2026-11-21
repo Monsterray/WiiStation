@@ -1215,26 +1215,23 @@ extern "C" {
 	extern unsigned short *psxVuw;             /* the PlayStation's VRAM, every GPU plugin */
 }
 
-/* The next line that is not blank and not a comment. A line that does not fit the buffer is an error, not a
- * shorter line: its tail would read as a line of its own, and a chain that lost its settings or its path would
- * run something other than what its file says. chainTooLong tells chainLoad, which says so and starts no chain. */
+/* The next line that is not blank and not a comment (config_chain_line). A data line that does not fit the
+ * buffer is an error, not a shorter line: its tail would read as a line of its own, and a chain that lost its
+ * settings or its path would run something other than what its file says. chainTooLong tells chainLoad, which
+ * says so and starts no chain. */
 static bool chainTooLong;
 static bool chainLine(FILE *f, char *buf, int n)
 {
-	while (fgets(buf, n, f)) {
-		if (!strchr(buf, '\n') && !feof(f)) {
-			char msg[128];   /* stdout is the HBC agent's last log; SysPrintf is tty.log in a debug build */
-			snprintf(msg, sizeof msg, "chain: ERROR a line is longer than %d characters, starting \"%.40s\" (shorten it: scripts/chains)\n", n - 2, buf);
-			fputs(msg, stdout);
-			SysPrintf("%s", msg);
-			chainTooLong = true;
-			return false;
-		}
-		buf[strcspn(buf, "\r\n")] = 0;
-		if (buf[0] && buf[0] != '#')
-			return true;
+	int r = config_chain_line(buf, n, f);
+
+	if (r < 0) {
+		char msg[128];   /* stdout is the HBC agent's last log; SysPrintf is tty.log in a debug build */
+		snprintf(msg, sizeof msg, "chain: ERROR a line is longer than %d characters, starting \"%.40s\" (shorten it: scripts/chains)\n", n - 2, buf);
+		fputs(msg, stdout);
+		SysPrintf("%s", msg);
+		chainTooLong = true;
 	}
-	return false;
+	return r > 0;
 }
 
 static int chainLoad(FILE *f)
