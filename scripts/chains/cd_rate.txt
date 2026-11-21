@@ -1,0 +1,14 @@
+CHAIN
+# CD rate per step: the same SD cue game four times; the cdwatch lines (sectors per 60 vbl) must match in every step.
+3400 sd:/wiistation/dc_cdrate.txt PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Final Fantasy IX/Final Fantasy IX [U] [Disc 1] [SLUS-01251]
+Final Fantasy IX [U] [Disc 1] [SLUS-01251].cue
+3400 sd:/wiistation/dc_cdrate.txt PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Final Fantasy IX/Final Fantasy IX [U] [Disc 1] [SLUS-01251]
+Final Fantasy IX [U] [Disc 1] [SLUS-01251].cue
+3400 sd:/wiistation/dc_cdrate.txt PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Final Fantasy IX/Final Fantasy IX [U] [Disc 1] [SLUS-01251]
+Final Fantasy IX [U] [Disc 1] [SLUS-01251].cue
+3400 sd:/wiistation/dc_cdrate.txt PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Final Fantasy IX/Final Fantasy IX [U] [Disc 1] [SLUS-01251]
+Final Fantasy IX [U] [Disc 1] [SLUS-01251].cue

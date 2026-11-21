@@ -101,3 +101,9 @@ first entry.
 Tests: `scripts/chains/dc_ff9m3u.txt` and, on a Wii, `dc_hw_m3u.txt` (a playlist mixing a full path, `..\` with backslashes, a leading slash and
 `../`; `scripts/m3u_fixture.sh` writes the fixture, `.runs/m3u_fixture`, passed as `WSX_EXTRA_ISOS`; it holds `FF9M3U` and the 8-disc `FF9M3U8`,
 and both go in `WSX_ISOS` with disc 1 to 4 of FF9).
+
+Timeline on a Wii (2026-11-20, hwB_dc2diag*_dev): FF9 asks for Disc 3 at vbl 3000-3040 from an SD cue game in any chain position (SD after SD, after the
+share: identical `cdwatch:` sectors per window, step for step), but at 3330-3390 from the share or from a playlist that points at it, even as the first
+step. Not carried state: the share's sector fetch (`cdrNetDefer`, `cddefer:` in perf.log: 70-116 reads put off, about 3-4 s of guest time) holds the emulated
+drive back when the network is slower than a 2x drive. So chains that need the ask point on a share or playlist game use a later state point (3150), and
+`scripts/chains/cd_rate.txt` (one SD game four times, with `cdlog`) must show the same sectors in every step.

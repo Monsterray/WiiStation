@@ -1,5 +1,7 @@
 # dc_hw_prompt/dc_hw_m3u on a Wii: FF9 runs behind the timeline of dc_ff9save.txt (it asks for Disc 3 at vbl 3330-3390 from the share
-# or a playlist on devwii, 3040 for the SD cue game of dc_ff9prompt), so these take the state ff9ask at 3150 and press nothing after 3000
+# or a playlist on devwii, 3040 for the SD cue game of dc_ff9prompt). The cause is the SOURCE, not the chain position: a game on the
+# share (a playlist here points at it) has its sector reads put off while the data is on its way (cdrNetDefer, perf.log cddefer:),
+# so the emulated drive delivers 75-145 of 150 sectors per window on devwii's Wi-Fi; an SD game gives 150 whatever its step. So these take the state ff9ask at 3150 and press nothing after 3000
 # (a press in the asking window ends it).
 cdlog
 gcpress 300 70
