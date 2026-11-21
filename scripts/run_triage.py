@@ -75,6 +75,24 @@ def read_rc(d):
         return None
 
 
+# A dump is silent before the game makes a sound: the dump starts with Dolphin and covers the BIOS
+# logo, loading screens and menus, and a run that ends in a menu or after a few seconds of game (a
+# state_box run, a fast single run) has a dump of exact silence that is right. The judgment is only
+# for a run in which the game ran long enough to have played something: GAME_S seconds of its own
+# time (vblanks of perf.log's wall: lines, not the dump's length).
+MIN_GAME_S = 20.0
+
+
+def game_seconds(perf):
+    """Seconds of game time in a perf.log: the vblanks of every game's wall: line at its video rate."""
+    try:
+        text = open(perf, encoding="utf-8", errors="replace").read()
+    except OSError:
+        return 0.0
+    return sum(int(v) / (50.0 if pal == "1" else 59.94)
+               for v, pal in re.findall(r"^wall:.*?\bvblanks=(\d+)\s+pal=(\d)", text, re.M))
+
+
 def triggers(d, rc):
     """Why this run looks wrong: a list of short reasons, empty when it does not."""
     out = []
@@ -115,8 +133,10 @@ def triggers(d, rc):
         wv = None
     if wv and "error" not in wv and wv["dur_s"] >= 10:
         silent = (wv["zero_ms"] / 1000.0 + wv["long_s"]) / wv["dur_s"]
-        if silent >= 0.95:
-            out.append(f"audio: {100 * silent:.0f}% of the {wv['dur_s']:.0f} s dump is exact silence")
+        played = game_seconds(perf)
+        if silent >= 0.95 and played >= MIN_GAME_S:
+            out.append(f"audio: {100 * silent:.0f}% of the {wv['dur_s']:.0f} s dump is exact silence "
+                       f"(the game ran {played:.0f} s)")
     return out
 
 
