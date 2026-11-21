@@ -132,22 +132,23 @@ def main():
     ap.add_argument("--production", action="store_true",
                     help="Monty's Wii (PRODUCTION_WII): only when he asks; run directly, not queued")
     ap.add_argument("--lrwii", action="store_true",
-                    help="the living-room Wii (LRWII in wii_targets.py), production-style: as --production")
+                    help="the second bench Wii (LRWII in wii_targets.py): a normal queued install, "
+                         "queue it with --wii lrwii")
     ap.add_argument("--setup-folders", action="store_true",
-                    help="with --production/--lrwii, on request: also WiiStation's shipped folders "
+                    help="with --production, on request: also WiiStation's shipped folders "
                          "(controllers, fonts, lang, example_settings.ini) and isos/ and bios/ if missing; "
                          "never settings.ini, saves or cards, never a delete")
     o = ap.parse_args()
     if o.production and o.lrwii:
         ap.error("--production and --lrwii: one Wii at a time")
-    if o.setup_folders and not (o.production or o.lrwii):
-        ap.error("--setup-folders is for --production/--lrwii (the bench install always syncs them)")
-    prod_wii = PRODUCTION_WII if o.production else LRWII if o.lrwii else None
+    if o.setup_folders and not o.production:
+        ap.error("--setup-folders is for --production (the bench install always syncs them)")
+    prod_wii = PRODUCTION_WII if o.production else None
     dol = o.dol or REPO / ("Gamecube/WiiSXRX_play.dol" if o.play_build else "Gamecube/WiiSXRX_Release.dol")
     if not dol.is_file():
         sys.exit(f"{dol}: no such file (scripts/wsx.sh build {'debug play' if o.play_build else 'release'})")
     if prod_wii and os.environ.get("WII_BENCH_JOB_START"):
-        sys.exit("--production/--lrwii is run directly, never as a bench queue job")
+        sys.exit("--production is run directly, never as a bench queue job")
     folder = "WiiStationDebug" if o.play_build else "WiiStation"
     trees = stage(dol, dev=o.play_build or not prod_wii, folder=folder)
     if prod_wii:
@@ -157,12 +158,12 @@ def main():
         production_ready(wii)
         if not o.setup_folders:
             trees = trees[:1]   # sd:/apps/WiiStation (or WiiStationDebug) only
-        print(f"PRODUCTION-style Wii {wii}: HBC is idle; installing the app folder"
+        print(f"PRODUCTION Wii {wii}: HBC is idle; installing the app folder"
               f"{' and WiiStation\'s shipped folders' if o.setup_folders else ' only'}", flush=True)
     elif o.dry_run:
         wii = None   # stage and list only: no Wii is contacted
     else:
-        wii = bench_wii("wii_install.py")
+        wii = bench_wii("wii_install.py", LRWII if o.lrwii else None)
     # Every Wii round trip gets a timeout: without one a wedged agent hangs the queue
     # lease forever (seen 2026-10-10: bare sync attempt against a busy Wii).
     def hbc_run(*args, timeout):

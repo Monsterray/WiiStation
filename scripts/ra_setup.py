@@ -1,4 +1,4 @@
-"""ra_setup.py [--seed] [--account FILE [--ra-name NAME]] [--production | --lrwii] [--dry-run] -- the per-Wii files
+"""ra_setup.py [--seed] [--account FILE [--ra-name NAME]] [--production] [--lrwii] [--dry-run] -- the per-Wii files
 Official mode (RetroAchievements) needs, put on the Wii's card through HBC.
 
   --seed          sd:/wiistation/achievements/tls_seed.bin: 64 random bytes (os.urandom), this
@@ -24,9 +24,10 @@ Which Wii:
   (default)       the bench Wii, as a bench-queue job:
                     python "$WII_BENCH" add --cwd <repo> \\
                         -- python scripts/ra_setup.py --seed --account examples/ra_account.ini
-  --production    Monty's everyday Wii (PRODUCTION_WII in wii_targets.py) and
-  --lrwii         the living-room Wii (LRWII in wii_targets.py): only when he asks, run directly (not queued).
-                  HBC must be idle on the TV (no app running): checked first, with a screenshot.
+  --lrwii         the second bench Wii (LRWII in wii_targets.py): a normal bench-queue job, queued with
+                  `--wii lrwii`.
+  --production    Monty's everyday Wii (PRODUCTION_WII in wii_targets.py): only when he asks, run directly
+                  (not queued). HBC must be idle on the TV (no app running): checked first, with a screenshot.
                   The script writes these two files under sd:/wiistation/achievements/ and nothing
                   else; it reads only that folder's file names.
 --dry-run says what it would do and talks to no Wii (with --production, it still checks HBC).
@@ -53,7 +54,7 @@ def main():
     ap.add_argument("--account", type=pathlib.Path, help="the account file to send, when the Wii has none")
     ap.add_argument("--ra-name", metavar="NAME", help="with --account: put it in achievements/ra/NAME.ini, for a Mii's link")
     ap.add_argument("--production", action="store_true", help="the everyday Wii (on request only)")
-    ap.add_argument("--lrwii", action="store_true", help="the living-room Wii (on request only)")
+    ap.add_argument("--lrwii", action="store_true", help="the second bench Wii (queue it with --wii lrwii)")
     ap.add_argument("--dry-run", action="store_true")
     o = ap.parse_args()
     if not o.seed and not o.account:
@@ -72,16 +73,16 @@ def main():
             sys.exit(f"{o.account}: no such file")
         if not 0 < size <= ACCOUNT_MAX:
             sys.exit(f"{o.account}: {size} bytes, not an account file")
-    prod = PRODUCTION_WII if o.production else LRWII if o.lrwii else None
+    prod = PRODUCTION_WII if o.production else None
     if prod:
         if os.environ.get("WII_BENCH_JOB_START"):
-            sys.exit("--production/--lrwii is run directly, never as a bench queue job")
+            sys.exit("--production is run directly, never as a bench queue job")
         production_ready(prod)   # exits unless HBC is idle; saves a screenshot
         wii = prod
     elif o.dry_run:
         wii = None
     else:
-        wii = bench_wii("ra_setup.py")
+        wii = bench_wii("ra_setup.py", LRWII if o.lrwii else None)
 
     have = (card_ls(wii, FOLDER) or {}) if wii else {}
     have_ra = (card_ls(wii, FOLDER + "/ra") or {}) if wii and o.ra_name else {}

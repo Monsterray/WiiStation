@@ -7,7 +7,7 @@
 
 Each game boots through the real BIOS for 3600 vblanks (~60 s of game time). The DVD copy and the
 SD copy hold the same folders, so a speed or read difference between dvd_all and sd_all is the
-drive, not the game. Only the LRWii has a disc drive: a dvd_* chain needs the disc in it.
+drive, not the game. Only the LRWii (the second bench Wii) has a disc drive: a dvd_* chain needs the disc in it and `wii_run.py --wii lrwii`.
 """
 import argparse
 import sys

@@ -80,7 +80,7 @@ def main(argv):
     else:
         sys.exit(__doc__)
     if cmd in ("add", "rm"):
-        print("now: queue scripts/wii_install.py --play-build (and --lrwii --play-build) to show it in HBC")
+        print("now: queue scripts/wii_install.py --play-build (and --lrwii --play-build, queued with --wii lrwii) to show it in HBC")
 
 
 if __name__ == "__main__":

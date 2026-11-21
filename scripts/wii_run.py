@@ -2,15 +2,15 @@
 """wii_run.py NAME (CHAINFILE | --menu AUTOINPUT) [wii_lab.py options]  -- one hardware run, ending in a verdict.
 
     python scripts/wii_run.py NAME scripts/chains/foo.txt [--dol debug|release|PATH] [--set K=V,..]
-                              [--timeout SECS] [--send-isos] [--put LOCAL=PATH] [--smb-from F] [--base RUN]
+                              [--timeout SECS] [--wii devwii|lrwii] [--send-isos] [--put LOCAL=PATH] [--smb-from F] [--base RUN]
     python scripts/wii_run.py NAME --menu scripts/autoinput/walk.txt     (a menu walk, no game)
     python scripts/wii_run.py NAME --single scripts/autoinput/state_box.txt [--boot AUTOBOOT] [--end-vbl N]
                                                                          (one game, no chain: a menuopen line works)
 
 Start it with the Bash tool's run_in_background and read the end of its output: the last lines are
     VERDICT NAME: OK|CHECK|NO-RESULTS|DIFFERS | ...        (scripts/run_verdict.py, also .runs/NAME/verdict.txt)
-It queues scripts/wii_lab.py on the bench Wii through the wii-bench queue and lease server (the Wii
-is only ever the bench's $WII_BENCH_IP: no --wii here), waits for the job quietly (a progress line
+It queues scripts/wii_lab.py on the bench Wii through the wii-bench queue and lease server (--wii picks the bench Wii: devwii (default, the queue's $WII_BENCH_IP) or lrwii
+(192.168.8.243, WiiStation port 4301; both can run at once). The production Wii is never a target), waits for the job quietly (a progress line
 every 5 min), finds the run in .runs/NAME, and runs the verdict on it. wii_lab.py itself never touches the
 card's settings.ini (the run's settings are lab_settings.ini) and takes off the fixtures and outputs the run made (lab_settings.ini and sent games stay). Nothing to poll.
 
@@ -38,7 +38,10 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from wii_targets import PY, queue  # noqa: E402
+from wii_targets import LRWII, PY, queue  # noqa: E402
+
+# queue name -> (address for wii_lab.py, or None for the queue default; WiiStation's connect-back port)
+WIIS = {"devwii": (None, 4300), "lrwii": (LRWII, 4301)}
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 LOST = ("did not come back", "needs a power cycle", "is not in HBC", "not back after the job")
@@ -56,14 +59,15 @@ def main():
     for opt in ("--dol", "--set", "--smb-from", "--timeout", "--max-wants"):
         ap.add_argument(opt, dest=opt[2:].replace("-", "_"))
     ap.add_argument("--put", action="append", default=[])
+    ap.add_argument("--wii", choices=sorted(WIIS), default="devwii", help="the bench Wii (default devwii)")
     ap.add_argument("--base", help="an earlier run to compare with (run_verdict.py --base)")
     ap.add_argument("--queue-wait", type=int, default=3600,
                     help="seconds to wait for the job to START (other jobs may hold the Wii); then it is cancelled")
     a, rest = ap.parse_known_args()
     if bool(a.chain) + bool(a.menu) + bool(a.single) != 1:
         ap.error("give a chain file, or --menu AUTOINPUT, or --single AUTOINPUT")
-    if "--wii" in rest or "--port" in rest:
-        ap.error("no --wii / --port: this is the bench Wii through the queue")
+    if "--port" in rest:
+        ap.error("no --port: --wii picks the Wii and its port")
     timeout = int(a.timeout or (600 if a.menu or a.single else 1800))
     run = REPO / ".runs" / a.name
     run.mkdir(parents=True, exist_ok=True)
@@ -88,10 +92,13 @@ def main():
             cmd += [opt, getattr(a, opt[2:].replace("-", "_"))]
     for spec in a.put:
         cmd += ["--put", spec]
+    ip, port = WIIS[a.wii]
+    if ip:
+        cmd += ["--wii", ip, "--port", str(port)]
     cmd += rest + ["--timeout", str(timeout)]
 
     q = [PY, queue()]
-    p = subprocess.run(q + ["add", "--wii", "devwii", "--cwd", str(REPO), "--name", f"wii_run {a.name}",
+    p = subprocess.run(q + ["add", "--wii", a.wii, "--cwd", str(REPO), "--name", f"wii_run {a.name}",
                             "--timeout", str(timeout + 900), "--"] + cmd, capture_output=True, text=True)
     if p.returncode:
         print(p.stdout + p.stderr)
