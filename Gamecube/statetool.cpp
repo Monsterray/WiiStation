@@ -45,7 +45,6 @@ extern "C" {
 	void statetool_vblank(void);
 	int autoinput_menuopen_due(void);   /* PadWiiSX.c: "menuopen" */
 	extern unsigned autoinput_labend_vblank;   /* PadWiiSX.c: "labend" */
-	int lab_active(void);               /* lab_net.c */
 	void statetool_achdump(unsigned vbl);
 	int statetool_service(void);
 	void statetool_reset(void);
@@ -281,8 +280,8 @@ void statetool_vblank(void)
 	int i;
 	if (achdump_n || scores_wait >= 0 || badge_wait >= 0) achdump_vblank();
 	if (due >= 0) return;
-	if (autoinput_labend_vblank && frame_counter >= autoinput_labend_vblank && lab_active()) {
-		labend_hit = 1;   /* a lab run of one game: the script says where it ends */
+	if (autoinput_labend_vblank && frame_counter >= autoinput_labend_vblank) {
+		labend_hit = 1;   /* a run of one game: the script says where it ends */
 		stop = 1;
 		return;
 	}

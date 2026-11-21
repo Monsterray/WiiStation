@@ -45,7 +45,7 @@ extern char originalMode;
 #include "../hbc_home.h"
 #include "../lab_net.h"
 void lab_menu_exit(const char *report);   /* GamecubeMain.cpp: menu.log, results, back to HBC */
-void lab_game_exit(void);   /* GamecubeMain.cpp: a single lab run's report, results, back to HBC */
+void lab_game_exit(void);   /* GamecubeMain.cpp: a single run's report, then the end of a chain's last game */
 extern "C" unsigned autoinput_labend_vblank;   /* PadWiiSX.c */
 extern "C" int statetool_labend_hit(void);   /* statetool.cpp: the script's "labend" vblank stopped the game */
 extern "C" int perf_chain_index(void);   /* GamecubeMain.cpp: 0 = no chain with games */
@@ -298,13 +298,16 @@ bool MenuContext::isRunning()
 		}
 	}
 
-	/* Lab mode, a single game (scripts/wii_run.py --single): the script's "labend" vblank stopped the game, so the
-	 * run is over. Also over when a menu has stayed up for 15 minutes with nothing resuming the game. */
-	if (lab_active() && !perf_chain_index() && hasLoadedISO && (autoinput_labend_vblank || statetool_labend_hit())) {
-		static unsigned long long gameMenuT0;
-		if (!gameMenuT0)
-			gameMenuT0 = perf_now_us();
-		if (statetool_labend_hit() || perf_now_us() - gameMenuT0 > 15ULL * 60 * 1000000)
+	/* A single run (scripts/wii_run.py --single, a "labend <vblank>" line): the game stops at that vblank and the run
+	 * is over. A menu opened in the game (menuopen) is over with its script, whether or not it resumed the game: the
+	 * stopped game gets no vblank, so a run that waited for its labend there sat out the queue's 600 s (2026-11-20). */
+	if (!perf_chain_index() && hasLoadedISO && autoinput_labend_vblank) {
+		static unsigned menuFrames;
+		static unsigned long long t0;
+		if (!t0)
+			t0 = perf_now_us();
+		if (statetool_labend_hit() || (++menuFrames >= 30 && labEnd && menuFrames >= labEnd) ||
+		    (lab_active() && perf_now_us() - t0 > 15ULL * 60 * 1000000))
 			lab_game_exit();
 	}
 

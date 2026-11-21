@@ -4,3 +4,4 @@
 1 0000
 menuopen 700 16
 menukeys 150 B . B
+labend 1000

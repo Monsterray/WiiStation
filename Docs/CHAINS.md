@@ -316,8 +316,15 @@ One-off runs from a finished investigation; no doc names them. Kept as the setup
   `discwatch: windows>0 requests=0`), and for a Wii `dc_hw_m3u`, `dc_hw_prompt` (games from the share); `autoinput/dc_hw_browse.txt` is the
   menu walk of the share page (`wii_run.py --menu`: it ends at its script, and the verdict says so).
   A script that opens the menu in a game (`menuopen`: `state_box`, `menu_b_back`) cannot be a chain step (the line ends the step), so on a Wii
-  it runs as one game with `wii_run.py NAME --single SCRIPT --end-vbl N` (or a `labend N` line in the script; Dolphin ignores it):
+  it runs as one game with `wii_run.py NAME --single SCRIPT --end-vbl N` (or a `labend N` line in the script):
   the game stops at that vblank, perf.log is closed, the verdict reads the script's `#expect` lines against it.
+  The end is the end of a chain's last game (`gameEndReport`, `runExit` in GamecubeMain.cpp, called by `lab_game_exit`): a lab run
+  sends its results and returns to HBC, any other run powers off, so `wsx.sh run NAME --autoboot spyro --input SCRIPT` runs the same
+  code in Dolphin (only the results send is lab-only). A menu opened in the game ends the run with its script, even when the game was not
+  resumed (a stopped game gets no vblank, so waiting for `labend` there ran into the queue's 600 s timeout; `M` resumes only in the
+  achievements book, use `B . B` from a page under the main menu). Status: **verified in Dolphin (Spyro `labend`, `state_box`,
+  `menu_b_back`), not yet on hardware.** The first hardware run should be a short Spyro `labend` (`--single` with an input of one
+  `labend` line, a few hundred vblanks) with Monty at the Wii; the first hang (hwA_dc5c_dev) was never traced on the Wii itself.
   `autoinput/dc_hw_lb_back.txt` is Back in the loading box of that page with a share that never mounts (a fake login in
   `--smb-from`): the walk's report in menu.log ends in `share_rc=N`, what `fileBrowser_waitForShare` returned, and the script's
   `#expect share_rc=-114` (SMB_CANCELLED) is checked against it by `run_verdict.py` (`#expect` lines work in a menu walk's input

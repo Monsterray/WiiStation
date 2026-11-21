@@ -1375,6 +1375,53 @@ static void chainStart(int i)
 	Autoboot = true;
 }
 
+/* The end of a game that ran: what it had in VRAM, the state hashes, the timeline, the report. n is its
+ * number in the run (a chain's step, 1 for a single run). */
+static void gameEndReport(int n)
+{
+	FILE *f;
+	/* What the game had in VRAM at the end: scripts/chain_table.py turns it into a
+	 * picture, which is how a table row says what the numbers were measured on. */
+	char vp[40];
+	snprintf(vp, sizeof vp, "sd:/wiistation/vram_%02d.bin", n);
+	if (!chainVramDumped && psxVuw && (f = fopen(vp, "wb"))) {
+		screenshot_sync_vram();
+		fwrite(psxVuw, 2, 1024 * 512, f);
+		fclose(f);
+	}
+	perf_state_log(n);   /* perf.log "state:": guest RAM and VRAM hashes */
+	perf_stack_log("game end");
+	perf_vtl_flush(n);   /* the per-vblank timeline: vtl_NN.bin */
+	perf_report();
+}
+
+/* The end of the run, after its last game: back to the Homebrew Channel (a lab run sends its results first)
+ * or power off. Shared by the end of a chain and of a single run (lab_game_exit). */
+static void runExit(void)
+{
+	chain_stop_vbl = 0;
+	autoinput_reset(NULL);   /* closes a recording ("record"), before the card is unmounted */
+	play_session_end("chain_end");   /* the play build's queued logs, before the unmount */
+#ifdef HW_RVL
+	smb_shutdown();   /* log off from the share before every way out below */
+#endif
+	/* Unmount first: a Wii that powers off with the FAT cache dirty loses the log. */
+	if (lab_active()) {   /* send the results, then back to the Homebrew Channel for the next test */
+		hb_phase("lab report", "");
+		lab_report();
+		hb_phase("exit", "lab");
+		net_deinit();
+		fatUnmount("sd");
+		exit(0);
+	}
+	if (achievements_bench_hbc_return()) {
+		fatUnmount("sd");
+		exit(0);
+	}
+	fatUnmount("sd");
+	SYS_ResetSystem(SYS_POWEROFF, 0, 0);
+}
+
 /* A chained game has come back from go(). Close its section of the log and start the
  * next one; after the last, power off. Returns true when there is another game to boot. */
 static bool chainNext(void)
@@ -1385,19 +1432,7 @@ static bool chainNext(void)
 	/* frame_counter is zero only when the game never ran -- a missing file, most often --
 	 * and then g_perf still holds the previous game, so no report. */
 	if (frame_counter) {
-		/* What the game had in VRAM at the end: scripts/chain_table.py turns it into a
-		 * picture, which is how a table row says what the numbers were measured on. */
-		char vp[40];
-		snprintf(vp, sizeof vp, "sd:/wiistation/vram_%02d.bin", chainI + 1);
-		if (!chainVramDumped && psxVuw && (f = fopen(vp, "wb"))) {
-			screenshot_sync_vram();
-			fwrite(psxVuw, 2, 1024 * 512, f);
-			fclose(f);
-		}
-		perf_state_log(chainI + 1);   /* perf.log "state:": guest RAM and VRAM hashes */
-		perf_stack_log("game end");
-		perf_vtl_flush(chainI + 1);   /* the per-vblank timeline: vtl_NN.bin */
-		perf_report();
+		gameEndReport(chainI + 1);
 	}
 	discChange_logSummary();   /* its own line of this game's section, before the end marker */
 	f = perf_log_open();
@@ -1422,27 +1457,7 @@ static bool chainNext(void)
 		chainStart(chainI);
 		return true;
 	}
-	chain_stop_vbl = 0;
-	autoinput_reset(NULL);   /* closes a recording ("record"), before the card is unmounted */
-	play_session_end("chain_end");   /* the play build's queued logs, before the unmount */
-#ifdef HW_RVL
-	smb_shutdown();   /* log off from the share before every way out below */
-#endif
-	/* Unmount first: a Wii that powers off with the FAT cache dirty loses the log. */
-	if (lab_active()) {   /* send the results, then back to the Homebrew Channel for the next test */
-		hb_phase("lab report", "");
-		lab_report();
-		hb_phase("exit", "lab");
-		net_deinit();
-		fatUnmount("sd");
-		exit(0);
-	}
-	if (achievements_bench_hbc_return()) {
-		fatUnmount("sd");
-		exit(0);
-	}
-	fatUnmount("sd");
-	SYS_ResetSystem(SYS_POWEROFF, 0, 0);
+	runExit();
 	return false;
 }
 
@@ -1468,34 +1483,16 @@ void lab_menu_exit(const char *report)
 	exit(0);
 }
 
-/* A single lab run (a two-line autoboot.txt, scripts/wii_run.py --single) has reached the script's "labend"
- * vblank: close the game's section of perf.log as the end of a chain game does (it has no "=== chain" line),
- * send the results and go back to HBC. Called by MenuContext::isRunning(); does not return. */
+/* A single run (a two-line autoboot.txt, scripts/wii_run.py --single) has reached the script's "labend" vblank
+ * and the game is stopped: end the run as the last game of a chain ends it (gameEndReport, runExit: results to
+ * the PC and back to HBC on a lab run, power off otherwise). Called by MenuContext::isRunning(); does not return. */
 void lab_game_exit(void)
 {
-	if (frame_counter) {
-		FILE *f;
-		if (psxVuw && (f = fopen("sd:/wiistation/vram_01.bin", "wb"))) {
-			screenshot_sync_vram();
-			fwrite(psxVuw, 2, 1024 * 512, f);
-			fclose(f);
-		}
-		perf_state_log(1);
-		perf_stack_log("game end");
-		perf_vtl_flush(1);
-		perf_report();
-	}
+	if (frame_counter)
+		gameEndReport(1);
 	discChange_logSummary();
-	hb_phase("lab game end", "");
-	autoinput_reset(NULL);
-	lab_report();
-	hb_phase("exit", "lab");
-#ifdef HW_RVL
-	smb_shutdown();
-#endif
-	net_deinit();
-	fatUnmount("sd");
-	exit(0);
+	hb_phase("single run end", "");
+	runExit();
 }
 
 int main(int argc, char *argv[])
