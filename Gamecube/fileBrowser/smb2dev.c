@@ -121,6 +121,9 @@ static u32 tomb_n;
 /* What the emulation thread spends in smb2dev_cread(): waiting for the lock (the pump holds it while it
  * services replies) and the whole call; calls over 2/5/20/50 ms */
 static struct { u32 calls, wait_over[4], call_over[4], wait_max_us, call_max_us; } cread_t;
+#define LOCKEV_MAX 8192
+static smb2dev_lockev_t lockev[LOCKEV_MAX];
+static u32 lockev_n;
 static void cread_note(u32 *over, u32 *max_us, u64 us)
 {
 	static const u32 edge_us[4] = { 2000, 5000, 20000, 50000 };
@@ -131,6 +134,16 @@ static void cread_note(u32 *over, u32 *max_us, u64 us)
 			over[k]++;
 	if (us > *max_us)
 		*max_us = (u32)us;
+}
+/* The long holds of `lock` and the long waits for it, one by one (perf.log "lockev:"). Lock held. */
+static void lockev_note(char kind, u64 wait_us, u64 hold_us)
+{
+	if ((wait_us < 10000 && hold_us < 10000) || lockev_n >= LOCKEV_MAX)
+		return;
+	lockev[lockev_n].end_ms = (u32)(ticks_to_microsecs(gettime()) / 1000);
+	lockev[lockev_n].wait_ms = (u32)(wait_us / 1000);
+	lockev[lockev_n].hold_ms = (u32)(hold_us / 1000);
+	lockev[lockev_n++].kind = kind;
 }
 #define SMB_PROBE(stmt) do { stmt; } while (0)
 #else
@@ -869,6 +882,7 @@ int smb2dev_cread(const char *path, unsigned long long off, void *dst, unsigned 
 		}
 	}
 	SMB_PROBE(if (!dst && use == SMB2DEV_MAIN) probe_stall(f, why, off, ready));
+	SMB_PROBE(lockev_note('c', ticks_to_microsecs(diff_ticks(t_enter, t_locked)), ticks_to_microsecs(diff_ticks(t_locked, gettime()))));
 	LWP_MutexUnlock(lock);
 	SMB_PROBE(cread_t.calls++; cread_note(cread_t.wait_over, &cread_t.wait_max_us, ticks_to_microsecs(diff_ticks(t_enter, t_locked)));
 	          cread_note(cread_t.call_over, &cread_t.call_max_us, ticks_to_microsecs(diff_ticks(t_enter, gettime()))));
@@ -905,6 +919,9 @@ static void *pump_main(void *arg)
 	s32 n;
 	u32 gen;
 	u64 t0;
+#ifdef PERF_PROF
+	u64 t_svc;
+#endif
 
 	(void)arg;
 	LWP_MutexLock(lock);
@@ -927,8 +944,11 @@ static void *pump_main(void *arg)
 		stats.pump_polls++;
 		stats.pump_poll_us += ticks_to_microsecs(diff_ticks(t0, gettime()));
 		/* with no event too: libsmb2 times out lost requests in smb2_service() */
-		if (gen == generation)
+		if (gen == generation) {
+			SMB_PROBE(t_svc = gettime());
 			service(n > 0 ? p.revents : 0);
+			SMB_PROBE(lockev_note('p', 0, ticks_to_microsecs(diff_ticks(t_svc, gettime()))));
+		}
 	}
 	return NULL;
 }
@@ -1355,6 +1375,19 @@ int smb2dev_trace(unsigned i, smb2dev_trace_t *out)
 	if (i >= trace_n)
 		return 0;
 	*out = trace[i];
+	return 1;
+#else
+	(void)i; (void)out;
+	return 0;
+#endif
+}
+
+int smb2dev_lockev(unsigned i, smb2dev_lockev_t *out)
+{
+#ifdef PERF_PROF
+	if (i >= lockev_n)
+		return 0;
+	*out = lockev[i];
 	return 1;
 #else
 	(void)i; (void)out;

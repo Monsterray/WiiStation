@@ -332,6 +332,16 @@ void perf_silence(int host, unsigned ms)
 		silev[silev_n++].host = (uint8_t)(host != 0);
 	}
 }
+#define GAPEV_MAX 1024
+static struct { uint32_t end_ms, ms; } gapev[GAPEV_MAX];
+static unsigned gapev_n;
+void perf_feedgap(unsigned ms)
+{
+	if (gapev_n < GAPEV_MAX) {
+		gapev[gapev_n].end_ms = (uint32_t)(ticks_to_microsecs(gettime()) / 1000);
+		gapev[gapev_n++].ms = ms;
+	}
+}
 extern unsigned autoinput_trace_vbl[8];       /* PadWiiSX.c: 'trace <vblank>' lines */
 extern int autoinput_trace_n;
 extern int autoinput_tbox[4], autoinput_tbox_on;   /* PadWiiSX.c: 'tracebox x0 y0 x1 y1' */
@@ -1780,6 +1790,17 @@ void perf_report(void)
 					smb2dev_cread_time(calls, wo, co, mx);
 					fprintf(f, "smbcread: calls=%u lock_over2/5/20/50=%u/%u/%u/%u lock_max=%uus call_over2/5/20/50=%u/%u/%u/%u call_max=%uus\n",
 						calls[0], wo[0], wo[1], wo[2], wo[3], mx[0], co[0], co[1], co[2], co[3], mx[1]);
+				}
+				{	/* lockev: each cread / pump service that held the emulation thread or the lock for 10 ms and more */
+					static unsigned le_done;
+					smb2dev_lockev_t le;
+					for (; smb2dev_lockev(le_done, &le); le_done++)
+						fprintf(f, "lockev: %c end=+%ums wait=%ums hold=%ums\n", le.kind, le.end_ms - tr_t0, le.wait_ms, le.hold_ms);
+				}
+				{	/* gapev: the emulation thread did not feed the audio output for 30 ms and more */
+					static unsigned gp_done;
+					for (; gp_done < gapev_n; gp_done++)
+						fprintf(f, "gapev: end=+%ums dur=%ums\n", gapev[gp_done].end_ms - tr_t0, gapev[gp_done].ms);
 				}
 				{	/* silev: each audible silence (g guest XA ring, h host output), its end and length, on the smbstall clock */
 					static unsigned sv_done;

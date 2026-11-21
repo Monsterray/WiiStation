@@ -83,6 +83,11 @@ typedef struct {
 /* smb2dev_cread() as the emulation thread sees it: calls, calls whose lock wait / whole time was over
  * 2, 5, 20 and 50 ms, and the longest of each (us) */
 void smb2dev_cread_time(unsigned calls[1], unsigned wait_over[4], unsigned call_over[4], unsigned max_us[2]);
+/* The long ones, one by one (>= 10 ms, up to 8192), on the stall clock: kind 'c' = a smb2dev_cread() on the
+ * emulation thread (wait_ms for the lock it takes, then hold_ms with it), 'p' = the pump servicing the
+ * socket (hold_ms; it holds the context's lock for all of it); end_ms = when it ended */
+typedef struct { unsigned end_ms, wait_ms, hold_ms; char kind; } smb2dev_lockev_t;
+int smb2dev_lockev(unsigned i, smb2dev_lockev_t *out);
 unsigned smb2dev_stall_dropped(void);
 int smb2dev_stall(unsigned i, smb2dev_stall_t *out);
 
