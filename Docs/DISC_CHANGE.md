@@ -81,8 +81,13 @@ The file browser lists `.m3u` files on SD, USB, SMB and DVD (one filter, `discEx
 One pure-C parser, `m3u_parse`, serves the browser's disc count, the loader and the prompt. It takes a UTF-8 BOM,
 CRLF/CR/LF, `#` lines (`#EXTM3U`, `#EXTINF`), blank lines, spaces around a line, no final line end and either
 slash. A path with a device (`sd:/...`) or a leading slash (the playlist's own device) is absolute; any other
-is relative to the playlist's folder (`./x`, `sub/x` and `../x` work). Up to 8 discs are used; a path too long
-for the buffer counts as a disc that does not open.
+is relative to the playlist's folder (`./x`, `sub/x` and `../x` work). The loader reads the first 64 KiB of the file
+(`M3U_READ`) and loses nothing silently: a playlist over 64 KiB ("Playlist over 64 KiB"), with more than 8 discs
+("9 discs listed, 8 at most") or with an entry whose path is over 383 bytes ("Disc N: path over 383 bytes") is
+refused with that message and the running game is untouched. The browser's serial reader (`disc_serial.c`) reads
+the same way, through `m3u_load` and the cue helpers of `cdimg_util.c`. The chain `loader_fixes`
+(`scripts/chains/loader_fixes.txt`, fixtures from `scripts/loader_fixtures.py`, debug build) runs a long and a 9-disc
+playlist next to the image-loader cases.
 
 `loadISO` calls `discChange_openPlaylist` before it closes the running game. The first entry becomes the disc
 that boots; the other entries are kept for `discChange_list`, which uses them (in the playlist's order, labelled

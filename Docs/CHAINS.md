@@ -19,7 +19,7 @@ Nothing here is to be deleted: the investigation records are kept as the exact s
 - A chain whose TV pictures (`xfb <vblank>` lines) are to be judged carries a `# verdict: xfb_flat [--max-flat F] [--per-game K]` comment line: `run_verdict.py` then runs `scripts/xfb_flat.py` and says CHECK on a flat picture.
 - `python scripts/library_check.py` checks that every game a chain names is in the library.
 
-## Standing suites and regression checks (31)
+## Standing suites and regression checks (32)
 
 Run these when a change touches their area; the skill and AGENTS.md name most of them.
 
@@ -42,6 +42,7 @@ Run these when a change touches their area; the skill and AGENTS.md name most of
 | `lab_check` | 1 | lab connection check | Docs/PARKED_BUGS.md |
 | `lc_ab` | 6 | The locked cache on and off, same game, same boot: a hardware session runs this file | Docs/LOCKED_CACHE.md, measuring.md, scripts/chain_compare.py |
 | `library20` | 17 | every game of the library (games.tsv), 1200 vblanks each, no input: intros and demos (regression and anomaly sweeps) | CONTRIBUTING.md, Docs/GAMES_TO_GET.md, Docs/MEMORY_MAP.md +3 |
+| `loader_fixes` | 26 | Loader fixes G1-G8: unreadable PBP/CBN/CHD refused with the reason, extension case, cue forms (unquoted, tabs, folders, long lines), a 2 GiB track file, long and 9-disc playlists; each game is PadTest in another dress (`scripts/loader_fixtures.py`). Needs a debug (PERF_PROF) build. | Docs/DISC_CHANGE.md |
 | `long_play` | 2 | The user's 10-minute sessions (2026-09-30), one boot: a soak of real play. | Docs/ACHIEVEMENTS.md, Docs/ACHIEVEMENTS_NOTES.md, scripts/autoinput/bit15_spyro.txt +3 |
 | `menu_hw` | 0 | No game: the menu comes up (chainLoad finds none). The input script goes to sd:/wiistation/autoinput.txt: sd:/wiistation/autoinput.txt |  |
 | `mmv3_hw` | 1 | Micro Machines V3 from power-on into a race on a Wii (`autoinput/mmv3_race_play.txt`, the recording the `mmv3_4800` state comes from): four TV pictures from vblank 4850. Its `# verdict: xfb_flat` line makes the VERDICT say CHECK when a picture is one flat colour (the wiped-frame bug). Dolphin needs `--env XFB_RAM=1`. | tests/gpu_fill/mmv3_race.sh |
