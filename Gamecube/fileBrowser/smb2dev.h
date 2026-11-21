@@ -80,6 +80,9 @@ typedef struct {
 	unsigned char ahead_ready, ahead_pend;   /* blocks in a row after the one waited on: held, in flight */
 	unsigned char xa;                        /* an XA stream was playing: this is silence the player hears */
 } smb2dev_stall_t;
+/* smb2dev_cread() as the emulation thread sees it: calls, calls whose lock wait / whole time was over
+ * 2, 5, 20 and 50 ms, and the longest of each (us) */
+void smb2dev_cread_time(unsigned calls[1], unsigned wait_over[4], unsigned call_over[4], unsigned max_us[2]);
 unsigned smb2dev_stall_dropped(void);
 int smb2dev_stall(unsigned i, smb2dev_stall_t *out);
 

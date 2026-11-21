@@ -311,6 +311,11 @@ void perf_audio_event(unsigned kind, unsigned cycle, int a, int b, unsigned c)
 	g_perf.aev[k].kind = (uint8_t)kind; g_perf.aev[k].wall_us = (uint32_t)perf_now_us();
 	g_perf.aev[k].cycle = cycle; g_perf.aev[k].a = a; g_perf.aev[k].b = b; g_perf.aev[k].c = (uint16_t)c;
 }
+/* Each counted silence with the clock the smb trace uses (ms of gettime()), so it can be matched
+ * with the share's stalls ("silev:" in perf.log) */
+#define SILEV_MAX 512
+static struct { uint32_t end_ms, ms; uint8_t host; } silev[SILEV_MAX];
+static unsigned silev_n;
 void perf_silence(int host, unsigned ms)
 {
 	static const unsigned edge[4] = { 50, 100, 250, 1000 };   /* classes: 20-49, 50-99, 100-249, 250-999, 1000+ ms */
@@ -321,6 +326,11 @@ void perf_silence(int host, unsigned ms)
 	while (k < 4 && ms >= edge[k])
 		k++;
 	g_perf.silence[host != 0][k]++;
+	if (silev_n < SILEV_MAX) {
+		silev[silev_n].end_ms = (uint32_t)(ticks_to_microsecs(gettime()) / 1000);
+		silev[silev_n].ms = ms;
+		silev[silev_n++].host = (uint8_t)(host != 0);
+	}
 }
 extern unsigned autoinput_trace_vbl[8];       /* PadWiiSX.c: 'trace <vblank>' lines */
 extern int autoinput_trace_n;
@@ -1765,6 +1775,18 @@ void perf_report(void)
 						st.ready_untouched, st.ready_touched, st.ahead_ready, st.ahead_pend, st.xa);
 				if (smb2dev_stall_dropped())
 					fprintf(f, "smbstall: stopped, %u later stalls are not listed\n", smb2dev_stall_dropped());
+				{
+					unsigned calls[1], wo[4], co[4], mx[2];
+					smb2dev_cread_time(calls, wo, co, mx);
+					fprintf(f, "smbcread: calls=%u lock_over2/5/20/50=%u/%u/%u/%u lock_max=%uus call_over2/5/20/50=%u/%u/%u/%u call_max=%uus\n",
+						calls[0], wo[0], wo[1], wo[2], wo[3], mx[0], co[0], co[1], co[2], co[3], mx[1]);
+				}
+				{	/* silev: each audible silence (g guest XA ring, h host output), its end and length, on the smbstall clock */
+					static unsigned sv_done;
+					for (; sv_done < silev_n; sv_done++)
+						fprintf(f, "silev: %c end=+%ums dur=%ums\n", silev[sv_done].host ? 'h' : 'g',
+							silev[sv_done].end_ms - tr_t0, silev[sv_done].ms);
+				}
 			}
 			last = now;
 		}

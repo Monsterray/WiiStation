@@ -118,6 +118,20 @@ static u32 stall_n, stall_dropped;
 /* Blocks evicted lately: a request for one of them is a refetch (what it cost to lose it) */
 static struct { u32 key; u64 off; u32 ms; } tomb[TOMB_MAX];
 static u32 tomb_n;
+/* What the emulation thread spends in smb2dev_cread(): waiting for the lock (the pump holds it while it
+ * services replies) and the whole call; calls over 2/5/20/50 ms */
+static struct { u32 calls, wait_over[4], call_over[4], wait_max_us, call_max_us; } cread_t;
+static void cread_note(u32 *over, u32 *max_us, u64 us)
+{
+	static const u32 edge_us[4] = { 2000, 5000, 20000, 50000 };
+	int k;
+
+	for (k = 0; k < 4; k++)
+		if (us >= edge_us[k])
+			over[k]++;
+	if (us > *max_us)
+		*max_us = (u32)us;
+}
 #define SMB_PROBE(stmt) do { stmt; } while (0)
 #else
 #define SMB_PROBE(stmt) do { } while (0)
@@ -785,12 +799,15 @@ int smb2dev_cread(const char *path, unsigned long long off, void *dst, unsigned 
 	int i, ready = 1;
 #ifdef PERF_PROF
 	const smb_block *why = NULL;   /* the first block the sector waits on */
+	u64 t_enter, t_locked;
 #endif
 
 	if (!mounted || !len)
 		return -1;
 	sp = share_path(path);
+	SMB_PROBE(t_enter = gettime());
 	LWP_MutexLock(lock);
+	SMB_PROBE(t_locked = gettime());
 	for (i = 0; i < SMB_OPEN_MAX; i++)
 		if (open_files[i] && !strcmp(open_files[i]->path, sp)) {
 			f = open_files[i];
@@ -853,6 +870,8 @@ int smb2dev_cread(const char *path, unsigned long long off, void *dst, unsigned 
 	}
 	SMB_PROBE(if (!dst && use == SMB2DEV_MAIN) probe_stall(f, why, off, ready));
 	LWP_MutexUnlock(lock);
+	SMB_PROBE(cread_t.calls++; cread_note(cread_t.wait_over, &cread_t.wait_max_us, ticks_to_microsecs(diff_ticks(t_enter, t_locked)));
+	          cread_note(cread_t.call_over, &cread_t.call_max_us, ticks_to_microsecs(diff_ticks(t_enter, gettime()))));
 	return ready;
 }
 
@@ -1340,6 +1359,21 @@ int smb2dev_trace(unsigned i, smb2dev_trace_t *out)
 #else
 	(void)i; (void)out;
 	return 0;
+#endif
+}
+
+void smb2dev_cread_time(unsigned calls[1], unsigned wait_over[4], unsigned call_over[4], unsigned max_us[2])
+{
+#ifdef PERF_PROF
+	memcpy(wait_over, cread_t.wait_over, sizeof cread_t.wait_over);
+	memcpy(call_over, cread_t.call_over, sizeof cread_t.call_over);
+	calls[0] = cread_t.calls;
+	max_us[0] = cread_t.wait_max_us;
+	max_us[1] = cread_t.call_max_us;
+#else
+	memset(wait_over, 0, 4 * sizeof *wait_over);
+	memset(call_over, 0, 4 * sizeof *call_over);
+	calls[0] = max_us[0] = max_us[1] = 0;
 #endif
 }
 
