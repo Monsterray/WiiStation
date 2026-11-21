@@ -927,6 +927,15 @@ const char *cdrIsoLoadError(void)
 	return cdrIsoError;
 }
 
+/* What the last successful ISOopen opened, for perf.log's "image:" line: "kind=pbp tracks=1 file=Game.Pbp". Kind =
+ * the reader that took the file (raw, cue, toc, ccd, mds, pbp, cbn, chd). Empty = nothing opened (or refused). */
+static char cdImageInfo[200];
+
+const char *cdrIsoImageInfo(void)
+{
+	return cdImageInfo;
+}
+
 /* Why handlepbp / handlecbin / handlechd could not read an image whose extension says it is theirs: ISOopen
  * puts it in the message when it refuses the file (it used to fall through to the raw reader and start the game
  * with no disc, no message). */
@@ -2205,12 +2214,14 @@ static long CALLBACK ISOopen(void) {
 	char alt_bin_filename[MAXPATHLEN];
 	const char *bin_filename;
 	char image_str[1024] = {0};
+	const char *kind = "raw";
 
 	if (cdHandle != NULL) {
 		return 0; // it's already open
 	}
 	cdrIsoError[0] = '\0';
 	cdReaderWhy[0] = '\0';
+	cdImageInfo[0] = '\0';
 
 	if (strlen(GetIsoFile()) == 0)
 		return 0;   /* no disc: BIOS only */
@@ -2245,17 +2256,21 @@ static long CALLBACK ISOopen(void) {
 
 	if (parsetoc(GetIsoFile()) == 0) {
 		strcat(image_str, "[+toc]");
+		kind = "toc";
 	}
 	else if (parseccd(GetIsoFile()) == 0) {
 		strcat(image_str, "[+ccd]");
+		kind = "ccd";
 	}
 	else if (parsemds(GetIsoFile()) == 0) {
 		strcat(image_str, "[+mds]");
+		kind = "mds";
 	}
 	else {
 		const int cue = parsecue(GetIsoFile());
 		if (cue == 0) {
 			strcat(image_str, "[+cue]");
+			kind = "cue";
 		}
 		else if (cue == CUE_MISSING_FILE) {
 			/* Fail the load: the game would start with a track at length 0, silently broken. */
@@ -2265,17 +2280,20 @@ static long CALLBACK ISOopen(void) {
 	}
 	if (handlepbp(GetIsoFile()) == 0) {
 		strcat(image_str, "[+pbp]");
+		kind = "pbp";
 		CDR_getBuffer = ISOgetBuffer_compr;
 		cdimg_read_func = cdread_compressed;
 	}
 	else if (handlecbin(GetIsoFile()) == 0) {
 		strcat(image_str, "[+cbin]");
+		kind = "cbn";
 		CDR_getBuffer = ISOgetBuffer_compr;
 		cdimg_read_func = cdread_compressed;
 	}
 #ifdef USE_LIBCHDR
 	else if (handlechd(GetIsoFile()) == 0) {
 		strcat(image_str, "[+chd]");
+		kind = "chd";
 		CDR_getBuffer = ISOgetBuffer_chd;
 		cdimg_read_func = cdread_chd;
 		cdimg_read_sub_func = cdread_sub_chd;
@@ -2379,6 +2397,11 @@ static long CALLBACK ISOopen(void) {
 	SysPrintf("%s\n", image_str);   /* the image kind and its track table, in tty.log (debug) */
 	PrintTracks();
 #endif
+	{
+		const char *base = strrchr(GetIsoFile(), '/');
+		snprintf(cdImageInfo, sizeof cdImageInfo, "kind=%s tracks=%d file=%.120s", kind, numtracks,
+			base ? base + 1 : GetIsoFile());
+	}
 
 	if (subChanMixed && cdimg_read_func == cdread_normal) {
 		cdimg_read_func = cdread_sub_mixed;

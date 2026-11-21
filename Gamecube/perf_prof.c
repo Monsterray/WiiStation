@@ -27,6 +27,7 @@
 #include "../mem2_manager.h"
 #include "fileBrowser/smb2dev.h"   /* the smb: line */
 #include "../psxcommon.h"
+#include "../cdriso.h"      /* cdrIsoImageInfo: the image: line */
 #include "../r3000a.h"      /* psxRegs, for perf_state_log */
 #include "MEM2.h"   /* NEW_MEM2_LO, LIGHTREC_CODE_SIZE: the mem2map: line */
 
@@ -1713,6 +1714,7 @@ void perf_report(void)
 					g_perf.ogx_mm[k].w, g_perf.ogx_mm[k].h, g_perf.ogx_mm[k].x, g_perf.ogx_mm[k].y,
 					g_perf.ogx_mm[k].dw, g_perf.ogx_mm[k].dh, g_perf.ogx_mm[k].blend, g_perf.ogx_mm[k].semi);
 		}
+		fprintf(f, "image: %s\n", cdrIsoImageInfo());
 		fprintf(f, "cd: reads=%lu bytes=%llu seq=%lu rand=%lu worst_us=%lu total_us=%llu idle_skips=%lu idle_cycles=%llu gpu_idle_skips=%lu gpu_idle_cycles=%llu\n",
 			(unsigned long)g_perf.cd_reads, g_perf.cd_bytes,
 			(unsigned long)g_perf.cd_seq, (unsigned long)g_perf.cd_rand,
