@@ -300,7 +300,8 @@ One-off runs from a finished investigation; no doc names them. Kept as the setup
 ## Disc change prompt: `DiscPrompt=` and `#expect` (Docs/DISC_CHANGE.md)
 
 - **`DiscPrompt=<keys>`** on a chain line: the keys (U D L R A B; `.` is a 12-frame pause, no spaces: `R.A`) pressed 20 menu
-  frames after the disc change prompt opens in that step. A step without it leaves the prompt unanswered.
+  frames after the disc change prompt opens in that step (after one Up that only joins the pad's focus, so the keys mean
+  what they say). A step without it leaves the prompt unanswered.
 - **A step that nobody answers** ends by its wall-clock deadline (its vblanks / 59.94 x 3 + 60 s), not by the vblank
   count, which stands still while the prompt waits. No chain can hold a Wii for ever; end committed keys with B or A anyway.
 - **`#expect REGEX` / `#expect !REGEX`** comment lines above a step (the parser skips them) are checked against that step's

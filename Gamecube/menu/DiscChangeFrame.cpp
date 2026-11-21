@@ -221,7 +221,14 @@ void DiscChangeFrame::arm()
 	armed = true;
 	deadline = gettime() + millisecs_to_ticks(COUNTDOWN_SECS * 1000);
 	if (chain_discprompt()[0])   /* a chain line's scripted answer */
-		menu_script_start(chain_discprompt(), SCRIPT_DELAY_FRAMES);
+	{
+		/* A controller's first press on a page only joins (its focus appears on the default button; FocusManager.cpp),
+		 * except B, which is Back. A person's first press has the same effect, so the script starts with one that
+		 * moves nothing and its keys mean what they say: "R.A" is Right, then A. */
+		char keys[64];
+		snprintf(keys, sizeof keys, "U.%s", chain_discprompt());
+		menu_script_start(keys, SCRIPT_DELAY_FRAMES);
+	}
 }
 
 DiscChangeFrame::Answer DiscChangeFrame::answer() const { return result; }
