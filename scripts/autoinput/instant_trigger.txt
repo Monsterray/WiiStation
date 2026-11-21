@@ -1,0 +1,3 @@
+# Instant Trigger check (scripts/instant_trigger_check.sh): no script input at all. Dolphin's
+# GameCube pad 1 is the DSU pad (scripts/dsu_pad.py), held at a light pull of L, and the game
+# reads it through the real driver (controller-GC.c).

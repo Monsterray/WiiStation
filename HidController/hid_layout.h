@@ -101,6 +101,11 @@ const char *hid_ini_value(const char *ini, const char *key, const char **end);
 /* Role bits (1 << HR_*) held now; the stick's value, -128..127, + right / down */
 uint32_t hid_map_buttons(const hid_map *m, const hid_state *s, const uint8_t *r, int len);
 int hid_map_stick(const hid_map *m, int stick, const hid_state *s, const uint8_t *r, int len);
+/* A role's analog trigger value, 0 (released) .. 255, when it is bound to a trigger axis
+ * (Brake or Accel, the way the automatic layout maps L2 and R2, pushed in the + direction);
+ * -1 for any other source, which has only its pressed state. A stick axis never counts: it
+ * rests in the middle of its range, a trigger at the end of it. */
+int hid_map_trigger(const hid_map *m, int role, const hid_state *s);
 
 #ifdef __cplusplus
 }

@@ -10,7 +10,9 @@ Usage:
                                                   to this pad only; no keyboard anywhere
   scripts/dsu_pad.py serve                        run the server (until killed)
   scripts/dsu_pad.py keys "A,A:400,START@1500,SU:300,SAVE"
-                                                  press in order: NAME[:hold ms][@gap ms]
+                                                  press in order: NAME[=depth][:hold ms][@gap ms]
+  scripts/dsu_pad.py set "L=0.3 SU=0.5"           hold values until set again (0 releases): a shoulder
+                                                  button or a stick takes a depth 0..1
 
 Buttons: A B X Y Z L R START, D-pad DU DD DL DR, main stick SU SD SL SR, C-stick CU CD CL CR.
 SAVE and LOAD press Dolphin's Save/Load State Slot 1 hotkeys (Share and PS on the pad), SAVE2
@@ -62,7 +64,7 @@ def pad_data(state, counter):
         elif name == "TOUCH":
             b[3] = 1
         elif name in ANALOG:
-            b[ANALOG[name]] = 255
+            b[ANALOG[name]] = round(255 * min(on, 1.0))   # on is the pull, 1 = full
         elif name in STICK:
             offset, value = STICK[name]
             b[offset] = round(128 + (value - 128) * min(on, 1.0))   # on is the deflection, 1 = full
@@ -132,11 +134,12 @@ def keys(args):
     for item in args.sequence.split(","):
         item, _, gap = item.partition("@")
         name, _, hold = item.partition(":")
+        name, _, depth = name.partition("=")   # L=0.3: a light pull of the L trigger
         name = name.strip().upper()
         if name not in VALID:
             sys.exit(f"dsu_pad: unknown button {name!r}; see --help")
         name = ALIASES.get(name, name)
-        send(f"{name}=1")
+        send(f"{name}={depth or 1}")
         time.sleep(int(hold or 120) / 1000)
         send(f"{name}=0")
         time.sleep(int(gap or 350) / 1000)
@@ -214,6 +217,9 @@ def main():
     k = sub.add_parser("keys", help="press buttons in order")
     k.add_argument("sequence")
     k.set_defaults(run=keys)
+    h = sub.add_parser("set", help="hold values: NAME=depth ...")
+    h.add_argument("values")
+    h.set_defaults(run=lambda args: send(args.values))
     p = sub.add_parser("profile", help="point a Dolphin user dir's pads at this server")
     p.add_argument("userdir")
     p.set_defaults(run=profile)

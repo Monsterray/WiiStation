@@ -38,6 +38,19 @@ The numbers each driver scales by are repeated in the test rather than included 
 drivers, which need libogc. A driver that changes its scaling without changing the test
 will not be caught, so the test prints the ranges it used.
 
+`tests/psx_trigger_test.c` does the same for Instant Trigger (`Gamecube/gc_input/psx_trigger.h`, the one
+latch every driver with analog triggers calls): setting Off gives the pad's own click and nothing else, On
+presses from `TRIGGER_ON` (40 of 255) and lets go at `TRIGGER_OFF` (24), and the band between holds
+whichever state the trigger had, so a resting or noisy trigger does not chatter. `sh tests/menu_engine/run.sh`
+runs it. Which analog value each driver passes in is covered live: `bash scripts/instant_trigger_check.sh`
+runs PadTest DX twice (setting On, then Off) while the DSU pad (`scripts/dsu_pad.py set "L=0.3"`) holds L
+at 30 % of its travel, a pull that is below Dolphin's click (90 %); the game must see L1 with the setting
+On and not with it Off. Drivers: GameCube pad (`PAD_TriggerL/R`), Classic Controller (wiiuse's shoulders),
+USB pads (`PADStatus.triggerLeft/Right`; on the automatic layout, a trigger role bound to the Brake or
+Accel axis, `hid_map_trigger`, tested in `tests/hid_layout_test.c`). The Wii Remote, Wii U Pro Controller
+and Wii U GamePad have digital L/R only. The GameCube pad's real click point was not measured: no Wii time
+was used, and Dolphin's pad model clicks at 90 %.
+
 ## 2. The live path, in a running game
 
 The maths being right does not prove a press arrives. There are two moving parts:
