@@ -1733,23 +1733,38 @@ void perf_report(void)
 				now.big_reads - last.big_reads, now.big_waits - last.big_waits, now.big_us - last.big_us,
 				now.jumps - last.jumps, now.sm_req_bytes - last.sm_req_bytes);
 			{
-				static unsigned tr_done;
+				static unsigned tr_done, st_done, tr_t0;
 				static const char *const nm[4] = { "miss", "near", "far", "sub" };
-				unsigned k, ms, ln, ca, pe, shown = 0, t0 = 0;
-				unsigned long long of;
+				unsigned k, shown = 0;
+				smb2dev_trace_t tr;
+				smb2dev_stall_t st;
 
 				for (k = 0; k < 4; k++)
 					fprintf(f, "smbwhy: %s req=%u bytes=%llu waste=%llu us=%llu\n", nm[k],
 						now.c_req[k] - last.c_req[k], now.c_bytes[k] - last.c_bytes[k],
 						now.c_waste[k] - last.c_waste[k], now.c_us[k] - last.c_us[k]);
-				for (; shown < 1500 && smb2dev_trace(tr_done, &ms, &of, &ln, &ca, &pe); tr_done++, shown++) {
-					if (!shown)
-						t0 = ms;
-					fprintf(f, "smbtr: +%ums sec=%llu len=%u %s pend=%u\n", ms - t0,
-						of / 2352, ln, nm[ca & 3], pe);
+				/* "#n": the request's number, which a stall names; lat: issue to reply; ev: the block it took
+				 * (-, T read from, U never read from); re: it fetched again a block evicted that long before;
+				 * ru/rt: blocks held, never read from / read from */
+				for (; shown < 1500 && smb2dev_trace(tr_done, &tr); tr_done++, shown++) {
+					if (!tr_done)
+						tr_t0 = tr.ms;
+					fprintf(f, "smbtr: #%u +%ums sec=%llu len=%u %s pend=%u lat=%ums ev=%c re=%ums ru=%u rt=%u\n", tr_done,
+						tr.ms - tr_t0, tr.off / 2352, tr.len, nm[tr.cause & 3], tr.pend,
+						tr.lat_ms ? tr.lat_ms - 1 : 0, "-TU"[tr.evict % 3], tr.refetch_ms ? tr.refetch_ms - 1 : 0,
+						tr.ready_untouched, tr.ready_touched);
 				}
 				if (smb2dev_trace_dropped())
 					fprintf(f, "smbtr: stopped, %u later requests are not listed\n", smb2dev_trace_dropped());
+				/* "smbstall": a stretch the drive's next sector was not there; it names the request it waited
+				 * on (#n, its cause, how long that had been out) and the cache then */
+				for (shown = 0; shown < 600 && smb2dev_stall(st_done, &st); st_done++, shown++)
+					fprintf(f, "smbstall: +%ums dur=%ums sec=%llu %s req=#%d %s age=%ums pend=%u ru=%u rt=%u ahead=%u+%u xa=%u\n",
+						st.ms - tr_t0, st.dur_ms, st.off / 2352, st.blk ? "block" : "none",
+						st.req < 4096 ? (int)st.req : -1, nm[st.cause & 3], st.age_ms, st.pend,
+						st.ready_untouched, st.ready_touched, st.ahead_ready, st.ahead_pend, st.xa);
+				if (smb2dev_stall_dropped())
+					fprintf(f, "smbstall: stopped, %u later stalls are not listed\n", smb2dev_stall_dropped());
 			}
 			last = now;
 		}

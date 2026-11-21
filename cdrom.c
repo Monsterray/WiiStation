@@ -667,7 +667,7 @@ static void cdrNetKick(const u8 *time)
 	if (!cdrIsoNetImage())
 		return;
 	cdrNetTime(bcd, time);
-	cdrIsoNetReady(bcd);
+	cdrIsoNetReady(bcd, 0);
 }
 
 /* 1 = not there yet, read again in a step */
@@ -679,7 +679,7 @@ static int cdrNetDefer(const u8 *time)
 		return 0;
 	cdrNetTime(bcd, time);
 	/* the sector the drive read last is still in the plugin's buffer (ReadTrack) */
-	if (!memcmp(cdr.Prev, bcd, sizeof bcd) || cdrIsoNetReady(bcd)) {
+	if (!memcmp(cdr.Prev, bcd, sizeof bcd) || cdrIsoNetReady(bcd, 1)) {
 		net_defer_steps = 0;
 		return 0;
 	}

@@ -62,6 +62,7 @@
 #include <poll.h>   /* POLLOUT, the bits smb2_which_events() and smb2_service() speak */
 #include <time.h>
 #include "smb2dev.h"
+#include "../perf_prof.h"   /* PERF_PROF: g_perf.xa_stream_on */
 
 #define BLOCK_BITS     4
 #define SMB_BLOCKS     (1 << BLOCK_BITS)   /* 16 blocks, 256 KB in all, never freed */
@@ -99,8 +100,15 @@ enum { SMB_C_MISS, SMB_C_NEAR, SMB_C_FAR, SMB_C_SUB };   /* why a block was requ
  * reads (ticks_to_microsecs() is a 64-bit divide) in the request path. */
 #ifdef PERF_PROF
 #define TRACE_MAX 4096
-static struct { u32 ms, len; u64 off; u8 cause, pend; } trace[TRACE_MAX];
+#define TOMB_MAX  32
+#define STALL_MAX 1024
+static smb2dev_trace_t trace[TRACE_MAX];
 static u32 trace_n, trace_dropped;
+static smb2dev_stall_t stalls[STALL_MAX];
+static u32 stall_n, stall_dropped;
+/* Blocks evicted lately: a request for one of them is a refetch (what it cost to lose it) */
+static struct { u32 key; u64 off; u32 ms; } tomb[TOMB_MAX];
+static u32 tomb_n;
 #define SMB_PROBE(stmt) do { stmt; } while (0)
 #else
 #define SMB_PROBE(stmt) do { } while (0)
@@ -119,6 +127,7 @@ typedef struct {
 	struct smb2fh *fh;  /* the handle a pending request reads through */
 	u64 t0;             /* when the request was issued */
 	u8 sent;            /* its bytes have left the outqueue (PERF_PROF: send_wait) */
+	u32 tix;            /* PERF_PROF: its entry in the fetch trace (TRACE_MAX when not listed) */
 } smb_block;
 
 typedef struct smb_file_s {
@@ -126,8 +135,7 @@ typedef struct smb_file_s {
 	char path[256];
 	u32 key;
 	u64 size, pos;
-	u64 last_end; /* where the previous read ended */
-	u32 run;      /* reads in a row that began where the one before ended */
+	u64 last_end; /* where the previous read ended */	u32 run;      /* reads in a row that began where the one before ended */
 	u8 sub;       /* the disc's sub-channel (smb2dev_cread says so): filed apart in the counters */
 } smb_file;
 
@@ -358,6 +366,7 @@ static void block_cb(struct smb2_context *c, int status, void *command_data, voi
 	}
 	b->fh = NULL;
 	stats.req_us += ticks_to_microsecs(diff_ticks(b->t0, gettime()));
+	SMB_PROBE(if (b->tix < TRACE_MAX) trace[b->tix].lat_ms = (u32)(ticks_to_microsecs(diff_ticks(b->t0, gettime())) / 1000) + 1);
 	pending--;
 	LWP_CondBroadcast(done_cond);
 }
@@ -398,18 +407,105 @@ static smb_block *victim(void)
 }
 
 #ifdef PERF_PROF
-static void trace_request(u64 off, u32 len, int cause)
+static u32 now_ms(void)
 {
+	return (u32)(ticks_to_microsecs(gettime()) / 1000);
+}
+
+/* The cache as a request finds it: blocks read, and blocks held that nothing has read yet */
+static void count_ready(u8 *untouched, u8 *touched)
+{
+	int i;
+
+	*untouched = *touched = 0;
+	for (i = 0; i < SMB_BLOCKS; i++)
+		if (blocks[i].state == B_READY)
+			++*(blocks[i].touched ? touched : untouched);
+}
+
+/* b is about to be reused for a request at (key, off): what is lost with it (smb2dev_trace_t.evict),
+ * and whether this request fetches again a block lost lately (refetch_ms). Lock held. */
+static void probe_evict(const smb_block *b, u32 key, u64 off, u8 *evict, u32 *refetch_ms)
+{
+	u32 ms = now_ms();
+	unsigned i;
+
+	*evict = b->state == B_READY ? (b->touched ? 1 : 2) : 0;
+	*refetch_ms = 0;
+	for (i = 0; i < TOMB_MAX; i++)
+		if (tomb[i].key == key && tomb[i].off == off && tomb[i].ms) {
+			*refetch_ms = ms - tomb[i].ms + 1;
+			tomb[i].ms = 0;
+		}
+	if (b->state == B_READY) {
+		tomb[tomb_n % TOMB_MAX].key = b->key;
+		tomb[tomb_n % TOMB_MAX].off = b->off;
+		tomb[tomb_n % TOMB_MAX].ms = ms;
+		tomb_n++;
+	}
+}
+
+static u32 trace_request(u64 off, u32 len, int cause, u8 evict, u32 refetch_ms)
+{
+	smb2dev_trace_t *t;
+
 	if (trace_n >= TRACE_MAX) {
 		trace_dropped++;
-		return;
+		return TRACE_MAX;
 	}
-	trace[trace_n].ms = (u32)(ticks_to_microsecs(gettime()) / 1000);
-	trace[trace_n].off = off;
-	trace[trace_n].len = len;
-	trace[trace_n].cause = (u8)cause;
-	trace[trace_n].pend = (u8)pending;
-	trace_n++;
+	t = &trace[trace_n];
+	memset(t, 0, sizeof *t);
+	t->ms = now_ms();
+	t->off = off;
+	t->len = len;
+	t->cause = (u8)cause;
+	t->pend = (u8)pending;
+	t->evict = evict;
+	t->refetch_ms = refetch_ms;
+	count_ready(&t->ready_untouched, &t->ready_touched);
+	return trace_n++;
+}
+
+/* The emulated drive's poll of the sector it wants next (smb2dev_cread() with no buffer) says "not
+ * yet" or "ready": an episode runs from the first "not yet" to the next "ready", the time the
+ * drive's read was put off and an XA stream, which has no buffer past the sector in play, was silent.
+ * why: the block the sector waits on when it begins (NULL: none, then off is the sector). Lock held. */
+static void probe_stall(const smb_file *f, const smb_block *why, u64 off, int ready)
+{
+	static u8 open;
+	static smb2dev_stall_t cur;
+
+	if (!ready && !open) {
+		open = 1;
+		memset(&cur, 0, sizeof cur);
+		cur.ms = now_ms();
+		cur.off = why ? why->off : off;
+		cur.blk = why ? 1 : 0;
+		cur.cause = why ? why->cause : 0;
+		cur.req = why ? why->tix : TRACE_MAX;
+		cur.age_ms = why && why->state == B_PENDING ? (u32)(ticks_to_microsecs(diff_ticks(why->t0, gettime())) / 1000) : 0;
+		cur.pend = (u8)pending;
+		cur.xa = g_perf.xa_stream_on != 0;
+		count_ready(&cur.ready_untouched, &cur.ready_touched);
+		if (why) {   /* the blocks that follow the one waited on, in a row: how far ahead the reader stood */
+			const smb_block *n;
+			u64 g = why->off + SMB_BLOCK;
+
+			while ((n = find_block(f->key, g)) && (n->state == B_READY || n->state == B_PENDING)) {
+				++*(n->state == B_READY ? &cur.ahead_ready : &cur.ahead_pend);
+				g += SMB_BLOCK;
+			}
+		}
+	} else if (ready && open) {
+		open = 0;
+		cur.dur_ms = now_ms() - cur.ms;
+		if (cur.dur_ms < 10)
+			return;   /* under a sector's time: not heard */
+		if (stall_n < STALL_MAX)
+			stalls[stall_n++] = cur;
+		else
+			stall_dropped++;
+	}
 }
 #endif
 
@@ -417,6 +513,10 @@ static void trace_request(u64 off, u32 len, int cause)
 static smb_block *issue(smb_file *f, u64 off, u32 len, int cause)
 {
 	smb_block *b;
+#ifdef PERF_PROF
+	u8 evict;
+	u32 refetch_ms;
+#endif
 
 	if (off >= f->size || !f->fh || !ctx || broken || pump_thread == LWP_THREAD_NULL)
 		return NULL;   /* the caller reads synchronously; on a broken connection that fails
@@ -428,6 +528,7 @@ static smb_block *issue(smb_file *f, u64 off, u32 len, int cause)
 		return NULL;   /* every block is in flight */
 	if (b->state == B_READY && !b->touched)
 		SMB_PROBE(stats.c_waste[b->cause] += b->len);
+	SMB_PROBE(probe_evict(b, f->key, off, &evict, &refetch_ms));
 	b->cause = (u8)cause;
 	b->state = B_PENDING;
 	b->key = f->key;
@@ -445,7 +546,7 @@ static smb_block *issue(smb_file *f, u64 off, u32 len, int cause)
 		note_error("read");
 		return NULL;
 	}
-	SMB_PROBE(trace_request(off, len, cause));
+	SMB_PROBE(b->tix = trace_request(off, len, cause, evict, refetch_ms));
 	stats.c_req[cause]++;
 	stats.c_bytes[cause] += len;
 	pending++;
@@ -659,12 +760,15 @@ static ssize_t smb_read(struct _reent *r, void *fd, char *ptr, size_t len)
 	return (ssize_t)done;
 }
 
-int smb2dev_cread(const char *path, unsigned long long off, void *dst, unsigned len, int sub)
+int smb2dev_cread(const char *path, unsigned long long off, void *dst, unsigned len, int use)
 {
 	smb_file *f = NULL;
 	const char *sp;
 	u64 at, end;
 	int i, ready = 1;
+#ifdef PERF_PROF
+	const smb_block *why = NULL;   /* the first block the sector waits on */
+#endif
 
 	if (!mounted || !len)
 		return -1;
@@ -676,7 +780,7 @@ int smb2dev_cread(const char *path, unsigned long long off, void *dst, unsigned 
 			break;
 		}
 	if (f)
-		f->sub = (u8)sub;
+		f->sub = use == SMB2DEV_SUB;
 	if (f && !dst && off < f->size && off + len > f->size)
 		len = (unsigned)(f->size - off);   /* a fetch ahead of the last window: only what is there */
 	if (!f || off >= f->size || off + len > f->size || !ctx || broken || pump_thread == LWP_THREAD_NULL) {
@@ -693,6 +797,7 @@ int smb2dev_cread(const char *path, unsigned long long off, void *dst, unsigned 
 			b = find_block(f->key, at);
 		}
 		if (!b || b->state != B_READY || !b->len) {
+			SMB_PROBE(if (ready) why = b);
 			ready = 0;
 			if (!b)
 				break;   /* every block in flight: try again later */
@@ -727,6 +832,7 @@ int smb2dev_cread(const char *path, unsigned long long off, void *dst, unsigned 
 			read_ahead(f, off + len);
 		}
 	}
+	SMB_PROBE(if (!dst && use == SMB2DEV_MAIN) probe_stall(f, why, off, ready));
 	LWP_MutexUnlock(lock);
 	return ready;
 }
@@ -1205,19 +1311,37 @@ unsigned smb2dev_trace_dropped(void)
 #endif
 }
 
-int smb2dev_trace(unsigned i, unsigned *ms, unsigned long long *off, unsigned *len, unsigned *cause, unsigned *pend)
+int smb2dev_trace(unsigned i, smb2dev_trace_t *out)
 {
 #ifdef PERF_PROF
 	if (i >= trace_n)
 		return 0;
-	*ms = trace[i].ms;
-	*off = trace[i].off;
-	*len = trace[i].len;
-	*cause = trace[i].cause;
-	*pend = trace[i].pend;
+	*out = trace[i];
 	return 1;
 #else
-	(void)i; (void)ms; (void)off; (void)len; (void)cause; (void)pend;
+	(void)i; (void)out;
+	return 0;
+#endif
+}
+
+unsigned smb2dev_stall_dropped(void)
+{
+#ifdef PERF_PROF
+	return stall_dropped;
+#else
+	return 0;
+#endif
+}
+
+int smb2dev_stall(unsigned i, smb2dev_stall_t *out)
+{
+#ifdef PERF_PROF
+	if (i >= stall_n)
+		return 0;
+	*out = stalls[i];
+	return 1;
+#else
+	(void)i; (void)out;
 	return 0;
 #endif
 }
