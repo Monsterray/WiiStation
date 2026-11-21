@@ -315,6 +315,9 @@ One-off runs from a finished investigation; no doc names them. Kept as the setup
   `dc_ff9swap`, `dc_ff9swap2`, `dc_ff9d2`, `dc_ff9d3` and `dc_two` (a disc loaded and its mash input), `dc_fp` (false positives:
   `discwatch: windows>0 requests=0`), and for a Wii `dc_hw_m3u`, `dc_hw_prompt` (games from the share); `autoinput/dc_hw_browse.txt` is the
   menu walk of the share page (`wii_run.py --menu`: it ends at its script, and the verdict says so).
+  A script that opens the menu in a game (`menuopen`: `state_box`, `menu_b_back`) cannot be a chain step (the line ends the step), so on a Wii
+  it runs as one game with `wii_run.py NAME --single SCRIPT --end-vbl N` (or a `labend N` line in the script; Dolphin ignores it):
+  the game stops at that vblank, perf.log is closed, the verdict reads the script's `#expect` lines against it.
   `autoinput/dc_hw_lb_back.txt` is Back in the loading box of that page with a share that never mounts (a fake login in
   `--smb-from`): the walk's report in menu.log ends in `share_rc=N`, what `fileBrowser_waitForShare` returned, and the script's
   `#expect share_rc=-114` (SMB_CANCELLED) is checked against it by `run_verdict.py` (`#expect` lines work in a menu walk's input
