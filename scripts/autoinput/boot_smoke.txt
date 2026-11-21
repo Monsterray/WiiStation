@@ -1,10 +1,12 @@
-# boot_smoke.txt: the TV picture at five vblanks after the BIOS logo and a VRAM dump at 1500 and 2900, no input.
+# boot_smoke.txt: the TV picture at five vblanks after the BIOS logo and a VRAM dump at 1500 and 4400, no input.
 # One script for every game of chains/boot_smoke.txt; the picture files are numbered on through the chain.
-# (The game is stopped at vblank 3000, which is too late for a picture or a dump.)
+# (The game is stopped at vblank 4500, which is too late for a picture or a dump.)
+# The pictures reach to 4200: Toy Story 2 draws nothing before about vblank 3000 when it reads from the share
+# on the Wii (hardware, 2026-11-20), later than the others.
 xfb 1800
-xfb 2100
 xfb 2400
-xfb 2700
-xfb 2900
+xfb 3000
+xfb 3600
+xfb 4200
 dump 1500
-dump 2900
+dump 4400

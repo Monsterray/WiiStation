@@ -1,17 +1,17 @@
 CHAIN
-# Boot smoke test, through the real BIOS (fast: about 4 minutes). Games 1-3 once looked black: 3000 vblanks, five TV
+# Boot smoke test, through the real BIOS (fast: about 5 minutes). Games 1-3 once looked black: 4500 vblanks, five TV
 # pictures each. Game 4, Chef's Luv Shack, waits on PRESS START: its script presses Start. tests/boot_smoke/check.py
 # judges the pictures and the per-game dump files.
 #   bash tests/boot_smoke/run.sh [RUN_NAME]
-3000 sd:/wiistation/boot_smoke.txt BiosDevice=1 BootThruBios=1
+4500 sd:/wiistation/boot_smoke.txt BiosDevice=1 BootThruBios=1
 sd:/wiistation/isos/Game of Life, The
 Game of Life, The (USA).cue
 
-3000 sd:/wiistation/boot_smoke.txt BiosDevice=1 BootThruBios=1
+4500 sd:/wiistation/boot_smoke.txt BiosDevice=1 BootThruBios=1
 sd:/wiistation/isos/Spongebob Squarepants - Supersponge
 spongebob_squarepants_-_supersponge [U] [SLUS].cue
 
-3000 sd:/wiistation/boot_smoke.txt BiosDevice=1 BootThruBios=1
+4500 sd:/wiistation/boot_smoke.txt BiosDevice=1 BootThruBios=1
 sd:/wiistation/isos/Disney's Toy Story 2 - Buzz Lightyear to the Rescue
 Disney's Toy Story 2 - Buzz Lightyear to the Rescue [U] [SLUS-00893].cue
 
