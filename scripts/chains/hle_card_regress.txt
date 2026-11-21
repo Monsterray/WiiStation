@@ -1,5 +1,6 @@
 CHAIN
-# Games that use the memory card, on the HLE BIOS (BiosDevice=0 on every line: the setting is per game): each must still boot past its card check (run verdict OK, screenshots from hle_card_shots.txt). Most of them use only the synchronous card calls, so perf.log "card:" stays empty for them; tests/card_io is the check of the card calls themselves.
+# Games that use the memory card, on the HLE BIOS (BiosDevice=0 on every line: the setting is per game): each must still boot past its card check (run verdict OK, screenshots from hle_card_shots.txt).
+# Most of them use only the synchronous card calls, so perf.log "card:" stays empty for them; tests/card_io is the check of the card calls themselves.
 3000 sd:/wiistation/hle_card_shots.txt PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=0
 sd:/wiistation/isos/Spyro the Dragon
 Spyro the Dragon [NTSC-U] [SCUS-94228].cue
