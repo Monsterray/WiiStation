@@ -273,6 +273,7 @@ int main(void)
 		check_chain("long comment skipped, chain intact", content, "CHAIN|2400 BiosDevice=1|smb:/a|A.cue");
 
 		check_chain("comment at end of file, no newline", "A\n#", "A");
+		check_chain("data line at end of file, no newline", "2400\nA.cue", "2400|A.cue");
 
 		memset(data, 'p', 300);
 		data[300] = 0;
