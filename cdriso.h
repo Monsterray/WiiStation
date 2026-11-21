@@ -29,6 +29,9 @@ extern "C" {
  * track file that is not next to it. Valid until the next open. */
 const char *cdrIsoLoadError(void);
 
+/* The image the last open took, for perf.log's "image:" line: "kind=pbp tracks=1 file=Game.Pbp" ("" = none). */
+const char *cdrIsoImageInfo(void);
+
 void cdrIsoInit(void);
 int cdrIsoActive(void);
 

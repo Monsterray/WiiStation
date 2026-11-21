@@ -1,0 +1,145 @@
+CHAIN
+# Loader fixes G1-G8 (ROM_TEST_PLAN.md section 7, try/loader-fixes). NEEDS A DEBUG (PERF_PROF) BUILD: the image: and fixes: lines it checks exist only there. Every game is PadTest
+# in another dress (scripts/loader_fixtures.py writes them into the library's Tests/LoaderFixes, WSX_ISOS names them).
+# A game that must be refused has an #expect on its message (tty.log "message (chain N, not shown)", one line: the
+# message's line breaks become spaces) and loads nothing; a game that must load has an #expect on the "image:" line of
+# perf.log (reader kind, track count, file name) and on the disc's own id (perf.log "fixes: ... cdrom=PADTESTEX", the
+# id read from the image: the reader really returned PadTest's sectors). That id is only proof because it is cleared
+# first: CdromReadId clears it before it reads, and loadISO clears it when the last game closes, so a disc that
+# fails to read shows an empty cdrom=, never the previous game's (before that, a failed read kept the last id).
+# The next game always loads: a refused one must not break the chain.
+# Run: python scripts/loader_fixtures.py   (once), then
+#   WSX_ISOS="Tests/PadTest,$(ls C:/wiistation-lib/games/Tests/LoaderFixes | sed 's|^|Tests/LoaderFixes/|' | paste -sd,)" \
+#     scripts/wsx.sh chain NAME scripts/chains/loader_fixes.txt --fast      (add --dol PATH to boot another build)
+# G1: a file the compressed reader cannot read is refused with the reason (it used to start with no disc, no message).
+#expect Cannot read this PBP image: game\.pbp the file is empty
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/LoaderFixes/LF-PBP-EMPTY
+game.pbp
+#expect Cannot read this PBP image: game\.pbp
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/LoaderFixes/LF-PBP-RANDOM
+game.pbp
+#expect Cannot read this PBP image: game\.pbp the PBP is cut short
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/LoaderFixes/LF-PBP-TRUNC
+game.pbp
+#expect Cannot read this CBN image: game\.cbn the file is empty
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/LoaderFixes/LF-CBN-EMPTY
+game.cbn
+#expect Cannot read this CBN image: game\.cbn
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/LoaderFixes/LF-CBN-RANDOM
+game.cbn
+#expect Cannot read this CBN image: game\.cbn the CBN is cut short
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/LoaderFixes/LF-CBN-TRUNC
+game.cbn
+#expect Cannot read this CHD image: game\.chd
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/LoaderFixes/LF-CHD-EMPTY
+game.chd
+#expect Cannot read this CHD image: game\.chd
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/LoaderFixes/LF-CHD-RANDOM
+game.chd
+#expect Cannot read this CHD image: game\.chd
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/LoaderFixes/LF-CHD-TRUNC
+game.chd
+#expect Cannot read this CHD image: game\.chd this CHD needs a parent CHD
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/LoaderFixes/LF-CHD-PARENT
+game.chd
+# a PBP written by PSXPackager, cut at 80% of its data (after the block index; the index ends with an all-zero entry,
+# so the end of the data is the last block with a size): the old check accepted it
+#expect Cannot read this PBP image: game\.pbp the PBP is cut short \(the copy is incomplete\)
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/LoaderFixes/LF-PBP-PSXP-TRUNC
+game.pbp
+# a valid CHD that holds no CD tracks (chdman createraw): refused, and its buffer and handle are released
+#expect Cannot read this CHD image: game\.chd the CHD holds no CD tracks
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/LoaderFixes/LF-CHD-NOTRACKS
+game.chd
+# the next game loads (a plain cue): the refusals above left no state behind
+#expect image: kind=cue tracks=1 file=padtest\.cue
+#expect fixes: .*cdrom=PADTESTEX
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/PadTest
+padtest.cue
+# the same PSXPackager PBP, whole: it loads
+#expect image: kind=pbp tracks=1 file=game\.pbp
+#expect fixes: .*cdrom=PADTESTEX
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/LoaderFixes/LF-PBP-PSXP
+game.pbp
+# G2: the extension's case does not matter
+#expect image: kind=pbp tracks=1 file=PADTEST\.Pbp
+#expect fixes: .*cdrom=PADTESTEX
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/LoaderFixes/LF-PBP-MIXEDCASE
+PADTEST.Pbp
+#expect image: kind=chd tracks=1 file=PADTEST\.CHD
+#expect fixes: .*cdrom=PADTESTEX
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/LoaderFixes/LF-CHD-UPPER
+PADTEST.CHD
+# G3: picking Game.CUE reads the bin it names (a different base name, spaces in it)
+#expect image: kind=cue tracks=1 file=Game\.CUE
+#expect fixes: .*cdrom=PADTESTEX
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/LoaderFixes/LF-CUE-UPPER
+Game.CUE
+# G4: FILE with spaces and no quotes; a REM line over 255 bytes is one line
+#expect image: kind=cue tracks=1 file=Game\.cue
+#expect fixes: .*cdrom=PADTESTEX
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/LoaderFixes/LF-CUE-UNQUOTED
+Game.cue
+# a tab after FILE, tab-indented TRACK and INDEX lines
+#expect image: kind=cue tracks=1 file=Game\.cue
+#expect fixes: .*cdrom=PADTESTEX
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/LoaderFixes/LF-CUE-TAB
+Game.cue
+#expect image: kind=cue tracks=1 file=Game\.cue
+#expect fixes: .*cdrom=PADTESTEX
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/LoaderFixes/LF-CUE-LONGLINE
+Game.cue
+# G5: a FILE name with a folder in it
+#expect image: kind=cue tracks=1 file=Game\.cue
+#expect fixes: .*cdrom=PADTESTEX
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/LoaderFixes/LF-CUE-SUBDIR
+Game.cue
+#expect image: kind=cue tracks=2 file=Game\.cue
+#expect fixes: .*cdrom=PADTESTEX
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/LoaderFixes/LF-CUE-MULTI
+Game.cue
+# G6: a track file just over 2 GiB (2,147,846,400 bytes) opens, is sized in 64 bits and the game starts. A read past
+# 2 GiB cannot be forced: the CD controller's BCD minutes stop at sector 449,849 (the host test covers the offsets).
+#expect image: kind=cue tracks=1 file=padtest2g\.cue size=2147846400
+#expect fixes: .*cdrom=PADTESTEX
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/LoaderFixes/LF-BIN-2G
+padtest2g.cue
+# G8: a playlist past the old 4 KB limit loads its first disc; one over the disc limit is refused, naming the limit
+#expect image: kind=cue tracks=1 file=padtest\.cue
+#expect fixes: .*cdrom=PADTESTEX
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/LoaderFixes/LF-M3U-LONG
+Game.m3u
+#expect 9 discs listed, 8 at most
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/LoaderFixes/LF-M3U-NINE
+Game.m3u
+# the last game loads again
+#expect image: kind=cue tracks=1 file=padtest\.cue
+#expect fixes: .*cdrom=PADTESTEX
+300 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Tests/PadTest
+padtest.cue

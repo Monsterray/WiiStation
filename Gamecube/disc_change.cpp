@@ -158,11 +158,28 @@ extern "C" int discChange_openPlaylist(fileBrowser_file *file)
 	/* The playlist, and the discs it names, are on one share or none: wait for it once, before reading. */
 	if (int rc = fileBrowser_waitForShare(file->name))
 		return rc;
-	int n = m3u_read(file->name, entries, DC_MAX_DISCS);
+	m3u_report rep;
+	int n = m3u_load(file->name, entries, DC_MAX_DISCS, &rep);
 	if (n < 0)
 		return playlistFail("Cannot open the playlist", name);
 	if (n == 0)
 		return playlistFail("The playlist has no discs", name);
+	/* Nothing is dropped unseen: a playlist that would lose a disc does not load, and says which. */
+	if (rep.cut) {
+		char what[48];
+		snprintf(what, sizeof what, "Playlist over %d KiB (%d discs read)", M3U_READ / 1024, n);
+		return playlistFail(what, name);
+	}
+	if (rep.too_long) {
+		char what[48];
+		snprintf(what, sizeof what, "Disc %d: path over %d bytes", rep.too_long, M3U_PATH - 1);
+		return playlistFail(what, name);
+	}
+	if (n > DC_MAX_DISCS) {
+		char what[48];
+		snprintf(what, sizeof what, "%d discs listed, %d at most", n, DC_MAX_DISCS);
+		return playlistFail(what, name);
+	}
 	if (int rc = fileBrowser_waitForShare(entries[0]))   /* the discs may be on the share though the file is not */
 		return rc;
 	if (!opens(entries[0]) || strlen(entries[0]) >= sizeof file->name)

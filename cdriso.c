@@ -50,6 +50,7 @@
 #include "Gamecube/wiiSXconfig.h"     /* cdBuffer, cdPrefetch, cdChdHunks */
 #include "Gamecube/fileBrowser/smb2dev.h"
 #include "cdriso.h"
+#include "cdimg_util.h"
 
 #define OFF_T_MSB ((off_t)1 << (sizeof(off_t) * 8 - 1))
 
@@ -197,7 +198,7 @@ static inline void tok2msf(char *time, char *msf) {
 // card for 96 or 2352 bytes. Gex 2 on the bench Wii (5.9.3): 3656 seeks, 27% of the
 // run in CD reads, 0.77x.
 #define CDIMG_SEEK_FILES 4
-static struct { FILE *f; long pos; } cdimg_seek_t[CDIMG_SEEK_FILES];
+static struct { FILE *f; off_t pos; } cdimg_seek_t[CDIMG_SEEK_FILES];   /* off_t: 64 bits, images may pass 2 GiB */
 static unsigned cdimg_seek_next;
 
 static void cdimg_seek_forget(void)
@@ -274,16 +275,17 @@ static void cd_release_stdio_buffers(void)
 	cd_stdio_buf_count = 0;
 }
 
-static int cdimg_seek(FILE *f, long pos)
+static int cdimg_seek(FILE *f, off_t pos)
 {
 	int k = cdimg_seek_slot(f);
 	if (k >= 0 && pos == cdimg_seek_t[k].pos) {
 		PERF_INC(cd_seq);
 		return 0;
 	}
-	// fseek() is also relied on to clear the stream's EOF/error indicator;
+	// fseeko() is also relied on to clear the stream's EOF/error indicator;
 	// only skip it once we know this exact seek is redundant.
-	if (fseek(f, pos, SEEK_SET)) {
+	// (fseek takes a 32-bit long on the Wii: a position past 2 GiB wrapped.)
+	if (fseeko(f, pos, SEEK_SET)) {
 		if (k >= 0)
 			cdimg_seek_t[k].f = NULL;
 		return -1;
@@ -343,7 +345,7 @@ static void perf_cd_done(unsigned long long t0, int ret)
 // Track the position a successful read actually left the stream at (not
 // the nominal sector arithmetic), so a short read or error correctly
 // forces a real seek next time instead of a wrong skip.
-static void cdimg_seek_advance(FILE *f, long pos, int nread)
+static void cdimg_seek_advance(FILE *f, off_t pos, int nread)
 {
 	int k = cdimg_seek_slot(f);
 	if (k < 0)
@@ -925,6 +927,25 @@ const char *cdrIsoLoadError(void)
 	return cdrIsoError;
 }
 
+/* What the last successful ISOopen opened, for perf.log's "image:" line: "kind=pbp tracks=1 file=Game.Pbp". Kind =
+ * the reader that took the file (raw, cue, toc, ccd, mds, pbp, cbn, chd). Empty = nothing opened (or refused). */
+static char cdImageInfo[200];
+
+const char *cdrIsoImageInfo(void)
+{
+	return cdImageInfo;
+}
+
+/* Why handlepbp / handlecbin / handlechd could not read an image whose extension says it is theirs: ISOopen
+ * puts it in the message when it refuses the file (it used to fall through to the raw reader and start the game
+ * with no disc, no message). */
+static char cdReaderWhy[96];
+
+static void cd_why(const char *why)
+{
+	snprintf(cdReaderWhy, sizeof cdReaderWhy, "%s", why);
+}
+
 #define CUE_MISSING_FILE (-2)   /* parsecue: a FILE line names a file that is not there (not "no cue sheet", which is -1) */
 
 // this function tries to get the .cue file of the given .bin
@@ -933,13 +954,13 @@ const char *cdrIsoLoadError(void)
 static int parsecue(const char *isofile) {
 	char			cuename[MAXPATHLEN];
 	char			filepath[MAXPATHLEN];
-	char			*incue_fname;
 	FILE			*fi;
 	char			*token;
 	char			time[20];
-	char			*tmp;
-	char			linebuf[256], tmpb[256], dummy[256];
-	unsigned int	incue_max_len;
+	/* CD_CUE_LINE: a FILE line with a long path was read in two pieces at 255 bytes */
+	char			linebuf[CD_CUE_LINE], tmpb[CD_CUE_LINE], dummy[CD_CUE_LINE];
+	char			cands[2][1024], kw[16];
+	int				ncands, ci;
 	unsigned int	t, file_len, mode, sector_offs;
 	unsigned int	sector_size = 2352;
 
@@ -965,7 +986,7 @@ static int parsecue(const char *isofile) {
 	// Some stupid tutorials wrongly tell users to use cdrdao to rip a
 	// "bin/cue" image, which is in fact a "bin/toc" image. So let's check
 	// that...
-	if (fgets(linebuf, sizeof(linebuf), fi) != NULL) {
+	if (cd_fgets_line(linebuf, sizeof(linebuf), fi) != NULL) {
 		if (!strncmp(linebuf, "CD_ROM_XA", 9)) {
 			// Don't proceed further, as this is actually a .toc file rather
 			// than a .cue file.
@@ -975,33 +996,18 @@ static int parsecue(const char *isofile) {
 		fseek(fi, 0, SEEK_SET);
 	}
 
-	// build a path for files referenced in .cue
-	strncpy(filepath, cuename, sizeof(filepath));
-	tmp = strrchr(filepath, '/');
-	if (tmp == NULL)
-		tmp = strrchr(filepath, '\\');
-	if (tmp != NULL)
-		tmp++;
-	else
-		tmp = filepath;
-	*tmp = 0;
-	filepath[sizeof(filepath) - 1] = 0;
-	incue_fname = tmp;
-	incue_max_len = sizeof(filepath) - (tmp - filepath) - 1;
-
 	memset(&ti, 0, sizeof(ti));
 
 	file_len = 0;
 	sector_offs = 2 * 75;
 	isoFile.size = 0;
 
-	while (fgets(linebuf, sizeof(linebuf), fi) != NULL) {
-		strncpy(dummy, linebuf, sizeof(linebuf));
-		token = strtok(dummy, " ");
-
-		if (token == NULL) {
+	while (cd_fgets_line(linebuf, sizeof(linebuf), fi) != NULL) {
+		/* the first word, split at a space or a tab ("\tTRACK 01" and "FILE\t\"a.bin\"" are common) */
+		if (!cd_cue_keyword(linebuf, kw, sizeof(kw))) {
 			continue;
 		}
+		token = kw;
 
 		if (!strcmp(token, "TRACK")) {
 			numtracks++;
@@ -1051,25 +1057,29 @@ static int parsecue(const char *isofile) {
 			pregapOffset = -1; // mark to fill track start_offset
 		}
 		else if (!strcmp(token, "FILE")) {
-			t = sscanf(linebuf, " FILE \"%255[^\"]\"", tmpb);
-			if (t != 1)
-				sscanf(linebuf, " FILE %255s", tmpb);
-
-			tmp = strrchr(tmpb, '\\');
-			if (tmp == NULL)
-				tmp = strrchr(tmpb, '/');
-			if (tmp != NULL)
-				tmp++;
-			else
-				tmp = tmpb;
-			strncpy(incue_fname, tmp, incue_max_len);
-			ti[numtracks + 1].handle = fopen(filepath, "rb");
+			/* The name (quoted, or unquoted with spaces), looked for beside the cue as written, then by its
+			 * base name (a cue that names a folder of its dumper's PC: C:\Rips\a.bin). */
+			ncands = 0;
+			tmpb[0] = 0;
+			if (cd_cue_file_name(linebuf, tmpb, sizeof(tmpb)))
+				ncands = cd_cue_paths(cuename, tmpb, cands, sizeof(filepath));
+			ti[numtracks + 1].handle = NULL;
+			for (ci = 0; ci < ncands && ti[numtracks + 1].handle == NULL; ci++) {
+				ti[numtracks + 1].handle = fopen(cands[ci], "rb");
+				if (ti[numtracks + 1].handle != NULL)
+					strcpy(filepath, cands[ci]);
+			}
 			if (ti[numtracks + 1].handle == NULL) {
-				/* The sheet names a file that is not next to it: exact name, exact case. A game
+				/* The sheet names a file that is not where it says: exact name, exact case. A game
 				 * that starts without its track plays silent or hangs; say which file is missing. */
-				snprintf(cdrIsoError, sizeof cdrIsoError, "Missing track file:\n%s\nSearched in: %.*s",
-					incue_fname, (int)(incue_fname - filepath), filepath);
-				SysPrintf(_("\ncould not open: %s\n"), filepath);
+				const char *sl = strrchr(cuename, '/'), *bs = strrchr(cuename, '\\');
+				int dl;
+				if (bs && (!sl || bs > sl))
+					sl = bs;
+				dl = sl ? (int)(sl - cuename) + 1 : 0;
+				snprintf(cdrIsoError, sizeof cdrIsoError, "Missing track file:\n%.120s\nSearched in: %.*s",
+					*tmpb ? tmpb : "(a FILE line with no usable name)", dl, cuename);
+				SysPrintf(_("\ncould not open: %s\n"), ncands ? cands[0] : tmpb);
 				fclose(fi);
 				return CUE_MISSING_FILE;
 			}
@@ -1082,13 +1092,15 @@ static int parsecue(const char *isofile) {
 			}
 
 			file_len = 0;
-			fseek(ti[numtracks + 1].handle, 0, SEEK_END);
-			int trackFileSize = ftell(ti[numtracks + 1].handle);
+			/* 64 bits: an int ftell wrapped on a track file past 2 GiB */
+			int64_t trackFileSize = cd_file_size(ti[numtracks + 1].handle);
+			if (trackFileSize < 0)
+				trackFileSize = 0;
 			isoFile.size += trackFileSize;
-			file_len = trackFileSize / 2352;
+			file_len = (unsigned int)(trackFileSize / 2352);
 
 			if (numtracks == 0 && strlen(isofile) >= 4 &&
-				(strcmp(isofile + strlen(isofile) - 4, ".cue") == 0 ||
+				(cd_ext_is(isofile, ".cue") ||
 				strncasecmp(isofile + strlen(isofile) - 4, ".cd", 3) == 0)) {
 				// user selected .cue/.cdX as image file, use it's data track instead
 				fclose(cdHandle);
@@ -1165,22 +1177,19 @@ static int parseccd(const char *isofile) {
 		 * 789-byte sheet here (ISOopen swaps to the .img only later): every CCD
 		 * game had a last track 150 sectors long and a lead-out at 00:04:00. */
 		static const char *exts[] = { ".img", ".IMG", ".bin", ".BIN" };
-		long size = -1;
+		int64_t size = -1;   /* 64 bits: an .img past 2 GiB came out negative */
 		size_t i;
 
 		for (i = 0; size < 0 && i < sizeof(exts) / sizeof(exts[0]); i++) {
 			FILE *img;
 			strcpy(ccdname + strlen(ccdname) - 4, exts[i]);
 			if ((img = fopen(ccdname, "rb")) != NULL) {
-				fseek(img, 0, SEEK_END);
-				size = ftell(img);
+				size = cd_file_size(img);
 				fclose(img);
 			}
 		}
-		if (size < 0) {
-			fseek(cdHandle, 0, SEEK_END);
-			size = ftell(cdHandle);
-		}
+		if (size < 0)
+			size = cd_file_size(cdHandle);
 		t = size / 2352 - msf2sec(ti[numtracks].start) + 2 * 75;
 		sec2msf(t, ti[numtracks].length);
 	}
@@ -1327,18 +1336,16 @@ static int handlepbp(const char *isofile) {
 		unsigned int dontcare[6];
 	} index_entry;
 	char psar_sig[11];
-	off_t psisoimg_offs, cdimg_base;
+	off_t psisoimg_offs, cdimg_base, pbp_data_end;
 	unsigned int t, cd_length;
 	unsigned int offsettab[8];
 	unsigned int psar_offs, index_entry_size, index_entry_offset;
-	const char *ext = NULL;
 	int i, ret;
 
-	if (strlen(isofile) >= 4)
-		ext = isofile + strlen(isofile) - 4;
-	if (ext == NULL || (strcmp(ext, ".pbp") != 0 && strcmp(ext, ".PBP") != 0))
+	if (!cd_ext_is(isofile, ".pbp"))
 		return -1;
 
+	cd_why("not a PBP file (bad header)");
 	fseeko(cdHandle, 0, SEEK_SET);
 
 	numtracks = 0;
@@ -1346,6 +1353,7 @@ static int handlepbp(const char *isofile) {
 	ret = fread(&pbp_hdr, 1, sizeof(pbp_hdr), cdHandle);
 	if (ret != sizeof(pbp_hdr)) {
 		SysPrintf("failed to read pbp\n");
+		cd_why(ret == 0 ? "the file is empty" : "not a PBP file (too short)");
 		goto fail_io;
 	}
 
@@ -1402,6 +1410,7 @@ static int handlepbp(const char *isofile) {
 
 	if (strcmp(psar_sig, "PSISOIMG00") != 0) {
 		SysPrintf("bad psar_sig: %s\n", psar_sig);
+		cd_why("not a PSone PBP (no PSISOIMG data)");
 		goto fail_io;
 	}
 
@@ -1464,10 +1473,12 @@ static int handlepbp(const char *isofile) {
 		goto fail_io;
 
 	cdimg_base = psisoimg_offs + 0x100000;
+	pbp_data_end = cdimg_base;
 	for (i = 0; i < compr_img->index_len; i++) {
 		ret = fread(&index_entry, 1, sizeof(index_entry), cdHandle);
 		if (ret != sizeof(index_entry)) {
 			SysPrintf("failed to read index_entry #%d\n", i);
+			cd_why("the PBP is cut short (its block index ends early)");
 			goto fail_index;
 		}
 
@@ -1478,14 +1489,26 @@ static int handlepbp(const char *isofile) {
 			break;
 
 		compr_img->index_table[i] = cdimg_base + index_entry_offset;
+		/* Where the data ends is the last block that has a size, not the zero entry that ends a PSXPackager
+		 * index (its offset is 0 too: the end would be the start of the data). */
+		pbp_data_end = cdimg_base + index_entry_offset + index_entry_size;
 		/* A block that did not shrink is stored as it is, a whole 16 sectors (PSXPackager's
 		 * PbpWriter; every block at compression level 0): read it plain. Inflating it failed
 		 * and a level-0 PBP never booted (2026-10-21). */
 		if (index_entry_size == 16 * CD_FRAMESIZE_RAW)
 			compr_img->index_table[i] |= OFF_T_MSB;
 	}
-	compr_img->index_table[i] = cdimg_base + index_entry_offset + index_entry_size;
+	compr_img->index_table[i] = pbp_data_end;
 
+	/* The data must reach as far as the index says: a PBP cut short by a failed copy has an intact index. */
+	{
+		int64_t have = cd_file_size(cdHandle);
+		if (have < (int64_t)compr_img->index_table[i]) {
+			SysPrintf("pbp: truncated, %lld bytes of %lld\n", (long long)have, (long long)compr_img->index_table[i]);
+			cd_why("the PBP is cut short (the copy is incomplete)");
+			goto fail_index;
+		}
+	}
 	return 0;
 
 fail_index:
@@ -1517,21 +1540,20 @@ static int handlecbin(const char *isofile) {
 		unsigned char align;
 		unsigned char rsv_06[2];
 	} ciso_hdr;
-	const char *ext = NULL;
 	unsigned int *index_table = NULL;
 	unsigned int index = 0, plain;
 	int i, ret;
 
-	if (strlen(isofile) >= 5)
-		ext = isofile + strlen(isofile) - 5;
-	if (ext == NULL || (strcasecmp(ext + 1, ".cbn") != 0 && strcasecmp(ext, ".cbin") != 0))
+	if (!cd_ext_is(isofile, ".cbn") && !cd_ext_is(isofile, ".cbin"))
 		return -1;
 
+	cd_why("not a CBN (CISO) image (bad header)");
 	fseek(cdHandle, 0, SEEK_SET);
 
 	ret = fread(&ciso_hdr, 1, sizeof(ciso_hdr), cdHandle);
 	if (ret != sizeof(ciso_hdr)) {
 		SysPrintf("failed to read ciso header\n");
+		cd_why(ret == 0 ? "the file is empty" : "not a CBN (CISO) image (too short)");
 		return -1;
 	}
 	/* CISO is little-endian (written on PCs); the Wii is big-endian. Upstream runs on
@@ -1582,7 +1604,18 @@ static int handlecbin(const char *isofile) {
 	}
 	else if (ret != compr_img->index_len + 1) {
 		SysPrintf("failed to read index table\n");
+		cd_why("the CBN is cut short (its block index ends early)");
 		goto fail_index;
+	}
+	{
+		/* the data must reach as far as the index says (a copy cut short keeps an intact index) */
+		int64_t have = cd_file_size(cdHandle);
+		unsigned int last = SWAP32(index_table[compr_img->index_len]) & 0x7fffffff;
+		if (have < ((int64_t)last << ciso_hdr.align)) {
+			SysPrintf("cbn: truncated, %lld bytes of %lld\n", (long long)have, (long long)last << ciso_hdr.align);
+			cd_why("the CBN is cut short (the copy is incomplete)");
+			goto fail_index;
+		}
 	}
 
 	compr_img->index_table = _mem2_malloc((compr_img->index_len + 1) * sizeof(compr_img->index_table[0]));
@@ -1627,21 +1660,28 @@ fail_io:
 static int handlechd(const char *isofile) {
 	int frame_offset = 150;
 	int file_offset = 0;
-	int is_chd_ext = 0;
+	int is_chd_ext = cd_ext_is(isofile, ".chd");
 	chd_error err;
 
-	if (strlen(isofile) >= 3) {
-		const char *ext = isofile + strlen(isofile) - 3;
-		is_chd_ext = !strcasecmp(ext, "chd");
-	}
+	if (is_chd_ext)
+		cd_why("not a readable CHD");
+
 	chd_img = calloc(1, sizeof(*chd_img));
 	if (chd_img == NULL)
 		goto fail_io;
 
 	err = chd_open_file(cdHandle, CHD_OPEN_READ, NULL, &chd_img->chd);
 	if (err != CHDERR_NONE) {
-		if (is_chd_ext)
+		if (is_chd_ext) {
+			char why[96];
 			SysPrintf("chd_open: %d\n", err);
+			if (err == CHDERR_REQUIRES_PARENT)
+				cd_why("this CHD needs a parent CHD (not supported)");
+			else {
+				snprintf(why, sizeof why, "not a readable CHD (%s)", chd_error_string(err));
+				cd_why(why);
+			}
+		}
 		goto fail_io;
 	}
 
@@ -1720,10 +1760,16 @@ static int handlechd(const char *isofile) {
 
 	if (numtracks)
 		return 0;
+	if (is_chd_ext)
+		cd_why("the CHD holds no CD tracks");
 
 fail_io:
 	if (chd_img != NULL) {
-		free(chd_img->buffer);
+		/* the same cleanup as CDR_close: the buffer is MEM2 (_mem2_free, not free), and an opened CHD is closed */
+		if (chd_img->chd != NULL)
+			chd_close(chd_img->chd);
+		if (chd_img->buffer != NULL)
+			_mem2_free(chd_img->buffer);
 		free(chd_img);
 		chd_img = NULL;
 	}
@@ -1795,8 +1841,7 @@ static int opensbifile(const char *isoname) {
 		return -1;
 	}
 
-	fseek(cdHandle, 0, SEEK_END);
-	s = ftell(cdHandle) / 2352;
+	s = cd_file_size(cdHandle) / 2352;
 
 	return LoadSBI(sbiname, s);
 }
@@ -1804,7 +1849,7 @@ static int opensbifile(const char *isoname) {
 /* An image on smb:: the sector comes from smb2dev's block cache when it is there (never waits
  * for the share; cdrom.c puts the drive's read off until it is), else the stdio path below
  * reads it as it did, blocking. 1 = dest filled. */
-static int cd_net_take(FILE *f, long pos, void *dest, int len)
+static int cd_net_take(FILE *f, off_t pos, void *dest, int len)
 {
 	return cd_net_image && f == cdHandle
 		&& smb2dev_cread(cd_main_path, (unsigned long long)pos, dest, (unsigned)len, SMB2DEV_MAIN) == 1;
@@ -1813,10 +1858,10 @@ static int cd_net_take(FILE *f, long pos, void *dest, int len)
 static int cdread_normal(FILE *f, unsigned int base, void *dest, int sector)
 {
 	int ret;
-	long pos = base + sector * CD_FRAMESIZE_RAW;
+	off_t pos = cd_sector_offset(base, sector, CD_FRAMESIZE_RAW);
 	unsigned long long t0 = perf_now_us();
-	int prefetched = pf_active && f == cdHandle;
-	if ((prefetched && pf_take(pos, dest)) || cd_net_take(f, pos, dest, CD_FRAMESIZE_RAW)) {
+	int prefetched = pf_active && f == cdHandle;   /* only started for an image under 2 GiB: pf_take's long is exact */
+	if ((prefetched && pf_take((long)pos, dest)) || cd_net_take(f, pos, dest, CD_FRAMESIZE_RAW)) {
 		perf_cd_done(t0, CD_FRAMESIZE_RAW);
 		return CD_FRAMESIZE_RAW;
 	}
@@ -1841,15 +1886,15 @@ fail_io:
  * sector (cdread_sub_sub_mixed) then comes from here instead of a second card read. Before,
  * these images had no read-ahead at all (pf_start matched cdread_normal only). */
 static unsigned char pf_mixed[CD_FRAMESIZE_RAW + SUB_FRAMESIZE];
-static long pf_mixed_pos = -1;               /* file position of the sector in pf_mixed */
+static off_t pf_mixed_pos = -1;                /* file position of the sector in pf_mixed */
 
 static int cdread_sub_mixed(FILE *f, unsigned int base, void *dest, int sector)
 {
 	int ret;
-	long pos = base + sector * (CD_FRAMESIZE_RAW + SUB_FRAMESIZE);
+	off_t pos = cd_sector_offset(base, sector, CD_FRAMESIZE_RAW + SUB_FRAMESIZE);
 	unsigned long long t0 = perf_now_us();
 
-	if ((pf_active && f == cdHandle && pf_take(pos, pf_mixed))
+	if ((pf_active && f == cdHandle && pf_take((long)pos, pf_mixed))
 	    || cd_net_take(f, pos, pf_mixed, CD_FRAMESIZE_RAW + SUB_FRAMESIZE)) {
 		pf_mixed_pos = pos;
 		memcpy(dest, pf_mixed, CD_FRAMESIZE_RAW);
@@ -1874,7 +1919,7 @@ fail_io:
 static int cdread_sub_sub_mixed(FILE *f, int sector)
 {
 	int ret;
-	long pos = sector * (CD_FRAMESIZE_RAW + SUB_FRAMESIZE) + CD_FRAMESIZE_RAW;
+	off_t pos = cd_sector_offset(CD_FRAMESIZE_RAW, sector, CD_FRAMESIZE_RAW + SUB_FRAMESIZE);
 
 	if (pf_mixed_pos >= 0 && pf_mixed_pos + CD_FRAMESIZE_RAW == pos) {
 		memcpy(subbuffer, pf_mixed + CD_FRAMESIZE_RAW, SUB_FRAMESIZE);   /* came with the sector */
@@ -2113,10 +2158,10 @@ static int cdread_sub_chd(FILE *f, int sector)
 static int cdread_2048(FILE *f, unsigned int base, void *dest, int sector)
 {
 	int ret;
-	long pos = base + sector * 2048;
+	off_t pos = cd_sector_offset(base, sector, 2048);
 	unsigned long long t0 = perf_now_us();
 
-	if ((pf_active && f == cdHandle && pf_take(pos, (char *)dest + 12 * 2))
+	if ((pf_active && f == cdHandle && pf_take((long)pos, (char *)dest + 12 * 2))
 	    || cd_net_take(f, pos, (char *)dest + 12 * 2, 2048)) {
 		ret = 2048;
 	} else {
@@ -2176,11 +2221,14 @@ static long CALLBACK ISOopen(void) {
 	char alt_bin_filename[MAXPATHLEN];
 	const char *bin_filename;
 	char image_str[1024] = {0};
+	const char *kind = "raw";
 
 	if (cdHandle != NULL) {
 		return 0; // it's already open
 	}
 	cdrIsoError[0] = '\0';
+	cdReaderWhy[0] = '\0';
+	cdImageInfo[0] = '\0';
 
 	if (strlen(GetIsoFile()) == 0)
 		return 0;   /* no disc: BIOS only */
@@ -2215,17 +2263,21 @@ static long CALLBACK ISOopen(void) {
 
 	if (parsetoc(GetIsoFile()) == 0) {
 		strcat(image_str, "[+toc]");
+		kind = "toc";
 	}
 	else if (parseccd(GetIsoFile()) == 0) {
 		strcat(image_str, "[+ccd]");
+		kind = "ccd";
 	}
 	else if (parsemds(GetIsoFile()) == 0) {
 		strcat(image_str, "[+mds]");
+		kind = "mds";
 	}
 	else {
 		const int cue = parsecue(GetIsoFile());
 		if (cue == 0) {
 			strcat(image_str, "[+cue]");
+			kind = "cue";
 		}
 		else if (cue == CUE_MISSING_FILE) {
 			/* Fail the load: the game would start with a track at length 0, silently broken. */
@@ -2235,22 +2287,46 @@ static long CALLBACK ISOopen(void) {
 	}
 	if (handlepbp(GetIsoFile()) == 0) {
 		strcat(image_str, "[+pbp]");
+		kind = "pbp";
 		CDR_getBuffer = ISOgetBuffer_compr;
 		cdimg_read_func = cdread_compressed;
 	}
 	else if (handlecbin(GetIsoFile()) == 0) {
 		strcat(image_str, "[+cbin]");
+		kind = "cbn";
 		CDR_getBuffer = ISOgetBuffer_compr;
 		cdimg_read_func = cdread_compressed;
 	}
 #ifdef USE_LIBCHDR
 	else if (handlechd(GetIsoFile()) == 0) {
 		strcat(image_str, "[+chd]");
+		kind = "chd";
 		CDR_getBuffer = ISOgetBuffer_chd;
 		cdimg_read_func = cdread_chd;
 		cdimg_read_sub_func = cdread_sub_chd;
 	}
 #endif // USE_LIBCHDR
+
+	/* An image whose extension says it is compressed, and no compressed reader took it: refuse it. It used to
+	 * fall through to the raw reader, which made one data track out of the file's bytes: the game started with
+	 * no disc and no message (an empty, cut-off, random or parent-needing .pbp/.cbn/.chd). */
+	if (cdimg_read_func == cdread_normal) {
+		const char *kind = cd_ext_is(GetIsoFile(), ".pbp") ? "PBP"
+			: (cd_ext_is(GetIsoFile(), ".cbn") || cd_ext_is(GetIsoFile(), ".cbin")) ? "CBN"
+			: cd_ext_is(GetIsoFile(), ".chd") ? "CHD" : NULL;
+		if (kind != NULL) {
+			const char *name = strrchr(GetIsoFile(), '/');
+#ifndef USE_LIBCHDR
+			if (kind[0] == 'C' && kind[1] == 'H')
+				cd_why("this build cannot read CHD images");
+#endif
+			snprintf(cdrIsoError, sizeof cdrIsoError, "Cannot read this %s image:\n%.100s\n%s", kind,
+				name ? name + 1 : GetIsoFile(), cdReaderWhy);
+			SysPrintf("%s\n", cdrIsoError);
+			ISOclose();
+			return -1;
+		}
+	}
 
 	if (!subChanMixed && opensubfile(GetIsoFile()) == 0) {
 		strcat(image_str, "[+sub]");
@@ -2328,6 +2404,11 @@ static long CALLBACK ISOopen(void) {
 	SysPrintf("%s\n", image_str);   /* the image kind and its track table, in tty.log (debug) */
 	PrintTracks();
 #endif
+	{
+		const char *base = strrchr(GetIsoFile(), '/');
+		snprintf(cdImageInfo, sizeof cdImageInfo, "kind=%s tracks=%d file=%.120s size=%lld", kind, numtracks,
+			base ? base + 1 : GetIsoFile(), (long long)isoFile.size);   /* a cue: the track files' sizes, summed in 64 bits */
+	}
 
 	if (subChanMixed && cdimg_read_func == cdread_normal) {
 		cdimg_read_func = cdread_sub_mixed;
@@ -2348,8 +2429,20 @@ static long CALLBACK ISOopen(void) {
 		&& (cdimg_read_func == cdread_normal || cdimg_read_func == cdread_2048
 		    || cdimg_read_func == cdread_sub_mixed);
 
-	/* Raw images read ahead, compressed ones decode ahead (a block per slot, numbered). */
-	if (cdimg_read_func == cdread_normal)
+	/* Raw images read ahead, compressed ones decode ahead (a block per slot, numbered). The read-ahead keeps
+	 * byte positions in a 32-bit long, so an image of 2 GiB or more is read without it (the reads themselves
+	 * use 64-bit offsets: cdimg_seek, cd_sector_offset). */
+	int big_image = 0;
+	if (cdimg_read_func == cdread_normal || cdimg_read_func == cdread_2048
+	    || cdimg_read_func == cdread_sub_mixed) {
+		big_image = cd_file_size(cdHandle) >= 0x7fffffffLL;
+		fseeko(cdHandle, 0, SEEK_SET);
+		if (big_image)
+			SysPrintf("CD image is 2 GiB or more: read without the read-ahead\n");
+	}
+	if (big_image)
+		;
+	else if (cdimg_read_func == cdread_normal)
 		pf_start(cd_main_path, CD_FRAMESIZE_RAW, CD_FRAMESIZE_RAW, PF_SLOTS, pf_read_at);
 	else if (cdimg_read_func == cdread_2048)
 		pf_start(cd_main_path, 2048, 2048, PF_SLOTS, pf_read_at);
@@ -2606,7 +2699,7 @@ static long CALLBACK ISOstop(void) {
  * not retried (each try waits out the drive's timeout), so the failure is logged once. */
 static long sub_read_window(void *ctx, int first, unsigned char *dst, size_t bytes)
 {
-	long pos = (long)first * SUB_FRAMESIZE;
+	off_t pos = cd_sector_offset(0, first, SUB_FRAMESIZE);
 	size_t got;
 	(void)ctx;
 

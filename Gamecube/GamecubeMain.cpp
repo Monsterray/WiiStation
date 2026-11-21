@@ -2028,6 +2028,10 @@ int loadISO(fileBrowser_file* picked)
 		hasLoadedISO = FALSE;
 		perf_mem_closed();   /* debug builds: perf.log "gameclose:", the same after every game */
 	}
+	/* The last game is closed: its serial goes with it. A disc that then fails to open or read must not
+	 * inherit it (per-game settings, cards, achievements, perf.log's cdrom=). */
+	CdromId[0] = '\0';
+	CdromLabel[0] = '\0';
 	needInitCpu = false;
 	cdrIsoMultidiskSelect = chainDisc > 1 ? chainDisc - 1 : 0;   /* a multi-disc PBP boots disc 1 unless a chain line says Disc= */
 	hb_phase("load: SysInit (opens the image)", isoFile.name);
