@@ -34,9 +34,19 @@ int m3u_parse(const char *text, unsigned n, const char *m3u_path, char (*out)[M3
 /* The number of discs in the playlist: m3u_parse without the paths. */
 int m3u_count(const char *text, unsigned n);
 
-/* m3u_parse of the playlist file at path (its first M3U_READ bytes): the number of entries, or -1 when the file
- * does not open. The paths in out are joined to path itself. out may be NULL. */
-#define M3U_READ 4096
+/* What m3u_load found wrong with a playlist that the entries alone do not show. Nothing is dropped silently:
+ * the loader refuses a playlist with either set and says which. */
+struct m3u_report {
+	int too_long;   /* the number (from 1) of the first entry whose path does not fit M3U_PATH, else 0 */
+	int cut;        /* 1 when the file is longer than M3U_READ: the entries after that point were not read */
+};
+
+/* m3u_parse of the playlist file at path (its first M3U_READ bytes, cut at a line end): the number of entries, or
+ * -1 when the file does not open. The paths in out are joined to path itself. out and rep may be NULL. */
+#define M3U_READ 65536   /* 64 KiB: about 170 discs at the longest path; the old 4096 cut a long list unseen */
+int m3u_load(const char *path, char (*out)[M3U_PATH], int max, struct m3u_report *rep);
+
+/* m3u_load without the report. */
 int m3u_read(const char *path, char (*out)[M3U_PATH], int max);
 
 #ifdef __cplusplus

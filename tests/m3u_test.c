@@ -105,6 +105,76 @@ int main(int argc, char **argv)
 		check(m3u_read("no/such/folder/x.m3u", out, 3) == -1, "m3u_read: a missing file", "");
 	}
 
+	/* G8: a long playlist is read whole; a disc that cannot be kept is reported, not dropped */
+	{
+		const char *dir = argc > 1 ? argv[1] : ".";
+		char path[512], line[96];
+		FILE *f;
+		int i;
+		snprintf(path, sizeof path, "%s/m3u_long_test.m3u", dir);
+		f = fopen(path, "wb");
+		if (f)
+		{
+			for (i = 1; i <= 300; i++)   /* about 15 KB: the old 4096-byte read lost three quarters of it */
+			{
+				snprintf(line, sizeof line, "Some Long Game Name (USA) (Disc %03d of 300).cue\r\n", i);
+				fputs(line, f);
+			}
+			fclose(f);
+			n = m3u_read(path, NULL, 0);
+			snprintf(line, sizeof line, "%d", n);
+			check(n == 300, "a 15 KB playlist of 300 discs is counted whole", line);
+			remove(path);
+		}
+	}
+#ifndef M3U_OLD_API   /* the report is new: -DM3U_OLD_API builds the checks above against the old m3u.c */
+	{
+		const char *dir = argc > 1 ? argv[1] : ".";
+		char path[512], big[M3U_PATH + 40], msg[64];
+		static char out8[8][M3U_PATH];
+		struct m3u_report rep;
+		FILE *f;
+		int i;
+
+		snprintf(path, sizeof path, "%s/m3u_report_test.m3u", dir);
+		memset(big, 'y', sizeof big);
+		big[sizeof big - 1] = 0;
+
+		/* the third entry's path is too long: its number is reported */
+		f = fopen(path, "wb");
+		if (!f)
+			return 99;
+		fprintf(f, "A.cue\nB.cue\n%s.cue\nD.cue\n", big);
+		fclose(f);
+		n = m3u_load(path, out8, 8, &rep);
+		check(n == 4 && rep.too_long == 3 && !rep.cut, "m3u_load names the entry whose path is too long", "");
+
+		/* ... also past the entries the caller keeps (max 2) */
+		n = m3u_load(path, out8, 2, &rep);
+		check(n == 4 && rep.too_long == 3, "a too long entry past max is still reported", "");
+
+		/* a clean list reports nothing */
+		f = fopen(path, "wb");
+		fputs("A.cue\nB.cue\n", f);
+		fclose(f);
+		n = m3u_load(path, out8, 8, &rep);
+		check(n == 2 && rep.too_long == 0 && rep.cut == 0, "a clean playlist reports nothing", "");
+		check(m3u_load("no/such/folder/x.m3u", out8, 8, &rep) == -1, "m3u_load: a missing file", "");
+
+		/* longer than M3U_READ: cut at a line end, and said */
+		f = fopen(path, "wb");
+		for (i = 0; i < 2000; i++)
+			fprintf(f, "Some Game (Disc %04d).cue\n", i);
+		for (i = 0; i < 2000; i++)
+			fprintf(f, "Another Game (Disc %04d).cue\n", i);
+		fclose(f);
+		n = m3u_load(path, out8, 8, &rep);
+		snprintf(msg, sizeof msg, "%d entries, cut %d", n, rep.cut);
+		check(rep.cut == 1 && n > 2000 && n < 4000, "a playlist over M3U_READ is cut at a line end and reported", msg);
+		remove(path);
+	}
+#endif
+
 	printf("m3u: %d checks, %d failed\n", checks, failures);
 	return failures;
 }
