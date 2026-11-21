@@ -1,0 +1,8 @@
+CHAIN
+# CTR gameplay movie (14400 vblanks) from the NAS share, then from the card, one boot: speed, silences, smb counters
+14400 sd:/wiistation/crash_team_racing_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
+smb:/Modding Systems/PSX/ROMs/Crash Team Racing
+Crash Team Racing [U] [SCUS-94426].cue
+14400 sd:/wiistation/crash_team_racing_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
+sd:/wiistation/isos/Crash Team Racing
+Crash Team Racing [U] [SCUS-94426].cue
