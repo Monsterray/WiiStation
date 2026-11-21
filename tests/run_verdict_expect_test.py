@@ -84,6 +84,47 @@ class Expect(unittest.TestCase):
         self.assertEqual(verdict(None, "CHAIN\n6000 in.txt\nsd:/a\nA.cue\n"), [])
 
 
+MISSING = """CHAIN
+#expect Missing track file
+300
+sd:/wiistation/isos/MissingTrack
+padtest.cue
+300
+sd:/wiistation/isos/Tests/PadTest
+padtest.cue
+"""
+
+
+def failed_load_run(tty):
+    """a run of MISSING: game 1 failed to load (end vblanks=0), game 2 ran"""
+    d = tempfile.mkdtemp()
+    Path(d, "chain.txt").write_text(MISSING, newline="\n")
+    Path(d, "perf.log").write_text("=== chain 1/2 end vblanks=0 at=2026-11-20T20:11:21 rom=padtest.cue ===\n"
+                                   "wall: 5\n=== chain 2/2 end vblanks=300 at=2026-11-20T20:11:28 rom=padtest.cue ===\n",
+                                   newline="\n")
+    if tty is not None:
+        Path(d, "tty.log").write_text(tty, newline="\n")
+    return d
+
+
+class SkippedMessage(unittest.TestCase):
+    MSG = "message (chain 1, not shown): Missing track file: padtest (Track 1).bin Searched in: sd:/x/\n"
+
+    def test_message_in_tty_log_meets_the_expectation(self):
+        d = failed_load_run(self.MSG)
+        self.assertEqual(rv.expectations(d), [])
+        self.assertEqual(rv.expected_load_failures(d), {1})
+
+    def test_no_message_fails_and_the_missing_block_stays_a_fault(self):
+        d = failed_load_run("could not open: x\n")
+        self.assertEqual(len(rv.expectations(d)), 1)
+        self.assertEqual(rv.expected_load_failures(d), set())
+
+    def test_another_games_message_does_not_count(self):
+        d = failed_load_run(self.MSG.replace("chain 1", "chain 2"))
+        self.assertEqual(len(rv.expectations(d)), 1)
+
+
 def menu_verdict(script, report):
     with tempfile.TemporaryDirectory() as d:
         Path(d, "autoinput.txt").write_text(script, newline="\n")

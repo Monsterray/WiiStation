@@ -304,8 +304,8 @@ One-off runs from a finished investigation; no doc names them. Kept as the setup
 - **A step that nobody answers** ends by its wall-clock deadline (its vblanks / 59.94 x 3 + 60 s), not by the vblank
   count, which stands still while the prompt waits. No chain can hold a Wii for ever; end committed keys with B or A anyway.
 - **`#expect REGEX` / `#expect !REGEX`** comment lines above a step (the parser skips them) are checked against that step's
-  part of perf.log by `run_verdict.py` (`wsx.sh chain` and `wii_run.py` copy the chain file to `.runs/NAME/chain.txt`).
-  A regex that is not found, or a `!` one that is, makes the verdict CHECK. Host test: `tests/run_verdict_expect_test.py`.
+  part of perf.log (and its skipped messages in tty.log, "message (chain N, not shown)") by `run_verdict.py` (`wsx.sh chain` and `wii_run.py` copy the chain file to `.runs/NAME/chain.txt`).
+  A regex that is not found, or a `!` one that is, makes the verdict CHECK; a step that failed to load (end vblanks=0) with all its #expect met is no "no perf block" fault. Host test: `tests/run_verdict_expect_test.py`.
 - A single run (no chain file) checks the `#expect` lines of its input script, in autoinput.txt of the run folder, against all of
   perf.log (`run_expectations`). `autoinput/state_box.txt` uses it: Save State pressed in the menu (`menuopen` + `menukeys`) must
   draw the loading box (`save: ... loadbar_draws=N`, N above 0) and save once. Without the fix `LoadingBar_showBar` ran without

@@ -107,7 +107,6 @@ def triggers(d, rc):
             for n, rom, vbl, b in gs:
                 if not row(b, vbl):
                     out.append(f"no perf block for game {n} ({rom})")
-                    break
         elif not re.search(r"^wall:", text, re.M):
             out.append("no perf block (no wall: line in perf.log)")
     try:

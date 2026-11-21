@@ -1,7 +1,9 @@
 CHAIN
 # A .cue whose FILE is missing must fail the load with a message naming the file (the chain logs it
 # as "message (chain 1, not shown)"); the next game, a good one, must still load and run.
-# Needs WSX_EXTRA_ISOS=<dir holding MissingTrack/>: padtest.bin with a cue naming "padtest (Track 1).bin".
+# The verdict reads the message (tty.log, tagged "chain 1") through the #expect, and a step that fails to load
+# on purpose is no "no perf block" fault. Needs WSX_EXTRA_ISOS=<dir holding MissingTrack/>: padtest.bin with a cue naming "padtest (Track 1).bin".
+#expect Missing track file: padtest \(Track 1\)\.bin
 300 BiosDevice=1 BootThruBios=1
 sd:/wiistation/isos/MissingTrack
 padtest.cue

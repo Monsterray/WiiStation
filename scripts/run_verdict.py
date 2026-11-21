@@ -58,14 +58,14 @@ def run_expectations(d):
             for neg, rx in wants if bool(any(re.search(rx, ln) for ln in lines)) == bool(neg)]
 
 
-def expectations(d):
-    """Reasons from the chain file's `#expect REGEX` / `#expect !REGEX` lines (Docs/CHAINS.md). They sit above the
-    game line they are about (the line the WiiStation parser skips as a comment); each regex must match a line of
-    that game's part of perf.log, a `!` one must match none. A game with none is checked for nothing."""
+def chain_parts(d):
+    """(wants, parts) of a chain run: wants [(game number, "!"-or-"", regex)] from the chain file's `#expect` lines, which
+    sit above the game line they are about (the line the WiiStation parser skips as a comment); parts {game number:
+    its lines of perf.log, plus its skipped messages from tty.log}. None when the run has no chain.txt."""
     cf, log = os.path.join(d, 'chain.txt'), os.path.join(d, 'perf.log')
     if not os.path.isfile(cf):
-        return run_expectations(d)
-    wants, pending, spec = [], [], 0   # wants: [(game number, "!"-or-"", regex)]
+        return None
+    wants, pending, spec = [], [], 0
     for ln in Path(cf).read_text(encoding='utf-8', errors='replace').splitlines()[1:]:
         ln = ln.rstrip('\r')
         m = re.match(r'#expect\s+(!?)(.*\S)', ln)
@@ -76,21 +76,54 @@ def expectations(d):
             if spec % 3 == 1:
                 wants += [(spec // 3 + 1, neg, rx) for neg, rx in pending]
                 pending = []
-    if not wants:
-        return []
-    parts, cur = {}, []   # game number -> its lines of perf.log
+    parts, cur = {}, []
     if os.path.isfile(log):
         for ln in Path(log).read_text(encoding='utf-8', errors='replace').splitlines():
             cur.append(ln)
             m = END.match(ln)
             if m:
                 parts[int(m.group(1))], cur = cur, []
+    # A message the chain skipped (MessageBox.cpp unattended_message: a disc that cannot be read, a cue's missing
+    # track) goes to tty.log, tagged with its chain number, not to perf.log: it is a line of that game.
+    tty = os.path.join(d, 'tty.log')
+    if parts and os.path.isfile(tty):
+        for ln in Path(tty).read_text(encoding='utf-8', errors='replace').splitlines():
+            m = re.match(r'message \(chain (\d+), not shown\):', ln)
+            if m and int(m.group(1)) in parts:
+                parts[int(m.group(1))].append(ln)
+    return wants, parts
+
+
+def expectations(d):
+    """Reasons from the chain file's `#expect REGEX` / `#expect !REGEX` lines (Docs/CHAINS.md): each regex must match a
+    line of that game's part of perf.log (or of its skipped messages, tty.log), a `!` one must match none. A game
+    with none is checked for nothing."""
+    cp = chain_parts(d)
+    if cp is None:
+        return run_expectations(d)
+    wants, parts = cp
     out = []
     for n, neg, rx in wants:
         if n not in parts:
             out.append('chain game %d did not finish: cannot check /%s/' % (n, rx))
         elif bool(any(re.search(rx, ln) for ln in parts[n])) == bool(neg):
-            out.append('chain game %d: perf.log %s /%s/' % (n, 'has' if neg else 'lacks', rx))
+            out.append('chain game %d: perf.log or its messages in tty.log %s /%s/' % (n, 'has' if neg else 'lacks', rx))
+    return out
+
+
+def expected_load_failures(d):
+    """Games of a chain that never started (end vblanks=0: the load failed) and carry `#expect` lines that all hold:
+    the chain asked for that failure (scripts/chains/missing_track.txt), so its missing perf block is no fault."""
+    cp = chain_parts(d)
+    if cp is None:
+        return set()
+    wants, parts = cp
+    unmet = {int(m.group(1)) for m in (re.match(r'chain game (\d+)', r) for r in expectations(d)) if m}
+    out = set()
+    for n in {w[0] for w in wants} - unmet:
+        ends = [END.match(ln) for ln in parts.get(n, [])]
+        if any(m and int(m.group(3)) == 0 for m in ends):
+            out.add(n)
     return out
 
 
@@ -198,6 +231,8 @@ def main():
     rc = read_rc(d)
     reasons = triggers(d, rc) if a.menu_rc is None else []
     if a.menu_rc is None:
+        for n in expected_load_failures(d):   # a step the chain expects to fail to load has no perf block
+            reasons = [r for r in reasons if not r.startswith('no perf block for game %d ' % n)]
         reasons += expectations(d)
         reasons += picture_reasons(d)
     rows = game_rows(d) if a.menu_rc is None else []
