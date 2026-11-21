@@ -440,6 +440,9 @@ enum padLightgun
 
 };
 
+/* InstantTrigger: an analog L/R trigger presses at a light pull (gc_input/psx_trigger.h) */
+extern char instantTrigger;
+
 extern char rumbleEnabled;
 enum rumbleEnabled
 {

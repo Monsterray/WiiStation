@@ -31,6 +31,7 @@
 #include <wiiuse/wpad.h>
 #include "controller.h"
 #include "../wiiSXconfig.h"
+#include "psx_trigger.h"
 
 #ifndef PI
 #define PI 3.14159f
@@ -122,9 +123,18 @@ static button_t analog_combos[] = {
 };
 
 
-static unsigned int getButtons(classic_ctrl_t* controller)
+static unsigned char trigger_latch[4][2];   /* Instant Trigger (psx_trigger.h), per Wii Remote, L then R */
+
+/* wiiuse's shoulder, 0.0 .. 1.0 (the controller reports 0..31), as 0..255 */
+static int shoulder(float f) { return f <= 0.0f ? 0 : f >= 1.0f ? 255 : (int)(f * 255.0f); }
+
+static unsigned int getButtons(int Control, classic_ctrl_t* controller)
 {
 	unsigned int b = (unsigned)controller->btns;
+	if (trigger_pressed(&trigger_latch[Control][0], b & CLASSIC_CTRL_BUTTON_FULL_L, shoulder(controller->l_shoulder), instantTrigger))
+		b |= CLASSIC_CTRL_BUTTON_FULL_L;
+	if (trigger_pressed(&trigger_latch[Control][1], b & CLASSIC_CTRL_BUTTON_FULL_R, shoulder(controller->r_shoulder), instantTrigger))
+		b |= CLASSIC_CTRL_BUTTON_FULL_R;
 	s8 stickX      = getStickValue(&controller->ljs, STICK_X, 7);
 	s8 stickY      = getStickValue(&controller->ljs, STICK_Y, 7);
 	s8 substickX   = getStickValue(&controller->rjs, STICK_X, 7);
@@ -193,7 +203,7 @@ static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config)
 	if(!available(Control))
 		return 0;
 
-	unsigned int b = getButtons(&wpad->exp.classic);
+	unsigned int b = getButtons(Control, &wpad->exp.classic);
 	inline int isHeld(button_tp button){
 		return (b & button->mask) == button->mask ? 0 : 1;
 	}

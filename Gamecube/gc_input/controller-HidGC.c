@@ -26,6 +26,7 @@
 #include <ogc/pad.h>
 #include "controller.h"
 #include "../wiiSXconfig.h"
+#include "psx_trigger.h"
 #include "../../HidController/KernelHID.h"
 #include "../../HidController/global.h"
 #include "../DEBUG.h"
@@ -199,6 +200,8 @@ static u32 stickBits(const PADStatus *p)
 
 static void refreshAvailable(void);
 
+static unsigned char trigger_latch[2];   /* Instant Trigger (psx_trigger.h): L, R; one USB pad */
+
 static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config)
 {
     refreshAvailable();
@@ -215,6 +218,9 @@ static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config)
     HidFormatData();
     //only pad 0: one USB controller
     u32 b = Pad[0].button | stickBits(&Pad[0]);
+    /* Instant Trigger: the pad's analog triggers (PADStatus triggerL and triggerR, 0..255; both layouts fill them) */
+    if (trigger_pressed(&trigger_latch[0], b & PAD_TRIGGER_L, Pad[0].triggerL, instantTrigger)) b |= PAD_TRIGGER_L;
+    if (trigger_pressed(&trigger_latch[1], b & PAD_TRIGGER_R, Pad[0].triggerR, instantTrigger)) b |= PAD_TRIGGER_R;
     inline int isHeld(button_tp button){
         return hidgc_held(button, b) ? 0 : 1;
     }

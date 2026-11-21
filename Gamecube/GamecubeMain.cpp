@@ -201,6 +201,7 @@ char chainDisc = 1;
 char loadButtonSlot;
 char controllerType;
 char analogAuto;
+char instantTrigger;
 char padMirror;
 char explorerOpensOn;
 char numMultitaps;
@@ -372,6 +373,7 @@ static SettingOption OPTIONS[] =
   { "AnalogAuto", &analogAuto, ANALOGAUTO_OFF, ANALOGAUTO_ALWAYS },
   { "PadMirror", &padMirror, 0, 1 },
   { "RumbleEnabled", &rumbleEnabled, RUMBLE_DISABLE, RUMBLE_ENABLE, NULL, "Enable Rumble", OPT_OFF_ON, "Turns the controller rumble on or off." },
+  { "InstantTrigger", &instantTrigger, 0, 1, NULL, "Instant Trigger", OPT_OFF_ON, "A light pull of an analog L or R trigger presses the button." },
   { "LoadButtonSlot", &loadButtonSlot, LOADBUTTON_SLOT0, LOADBUTTON_AUTO, NULL, "Auto Load Slot", OPT_SLOT, "The button mapping that loads at start: a slot, the default, or Auto (this game's own)." },
   { "LightGun", &lightGun, LIGHTGUN_DISABLE, LIGHTGUN_MOUSE, NULL, "Light Gun", OPT_LIGHTGUN, "Sets the light gun type. Off uses the pad." },
   { "GunReticle", &gunReticle, 0, 1, NULL, "Gun Reticle", OPT_OFF_ON, "Shows where the Wii Remote points while it is a light gun or mouse." },
@@ -929,6 +931,7 @@ void loadSettings(int argc, char *argv[])
 	loadButtonSlot	 = LOADBUTTON_AUTO;
 	controllerType	 = CONTROLLERTYPE_STANDARD;
 	analogAuto	 = ANALOGAUTO_CONFIG;
+	instantTrigger	 = 0;
 	padMirror	 = 0;
 	explorerOpensOn	 = EXPLOREROPENS_LAST;
 	numMultitaps	 = MULTITAPS_NONE;

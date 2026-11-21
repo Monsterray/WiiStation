@@ -188,7 +188,8 @@ static const SetRow INP_ROWS[] =
 	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE("ControllerType") } },
 	{ eng::ROW_CHOICE, NULL, { SEG_SET("RumbleEnabled", RUMBLE_DISABLE), SEG_SET("RumbleEnabled", RUMBLE_ENABLE) } },
 	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE("LightGun") } },
-	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE("LoadButtonSlot") } },
+	/* Auto Load Slot's cycle and the Instant Trigger flag share a row, as Frame Rate and NTSC do on Video (the page holds 6 rows) */
+	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE("LoadButtonSlot"), SEG_FLAG("InstantTrigger") } },
 	{ eng::ROW_CHOICE, "Save Configs", { SEG_ACT("SaveButtonsSD", "SD", Func_SaveButtonsSD),
 	                                     SEG_ACT("SaveButtonsUSB", "USB", Func_SaveButtonsUSB) }, 0, true },	/* two segments that touch; actions, so none is lit */
 };

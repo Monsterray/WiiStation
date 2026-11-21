@@ -29,6 +29,7 @@
 #include <ogc/pad.h>
 #include "controller.h"
 #include "../wiiSXconfig.h"
+#include "psx_trigger.h"
 
 enum {
 	ANALOG_AS_ANALOG = 1, C_STICK_AS_ANALOG = 2,
@@ -113,7 +114,7 @@ u32 gc_connected;
 
 /* One reading of a GameCube pad: the buttons held and the two sticks, as libogc reports
  * them (origin already taken off, so the sticks are signed and centred on 0). */
-typedef struct { unsigned int buttons; s8 sx, sy, cx, cy; } gc_raw_t;
+typedef struct { unsigned int buttons; s8 sx, sy, cx, cy; u8 tl, tr; } gc_raw_t;   /* tl, tr: the analog triggers, 0..255 */
 
 /*  The scripted sweep  */
 
@@ -206,6 +207,7 @@ static int gc_sweep(gc_raw_t *r)
 	if (!autoinput_padsweep_vbl || frame_counter < autoinput_padsweep_vbl) return 0;
 	r->buttons = 0;
 	r->sx = r->sy = r->cx = r->cy = 0;
+	r->tl = r->tr = 0;   /* the sweep presses the digital bits only */
 	if (autoinput_padsweep_fast) {
 		t = (int)((frame_counter - autoinput_padsweep_vbl) % FAST_LEN);
 		if (t < SWEEP_NBUTTONS * 2 * FAST_HOLD) {
@@ -241,11 +243,17 @@ static void gc_read(int Control, gc_raw_t *r)
 	r->sy = PAD_StickY(Control);
 	r->cx = PAD_SubStickX(Control);
 	r->cy = PAD_SubStickY(Control);
+	r->tl = PAD_TriggerL(Control);
+	r->tr = PAD_TriggerR(Control);
 }
 
-static unsigned int getButtons(const gc_raw_t *r)
+static unsigned char trigger_latch[4][2];   /* Instant Trigger (psx_trigger.h), per pad, L then R */
+
+static unsigned int getButtons(int Control, const gc_raw_t *r)
 {
 	unsigned int b = r->buttons;
+	if (trigger_pressed(&trigger_latch[Control][0], b & PAD_TRIGGER_L, r->tl, instantTrigger)) b |= PAD_TRIGGER_L;
+	if (trigger_pressed(&trigger_latch[Control][1], b & PAD_TRIGGER_R, r->tr, instantTrigger)) b |= PAD_TRIGGER_R;
 	s8 stickX      = r->sx;
 	s8 stickY      = r->sy;
 	s8 substickX   = r->cx;
@@ -304,7 +312,7 @@ static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config)
 		gc_have[Control] = 1;
 	} else
 		raw = gc_last[Control];   /* a missed scan: the last good reading */
-	unsigned int b = getButtons(&raw);
+	unsigned int b = getButtons(Control, &raw);
 	inline int isHeld(button_tp button){
 		return (b & button->mask) == button->mask ? 0 : 1;
 	}

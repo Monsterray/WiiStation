@@ -30,8 +30,9 @@ bin10=$(mktemp "${TMPDIR:-/tmp}/next_disc_test.XXXXXX") || exit 2
 bin11=$(mktemp "${TMPDIR:-/tmp}/m3u_test.XXXXXX") || exit 2
 bin12=$(mktemp "${TMPDIR:-/tmp}/psx_analog_test.XXXXXX") || exit 2
 bin13=$(mktemp "${TMPDIR:-/tmp}/sub_cache_test.XXXXXX") || exit 2
+bin14=$(mktemp "${TMPDIR:-/tmp}/psx_trigger_test.XXXXXX") || exit 2
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/recent_list_dir.XXXXXX") || exit 2
-trap 'rm -f "$bin" "$bin2" "$bin3" "$bin4" "$bin5" "$bin6" "$bin7" "$bin8" "$bin9" "$bin10" "$bin11" "$bin12" "$bin13"; rm -rf "$scratch"' EXIT
+trap 'rm -f "$bin" "$bin2" "$bin3" "$bin4" "$bin5" "$bin6" "$bin7" "$bin8" "$bin9" "$bin10" "$bin11" "$bin12" "$bin13" "$bin14"; rm -rf "$scratch"' EXIT
 
 "$cxx" -std=c++11 -Wall -Wextra -Wno-unused-parameter -O0 \
 	-o "$bin" \
@@ -106,6 +107,11 @@ rc=$((rc + $?))
 lm=-lm; "$cc" -dumpmachine 2>/dev/null | grep -q msvc && lm=   # clang for Windows has math in its runtime
 "$cc" -std=c11 -Wall -Wextra -O2 -o "$bin12" "$root/tests/psx_analog_test.c" $lm || exit 2
 "$bin12"
+rc=$((rc + $?))
+
+# Instant Trigger's latch (Gamecube/gc_input/psx_trigger.h): off = the click alone, the threshold, the hysteresis band.
+"$cc" -std=c11 -Wall -Wextra -O2 -o "$bin14" "$root/tests/psx_trigger_test.c" || exit 2
+"$bin14"
 rc=$((rc + $?))
 
 # The .sub read cache (sub_cache.c) against direct reads of every sector, window reads, a failed window.

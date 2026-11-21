@@ -132,6 +132,11 @@ static void test_pad(const pad_t *p)
 			CHECK(s.axis[a] == -128, "axis %s held at rest", hid_axis_names[a]);
 	hid_auto_map(&L, p->vid, &m);
 	CHECK(hid_map_buttons(&m, &s, rest, rlen) == 0, "roles at rest");
+	/* a role on any other source has no analog value; a trigger at rest reads 0 */
+	for (int k = 0; k < HR_NUM; k++) {
+		int on_trig = m.btn[k].kind == HID_SRC_INPUT && (m.btn[k].a == HID_IN_AXIS(HID_AX_BRAKE, 1) || m.btn[k].a == HID_IN_AXIS(HID_AX_ACCEL, 1));
+		CHECK(hid_map_trigger(&m, k, &s) == (on_trig ? 0 : -1), "trigger value of role %d at rest", k);
+	}
 
 	/* a report with another ID is left alone */
 	if (p->report_id) {
@@ -203,6 +208,11 @@ static void test_pad(const pad_t *p)
 			for (int st = 0; st < HS_NUM; st++)
 				if (p->stick_ax[st] == a)
 					CHECK(hid_map_stick(&m, st, &s, r, rlen) == v, "stick %d", st);
+			/* a trigger role bound to a Brake/Accel axis reads it as 0..255 (Instant Trigger) */
+			for (int k = HR_L2; k <= HR_R2; k++) {
+				int trig = (m.btn[k].kind == HID_SRC_INPUT && m.btn[k].a == HID_IN_AXIS(a, 1) && (a == HID_AX_BRAKE || a == HID_AX_ACCEL));
+				if (trig) CHECK(hid_map_trigger(&m, k, &s) == v + 128, "trigger role %d on axis %s at %lld", k, hid_axis_names[a], x);
+			}
 			if (x == f->min + steps / 2 + (steps & 1))  /* the upper middle: 128 of 0..255 */
 				CHECK(v == 0, "axis %s middle %d", hid_axis_names[a], v);
 			checks++;

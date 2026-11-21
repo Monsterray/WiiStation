@@ -397,3 +397,12 @@ int hid_map_stick(const hid_map *m, int stick, const hid_state *s, const uint8_t
 	if (x->kind == HID_SRC_BIT && x->a < len) return r[x->a] - 128;
 	return 0;
 }
+
+int hid_map_trigger(const hid_map *m, int role, const hid_state *s)
+{
+	const hid_src *x = &m->btn[role];
+	if (x->kind != HID_SRC_INPUT) return -1;
+	if (x->a != HID_IN_AXIS(HID_AX_BRAKE, 1) && x->a != HID_IN_AXIS(HID_AX_ACCEL, 1)) return -1;
+	int v = s->axis[(x->a - 40) / 2] + 128;   /* -128..127 -> 0..255 */
+	return v < 0 ? 0 : v > 255 ? 255 : v;
+}

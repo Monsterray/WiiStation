@@ -300,8 +300,10 @@ u32 HidFormatData(void)
             Pad[chan].stickY = (s8)(-ly * 3 / 4);
             Pad[chan].substickX = (s8)(rx * 3 / 4);
             Pad[chan].substickY = (s8)(-ry * 3 / 4);
-            Pad[chan].triggerLeft = (roles & (1u << HR_L2)) ? 255 : 0;
-            Pad[chan].triggerRight = (roles & (1u << HR_R2)) ? 255 : 0;
+            /* a trigger axis gives its analog value (Instant Trigger reads it), any other source 0 or 255 */
+            int tl = hid_map_trigger(&hidMap, HR_L2, &hidState), tr = hid_map_trigger(&hidMap, HR_R2, &hidState);
+            Pad[chan].triggerLeft = (roles & (1u << HR_L2)) ? 255 : tl > 0 ? tl : 0;
+            Pad[chan].triggerRight = (roles & (1u << HR_R2)) ? 255 : tr > 0 ? tr : 0;
             continue;
         }
 
