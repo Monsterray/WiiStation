@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/types.h>
 
 #include "../cdimg_util.h"
 
@@ -77,6 +78,22 @@ static int64_t legacy_size(FILE *f)
 	return size;
 }
 #define cd_file_size legacy_size
+
+/* parsecue: token = strtok(line, " ") */
+static int legacy_keyword(const char *line, char *out, size_t n)
+{
+	char tmp[CD_CUE_LINE];
+	char *t;
+	(void)n;
+	strncpy(tmp, line, sizeof tmp - 1);
+	tmp[sizeof tmp - 1] = 0;
+	t = strtok(tmp, " ");
+	if (!t)
+		return 0;
+	strcpy(out, t);
+	return 1;
+}
+#define cd_cue_keyword legacy_keyword
 #endif
 
 static int failures, checks;
@@ -148,6 +165,33 @@ int main(int argc, char **argv)
 	name("FILE BINARY\n", "BINARY", "a file called BINARY is a name, not a type");
 	name("TRACK 01 MODE2/2352\n", NULL, "not a FILE line");
 	name("FILE \n", NULL, "no name");
+
+	/* parsecue's dispatch: the keyword, then (for FILE) the name, exactly as cdriso.c calls them. A cue written
+	 * with tabs (a tab after FILE, tab-indented TRACK/INDEX) must read as a cue with a track file. */
+	{
+		static const char *const cue[] = {
+			"FILE\t\"Game.bin\"\tBINARY\r\n", "\tTRACK 01 MODE2/2352\r\n", "\t\tINDEX\t01 00:00:00\r\n",
+		};
+		static const char *const kws[] = { "FILE", "TRACK", "INDEX" };
+		char kw[16], nm[CD_CUE_LINE];
+		int k, files = 0, ok = 1;
+		for (k = 0; k < 3; k++) {
+			int have = cd_cue_keyword(cue[k], kw, sizeof kw);
+			if (!have || strcmp(kw, kws[k])) {
+				ok = 0;
+				snprintf(got, sizeof got, "line %d: %s", k, have ? kw : "(none)");
+			}
+			if (have && !strcmp(kw, "FILE") && cd_cue_file_name(cue[k], nm, sizeof nm) && !strcmp(nm, "Game.bin"))
+				files++;
+		}
+		if (ok && files != 1) {
+			ok = 0;
+			snprintf(got, sizeof got, "%d file names", files);
+		}
+		check(ok, "a tab after FILE and tab-indented TRACK/INDEX lines parse as a cue", ok ? "" : got);
+		check(!cd_cue_keyword("   \r\n", kw, sizeof kw), "a blank line has no keyword", "?");
+		check(cd_cue_keyword("REM  comment\n", kw, sizeof kw) && !strcmp(kw, "REM"), "REM keyword", kw);
+	}
 
 	/* G4: a line longer than the buffer is one line, not two */
 	{

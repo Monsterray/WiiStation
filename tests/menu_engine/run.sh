@@ -77,7 +77,9 @@ rc=$((rc + $?))
 # The serial reader (names, BOOT lines, every image layout, cue/toc/ccd/mds/m3u, PBP DISC_ID).
 "$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$bin7" \
 	"$root/tests/disc_serial_test.c" \
-	"$root/Gamecube/fileBrowser/disc_serial.c" || exit 2
+	"$root/Gamecube/fileBrowser/disc_serial.c" \
+	"$root/Gamecube/fileBrowser/m3u.c" \
+	"$root/cdimg_util.c" || exit 2
 "$bin7" "$scratch"
 rc=$((rc + $?))
 
@@ -113,6 +115,18 @@ rc=$((rc + $?))
 	"$root/cdimg_util.c" || exit 2
 "$bin17" "$scratch"
 rc=$((rc + $?))
+
+# The same file again with a real POSIX gcc (WSL), when there is one: the Windows build above seeks with
+# _fseeki64, but the Wii build seeks with fseeko/ftello (the #else branch of cdimg_util.c). This run compiles and
+# runs that branch, 2.44 GiB sparse file included. Skipped, and said so, where WSL has no gcc.
+if command -v wsl >/dev/null 2>&1 && command -v cygpath >/dev/null 2>&1 &&
+   wsl -e sh -c 'command -v gcc >/dev/null' >/dev/null 2>&1; then
+	wroot=$(cygpath -m "$root")
+	wsl -e sh -c "cd \"\$(wslpath -u '$wroot')\" && gcc -std=gnu11 -Wall -Wextra -O2 -o /tmp/cdimg_util_posix tests/cdimg_util_test.c cdimg_util.c && /tmp/cdimg_util_posix /tmp; r=\$?; rm -f /tmp/cdimg_util_posix; exit \$r"
+	rc=$((rc + $?))
+else
+	echo "cdimg_util: POSIX (fseeko) run skipped, no gcc in WSL"
+fi
 
 # The analog-stick maths and every controller driver's conversion (Gamecube/gc_input/psx_analog.h, the code the Wii runs).
 lm=-lm; "$cc" -dumpmachine 2>/dev/null | grep -q msvc && lm=   # clang for Windows has math in its runtime

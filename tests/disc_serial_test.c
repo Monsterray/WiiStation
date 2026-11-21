@@ -10,6 +10,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <direct.h>
+#define MKDIR(p) _mkdir(p)
+#else
+#include <sys/stat.h>
+#define MKDIR(p) mkdir((p), 0777)
+#endif
 
 #include "../Gamecube/fileBrowser/disc_serial.h"
 
@@ -170,6 +177,23 @@ int main(int argc, char **argv)
 	snprintf(q, sizeof q, "%s/Game One.CUE", dir);
 	write_text(q, "  file \"Game One.bin\" binary\n");
 	want(q, "SCUS94423", "cue, lower case");
+	/* the loader's cue forms (cdimg_util.c): no quotes, a tab after FILE, a folder in the name */
+	snprintf(q, sizeof q, "%s/Game One.cue", dir);
+	write_text(q, "FILE Game One.bin BINARY\r\n  TRACK 01 MODE2/2352\r\n");
+	want(q, "SCUS94423", "cue, unquoted name with spaces");
+	write_text(q, "FILE\t\"Game One.bin\"\tBINARY\n");
+	want(q, "SCUS94423", "cue, tab after FILE");
+	{
+		char sub[600];
+		snprintf(sub, sizeof sub, "%s/sub", dir);
+		MKDIR(sub);
+		snprintf(p, sizeof p, "%s/sub/Game Two.bin", dir);
+		write_image(p, sec, 32, 2352, 24);
+		write_text(q, "FILE \"sub\\Game Two.bin\" BINARY\n");
+		want(q, "SCUS94423", "cue, a folder in the name");
+	}
+	write_text(q, "FILE \"C:\\Rips\\Game One.bin\" BINARY\n");
+	want(q, "SCUS94423", "cue, a dumper's absolute path: the base name beside the cue");
 	snprintf(q, sizeof q, "%s/Game One.toc", dir);
 	write_text(q, "CD_ROM_XA\nTRACK MODE2_RAW\nDATAFILE \"Game One.bin\" 0\n");
 	want(q, "SCUS94423", "toc");
@@ -179,6 +203,16 @@ int main(int argc, char **argv)
 	write_text(q, "FILE \"Game One.bin\" BINARY\n");
 	snprintf(q, sizeof q, "%s/Game One.m3u", dir);
 	want(q, "SCUS94423", "m3u");
+	{
+		/* a playlist whose first disc comes after more than 512 bytes of comments (the old reader read 512) */
+		static char big[4096];
+		unsigned n = 0, k;
+		for (k = 0; k < 40; k++)
+			n += (unsigned)snprintf(big + n, sizeof big - n, "# padding line %02u ------------------------\n", k);
+		snprintf(big + n, sizeof big - n, "Game One.cue\n");
+		write_text(q, big);
+		want(q, "SCUS94423", "m3u, first disc after 1.5 KB of comments");
+	}
 	/* ccd -> .img, mds -> .mdf */
 	snprintf(p, sizeof p, "%s/Twin.img", dir);
 	write_image(p, sec, 32, 2352, 16);

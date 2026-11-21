@@ -7,11 +7,15 @@
 
 #include <ctype.h>
 #include <string.h>
+#include <sys/types.h>
 
+/* Windows has no fseeko; everywhere else (the Wii's newlib, Linux) the raw image reader's own calls are used,
+ * so tests/menu_engine/run.sh builds this file with a real POSIX gcc (WSL) as well as with clang for Windows. */
 #ifdef _WIN32
 #define SEEK64(f, pos, whence) _fseeki64((f), (pos), (whence))
 #define TELL64(f) _ftelli64(f)
 #else
+_Static_assert(sizeof(off_t) >= 8, "off_t must be 64-bit: a raw image past 2 GiB would not seek");
 #define SEEK64(f, pos, whence) fseeko((f), (off_t)(pos), (whence))
 #define TELL64(f) ((int64_t)ftello(f))
 #endif
@@ -48,6 +52,24 @@ static int isSpace(char c)
 	return c == ' ' || c == '\t' || c == '\r' || c == '\n';
 }
 
+int cd_cue_keyword(const char *line, char *out, size_t n)
+{
+	const char *p = line, *end;
+	size_t len;
+
+	while (isSpace(*p))
+		p++;
+	end = p;
+	while (*end && !isSpace(*end))
+		end++;
+	len = (size_t)(end - p);
+	if (len == 0 || len >= n)
+		return 0;
+	memcpy(out, p, len);
+	out[len] = 0;
+	return 1;
+}
+
 static int isFileType(const char *s, size_t len)
 {
 	static const char *const types[] = { "BINARY", "MOTOROLA", "AIFF", "WAVE", "MP3" };
@@ -71,8 +93,9 @@ int cd_cue_file_name(const char *line, char *out, size_t n)
 
 	while (isSpace(*p))
 		p++;
-	if (strncmp(p, "FILE", 4) != 0 || !isSpace(p[4]))
-		return 0;
+	if (tolower((unsigned char)p[0]) != 'f' || tolower((unsigned char)p[1]) != 'i' ||
+	    tolower((unsigned char)p[2]) != 'l' || tolower((unsigned char)p[3]) != 'e' || !isSpace(p[4]))
+		return 0;   /* any case: the browser's serial reader always accepted "file" */
 	p += 4;
 	while (isSpace(*p))
 		p++;

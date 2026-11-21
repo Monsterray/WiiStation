@@ -959,7 +959,7 @@ static int parsecue(const char *isofile) {
 	char			time[20];
 	/* CD_CUE_LINE: a FILE line with a long path was read in two pieces at 255 bytes */
 	char			linebuf[CD_CUE_LINE], tmpb[CD_CUE_LINE], dummy[CD_CUE_LINE];
-	char			cands[2][1024];
+	char			cands[2][1024], kw[16];
 	int				ncands, ci;
 	unsigned int	t, file_len, mode, sector_offs;
 	unsigned int	sector_size = 2352;
@@ -1003,12 +1003,11 @@ static int parsecue(const char *isofile) {
 	isoFile.size = 0;
 
 	while (cd_fgets_line(linebuf, sizeof(linebuf), fi) != NULL) {
-		strncpy(dummy, linebuf, sizeof(linebuf));
-		token = strtok(dummy, " ");
-
-		if (token == NULL) {
+		/* the first word, split at a space or a tab ("\tTRACK 01" and "FILE\t\"a.bin\"" are common) */
+		if (!cd_cue_keyword(linebuf, kw, sizeof(kw))) {
 			continue;
 		}
+		token = kw;
 
 		if (!strcmp(token, "TRACK")) {
 			numtracks++;
@@ -1337,7 +1336,7 @@ static int handlepbp(const char *isofile) {
 		unsigned int dontcare[6];
 	} index_entry;
 	char psar_sig[11];
-	off_t psisoimg_offs, cdimg_base;
+	off_t psisoimg_offs, cdimg_base, pbp_data_end;
 	unsigned int t, cd_length;
 	unsigned int offsettab[8];
 	unsigned int psar_offs, index_entry_size, index_entry_offset;
@@ -1474,6 +1473,7 @@ static int handlepbp(const char *isofile) {
 		goto fail_io;
 
 	cdimg_base = psisoimg_offs + 0x100000;
+	pbp_data_end = cdimg_base;
 	for (i = 0; i < compr_img->index_len; i++) {
 		ret = fread(&index_entry, 1, sizeof(index_entry), cdHandle);
 		if (ret != sizeof(index_entry)) {
@@ -1489,13 +1489,16 @@ static int handlepbp(const char *isofile) {
 			break;
 
 		compr_img->index_table[i] = cdimg_base + index_entry_offset;
+		/* Where the data ends is the last block that has a size, not the zero entry that ends a PSXPackager
+		 * index (its offset is 0 too: the end would be the start of the data). */
+		pbp_data_end = cdimg_base + index_entry_offset + index_entry_size;
 		/* A block that did not shrink is stored as it is, a whole 16 sectors (PSXPackager's
 		 * PbpWriter; every block at compression level 0): read it plain. Inflating it failed
 		 * and a level-0 PBP never booted (2026-10-21). */
 		if (index_entry_size == 16 * CD_FRAMESIZE_RAW)
 			compr_img->index_table[i] |= OFF_T_MSB;
 	}
-	compr_img->index_table[i] = cdimg_base + index_entry_offset + index_entry_size;
+	compr_img->index_table[i] = pbp_data_end;
 
 	/* The data must reach as far as the index says: a PBP cut short by a failed copy has an intact index. */
 	{
@@ -1762,7 +1765,11 @@ static int handlechd(const char *isofile) {
 
 fail_io:
 	if (chd_img != NULL) {
-		free(chd_img->buffer);
+		/* the same cleanup as CDR_close: the buffer is MEM2 (_mem2_free, not free), and an opened CHD is closed */
+		if (chd_img->chd != NULL)
+			chd_close(chd_img->chd);
+		if (chd_img->buffer != NULL)
+			_mem2_free(chd_img->buffer);
 		free(chd_img);
 		chd_img = NULL;
 	}
@@ -2399,8 +2406,8 @@ static long CALLBACK ISOopen(void) {
 #endif
 	{
 		const char *base = strrchr(GetIsoFile(), '/');
-		snprintf(cdImageInfo, sizeof cdImageInfo, "kind=%s tracks=%d file=%.120s", kind, numtracks,
-			base ? base + 1 : GetIsoFile());
+		snprintf(cdImageInfo, sizeof cdImageInfo, "kind=%s tracks=%d file=%.120s size=%lld", kind, numtracks,
+			base ? base + 1 : GetIsoFile(), (long long)isoFile.size);   /* a cue: the track files' sizes, summed in 64 bits */
 	}
 
 	if (subChanMixed && cdimg_read_func == cdread_normal) {

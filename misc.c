@@ -382,11 +382,13 @@ int CdromReadId(void) {
 	time[1] = itob(2);
 	time[2] = itob(0x10);
 
-	READTRACK();
-
+	/* Cleared first: a read that fails below must not leave the last game's serial behind (per-game settings,
+	 * cards and the test oracle all key on it). */
 	memset(CdromLabel, 0, sizeof(CdromLabel));
 	memset(CdromId, 0, sizeof(CdromId));
 	memset(exename, 0, sizeof(exename));
+
+	READTRACK();
 
 	strncpy(CdromLabel, buf + 52, 32);
 

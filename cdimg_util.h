@@ -27,6 +27,11 @@ int cd_ext_is(const char *path, const char *ext);
  * of a long FILE line used to be read as a line of its own). NULL at end of file. */
 char *cd_fgets_line(char *buf, int n, FILE *f);
 
+/* The first word of a .cue line (TRACK, INDEX, FILE, ...), split at a space or a tab (strtok(line, " ") missed
+ * a tab-indented "\tTRACK" and "FILE\t"a.bin""). Returns 1 and the word in out[n]; 0 for a blank line or a word
+ * that does not fit. */
+int cd_cue_keyword(const char *line, char *out, size_t n);
+
 /* The file name of a .cue "FILE" line: FILE "a b.bin" BINARY, FILE a b.bin BINARY (unquoted, spaces allowed:
  * the trailing BINARY/MOTOROLA/WAVE/AIFF/MP3 is the file type, not part of the name), and FILE a.bin. Returns 1
  * and the name in out[n], or 0 when the line has no name or it does not fit. */

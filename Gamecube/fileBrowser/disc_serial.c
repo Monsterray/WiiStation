@@ -1,5 +1,7 @@
 /* See disc_serial.h. */
 #include "disc_serial.h"
+#include "m3u.h"
+#include "../../cdimg_util.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -250,7 +252,39 @@ static int sibling(char *out, unsigned size, const char *path, const char *name)
 	return 1;
 }
 
-/* The first file a cue or toc names: FILE "x" / DATAFILE "x" */
+/* The first track file a cue names, with the loader's own readers (cdimg_util.c): FILE with or without quotes,
+ * any line length, and where the loader looks for the file (beside the cue as written, then by its base name). */
+static int cue_file(const char *path, char *out, unsigned size)
+{
+	char line[CD_CUE_LINE], name[CD_CUE_LINE], kw[16], cands[2][1024];
+	int n = 0, i;
+	FILE *f = fopen(path, "rb");
+	if (!f)
+		return 0;
+	while (cd_fgets_line(line, sizeof line, f))
+		if (cd_cue_keyword(line, kw, sizeof kw) && !strcasecmp(kw, "FILE"))
+		{
+			if (cd_cue_file_name(line, name, sizeof name))
+				n = cd_cue_paths(path, name, cands, sizeof cands[0]);
+			break;
+		}
+	fclose(f);
+	for (i = 0; i < n; i++)		/* the one that exists, else the first */
+	{
+		FILE *t = fopen(cands[i], "rb");
+		if (t)
+		{
+			fclose(t);
+			break;
+		}
+	}
+	if (n == 0 || strlen(cands[i < n ? i : 0]) + 1 > size)
+		return 0;
+	strcpy(out, cands[i < n ? i : 0]);
+	return 1;
+}
+
+/* The first file a toc names: DATAFILE "x" */
 static int sheet_file(const char *path, char *out, unsigned size)
 {
 	char text[2048];
@@ -494,31 +528,15 @@ static int open_serial(const char *path, int depth, char out[DS_SERIAL_MAX])
 #endif
 	if (!strcasecmp(e, "m3u"))
 	{
-		char text[512], *s;
-		size_t n;
-		if (depth || !(f = fopen(path, "rb")))
+		/* the loader's own playlist reader (m3u.c): the first disc, whole file, any line end or slash */
+		char first[1][M3U_PATH];
+		if (depth || m3u_load(path, first, 1, NULL) < 1 || !first[0][0])
 			return 0;
-		n = fread(text, 1, sizeof text - 1, f);
-		fclose(f);
-		text[n] = 0;
-		for (s = text; *s;)
-		{
-			char *end = s + strcspn(s, "\r\n");
-			const char c = *end;
-			*end = 0;
-			while (*s == ' ' || *s == '\t')
-				s++;
-			if (*s && *s != '#' && sibling(other, sizeof other, path, s))
-				return open_serial(other, depth + 1, out);
-			if (!c)
-				break;
-			s = end + 1;
-		}
-		return 0;
+		return open_serial(first[0], depth + 1, out);
 	}
 	if (!strcasecmp(e, "cue") || !strcasecmp(e, "toc"))
 	{
-		if (!sheet_file(path, other, sizeof other))
+		if (!strcasecmp(e, "cue") ? !cue_file(path, other, sizeof other) : !sheet_file(path, other, sizeof other))
 			return 0;
 		if (depth > 1)		/* a sheet naming a sheet naming a sheet */
 			return 0;
