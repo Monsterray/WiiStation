@@ -63,6 +63,11 @@ void ratectl_init(ratectl_t *c, int target_frames, int id)
 	c->id     = id;
 }
 
+#if !PERF_PROF_VSIG3
+/* Not built into gate and cov builds: its only input is the output ring's occupancy, which depends on how fast the Wii's audio
+ * DMA drained it (host speed), and the converter's output is in the record. sdl.c and cube.c do not call it there (a call added
+ * there fails to link), so the rate path does not run in the coverage window: a stub that returned 0 would run it with a neutral
+ * input and let coverage call a broken controller (or resample_set_ppm) exercised. */
 int ratectl_update(ratectl_t *c, int queued_frames, int dt_frames)
 {
 	int e, i, u, slew, sat = 0;
@@ -119,3 +124,4 @@ int ratectl_update(ratectl_t *c, int queued_frames, int dt_frames)
 #endif
 	return u;
 }
+#endif /* !PERF_PROF_VSIG3 */

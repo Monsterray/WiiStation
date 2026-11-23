@@ -55,6 +55,12 @@ static volatile unsigned int step = SINC;
 #define CHUNK_OUT  576
 static short outbuf[CHUNK_OUT * 2] __attribute__((aligned(32)));
 
+/* The largest nudge resample_set_ppm accepts. The controller's own authority is +-5000 (RATECTL_MAX_PPM); this is the guard. It is
+ * bound by the buffer above: at the slowest ratio the guard allows, a chunk of inputs must still fit in CHUNK_OUT outputs, or run()
+ * would stop early and leave the phase wrong (tests/resample_test.c: the old +-50000 guard did this below -32500). */
+#define PPM_LIMIT  25000
+typedef char resample_chunk_holds_ppm_limit[((unsigned long long)CHUNK_IN * 65536 / ((SINC * (1000000ULL - PPM_LIMIT)) / 1000000) + 2 <= CHUNK_OUT) ? 1 : -1];
+
 void resample_reset(void)
 {
     memset(hist, 0, sizeof(hist));
@@ -64,8 +70,8 @@ void resample_reset(void)
 
 void resample_set_ppm(int ppm)
 {
-    if (ppm >  50000) ppm =  50000;   /* the controller's authority is +-5000; this is a guard */
-    if (ppm < -50000) ppm = -50000;
+    if (ppm >  PPM_LIMIT) ppm =  PPM_LIMIT;   /* the controller's authority is +-5000; this is a guard */
+    if (ppm < -PPM_LIMIT) ppm = -PPM_LIMIT;
     step = (unsigned int)(((unsigned long long)SINC * (unsigned)(1000000 + ppm)) / 1000000u);
 }
 

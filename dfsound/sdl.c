@@ -93,7 +93,7 @@ static void SOUND_FillAudio(void *unused, Uint8 *stream, int len) {
     }
 
     int16_t *p = (int16_t *)stream;
-    int queued, ppm;
+    int queued, ppm = 0;                    /* 0 ppm: the converter's nominal ratio */
 
     if (pSndBuffer == NULL) {                /* between games: the device stays open (sdl_finish) */
         memset(stream, 0, len);
@@ -117,8 +117,13 @@ static void SOUND_FillAudio(void *unused, Uint8 *stream, int len) {
     }
     /* dt in 44.1 kHz frames, the controller's unit: what the mixer had to produce for this
      * callback's worth of output */
+#if !PERF_PROF_VSIG3
+    /* Not in gate and cov builds: the queue's occupancy (host speed) is the controller's only input, so there the rate
+     * path does not run at all and the converter keeps its nominal ratio (resample_reset). Coverage then shows these
+     * lines, and resample_set_ppm, as not run: a change to them cannot reach the record, and says so (cov_gate). */
     ppm  = ratectl_update(&rate, queued, (int)(((unsigned)len * SINC) >> 16));
     resample_set_ppm(ppm);
+#endif
     perf_aq_log((unsigned)queued, ppm);
 
 //    while (iReadPos != iWritePos && len > 0) {
@@ -259,6 +264,9 @@ static int sdl_busy(void) {
 static int sdl_feed(void *pSound, int lBytes) {
     const short *p = (const short *)pSound;
     int wp;
+#if PERF_PROF_VSIG3
+    unsigned long long stall_t0 = 0;
+#endif
 
     if (pSndBuffer == NULL) return 0;
 
@@ -267,11 +275,27 @@ static int sdl_feed(void *pSound, int lBytes) {
         int next = wp + 2;
         if (next >= BUFFER_SIZE) next = 0;
         if (next == iReadPos) {             /* full: drop the rest; the throttle normally prevents this */
+#if PERF_PROF_VSIG3
+            /* Gate and cov builds never drop: wait for the SDL audio thread (it drains the ring from the AI DMA
+             * interrupt's wake-up while this thread sleeps) so the record does not depend on host speed. Frames
+             * stored so far are published only after the feed, but a feed (at most 576 frames) is far smaller
+             * than the ring (12,000), so the consumer always has published frames to take. */
+            if (perf_feed_stall(&stall_t0))
+                continue;
+#endif
             PERF_INC(out_drop);
+            perf_drop_note();
             break;
         }
+#if PERF_PROF_VSIG3
+        perf_drv_u32((unsigned)wp);         /* VSG5 "drv": where in the ring the frame goes (a ring-index bug moves it) */
+#endif
         pSndBuffer[wp]     = p[0];
         pSndBuffer[wp + 1] = p[1];
+#if PERF_PROF_VSIG3
+        perf_drv_bytes(&pSndBuffer[wp], 4); /* VSG5 "drv": the frame as stored (read back from the ring, so a bug in the store shows) */
+        stall_t0 = 0;                       /* a frame went in: the next full ring starts a new 3 s wait */
+#endif
         p += 2;
         lBytes -= 2 * sizeof(short);
         wp = next;
@@ -282,6 +306,9 @@ static int sdl_feed(void *pSound, int lBytes) {
      * apart in two runs at the same emulated cycle). */
     __asm__ __volatile__("" ::: "memory");   /* the frames land before the index that publishes them */
     iWritePos = wp;
+#if PERF_PROF_VSIG3
+    perf_drv_u32((unsigned)iWritePos);      /* VSG5 "drv": the index the callback is told about, once per feed */
+#endif
 
     return 0;
 }
