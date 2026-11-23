@@ -57,7 +57,24 @@
 #   scripts/wsx.sh table NAME [--detail gpu|tex|cpu|lc|pmc|upl]  a chain's per-game table (chain_table.py)
 #   scripts/wsx.sh compare A [B] [--detail GROUP] [--explain]  two chains, or one A/B chain's pairs
 #                                   (chain_compare.py); --explain adds <= 8 lines on what changed (llm)
-#   scripts/wsx.sh triage NAME [question]                 condense a run's logs with the local LLM into
+#   scripts/wsx.sh abcheck BASE_DOL NEW_DOL [CHAIN]       A/B gate: the chain (default ref_gate2.txt) on both DOLs
+#                                   (a base runs once per DOL sha256 + chain content, only when complete;
+#                                   .runs/abcache), abcmp.py, cov_gate.py (needs ABC_BASE_REV and ABC_NEW_REV);
+#                                   one line SAME / DIFFER (game, vblank, hash) / INCOMPLETE, then a COVERAGE line and a
+#                                   last line RESULT: PROVEN (exit 0) | SAME, NOT PROVEN (...) (5) | DIFFER (1) |
+#                                   INCOMPLETE (3) | NO COMPARISON (2). PROVEN needs the gate preset (VSG5: per-vblank hashes incl. the audio driver output, plus frm_NN.bin, the hash of every presented frame; run with --env XFB_RAM=1 --set FPS=0) on both DOLs.
+#                                   Coverage references are bound EXACTLY: the store measured on ABC_BASE_REV (BASE side) and, with
+#                                   ABC_NEW_COV=1, on ABC_NEW_REV (NEW side), each also proven to have taken the gate run's guest path
+#                                   (abcmp.py --refcheck). No BASE reference: NOT PROVEN, "run wsx.sh covbase at BASE" or ABC_BASE_COV=1
+#                                   (builds it; ABC_*_REV must be commits, not WORKTREE). Each reference costs a cov build + chain run
+#                                   (+25 min the first time, cached in C:/wiistation-lib/cov). Without ABC_NEW_COV, added or rewritten code is NOT PROVEN.
+#                                   Minutes long: run_in_background (TEST_METHOD.md)
+#   scripts/wsx.sh covbase [CHAIN]                        coverage reference of CHAIN at HEAD (cov build, chain run, check complete)
+#                                   into C:/wiistation-lib/cov/<rev12>_cw_<chain>_<key>/ with bins/ (hit sets, per-vblank record, run
+#                                   settings: what abcmp.py --refcheck needs; run once per BASE you want to judge against;
+#                                   long: run_in_background; env COV_SECS, COVBASE_REDO=1)
+#   scripts/wsx.sh abckey CHAIN                           the chain key (the store name <rev12>_<it>)
+#   scripts/wsx.sh triage NAME [question]                condense a run's logs with the local LLM into
 #                                   <= 15 lines, saved to .runs/NAME/triage.txt (run_triage.py)
 #                                   run/chain/wii_lab/wii_crash_job do this by themselves when a run
 #                                   looks wrong (a "triage:" block); WSX_NO_LLM=1 turns that off
@@ -81,12 +98,174 @@ RUNS="${WSX_RUNS:-$REPO/.runs}"
 P="$REPO/scripts/runfiles"                # the autoboot, input and settings presets
 . "$REPO/scripts/tools_env.sh"             # ~/wii-tools.env: DEVKITPRO, PYTHON, GAME_LIBRARY (scripts/tools.py check)
 LIB="${GAME_LIBRARY:-}"                   # the game library; save states are in $LIB/states
+COV_LIB="${COV_LIB:-C:/wiistation-lib/cov}"   # durable coverage references <rev12>_cw_<chain>_<key>/cov.json (wsx.sh covbase); "cw" = windowed (audit 9); older unwindowed stores stay, unused
 DKP_BASH="${DEVKITPRO:-}/msys2/usr/bin/bash.exe"
 cmd="${1:-}"; shift || true
 
 # Only a run of OUR OWN is a reason not to build: the build would take CPU from it. The user's
 # own Dolphin, and another project's runs, have their own profile and are not ours to stop for.
 dolphin_running() { bash "$REPO/scripts/profile.sh" dolphin-busy ANY; }
+
+# chain_key CHAINFILE: 16 hex digits over everything a chain run takes from the repo: the chain file, every input script
+# a game line names (sd:/wiistation/<f> = scripts/autoinput/<f>; the chain is also the autoboot file), the idle input the
+# chain run passes, the run drivers (scripts/dolphin_run.sh, scripts/profile.sh), every file of scripts/runfiles/ (the
+# settings, input and autoboot presets) and of profiles/template/ (the Dolphin profile each run starts from). abcheck's cache
+# and the cov store name use it, so a changed chain, input, driver or profile never matches an older result. A missing
+# file is hashed as a "== missing" marker, never left out. wsx.sh itself is not in it (it churns): the settings it writes
+# into a run are measured instead (settings.cfg, dolphin-options.txt: abcmp.py --refcheck). The game files themselves are
+# not in it: ABC_RERUN_BASE=1 after changing those.
+chain_key() {
+	local cf="$1" f ins=()
+	while IFS= read -r f; do [ -n "$f" ] && ins+=("$REPO/scripts/autoinput/$f"); done < <(tr -d '\r' < "$cf" | sed -n -E 's|^[0-9]+[[:space:]]+sd:/wiistation/([^[:space:]]+).*|\1|p' | sort -u)
+	while IFS= read -r f; do [ -n "$f" ] && ins+=("$f"); done < <(
+		{ echo "$REPO/scripts/dolphin_run.sh"; echo "$REPO/scripts/profile.sh"; echo "$P/autoinput_none.txt"
+		  for f in "$P" "$REPO/profiles/template"; do
+			if [ -d "$f" ]; then find "$f" -type f; else echo "$f/MISSING"; fi
+		  done; } | LC_ALL=C sort -u)
+	{
+		echo "== chain"; cat "$cf"
+		for f in ${ins[@]+"${ins[@]}"}; do
+			echo "== ${f#"$REPO"/}"
+			if [ -f "$f" ]; then cat "$f"; else echo "== missing"; fi
+		done
+	} | sha256sum | cut -c1-16
+}
+
+# cov_tree_clean DIR: 0 when the checkout DIR is exactly its HEAD's source (no tracked file other than .md differs, and no untracked,
+# non-ignored file that can change the DOL: scripts/build.sh copies those into the build and the Makefile wildcards compile them);
+# else 1, with the reason on stdout.
+cov_tree_clean() {
+	local d="$1" dirty untr urc
+	dirty=$(git -C "$d" status --porcelain --untracked-files=no | grep -v -E '\.md$' || true)
+	if [ -n "$dirty" ]; then echo "tracked files differ from HEAD (commit or stash first, the cov DOL must be HEAD's source):"; echo "$dirty" | head -5; return 1; fi
+	untr=$("$PYTHON" "$REPO/scripts/cov_gate.py" --untracked --repo "$d"); urc=$?
+	if [ "$urc" -ne 0 ]; then echo "untracked files that can change the DOL (the build copies them; commit, remove or ignore them, the cov DOL must be HEAD's source):"; echo "$untr" | head -5; return 1; fi
+	return 0
+}
+
+# cov_ref_make REV SRCDIR CF CB CBK: the ONE way a coverage reference is made (covbase at HEAD, abcheck's ABC_NEW_COV=1 for NEW).
+# REV = full commit sha, SRCDIR = a checkout whose HEAD is REV and whose tree is clean. Builds the cov DOL in SRCDIR
+# (`wsx.sh build debug cov`, run with SRCDIR's own wsx.sh), runs the chain on it alone, checks every game finished
+# (abcmp.py --complete --cov), indexes the ELF, writes $COV_LIB/<rev12>_cw_<CBK>/{cov.json,idx.json,bins/} with the build's
+# dependency set (depbundle.sh + depset.py, stored as "build_deps"). A store that already exists is reused (COVBASE_REDO=1 remakes it).
+# Prints progress on stdout; returns 0 ok, 1 build/index failed, 2 refused (tree not clean, other run going), 3 chain did not finish.
+# Test hook: COV_BUILD_CMD replaces the build command (run in SRCDIR); the self-tests use it to fail without a toolchain.
+# One maker at a time: two would run Dolphins side by side and share a run folder (seen 2026-11-21: interleaved output, a
+# half-written idx.json). The lock is the folder $COV_LIB/.making with the maker's Windows PID in it, built whole and renamed
+# into place (no moment without a PID); a lock whose process is gone is taken over. Reusing an existing store takes no lock.
+cov_ref_make() {
+	local store="$COV_LIB/${1:0:12}_cw_$5" rc
+	if [ -f "$store/cov.json" ] && [ -z "${COVBASE_REDO:-}" ]; then cov_ref_make_locked "$@"; return; fi
+	if [ -n "${COV_LOCK_HELD:-}" ]; then cov_ref_make_locked "$@"; return; fi   # the caller took the lock before it touched the tree (abc_cov_make)
+	cov_lock_take || return 2
+	cov_ref_make_locked "$@"; rc=$?
+	cov_lock_release
+	return $rc
+}
+# cov_lock_take / cov_lock_release: the one lock of the makers (covbase, abcheck's cov maker). The lock must be taken BEFORE anything
+# touches the tree a build runs in (abc_cov_make checks out the covnew worktree): a refused second maker must leave it alone.
+# The lock is built WHOLE and put in place by one rename: the maker writes its Windows PID into a folder of its own, `.making.new.<PID>`, and
+# `mv -T`s that to `.making`. `mv -T` onto an existing non-empty folder fails, so of several makers exactly one gets the lock, and a lock with
+# no PID in it cannot exist (audit 12: a maker killed between `mkdir .making` and the PID write left one, and every later maker refused it for
+# ever). A killed maker leaves at most (a) a `.making.new.<PID>` folder, which blocks nobody (each maker has a name of its own; the folders of dead
+# PIDs, and any older than a day, are pruned by the next maker), (b) a lock with its PID, which is taken over as below, (c) a grave and no lock
+# (killed in a takeover): the next maker's rename finds `.making` free. Every state is one the next maker resolves; none needs a person.
+# Takeover of a lock whose process is gone (or which holds no readable PID: this code never makes one, so it is a leftover of the older method or
+# of a person, never a maker in progress): the lock folder is renamed to a name that belongs to that one dead lock, `.making.dead.<PID>.<mtime of
+# its pid file>`, then our own lock is renamed into place. `mv -T` renames only onto a name that is free, so of several makers that saw the
+# same dead lock exactly one wins: the others find the grave already there. The move always starts from `.making`, whatever lock stands there;
+# so what protects the winner's new lock from a slow maker with the old view is ONLY that the grave still exists (that maker computes the same
+# grave name). Therefore the winner's own grave is never pruned while it protects the lock, and a grave is aged from the day it was made (touch
+# after the move; mv keeps the mtime of the dead lock, which may be older). A maker that does move a lock it did not mean to checks the PID
+# inside and puts it back. Between the grave and the new lock `.making` is free: a maker that takes it there wins, and we refuse (our rename fails).
+# Accepted residue: a maker killed between the move and the `touch` leaves a grave with the dead lock's old mtime, which a later maker may prune
+# at once; that only matters to a slow maker that has been stalled across two lock lifetimes with a view older than both (and then its move
+# still ends in the put-back check). The graves are never reused; the ones made more than a day ago are pruned. The PID is matched exactly:
+# field 2 of tasklist's CSV line (a plain grep would match 1234 in 51234).
+cov_pid_alive() {   # WINPID: 0 when a process with exactly that PID runs
+	tasklist //FO CSV //NH //FI "PID eq $1" 2>/dev/null | awk -F'","' -v p="$1" 'BEGIN{r=1} $2==p {r=0} END{exit r}'
+}
+cov_lock_take() {
+	local l="$COV_LIB/.making" me n w wn t g d p
+	mkdir -p "$COV_LIB"
+	me=$(cat "/proc/$$/winpid" 2>/dev/null || echo "$$")
+	n="$l.new.$me"
+	for d in "$l".new.*; do   # the unfinished locks of makers that were killed (a live maker's folder, ours too, is left alone)
+		[ -d "$d" ] && [ "$d" != "$n" ] || continue
+		p=${d##*.}
+		if [[ "$p" =~ ^[0-9]+$ ]] && cov_pid_alive "$p"; then continue; fi
+		rm -rf "$d"
+	done
+	find "$COV_LIB" -maxdepth 1 -name '.making.new.*' ! -path "$n" -mtime +0 -exec rm -rf {} + 2>/dev/null
+	rm -rf "$n"   # an old folder of this PID (reused)
+	if ! { mkdir "$n" && echo "$me" > "$n/pid"; } 2>/dev/null; then
+		rm -rf "$n"
+		echo "cov reference: could not write the PID into the lock $n"; return 2
+	fi
+	if ! mv -T "$n" "$l" 2>/dev/null; then   # held, or a leftover
+		w=$(cat "$l/pid" 2>/dev/null)
+		if [[ "$w" =~ ^[0-9]+$ ]] && cov_pid_alive "$w"; then
+			rm -rf "$n"
+			echo "cov reference: another one is being made (lock $l, Windows PID $w); wait for it, or remove the folder if no wsx.sh is running"; return 2
+		fi
+		wn=none; [[ "$w" =~ ^[0-9]+$ ]] && wn=$w
+		t=$(stat -c %Y "$l/pid" 2>/dev/null || stat -c %Y "$l" 2>/dev/null)
+		echo "cov reference: taking over the lock of PID $wn (no longer running)"
+		g="$l.dead.$wn.${t:-0}"
+		if [ -z "$t" ] || ! mv -T "$l" "$g" 2>/dev/null; then rm -rf "$n"; echo "cov reference: lock $l was taken over by another maker just now"; return 2; fi
+		touch "$g" 2>/dev/null   # the grave ages from now, not from the dead lock's mtime
+		if [ "$(cat "$g/pid" 2>/dev/null)" != "$w" ]; then   # not the lock we saw (it was replaced while we looked): put it back
+			mv -T "$g" "$l" 2>/dev/null
+			rm -rf "$n"
+			echo "cov reference: lock $l was taken by another maker just now"; return 2
+		fi
+		if ! mv -T "$n" "$l" 2>/dev/null; then rm -rf "$n"; echo "cov reference: lock $l was taken by another maker just now"; return 2; fi
+		find "$COV_LIB" -maxdepth 1 -name '.making.dead.*' ! -path "$g" -mtime +0 -exec rm -rf {} + 2>/dev/null   # never our own grave
+	fi
+	return 0
+}
+cov_lock_release() { rm -rf "$COV_LIB/.making"; }
+cov_ref_make_locked() {
+	local rev="$1" src="$2" cf="$3" cb="$4" cbk="$5" r12 store dol elf n bun ra
+	r12=${rev:0:12}; store="$COV_LIB/${r12}_cw_${cbk}"
+	[ "$(git -C "$src" rev-parse HEAD)" = "$rev" ] || { echo "cov reference: $src is not at $r12"; return 2; }
+	cov_tree_clean "$src" || return 2
+	if [ -f "$store/cov.json" ] && [ -z "${COVBASE_REDO:-}" ]; then echo "cov reference: $store/cov.json exists (COVBASE_REDO=1 remakes it)"; return 0; fi
+	if dolphin_running; then echo "cov reference: one of our runs is going; it needs the PC alone"; return 2; fi
+	mkdir -p "$RUNS/dols"
+	if [ -n "${COV_BUILD_CMD:-}" ]; then
+		( cd "$src" && eval "$COV_BUILD_CMD" ) || { echo "cov reference: cov build failed ($COV_BUILD_CMD)"; return 1; }
+	else
+		WSX_RUNS="$RUNS" bash "$src/scripts/wsx.sh" build debug cov || { echo "cov reference: cov build failed in $src"; return 1; }
+	fi
+	# the tree must still be exactly REV's source after the build (and before the store is written): a checkout or an edit during the
+	# build (another session in the same folder) would make the DOL something other than REV; write nothing then
+	if [ "$(git -C "$src" rev-parse HEAD)" != "$rev" ] || ! cov_tree_clean "$src" > /dev/null 2>&1; then
+		echo "cov reference: $src changed during the build (HEAD is not $r12, or the tree is not clean): no reference written"; return 2
+	fi
+	dol="$RUNS/dols/COV_${r12}.dol"; elf="$RUNS/dols/COV_${r12}.elf"
+	cp "$src/Gamecube/WiiSXRX_debug.dol" "$dol" && cp "$src/Gamecube/WiiSXRX_debug.elf" "$elf" || { echo "cov reference: the cov build left no DOL/ELF in $src/Gamecube"; return 1; }
+	# the build's dependency set: the .d files of the build just made (the same sources as the gate DOLs, one configuration)
+	bun="$RUNS/dols/COV_${r12}.deps.txt"
+	"$DKP_BASH" -lc "bash '$(cygpath -m "$REPO")/scripts/depbundle.sh' '$(cygpath -m "$src")' '$(cygpath -m "$bun")'" || { echo "cov reference: depbundle.sh failed (no dependency set)"; return 1; }
+	n="covbase_${r12}_cw_${cbk}"
+	bash "$0" chain "$n" "$cf" --dol "$dol" --fast --secs "${COV_SECS:-3000}" --env XFB_RAM=1 --set FPS=0 || true
+	if ! "$PYTHON" "$REPO/scripts/abcmp.py" --complete --cov "$RUNS/$n"; then
+		echo "cov reference: the chain run $RUNS/$n did not finish every game: no reference written (COV_SECS=${COV_SECS:-3000} was the limit)"; return 3
+	fi
+	"$PYTHON" "$REPO/scripts/cov_report.py" index "$elf" "$RUNS/dols/COV_${r12}.idx.json" || return 1
+	mkdir -p "$store"
+	ra=0; grep -q 'achievement_seed' "$bun" && ra=1   # the HTTPS stack is built only with build_ogc3/deps/ra_https; ra_transport.c then includes tests/achievement_seed.c
+	"$PYTHON" "$REPO/scripts/cov_report.py" dump "$RUNS/dols/COV_${r12}.idx.json" "$RUNS/$n" --out "$store/cov.json" --rev "$rev" --repo "$REPO" \
+		--dol-sha "$(sha256sum "$dol" | cut -c1-16)" --chain-name "$cb" --key "$cbk" --run "$n" --deps "$bun" --ra-https "$ra" || return 1
+	# bins/: the hit sets, and what `abcmp.py --refcheck` needs to show the reference ran the same guest path as the gate run it
+	# stands for: the per-vblank record, the three run-input files, the state lines of perf.log (not the whole log)
+	mkdir -p "$store/bins"
+	cp "$RUNS/$n"/cov_*.bin "$RUNS/$n"/vsig_*.bin "$RUNS/$n"/frm_*.bin "$RUNS/$n/chain.txt" "$RUNS/$n/settings.cfg" "$RUNS/$n/dolphin-options.txt" "$RUNS/$n/autoinput.txt" "$store/bins/" 2>/dev/null
+	grep -a -E '^(state:|statefp:|statecheck:)' "$RUNS/$n/perf.log" > "$store/bins/perf.log" 2>/dev/null
+	echo "cov reference: $cbk at $r12 in $store"
+	return 0
+}
 
 # The summarise/compare steps below are Python. Plain `python` does not exist in the
 # devkitPro MSYS2 bash on a stock machine, so PYTHON comes from ~/wii-tools.env. Building needs only DEVKITPRO.
@@ -207,6 +386,7 @@ run)
 	rm -rf "$dir/card" "$dir/frames"
 	# what the last run under this name collected: a result this run does not produce must not stay behind
 	rm -f "$dir"/*.log "$dir"/vram*.bin "$dir"/vram*.png "$dir"/xfb*.bin "$dir"/*.wav
+	rm -f "$dir"/vsig_*.bin "$dir"/frm_*.bin "$dir"/vtl_*.bin "$dir"/cov_*.bin "$dir"/aq_*.bin   # per-game files: a stale vsig_20.bin of a longer run would be read as a game of this one
 	rm -f "$dir/dolphin.rc" "$dir/triage.txt" "$dir/verdict.json" "$dir/verdict.txt"
 	date +%s > "$dir/running"   # until run_verdict.py writes verdict.json (wsx.sh wait)
 	for c in "${cards[@]:-}"; do [ -n "$c" ] && mkdir -p "$dir/card" && cp -r "$c" "$dir/card/"; done
@@ -521,6 +701,248 @@ menu)
 	[ -n "${KEEP_FRAMES:-}" ] || rm -rf "${cmp_args[@]/%//frames}"
 	verdict "$out" "" --menu-rc "$rc"
 	exit $rc
+	;;
+
+abckey)
+	# abckey CHAIN: the chain key abcheck uses (chain file, input scripts, run drivers, runfiles, profile template); the store name is <rev12>_cw_<chain>_<key>
+	cf="${1:-}"; [ -f "$cf" ] || cf="$REPO/scripts/chains/$cf"
+	[ -f "$cf" ] || { echo "abckey CHAIN"; exit 2; }
+	echo "$(basename "$cf" .txt)_$(chain_key "$cf")"
+	;;
+
+abcheck)
+	# A/B gate (TEST_METHOD.md): run CHAIN on BASE_DOL and on NEW_DOL, then abcmp.py, then cov_gate.py.
+	# A run is reused only when it is COMPLETE (every chain game has an end state and a full vsig: abcmp.py
+	# --complete); its pointer .runs/abcache/<dolsha>_<chain>_<key>.run names the run, and the key is the sha256
+	# of the chain file and the input scripts it names (chain_key), so a changed chain never matches an older run.
+	# An incomplete run is never cached and runs again next time.
+	#   abcheck BASE_DOL NEW_DOL [CHAIN]     CHAIN default ref_gate2.txt (scripts/chains/)
+	# env: ABC_SECS (wall limit per chain run, default 1500); ABC_BASE_REV and ABC_NEW_REV (git revisions the
+	# coverage check diffs, e.g. the base commit and HEAD; WORKTREE = uncommitted edits; BOTH are required for the
+	# coverage judgment, there is no default); ABC_RERUN_BASE=1 runs both DOLs again even when cached.
+	# Coverage references (exact binding, TEST_METHOD.md): the store $COV_LIB/<rev12>_cw_<chain>_<key>/ (cov.json + bins/) whose cov.json
+	# revision is EXACTLY the revision it stands for (ABC_BASE_REV for the base side, ABC_NEW_REV for the new side): no nearby
+	# revision, no ranking. A reference is also accepted only when `abcmp.py --refcheck` shows it ran the same guest path as the
+	# gate run it stands for (same run settings byte for byte, equal per-vblank record), else NOT PROVEN with the reason.
+	# BASE reference missing: "COVERAGE: not judged: no reference for BASE <rev12>"; ABC_BASE_COV=1 makes it (like ABC_NEW_COV=1,
+	# below, with the same maker). ABC_NEW_COV=1 measures the NEW side too: every code line a change adds or rewrites is judged
+	# against the coverage of a cov build of exactly ABC_NEW_REV. Both need a commit (WORKTREE is refused, exit 2). A reference is
+	# made (cov build 3-6 min + the chain run ~12-25 min) in $REPO when that revision is its clean HEAD, else in the worktree
+	# ${COV_WT:-<repo>-covnew} (created once, `git worktree add --detach`, then checked out there), and only after a SAME verdict.
+	# Without ABC_NEW_COV a change that adds or rewrites code is never PROVEN (new side not measured).
+	# Caches: .runs/abcache (runs, pointers, details, .cov.txt).
+	# The LAST LINE is the one answer and the exit code follows it: RESULT: PROVEN exit 0 (SAME on every chain game, the gate
+	# preset VSG5 (presented frames and driver output included, overlay off) in both runs, every changed line with code ran in the reference, no changed file outside the method, and NEW
+	# not byte-identical to BASE when the revs differ); RESULT: SAME, NOT PROVEN (reason) exit 5; DIFFER 1; INCOMPLETE 3;
+	# NO COMPARISON 2 (usage, or an abcmp tool error). Nothing but PROVEN exits 0.
+	bdol="${1:-}"; ndol="${2:-}"; chain="${3:-ref_gate2.txt}"
+	[ -f "$bdol" ] && [ -f "$ndol" ] || { echo "abcheck BASE_DOL NEW_DOL [CHAIN]"; exit 2; }
+	cf="$chain"; [ -f "$cf" ] || cf="$REPO/scripts/chains/$chain"
+	[ -f "$cf" ] || { echo "no such chain file: $chain"; exit 2; }
+	cb=$(basename "$cf" .txt); ac="$RUNS/abcache"; mkdir -p "$ac"
+	ck=$(chain_key "$cf"); cbk="${cb}_${ck}"
+	bsha=$(sha256sum "$bdol" | cut -c1-16); nsha=$(sha256sum "$ndol" | cut -c1-16)
+	[ "$bsha" != "$nsha" ] || echo "note: both DOLs are byte-identical (sha $bsha)" >&2
+	# Resolve both revisions to full commit shas ONCE, here (audit 6): a name like HEAD or a branch can move during a 30-minute run, and
+	# cov_gate, --find and the cov makers must all see the same commit. From here ABC_BASE_REV / ABC_NEW_REV hold the shas (WORKTREE
+	# stays as it is: it is the uncommitted tree, never a reference). A revision that is no commit ends the run before any DOL runs.
+	nfull=""; bfull=""
+	for side in NEW BASE; do
+		if [ "$side" = NEW ]; then flag="${ABC_NEW_COV:-}"; srev="${ABC_NEW_REV:-}"; else flag="${ABC_BASE_COV:-}"; srev="${ABC_BASE_REV:-}"; fi
+		if [ -n "$flag" ] && { [ -z "$srev" ] || [ "$srev" = WORKTREE ]; }; then   # ABC_*_COV: the side must be a commit (not WORKTREE, not unset)
+			echo "abcheck: ABC_${side}_COV=1 needs ABC_${side}_REV to be a commit (got '$srev'): the cov build must be of exactly the $side revision, so uncommitted edits (WORKTREE) cannot be measured; commit the change first"; exit 2
+		fi
+		if [ -n "$srev" ] && [ "$srev" != WORKTREE ]; then
+			full=$(git -C "$REPO" rev-parse --verify --quiet "${srev}^{commit}") || { echo "abcheck: ABC_${side}_REV '$srev' is not a commit of $REPO"; exit 2; }
+			if [ "$side" = NEW ]; then ABC_NEW_REV="$full"; else ABC_BASE_REV="$full"; fi
+			if [ -n "$flag" ]; then if [ "$side" = NEW ]; then nfull="$full"; else bfull="$full"; fi; fi
+		fi
+	done
+	bfull=""; case "${ABC_BASE_REV:-}" in ""|WORKTREE) ;; *) bfull="$ABC_BASE_REV" ;; esac   # the base revision, resolved, for the messages and the exact lookup
+	# abc_cov_make REVFULL SIDE: print the cov.json of the reference for REVFULL in $COV_LIB, making it when it is not there (the same
+	# maker for BASE and NEW: cov_ref_make); progress on stderr, 1 on failure
+	# The lock ($COV_LIB/.making) is taken BEFORE the worktree is created or checked out (audit 6: a refused second abcheck used to
+	# switch the covnew tree under a running build); reusing an existing store takes no lock.
+	abc_cov_make() {
+		local rfull="$1" side="$2" r12 store rc
+		r12="${rfull:0:12}"; store="$COV_LIB/${r12}_cw_${cbk}"
+		if [ -f "$store/cov.json" ] && [ -z "${COVBASE_REDO:-}" ]; then echo "$store/cov.json"; return 0; fi
+		cov_lock_take >&2 || return 1
+		if [ -f "$store/cov.json" ] && [ -z "${COVBASE_REDO:-}" ]; then cov_lock_release; echo "$store/cov.json"; return 0; fi   # made while we waited
+		COV_LOCK_HELD=1 abc_cov_make_locked "$@"; rc=$?
+		cov_lock_release
+		return $rc
+	}
+	abc_cov_make_locked() {
+		local rfull="$1" side="$2" r12 store w head wts
+		r12="${rfull:0:12}"; store="$COV_LIB/${r12}_cw_${cbk}"
+		head=$(git -C "$REPO" rev-parse HEAD)
+		if [ "$head" = "$rfull" ] && cov_tree_clean "$REPO" > /dev/null 2>&1; then
+			w="$REPO"
+		else
+			w="${COV_WT:-$(dirname "$REPO")/$(basename "$REPO")-covnew}"
+			if [ ! -e "$w/.git" ]; then
+				git -C "$REPO" worktree add --detach "$w" "$rfull" >&2 || return 1
+				wts="$HOME/.claude/hooks/worktree_scope.py"   # a new worktree needs its own MCP scoping (the user's rule)
+				if [ -z "${WSX_NO_WT_SCOPE:-}" ] && [ -f "$wts" ]; then "$PYTHON" -I "$wts" "$w" >&2 || true; fi
+			fi
+			git -C "$w" checkout -q --detach "$rfull" >&2 || return 1
+		fi
+		echo "abcheck: making the $side coverage reference of ${r12} in $w (about 20-25 min; reused next time)" >&2
+		cov_ref_make "$rfull" "$w" "$cf" "$cb" "$cbk" >&2 || return 1
+		[ -f "$store/cov.json" ] || return 1
+		echo "$store/cov.json"
+	}
+	# abc_refcheck COVJSON RUN: 0 when the reference (its bins/) stands for the gate run RUN (abcmp.py --refcheck); else 1 and refwhy says why
+	abc_refcheck() {
+		refwhy=$("$PYTHON" "$REPO/scripts/abcmp.py" --refcheck "$(dirname "$1")/bins" "$RUNS/$2" 2>&1) && [ "$refwhy" = ok ] && return 0
+		return 1
+	}
+	secs="${ABC_SECS:-1500}"
+	abrun() {  # DOL SHA -> prints the run name; runs it unless a COMPLETE one is cached
+		local n="abc_${2}_${cbk}"
+		if [ -f "$ac/${2}_${cbk}.run" ] && [ -z "${ABC_RERUN_BASE:-}" ] && [ -d "$RUNS/$n" ] && [ ! -e "$RUNS/$n/running" ] \
+			&& "$PYTHON" "$REPO/scripts/abcmp.py" --complete "$RUNS/$n" >/dev/null 2>&1; then
+			echo "$n"; return 0
+		fi
+		rm -f "$ac/${2}_${cbk}.run"
+		bash "$0" chain "$n" "$cf" --dol "$1" --fast --secs "$secs" --env XFB_RAM=1 --set FPS=0 > "$ac/$n.log" 2>&1
+		if "$PYTHON" "$REPO/scripts/abcmp.py" --complete "$RUNS/$n" > "$ac/$n.complete" 2>&1; then
+			echo "$n" > "$ac/${2}_${cbk}.run"
+		else
+			echo "note: run $n is incomplete ($(cat "$ac/$n.complete")); not cached" >&2
+		fi
+		echo "$n"
+	}
+	brun=$(abrun "$bdol" "$bsha"); echo "base run $brun ($(basename "$bdol"), sha $bsha)" >&2
+	if [ "$nsha" = "$bsha" ]; then nrun="$brun"; else nrun=$(abrun "$ndol" "$nsha"); fi
+	echo "new run  $nrun ($(basename "$ndol"), sha $nsha)" >&2
+	# The run inputs of the two gate runs must be the same bytes (audit 6): each run is compared with its own cov reference, never with
+	# the other, and a cached BASE run can come from an older wsx.sh or other settings. A difference is NOT PROVEN, not a rerun of BASE
+	# (a rerun is 25 minutes and hides that the cache was stale); ABC_RERUN_BASE=1 reruns both DOLs when that is what you want.
+	inpfail=""
+	if [ "$nrun" != "$brun" ]; then
+		for f in settings.cfg dolphin-options.txt autoinput.txt; do
+			if [ ! -f "$RUNS/$brun/$f" ] || [ ! -f "$RUNS/$nrun/$f" ]; then inpfail="BASE and NEW gate runs: $f is missing in one of them, the run inputs cannot be compared; ABC_RERUN_BASE=1 runs both again"; break; fi
+			if ! cmp -s "$RUNS/$brun/$f" "$RUNS/$nrun/$f"; then inpfail="BASE and NEW gate runs took different run inputs ($f differs); ABC_RERUN_BASE=1 runs both again"; break; fi
+		done
+		[ -z "$inpfail" ] || echo "COVERAGE: not judged: $inpfail"
+	fi
+	det="$ac/${bsha}_${nsha}_${cbk}"
+	"$PYTHON" "$REPO/scripts/abcmp.py" "$RUNS/$brun" "$RUNS/$nrun" --quiet > "$det.txt" 2>&1
+	vline=$("$PYTHON" "$REPO/scripts/abcmp.py" "$RUNS/$brun" "$RUNS/$nrun" --verdict)
+	rc=$?
+	echo "$vline"
+	echo "(details: $det.txt)" >&2
+	# the coverage judgment: covrc 0 = every changed line ran in the reference (the only value that can prove), anything else
+	# is "not proven" and covwhy says why. Each side's reference is the store measured on EXACTLY that side's revision (cov_gate.py
+	# --find; ABC_BASE_COV=1 / ABC_NEW_COV=1 make a missing one, after a SAME verdict), and it must pass `abcmp.py --refcheck` against
+	# the gate run it stands for (BASE ref vs the BASE run, NEW ref vs the NEW run): same run settings, equal per-vblank guest record.
+	covrc=6; covwhy=""; ncfail=""; ncargs=(); covf=""; same=""
+	[ "$rc" -eq 0 ] && [[ "$vline" == SAME* ]] && [ -z "$inpfail" ] && same=1   # no cov reference is made for a pair that cannot be PROVEN anyway
+	if [ -z "${ABC_BASE_REV:-}" ] || [ -z "${ABC_NEW_REV:-}" ]; then
+		echo "COVERAGE: not judged (set ABC_BASE_REV and ABC_NEW_REV)"; covwhy="coverage not judged: ABC_BASE_REV and ABC_NEW_REV are not set"
+	else
+		covf=$("$PYTHON" "$REPO/scripts/cov_gate.py" --find "$cbk" "$ABC_BASE_REV" --repo "$REPO" "$COV_LIB" 2> "$det.find.txt")
+		cat "$det.find.txt" >&2
+		# the base reference on demand, only after a SAME verdict (a DIFFER or INCOMPLETE run does not need the long measurement)
+		if [ -z "$covf" ] && [ -n "${ABC_BASE_COV:-}" ] && [ -n "$same" ]; then
+			if covf=$(abc_cov_make "$bfull" BASE) && [ -n "$covf" ]; then
+				echo "(base-side coverage reference: $covf)" >&2
+			else
+				covf=""; ncfail="base-side coverage could not be made for ${bfull:0:12} (ABC_BASE_COV=1; see the messages above)"
+			fi
+		fi
+		if [ -z "$covf" ]; then
+			b12="${bfull:0:12}"; [ -n "$b12" ] || b12="$ABC_BASE_REV"
+			echo "COVERAGE: not judged: no reference for BASE $b12; run \`wsx.sh covbase\` at BASE (or ABC_BASE_COV=1)"
+			covwhy="coverage not judged: no reference for BASE $b12; run wsx.sh covbase at BASE (or ABC_BASE_COV=1)"
+		elif ! abc_refcheck "$covf" "$brun"; then
+			echo "COVERAGE: not judged: the BASE coverage reference does not stand for the BASE gate run ($covf): $refwhy"
+			covwhy="the BASE coverage reference does not stand for the BASE gate run: $refwhy"; covrc=7
+		else
+			# the new side: only after a SAME verdict
+			if [ -n "$nfull" ] && [ -n "$same" ]; then
+				if ncov=$(abc_cov_make "$nfull" NEW) && [ -n "$ncov" ]; then
+					if abc_refcheck "$ncov" "$nrun"; then
+						ncargs=(--new-cov "$ncov"); echo "(new-side coverage reference: $ncov)" >&2
+					else
+						ncfail="the NEW coverage reference does not stand for the NEW gate run: $refwhy"
+					fi
+				else
+					ncfail="new-side coverage could not be made for ${nfull:0:12} (ABC_NEW_COV=1; see the messages above)"
+				fi
+			fi
+			"$PYTHON" "$REPO/scripts/cov_gate.py" "$ABC_BASE_REV" "$ABC_NEW_REV" --base-cov "$covf" ${ncargs[@]+"${ncargs[@]}"} --repo "$REPO" > "$det.cov.txt" 2>&1
+			covrc=$?
+			# the COVERAGE line and every note, NOT PROVEN / NOT EXERCISED / PARTLY and OUTSIDE line: none is lost
+			grep -E '^COVERAGE|^OUTSIDE|^ignored|^  note:|^  source binding|^  (base|new-side) reference used|NOT |PARTLY' "$det.cov.txt" || tail -n 3 "$det.cov.txt"
+			echo "(coverage reference: $covf; details: $det.cov.txt)" >&2
+			case $covrc in
+				0) ;;
+				3) covwhy="changed code the reference did not fully run, or changed files outside the method (see COVERAGE lines)"
+				   if grep -q 'host-side code' "$det.cov.txt"; then covwhy="host-side code: the record cannot see its effect; $covwhy"; fi ;;
+				4) covwhy="$(grep -m1 '^COVERAGE' "$det.cov.txt" | sed 's/^COVERAGE: //' | cut -c1-160)" ;;
+				5) covwhy="$(grep -m1 '^COVERAGE' "$det.cov.txt" | sed -e 's/^COVERAGE: not judged (\(.*\))$/coverage not judged: \1/' | cut -c1-260)" ;;
+				*) covwhy="the coverage gate failed (exit $covrc), see $det.cov.txt" ;;
+			esac
+		fi
+	fi
+	# one overall verdict, last line. Exit 0 only for PROVEN: 0 PROVEN, 1 DIFFER, 3 INCOMPLETE, 5 SAME but NOT PROVEN, 2 no comparison.
+	case "$rc" in
+		0)
+			case "$vline" in
+				SAME*) ;;
+				*) covrc=9; covwhy="abcmp exited 0 without a SAME verdict ($vline)" ;;
+			esac
+			# PROVEN needs the per-vblank VRAM/SPU/output hashes (VSG5 incl. the presented frames and the driver output, preset gate) in BOTH runs: without them a change that only
+			# alters VRAM, SPU or the audio output can pass as SAME
+			pres=$("$PYTHON" "$REPO/scripts/abcmp.py" "$RUNS/$brun" "$RUNS/$nrun" --preset 2>&1)
+			if [ "$pres" != ok ]; then covrc=7; covwhy="$pres${covwhy:+; $covwhy}"; fi
+			if [ -n "$ncfail" ]; then covrc=7; covwhy="$ncfail${covwhy:+; $covwhy}"; fi
+			if [ -n "$inpfail" ]; then covrc=7; covwhy="$inpfail${covwhy:+; $covwhy}"; fi
+			# the same DOL twice cannot show anything about a code change between the revs: NEW was not rebuilt
+			if [ "$nsha" = "$bsha" ] && [ -n "${ABC_BASE_REV:-}" ] && [ -n "${ABC_NEW_REV:-}" ]; then
+				"$PYTHON" "$REPO/scripts/cov_gate.py" --affecting "$ABC_BASE_REV" "$ABC_NEW_REV" ${covf:+--base-cov "$covf"} --repo "$REPO" > /dev/null 2>&1
+				arc=$?
+				if [ "$arc" -eq 10 ]; then
+					covrc=7; covwhy="NEW DOL is byte-identical to BASE but the revs differ in code: NEW was probably not rebuilt${covwhy:+; $covwhy}"
+				elif [ "$arc" -ne 0 ]; then
+					covrc=7; covwhy="NEW DOL is byte-identical to BASE and the revs cannot be compared (cov_gate.py --affecting exit $arc)${covwhy:+; $covwhy}"
+				fi
+			fi
+			if [ "$covrc" -eq 0 ]; then echo "RESULT: PROVEN"; exit 0; fi
+			echo "RESULT: SAME, NOT PROVEN ($covwhy)"; exit 5 ;;
+		1)
+			case "$vline" in
+				DIFFER*) echo "RESULT: DIFFER"; exit 1 ;;
+				*) echo "RESULT: NO COMPARISON (abcmp exited 1 without a DIFFER verdict: ${vline:-no output})"; exit 2 ;;
+			esac ;;
+		3) echo "RESULT: INCOMPLETE"; exit 3 ;;
+		*)
+			case "$vline" in
+				"NO COMPARISON"*) echo "RESULT: $vline" ;;
+				*) echo "RESULT: NO COMPARISON (abcmp exit $rc${vline:+: $vline})" ;;
+			esac
+			exit 2 ;;
+	esac
+	;;
+
+covbase)
+	# covbase [CHAIN]: make the coverage reference of CHAIN (default ref_gate2.txt) at the current HEAD, and keep it in
+	# C:/wiistation-lib/cov/<rev12>_cw_<chain>_<key>/ (outside the worktree): build the cov DOL, run the chain on it alone,
+	# check every game finished (abcmp.py --complete --cov), index the ELF, write cov.json + idx.json. Run it once when
+	# BASE has moved on (abcheck uses only a reference measured on exactly BASE, or builds it with ABC_BASE_COV=1). About 6 min build + the chain
+	# (about 20 min on a cov build): run_in_background. env: COV_SECS (wall limit, default 3000), COVBASE_REDO=1 (remake an
+	# existing one). Needs a clean tree (tracked files other than .md, and no untracked non-ignored file that can change the DOL): the DOL must be HEAD's source.
+	chain="${1:-ref_gate2.txt}"
+	cf="$chain"; [ -f "$cf" ] || cf="$REPO/scripts/chains/$chain"
+	[ -f "$cf" ] || { echo "covbase [CHAIN]   (no such chain file: $chain)"; exit 2; }
+	cb=$(basename "$cf" .txt); cbk="${cb}_$(chain_key "$cf")"
+	rev=$(git -C "$REPO" rev-parse HEAD) || exit 2
+	# the one shared maker (cov_ref_make, above): clean-tree and untracked checks, build, chain run, completeness check, index, store
+	cov_ref_make "$rev" "$REPO" "$cf" "$cb" "$cbk"
+	exit $?
 	;;
 
 wait)
