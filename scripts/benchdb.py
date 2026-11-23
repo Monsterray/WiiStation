@@ -61,7 +61,8 @@ PRESETS = {   # scripts/build.sh's presets, by the gates that tell them apart
 
 
 def connect():
-    db = sqlite3.connect(DB)
+    # Parallel abcheck runs (BASE and NEW) ingest at the same time: wait for the lock.
+    db = sqlite3.connect(DB, timeout=60)
     db.row_factory = sqlite3.Row
     db.execute('PRAGMA foreign_keys = ON')
     db.executescript(SCHEMA)
