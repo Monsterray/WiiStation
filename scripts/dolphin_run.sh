@@ -66,6 +66,8 @@
 # Note the system name for GFX.ini is "Graphics" -- "-C GFX.*" is silently ignored.
 set -u
 OUT="$1"; SECS="${2:-170}"; AIN="${3:-}"; SET="${4:-}"; ABOOT="${5:-}"
+# phase stamps ("[t+12s] label" in run.log): where the host time of a run goes
+T_START=$(date +%s); TS() { echo "[t+$(( $(date +%s) - T_START ))s] $*"; }
 SP="$(cd "$(dirname "$0")" && pwd)"   # sheet.py and sdimage_read.py live next to this script
 REPO="$(cd "$SP/.." && pwd)"
 DOL="${DOL:-$REPO/Gamecube/WiiSXRX_debug.dol}"
@@ -250,6 +252,7 @@ cmd //c start "" $SHOW "$(cygpath -w "$D/Dolphin.exe")" -b -e "$DOL" -u "$PROFIL
 # missed pid orphans the Dolphin, which locks the profile's WiiSD.raw and fails collect.
 WPID=; for _ in $(seq 30); do WPID=$(same_userdir_pids | head -1); [ -n "$WPID" ] && break; sleep 1; done
 echo "dolphin windows pid: ${WPID:-unknown}"
+TS "dolphin started"
 # Alive check: the tasklist line must name Dolphin.exe, not just any recycled pid.
 # Process enumeration flaked repeatedly (2026-10-10: live pids missed by tasklist AND
 # Get-Process alike), so ONE miss never ends the run -- two consecutive misses do.
@@ -268,8 +271,12 @@ LOG_MAX=$(( ${DOLPHIN_LOG_MAX_MB:-1024} * 1024 * 1024 ))
 LOG_FLOOD=
 T0=$(date +%s)
 misses=0
+# WSX_SD_FULL=1 keeps the slow exit check: a miss waits 10 s and must repeat twice (about 30 s after every
+# exit). Otherwise a miss is checked again with a second tasklist 2 s later (three misses in a row) and then with
+# a different enumeration (the CIM command-line lookup that found the pid): both must agree that it is gone.
+[ -n "${WSX_SD_FULL:-}" ] && POLL=5 || POLL=2
 while [ $(( $(date +%s) - T0 )) -lt "$SECS" ]; do
-  sleep 5
+  sleep $POLL
   LSZ=$(stat -c %s "$PROFILE/Logs/dolphin.log" 2>/dev/null || echo 0)
   if [ "$LSZ" -gt "$LOG_MAX" ]; then
     LOG_FLOOD="$(( LSZ / 1048576 )) MB after $(( $(date +%s) - T0 )) s"
@@ -278,17 +285,27 @@ while [ $(( $(date +%s) - T0 )) -lt "$SECS" ]; do
   fi
   if [ -n "$WPID" ] && ! dolphin_alive "$WPID"; then
     misses=$((misses + 1))
-    if [ "$misses" -ge 3 ]; then
-      echo "dolphin exited by itself after $(( $(date +%s) - T0 )) s"; WPID=""; break
+    if [ -n "${WSX_SD_FULL:-}" ]; then
+      if [ "$misses" -ge 3 ]; then
+        echo "dolphin exited by itself after $(( $(date +%s) - T0 )) s"; WPID=""; break
+      fi
+      sleep 10
+    elif [ "$misses" -ge 3 ]; then
+      if [ -z "$(same_userdir_pids)" ]; then
+        echo "dolphin exited by itself after $(( $(date +%s) - T0 )) s"; WPID=""; break
+      fi
+      misses=0   # tasklist missed a live process: the lookup by command line still sees it
     fi
-    sleep 10
   else
     misses=0
   fi
 done
+TS "dolphin wait over"
 # Kill only the instance this script started, and only with taskkill /F: a POSIX kill on a native
 # process posts a window close, which raises the stop dialog instead of ending the run.
+KILLED=
 if [ -n "$WPID" ]; then
+  KILLED=1
   if taskkill //PID "$WPID" //F >/dev/null 2>&1 && sleep 2 && ! dolphin_alive "$WPID"; then :;
   else echo "WARNING: $WPID may still run -- an orphan Dolphin on this profile contaminates later runs' logs/frames"; fi
 else echo "no pid: leaving Dolphin running rather than posting a close"; fi
@@ -296,14 +313,15 @@ else echo "no pid: leaving Dolphin running rather than posting a close"; fi
 # card image, and the next run reuses the profile, so wait until no same-profile
 # Dolphin is left -- a fresh boot during teardown fights over WiiSD.raw and wedges
 # pre-DOL (seen repeatedly 2026-10-10: frozen at Wii-boot setup, no guest output).
+GONE=
 for i in $(seq 1 30); do
-  same_userdir_pids | grep -q . || break
-  sleep 2
+  same_userdir_pids | grep -q . && { sleep 2; continue; }
+  GONE=1; break
 done
-if same_userdir_pids | grep -q .; then
-  echo "WARNING: a Dolphin still uses this profile after 60 s -- next run may collide on the SD image"
-fi
-sleep 3
+[ -n "$GONE" ] || echo "WARNING: a Dolphin still uses this profile after 60 s -- next run may collide on the SD image"
+# a process we killed gets a moment to close its files; one that exited by itself has closed them
+if [ -n "${WSX_SD_FULL:-}" ] || [ -n "$KILLED" ]; then sleep 3; fi
+TS "dolphin gone"
 
 # --- unstage ----------------------------------------------------------------------------
 # The card belongs to this profile alone, so only the per-run files are taken back off it.
@@ -419,6 +437,7 @@ fi
 # 0 bytes is normal for a short run: the guest writes a perf report every N presents, and a run
 # that ends before the first one has nothing to read.
 echo "run done $(date +%T)"
+TS "collected"
 
 # --- summarise ---------------------------------------------------------------------------
 FIRST=$(ls "$OUT/frames" 2>/dev/null | sed -E 's/framedump_([0-9]+)\.png/\1/' | sort -n | head -1)
