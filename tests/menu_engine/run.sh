@@ -34,8 +34,9 @@ bin14=$(mktemp "${TMPDIR:-/tmp}/smb_cache_test.XXXXXX") || exit 2
 bin15=$(mktemp "${TMPDIR:-/tmp}/config_parse_test.XXXXXX") || exit 2
 bin16=$(mktemp "${TMPDIR:-/tmp}/psx_trigger_test.XXXXXX") || exit 2
 bin17=$(mktemp "${TMPDIR:-/tmp}/cdimg_util_test.XXXXXX") || exit 2
+bin18=$(mktemp "${TMPDIR:-/tmp}/resample_test.XXXXXX") || exit 2
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/recent_list_dir.XXXXXX") || exit 2
-trap 'rm -f "$bin" "$bin2" "$bin3" "$bin4" "$bin5" "$bin6" "$bin7" "$bin8" "$bin9" "$bin10" "$bin11" "$bin12" "$bin13" "$bin14" "$bin15" "$bin16" "$bin17"; rm -rf "$scratch"' EXIT
+trap 'rm -f "$bin" "$bin2" "$bin3" "$bin4" "$bin5" "$bin6" "$bin7" "$bin8" "$bin9" "$bin10" "$bin11" "$bin12" "$bin13" "$bin14" "$bin15" "$bin16" "$bin17" "$bin18"; rm -rf "$scratch"' EXIT
 
 "$cxx" -std=c++11 -Wall -Wextra -Wno-unused-parameter -O0 \
 	-o "$bin" \
@@ -162,6 +163,24 @@ rc=$((rc + $?))
 	"$root/Gamecube/cover_art.c" || exit 2
 if [ -f "$real" ]; then "$bin5" "$(dirname "$real")"; else "$bin5"; fi
 rc=$((rc + $?))
+# The output stage's rate control (dfsound/resample.c, resample_set_ppm): the A/B test method cannot see it (gate builds pin the ratio).
+"$cc" -std=c11 -Wall -Wextra -O2 -o "$bin18" "$root/tests/resample_test.c" || exit 2
+"$bin18" "$root"
+rc=$((rc + $?))
+# The same test is the only real check of dfsound/resample.c (cov_gate.py says NOT PROVEN for any change there), so it must catch mutants
+# of the lines that only matter at another ratio: each of these changes one line and the test has to FAIL on it.
+n=0
+for m in 's/n < max_out/n < 560/' \
+         's/int chunk = frames > CHUNK_IN ? CHUNK_IN : frames;/int chunk = frames > 527 ? 527 : frames;/' \
+         's/phase += st;/phase += SINC;/' \
+         's/st = step;/st = SINC;/'; do
+	n=$((n + 1))
+	sed "$m" "$root/dfsound/resample.c" > "$scratch/resample_mut.c"
+	if cmp -s "$root/dfsound/resample.c" "$scratch/resample_mut.c"; then echo "resample mutant $n ($m) changes nothing: update run.sh"; rc=$((rc + 1)); continue; fi
+	"$cc" -std=c11 -w -O2 -I"$scratch" -I"$root/dfsound" -DRESAMPLE_SRC='"resample_mut.c"' -o "$bin18" "$root/tests/resample_test.c" || exit 2
+	if "$bin18" "$root" > "$scratch/mut.txt"; then echo "FAIL: resample_test does not catch mutant $n: $m"; rc=$((rc + 1)); else echo "resample mutant $n caught ($(tail -1 "$scratch/mut.txt" | cut -d: -f1))"; fi
+done
+
 # Centered labels: the ink of every label lands within 1 px of the centre it is given (needs Pillow).
 py=$(command -v python || command -v python3)
 if [ -n "$py" ] && "$py" -c "import PIL" 2>/dev/null; then
