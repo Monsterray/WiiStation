@@ -62,6 +62,11 @@ bool lightrec_mmap_inited = false;
 #include <ogc/cast.h>
 #include <ogc/cache.h>
 
+/* The "i" constraint in __set_gqr needs the register number as a constant. LTO links the call sites
+ * into this body first; the coverage build (PROBES=cov) compiles without LTO, so inline it there. */
+#if defined(PERF_PROF_COV) && PERF_PROF_COV
+static inline __attribute__((always_inline))
+#endif
 void CAST_SetGQR(s32 GQR, u32 typeL, s32 scaleL)
 {
 	//register u32 val = ((((scaleL)<<8)) | (typeL));

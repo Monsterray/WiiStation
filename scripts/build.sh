@@ -149,6 +149,7 @@ v_x=$(sed -n 's/.*<version>\(.*\)<\/version>.*/\1/p' Gamecube/release/apps/WiiSt
 #                 psxRcntUpdate and was 36-40% of every profile (2026-10-21)
 #   PROBES="-DPERF_PROF_TRACE=0"   pass your own defines
 # See the sub-gate comments in Gamecube/perf_prof.h for what each group costs.
+MAKE_EXTRA=()   # extra make variables of a preset (cov only)
 case "${PROBES:-all}" in
 	all)   PROBE_DEFINES="" ;;
 	light) PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0" ;;
@@ -161,6 +162,20 @@ case "${PROBES:-all}" in
 	# deep: every split used to rank the subsystems (Docs/PERFORMANCE_PLAN.md Part A) -- the GPU, the GTE
 	# and the SPU split on top of light. What chain_table.py --detail reads. Costs ~1% of wall.
 	deep)  PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_GPUSPLIT=1 -DPERF_PROF_GTE=1 -DPERF_PROF_SPU=1" ;;
+	# gate: light plus the full per-vblank signature (VSG3: every RAM word, all of VRAM, SPU mixer,
+	# output hash) for the A/B determinism gate (TEST_METHOD.md). Slower than light.
+	gate)  PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_VSIG3=1" ;;
+	# cov: light plus basic-block coverage of our own code (cov_NN.bin per game, scripts/cov_report.py).
+	# Much slower than light (a call per block): never for a timing or hash comparison.
+	# GCC drops -fsanitize-coverage at LTO, so the whole build is -fno-lto (and -g1 for line tables:
+	# cov_report.py maps blocks with addr2line). Without LTO, three things LTO hid need a fix, all
+	# compiled in only for cov: the zstd/lzma archives after libchdr (EXTRA_LIBS), psxmem.c inlines
+	# CAST_SetGQR (its asm needs a constant register), and perf_prof.c defines weak stubs for the
+	# symbols that dead stores in cdrIsoInit and one unreachable GL call reference.
+	# The cov run also records the full per-vblank guest record (VSG3, the same as gate): a coverage reference counts only when
+	# that record equals the gate run's, vblank for vblank (abcmp.py --refcheck; TEST_METHOD.md "How to test a change").
+	cov)   PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_VSIG3=1 -DPERF_PROF_COV=1 -fsanitize-coverage=trace-pc -fno-lto -g1"
+	       MAKE_EXTRA=("EXTRA_LIBS=-lzstd -llzma -lzlibstatic") ;;
 	# pmc: light plus Broadway's performance counters, for a hardware session.
 	pmc)   PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_VSIG=0 -DPERF_PROF_PMC=1" ;;
 	# hprof: light plus the sampling profiler (Gamecube/hprof.c, hprof_NN.bin per game,
@@ -248,7 +263,7 @@ case "${1:-debug}" in
 		make opengx.a $LIGHTREC.a lightning.a zstd.a lzma.a zlibstatic.a chdrstatic.a hbcagent.a smb2.a PROBE_DEFINES="$PROBE_DEFINES"
 		printf '%s' "$PROBE_DEFINES" > "$OGX_STAMP"
 		relink_if_deps_newer Gamecube/WiiSXRX_${DEBUG_NAME}${OGC_SUFFIX}.elf
-		make -C Gamecube -f Makefile_Wii $DEBUG_DIRS EXTRA_CFLAGS="$PROBE_DEFINES"
+		make -C Gamecube -f Makefile_Wii $DEBUG_DIRS EXTRA_CFLAGS="$PROBE_DEFINES" ${MAKE_EXTRA[@]+"${MAKE_EXTRA[@]}"}
 		mkdir -p Gamecube/build_${DEBUG_NAME}${OGC_SUFFIX} && printf '%s' "$PROBE_DEFINES" > "$PROBE_STAMP"
 		echo "Output: Gamecube/WiiSXRX_${DEBUG_NAME}${OGC_SUFFIX}.dol"
 		;;

@@ -221,7 +221,7 @@ rm -rf "$PROFILE/Dump/Frames" "$PROFILE/Dump/Audio"
 [ -f "$PROFILE/Logs/dolphin.log" ] && mv "$PROFILE/Logs/dolphin.log" "$PROFILE/Logs/dolphin.log.prev"
 # the logs a run leaves: an earlier run's must not pass for this one's (a run cut off before
 # its trace fired read the previous run's ptrace.log)
-rm -f "$S/perf.log" "$S/usbpad.log" "$S/tty.log" "$S/ptrace.log" "$S/vramio.log" "$S/atrace.log" "$S/lab.log" "$S/pcring.log" "$S/xfb.bin" "$S/"xfb_*.bin "$S/"vram_*.bin "$S/"vtl_*.bin "$S/"hprof_*.bin "$S/"vsig_*.bin "$S/"aq_*.bin
+rm -f "$S/perf.log" "$S/usbpad.log" "$S/tty.log" "$S/ptrace.log" "$S/vramio.log" "$S/atrace.log" "$S/lab.log" "$S/pcring.log" "$S/xfb.bin" "$S/"xfb_*.bin "$S/"vram_*.bin "$S/"vtl_*.bin "$S/"hprof_*.bin "$S/"vsig_*.bin "$S/"frm_*.bin "$S/"cov_*.bin "$S/"aq_*.bin
 cp "${AIN:-$P/autoinput.txt}" "$S/autoinput.txt"; cp "${SET:-$P/settingsRX2022.cfg}" "$S/settings.ini"
 # SMB_FROM=<settings.ini>: the share settings (smb* and RomDirSMB lines) of the user's own
 # file, appended unread and unprinted -- the password stays out of logs and run folders; the
@@ -358,6 +358,17 @@ ls "$OUT"/vtl_*.bin >/dev/null 2>&1 && echo "vtl: $(ls "$OUT"/vtl_*.bin | wc -l)
 # the per-vblank guest signatures (debug builds; scripts/vsig_cmp.py)
 for i in $(seq -w 1 64); do
 	"$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/vsig_$i.bin" "$OUT/vsig_$i.bin" >/dev/null 2>&1 || break
+done
+# the presented frames per chained game (gate and cov builds, "FRM2": Gamecube/perf_prof.c; scripts/abcmp.py)
+for i in $(seq -w 1 64); do
+	"$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/frm_$i.bin" "$OUT/frm_$i.bin" >/dev/null 2>&1 || break
+done
+# block coverage per chained game (PROBES=cov builds; scripts/cov_report.py)
+# (a game that failed to load leaves a gap: stop after three misses in a row, not the first)
+miss=0
+for i in $(seq -w 1 64); do
+	if "$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/cov_$i.bin" "$OUT/cov_$i.bin" >/dev/null 2>&1; then miss=0
+	else miss=$((miss + 1)); [ $miss -ge 3 ] && break; fi
 done
 # the output driver's requests per chained game (debug builds; scripts/aq_cmp.py)
 for i in $(seq -w 1 64); do
