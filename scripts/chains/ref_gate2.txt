@@ -1,0 +1,92 @@
+CHAIN
+# reference set chosen by scripts/cov_pick.py from covall.txt (block coverage, TEST_METHOD.md)
+300 sd:/wiistation/none.txt PadAutoAssign=1 ControllerType=1
+sd:/wiistation/isos/Formats/Frogger (USA) [PBP]
+Frogger (USA).pbp
+300 gpuPlugin=1
+sd:/wiistation/isos/Tests/ps1t_clipping
+clipping.exe
+600 sd:/wiistation/spyro_title.txt Core=1
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+300 sd:/wiistation/statecheck_padtest.txt PadAutoAssign=1 ControllerType=0
+sd:/wiistation/isos/Tests/PadTestDX
+padtest.cue
+300 gpuPlugin=0
+sd:/wiistation/isos/Tests/ps1t_rectangles
+rectangles.exe
+3000 Core=1
+sd:/wiistation/isos/Tests/ps1t_test-all
+test-all.exe
+300 gpuPlugin=2
+sd:/wiistation/isos/Tests/ps1t_bandwidth
+bandwidth.exe
+900 sd:/wiistation/none.txt PadAutoAssign=1 ControllerType=0
+sd:/wiistation/isos/Rayman (USA)
+Rayman (USA).cue
+300 gpuPlugin=1
+sd:/wiistation/isos/Tests/ps1t_bandwidth
+bandwidth.exe
+300 gpuPlugin=2
+sd:/wiistation/isos/Tests/ps1t_vram-to-vram-overlap
+vram-to-vram-overlap.exe
+300 gpuPlugin=0
+sd:/wiistation/isos/Tests/ps1t_lines
+lines.exe
+900 sd:/wiistation/none.txt PadAutoAssign=1 ControllerType=0 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Rayman (USA)
+Rayman (USA).cue
+300 gpuPlugin=2
+sd:/wiistation/isos/Tests/ps1t_lines
+lines.exe
+300 gpuPlugin=2
+sd:/wiistation/isos/Tests/ps1t_clut-cache
+clut-cache.exe
+1800 sd:/wiistation/spyro_title.txt gpuPlugin=1
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+300 gpuPlugin=2
+sd:/wiistation/isos/Tests/ps1t_rectangles
+rectangles.exe
+600 sd:/wiistation/none.txt PadAutoAssign=1 ControllerType=0
+sd:/wiistation/isos/Formats/Medievil [CHD]
+Medievil [U] [SCUS-94227].chd
+300
+sd:/wiistation/isos/Formats/Frogger (USA) [TOC]
+Frogger (USA).toc
+300
+sd:/wiistation/isos/Formats/Frogger (USA) [CBN]
+Frogger (USA).cbn
+300 gpuPlugin=0
+sd:/wiistation/isos/Tests/ps1t_mask-bit
+mask-bit.exe
+1800 sd:/wiistation/none.txt
+sd:/wiistation/isos/Final Fantasy VII/Final Fantasy VII 1
+Final Fantasy VII [U] [Disc 1] [SCUS-94163].cue
+300 gpuPlugin=2
+sd:/wiistation/isos/Tests/ps1t_mask-bit
+mask-bit.exe
+1500 sd:/wiistation/card_io_hle.txt PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=0
+sd:/wiistation/isos/Tests/card_io
+card_io.exe
+300 gpuPlugin=0
+sd:/wiistation/isos/Tests/ps1t_bandwidth
+bandwidth.exe
+300
+sd:/wiistation/isos/Formats/Frogger (USA) [CCD]
+Frogger (USA).ccd
+400
+sd:/wiistation/isos/Tests/ps1t_cdrom-getloc
+getloc.exe
+300
+sd:/wiistation/isos/Formats/Frogger (USA) [MDS]
+Frogger (USA).mds
+300 gpuPlugin=2
+sd:/wiistation/isos/Tests/ps1t_uv-interpolation
+uv-interpolation.exe
+300 gpuPlugin=1
+sd:/wiistation/isos/Tests/ps1t_clut-cache
+clut-cache.exe
+2400 sd:/wiistation/crash3_long_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
+sd:/wiistation/isos/Crash Bandicoot 3 - Warped
+Crash Bandicoot 3 - Warped [U] [SCUS-94244].cue

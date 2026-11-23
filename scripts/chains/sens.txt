@@ -1,0 +1,11 @@
+CHAIN
+# sensitivity test of the A/B gate (TEST_METHOD.md): SPU activity (Spyro, Soft Timed = gpuPlugin=1), Soft GPU (rectangles), CD+SPU (Medievil CHD)
+600 sd:/wiistation/spyro_title.txt gpuPlugin=1
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+300 gpuPlugin=0
+sd:/wiistation/isos/Tests/ps1t_rectangles
+rectangles.exe
+600 sd:/wiistation/none.txt PadAutoAssign=1 ControllerType=0
+sd:/wiistation/isos/Formats/Medievil [CHD]
+Medievil [U] [SCUS-94227].chd
