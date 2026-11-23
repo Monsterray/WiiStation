@@ -105,6 +105,21 @@ void play_session_end(const char *why);   /* SysClose(), the chain's end */
 #ifndef PERF_PROF_VSIG
 #define PERF_PROF_VSIG 1
 #endif
+/* PERF_PROF_VSIG3 (preset "gate"): the per-vblank signature also holds a hash of every RAM word,
+ * of the whole VRAM, of the SPU mixer, of the resampled output and of what the output driver stored
+ * (the file is "VSG5"; TEST_METHOD.md), and every present is synchronous and recorded in frm_NN.bin
+ * (a hash of each finished XFB, "FRM1"; layout in perf_prof.c). About 940 K word hashes per vblank,
+ * so a determinism-gate build only. The picture is in RAM under Dolphin only with XFB_RAM=1. */
+#ifndef PERF_PROF_VSIG3
+#define PERF_PROF_VSIG3 0
+#endif
+/* PERF_PROF_COV (preset "cov"): which basic blocks of our own code ran. The build adds
+ * -fsanitize-coverage=trace-pc (scripts/build.sh), which makes GCC call __sanitizer_cov_trace_pc at
+ * the start of every block; perf_prof.c sets one bit per call site and writes cov_NN.bin at each
+ * chained game's end (scripts/cov_report.py reads it). Slow (a call per block); coverage runs only. */
+#ifndef PERF_PROF_COV
+#define PERF_PROF_COV 0
+#endif
 #ifndef PERF_PROF_ACHIEVEMENTS
 #define PERF_PROF_ACHIEVEMENTS 0
 #endif
@@ -733,7 +748,10 @@ typedef struct {
 	 * which steers by Wii time, and may differ. perf.log "state:" at a chained game's end. */
 	uint32_t spu_feed_frames, spu_feed_hash;
 	uint32_t rs_out_frames, rs_out_hash;
-	uint32_t limit_debt_max;      /* FrameCap: largest debt carried, 100 us ticks */
+#if PERF_PROF_VSIG3
+	uint32_t drv_hash;            /* VSG5 "drv": FNV-1a over the bytes the output driver stored in its ring (perf_drv_bytes) */
+#endif
+	uint32_t limit_debt_max;     /* FrameCap: largest debt carried, 100 us ticks */
 	uint32_t limit_debt_drops;    /* FrameCap: stalls longer than the debt bound, remainder dropped */
 	uint64_t limit_drop_tb;       /* the first drop: Wii time base, and the limiter's tick then and due */
 	uint32_t limit_drop_now, limit_drop_due;
@@ -869,13 +887,47 @@ void perf_autoinput_event(unsigned vblank, unsigned mask);
 void perf_vram_event(unsigned kind, int x, int y, int w, int h, int a, int b);
 void perf_tty(const char *s);   /* the run's console text, for sd:/wiistation/tty.log */
 void perf_vtl_flush(int game);  /* the per-vblank timeline, to sd:/wiistation/vtl_NN.bin */
+#if PERF_PROF_COV
+void perf_cov_window(int on);   /* coverage counts only while on: go() around the Execute loop */
+#else
+static inline void perf_cov_window(int on) { (void)on; }
+#endif
 void perf_state_log(int game);  /* guest RAM/VRAM hashes at a chained game's end: perf.log "state:" */
 void perf_mem_closed(void);     /* the memory in use once a game is closed: perf.log "gameclose:" */
 /* One record per output-driver request (sdl.c callback, cube.c feed): where the mixer was
  * when the Wii asked, to aq_NN.bin at a chained game's end (scripts/aq_cmp.py). */
 void perf_aq_log(unsigned queued, int ppm);
+void perf_drop_note(void);   /* the first audio drop of a game: its vblank goes to perf.log */
 static inline unsigned perf_fnv(unsigned h, const short *s, int n)
 { while (n-- > 0) h = (h ^ (unsigned short)*s++) * 16777619u; return h; }
+#if PERF_PROF_VSIG3
+/* Gate and cov builds (VSG5, TEST_METHOD.md): the output drivers (dfsound/sdl.c, cube.c) hash what they
+ * store in their rings (perf_drv_bytes: a running byte-wise FNV-1a, so the split into chunks does not
+ * matter), and a present is synchronous (perf_frame_wait spins on the flag the copy-done callback
+ * clears, perf_frame_present hashes the finished XFB in the calling thread and records it). */
+static inline void perf_drv_bytes(const void *p, int n)
+{
+	const unsigned char *b = (const unsigned char *)p;
+	unsigned h = g_perf.drv_hash;
+	while (n-- > 0) h = (h ^ *b++) * 16777619u;
+	g_perf.drv_hash = h;
+}
+/* an integer (a ring index) mixed into the same running hash, as four bytes, low byte first */
+static inline void perf_drv_u32(unsigned v)
+{
+	unsigned h = g_perf.drv_hash;
+	int i;
+	for (i = 0; i < 4; i++, v >>= 8) h = (h ^ (v & 0xff)) * 16777619u;
+	g_perf.drv_hash = h;
+}
+int perf_frame_wait(volatile int *busy);   /* 1 once *busy is 0; 0 after ~3 s (logged) */
+void perf_frame_present(int kind, const void *xfb, int done);   /* kind 0 OpenGX copy, 1 soft copy, 2 mode change, 3 audio feed timeout marker */
+/* An output driver found its ring full. In gate and cov builds the feed never drops (a drop depends on how fast the Wii's audio DMA
+ * drained the ring, i.e. on host speed): the driver calls this in a loop, with *t0 = 0 on the first call. 1 = the thread slept a
+ * moment, test the ring again; 0 = it stayed full for ~3 s: logged, recorded as a marker frame (kind 3, hash 0xBAD0F00D) so abcmp
+ * refuses PROVEN, and the driver drops as before. */
+int perf_feed_stall(unsigned long long *t0);
+#endif
 void perf_stack_log(const char *where);   /* the main thread's deepest stack use: perf.log "stack:" */
 void perf_fatal_log(unsigned code, const char *reason);   /* ws_fatal: perf.log "fatal:" */
 void perf_ram_write(char who, unsigned madr, unsigned bytes);   /* "ramwatch": a DMA or HLE copy into guest RAM */
@@ -915,6 +967,11 @@ void perf_pad_event(unsigned pad, unsigned type, unsigned drv_btns, unsigned drv
 #define perf_silence(host, ms) ((void)0)
 #define perf_feedgap(ms) ((void)0)
 #define perf_aq_log(q, ppm) ((void)0)
+#define perf_drop_note() ((void)0)
+static inline void perf_drv_bytes(const void *p, int n) { (void)p; (void)n; }
+static inline void perf_drv_u32(unsigned v) { (void)v; }
+static inline int perf_frame_wait(volatile int *busy) { (void)busy; return 1; }
+static inline void perf_frame_present(int kind, const void *xfb, int done) { (void)kind; (void)xfb; (void)done; }
 static inline unsigned long long perf_now_us(void) { return 0; }
 static inline unsigned long long perf_now_ticks(void) { return 0; }
 static inline void perf_reset(void) {}
@@ -930,6 +987,7 @@ static inline void perf_autoinput_event(unsigned vblank, unsigned mask) { (void)
 static inline void perf_pc_sample(unsigned pc) { (void)pc; }
 static inline void perf_tty(const char *s) { (void)s; }
 static inline void perf_vtl_flush(int game) { (void)game; }
+static inline void perf_cov_window(int on) { (void)on; }
 static inline void perf_state_log(int game) { (void)game; }
 static inline void perf_mem_closed(void) {}
 static inline void perf_stack_log(const char *where) { (void)where; }

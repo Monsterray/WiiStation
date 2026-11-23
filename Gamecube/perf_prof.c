@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <malloc.h>
 #include <string.h>
+#include <unistd.h>           /* usleep: perf_feed_stall */
 #include <gccore.h>
 #include <ogc/lwp_watchdog.h>
 #include "ogc_compat.h"       /* WS_LIBOGC3 */
@@ -214,8 +215,11 @@ static void perf_xfb_write(const char *path)
 	FILE *f = fopen(path, "wb");
 	if (f) {
 		fwrite(hdr, 4, 2, f);
-		if (xfb[2])   /* FB_FRONT in SoftGPU/drawGX.c */
+		if (xfb[2]) {   /* FB_FRONT in SoftGPU/drawGX.c */
+			/* the GP wrote it behind the data cache: drop any stale lines before reading it cached */
+			DCInvalidateRange(MEM_K1_TO_K0(xfb[2]), g_xfb_w * g_xfb_h * 2);
 			fwrite(MEM_K1_TO_K0(xfb[2]), 2, g_xfb_w * g_xfb_h, f);
+		}
 		fclose(f);
 	}
 }
@@ -625,6 +629,18 @@ void perf_pad_event(unsigned pad, unsigned type, unsigned drv_btns, unsigned drv
 typedef struct { unsigned short wall, cpu, gpu, limit, spu, pres, jit; } vtl_t;   /* jit: Lightrec compiling */
 static vtl_t *vtl;
 static unsigned vtl_n;
+static unsigned drop_first_vbl;   /* M1: vblank records taken at the first audio drop of this game (perf_drop_note) */
+static int drop_seen;
+
+/* An output driver found its ring full and dropped frames. A drop depends on the host (how fast the consumer ran), so a first
+ * drop inside the record explains a DIFFER: perf.log "audio: ... first drop" names its vblank. */
+void perf_drop_note(void)
+{
+	if (!drop_seen) {
+		drop_seen = 1;
+		drop_first_vbl = vtl_n;
+	}
+}
 static uint64_t vtl_t0, vtl_cpu0, vtl_gpu0, vtl_lim0, vtl_spu0, vtl_jit0;
 extern unsigned long long lightrec_jit_ticks;   /* deps/lightrec/lightrec.c */
 static uint32_t vtl_pres0;
@@ -641,11 +657,196 @@ static inline unsigned short vtl_u16(uint64_t ticks)
  * VSG2 adds what goes into the guest from the host, to tell which parted first: a hash of
  * every CD sector the game read (cdriso.c ISOreadTrack) and their count, and Lightrec's
  * blocks compiled and code-buffer cleans (a full buffer frees the old blocks). */
-typedef struct { u32 ram, cycle, pc, cd, cdn, jitb, cleans; } vsig_t;
+typedef struct { u32 ram, cycle, pc, cd, cdn, jitb, cleans;
+#if PERF_PROF_VSIG3
+	u32 ramf, vram, spu, out;   /* VSG3 (PERF_PROF_VSIG3): full RAM, full VRAM, SPU mixer, resampled output */
+	u32 drv, frm;               /* VSG5: what the output driver stored (g_perf.drv_hash); presents issued so far (frm_n) */
+#endif
+} vsig_t;
 static vsig_t *vsig;
 u32 vsig_cd, vsig_cdn;
 extern unsigned int lightrec_jit_blocks, lightrec_code_cleans;   /* deps/lightrec */
 static unsigned int vsig_jit0, vsig_cleans0;   /* their values when this game began (perf_mem_closed) */
+
+#if PERF_PROF_VSIG3
+/* The presented-frame record (gate and cov builds). Dolphin copies the EFB to the XFB lazily and the VI
+ * flips its buffers at retrace, so the picture at "a vblank" depends on host timing (live4: the per-vblank
+ * XFB hash was never the same twice). What the guest does is a sequence of presents instead: each is made
+ * synchronous in these builds (SoftGPU/drawGX.c: the present waits for its copy-done callback), then the
+ * finished XFB is hashed here, in the calling (emulation) thread, never in an interrupt. The presents of
+ * one chained game go to frm_NN.bin beside vsig_NN.bin; the per-vblank record's `frm` says how many had
+ * been issued by that vblank.
+ *
+ * FORMAT (everything big-endian, as the Wii writes it; scripts read with ">I"):
+ *   vsig_NN.bin  "VSG5": u32 magic 0x56534735, u32 n (vblank records), then n records of 13 u32:
+ *                ram cycle pc cd cdn jitb cleans ramf vram spu out drv frm
+ *                ram/ramf: every 8th / every word of the 2 MiB RAM; cycle, pc: PSX; cd, cdn: CD sector hash and
+ *                count; jitb, cleans: Lightrec blocks compiled and code-buffer cleans in this game; vram: all
+ *                of VRAM; spu: SPU mixer output hash; out: resampled (48 kHz) output hash; drv: running FNV-1a
+ *                (byte-wise, offset basis 0 at the game's start) over the bytes sdl_feed/cube_feed stored in
+ *                their output ring (dropped frames are not hashed); frm: presents issued before this record.
+ *                (No xfb column: VSG4's per-vblank picture hash is gone.)
+ *   frm_NN.bin   "FRM2": u32 magic 0x46524d32, u32 n (presents stored), u32 issued (presents issued in the
+ *                game, can exceed n when FRM_MAX was reached), then n records of 5 u32:
+ *                seq  0-based number of the present in this game (frames recorded before the game's first
+ *                     vblank record, e.g. the mode-change frames, are in it too)
+ *                vbl  the vblank record count when it was issued (vtl_n: the present follows its vblank's record)
+ *                hash FNV-1a, offset basis 2166136261, over g_xfb_w, g_xfb_h and then the XFB as u32 words
+ *                     (YUYV, g_xfb_w*g_xfb_h/2 words); 0xBAD0F00D if its copy never completed (3 s timeout)
+ *                cfg  FNV-1a over the display configuration in force for that frame: the fields of the menu
+ *                     mode (vmode), mgvmode and the TV mode (*g_tv_mode), g_xfb_w/h, the copy taps
+ *                     (videoCopyTaps) with deflickerFilter, and the encoder's gamma and trap-filter shadows
+ *                     (vi_gamma_state, vi_trap_state in vi_encoder.c): the state the guest asked for, not
+ *                     the VI registers, which the retrace applies at its own time
+ *                kind 0 OpenGX copy (gx_vout_render), 1 soft-plugin copy (gc_vout_render), 2 mode-change frame
+ *                     (gx_vout_mode_changed: the black frame shown to the new mode), 3 audio feed timeout marker
+ *                     (perf_feed_stall: not a frame; hash 0xBAD0F00D; the output ring stayed full for 3 s)
+ * At most FRM_MAX presents are stored per game; `frm` and the header's `issued` keep counting. */
+#define FRM_MAX 65536
+typedef struct { u32 seq, vbl, hash, cfg, kind; } frm_t;
+static frm_t *frm_buf;
+static u32 frm_n;            /* presents issued in this game (also past FRM_MAX) */
+static u32 frm_timeouts;
+
+extern int vi_gamma_state, vi_trap_state;   /* vi_encoder.c: the last VIDEO_SetGamma / SetTrapFilter (-1: never) */
+
+static u32 frm_fnv(u32 h, u32 v)
+{
+	return (h ^ v) * 16777619u;
+}
+
+static u32 frm_mode_hash(u32 h, const GXRModeObj *m)
+{
+	int i;
+	if (!m)
+		return frm_fnv(h, 0xfffffffeu);
+	h = frm_fnv(h, m->viTVMode);
+	h = frm_fnv(h, m->fbWidth);
+	h = frm_fnv(h, m->efbHeight);
+	h = frm_fnv(h, m->xfbHeight);
+	h = frm_fnv(h, m->viXOrigin);
+	h = frm_fnv(h, m->viYOrigin);
+	h = frm_fnv(h, m->viWidth);
+	h = frm_fnv(h, m->viHeight);
+	h = frm_fnv(h, m->xfbMode);
+	h = frm_fnv(h, m->field_rendering);
+	h = frm_fnv(h, m->aa);
+	for (i = 0; i < 24; i++)
+		h = frm_fnv(h, ((const u8 *)m->sample_pattern)[i]);
+	for (i = 0; i < 7; i++)
+		h = frm_fnv(h, m->vfilter[i]);
+	return h;
+}
+
+static u32 frm_cfg_hash(void)
+{
+	extern GXRModeObj *vmode, *g_tv_mode;
+	extern GXRModeObj mgvmode;
+	extern unsigned g_xfb_w, g_xfb_h;
+	extern char deflickerFilter;
+	extern u8 *videoCopyTaps(u8 *modeTaps);
+	GXRModeObj *m = g_tv_mode ? g_tv_mode : vmode;
+	u32 h = 2166136261u;
+	int i;
+	h = frm_mode_hash(h, vmode);
+	h = frm_mode_hash(h, &mgvmode);
+	h = frm_mode_hash(h, g_tv_mode);
+	h = frm_fnv(h, g_xfb_w);
+	h = frm_fnv(h, g_xfb_h);
+	h = frm_fnv(h, (u32)deflickerFilter);
+	if (m) {
+		const u8 *t = videoCopyTaps(m->vfilter);
+		for (i = 0; i < 7; i++)
+			h = frm_fnv(h, t[i]);
+	}
+	h = frm_fnv(h, (u32)vi_gamma_state);
+	h = frm_fnv(h, (u32)vi_trap_state);
+	h = frm_fnv(h, (u32)VIDEO_GetCurrentTvMode());   /* the TV format libogc applied (VIDEO_Configure sets it synchronously) */
+	return h;
+}
+
+/* Wait for a present's copy-done callback to clear *busy (the callback runs in an interrupt; this
+ * thread only yields). 0 after ~3 s: logged, the present is then recorded as not completed. */
+int perf_frame_wait(volatile int *busy)
+{
+	u64 t0 = gettime();
+	while (*busy) {
+		if (gettime() - t0 > secs_to_ticks(3)) {
+			FILE *f = perf_log_open();
+			frm_timeouts++;
+			if (f) {
+				fprintf(f, "frame: copy of present %u did not finish in 3 s\n", (unsigned)frm_n);
+				perf_log_close(f);
+			}
+			return 0;
+		}
+		LWP_YieldThread();
+	}
+	return 1;
+}
+
+/* Hash the finished XFB `xfb` (the buffer the copy went to, read before the copy was issued: the
+ * rotation moves it afterwards) and record the present. done = 0: its copy did not complete. */
+void perf_frame_present(int kind, const void *xfb, int done)
+{
+	extern unsigned g_xfb_w, g_xfb_h;
+	extern GXRModeObj *vmode, *g_tv_mode;
+	u32 w = g_xfb_w, hgt = g_xfb_h, hash = 0xBAD0F00Du;
+	frm_t *r;
+	if (!frm_buf) {
+		frm_buf = (frm_t *)_mem2_malloc(FRM_MAX * sizeof(frm_t));
+		if (!frm_buf)
+			return;
+	}
+	if (!g_tv_mode && vmode) {   /* no switchToTVMode yet: the menu's mode and the copy Graphics() set up */
+		w = VIDEO_PadFramebufferWidth(vmode->fbWidth);
+		hgt = vmode->xfbHeight;
+	}
+	if (done && xfb && w && hgt) {
+		u32 k, n = w * hgt / 2;   /* YUYV: 2 bytes a pixel, 2 pixels a word */
+		const u32 *p = (const u32 *)MEM_K1_TO_K0(xfb);
+		DCInvalidateRange((void *)p, n * 4);   /* the GP wrote it behind the data cache */
+		hash = 2166136261u;
+		hash = frm_fnv(hash, w);
+		hash = frm_fnv(hash, hgt);
+		for (k = 0; k < n; k++)
+			hash = (hash ^ p[k]) * 16777619u;
+	}
+	if (frm_n < FRM_MAX) {
+		r = &frm_buf[frm_n];
+		r->seq = frm_n;
+		r->vbl = vtl_n;
+		r->hash = hash;
+		r->cfg = frm_cfg_hash();
+		r->kind = (u32)kind;
+	}
+	frm_n++;
+}
+
+/* The ring of an output driver (dfsound/sdl.c, cube.c) is full. A gate or cov build must not drop the rest of the feed: whether the
+ * ring is full depends on how fast the consumer drained it (the Wii's audio DMA runs in emulated Wii time, so a faster gate build
+ * fills it where the slower cov build does not), and a drop changes `drv`. So the feeding (emulation) thread sleeps until the
+ * consumer has freed room: the consumer is the SDL audio thread (woken by the AI DMA interrupt) or the AESND DSP callback (an
+ * interrupt), both run while this thread sleeps in usleep() (it does not spin or hold a lock; usleep lets lower priority threads and
+ * interrupts run). After ~3 s of Wii time: log it, record a marker frame, and tell the driver to drop. */
+int perf_feed_stall(unsigned long long *t0)
+{
+	u64 now = gettime();
+	if (!*t0) {
+		*t0 = now;
+	} else if (now - *t0 > secs_to_ticks(3)) {
+		FILE *f = perf_log_open();
+		if (f) {
+			fprintf(f, "audio: feed timeout at vblank %u (the output ring stayed full for 3 s: frames dropped)\n", vtl_n);
+			perf_log_close(f);
+		}
+		perf_frame_present(3, NULL, 0);   /* kind 3: a marker, hash 0xBAD0F00D; abcmp refuses PROVEN */
+		return 0;
+	}
+	usleep(500);
+	return 1;
+}
+#endif
 
 static void vsig_take(vsig_t *g)
 {
@@ -661,6 +862,27 @@ static void vsig_take(vsig_t *g)
 	g->cdn = vsig_cdn;
 	g->jitb = lightrec_jit_blocks - vsig_jit0;   /* this game's, so a game run twice in a chain compares */
 	g->cleans = lightrec_code_cleans - vsig_cleans0;
+#if PERF_PROF_VSIG3
+	/* VSG3: every word of RAM (ram samples only every 8th), the whole VRAM the plugin holds in
+	 * psxVuw, the SPU mixer's running hash and the resampled output's */
+	{
+		extern unsigned short *psxVuw;
+		u32 hf = 2166136261u, hv = 2166136261u;
+		for (k = 0; k < 0x200000 / 4; k++)
+			hf = (hf ^ w[k]) * 16777619u;
+		if (psxVuw) {
+			const u32 *v = (const u32 *)psxVuw;
+			for (k = 0; k < 1024 * 512 / 2; k++)
+				hv = (hv ^ v[k]) * 16777619u;
+		}
+		g->ramf = hf;
+		g->vram = hv;
+		g->spu = (u32)g_perf.spu_feed_hash;
+		g->out = (u32)g_perf.rs_out_hash;
+		g->drv = (u32)g_perf.drv_hash;
+		g->frm = frm_n;
+	}
+#endif
 }
 
 static void vtl_fill(vtl_t *v, uint64_t now)
@@ -764,6 +986,57 @@ void perf_aq_log(unsigned queued, int ppm)
 	r->out_hash = g_perf.rs_out_hash;
 }
 
+#if PERF_PROF_COV
+/* Block coverage (PERF_PROF_COV): the build compiles every block of our own code with a call to
+ * this function (-fsanitize-coverage=trace-pc); the return address names the block. One bit per
+ * instruction word of .text from __init, 4 MiB of address space (the DOL's .text is 3.6 MiB).
+ * The fast path is a load and a test; a bit is set once, atomically (the emulation thread, the
+ * audio thread and interrupt handlers all run instrumented code). cov_NN.bin per chained game:
+ * "COV2", the base address, the word count, then the bitmap; read by scripts/cov_report.py. */
+extern char __init[];
+#define COV_WORDS (0x400000u / 4)
+static u32 cov_bits[COV_WORDS / 32];
+
+/* The coverage window: bits are set only while go() runs the core (GamecubeMain.cpp, around the Execute
+ * loop). Loader, menu, loading bar and boot code outside it are not counted. Not cleared at open: go()
+ * is entered again after a disc-change prompt; cov_flush clears at the game's end. */
+static volatile int cov_on;
+void perf_cov_window(int on) { cov_on = on; }
+
+void __attribute__((no_sanitize_coverage, noinline)) __sanitizer_cov_trace_pc(void)
+{
+	if (!cov_on)
+		return;
+	u32 d = ((u32)__builtin_return_address(0) - (u32)__init) >> 2;
+	if (d < COV_WORDS && !(cov_bits[d >> 5] & (1u << (d & 31))))
+		__atomic_fetch_or(&cov_bits[d >> 5], 1u << (d & 31), __ATOMIC_RELAXED);
+}
+
+/* The cov build links without LTO. LTO deletes the dead stores in cdrIsoInit (cdriso.c, the CDR_*
+ * plugin table) and the unreachable glCopyTexSubImage2D call in gpuTexture.c, so these symbols were
+ * never defined; without LTO the linker wants them. Weak stubs, never called. */
+__attribute__((weak)) long CDR__configure(void) { return 0; }
+__attribute__((weak)) long CDR__test(void) { return 0; }
+__attribute__((weak)) void CDR__about(void) {}
+__attribute__((weak)) long CDR__setfilename(char *filename) { (void)filename; return 0; }
+__attribute__((weak)) void glCopyTexSubImage2D(unsigned t, int l, int x, int y, int a, int b, int w, int h)
+{ (void)t; (void)l; (void)x; (void)y; (void)a; (void)b; (void)w; (void)h; }
+
+static void cov_flush(int game)
+{
+	char path[40];
+	FILE *f;
+	unsigned hdr[3] = { 0x434f5632, (unsigned)__init, COV_WORDS };   /* "COV2": windowed */
+	snprintf(path, sizeof path, "sd:/wiistation/cov_%02d.bin", game);
+	if ((f = fopen(path, "wb"))) {
+		fwrite(hdr, sizeof hdr, 1, f);
+		fwrite(cov_bits, sizeof cov_bits, 1, f);
+		fclose(f);
+	}
+	memset(cov_bits, 0, sizeof cov_bits);
+}
+#endif
+
 /* A chained game's end (GamecubeMain.cpp chainNext): its timeline to vtl_NN.bin, then a fresh
  * one for the next game. Header: "VTL1", the shift, the vblank count. */
 void perf_vtl_flush(int game)
@@ -771,6 +1044,18 @@ void perf_vtl_flush(int game)
 	char path[40];
 	FILE *f;
 	unsigned hdr[3] = { 0x56544c32, VTL_SHIFT, vtl_n };   /* "VTL2": 7 fields */
+#if PERF_PROF_COV
+	cov_flush(game);
+#endif
+	if (drop_seen) {
+		FILE *lf = perf_log_open();
+		if (lf) {
+			fprintf(lf, "audio: game %d first drop at vblank %u\n", game, drop_first_vbl);
+			perf_log_close(lf);
+		}
+		drop_seen = 0;
+		drop_first_vbl = 0;
+	}
 	if (!vtl)
 		return;
 	snprintf(path, sizeof path, "sd:/wiistation/vtl_%02d.bin", game);
@@ -781,11 +1066,25 @@ void perf_vtl_flush(int game)
 	}
 	snprintf(path, sizeof path, "sd:/wiistation/vsig_%02d.bin", game);
 	if (vsig && (f = fopen(path, "wb"))) {
-		unsigned vh[2] = { 0x56534732, vtl_n };   /* "VSG2", then a vsig_t per vblank */
+		unsigned vh[2] = { PERF_PROF_VSIG3 ? 0x56534735 : 0x56534732, vtl_n };   /* "VSG5" (13 fields, format in the FRM1 comment above) or "VSG2", then a vsig_t per vblank */
 		fwrite(vh, sizeof vh, 1, f);
 		fwrite(vsig, sizeof(vsig_t), vtl_n, f);
 		fclose(f);
 	}
+#if PERF_PROF_VSIG3
+	/* the presents of this game: frm_NN.bin, "FRM2" (layout above vsig_t's use); always written, so a
+	 * missing file means the run did not finish this game */
+	snprintf(path, sizeof path, "sd:/wiistation/frm_%02d.bin", game);
+	if ((f = fopen(path, "wb"))) {
+		unsigned stored = frm_n < FRM_MAX ? frm_n : FRM_MAX;
+		unsigned fh[3] = { 0x46524d32, frm_buf ? stored : 0, frm_n };   /* "FRM2": stored n, issued total */
+		fwrite(fh, sizeof fh, 1, f);
+		if (frm_buf)
+			fwrite(frm_buf, sizeof(frm_t), stored, f);
+		fclose(f);
+	}
+	frm_n = 0;
+#endif
 	snprintf(path, sizeof path, "sd:/wiistation/aq_%02d.bin", game);
 	if (aq && (f = fopen(path, "wb"))) {
 		unsigned ah[2] = { 0x41513032, aq_n };   /* "AQ02", then an aq_t per request */

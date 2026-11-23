@@ -555,14 +555,31 @@ void __VISetGamma(VIGamma gamma)
 
 /* User Configurable */
 
+#if PERF_PROF_VSIG3
+extern int vi_gamma_state, vi_trap_state;   /* defined below the #endif */
+#endif
+
 void VIDEO_SetGamma(VIGamma gamma)
 {
+#if PERF_PROF_VSIG3
+  vi_gamma_state = (int)gamma;
+#endif
   __VISetGamma(gamma);
 }
 
 void VIDEO_SetTrapFilter(bool enable)
 {
+#if PERF_PROF_VSIG3
+    vi_trap_state = enable ? 1 : 0;
+#endif
     __VISetTrapFilter(enable);
 }
 
+#endif
+
+#if PERF_PROF_VSIG3
+/* What the guest last asked the encoder for (VIDEO_SetGamma / VIDEO_SetTrapFilter above): the display
+ * configuration hash of the presented-frame record (perf_prof.c, FRM1) uses these, not the I2C bus.
+ * -1: never set. Gate and cov builds only. */
+int vi_gamma_state = -1, vi_trap_state = -1;
 #endif

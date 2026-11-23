@@ -2445,10 +2445,12 @@ void go(void) {
 #if PERF_PLAY
 	playLogGo("go");
 #endif
+	perf_cov_window(1);         /* coverage window: from here to the end of the Execute loop */
 	do {
 		psxCpu->Execute();
 		achievements_flush();
 	} while (statetool_service());
+	perf_cov_window(0);
 	ach_shot_flush();           /* the unlock pictures of this stretch are files before the book can show them */
 	ach_toast_menu_opened();    /* a pop-up on screen: the menu opens the book on its achievement */
 	hb_phase("menu", "game stopped");
