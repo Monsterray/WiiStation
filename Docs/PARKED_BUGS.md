@@ -6,6 +6,24 @@ without doing the investigation a second time.
 
 ---
 
+## CTR and Game of Life: audio silences when played from the SMB share on the LRWii -- PARKED 2026-11-22
+
+Monty decided to park it (Q32). Card copies of the same games play clean.
+
+**Cause (measured).** Link bandwidth. The LRWii's Wi-Fi varies about 3x (150-470 KiB/s) while CTR's XA
+audio needs about 330 KB/s at the drive's 2x. Silences track the IOS receive count: about 4.1k recvs of
+about 3.3 KB give 11 silences; 11-15k recvs of about 1 KB give 100+.
+
+**Ruled out with measurements.** Pump CPU, batching, read-ahead depth.
+
+**To reproduce.** Load CTR (or Game of Life) from the SMB share on the LRWii and play with XA audio on;
+count the silences and the IOS recvs.
+
+**Possible fix later.** Fetch less: skip the sectors the XA channel filter throws away. That needs a
+per-image sector index.
+
+---
+
 ## Quit in Dolphin: "Unknown instruction 00000000" after exit(0) -- PARKED 2026-11-20
 
 Monty decided to park it (Q17). Pre-existing: old and new builds both do it.
