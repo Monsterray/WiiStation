@@ -1,5 +1,5 @@
 CHAIN
-# sensitivity test of the A/B gate (TEST_METHOD.md): SPU activity (Spyro, Soft Timed = gpuPlugin=1), Soft GPU (rectangles), CD+SPU (Medievil CHD)
+# sensitivity test of the A/B gate (Docs/archive/TEST_METHOD_HISTORY.md): SPU activity (Spyro, Soft Timed = gpuPlugin=1), Soft GPU (rectangles), CD+SPU (Medievil CHD)
 600 sd:/wiistation/spyro_title.txt gpuPlugin=1
 sd:/wiistation/isos/Spyro the Dragon
 Spyro the Dragon [NTSC-U] [SCUS-94228].cue

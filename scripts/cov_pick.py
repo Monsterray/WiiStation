@@ -1,12 +1,21 @@
-"""cov_pick.py IDX.json RUN CHAIN [--must N,N,...] [--min-gain B] [--out GATE.txt] [--only SUBSYSTEMS]
+"""cov_pick.py RUNS CHAINS [--must N,N,...] [--min-gain B] [--out GATE.txt] [--only SUBSYSTEMS]
 
-Chooses the reference set from a coverage-probe run (scripts/chains/cov_probe.txt run on a PROBES=cov
-build): greedy set cover over basic blocks, cost = the game's vblanks. Always takes the --must games
-first (e.g. the proven ref_gate lines), then the game with the most NEW blocks per vblank until no
-game adds --min-gain blocks (default 20). Prints each pick with its gain, the running total per
-subsystem at the end, and writes the chain file when --out is given.
+Chooses the reference set from coverage-probe runs: greedy set cover over basic blocks, cost = the game's
+vblanks. RUNS is one folder with cov_NN.bin files, or several joined with commas (one per probe part); CHAINS
+is the matching chain file(s) in the same order. Game numbers run on across the parts (part 2 starts after the
+last game of part 1). Always takes the --must games first (e.g. the proven ref_gate lines), then the game with
+the most NEW blocks per vblank until no game adds --min-gain blocks (default 20). Prints each pick with its gain,
+the running total per subsystem at the end, and writes the chain file when --out is given.
+
+How to get the inputs (the probe chain is generated, not kept in the repo):
+  1. python scripts/make_cov_probe.py scripts/chains/cov_probe.txt   writes cov_probe1.txt ... (30 games each)
+  2. for each part: bash scripts/wsx.sh covbase scripts/chains/cov_probeN.txt   (cov build + chain run, minutes;
+     keeps the store C:/wiistation-lib/cov/<rev12>_cw_cov_probeN_<key>/ with bins/ and idx.json)
+  3. python scripts/cov_pick.py STORE1/bins,STORE2/bins,... scripts/chains/cov_probe1.txt,... --must ... --out NEW.txt
+     (a store's idx.json is found next to its bins/; pass --idx FILE to name another)
 
 --only a,b  count only those subsystems (cov_report.SUBSYSTEMS names) when judging gain
+--idx FILE  the idx.json of the cov build (default: ../idx.json of the first RUN)
 """
 import os
 import re
@@ -37,16 +46,24 @@ def main():
     a = sys.argv[1:]
     if len(a) < 3:
         sys.exit(__doc__)
-    idx, run, chain = a[0], a[1], a[2]
-    opt = {"--must": "", "--min-gain": "20", "--out": None, "--only": "", "--overhead": "300"}
-    for k in range(3, len(a), 2):
+    runs, chains = a[0].split(","), a[1].split(",")
+    chain = chains[0]
+    if len(runs) != len(chains):
+        sys.exit("cov_pick: %d runs but %d chains" % (len(runs), len(chains)))
+    opt = {"--must": "", "--min-gain": "20", "--out": None, "--only": "", "--overhead": "300", "--idx": None}
+    for k in range(2, len(a), 2):
         opt[a[k]] = a[k + 1]
+    idx = opt["--idx"] or os.path.join(os.path.dirname(os.path.abspath(runs[0])), "idx.json")
     sites = cov_report.table(idx)
     only = set(x for x in opt["--only"].split(",") if x)
     count = {s[0] for s in sites if not only or cov_report.subsystem(s[1], s[2]) in only}
-    ents = chain_entries(chain)
-    games = cov_report.run_games(run)
-    cov = {g: cov_report.covered_set(run, g) & count for g in games}
+    ents, games, cov = [], [], {}
+    for run, ch in zip(runs, chains):
+        off, part = len(ents), chain_entries(ch)
+        ents += part
+        for g in cov_report.run_games(run):
+            games.append(off + g)
+            cov[off + g] = cov_report.covered_set(run, g) & count
     # cost: the game's vblanks plus a per-game start/stop overhead (about 5 s of host time, 300 vblanks)
     over = int(opt["--overhead"])
     cost = {g: over + (int(re.match(r"\d+", ents[g - 1][1]).group(0)) if g - 1 < len(ents) else 600) for g in games}
@@ -72,7 +89,7 @@ def main():
     cov_report.summarize(sites, {x: 1 for x in have}, "PICKED")
     if opt["--out"]:
         with open(opt["--out"], "w", newline="\n") as f:
-            f.write("CHAIN\n# reference set chosen by scripts/cov_pick.py from %s (block coverage, TEST_METHOD.md)\n" % os.path.basename(chain))
+            f.write("CHAIN\n# reference set chosen by scripts/cov_pick.py from %s (block coverage, Docs/TEST_METHOD_DESIGN.md)\n" % ",".join(os.path.basename(c) for c in chains))
             for g, _ in picked:
                 e = ents[g - 1]
                 for p in e[0]:

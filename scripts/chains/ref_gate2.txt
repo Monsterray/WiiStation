@@ -1,5 +1,5 @@
 CHAIN
-# reference set chosen by scripts/cov_pick.py from covall.txt (block coverage, TEST_METHOD.md)
+# reference set chosen by scripts/cov_pick.py from the make_cov_probe.py chains (block coverage, Docs/TEST_METHOD_DESIGN.md)
 300 sd:/wiistation/none.txt PadAutoAssign=1 ControllerType=1
 sd:/wiistation/isos/Formats/Frogger (USA) [PBP]
 Frogger (USA).pbp
