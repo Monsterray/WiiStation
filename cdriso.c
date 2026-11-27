@@ -51,6 +51,7 @@
 #include "Gamecube/fileBrowser/smb2dev.h"
 #include "cdriso.h"
 #include "cdimg_util.h"
+#include "cd_formats.h"
 
 #define OFF_T_MSB ((off_t)1 << (sizeof(off_t) * 8 - 1))
 
@@ -786,18 +787,14 @@ static int parsetoc(const char *isofile) {
 	numtracks = 0;
 
 	// copy name of the iso and change extension from .bin to .toc
-	strncpy(tocname, isofile, sizeof(tocname));
-	tocname[MAXPATHLEN - 1] = '\0';
-	if (strlen(tocname) >= 4) {
-		strcpy(tocname + strlen(tocname) - 4, ".toc");
-	}
-	else {
+	/* cd_path_with_ext: the extension is replaced whatever its length (a fixed 4-character cut made "Game.cbin"
+	 * into "Game..toc") */
+	if (!cd_path_with_ext(tocname, sizeof(tocname), isofile, ".toc"))
 		return -1;
-	}
 
 	if ((fi = fopen(tocname, "r")) == NULL) {
 		// try changing extension to .cue (to satisfy some stupid tutorials)
-		strcpy(tocname + strlen(tocname) - 4, ".cue");
+		cd_path_with_ext(tocname, sizeof(tocname), isofile, ".cue");
 		if ((fi = fopen(tocname, "r")) == NULL) {
 			// if filename is image.toc.bin, try removing .bin (for Brasero)
 			strcpy(tocname, isofile);
@@ -972,8 +969,9 @@ static int parsecue(const char *isofile) {
 	if (strlen(cuename) >= 4) {
 		// If 'isofile' is a '.cd<X>' file, use it as a .cue file
 		//  and don't try to search the additional .cue file
-		if (strncasecmp(cuename + strlen(cuename) - 4, ".cd", 3) != 0 )
-			strcpy(cuename + strlen(cuename) - 4, ".cue");
+		if (strncasecmp(cuename + strlen(cuename) - 4, ".cd", 3) != 0 &&
+		    !cd_path_with_ext(cuename, sizeof(cuename), isofile, ".cue"))	/* any extension length: Game.cbin -> Game.cue */
+			return -1;
 	}
 	else {
 		return -1;
@@ -1132,14 +1130,8 @@ static int parseccd(const char *isofile) {
 	numtracks = 0;
 
 	// copy name of the iso and change extension from .img to .ccd
-	strncpy(ccdname, isofile, sizeof(ccdname));
-	ccdname[MAXPATHLEN - 1] = '\0';
-	if (strlen(ccdname) >= 4) {
-		strcpy(ccdname + strlen(ccdname) - 4, ".ccd");
-	}
-	else {
+	if (!cd_path_with_ext(ccdname, sizeof(ccdname), isofile, ".ccd"))
 		return -1;
-	}
 
 	if ((fi = fopen(ccdname, "r")) == NULL) {
 		return -1;
@@ -1176,13 +1168,15 @@ static int parseccd(const char *isofile) {
 		 * picked, and it shows the .ccd and hides its .img, so cdHandle was the
 		 * 789-byte sheet here (ISOopen swaps to the .img only later): every CCD
 		 * game had a last track 150 sectors long and a lead-out at 00:04:00. */
-		static const char *exts[] = { ".img", ".IMG", ".bin", ".BIN" };
+		const char *const *exts = cd_sheet_data_exts(".ccd");		/* .img, then .bin, each in both cases */
 		int64_t size = -1;   /* 64 bits: an .img past 2 GiB came out negative */
-		size_t i;
+		int i;
 
-		for (i = 0; size < 0 && i < sizeof(exts) / sizeof(exts[0]); i++) {
+		for (i = 0; size < 0 && exts[i / 2]; i++) {
 			FILE *img;
-			strcpy(ccdname + strlen(ccdname) - 4, exts[i]);
+			if (!(i & 1) ? !cd_path_with_ext(ccdname, sizeof(ccdname), isofile, exts[i / 2])
+			             : !cd_path_with_ext_upper(ccdname, sizeof(ccdname), isofile, exts[i / 2]))
+				continue;
 			if ((img = fopen(ccdname, "rb")) != NULL) {
 				size = cd_file_size(img);
 				fclose(img);
@@ -1208,14 +1202,8 @@ static int parsemds(const char *isofile) {
 	numtracks = 0;
 
 	// copy name of the iso and change extension from .mdf to .mds
-	strncpy(mdsname, isofile, sizeof(mdsname));
-	mdsname[MAXPATHLEN - 1] = '\0';
-	if (strlen(mdsname) >= 4) {
-		strcpy(mdsname + strlen(mdsname) - 4, ".mds");
-	}
-	else {
+	if (!cd_path_with_ext(mdsname, sizeof(mdsname), isofile, ".mds"))
 		return -1;
-	}
 
 	if ((fi = fopen(mdsname, "rb")) == NULL) {
 		return -1;
@@ -1782,14 +1770,8 @@ static int opensubfile(const char *isoname) {
 	char		subname[MAXPATHLEN];
 
 	// copy name of the iso and change extension from .img to .sub
-	strncpy(subname, isoname, sizeof(subname));
-	subname[MAXPATHLEN - 1] = '\0';
-	if (strlen(subname) >= 4) {
-		strcpy(subname + strlen(subname) - 4, ".sub");
-	}
-	else {
+	if (!cd_path_with_ext(subname, sizeof(subname), isoname, ".sub"))
 		return -1;
-	}
 
 	subHandle = fopen(subname, "rb");
 	cd_sub_path[0] = 0;
@@ -1827,19 +1809,12 @@ static int opensbifile(const char *isoname) {
 	char		sbiname[MAXPATHLEN], disknum[MAXPATHLEN] = "0";
 	int		s;
 
-	strncpy(sbiname, isoname, sizeof(sbiname));
-	sbiname[MAXPATHLEN - 1] = '\0';
-	if (strlen(sbiname) >= 4) {
-		if (cdrIsoMultidiskCount > 1) {
-			sprintf(disknum, "_%i.sbi", cdrIsoMultidiskSelect + 1);
-			strcpy(sbiname + strlen(sbiname) - 4, disknum);
-		}
-		else
-			strcpy(sbiname + strlen(sbiname) - 4, ".sbi");
-	}
-	else {
+	if (cdrIsoMultidiskCount > 1)
+		snprintf(disknum, sizeof disknum, "_%i.sbi", cdrIsoMultidiskSelect + 1);		/* replaces the extension: Game_2.sbi */
+	else
+		strcpy(disknum, ".sbi");
+	if (!cd_path_with_ext(sbiname, sizeof(sbiname), isoname, disknum))
 		return -1;
-	}
 
 	s = cd_file_size(cdHandle) / 2352;
 
@@ -2342,21 +2317,15 @@ static long CALLBACK ISOopen(void) {
 	if (ftello(cdHandle) < 2352 * 0x10) {
 		/* .mdf: the .mds is only the sheet (the browser lists both); picking it read sectors out of
 		 * the 550-byte sheet and the game never started, with no message (cd_audit.txt, 2026-10-21) */
-		static const char *exts[] = { ".bin", ".BIN", ".img", ".IMG", ".mdf", ".MDF" };
+		const char *const *exts = cd_data_exts();		/* .bin, .img, .mdf, each in both cases */
 		FILE *tmpf = NULL;
-		size_t i;
-		char *p;
+		int i;
 
-		strncpy(alt_bin_filename, bin_filename, sizeof(alt_bin_filename));
-		alt_bin_filename[MAXPATHLEN - 1] = '\0';
-		if (strlen(alt_bin_filename) >= 4) {
-			p = alt_bin_filename + strlen(alt_bin_filename) - 4;
-			for (i = 0; i < sizeof(exts) / sizeof(exts[0]); i++) {
-				strcpy(p, exts[i]);
-				tmpf = fopen(alt_bin_filename, "rb");
-				if (tmpf != NULL)
-					break;
-			}
+		for (i = 0; tmpf == NULL && exts[i / 2]; i++) {
+			if (!(i & 1) ? !cd_path_with_ext(alt_bin_filename, sizeof(alt_bin_filename), bin_filename, exts[i / 2])
+			             : !cd_path_with_ext_upper(alt_bin_filename, sizeof(alt_bin_filename), bin_filename, exts[i / 2]))
+				continue;
+			tmpf = fopen(alt_bin_filename, "rb");
 		}
 		if (tmpf != NULL) {
 			bin_filename = alt_bin_filename;

@@ -27,6 +27,7 @@
  * account when the card has the set (Gamecube/ach_ra_cache.h). */
 #ifdef HW_RVL
 #include "achievements.h"
+#include "cd_formats.h"
 #include "deps/rcheevos/include/rc_client.h"
 #include "deps/rcheevos/include/rc_consoles.h"
 #include "deps/rcheevos/include/rc_hash.h"
@@ -1293,7 +1294,7 @@ int achievements_official_load(const char *image)
 	rc_client_set_unpromoted_enabled(client, achievementUnofficial != 0);
 	rc_client_set_encore_mode_enabled(client, achievementEncore != 0 || local_planned > 0);
 	rc_client_set_spectator_mode_enabled(client, achievementSpectator != 0 || local_mode);   /* scripted runs, and Local: nothing reaches the account */
-	if (image && strlen(image) > 4 && !strcasecmp(image + strlen(image) - 4, ".exe")) {
+	if (image && cd_is_exe(image)) {
 		SysPrintf("Achievements: a .exe has no disc to identify; no achievements for it\n");
 		snprintf(state, sizeof state, "None: a .exe has no disc");
 		warn_screen(ACH_CARD_EXE_TITLE, ACH_CARD_EXE_DESC);

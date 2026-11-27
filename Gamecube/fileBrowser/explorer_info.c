@@ -1,5 +1,6 @@
 /* See explorer_info.h. */
 #include "explorer_info.h"
+#include "../../cd_formats.h"
 #include <string.h>
 #if defined(_WIN32) && !defined(__MINGW32__)	/* the host test under clang for Windows has no strings.h */
 #define strcasecmp  _stricmp
@@ -7,12 +8,6 @@
 #else
 #include <strings.h>
 #endif
-
-/* The extensions the disc loader opens (fileBrowser-libfat.c discExts), plus M3U for a playlist.
- * The tag is the extension in capitals. */
-static const char *const FORMATS[] = {
-	"CHD", "CUE", "BIN", "ISO", "PBP", "M3U", "IMG", "MDF", "MDS", "CCD", "TOC", "CBN", "EXE", 0
-};
 
 static const char *baseName(const char *path)
 {
@@ -25,19 +20,8 @@ static const char *baseName(const char *path)
 
 const char *ei_format(const char *name)
 {
-	const char *dot = 0, *p;
-	int i;
-	if (!name)
-		return 0;
-	for (p = baseName(name); *p; p++)
-		if (*p == '.')
-			dot = p;
-	if (!dot || dot[1] == 0)
-		return 0;
-	for (i = 0; FORMATS[i]; i++)
-		if (strcasecmp(dot + 1, FORMATS[i]) == 0)
-			return FORMATS[i];
-	return 0;
+	const cd_format *f = cd_format_of(name);		/* the one table of formats: cd_formats.c; the tag is the extension in capitals */
+	return f ? f->label : 0;
 }
 
 int ei_wants_disc_count(const char *name)

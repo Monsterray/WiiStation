@@ -143,7 +143,7 @@ static void keys(void)
 	CHECK(!strcmp(k, "spyro the dragon 2 - ripto's rage") && d == 0);
 	nd_key("Crash_Bandicoot   3 [SCUS-94244]", k, sizeof k, &d, &t);
 	CHECK(!strcmp(k, "crash bandicoot 3") && d == 0);
-	CHECK(nd_is_image("a.CUE") && nd_is_image("a.chd") && !nd_is_image("a.pdf") && !nd_is_image("Mr. Driller"));
+	CHECK(nd_is_image("a.CUE") && nd_is_image("a.chd") && !nd_is_image("a.pdf") && !nd_is_image("Mr. Driller") && nd_is_image("a.cbin") && nd_is_image("a.cbn"));
 }
 
 static void ff9(void)

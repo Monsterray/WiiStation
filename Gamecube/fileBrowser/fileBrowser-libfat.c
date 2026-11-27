@@ -32,6 +32,8 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include "fileBrowser.h"
+#include "../../cd_formats.h"
+#include "../../cdimg_util.h"
 #include <sdcard/gcsd.h>
 #include <ogc/lwp_watchdog.h>
 #include "../perf_prof.h"
@@ -278,33 +280,15 @@ static bool isCueCcdFileExist(const char *filePath, const char *fileName, const 
     }
 }
 
-// Case-insensitive suffix check -- Wii SD/USB storage is FAT via libfat,
-// which is case-preserving but not case-sensitive for lookups, so this
-// matches ".CUE"/".cue"/etc equally without needing a separate check per case.
-static bool hasExt(const char *name, const char *ext) {
-    size_t nameLen = strlen(name);
-    size_t extLen = strlen(ext);
-    if (extLen > nameLen) return false;
-    return strcasecmp(name + (nameLen - extLen), ext) == 0;
-}
-
-/* The files the disc loader opens (cdriso.c; README "Disc images"). Everything else -- .sub,
- * .sbi, notes, covers, archives -- is not listed: the browser used to list every file, and
- * picking one of those did nothing. Suffix match, not substring: a file named e.g.
- * "readme.cue.txt" is not a .cue. */
-static const char *const discExts[] = {
-    ".cue", ".ccd", ".toc", ".mds", ".iso", ".pbp", ".cbn", ".chd", ".exe",
-    ".m3u",                        /* a playlist of one game's discs (m3u.h); the SD, SMB and DVD listings all come through here */
-    ".bin", ".img", ".mdf",        /* data files: hidden again below when their sheet is there */
-};
-
+/* The files the disc loader opens (cdriso.c; README "Disc images") are listed; everything else -- .sub,
+ * .sbi, notes, covers, archives -- is not: the browser used to list every file, and picking one of those
+ * did nothing. The formats are the one table in cd_formats.c (suffix match, not substring: a file named e.g.
+ * "readme.cue.txt" is not a .cue; the data files .bin/.img/.mdf are hidden again below when their sheet is
+ * there). Wii SD/USB storage is FAT via libfat: case-preserving, not case-sensitive, so ".CUE" and ".cue"
+ * are the same format. */
 static bool isFileOk(const char *filePath, const char *fileName) {
-    size_t k;
     (void)filePath;
-    for (k = 0; k < sizeof(discExts) / sizeof(discExts[0]); k++)
-        if (hasExt(fileName, discExts[k]))
-            return true;
-    return false;
+    return cd_format_listed(fileName) != 0;
 }
 
 /* A multi-track rip's "<name> (Track N).bin" beside "<name>.cue": one entry per game, not one
@@ -318,7 +302,7 @@ static bool isTrackOfSheet(const fileBrowser_file *entries, int count, int idx)
         const char *cue = strrchr(entries[j].name, '/');
         size_t base;
         cue = cue ? cue + 1 : entries[j].name;
-        if (j == idx || (entries[j].attr & FILE_BROWSER_ATTR_DIR) || !hasExt(cue, ".cue"))
+        if (j == idx || (entries[j].attr & FILE_BROWSER_ATTR_DIR) || !cd_ext_is(cue, ".cue"))
             continue;
         base = strlen(cue) - 4;
         if (strlen(bin) > base + 8 && strncasecmp(bin, cue, base) == 0 && strncasecmp(bin + base, " (Track ", 8) == 0)
@@ -346,7 +330,7 @@ static bool hasPairedSheet(const fileBrowser_file *entries, int count, int idx, 
         other = other ? other + 1 : entries[j].name;
         if (j == idx || (entries[j].attr & FILE_BROWSER_ATTR_DIR))
             continue;
-        if (strlen(other) == baseLen + 4 && strncasecmp(other, bin, baseLen) == 0 && hasExt(other, sheetExt))
+        if (strlen(other) == baseLen + 4 && strncasecmp(other, bin, baseLen) == 0 && cd_ext_is(other, sheetExt))
             return true;
     }
     return false;
@@ -410,12 +394,12 @@ int fileBrowser_libfat_readDir(fileBrowser_file* file, fileBrowser_file** dir){
 			const char *nm = strrchr(entries[k].name, '/');
 			nm = nm ? nm + 1 : entries[k].name;
 			if (!(entries[k].attr & FILE_BROWSER_ATTR_DIR) &&
-			    ((hasExt(nm, ".bin") && (hasPairedSheet(entries, i, k, ".cue") ||
+			    ((cd_ext_is(nm, ".bin") && (hasPairedSheet(entries, i, k, ".cue") ||
 			                             hasPairedSheet(entries, i, k, ".toc") ||
 			                             isTrackOfSheet(entries, i, k))) ||
-			     (hasExt(nm, ".img") && (hasPairedSheet(entries, i, k, ".ccd") ||
+			     (cd_ext_is(nm, ".img") && (hasPairedSheet(entries, i, k, ".ccd") ||
 			                             hasPairedSheet(entries, i, k, ".cue"))) ||
-			     (hasExt(nm, ".mdf") && hasPairedSheet(entries, i, k, ".mds"))))
+			     (cd_ext_is(nm, ".mdf") && hasPairedSheet(entries, i, k, ".mds"))))
 				continue;
 			if (kept != k)
 				entries[kept] = entries[k];

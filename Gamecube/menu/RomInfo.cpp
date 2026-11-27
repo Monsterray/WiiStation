@@ -7,6 +7,7 @@
 #include "../wiiSXconfig.h"
 #include "../../psxcommon.h"
 #include "../../achievements.h"
+#include "../../cd_formats.h"
 
 extern "C" {
 #include "../fileBrowser/fileBrowser.h"   /* isoFile */
@@ -28,8 +29,7 @@ static const char *fileName(void)
 /* A .exe is a program, not a disc: it has no label, serial, tracks or achievements */
 static bool loadedIsExe(void)
 {
-	size_t n = strlen(isoFile.name);
-	return n > 4 && !strcasecmp(isoFile.name + n - 4, ".exe");
+	return cd_is_exe(isoFile.name) != 0;
 }
 
 static bool nothingLoaded(void) { return !isoFile.name[0]; }

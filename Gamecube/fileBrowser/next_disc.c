@@ -1,30 +1,14 @@
 /* Finds the other discs of the game that is playing. See next_disc.h. */
 #include "next_disc.h"
+#include "../../cd_formats.h"
 
 #include <stdio.h>
 #include <string.h>
 
 static int lc(int c) { return (c >= 'A' && c <= 'Z') ? c + 32 : c; }
 
-static int eqi(const char *a, const char *b)
-{
-	for (; *a && *b; a++, b++)
-		if (lc((unsigned char)*a) != lc((unsigned char)*b)) return 0;
-	return *a == *b;
-}
-
-/* Extensions the loader opens, best first: a .cue beats the .bin beside it. */
-static const char *const exts[] = { "cue", "chd", "pbp", "iso", "ccd", "mds", "toc", "cbn", "img", "bin", "mdf", NULL };
-
-static int ext_rank(const char *name)
-{
-	const char *dot = strrchr(name, '.');
-	int i;
-	if (!dot) return -1;
-	for (i = 0; exts[i]; i++)
-		if (eqi(dot + 1, exts[i])) return i;
-	return -1;
-}
+/* The extensions the loader opens, best first (a .cue beats the .bin beside it): the one table, cd_formats.c. */
+static int ext_rank(const char *name) { return cd_format_rank(name); }
 
 int nd_is_image(const char *name) { return ext_rank(name) >= 0; }
 

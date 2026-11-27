@@ -143,6 +143,7 @@ int main(int argc, char **argv)
 	fmt("Frogger (USA).ccd", "CCD");
 	fmt("Frogger (USA).toc", "TOC");
 	fmt("Medievil.cbn", "CBN");
+	fmt("Medievil.CBIN", "CBIN");
 	fmt("Final Fantasy IX (USA).m3u", "M3U");
 	fmt("Frogger (USA).img", "IMG");
 	fmt("Frogger (USA).mdf", "MDF");

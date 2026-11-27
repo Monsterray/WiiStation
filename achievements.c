@@ -22,6 +22,7 @@
  * one earn rc_client's set into the same kind of journal. achievements_official.c hands over the
  * set's entries (achievements_ra_*); the player table, the bits and the journal are Local mode's. */
 #include "achievements.h"
+#include "cd_formats.h"
 #include "Gamecube/perf_prof.h"
 #include "Gamecube/ach_progress.h"
 #include "Gamecube/ach_boards.h"
@@ -845,8 +846,7 @@ void achievements_idle(void)
 const char *achievements_status(void)
 {
     static char line[96];
-    size_t n = strlen(achievementImage);
-    if (n > 4 && !strcasecmp(achievementImage + n - 4, ".exe"))
+    if (cd_is_exe(achievementImage))
         return "None: a .exe has no disc";
     switch (achievementsEnabled) {
     case ACH_OFF:
