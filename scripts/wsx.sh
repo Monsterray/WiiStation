@@ -68,7 +68,7 @@
 #                                   (abcmp.py --refcheck). No BASE reference: NOT PROVEN, "run wsx.sh covbase at BASE" or ABC_BASE_COV=1
 #                                   (builds it; ABC_*_REV must be commits, not WORKTREE). Each reference costs a cov build + chain run
 #                                   (+25 min the first time, cached in C:/wiistation-lib/cov). Without ABC_NEW_COV, added or rewritten code is NOT PROVEN.
-#                                   Minutes long: run_in_background (TEST_METHOD.md)
+#                                   Minutes long: run_in_background (Docs/TEST_METHOD.md)
 #   scripts/wsx.sh covbase [CHAIN]                        coverage reference of CHAIN at HEAD (cov build, chain run, check complete)
 #                                   into C:/wiistation-lib/cov/<rev12>_cw_<chain>_<key>/ with bins/ (hit sets, per-vblank record, run
 #                                   settings: what abcmp.py --refcheck needs; run once per BASE you want to judge against;
@@ -114,28 +114,9 @@ dolphin_running() { bash "$REPO/scripts/profile.sh" dolphin-busy ANY; }
 # file is hashed as a "== missing" marker, never left out. wsx.sh itself is not in it (it churns): the settings it writes
 # into a run are measured instead (settings.cfg, dolphin-options.txt: abcmp.py --refcheck). The game files themselves are
 # not in it: ABC_RERUN_BASE=1 after changing those.
-# chain_key is scripts/chain_key.py (one process: the shell version below forked a `cat` for each of about 180 input files, 1 s at full
-# speed and 5-7 s on a throttled PC, and is run by every abcheck); it hashes exactly the same bytes, and chain_key_sh stays as the
-# reference that abcheck_selftest.py compares it with (WSX_CHAIN_KEY_SH=1 runs the shell one).
-chain_key() {
-	if [ -n "${WSX_CHAIN_KEY_SH:-}" ]; then chain_key_sh "$@"; else "$PYTHON" "$REPO/scripts/chain_key.py" "$REPO" "$P" "$1"; fi
-}
-chain_key_sh() {
-	local cf="$1" f ins=()
-	while IFS= read -r f; do [ -n "$f" ] && ins+=("$REPO/scripts/autoinput/$f"); done < <(tr -d '\r' < "$cf" | sed -n -E 's|^[0-9]+[[:space:]]+sd:/wiistation/([^[:space:]]+).*|\1|p' | sort -u)
-	while IFS= read -r f; do [ -n "$f" ] && ins+=("$f"); done < <(
-		{ echo "$REPO/scripts/dolphin_run.sh"; echo "$REPO/scripts/profile.sh"; echo "$P/autoinput_none.txt"
-		  for f in "$P" "$REPO/profiles/template"; do
-			if [ -d "$f" ]; then find "$f" -type f; else echo "$f/MISSING"; fi
-		  done; } | LC_ALL=C sort -u)
-	{
-		echo "== chain"; cat "$cf"
-		for f in ${ins[@]+"${ins[@]}"}; do
-			echo "== ${f#"$REPO"/}"
-			if [ -f "$f" ]; then cat "$f"; else echo "== missing"; fi
-		done
-	} | sha256sum | cut -c1-16
-}
+# chain_key is scripts/chain_key.py (one process: the shell version it replaced forked a `cat` for each of about 180 input files, 1 s at full
+# speed and 5-7 s on a throttled PC, and is run by every abcheck); abcheck_selftest.py holds a golden key of a synthetic repo.
+chain_key() { "$PYTHON" "$REPO/scripts/chain_key.py" "$REPO" "$P" "$1"; }
 
 # cov_tree_clean DIR: 0 when the checkout DIR is exactly its HEAD's source (no tracked file other than .md differs, and no untracked,
 # non-ignored file that can change the DOL: scripts/build.sh copies those into the build and the Makefile wildcards compile them);
@@ -739,7 +720,7 @@ abckey)
 	;;
 
 abcheck)
-	# A/B gate (TEST_METHOD.md): run CHAIN on BASE_DOL and on NEW_DOL, then abcmp.py, then cov_gate.py.
+	# A/B gate (Docs/TEST_METHOD.md): run CHAIN on BASE_DOL and on NEW_DOL, then abcmp.py, then cov_gate.py.
 	# A run is reused only when it is COMPLETE (every chain game has an end state and a full vsig: abcmp.py
 	# --complete); its pointer .runs/abcache/<dolsha>_<chain>_<key>.run names the run, and the key is the sha256
 	# of the chain file and the input scripts it names (chain_key), so a changed chain never matches an older run.
@@ -748,8 +729,8 @@ abcheck)
 	# env: ABC_SECS (wall limit per chain run, default 1500); ABC_BASE_REV and ABC_NEW_REV (git revisions the
 	# coverage check diffs, e.g. the base commit and HEAD; WORKTREE = uncommitted edits; BOTH are required for the
 	# coverage judgment, there is no default); ABC_RERUN_BASE=1 runs both DOLs again even when cached.
-	# ABC_PARALLEL=0 runs BASE and NEW one after the other; the default (1) runs the two at once (two Dolphins, 17% to 44% faster, TEST_METHOD.md).
-	# Coverage references (exact binding, TEST_METHOD.md): the store $COV_LIB/<rev12>_cw_<chain>_<key>/ (cov.json + bins/) whose cov.json
+	# ABC_PARALLEL=0 runs BASE and NEW one after the other; the default (1) runs the two at once (two Dolphins, 17% to 44% faster, Docs/TEST_METHOD_DESIGN.md).
+	# Coverage references (exact binding, Docs/TEST_METHOD_DESIGN.md): the store $COV_LIB/<rev12>_cw_<chain>_<key>/ (cov.json + bins/) whose cov.json
 	# revision is EXACTLY the revision it stands for (ABC_BASE_REV for the base side, ABC_NEW_REV for the new side): no nearby
 	# revision, no ranking. A reference is also accepted only when `abcmp.py --refcheck` shows it ran the same guest path as the
 	# gate run it stands for (same run settings byte for byte, equal per-vblank record), else NOT PROVEN with the reason.
@@ -764,16 +745,15 @@ abcheck)
 	# preset VSG5 (presented frames and driver output included, overlay off) in both runs, every changed line with code ran in the reference, no changed file outside the method, and each DOL stamped
 	# with the source tree of its own ABC_*_REV, scripts/srctree.py); RESULT: SAME, NOT PROVEN (reason) exit 5; DIFFER 1; INCOMPLETE 3;
 	# NO COMPARISON 2 (usage, or an abcmp tool error). Nothing but PROVEN exits 0.
-	#   abcheck --quick BASE_DOL NEW_DOL [CHAIN]   (or ABC_QUICK=1) the routine check: CHAIN default quick_gate.txt (about 10 games, a
+	#   abcheck --quick BASE_DOL NEW_DOL [CHAIN]   the routine check: CHAIN default quick_gate.txt (about 10 games, a
 	# third of the full chain's gate time). A chain file with a `#quick` line is ALWAYS quick, whatever its name or the flag. Quick
-	# never prints a bare PROVEN and never exits 0 (TEST_METHOD.md, "Quick check vs full proof"):
-	#   RESULT: SAME (quick, N games) - not a proof                                   exit 6  (same records; coverage not judged
-	#                                                                                          unless ABC_BASE_COV=1 / ABC_NEW_COV=1)
-	#   RESULT: SAME (quick, N games), every changed line with code ran in the quick references - NOT the full proof   exit 6
+	# never prints a bare PROVEN and never exits 0 (Docs/TEST_METHOD.md):
+	#   RESULT: SAME (quick, N games) - not a proof                                   exit 6  (same records; coverage is never judged in
+	#                                                                                          quick mode, ABC_BASE_COV / ABC_NEW_COV are ignored)
 	#   RESULT: SAME, NOT PROVEN (quick, N games; reason)   exit 5 (light/gate mix, no picture in the record, inputs differ, same DOL)
 	#   RESULT: DIFFER (quick, N games; a real difference) exit 1;  RESULT: INCOMPLETE (quick, N games) exit 3
 	# Quick runs are cached and stored apart from the full chain's (the chain name and the hash of the chain file are in every key).
-	quick="${ABC_QUICK:-}"
+	quick=""
 	if [ "${1:-}" = "--quick" ]; then quick=1; shift; fi
 	bdol="${1:-}"; ndol="${2:-}"; chain="${3:-}"
 	if [ -z "$chain" ]; then if [ -n "$quick" ]; then chain=quick_gate.txt; else chain=ref_gate2.txt; fi; fi
@@ -873,7 +853,7 @@ abcheck)
 		echo "$n"
 	}
 	# BASE and NEW run at the same time unless ABC_PARALLEL=0 (two Dolphins, each on its own profile and run folder; a cached BASE just returns).
-	# Each abrun prints its run name into a file of its own; the records are the same bytes as a serial run's (see TEST_METHOD.md).
+	# Each abrun prints its run name into a file of its own; the records are the same bytes as a serial run's (see Docs/TEST_METHOD_DESIGN.md).
 	if [ "${ABC_PARALLEL:-1}" != 0 ] && [ "$nsha" != "$bsha" ]; then
 		pf="$ac/.par.$$"
 		abrun "$bdol" "$bsha" > "$pf.b" & pb=$!
@@ -909,8 +889,8 @@ abcheck)
 	# the gate run it stands for (BASE ref vs the BASE run, NEW ref vs the NEW run): same run settings, equal per-vblank guest record.
 	covrc=6; covwhy=""; ncfail=""; ncargs=(); covf=""; same=""
 	[ "$rc" -eq 0 ] && [[ "$vline" == SAME* ]] && [ -z "$inpfail" ] && same=1   # no cov reference is made for a pair that cannot be PROVEN anyway
-	if [ -n "$quick" ] && [ -z "${ABC_BASE_COV:-}${ABC_NEW_COV:-}" ]; then   # quick: the gate runs only, no coverage lookup (no reference of the quick chain is made on the way)
-		echo "COVERAGE: not judged (quick mode: gate runs only; ABC_BASE_COV=1 ABC_NEW_COV=1 measure references for the quick chain)"; covwhy="coverage not judged (quick mode)"
+	if [ -n "$quick" ]; then   # quick: the gate runs only, no coverage lookup and no reference made (ABC_BASE_COV / ABC_NEW_COV are ignored)
+		echo "COVERAGE: not judged (quick mode: gate runs only; the full check judges coverage)"; covwhy="coverage not judged (quick mode)"
 	elif [ -z "${ABC_BASE_REV:-}" ] || [ -z "${ABC_NEW_REV:-}" ]; then
 		echo "COVERAGE: not judged (set ABC_BASE_REV and ABC_NEW_REV)"; covwhy="coverage not judged: ABC_BASE_REV and ABC_NEW_REV are not set"
 	else
@@ -981,9 +961,7 @@ abcheck)
 			if [ -n "$quick" ]; then   # never PROVEN, never exit 0
 				if [ -n "$gw" ]; then echo "RESULT: SAME, NOT PROVEN (quick, $qn games; $gw)"; exit 5; fi
 				echo "(a quick check only: the full proof is \`wsx.sh abcheck BASE_DOL NEW_DOL\` on ref_gate2.txt)"
-				if [ "$covrc" -eq 0 ]; then echo "RESULT: SAME (quick, $qn games), every changed line with code ran in the quick references - NOT the full proof"; exit 6; fi
-				case "$covwhy" in "coverage not judged (quick mode)") echo "RESULT: SAME (quick, $qn games) - not a proof"; exit 6 ;; esac
-				echo "RESULT: SAME (quick, $qn games) - not a proof (coverage: $covwhy)"; exit 6
+				echo "RESULT: SAME (quick, $qn games) - not a proof"; exit 6
 			fi
 			if [ "$covrc" -eq 0 ]; then echo "RESULT: PROVEN"; exit 0; fi
 			echo "RESULT: SAME, NOT PROVEN ($covwhy)"; exit 5 ;;

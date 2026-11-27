@@ -1,7 +1,7 @@
-"""chain_key.py REPO RUNFILES_DIR CHAINFILE: the 16 hex digits wsx.sh chain_key prints (TEST_METHOD.md, "Quick check vs full proof").
+"""chain_key.py REPO RUNFILES_DIR CHAINFILE: the 16 hex digits wsx.sh chain_key prints (Docs/TEST_METHOD_DESIGN.md, "Chain key").
 
 One process instead of a `cat` per input file (about 180 forks, 1 s at full speed and 5-7 s on a throttled PC). The bytes
-hashed are exactly those of the older shell function (still in wsx.sh as chain_key_sh, and the self-test compares the two):
+hashed are exactly those of the older shell function (the self-test holds a golden key):
   "== chain\n" + the chain file, then for each input file "== <path relative to REPO>\n" + the file's bytes (or "== missing\n").
 Input files: scripts/autoinput/<f> for every game line `<vblanks> sd:/wiistation/<f> ...` of the chain (sort -u of the names),
 then dolphin_run.sh, profile.sh, runfiles/autoinput_none.txt and every file under RUNFILES_DIR and profiles/template (a missing

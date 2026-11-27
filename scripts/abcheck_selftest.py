@@ -730,7 +730,7 @@ try:
     case("no revs given (coverage not judged)", 5, "coverage not judged: ABC_BASE_REV and ABC_NEW_REV are not set", brev=None, nrev=None)
     case("a vblank differs (gate)", 1, "RESULT: DIFFER", nrun={"mut": lambda rows: rows[5].__setitem__(8, 99)})   # field 8 = vram
     case("two runs of different chains", 3, "RESULT: INCOMPLETE", nrun={"chain": CHAIN.replace("100 Core=1", "90 Core=1"), "n": 95})
-    # ---- quick mode (TEST_METHOD.md, "Quick check vs full proof"): never a bare PROVEN, never exit 0; DIFFER is real; gate reasons stay NOT PROVEN
+    # ---- quick mode (Docs/TEST_METHOD.md): never a bare PROVEN, never exit 0; DIFFER is real; gate reasons stay NOT PROVEN
     def no_proven(name, got):
         """no line of the output reads PROVEN unless it is the words NOT PROVEN"""
         if got is not None:
@@ -740,14 +740,11 @@ try:
     no_proven("quick SAME", g)
     case("  ... the output says the coverage was not judged", 6, "COVERAGE: not judged (quick mode: gate runs only", quick=True, anywhere=True)
     case("  ... and points at the full proof", 6, "the full proof is `wsx.sh abcheck BASE_DOL NEW_DOL`", quick=True, anywhere=True)
-    g = case("quick by ABC_QUICK=1 (no flag)", 6, "RESULT: SAME" + QN + " - not a proof", chain="t1.txt", env_extra={"ABC_QUICK": "1"})
-    no_proven("ABC_QUICK=1", g)
-    g = case("quick with ABC_NEW_COV=1 and both references exact: the N-games words, exit 6 (never PROVEN, never 0)", 6,
-             "RESULT: SAME" + QN + ", every changed line with code ran in the quick references - NOT the full proof", quick=True, env_extra=NC)
-    no_proven("quick with references", g)
-    g = case("quick with ABC_NEW_COV=1, the changed line never ran: SAME (quick), not a proof (coverage: ...), exit 6", 6,
-             "RESULT: SAME" + QN + " - not a proof (coverage: ", quick=True, nrev=dead, env_extra=NC)
-    no_proven("quick, line not run", g)
+    g = case("quick with ABC_NEW_COV=1 and exact references: the same words (coverage is never judged in quick mode), exit 6", 6,
+             "RESULT: SAME" + QN + " - not a proof", quick=True, env_extra=NC)
+    no_proven("quick with the coverage flags", g)
+    case("  ... and no reference is made or looked up for it", 6, "COVERAGE: not judged (quick mode", quick=True, nrev=ran2, env_extra=dict(NC, COV_BUILD_CMD="false", COV_WT=tmp + "/covnewq"), anywhere=True)
+    check_true("  ... no work tree was made for NEW", not os.path.exists(tmp + "/covnewq") or skipped())
     g = case("quick, a drv difference: DIFFER (quick, ...; a real difference), exit 1", 1, "RESULT: DIFFER (quick, 1 games; a real difference)", quick=True,
              nrun={"mut": lambda rows: rows[5].__setitem__(11, 99)}, env_extra=NC)
     no_proven("quick DIFFER", g)
@@ -772,17 +769,24 @@ try:
     store(base, key=kq); store(ran, key=kq); store(base, key=kf); store(ran, key=kf)
     g = case("a chain with a #quick line, no flag, no references: SAME (quick), not a proof, exit 6", 6, "RESULT: SAME" + QN + " - not a proof", chain="tq.txt", key=kq)
     no_proven("#quick marker", g)
-    g = case("  ... with ABC_NEW_COV=1 and exact references: the N-games words, exit 6, never PROVEN", 6,
-             "RESULT: SAME" + QN + ", every changed line with code ran in the quick references - NOT the full proof", chain="tq.txt", key=kq, env_extra=NC)
+    g = case("  ... with ABC_NEW_COV=1 and exact references: the same words, exit 6, never PROVEN", 6,
+             "RESULT: SAME" + QN + " - not a proof", chain="tq.txt", key=kq, env_extra=NC)
     no_proven("#quick marker with references", g)
     case("the same games without the marker are an ordinary chain: PROVEN (the marker is the contract; a copy without it is another chain)", 0, "RESULT: PROVEN",
          chain="tf.txt", key=kf, env_extra=NC)
     check_true("scripts/chains/quick_gate.txt carries the #quick marker, ref_gate2.txt does not",
                any(l.strip() == "#quick" for l in open(os.path.join(HERE, "chains", "quick_gate.txt"), errors="replace")) and
                not any(l.strip() == "#quick" for l in open(os.path.join(HERE, "chains", "ref_gate2.txt"), errors="replace")))
-    # the in-process chain_key.py gives the key of the shell function it replaced (chain_key_sh), byte for byte
-    shk = lambda c: wsx("abckey", c, env=dict(env0, WSX_CHAIN_KEY_SH="1"))[1].strip().splitlines()[-1]
-    check_true("chain key: chain_key.py = the shell chain_key_sh (t1, tq)", shk("t1.txt") == cbk and shk("tq.txt") == kq)
+    # chain_key.py against a golden key: a synthetic repo of fixed files (the key is 16 hex digits over the chain and its inputs, relative paths only);
+    # 5b58c33d9ff79523 is what the shell function this one replaced printed for the same files (2026-11-27)
+    gk = tmp + "/gk"
+    for p_, c_ in (("scripts/dolphin_run.sh", "#!/bin/bash\n# gk\n"), ("scripts/profile.sh", "exit 1\n"), ("scripts/runfiles/autoinput_none.txt", "# idle\n"),
+                   ("scripts/runfiles/settings.cfg", "a=1\n"), ("profiles/template/Config/pad.ini", "[x]\n"), ("scripts/autoinput/in1.txt", "10 A\n"),
+                   ("scripts/chains/g.txt", "CHAIN\n100 sd:/wiistation/isos/G\n50 sd:/wiistation/in1.txt x\n")):
+        os.makedirs(os.path.dirname(gk + "/" + p_), exist_ok=True)
+        open(gk + "/" + p_, "w", newline="\n").write(c_)
+    check_true("chain key: chain_key.py on a synthetic repo = the golden key", skipped() or
+               subprocess.run([sys.executable, "-I", HERE + "/chain_key.py", gk, gk + "/scripts/runfiles", gk + "/scripts/chains/g.txt"], capture_output=True, text=True).stdout.strip() == "5b58c33d9ff79523")
     case("usage error (one DOL)", 2, "abcheck [--quick] BASE_DOL NEW_DOL", args=["abcheck", tmp + "/nonexistent.dol"])
     # ---- ABC_PARALLEL (BASE and NEW chain runs at the same time): the stand-in run driver logs when each run starts and ends
     section("parallel")
