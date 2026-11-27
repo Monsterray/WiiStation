@@ -423,7 +423,7 @@ def report_text(rows, unmatched=()):
 # ---------------------------------------------------------------- only the games on a card
 
 TRACK_TAG = re.compile(r"\s*\(Track\s*\d+\)", re.I)
-GAME_EXTS = (".bin", ".cue", ".iso", ".img", ".chd", ".pbp", ".cbn", ".z", ".znx", ".ecm", ".m3u", ".mdf", ".ccd")
+GAME_EXTS = (".bin", ".cue", ".iso", ".img", ".chd", ".pbp", ".cbn", ".cbin", ".z", ".znx", ".ecm", ".m3u", ".mdf", ".ccd")
 
 
 def game_names(src):
@@ -628,22 +628,23 @@ def run(args):
         names = game_names(args.games)
         all_rows = rows
         rows, unmatched_games = select_games(rows, names)
-        if unmatched_games and pathlib.Path(args.games).is_dir():
-            # no serial in the name and no dat match: read it from the disc (SYSTEM.CNF, PBP DISC_ID)
+        if pathlib.Path(args.games).is_dir():
+            # the Wii looks a cover up by the disc's serial before the file name's (disc_serial.py is its rule):
+            # a name that lies must not hide the disc's own row, so every game file is read, not only the unmatched
             import disc_serial
             files = {}
             for f in sorted(pathlib.Path(args.games).rglob("*")):
                 if f.is_file() and f.suffix.lower() in GAME_EXTS:
                     files.setdefault(f.stem, f)
             by_serial = {r.serial: r for r in all_rows}
-            still = []
-            for n in unmatched_games:
-                r = by_serial.get(disc_serial.serial_of(files[n]) if n in files else None)
-                if r is None:
-                    still.append(n)
-                elif r not in rows:
-                    rows.append(r)
-            unmatched_games = still
+            still = set(unmatched_games)
+            for n, f in files.items():
+                r = by_serial.get(disc_serial.serial_of(f, root=pathlib.Path(args.games)))
+                if r is not None:
+                    still.discard(n)
+                    if r not in rows:
+                        rows.append(r)
+            unmatched_games = sorted(still)
         print("games: %d names, %d serials matched, %d names matched nothing" % (
             len(names), len(rows), len(unmatched_games)))
         for n in unmatched_games:

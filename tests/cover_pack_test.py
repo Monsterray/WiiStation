@@ -8,6 +8,7 @@ import contextlib
 import io
 import os
 import pathlib
+import struct
 import sys
 import tempfile
 import unittest
@@ -229,6 +230,38 @@ class CoverPackTest(unittest.TestCase):
         self.assertTrue((self.out / "index.txt").is_file())
         for prefix in cp.PREFIXES + ("other", "TOTAL"):
             self.assertIn(prefix, out)
+
+    @staticmethod
+    def iso(boot):
+        """A tiny ISO 9660 volume (2048-byte sectors) whose SYSTEM.CNF boots `boot`."""
+        cnf = ("BOOT = cdrom:\\%s;1\r\nTCB = 4\r\n" % boot).encode()
+        sec = [bytearray(2048) for _ in range(32)]
+        pvd, d = sec[16], sec[20]
+        pvd[0], pvd[1:6], pvd[156] = 1, b"CD001", 34
+        struct.pack_into("<I", pvd, 158, 20)
+        struct.pack_into("<I", pvd, 166, 2048)
+        d[0], d[32], d[33] = 34, 1, 0
+        d[34], d[34 + 32], d[34 + 33:34 + 33 + 12] = 46, 12, b"SYSTEM.CNF;1"
+        struct.pack_into("<I", d, 34 + 2, 22)
+        struct.pack_into("<I", d, 34 + 10, len(cnf))
+        sec[22][:len(cnf)] = cnf
+        return b"".join(bytes(s) for s in sec)
+
+    def test_games_disc_serial_beats_the_name(self):
+        """--games: a file named for another game's serial finds the disc's own row (the Wii's order: disc first),
+        and a homebrew-booting disc with a serial in its name finds the name's row."""
+        games = pathlib.Path(self._tmp.name) / "games"
+        games.mkdir()
+        (games / "Crash [SLUS-94244].iso").write_bytes(self.iso("SCUS_941.63"))      # the disc says SCUS94163
+        (games / "Pad [SCUS-94900].iso").write_bytes(self.iso("PADTEST.EXE"))        # no serial on the disc
+        (games / "Plain.iso").write_bytes(self.iso("PADTEST.EXE"))                    # no serial anywhere
+        code, out, err = run("--games", str(games), out=self.out)
+        self.assertEqual(code, 0, err)
+        rows = index(self.pack)
+        self.assertIn("SCUS94163", rows)             # from the disc, not the name's SLUS94244
+        self.assertIn("SCUS94900", rows)             # from the name, the disc gives none
+        self.assertEqual(sorted(rows), ["SCUS94163", "SCUS94900"])
+        self.assertIn("no serial for: Plain", out)
 
     def test_dry_run_writes_nothing(self):
         code, out, _ = run("--dry-run", "--with-3d", "--report", out=self.out)

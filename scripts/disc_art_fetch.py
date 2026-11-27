@@ -3,11 +3,11 @@
 
     python scripts/disc_art_fetch.py [--out DIR] [--limit N] [--only SERIAL] [--dry-run] [--sleep S]
 
-Games come from GAME_LIBRARY/games.tsv (key, boot file, format, status). A game's serial is the
-[SLUS-00892] tag in its boot file name or key; without one, the game name is looked up in the
-libretro Redump dat (cover_pack.read_dat), then read from the disc (disc_serial.py: SYSTEM.CNF or a
-PBP's DISC_ID). Games with none of these are listed and skipped, as are the
-Tests/ homebrew. Files are written as OUT/<SERIAL>.<ext> (SLUS00892.png), the name
+Games come from GAME_LIBRARY/games.tsv (key, boot file, format, status). A game's serial is the one
+the Wii looks the cover up by (disc_serial.py, a port of the Wii's rule): the disc's SYSTEM.CNF, else the
+serial in the boot file's or folder's name ("[SLUS-00892]"); only for a game with neither is its name looked
+up in the libretro Redump dat (cover_pack.read_dat). Games with none of these are listed and skipped, as
+are the Tests/ homebrew. Files are written as OUT/<SERIAL>.<ext> (SLUS00892.png), the name
 cover_pack.py --disc-dir matches by serial. Default OUT: GAME_LIBRARY/cover_sources/disc.
 Serials with a file already in OUT are skipped, so the script can be re-run.
 
@@ -38,7 +38,6 @@ REGIONS = {"us": ("us", "ca"), "eu": ("eu", "fr", "de", "uk", "it", "es", "pt", 
            "jp": ("jp",)}
 PREFIX_REGION = {"SLUS": "us", "SCUS": "us", "SLES": "eu", "SCES": "eu",
                  "SLPS": "jp", "SCPS": "jp", "SLPM": "jp"}
-TAG = re.compile(r"\[((?:SLUS|SCUS|SLES|SCES|SLPS|SCPS|SLPM)[-_ ]?\d{3,6})\]", re.I)
 
 
 class Fatal(Exception):
@@ -87,16 +86,13 @@ def games_of(lib, dat_path):
             if len(p) < 3 or p[2] == "exe" or p[0].startswith("Tests/"):
                 continue
             key, boot = p[0], p[1]
-            m = TAG.search(boot) or TAG.search(key)
-            serial = cover_pack.normalise_serial(m.group(1)) if m else None
+            serial = disc_serial.serial_of(pathlib.Path(lib) / "games" / key / boot, root=pathlib.Path(lib) / "games")
             if not serial:
                 stem = pathlib.Path(boot).stem
                 serial = (by_name.get(cover_pack._alnum(stem)) or by_name.get(cover_pack._alnum(key.split("/")[-1]))
                           or by_name.get(cover_pack._alnum(cover_pack.base_name(stem))))
             if not serial:
-                serial = disc_serial.serial_of(pathlib.Path(lib) / "games" / key / boot)
-            if not serial:
-                skipped.append((key, "no serial in the name, the dat or the disc"))
+                skipped.append((key, "no serial on the disc, in the names or in the dat"))
             elif serial not in found:
                 found[serial] = (key, boot)
     return found, skipped
