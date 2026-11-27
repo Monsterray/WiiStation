@@ -322,6 +322,22 @@ int main(int argc, char **argv)
 		      "a small buffer cuts, never overruns", p);
 	}
 
+	{
+		char o[40];
+		const char *names[] = { "a.zip", "B.7Z", "x/c.rar", "d.mdx", "e.ECM", "f.nrg", "g.cdi" };
+		const char *tags[] = { "ZIP", "7Z", "RAR", "MDX", "ECM", "NRG", "CDI" };
+		int k;
+		for (k = 0; k < 7; k++)
+		{
+			check(ei_unsupported(names[k]) && !strcmp(ei_unsupported(names[k]), tags[k]), names[k], ei_unsupported(names[k]));
+			check(ei_format(names[k]) == 0, "an unsupported file has no format tag", names[k]);
+		}
+		check(ei_unsupported("game.cue") == 0 && ei_unsupported("game.zip.txt") == 0 && ei_unsupported("zip") == 0 &&
+		      ei_unsupported("a.") == 0 && ei_unsupported(0) == 0, "supported or other files are not unsupported", "");
+		ei_fact_format("sd:/a.zip", 0, o, sizeof o);
+		check(!strcmp(o, "ZIP, not supported"), "facts strip format of a zip", o);
+	}
+
 	printf("explorer_info: %d checks, %d failed\n", checks, failures);
 	return failures;
 }

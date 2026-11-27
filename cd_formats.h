@@ -27,7 +27,9 @@ enum {
 	CDF_DATA,		/* .bin .img .mdf: the data of a sheet (listed alone when no sheet is beside it) */
 	CDF_SINGLE,		/* .iso .pbp .cbn .cbin .chd: the whole image in one file */
 	CDF_PLAYLIST,		/* .m3u: one game's discs */
-	CDF_EXE			/* .exe: a PS-X EXE, booted without a disc */
+	CDF_EXE,		/* .exe: a PS-X EXE, booted without a disc */
+	CDF_UNSUPPORTED		/* .zip .7z .rar .mdx .ecm .nrg .cdi: listed dimmed, "not supported"; the loader never opens it. Not a format
+				   of ei_format (no tag), never next_disc */
 };
 
 typedef struct {
@@ -44,7 +46,8 @@ const cd_format *cd_formats(int *count);
  * ("Games.d/Game" has none). NULL for an extension that is not in the table, for none, and for a trailing dot. */
 const cd_format *cd_format_of(const char *path);
 
-/* 1 when the browser lists a file with this name (every format of the table). */
+/* 1 when the browser lists a file with this name (every row of the table, the unsupported ones too: they are
+ * listed dimmed). */
 int cd_format_listed(const char *path);
 
 /* The position of the format among the next_disc ones, in table order (0 = best); -1 when it is none. */

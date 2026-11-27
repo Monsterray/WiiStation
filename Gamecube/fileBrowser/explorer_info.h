@@ -12,6 +12,10 @@ extern "C" {
  * The string is static. */
 const char *ei_format(const char *name);
 
+/* "ZIP", "7Z", "RAR", "MDX", "ECM", "NRG" or "CDI" for a file the loader cannot open (listed dimmed,
+ * "<tag> not supported"), or NULL for any other file. Never set for a name ei_format knows. */
+const char *ei_unsupported(const char *name);
+
 /* Region from the tags of a file name: "(USA)", "(Europe)", "(Japan)", "(USA, Canada)", "[U]",
  * "[NTSC-J]", "[SLUS-01296]". Countries are joined as written ("USA, Europe"). Language lists such
  * as "(En,Fr,De)" are not regions. False (and out[0] = 0) when the name has no region tag. */
@@ -30,7 +34,7 @@ int ei_pbp_discs(ei_read_fn rd, void *ctx);
 
 /* ---- The facts strip's texts (all pure: the frame reads the files and passes what it learned) ---- */
 
-/* "CHD", or "PBP, 4 discs" for 2 or more discs; "-" for a file ei_format does not know. */
+/* "CHD", or "PBP, 4 discs" for 2 or more discs; "ZIP, not supported" for an ei_unsupported file; "-" for a file ei_format does not know. */
 void ei_fact_format(const char *name, int discs, char *out, unsigned outSize);
 
 /* A size as "512 B", "640 KB", "242 MB", "1.1 GB" (binary units, whole numbers up to MB, one

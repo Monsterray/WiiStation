@@ -303,7 +303,7 @@ static void fbPrepare(void *, eng::Page &page)
 		for (int i = fbUpRow ? 1 : 0; dir_entries && i < num_entries; i++)
 		{
 			if (dir_entries[i].attr & FILE_BROWSER_ATTR_DIR) folders++;
-			else games++;
+			else if (!ei_unsupported(dir_entries[i].name)) games++;	/* dimmed "not supported" rows are not games */
 		}
 		if (explorerSource == 4 && games == 0)
 			snprintf(fbCount, sizeof fbCount, "No games played yet");
@@ -1254,6 +1254,15 @@ static void fileBrowserItem(void *, int index, eng::ListItem &out)
 	{
 		out.tag = ei_format(dir_entries[index].name);
 		char *note = fbNote[index % 16];
+		if (const char *un = ei_unsupported(dir_entries[index].name))
+		{
+			/* a file the loader cannot open: dimmed, and the reason where a note goes */
+			out.tag = un;
+			out.dim = true;
+			snprintf(note, sizeof fbNote[0], "not supported");
+			out.note = note;
+			return;
+		}
 		const int discs = fbInfo ? fbInfo[index].discs : 0;
 		if (explorerSource == 4)
 		{
@@ -1743,6 +1752,13 @@ void fileBrowserFrame_LoadFile(int i)
 	char feedback_string[256] = "Failed to load ISO";
 	if (explorerSource == 4 && !(dir_entries[i].attr & FILE_BROWSER_ATTR_DIR) && !fbRecentOpenDevice(i))
 		return;
+	if (!(dir_entries[i].attr & FILE_BROWSER_ATTR_DIR) && ei_unsupported(dir_entries[i].name))
+	{
+		char why[64];
+		snprintf(why, sizeof why, "%s files are not supported", ei_unsupported(dir_entries[i].name));
+		menu::MessageBox::getInstance().setMessage(why);
+		return;
+	}
 	if(dir_entries[i].attr & FILE_BROWSER_ATTR_DIR){
 		// The ".." row goes up; a folder is entered one level below this one
 		if (!romFolderList && !strcmp(filenameFromAbsPath(dir_entries[i].name), ".."))

@@ -281,8 +281,9 @@ static bool isCueCcdFileExist(const char *filePath, const char *fileName, const 
 }
 
 /* The files the disc loader opens (cdriso.c; README "Disc images") are listed; everything else -- .sub,
- * .sbi, notes, covers, archives -- is not: the browser used to list every file, and picking one of those
- * did nothing. The formats are the one table in cd_formats.c (suffix match, not substring: a file named e.g.
+ * .sbi, notes, covers -- is not: the browser used to list every file, and picking one of those did nothing.
+ * Archives and other formats the emulator cannot read (zip, 7z, rar, ...) are rows of the table too: they are
+ * listed dimmed, with a "not supported" notice on A (explorer_info.c). The formats are the one table in cd_formats.c (suffix match, not substring: a file named e.g.
  * "readme.cue.txt" is not a .cue; the data files .bin/.img/.mdf are hidden again below when their sheet is
  * there). Wii SD/USB storage is FAT via libfat: case-preserving, not case-sensitive, so ".CUE" and ".cue"
  * are the same format. */

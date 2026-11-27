@@ -99,7 +99,7 @@ static void old_lists(void)
 	}
 	/* nothing else is in the table but .cbin */
 	for (i = 0; i < n; i++) {
-		int k, known = !strcmp(t[i].ext, "cbin");
+		int k, known = !strcmp(t[i].ext, "cbin") || t[i].role == CDF_UNSUPPORTED;
 		char e[8], up[8];
 		snprintf(e, sizeof e, ".%s", t[i].ext);
 		for (k = 0; OLD_LISTED[k]; k++) if (!strcmp(OLD_LISTED[k], e)) known = 1;
@@ -108,7 +108,7 @@ static void old_lists(void)
 		check(known, "the table holds no format the old lists did not (but .cbin)", t[i].ext);
 		check(!strcmp(t[i].label, t[i].label) && strlen(t[i].label) == strlen(t[i].ext), "label = extension in capitals", t[i].label);
 	}
-	check(n == 14, "14 formats", NULL);
+	check(n == 21, "14 formats and 7 unsupported ones", NULL);
 	/* next_disc: m3u and exe are not disc images there */
 	check(cd_format_rank("a.m3u") == -1 && cd_format_rank("a.exe") == -1, "m3u and exe have no next-disc rank", NULL);
 	check(cd_format_rank("a.txt") == -1 && cd_format_rank("a") == -1, "no rank for non-formats", NULL);
@@ -129,6 +129,23 @@ static void cbin_and_names(void)
 	      !cd_is_exe(NULL), "cd_is_exe", NULL);
 	check(cd_format_of("d:\\Games\\Game.Cue") && cd_format_of("d:\\Games\\Game.Cue")->role == CDF_SHEET, "backslash path", NULL);
 	check(cd_format_of("x.m3u")->role == CDF_PLAYLIST, "m3u is a playlist", NULL);
+}
+
+static void unsupported_rows(void)
+{
+	static const char *const names[] = { "a.zip", "B.7Z", "d/c.rar", "x.mdx", "e.ECM", "f.nrg", "g.cdi", NULL };
+	int i, n, count = 0;
+	const cd_format *t = cd_formats(&n);
+	for (i = 0; names[i]; i++) {
+		const cd_format *f = cd_format_of(names[i]);
+		check(f && f->role == CDF_UNSUPPORTED && !f->next_disc, "unsupported row, never next-disc", names[i]);
+		check(cd_format_listed(names[i]) && cd_format_rank(names[i]) == -1 && !cd_is_exe(names[i]), "listed, no rank", names[i]);
+	}
+	for (i = 0; i < n; i++)
+		if (t[i].role == CDF_UNSUPPORTED)
+			count++;
+	check(count == 7, "seven unsupported rows", NULL);
+	check(!cd_format_of("a.zip.txt") && !cd_format_of("zip") && !cd_format_of("a."), "zip as a name part is no format", NULL);
 }
 
 static void path_with_ext(void)
@@ -179,6 +196,7 @@ int main(void)
 {
 	old_lists();
 	cbin_and_names();
+	unsupported_rows();
 	path_with_ext();
 	printf("cd_formats: %d checks, %d failed\n", checks, failures);
 	return failures;

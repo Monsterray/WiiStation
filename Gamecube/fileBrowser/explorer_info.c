@@ -21,7 +21,15 @@ static const char *baseName(const char *path)
 const char *ei_format(const char *name)
 {
 	const cd_format *f = cd_format_of(name);		/* the one table of formats: cd_formats.c; the tag is the extension in capitals */
-	return f ? f->label : 0;
+	return f && f->role != CDF_UNSUPPORTED ? f->label : 0;		/* an unsupported file has no format tag */
+}
+
+/* Files the browser lists dimmed: containers and images the loader cannot open (README "Disc images").
+ * They are rows of the one format table (cd_formats.c, role CDF_UNSUPPORTED). */
+const char *ei_unsupported(const char *name)
+{
+	const cd_format *f = cd_format_of(name);
+	return f && f->role == CDF_UNSUPPORTED ? f->label : 0;
 }
 
 int ei_wants_disc_count(const char *name)
@@ -177,7 +185,10 @@ static void putText(char *out, unsigned outSize, const char *s)
 void ei_fact_format(const char *name, int discs, char *out, unsigned outSize)
 {
 	const char *f = ei_format(name);
-	if (!f)
+	const char *u = ei_unsupported(name);
+	if (u && out && outSize)
+		snprintf(out, outSize, "%s, not supported", u);
+	else if (!f)
 		putText(out, outSize, "-");
 	else if (discs >= 2 && out && outSize)
 		snprintf(out, outSize, "%s, %d discs", f, discs);

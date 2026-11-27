@@ -24,6 +24,14 @@ static const cd_format FORMATS[] = {
 	{ "mdf",  "MDF",  CDF_DATA,     1 },
 	{ "m3u",  "M3U",  CDF_PLAYLIST, 0 },
 	{ "exe",  "EXE",  CDF_EXE,      0 },
+	/* containers and images the loader cannot open (README "Disc images"): listed dimmed, A shows a notice */
+	{ "zip",  "ZIP",  CDF_UNSUPPORTED, 0 },
+	{ "7z",   "7Z",   CDF_UNSUPPORTED, 0 },
+	{ "rar",  "RAR",  CDF_UNSUPPORTED, 0 },
+	{ "mdx",  "MDX",  CDF_UNSUPPORTED, 0 },
+	{ "ecm",  "ECM",  CDF_UNSUPPORTED, 0 },
+	{ "nrg",  "NRG",  CDF_UNSUPPORTED, 0 },
+	{ "cdi",  "CDI",  CDF_UNSUPPORTED, 0 },
 };
 #define NFORMATS ((int)(sizeof FORMATS / sizeof FORMATS[0]))
 
