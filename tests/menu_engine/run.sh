@@ -56,7 +56,8 @@ rc=$((rc + $?))
 case "$cxx" in *clang*) cc=clang ;; *) cc=gcc ;; esac
 "$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$bin2" \
 	"$root/tests/explorer_info_test.c" \
-	"$root/Gamecube/fileBrowser/explorer_info.c" || exit 2
+	"$root/Gamecube/fileBrowser/explorer_info.c" \
+	"$root/cd_formats.c" || exit 2
 "$bin2" "$root/tests/fixtures/explorer"
 rc=$((rc + $?))
 
@@ -80,8 +81,24 @@ rc=$((rc + $?))
 	"$root/tests/disc_serial_test.c" \
 	"$root/Gamecube/fileBrowser/disc_serial.c" \
 	"$root/Gamecube/fileBrowser/m3u.c" \
-	"$root/cdimg_util.c" || exit 2
-"$bin7" "$scratch"
+	"$root/cdimg_util.c" \
+	"$root/cd_formats.c" \
+	"$root/cd_boot.c" || exit 2
+"$bin7" "$scratch" "$root/tests/disc_name_samples.tsv" "$root/tests/disc_path_cases.tsv"
+rc=$((rc + $?))
+
+# The SYSTEM.CNF boot line and the one serial rule of the emulator and the browser (cd_boot.c).
+"$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$scratch/cd_boot_test" \
+	"$root/tests/cd_boot_test.c" \
+	"$root/cd_boot.c" || exit 2
+"$scratch/cd_boot_test" "$root/tests/cd_boot_samples.tsv" "$root/tests/game_id_samples.tsv"
+rc=$((rc + $?))
+
+# The disc format table (the old lists must still be in it, .cbin, short names) and cd_path_with_ext.
+"$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$scratch/cd_formats_test" \
+	"$root/tests/cd_formats_test.c" \
+	"$root/cd_formats.c" || exit 2
+"$scratch/cd_formats_test"
 rc=$((rc + $?))
 
 # The per-controller menu markers: player number, label and color of each seat.
@@ -98,7 +115,8 @@ rc=$((rc + $?))
 # The next-disc lookup (the other discs of the playing game; real library names, the share's layout).
 "$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$bin10" \
 	"$root/tests/next_disc_test.c" \
-	"$root/Gamecube/fileBrowser/next_disc.c" || exit 2
+	"$root/Gamecube/fileBrowser/next_disc.c" \
+	"$root/cd_formats.c" || exit 2
 "$bin10"
 rc=$((rc + $?))
 
@@ -186,5 +204,20 @@ py=$(command -v python || command -v python3)
 if [ -n "$py" ] && "$py" -c "import PIL" 2>/dev/null; then
 	"$py" "$root/tests/menu_text_center.py" --scales 1.0,0.75,0.5 > "$scratch/center.txt"; crc=$?
 	tail -1 "$scratch/center.txt"; echo "0 checks failed: menu_text_center exit $crc" | grep -q "^0 checks failed: .* exit 0$" || rc=$((rc + 1))
+fi
+# The PC's port of the serial rule (scripts/disc_serial.py): the same SYSTEM.CNF and name samples as the C tests above,
+# then every image layout and format, real deflate included.
+for cand in python python3; do
+	if command -v "$cand" >/dev/null 2>&1 && "$cand" -c "import sys; sys.exit(sys.version_info < (3, 8))" 2>/dev/null; then pyt=$cand; break; fi
+done
+if [ -n "${pyt:-}" ]; then
+	"$pyt" "$root/tests/disc_serial_py_test.py"
+	rc=$((rc + $?))
+	# the reader must not depend on the interpreter's text encoding (names and sheets are read as bytes)
+	PYTHONUTF8=0 "$pyt" "$root/tests/disc_serial_py_test.py" > "$scratch/py_utf8_0.txt" || { cat "$scratch/py_utf8_0.txt"; rc=$((rc + 1)); }
+	PYTHONUTF8=1 "$pyt" "$root/tests/disc_serial_py_test.py" > "$scratch/py_utf8_1.txt" || { cat "$scratch/py_utf8_1.txt"; rc=$((rc + 1)); }
+	"$pyt" "$root/tests/disc_serial_test.py" >/dev/null 2>&1 || { echo "FAIL: tests/disc_serial_test.py"; rc=$((rc + 1)); }
+else
+	echo "disc_serial_py: SKIPPED (no python 3.8+ on PATH)"
 fi
 exit $((rc != 0))	# a sum of failure counts can wrap to 0 at 256

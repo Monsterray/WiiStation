@@ -1,0 +1,43 @@
+# Path handling of the sheets and playlists the serial readers follow. Read by tests/disc_serial_test.c (the Wii's code:
+# cdimg_util.c cd_cue_file_name / cd_cue_paths, m3u.c m3u_parse) and tests/disc_serial_py_test.py (the PC's port:
+# scripts/disc_serial.py), so the two cannot drift. Text uses C escapes: \r \n \t \0 \\ (one backslash) and \xNN.
+# A "-" in the last column is "none". Columns, separated by TAB:
+#   cuename   a cue line                      the file name it gives
+#   cuepaths  the cue's path, the name        the places the loader looks, in order, joined with |
+#   m3u       the playlist's path, its text   the first entry as the loader sees it ("sd:/games/a.cue")
+cuename	FILE "a b.bin" BINARY\r\n	a b.bin
+cuename	FILE a b.bin BINARY\r\n	a b.bin
+cuename	  file   a.bin  BINARY\r\n	a.bin
+cuename	FILE a.bin\r\n	a.bin
+cuename	FILE "a.bin" WAVE\r\n	a.bin
+cuename	FILE BINARY\r\n	BINARY
+cuename	\tFILE\t"a.bin"\tBINARY\r\n	a.bin
+cuename	FILE "C:\\Rips\\a.bin" BINARY\r\n	C:\\Rips\\a.bin
+cuename	FILE\r\n	-
+cuename	FILEx "a.bin"\r\n	-
+cuename	FILE "" BINARY\r\n	-
+cuename	TRACK 01 MODE2/2352\r\n	-
+cuepaths	sd:/isos/g.cue	a.bin	sd:/isos/a.bin
+cuepaths	sd:/isos/g.cue	./a.bin	sd:/isos/a.bin
+cuepaths	sd:/isos/g.cue	Audio\\track02.bin	sd:/isos/Audio/track02.bin|sd:/isos/track02.bin
+cuepaths	sd:/isos/g.cue	C:\\Rips\\a.bin	sd:/isos/a.bin
+cuepaths	sd:/isos/g.cue	/games/a.bin	sd:/isos/a.bin
+cuepaths	sd:/isos/g.cue	sd:/games/a.bin	sd:/isos/a.bin
+cuepaths	sd:/isos/g.cue	folder/	-
+cuepaths	sd:\\isos\\g.cue	a.bin	sd:\\isos\\a.bin
+cuepaths	g.cue	a.bin	a.bin
+m3u	sd:/isos/g.m3u	a.cue\n	sd:/isos/a.cue
+m3u	sd:/isos/g.m3u	\xEF\xBB\xBFa.cue\r\n	sd:/isos/a.cue
+m3u	sd:/isos/g.m3u	\xEF\xBB\xBF#EXTM3U\r\nFirst Disc.cue\r\n	sd:/isos/First Disc.cue
+m3u	sd:/isos/g.m3u	#EXTM3U\r\n#EXTINF:1,x\r\n  b.cue\t\r\nc.cue	sd:/isos/b.cue
+m3u	sd:/isos/g.m3u	a.cue\rb.cue	sd:/isos/a.cue
+m3u	sd:/isos/g.m3u	sd:/games/a.cue\n	sd:/games/a.cue
+m3u	sd:/isos/g.m3u	usb:/games/a.cue\n	usb:/games/a.cue
+m3u	sd:/isos/g.m3u	/games/a.cue\n	sd:/games/a.cue
+m3u	sd:/isos/g.m3u	\\games\\a.cue\n	sd:/games/a.cue
+m3u	usb:/isos/g.m3u	/games/a.cue\n	usb:/games/a.cue
+m3u	sd:/isos/g.m3u	./sub\\a.cue\n	sd:/isos/sub/a.cue
+m3u	sd:/isos/g.m3u	.\\a.cue\n	sd:/isos/a.cue
+m3u	sd:/isos/g.m3u	\n\n  \n#only a comment\n	-
+m3u	sd:/isos/g.m3u	\xEF\xBB\xBF	-
+m3u	sd:/isos/g.m3u	\0a.cue\n	-

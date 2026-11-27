@@ -1,0 +1,16 @@
+# Serials in names (ds_name_serial, Gamecube/fileBrowser/disc_serial.c). Read by tests/disc_serial_test.c (the Wii's
+# code) and tests/disc_serial_py_test.py (the PC's port, scripts/disc_serial.py): the two cannot drift.
+# Columns, separated by TAB: the path, the serial it carries (no TAB: none).
+sd:/wiistation/isos/Ape Escape [U] [SCUS-94423].cue	SCUS94423
+sd:/isos/Gex/slus-00042.bin	SLUS00042
+sd:/isos/Final Fantasy VIII [NTSC-U] [Disc2of4] [SLUS-00908]/disc.cue	SLUS00908
+sd:/isos/SCES 12345 Game.chd	SCES12345
+sd:/isos/SLUS_00892.cue	SLUS00892
+sd:/isos/Frogger (USA)/Frogger (USA).cue
+sd:/isos/Game 1234567/x.bin
+sd:/isos/XSLUS-00892.cue
+sd:/isos/SLUS-008921.cue
+x.cue
+sd:/isos/Crash Bandicoot 3 - Warped [SLUS-94244].cue	SLUS94244
+sd:/isos/PSP [PCSX-12345].cue	PCSX12345
+sd:/isos/Game ZLUS-00892.cue

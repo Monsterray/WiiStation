@@ -685,8 +685,9 @@ static bool fbCoverLoad(CovSlot *s)
 	return false;
 }
 /* file: the game file of the focused row ("" for none); recentSerial: the Recent record's serial for it.
- * The serial comes from that record, else from the file's names (no read), else from the disc itself
- * (ds_read_serial) once the focus has rested; then the picture is loaded one frame later. */
+ * The serial comes from ds_game_serial (disc_serial.h): that record when it has the standard shape, else the
+ * disc itself once the focus has rested, else the serial in the file's names when the disc gives no standard
+ * serial; then the picture is loaded one frame later. */
 static void fbCoverDraw(menu::Graphics &gfx, const char *file, const char *recentSerial)
 {
 	if (!file[0])
@@ -705,19 +706,18 @@ static void fbCoverDraw(menu::Graphics &gfx, const char *file, const char *recen
 	bool worked = false;
 	if (!s->ser)
 	{
-		if (recentSerial[0])
-			snprintf(s->serial, sizeof s->serial, "%s", recentSerial), s->ser = 1;
-		else if (ds_name_serial(file, s->serial))
-			s->ser = 1;
-		else if (covRest >= COVER_REST)
-		{
 #ifdef EXPLORER_TIMING
-			unsigned long long q = gettime();
+		unsigned long long q = gettime();
 #endif
-			s->ser = ds_read_serial(file, s->serial) ? 1 : 2;
-			worked = true;
+		/* one decision (disc_serial.c, the emulator's cd_game_id rule): a standard Recent serial, else the disc,
+		 * else the name when the disc gives no standard serial. The disc is read only once the focus has rested. */
+		const int src = ds_game_serial(file, recentSerial, covRest >= COVER_REST, s->serial);
+		if (src != DS_SRC_PENDING)
+		{
+			s->ser = src == DS_SRC_NONE ? 2 : 1;
+			worked = src == DS_SRC_DISC || src == DS_SRC_NAME;		/* a read happened: the picture waits a frame */
 #ifdef EXPLORER_TIMING
-			explorerLog("  serial read %d '%s' us %llu %s\n", s->ser, s->serial, (gettime() - q) * 1000ULL / 60750ULL, file);
+			explorerLog("  serial src %d '%s' us %llu %s\n", src, s->serial, (gettime() - q) * 1000ULL / 60750ULL, file);
 #endif
 		}
 	}

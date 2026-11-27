@@ -2,6 +2,8 @@
 #include "disc_serial.h"
 #include "m3u.h"
 #include "../../cdimg_util.h"
+#include "../../cd_boot.h"
+#include "../../cd_formats.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,102 +36,21 @@ static unsigned le32(const unsigned char *b)
 
 /* ---- from the names ---- */
 
-/* Four letters, an optional '-', '_' or ' ', five digits ("SLUS-00892", "scus94423"), standing alone
- * (no letter or digit just before or after). A serial starts with S or P. */
-static int serial_in(const char *s, char out[DS_SERIAL_MAX])
-{
-	const char *p;
-	for (p = s; *p; p++)
-	{
-		const char *q = p;
-		int i;
-		if ((p != s && isalnum((unsigned char)p[-1])) || (toupper((unsigned char)*p) != 'S' && toupper((unsigned char)*p) != 'P'))
-			continue;
-		for (i = 0; i < 4; i++)
-			if (!isalpha((unsigned char)q[i]))
-				break;
-		if (i < 4)
-			continue;
-		q += 4;
-		if (*q == '-' || *q == '_' || *q == ' ')
-			q++;
-		for (i = 0; i < 5; i++)
-			if (!isdigit((unsigned char)q[i]))
-				break;
-		if (i < 5 || isalnum((unsigned char)q[5]))
-			continue;
-		for (i = 0; i < 4; i++)
-			out[i] = (char)toupper((unsigned char)p[i]);
-		memcpy(out + 4, q, 5);
-		out[9] = 0;
-		return 1;
-	}
-	return 0;
-}
-
 int ds_name_serial(const char *path, char out[DS_SERIAL_MAX])
 {
-	const char *base = path, *p, *dirStart = path, *dirEnd = path;
-	char tmp[256];
-	size_t n;
-	if (!path || !out)
-		return 0;
-	for (p = path; *p; p++)
-		if (*p == '/' || *p == '\\')
-		{
-			dirStart = base;		/* the component before the last separator starts where the last file name did */
-			dirEnd = p;
-			base = p + 1;
-		}
-	if (serial_in(base, out))
-		return 1;
-	/* the folder holding the file: between the last two separators */
-	n = (size_t)(dirEnd - dirStart);
-	if (dirEnd > dirStart && n > 0 && n < sizeof tmp)
-	{
-		memcpy(tmp, dirStart, n);
-		tmp[n] = 0;
-		if (serial_in(tmp, out))
-			return 1;
-	}
-	return 0;
+	return cd_name_serial(path, out);		/* the rule is in cd_boot.c, with the rest of the id */
 }
 
-/* ---- the BOOT line ---- */
+/* ---- the BOOT line ----
+ * One reader and one rule for the whole program: cd_boot.c (the emulator's CdromReadId uses it too). The browser
+ * wants a PlayStation serial, so a homebrew or odd boot name (standard 0) is no serial here. */
 
-int ds_parse_boot(const char *text, unsigned n, char out[DS_SERIAL_MAX])
+static int boot_serial(const char *text, unsigned n, char out[DS_SERIAL_MAX])
 {
-	unsigned i, k = 0;
-	char name[64];
-	for (i = 0; i + 5 < n; i++)
-		if (!strncasecmp(text + i, "cdrom", 5))
-			break;
-	if (i + 5 >= n)
+	cd_boot b;
+	if (!cd_boot_parse(text, n, &b) || !b.standard)
 		return 0;
-	while (i < n && text[i] != ':')
-		i++;
-	/* the file name: after the last '\' or '/' of the path, up to ';' or the end of the line */
-	{
-		unsigned s = ++i, e;
-		for (e = s; e < n && text[e] && text[e] != ';' && text[e] != '\r' && text[e] != '\n' && text[e] != ' ' && text[e] != '\t'; e++)
-			if (text[e] == '\\' || text[e] == '/')
-				s = e + 1;
-		for (i = s; i < e && k < sizeof name - 1; i++)
-			if (isalnum((unsigned char)text[i]))
-				name[k++] = (char)toupper((unsigned char)text[i]);
-	}
-	name[k] = 0;
-	/* four letters then five digits: the PlayStation's own naming (SLUS_008.92 -> SLUS00892) */
-	if (k < 9)
-		return 0;
-	for (i = 0; i < 4; i++)
-		if (!isalpha((unsigned char)name[i]))
-			return 0;
-	for (i = 4; i < 9; i++)
-		if (!isdigit((unsigned char)name[i]))
-			return 0;
-	memcpy(out, name, 9);
-	out[9] = 0;
+	memcpy(out, b.serial, 10);
 	return 1;
 }
 
@@ -141,7 +62,7 @@ int ds_serial_from_frames(ds_frame_fn rd, void *ctx, char out[DS_SERIAL_MAX])
 {
 	unsigned char frame[DS_FRAME], pvd[2048], dir[2048];
 	unsigned off = 0, i, rootLba, rootSize, pos, sector;
-	int n;
+	int n, capped = 0;
 	if (!rd || !out)
 		return -1;
 	n = rd(ctx, 16, frame);
@@ -159,30 +80,36 @@ int ds_serial_from_frames(ds_frame_fn rd, void *ctx, char out[DS_SERIAL_MAX])
 	rootLba = le32(pvd + 156 + 2);
 	rootSize = le32(pvd + 156 + 10);
 	if (rootSize > 4 * 2048)
+	{
 		rootSize = 4 * 2048;
+		capped = 1;
+	}
 	for (sector = 0; sector * 2048 < rootSize; sector++)
 	{
 		if (rd(ctx, rootLba + sector, frame) < (int)(off + 2048))
-			return 0;
+			return -1;
 		memcpy(dir, frame + off, 2048);
 		for (pos = 0; pos < 2048;)
 		{
 			const unsigned len = dir[pos];
 			if (len == 0)
 				break;			/* records do not cross a sector: on to the next one */
-			if (pos + 33 <= 2048 && dir[pos + 32] >= 10 && !strncasecmp((const char *)dir + pos + 33, "SYSTEM.CNF", 10))
+			/* a record that holds a 10-byte name (33 bytes of fields before it) and lies inside the sector, and a name
+			 * that lies inside the record: every byte looked at is in dir[] and in the record */
+			if (len >= 33 + 10 && pos + len <= 2048 && dir[pos + 32] >= 10 && 33u + dir[pos + 32] <= len &&
+			    !strncasecmp((const char *)dir + pos + 33, "SYSTEM.CNF", 10))
 			{
 				char text[2048];
 				const unsigned lba = le32(dir + pos + 2), size = le32(dir + pos + 10);
 				if (rd(ctx, lba, frame) < (int)(off + 2048))
-					return 0;
+					return -1;
 				memcpy(text, frame + off, 2048);
-				return ds_parse_boot(text, size < 2048 ? size : 2048, out);
+				return boot_serial(text, size < 2048 ? size : 2048, out);
 			}
 			pos += len;
 		}
 	}
-	return 0;
+	return capped ? -1 : 0;		/* a root directory longer than the part read: SYSTEM.CNF may be beyond it, so unreadable */
 }
 
 /* ---- images in a plain file ---- */
@@ -317,28 +244,67 @@ static int sheet_file(const char *path, char *out, unsigned size)
 	return sibling(out, size, path, p + 1);
 }
 
-static FILE *open_with_ext(const char *path, const char *e1, const char *e2)
+/* The data file beside a .ccd or .mds sheet: the extensions the loader tries (cd_formats.c), in both cases. */
+static FILE *open_sheet_data(const char *path, const char *sheet_ext)
 {
-	char p[256];
-	const char *dot = strrchr(path, '.');
-	unsigned head = dot ? (unsigned)(dot - path) : (unsigned)strlen(path);
-	FILE *f;
-	if (head + 5 > sizeof p)
-		return NULL;
-	memcpy(p, path, head);
-	strcpy(p + head, e1);
-	if ((f = fopen(p, "rb")) != NULL)
-		return f;
-	strcpy(p + head, e2);
-	return fopen(p, "rb");
+	const char *const *exts = cd_sheet_data_exts(sheet_ext);
+	char p[1024];
+	int i;
+	for (i = 0; exts && exts[i / 2]; i++)
+	{
+		FILE *f;
+		if (!(i & 1) ? !cd_path_with_ext(p, sizeof p, path, exts[i / 2]) : !cd_path_with_ext_upper(p, sizeof p, path, exts[i / 2]))
+			continue;
+		if ((f = fopen(p, "rb")) != NULL)
+			return f;
+	}
+	return NULL;
 }
 
 /* ---- PBP ---- */
 
+/* The image inside a PBP is read in 16-sector blocks, each deflated or, when it did not shrink, stored. Without
+ * zlib (the host test) only the stored blocks read. */
 #ifdef DS_ZLIB
 #include <zlib.h>
-struct Pbp { FILE *f; unsigned long img; long block; };
-static unsigned char pbpBuf[16 * 2352], pbpIn[16 * 2352 + 128];
+#endif
+/* One raw-deflate block (PBP and CISO store their blocks this way) into out, which it must fill completely: 1, or
+ * 0 for a stream that is damaged or shorter than outsize. Without zlib (the host test) nothing inflates: only stored blocks read. */
+static int inflate_block(const unsigned char *in, unsigned size, unsigned char *out, unsigned outsize)
+{
+#ifndef DS_ZLIB
+	(void)in; (void)size; (void)out; (void)outsize;
+	return 0;
+#else
+	z_stream z;
+	int rc;
+	memset(&z, 0, sizeof z);
+	if (inflateInit2(&z, -15) != Z_OK)
+		return 0;
+	z.next_in = (Bytef *)in;
+	z.avail_in = (uInt)size;
+	z.next_out = out;
+	z.avail_out = (uInt)outsize;
+	rc = inflate(&z, Z_NO_FLUSH);
+	inflateEnd(&z);
+	/* the whole block: a stream that ends early (Z_STREAM_END) or runs dry (Z_OK, Z_BUF_ERROR) leaves the rest of
+	 * out as it was, uninitialized MEM2 on the Wii. The PC port wants the same (scripts/disc_serial.py _inflate). */
+	return (rc == Z_STREAM_END || rc == Z_OK) && z.avail_out == 0;
+#endif
+}
+
+/* The block reader of the PBP and CISO images: one 16-sector block out (buf) and its stored bytes in (in), taken
+ * from MEM2 per call (DS_ALLOC) so no BSS stays reserved; the two formats are never read at the same time. */
+#define BLK_OUT (16 * 2352)
+#define BLK_IN  (BLK_OUT + 128)
+static unsigned char *blk_alloc(unsigned char **in)
+{
+	unsigned char *b = (unsigned char *)DS_ALLOC(BLK_OUT + BLK_IN);
+	*in = b ? b + BLK_OUT : NULL;
+	return b;
+}
+
+struct Pbp { FILE *f; unsigned long img; long block; unsigned char *buf, *in; };
 
 static int pbp_frame(void *ctx, unsigned long lba, unsigned char *frame)
 {
@@ -352,33 +318,18 @@ static int pbp_frame(void *ctx, unsigned long lba, unsigned char *frame)
 			return 0;
 		off = le32(e);
 		size = le32(e + 4);
-		if (size == 0 || size > sizeof pbpIn || fseek(p->f, (long)(p->img + 0x100000 + off), SEEK_SET) ||
-		    fread(pbpIn, 1, size, p->f) != size)
+		if (size == 0 || size > BLK_IN || fseek(p->f, (long)(p->img + 0x100000 + off), SEEK_SET) ||
+		    fread(p->in, 1, size, p->f) != size)
 			return 0;
-		if (size == sizeof pbpBuf)
-			memcpy(pbpBuf, pbpIn, size);			/* a block that did not shrink is stored as it is */
-		else
-		{
-			z_stream z;
-			int rc;
-			memset(&z, 0, sizeof z);
-			if (inflateInit2(&z, -15) != Z_OK)
-				return 0;
-			z.next_in = pbpIn;
-			z.avail_in = (uInt)size;
-			z.next_out = pbpBuf;
-			z.avail_out = sizeof pbpBuf;
-			rc = inflate(&z, Z_NO_FLUSH);
-			inflateEnd(&z);
-			if (rc != Z_STREAM_END && rc != Z_OK)
-				return 0;
-		}
+		if (size == BLK_OUT)
+			memcpy(p->buf, p->in, size);			/* a block that did not shrink is stored as it is */
+		else if (!inflate_block(p->in, size, p->buf, BLK_OUT))
+			return 0;
 		p->block = block;
 	}
-	memcpy(frame, pbpBuf + (lba & 15) * 2352, 2352);
+	memcpy(frame, p->buf + (lba & 15) * 2352, 2352);
 	return 2352;
 }
-#endif
 
 /* DISC_ID in PARAM.SFO: "SLUS00506" or "SCUS-94227" */
 static int pbp_disc_id(FILE *f, const unsigned char *hdr, char out[DS_SERIAL_MAX])
@@ -416,40 +367,123 @@ static int pbp_disc_id(FILE *f, const unsigned char *hdr, char out[DS_SERIAL_MAX
 	return 0;
 }
 
+/* The serial of the image in a PBP (the volume's SYSTEM.CNF): 1, 0 (no standard serial) or -1 (not readable). */
+static int pbp_image_serial(FILE *f, const unsigned char *hdr, char out[DS_SERIAL_MAX])
+{
+	struct Pbp p;
+	unsigned char sig[16];
+	int rc;
+	p.f = f;
+	p.img = le32(hdr + 0x24);
+	p.block = -1;
+	if (fseek(f, (long)p.img, SEEK_SET) || fread(sig, 1, 16, f) != 16)
+		return -1;
+	if (!memcmp(sig, "PSTITLEIMG", 10))		/* several discs: the first one's image */
+	{
+		unsigned char tab[4];
+		if (!fseek(f, (long)(p.img + 0x200), SEEK_SET) && fread(tab, 1, 4, f) == 4 && le32(tab))
+			p.img += le32(tab);
+		fseek(f, (long)p.img, SEEK_SET);
+		if (fread(sig, 1, 16, f) != 16)
+			sig[0] = 0;
+	}
+	if (memcmp(sig, "PSISOIMG00", 10) || !(p.buf = blk_alloc(&p.in)))
+		return -1;
+	rc = ds_serial_from_frames(pbp_frame, &p, out);
+	DS_FREE(p.buf);
+	return rc;
+}
+
+/* The disc wins, as everywhere: the volume's SYSTEM.CNF (it is what the emulator boots; it never reads PARAM.SFO).
+ * PARAM.SFO's DISC_ID is only a fallback when the image cannot be read at all (no PSISOIMG, a failed read,
+ * compressed blocks without zlib). A readable image with no standard serial is a homebrew disc: this reader
+ * gives no serial whatever a stub SFO says ("SLUS00000" in a homebrew PBP); ds_game_serial then takes the
+ * serial in the file's names, if any (cd_game_id, as the emulator does). */
 static int pbp_serial(const char *path, char out[DS_SERIAL_MAX])
 {
 	unsigned char hdr[0x28];
-	int rc = 0;
+	int rc = -1;
 	FILE *f = fopen(path, "rb");
 	if (!f)
-		return 0;
+		return -1;
 	if (fread(hdr, 1, sizeof hdr, f) == sizeof hdr && !memcmp(hdr, "\0PBP", 4))
 	{
-		rc = pbp_disc_id(f, hdr, out);
-#ifdef DS_ZLIB
-		if (!rc)
+		rc = pbp_image_serial(f, hdr, out);
+		if (rc < 0 && pbp_disc_id(f, hdr, out))
+			rc = 1;
+	}
+	fclose(f);
+	return rc;
+}
+
+/* ---- CBN / CBIN (CISO) ---- */
+
+/* The CISO image (cdriso.c handlecbin is the loader's reader): a 24-byte header (magic, header size, total bytes
+ * as LE u64, block size, version, index shift), then total / block_size + 1 LE u32 index entries: the block's
+ * offset >> align, the top bit set for a block stored as it is, the next entry the block's end. A PS1 CBN has one
+ * 2352-byte sector per block. Only the two entries of the wanted block are read; no index table is kept. */
+struct Ciso { FILE *f; unsigned head, blocks, bsize, align; long block; unsigned char *buf, *in; };
+
+static int ciso_frame(void *ctx, unsigned long lba, unsigned char *frame)
+{
+	struct Ciso *c = (struct Ciso *)ctx;
+	const unsigned long at = lba * 2352;		/* where the sector starts in the plain image */
+	const long block = (long)(at / c->bsize);
+	if (block != c->block)
+	{
+		unsigned char e[8];
+		unsigned long start, end, size;
+		size_t got;
+		if ((unsigned long)block >= c->blocks || fseek(c->f, (long)(c->head + 4u * (unsigned)block), SEEK_SET))
+			return 0;
+		got = fread(e, 1, 8, c->f);
+		if (got < 4)
+			return 0;
+		start = (unsigned long)(le32(e) & 0x7fffffffu) << c->align;
+		if (got == 8)
+			end = (unsigned long)(le32(e + 4) & 0x7fffffffu) << c->align;
+		else if (fseek(c->f, 0, SEEK_END) || (end = (unsigned long)ftell(c->f)) < start)		/* no last entry: to the end */
+			return 0;
+		size = end - start;
+		if (size == 0 || size > BLK_IN || fseek(c->f, (long)start, SEEK_SET) || fread(c->in, 1, size, c->f) != size)
+			return 0;
+		if (le32(e) & 0x80000000u)
 		{
-			struct Pbp p;
-			unsigned char sig[16];
-			p.f = f;
-			p.img = le32(hdr + 0x24);
-			p.block = -1;
-			if (!fseek(f, (long)p.img, SEEK_SET) && fread(sig, 1, 16, f) == 16)
-			{
-				if (!memcmp(sig, "PSTITLEIMG", 10))		/* several discs: the first one's image */
-				{
-					unsigned char tab[4];
-					if (!fseek(f, (long)(p.img + 0x200), SEEK_SET) && fread(tab, 1, 4, f) == 4 && le32(tab))
-						p.img += le32(tab);
-					fseek(f, (long)p.img, SEEK_SET);
-					if (fread(sig, 1, 16, f) != 16)
-						sig[0] = 0;
-				}
-				if (!memcmp(sig, "PSISOIMG00", 10))
-					rc = ds_serial_from_frames(pbp_frame, &p, out) == 1;
-			}
+			if (size != c->bsize)
+				return 0;
+			memcpy(c->buf, c->in, size);
 		}
-#endif
+		else if (!inflate_block(c->in, (unsigned)size, c->buf, c->bsize))
+			return 0;
+		c->block = block;
+	}
+	memcpy(frame, c->buf + at % c->bsize, 2352);
+	return 2352;
+}
+
+static int ciso_serial(const char *path, char out[DS_SERIAL_MAX])
+{
+	struct Ciso c;
+	unsigned char h[24];
+	int rc = -1;
+	FILE *f = fopen(path, "rb");
+	if (!f)
+		return -1;
+	if (fread(h, 1, sizeof h, f) == sizeof h && !memcmp(h, "CISO", 4) && le32(h + 16) && le32(h + 16) % 2352 == 0 &&
+	    le32(h + 16) <= BLK_OUT && h[21] < 16)
+	{
+		const unsigned long long total = (unsigned long long)le32(h + 8) | (unsigned long long)le32(h + 12) << 32;
+		c.f = f;
+		c.head = le32(h + 4) ? le32(h + 4) : (unsigned)sizeof h;
+		c.bsize = le32(h + 16);
+		c.align = h[21];
+		c.blocks = (unsigned)(total / c.bsize);
+		c.block = -1;
+		if ((c.buf = blk_alloc(&c.in)) != NULL)
+		{
+			rc = ds_serial_from_frames(ciso_frame, &c, out);
+			DS_FREE(c.buf);
+		}
 	}
 	fclose(f);
 	return rc;
@@ -483,15 +517,15 @@ static int chd_serial(const char *path, char out[DS_SERIAL_MAX])
 	char meta[256], pgtype[32] = "";
 	unsigned track = 0, frames = 0, pregap = 0;
 	uint32_t msize = 0;
-	int rc = 0;
+	int rc = -1;
 	FILE *f = fopen(path, "rb");
 	if (!f)
-		return 0;
+		return -1;
 	memset(&h, 0, sizeof h);
 	if (chd_open_file(f, CHD_OPEN_READ, NULL, &h.c) != CHDERR_NONE)
 	{
 		fclose(f);
-		return 0;
+		return -1;
 	}
 	hd = chd_get_header(h.c);
 	h.fps = hd->hunkbytes / 2448;
@@ -503,7 +537,7 @@ static int chd_serial(const char *path, char out[DS_SERIAL_MAX])
 		if (chd_get_metadata(h.c, CDROM_TRACK_METADATA2_TAG, 0, meta, sizeof meta, &msize, NULL, NULL) == CHDERR_NONE)
 			sscanf(meta, CDROM_TRACK_METADATA2_FORMAT, &track, type, sub, &frames, &pregap, pgtype, pgsub, &postgap);
 		h.base = pgtype[0] == 'V' ? pregap : 0;		/* a pregap of type V... is stored in the file */
-		rc = ds_serial_from_frames(chd_frame, &h, out) == 1;
+		rc = ds_serial_from_frames(chd_frame, &h, out);
 		DS_FREE(h.hunk);
 	}
 	chd_close(h.c);		/* before its FILE: chd_open_file does not own it */
@@ -514,14 +548,18 @@ static int chd_serial(const char *path, char out[DS_SERIAL_MAX])
 
 /* ---- by the file's extension ---- */
 
+/* 1 and the serial; 0 when the disc was read and has no standard serial (a PS-X EXE disc, no SYSTEM.CNF); -1 when
+ * it could not be read (no such file, a format not read here, a sidecar missing, a failed read). */
 static int open_serial(const char *path, int depth, char out[DS_SERIAL_MAX])
 {
 	const char *e = ext_of(path);
 	char other[256];
 	FILE *f = NULL;
-	int rc = 0;
+	int rc;
 	if (!strcasecmp(e, "pbp"))
 		return pbp_serial(path, out);
+	if (!strcasecmp(e, "cbn") || !strcasecmp(e, "cbin"))
+		return ciso_serial(path, out);
 #ifdef USE_LIBCHDR
 	if (!strcasecmp(e, "chd"))
 		return chd_serial(path, out);
@@ -531,26 +569,24 @@ static int open_serial(const char *path, int depth, char out[DS_SERIAL_MAX])
 		/* the loader's own playlist reader (m3u.c): the first disc, whole file, any line end or slash */
 		char first[1][M3U_PATH];
 		if (depth || m3u_load(path, first, 1, NULL) < 1 || !first[0][0])
-			return 0;
+			return -1;
 		return open_serial(first[0], depth + 1, out);
 	}
 	if (!strcasecmp(e, "cue") || !strcasecmp(e, "toc"))
 	{
 		if (!strcasecmp(e, "cue") ? !cue_file(path, other, sizeof other) : !sheet_file(path, other, sizeof other))
-			return 0;
+			return -1;
 		if (depth > 1)		/* a sheet naming a sheet naming a sheet */
-			return 0;
+			return -1;
 		return open_serial(other, depth + 1, out);
 	}
-	if (!strcasecmp(e, "ccd"))
-		f = open_with_ext(path, ".img", ".IMG");
-	else if (!strcasecmp(e, "mds"))
-		f = open_with_ext(path, ".mdf", ".MDF");
+	if (!strcasecmp(e, "ccd") || !strcasecmp(e, "mds"))
+		f = open_sheet_data(path, e);
 	else if (!strcasecmp(e, "bin") || !strcasecmp(e, "iso") || !strcasecmp(e, "img") || !strcasecmp(e, "mdf"))
 		f = fopen(path, "rb");
 	if (!f)
-		return 0;
-	rc = raw_serial(f, out) == 1;
+		return -1;
+	rc = raw_serial(f, out);
 	fclose(f);
 	return rc;
 }
@@ -560,5 +596,37 @@ int ds_read_serial(const char *path, char out[DS_SERIAL_MAX])
 	if (!path || !out)
 		return 0;
 	out[0] = 0;
-	return open_serial(path, 0, out);
+	return open_serial(path, 0, out) == 1;
+}
+
+/* ---- the one decision ---- */
+
+int ds_game_serial(const char *path, const char *known, int allow_read, char out[DS_SERIAL_MAX])
+{
+	cd_boot disc;
+	char id[CD_ID_MAX], got[DS_SERIAL_MAX];
+	int rc, src;
+	if (!path || !out)
+		return DS_SRC_NONE;
+	out[0] = 0;
+	/* A stored id of the standard shape is the emulator's CdromId for this file: the disc's serial, else the name's
+	 * (cd_game_id). One of any other shape is a homebrew id (PADTESTEX, Homebrew, written before the name rule was
+	 * shared): no cover key, so it is looked up again. */
+	if (known && cd_serial_is_standard(known))
+	{
+		snprintf(out, DS_SERIAL_MAX, "%s", known);
+		return DS_SRC_KNOWN;
+	}
+	if (!allow_read)
+		return DS_SRC_PENDING;
+	memset(&disc, 0, sizeof disc);
+	got[0] = 0;
+	rc = open_serial(path, 0, got);
+	disc.standard = rc == 1;
+	if (rc == 1)
+		memcpy(disc.serial, got, sizeof disc.serial);
+	/* the disc's standard serial, else the name's; this side has no homebrew id (disc.serial is empty then) */
+	src = cd_game_id(path, rc >= 0 ? &disc : NULL, id);
+	snprintf(out, DS_SERIAL_MAX, "%s", id);
+	return src == CD_ID_DISC ? DS_SRC_DISC : src == CD_ID_NAME ? DS_SRC_NAME : DS_SRC_NONE;
 }

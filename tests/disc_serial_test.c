@@ -19,6 +19,9 @@
 #endif
 
 #include "../Gamecube/fileBrowser/disc_serial.h"
+#include "../cd_boot.h"
+#include "../cdimg_util.h"
+#include "../Gamecube/fileBrowser/m3u.h"
 
 static int failures, checks;
 
@@ -118,19 +121,121 @@ static void write_pbp(const char *path, const char *discId)
 	}
 }
 
-static void names(void)
+static void zeros(FILE *f, long n)
 {
-	char o[DS_SERIAL_MAX];
-	check(ds_name_serial("sd:/wiistation/isos/Ape Escape [U] [SCUS-94423].cue", o) && !strcmp(o, "SCUS94423"), "bracket dash", o);
-	check(ds_name_serial("sd:/isos/Gex/slus-00042.bin", o) && !strcmp(o, "SLUS00042"), "lower case file", o);
-	check(ds_name_serial("sd:/isos/Final Fantasy VIII [NTSC-U] [Disc2of4] [SLUS-00908]/disc.cue", o) && !strcmp(o, "SLUS00908"), "the folder's name", o);
-	check(ds_name_serial("sd:/isos/SCES 12345 Game.chd", o) && !strcmp(o, "SCES12345"), "space", o);
-	check(ds_name_serial("sd:/isos/SLUS_00892.cue", o) && !strcmp(o, "SLUS00892"), "underscore", o);
-	check(!ds_name_serial("sd:/isos/Frogger (USA)/Frogger (USA).cue", o), "no serial in the names", o);
-	check(!ds_name_serial("sd:/isos/Game 1234567/x.bin", o), "digits only", o);
-	check(!ds_name_serial("sd:/isos/XSLUS-00892.cue", o), "glued to a letter", o);
-	check(!ds_name_serial("sd:/isos/SLUS-008921.cue", o), "six digits", o);
-	check(!ds_name_serial("x.cue", o), "no folder", o);
+	static const unsigned char z[4096];
+	while (n > 0) {
+		const size_t k = n < (long)sizeof z ? (size_t)n : sizeof z;
+		fwrite(z, 1, k, f);
+		n -= (long)k;
+	}
+}
+
+/* A PBP whose PARAM.SFO says discId and whose image (one stored block, sectors 16-31 of sec) holds the volume. */
+static void write_pbp_image(const char *path, const char *discId, unsigned char (*sec)[2048])
+{
+	static unsigned char blk[16 * 2352];
+	unsigned char entry[32];
+	FILE *f;
+	int i;
+	write_pbp(path, discId);
+	memset(blk, 0, sizeof blk);
+	for (i = 0; i < 16; i++) {
+		memset(blk + i * 2352 + 1, 0xFF, 10);		/* sync */
+		memcpy(blk + i * 2352 + 24, sec[16 + i], 2048);
+	}
+	memset(entry, 0, sizeof entry);
+	put_le32(entry, 0);
+	put_le32(entry + 4, sizeof blk);		/* a block that did not shrink is stored as it is */
+	f = fopen(path, "r+b");
+	if (!f) { printf("cannot write %s\n", path); exit(2); }
+	fseek(f, 0, SEEK_END);
+	zeros(f, 0x1000 - (0x28 + 0x80));			/* on to the image at 0x1000 */
+	fwrite("PSISOIMG00", 1, 10, f);
+	zeros(f, 0x4000 - 10 + 32);				/* the block table: entry 0 is empty, entry 1 follows */
+	fwrite(entry, 1, sizeof entry, f);
+	zeros(f, 0x100000 - 0x4000 - 64);			/* the blocks start at 0x100000 */
+	fwrite(blk, 1, sizeof blk, f);
+	fclose(f);
+}
+
+/* A CISO (.cbn/.cbin): one 2352-byte sector per block, all stored; mark 1 leaves the index without its last entry,
+ * mark 2 makes block 16 a deflate block (garbage: it cannot inflate, so the image is unreadable); mark 3 a deflate
+ * block that inflates to 300 bytes only (with zlib, -DDS_ZLIB: a stream end before the block is full, also unreadable). */
+static void write_ciso(const char *path, unsigned char (*sec)[2048], int count, int mark)
+{
+	FILE *f = fopen(path, "wb");
+	unsigned char h[24], e[4], frame[2352];
+	int i;
+	if (!f) { printf("cannot write %s\n", path); exit(2); }
+	memset(h, 0, sizeof h);
+	memcpy(h, "CISO", 4);
+	put_le32(h + 4, 24);
+	put_le32(h + 8, (unsigned)count * 2352);
+	put_le32(h + 16, 2352);
+	h[20] = 1;
+	fwrite(h, 1, sizeof h, f);
+	for (i = 0; i <= count; i++) {
+		if (i == count && mark == 1)
+			break;
+		put_le32(e, (24 + 4 * (count + (mark == 1 ? 0 : 1)) + 2352 * i) | ((mark == 2 || mark == 3) && i == 16 ? 0 : 0x80000000u));
+		fwrite(e, 1, 4, f);
+	}
+	for (i = 0; i < count; i++) {
+		memset(frame, 0xAA, sizeof frame);
+		memset(frame, 0, 12);
+		memcpy(frame + 24, sec[i], 2048);
+		if (mark == 2 && i == 16)
+			memset(frame, 0x5A, sizeof frame);
+		if (mark == 3 && i == 16) {		/* a valid raw-deflate stream, one stored block of the frame's first 300 bytes (the PVD is in
+						 * them): it ends in a stream end, short; the rest of the block would be uninitialized */
+			static const unsigned char s[] = { 0x01, 0x2C, 0x01, 0xD3, 0xFE };
+			unsigned char real[2352];
+			memcpy(real, frame, sizeof real);
+			memset(frame, 0x5A, sizeof frame);
+			memcpy(frame, s, sizeof s);
+			memcpy(frame + sizeof s, real, 300);
+		}
+		fwrite(frame, 1, sizeof frame, f);
+	}
+	fclose(f);
+}
+
+/* tests/disc_name_samples.tsv (shared with the PC port's test): path TAB serial, the serial empty for none */
+static void names(const char *tsv)
+{
+	FILE *f = tsv ? fopen(tsv, "rb") : NULL;
+	char line[1024], o[DS_SERIAL_MAX];
+	int rows = 0;
+	if (!f) {
+		check(0, "cannot read the name samples", tsv);
+		return;
+	}
+	while (fgets(line, sizeof line, f)) {
+		char *tab, *want;
+		line[strcspn(line, "\r\n")] = 0;
+		if (!line[0] || line[0] == '#')
+			continue;
+		tab = strchr(line, '\t');		/* no TAB: the path carries no serial */
+		if (tab)
+			*tab++ = 0;
+		want = tab ? tab : "";
+		o[0] = 0;
+		check(ds_name_serial(line, o) == (want[0] != 0) && (!want[0] || !strcmp(o, want)), line, o);
+		rows++;
+	}
+	fclose(f);
+	check(rows >= 10, "name sample rows", NULL);
+}
+
+/* the browser's view of a BOOT line: the standard serial, or nothing (cd_boot_test.c has the full cases) */
+static int boot_serial(const char *text, unsigned n, char *out)
+{
+	cd_boot b;
+	if (!cd_boot_parse(text, n, &b) || !b.standard)
+		return 0;
+	strcpy(out, b.serial);
+	return 1;
 }
 
 static void boot(void)
@@ -140,11 +245,120 @@ static void boot(void)
 	const char *b = "BOOT=cdrom:SCES_123.45;1\nTCB=4";
 	const char *c = "BOOT = cdrom:\\EXE\\SLES_001.23;1\r\n";
 	const char *d = "BOOT = cdrom:\\PSX.EXE;1\r\n";
-	check(ds_parse_boot(a, (unsigned)strlen(a), o) && !strcmp(o, "SLUS00892"), "boot backslash", o);
-	check(ds_parse_boot(b, (unsigned)strlen(b), o) && !strcmp(o, "SCES12345"), "boot no backslash", o);
-	check(ds_parse_boot(c, (unsigned)strlen(c), o) && !strcmp(o, "SLES00123"), "boot in a subfolder", o);
-	check(!ds_parse_boot(d, (unsigned)strlen(d), o), "boot PSX.EXE", o);
-	check(!ds_parse_boot("TCB = 4", 7, o), "no boot line", o);
+	check(boot_serial(a, (unsigned)strlen(a), o) && !strcmp(o, "SLUS00892"), "boot backslash", o);
+	check(boot_serial(b, (unsigned)strlen(b), o) && !strcmp(o, "SCES12345"), "boot no backslash", o);
+	check(boot_serial(c, (unsigned)strlen(c), o) && !strcmp(o, "SLES00123"), "boot in a subfolder", o);
+	check(!boot_serial(d, (unsigned)strlen(d), o), "boot PSX.EXE", o);
+	check(!boot_serial("TCB = 4", 7, o), "no boot line", o);
+}
+
+/* the volume in memory: one 2048-byte sector per lba, the data at offset 0 of the frame */
+static int mem_frame(void *ctx, unsigned long lba, unsigned char *frame)
+{
+	if (lba >= 40)
+		return 0;
+	memcpy(frame, (unsigned char (*)[2048])ctx + lba, 2048);
+	return 2048;
+}
+
+/* directory bytes from..to as records of no name (filler that a walk steps over); to is a sector offset */
+static void fill_dir(unsigned char *dir, unsigned from, unsigned to)
+{
+	while (from < to) {
+		const unsigned n = to - from < 31 ? to - from : 31;
+		memset(dir + from, 0, n);
+		dir[from] = (unsigned char)n;
+		from += n;
+	}
+}
+
+/* ---- tests/disc_path_cases.tsv (shared with the PC port's test): the path rules of cue sheets and playlists ---- */
+
+/* C escapes (\r \n \t \0 \\ \xNN) -> bytes in place; returns the length */
+static size_t unescape(char *s)
+{
+	char *w = s, *r = s;
+	size_t n;
+	while (*r) {
+		if (*r == '\\' && r[1] == 'x' && r[2] && r[3]) {
+			char h[3] = { r[2], r[3], 0 };
+			*w++ = (char)strtol(h, NULL, 16);
+			r += 4;
+		} else if (*r == '\\' && r[1]) {
+			r++;
+			*w++ = *r == 'r' ? '\r' : *r == 'n' ? '\n' : *r == 't' ? '\t' : *r == '0' ? '\0' : *r;
+			r++;
+		} else
+			*w++ = *r++;
+	}
+	n = (size_t)(w - s);
+	*w = 0;
+	return n;
+}
+
+static void path_cases(const char *tsv)
+{
+	FILE *f = tsv ? fopen(tsv, "rb") : NULL;
+	char line[2048];
+	int rows[3] = { 0, 0, 0 };
+	if (!f) {
+		check(0, "cannot read the path cases", tsv);
+		return;
+	}
+	while (fgets(line, sizeof line, f)) {
+		char *col[3] = { NULL, NULL, NULL }, *p = line, *kind;
+		int i;
+		line[strcspn(line, "\r\n")] = 0;
+		if (!line[0] || line[0] == '#')
+			continue;
+		kind = p;
+		for (i = 0; i < 3; i++) {			/* three TAB-separated columns after the kind */
+			char *t = strchr(p, '\t');
+			if (!t)
+				break;
+			*t = 0;
+			col[i] = p = t + 1;
+		}
+		if (!col[0] || !col[1])
+			continue;
+		if (!strcmp(kind, "cuename")) {		/* col[0] line, col[1] name */
+			char name[CD_CUE_LINE];
+			size_t n = unescape(col[0]);
+			(void)n;
+			unescape(col[1]);
+			rows[0]++;
+			name[0] = 0;
+			check(cd_cue_file_name(col[0], name, sizeof name) == (strcmp(col[1], "-") != 0) &&
+			      (!strcmp(col[1], "-") || !strcmp(name, col[1])), col[0], name);
+		} else if (!strcmp(kind, "cuepaths") && col[2]) {	/* col[0] cue path, col[1] name, col[2] places */
+			char c[2][1024], joined[2200] = "";
+			int n, k;
+			unescape(col[0]);
+			unescape(col[1]);
+			unescape(col[2]);
+			rows[1]++;
+			n = cd_cue_paths(col[0], col[1], c, sizeof c[0]);
+			for (k = 0; k < n; k++) {
+				if (k)
+					strcat(joined, "|");
+				strcat(joined, c[k]);
+			}
+			check(!strcmp(n ? joined : "-", col[2]), col[1], joined);
+		} else if (!strcmp(kind, "m3u") && col[2]) {		/* col[0] playlist path, col[1] text, col[2] first entry */
+			char out[1][M3U_PATH];
+			size_t n;
+			int cnt;
+			unescape(col[0]);
+			n = unescape(col[1]);
+			unescape(col[2]);
+			rows[2]++;
+			out[0][0] = 0;
+			cnt = m3u_parse(col[1], (unsigned)n, col[0], out, 1);
+			check(strcmp(col[2], "-") ? cnt >= 1 && !strcmp(out[0], col[2]) : cnt == 0, col[1], cnt ? out[0] : "(no entry)");
+		}
+	}
+	fclose(f);
+	check(rows[0] >= 10 && rows[1] >= 8 && rows[2] >= 12, "path case rows", NULL);
 }
 
 int main(int argc, char **argv)
@@ -157,7 +371,8 @@ int main(int argc, char **argv)
 	};
 	unsigned i;
 
-	names();
+	names(argc > 2 ? argv[2] : "tests/disc_name_samples.tsv");
+	path_cases(argc > 3 ? argv[3] : "tests/disc_path_cases.tsv");
 	boot();
 
 	make_volume(sec, 32, "BOOT = cdrom:\\SCUS_944.23;1\r\nTCB = 4\r\n");
@@ -203,6 +418,11 @@ int main(int argc, char **argv)
 	write_text(q, "FILE \"Game One.bin\" BINARY\n");
 	snprintf(q, sizeof q, "%s/Game One.m3u", dir);
 	want(q, "SCUS94423", "m3u");
+	write_text(q, "\xEF\xBB\xBF#EXTM3U\r\n  Game One.cue \t\r\n");
+	want(q, "SCUS94423", "m3u: UTF-8 byte order mark, CRLF, spaces and a tab around the entry");
+	write_text(q, "#EXTM3U\rGame One.cue\r");
+	want(q, "SCUS94423", "m3u: CR line ends");
+	write_text(q, "# playlist\n\nGame One.cue\n");
 	{
 		/* a playlist whose first disc comes after more than 512 bytes of comments (the old reader read 512) */
 		static char big[4096];
@@ -219,6 +439,11 @@ int main(int argc, char **argv)
 	snprintf(q, sizeof q, "%s/Twin.ccd", dir);
 	write_text(q, "[CloneCD]\nVersion=3\n");
 	want(q, "SCUS94423", "ccd");
+	snprintf(p, sizeof p, "%s/TwinBin.bin", dir);		/* a .ccd beside a .bin: cdriso reads that too */
+	write_image(p, sec, 32, 2352, 16);
+	snprintf(q, sizeof q, "%s/TwinBin.ccd", dir);
+	write_text(q, "[CloneCD]\nVersion=3\n");
+	want(q, "SCUS94423", "ccd beside a .bin");
 	snprintf(p, sizeof p, "%s/Twin2.mdf", dir);
 	write_image(p, sec, 32, 2352, 16);
 	snprintf(q, sizeof q, "%s/Twin2.mds", dir);
@@ -244,6 +469,166 @@ int main(int argc, char **argv)
 	want(p, "SCUS94227", "pbp dash");
 	write_pbp(p, "Frogger");
 	want(p, NULL, "pbp title not a serial");
+	/* PBP with the image: the disc's SYSTEM.CNF beats a PARAM.SFO that lies or is a stub */
+	make_volume(sec, 32, "BOOT = cdrom:\\SCUS_942.44;1\r\nTCB = 4\r\n");
+	write_pbp_image(p, "SLUS-94244", sec);
+	want(p, "SCUS94244", "pbp: the disc beats the SFO");
+	write_pbp_image(p, "SLUS00000", sec);
+	want(p, "SCUS94244", "pbp: stub SFO");
+	make_volume(sec, 32, "BOOT = cdrom:\\PADTEST.EXE;1\r\n");
+	write_pbp_image(p, "SLUS00506", sec);
+	want(p, NULL, "pbp: a readable homebrew image is no serial, not the SFO's");
+	write_pbp_image(p, "SLUS00000", sec);
+	want(p, NULL, "pbp: stub SFO, homebrew image");
+	make_volume(sec, 32, "BOOT = cdrom:\\PSX.EXE;1\r\n");
+	write_pbp_image(p, "SLUS00506", sec);
+	want(p, NULL, "pbp: a PSX.EXE image is no serial, not the SFO's");
+	write_pbp(p, "SLUS00506");
+	want(p, "SLUS00506", "pbp: SFO when the image cannot be read");
+
+	/* CISO */
+	make_volume(sec, 32, "BOOT = cdrom:\\SCUS_942.44;1\r\n");
+	snprintf(p, sizeof p, "%s/a.cbn", dir);
+	write_ciso(p, sec, 32, 0);
+	want(p, "SCUS94244", "cbn");
+	snprintf(p, sizeof p, "%s/Crash [SLUS-94244].cbin", dir);
+	write_ciso(p, sec, 32, 1);
+	want(p, "SCUS94244", "cbin without the last index entry, lying name");
+	{
+		char o[DS_SERIAL_MAX];
+		check(ds_game_serial(p, "", 1, o) == DS_SRC_DISC && !strcmp(o, "SCUS94244"), "cbin: the disc beats a lying name", o);
+	}
+	write_ciso(p, sec, 32, 2);
+	want(p, NULL, "cbin with a block that cannot inflate");
+	write_ciso(p, sec, 32, 3);
+	want(p, NULL, "cbin with a deflate block that ends short (the tail would be uninitialized)");
+	{
+		char o[DS_SERIAL_MAX];
+		check(ds_game_serial(p, "", 1, o) == DS_SRC_NAME && !strcmp(o, "SLUS94244"), "cbin unreadable: the name serves", o);
+	}
+	make_volume(sec, 32, "BOOT = cdrom:\\PADTEST.EXE;1\r\n");
+	snprintf(p, sizeof p, "%s/Homebrew [SLUS-00892].cbn", dir);
+	write_ciso(p, sec, 32, 0);
+	{
+		char o[DS_SERIAL_MAX];
+		check(ds_game_serial(p, "", 1, o) == DS_SRC_NAME && !strcmp(o, "SLUS00892"), "cbn: a homebrew image falls back to the name's serial", o);
+	}
+	snprintf(p, sizeof p, "%s/cut.cbn", dir);
+	write_text(p, "CISO");
+	want(p, NULL, "cbn too short");
+
+	/* ds_game_serial: the disc beats the name; the name only when the disc cannot be read */
+	{
+		char o[DS_SERIAL_MAX];
+		int src;
+		make_volume(sec, 32, "BOOT = cdrom:\\SCUS_942.44;1\r\n");
+		snprintf(p, sizeof p, "%s/Crash Bandicoot 3 [SLUS-94244].bin", dir);
+		write_image(p, sec, 32, 2352, 24);
+		src = ds_game_serial(p, "", 1, o);
+		check(src == DS_SRC_DISC && !strcmp(o, "SCUS94244"), "game serial: the disc beats a lying name", o);
+		src = ds_game_serial(p, "", 0, o);
+		check(src == DS_SRC_PENDING && !o[0], "game serial: no read yet is pending", o);
+		src = ds_game_serial(p, "SCUS94244", 0, o);
+		check(src == DS_SRC_KNOWN && !strcmp(o, "SCUS94244"), "game serial: the Recent serial needs no read", o);
+		src = ds_game_serial(p, NULL, 1, o);
+		check(src == DS_SRC_DISC, "game serial: NULL known", o);
+		make_volume(sec, 32, "BOOT = cdrom:\\PADTEST.EXE;1\r\n");
+		snprintf(p, sizeof p, "%s/Homebrew [SLUS-00892].bin", dir);
+		write_image(p, sec, 32, 2048, 0);
+		src = ds_game_serial(p, "", 1, o);
+		check(src == DS_SRC_NAME && !strcmp(o, "SLUS00892"), "game serial: a readable disc without a standard serial falls back to the name's", o);
+			snprintf(p, sizeof p, "%s/Homebrew plain.bin", dir);
+			write_image(p, sec, 32, 2048, 0);
+			src = ds_game_serial(p, "", 1, o);
+			check(src == DS_SRC_NONE && !o[0], "game serial: homebrew without a serial in its name has none", o);
+		snprintf(p, sizeof p, "%s/Gone [SLUS-00892].cue", dir);
+		write_text(p, "FILE \"gone.bin\" BINARY\n");
+		src = ds_game_serial(p, "", 1, o);
+		check(src == DS_SRC_NAME && !strcmp(o, "SLUS00892"), "game serial: unreadable disc, the name is used", o);
+		snprintf(p, sizeof p, "%s/Gone too.cue", dir);
+		write_text(p, "FILE \"gone.bin\" BINARY\n");
+		src = ds_game_serial(p, "", 1, o);
+		check(src == DS_SRC_NONE && !o[0], "game serial: unreadable disc, no name serial", o);
+		snprintf(p, sizeof p, "%s/Odd [SLUS-00892].xyz", dir);
+		write_text(p, "x");
+		src = ds_game_serial(p, "", 1, o);
+		check(src == DS_SRC_NAME && !strcmp(o, "SLUS00892"), "game serial: a format not read here, the name is used", o);
+	}
+
+	/* ONE id: what the emulator stores (cd_game_id with the disc it has open) is what the explorer finds, for every
+	 * mix of boot file and name, and a stored id of a homebrew shape is looked up again, not kept */
+	{
+		static const struct { const char *cnf, *file, *id; } M[] = {
+			{ "BOOT = cdrom:\\SLUS_005.06;1\r\n", "Frogger.bin", "SLUS00506" },
+			{ "BOOT = cdrom:\\SCUS_942.44;1\r\n", "Crash 3 [SLUS-94244].bin", "SCUS94244" },
+			{ "BOOT = cdrom:PADTEST.EXE;1\r\n", "Pad [SLUS-00892].bin", "SLUS00892" },
+			{ "BOOT = cdrom:\\MAIN.EXE;1\r\n", "Main [SCES-12345].bin", "SCES12345" },
+		};
+		unsigned i;
+		for (i = 0; i < sizeof M / sizeof *M; i++) {
+			char o[DS_SERIAL_MAX], id[CD_ID_MAX];
+			cd_boot b;
+			int rc;
+			make_volume(sec, 32, M[i].cnf);
+			snprintf(p, sizeof p, "%s/%s", dir, M[i].file);
+			write_image(p, sec, 32, 2048, 0);
+			if (!cd_boot_parse(M[i].cnf, strlen(M[i].cnf), &b))
+				check(0, "one id: parse", M[i].cnf);
+			cd_game_id(p, &b, id);
+			rc = ds_game_serial(p, "", 1, o);
+			check(rc != DS_SRC_NONE && !strcmp(o, id) && !strcmp(id, M[i].id), "one id: the emulator's id is the explorer's", o);
+		}
+		make_volume(sec, 32, "BOOT = cdrom:PADTEST.EXE;1\r\n");
+		snprintf(p, sizeof p, "%s/Pad [SLUS-00892].bin", dir);
+		write_image(p, sec, 32, 2048, 0);
+		{
+			char o[DS_SERIAL_MAX];
+			int src = ds_game_serial(p, "PADTESTEX", 1, o);		/* written by a build that had no name rule */
+			check(src == DS_SRC_NAME && !strcmp(o, "SLUS00892"), "one id: an old homebrew id in Recent is looked up again", o);
+			src = ds_game_serial(p, "Homebrew", 0, o);
+			check(src == DS_SRC_PENDING, "one id: a homebrew id in Recent waits for the rest, then reads", o);
+			src = ds_game_serial(p, "SLUS00892", 0, o);
+			check(src == DS_SRC_KNOWN && !strcmp(o, "SLUS00892"), "one id: a standard id in Recent is taken as it is", o);
+		}
+	}
+
+	/* directory records that lie, and a root directory longer than the part that is read */
+	{
+		static unsigned char vol[40][2048];
+		char o[DS_SERIAL_MAX] = "";
+		const char *cnf = "BOOT = cdrom:\\SCUS_942.44;1\r\n";
+		int rc;
+		/* a record whose name runs past its own length: the name is cut, so it is not SYSTEM.CNF */
+		make_volume(vol, 32, cnf);
+		vol[20][34 + 34 + 40] = 40;				/* the SYSTEM.CNF record: length 40, its 12-byte name needs 45 */
+		rc = ds_serial_from_frames(mem_frame, vol, o);
+		check(rc == 0, "hostile record: a name longer than its record is not matched", o);
+		/* the last record of the sector: its name would start at the sector's end (a read past the buffer) */
+		make_volume(vol, 32, cnf);
+		fill_dir(vol[20], 0, 2015);
+		vol[20][2015] = 33; vol[20][2015 + 32] = 10;
+		rc = ds_serial_from_frames(mem_frame, vol, o);
+		check(rc == 0, "hostile record: a name at the sector's end", o);
+		/* a record that claims to run past the sector */
+		make_volume(vol, 32, cnf);
+		fill_dir(vol[20], 0, 2000);
+		vol[20][2000] = 200; vol[20][2000 + 32] = 12;
+		memcpy(vol[20] + 2000 + 33, "SYSTEM.CNF;1", 12);
+		put_le32(vol[20] + 2000 + 2, 22); put_le32(vol[20] + 2000 + 10, 30);
+		rc = ds_serial_from_frames(mem_frame, vol, o);
+		check(rc == 0, "hostile record: a record longer than the sector is not matched", o);
+		/* a five-sector root at lba 30: SYSTEM.CNF in the fifth sector is beyond the four read (-1, not "no serial") */
+		make_volume(vol, 40, cnf);
+		put_le32(vol[16] + 156 + 2, 30);
+		put_le32(vol[16] + 156 + 10, 5 * 2048);
+		memcpy(vol[34], vol[20], 2048);
+		fill_dir(vol[30], 0, 2048); fill_dir(vol[31], 0, 2048); fill_dir(vol[32], 0, 2048); fill_dir(vol[33], 0, 2048);
+		rc = ds_serial_from_frames(mem_frame, vol, o);
+		check(rc == -1, "root directory longer than the part read: unreadable", o);
+		put_le32(vol[16] + 156 + 10, 4 * 2048);
+		rc = ds_serial_from_frames(mem_frame, vol, o);
+		check(rc == 0, "root directory of exactly the part read, no SYSTEM.CNF: no serial", o);
+	}
 
 	printf("disc_serial: %d checks, %d failed\n", checks, failures);
 	return failures;
