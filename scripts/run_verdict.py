@@ -85,12 +85,23 @@ def chain_parts(d):
                 parts[int(m.group(1))], cur = cur, []
     # A message the chain skipped (MessageBox.cpp unattended_message: a disc that cannot be read, a cue's missing
     # track) goes to tty.log, tagged with its chain number, not to perf.log: it is a line of that game.
+    # The set the game loaded ("Achievements: loaded N for ID", SysPrintf: tty.log only) is a line of that game as well.
+    # tty.log has no chain tag on it, so the game is counted: each "Loaded CD Image:" starts the next game, a skipped
+    # message names its own. A chain with a disc swap (a second "Loaded CD Image:" in one game) must not #expect an
+    # "Achievements:" line.
     tty = os.path.join(d, 'tty.log')
     if parts and os.path.isfile(tty):
+        game = 0
         for ln in Path(tty).read_text(encoding='utf-8', errors='replace').splitlines():
             m = re.match(r'message \(chain (\d+), not shown\):', ln)
-            if m and int(m.group(1)) in parts:
-                parts[int(m.group(1))].append(ln)
+            if m:
+                game = int(m.group(1))
+                if game in parts:
+                    parts[game].append(ln)
+            elif ln.startswith('Loaded CD Image:'):
+                game += 1
+            elif ln.startswith('Achievements: loaded') and game in parts:
+                parts[game].append(ln)
     return wants, parts
 
 

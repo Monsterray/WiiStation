@@ -126,6 +126,58 @@ class SkippedMessage(unittest.TestCase):
         self.assertEqual(len(rv.expectations(d)), 1)
 
 
+SET = """CHAIN
+#expect Achievements: loaded \\d+ for SLUS00506\\b
+300
+sd:/a
+A.cue
+#expect Missing track file
+300
+sd:/b
+B.cue
+#expect Achievements: loaded \\d+ for SCUS94227\\b
+#expect !Achievements: loaded \\d+ for SLUS00506
+300
+sd:/c
+C.cue
+"""
+
+
+class SetLine(unittest.TestCase):
+    """"Achievements: loaded N for ID" is in tty.log only: it belongs to the game counted by "Loaded CD Image:"
+    lines, a skipped message naming its own game."""
+
+    def run_of(self, tty):
+        d = tempfile.mkdtemp()
+        Path(d, "chain.txt").write_text(SET, newline="\n")
+        Path(d, "perf.log").write_text(
+            "=== chain 1/3 end vblanks=300 at=2026-11-20T20:11:21 rom=a ===\n"
+            "=== chain 2/3 end vblanks=0 at=2026-11-20T20:11:22 rom=b ===\n"
+            "=== chain 3/3 end vblanks=300 at=2026-11-20T20:11:28 rom=c ===\n", newline="\n")
+        Path(d, "tty.log").write_text(tty, newline="\n")
+        return rv.expectations(d)
+
+    GOOD = ("Loaded CD Image: a\nAchievements: loaded 1 for SLUS00506 (0 earned)\n"
+            "message (chain 2, not shown): Missing track file: b.cbn\n"
+            "Loaded CD Image: c\nAchievements: loaded 4 for SCUS94227 (0 earned)\n")
+
+    def test_each_game_gets_its_own_set_line(self):
+        self.assertEqual(self.run_of(self.GOOD), [])
+
+    def test_wrong_set_fails(self):
+        r = self.run_of(self.GOOD.replace("SCUS94227", "SCUS99999"))
+        self.assertEqual(len(r), 1)
+        self.assertIn("game 3", r[0])
+
+    def test_set_of_another_game_is_a_forbidden_line_found(self):
+        r = self.run_of(self.GOOD.replace("SCUS94227", "SLUS00506"))
+        self.assertEqual(sorted(x[:12] for x in r), ["chain game 3"] * 2)
+
+    def test_no_set_line_fails(self):
+        r = self.run_of(self.GOOD.replace("Achievements: loaded 1 for SLUS00506 (0 earned)\n", ""))
+        self.assertEqual([x[:12] for x in r], ["chain game 1"])
+
+
 def menu_verdict(script, report):
     with tempfile.TemporaryDirectory() as d:
         Path(d, "autoinput.txt").write_text(script, newline="\n")
