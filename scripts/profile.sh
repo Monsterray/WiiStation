@@ -1,8 +1,10 @@
 #!/bin/bash
 # profile.sh -- the Dolphin user directories WiiStation runs use (dolphin_run.sh, wsx.sh).
 #
-#   profile.sh new NAME [--ephemeral] [--game G]...   build .profiles/NAME from profiles/template,
-#                                                     then stage the named games; prints its path
+#   profile.sh new NAME [--ephemeral] [--no-sd] [--game G]...   build .profiles/NAME from profiles/template,
+#                                                     then stage the named games; prints its path. --no-sd:
+#                                                     leave the SD sync folder empty (the run brings a
+#                                                     prebuilt card image: scripts/sdcache.py)
 #   profile.sh stage DIR|NAME [--game G]...           copy BIOS, fonts, save states and the named
 #                                                     games from the library into an existing profile
 #   profile.sh path NAME|DIR                          absolute path of a profile (any old name too)
@@ -91,7 +93,12 @@ stage_into() {   # DIR GAME...
 	for x in bios fonts; do
 		[ -d "$LIB/$x" ] && { mkdir -p "$w/$x"; cp -ru "$LIB/$x/." "$w/$x/"; }
 	done
-	[ -d "$LIB/states" ] && { mkdir -p "$w/states"; cp -ru "$LIB/states/." "$w/states/"; }
+	if [ -z "${WSX_STATES_ONLY+x}" ]; then
+		[ -d "$LIB/states" ] && { mkdir -p "$w/states"; cp -ru "$LIB/states/." "$w/states/"; }
+	else   # WSX_STATES_ONLY: newline-separated state names ("-": none); only those go on the card (the prebuilt image, sdcache.py used)
+		mkdir -p "$w/states"
+		while IFS= read -r x; do [ -n "$x" ] && [ "$x" != "-" ] && cp -u "$LIB/states/$x".* "$w/states/" 2>/dev/null; true; done <<< "$WSX_STATES_ONLY"
+	fi
 	# sd:/mii: the Mii faces and bodies (RFL_Res.dat, *Body.brres) the Players menu draws with.
 	# Nintendo's files, copied once from the bench Wii's card (HBC Save Mii faces); never in git.
 	[ -d "$LIB/mii" ] && { mkdir -p "$dir/Load/WiiSDSync/mii"; cp -ru "$LIB/mii/." "$dir/Load/WiiSDSync/mii/"; }
@@ -117,14 +124,14 @@ parse_games() {   # sets GAMES=() from --game G options; other args into OTHER=(
 cmd_new() {
 	local name="${1:-}"; [ -n "$name" ] || die "new NAME [--ephemeral] [--game G]..."; shift
 	parse_games "$@"
-	local eph=""; for o in "${OTHER[@]+"${OTHER[@]}"}"; do [ "$o" = --ephemeral ] && eph=1; done
+	local eph="" nosd=""; for o in "${OTHER[@]+"${OTHER[@]}"}"; do [ "$o" = --ephemeral ] && eph=1; [ "$o" = --no-sd ] && nosd=1; done
 	local dir="$PROFILES/$name"
 	[ -e "$dir" ] && die "$dir already exists"
 	[ -d "$TEMPLATE" ] || die "no template at $TEMPLATE"
 	mkdir -p "$dir"
 	cp -r "$TEMPLATE/." "$dir/"
 	[ -d "$LIB/wii" ] && cp -r "$LIB/wii" "$dir/Wii"   # the NAND skeleton: saves a first-boot build
-	stage_into "$dir" "${GAMES[@]+"${GAMES[@]}"}"
+	if [ -n "$nosd" ]; then mkdir -p "$dir/Logs" "$dir/Load"; else stage_into "$dir" "${GAMES[@]+"${GAMES[@]}"}"; fi
 	printf '%s\n' "${GAMES[@]+"${GAMES[@]}"}" > "$dir/MANIFEST"
 	[ -n "$eph" ] && date +%s > "$dir/EPHEMERAL"
 	echo "$dir"

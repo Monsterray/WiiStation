@@ -105,11 +105,25 @@ while IFS= read -r g; do
   [ -n "$g" ] && GAME_ARGS+=(--game "$g")
 done < <(want_isos | sort -u)
 
+# The card. Default: a prebuilt image of everything the run puts on it (scripts/sdcache.py) is copied fresh into
+# the run's profile, and Dolphin's SD folder sync is off: no games copied into the profile, no image packed at boot,
+# no 2 GB unpacked back at exit. The run starts from the same bytes every time (the cached original is read only).
+# WSX_SD_FULL=1: today's path (stage the folders, Dolphin packs them, Dolphin unpacks them again) and its slow exit check.
+# Always the full path for a named profile (it keeps what it has), CARDS=1 (your memory cards), SMB_FROM (a password in
+# settings.ini must not go into a cache) and DOLPHIN_ARGS that touch the SD card.
+SDMODE=cached
+if [ -n "${WSX_SD_FULL:-}" ] || [ -n "${WSX_PROFILE:-}" ] || [ "${CARDS:-0}" = 1 ] || [ -n "${SMB_FROM:-}" ] || [[ "${DOLPHIN_ARGS:-}" == *WiiSD* ]]; then SDMODE=full; fi
+SDCACHE="${WSX_SD_CACHE:-$REPO/.sdcache}"
+
 # The run's profile: a fresh one (deleted at the end), or the named WSX_PROFILE that must exist.
 if [ -z "${WSX_PROFILE:-}" ]; then
   EPHEMERAL=1
   PROFILE_NAME="run-$(basename "$OUT" | tr -c 'A-Za-z0-9._-' '_')-$(date +%H%M%S)-$$"
-  PROFILE=$(bash "$PROF" new "$PROFILE_NAME" --ephemeral ${GAME_ARGS[@]+"${GAME_ARGS[@]}"}) || exit 2
+  if [ "$SDMODE" = cached ]; then
+    PROFILE=$(bash "$PROF" new "$PROFILE_NAME" --ephemeral --no-sd) || exit 2
+  else
+    PROFILE=$(bash "$PROF" new "$PROFILE_NAME" --ephemeral ${GAME_ARGS[@]+"${GAME_ARGS[@]}"}) || exit 2
+  fi
 else
   EPHEMERAL=""
   PROFILE=$(bash "$PROF" path "$WSX_PROFILE") || { echo "no profile $WSX_PROFILE: make it with scripts/profile.sh new NAME"; exit 2; }
@@ -136,14 +150,17 @@ dolphin_instances() {   # prints "pid|commandline" per Dolphin.exe
   powershell.exe -NoProfile -Command 'Get-CimInstance Win32_Process | Where-Object Name -eq Dolphin.exe | ForEach-Object { "$($_.ProcessId)|$($_.CommandLine)" }' 2>/dev/null | tr -d '\r'
 }
 same_userdir_pids() { bash "$PROF" busy-pids "$PROFILE_NAME"; }
-BLOCKERS=$(same_userdir_pids | tr '\n' ' ')
-if [ -n "${BLOCKERS// /}" ]; then
-  echo "refusing to start: Dolphin PID(s) $BLOCKERS already use this profile ($PROFILE_WIN): same SD image. If stale from a killed run: taskkill //F //PID <pid>"; exit 2
+# (a fresh ephemeral profile has a name nobody else has -- its own pid is in it -- so the check, 1.4 s, is for the others)
+if [ -z "$EPHEMERAL" ] || [ "$SDMODE" = full ]; then
+  BLOCKERS=$(same_userdir_pids | tr '\n' ' ')
+  if [ -n "${BLOCKERS// /}" ]; then
+    echo "refusing to start: Dolphin PID(s) $BLOCKERS already use this profile ($PROFILE_WIN): same SD image. If stale from a killed run: taskkill //F //PID <pid>"; exit 2
+  fi
 fi
 # a named profile gets this run's games now, under its lock (an ephemeral one got them in new)
 [ -n "$EPHEMERAL" ] || bash "$PROF" stage "$PROFILE" ${GAME_ARGS[@]+"${GAME_ARGS[@]}"} || exit 2
-OTHERS=$(dolphin_instances | wc -l | tr -d ' ')
-[ "$OTHERS" != "0" ] && echo "note: $OTHERS other Dolphin instance(s) are running on their own profiles; this run shares the CPU with them"
+# the count of other Dolphins is a note only: counted in the background while the card is staged
+OTHERS_F="$PROFILE/others.count"; ( dolphin_instances | wc -l | tr -d ' ' > "$OTHERS_F" ) & OTHERS_PID=$!
 [ -f "$DOL" ] || { echo "no such .dol: $DOL"; exit 2; }
 mkdir -p "$OUT/frames"
 
@@ -159,7 +176,6 @@ CFGARGS=(
   # boots to an empty card.
   -C Dolphin.Core.WiiSDCard=True
   -C Dolphin.Core.WiiSDCardAllowWrites=True
-  -C Dolphin.Core.WiiSDCardEnableFolderSync=True
   -C Dolphin.DSP.DSPThread=True
   -C Dolphin.Movie.DumpFrames=${FRAMES_DUMP:-True}
   -C Graphics.Settings.DumpFramesAsImages=True
@@ -210,32 +226,89 @@ CFGARGS=(
 [ -n "${DOLPHIN_ARGS:-}" ] && CFGARGS+=(${DOLPHIN_ARGS})
 
 # --- the card ---------------------------------------------------------------------------
-# The BIOS, fonts, save states and games were staged by profile.sh (new / stage) above.
-# The memory cards: fresh ones unless CARDS=1, which copies the user's own saves (read only).
-mkdir -p "$S/saves"
-if [ "${CARDS:-0}" = 1 ]; then cp -ru "$SHARED/saves/." "$S/saves/" 2>/dev/null || true; else rm -f "$S/saves/"*.mcd; fi
-echo "card: $(( ${#GAME_ARGS[@]} / 2 )) game(s) from the library"
+# The BIOS, fonts, save states and games were staged by profile.sh (new / stage) above, or are in the prebuilt image.
+# stage_card_files DIR: what a card holds besides the games -- the guest's input files and the memory cards (fresh
+# ones unless CARDS=1, which copies the user's own saves, read only). DIR is the SD sync folder of a profile.
+CARDFILES=$(ls "$OUT/card" 2>/dev/null)
+stage_card_files() {
+  local S="$1"
+  mkdir -p "$S/saves"
+  if [ "${CARDS:-0}" = 1 ]; then cp -ru "$SHARED/saves/." "$S/saves/" 2>/dev/null || true; else rm -f "$S/saves/"*.mcd; fi
+  # the logs a run leaves: an earlier run's must not pass for this one's (a run cut off before
+  # its trace fired read the previous run's ptrace.log)
+  rm -f "$S/perf.log" "$S/usbpad.log" "$S/tty.log" "$S/ptrace.log" "$S/vramio.log" "$S/atrace.log" "$S/lab.log" "$S/pcring.log" "$S/xfb.bin" "$S/"xfb_*.bin "$S/"vram_*.bin "$S/"vtl_*.bin "$S/"hprof_*.bin "$S/"vsig_*.bin "$S/"frm_*.bin "$S/"cov_*.bin "$S/"aq_*.bin
+  cp "${AIN:-$P/autoinput.txt}" "$S/autoinput.txt"; cp "${SET:-$P/settingsRX2022.cfg}" "$S/settings.ini"
+  # SMB_FROM=<settings.ini>: the share settings (smb* and RomDirSMB lines) of the user's own
+  # file, appended unread and unprinted -- the password stays out of logs and run folders; the
+  # staged settings.ini is removed after the run like the rest.
+  [ -n "${SMB_FROM:-}" ] && { echo >> "$S/settings.ini"; grep -E '^[[:space:]]*(smb[A-Za-z]+|RomDirSMB)[[:space:]]*=' "$SMB_FROM" >> "$S/settings.ini"; echo "share settings: from $SMB_FROM"; }
+  if [ -n "$ABOOT" ]; then cp "$ABOOT" "$S/autoboot.txt"; fi
+  [ -n "$CARDFILES" ] && cp -r "$OUT/card/"* "$S/"
+  return 0
+}
 
-# --- stage the guest's files ------------------------------------------------------------
+# The prebuilt card image of this run's inputs (scripts/sdcache.py): the key names everything that goes into it.
+wp() { cygpath -m "$1"; }
+sd_build() {   # KEY DEST: pack the image with a Dolphin that may not write to it (killed as soon as it exists), cache it, move it to DEST
+  local key="$1" dest="$2" bn bp bwin bpid i rc=1
+  bn="sdb-$key-$$"
+  bp=$(WSX_STATES_ONLY="${STATES_USED:--}" bash "$PROF" new "$bn" --ephemeral ${GAME_ARGS[@]+"${GAME_ARGS[@]}"}) || return 1
+  stage_card_files "$bp/Load/WiiSDSync/wiistation"
+  bwin=$(cd "$bp" && pwd -W | tr '/' '\\')
+  cmd //c start "" //min "$(cygpath -w "$D/Dolphin.exe")" -b -e "$DOL" -u "$bwin" -C Dolphin.Interface.ConfirmStop=False \
+    -C Dolphin.Analytics.PermissionAsked=True -C Dolphin.Analytics.Enabled=False -C Dolphin.Interface.UsePanicHandlers=False \
+    -C Dolphin.Core.WiiSDCard=True -C Dolphin.Core.WiiSDCardAllowWrites=False -C Dolphin.Core.WiiSDCardEnableFolderSync=True
+  # the image appears under its final name when the pack is complete (Dolphin writes a temp file and renames it)
+  for i in $(seq 1 600); do [ -f "$bp/Load/WiiSD.raw" ] && break; sleep 0.5; done
+  bpid=$(bash "$PROF" busy-pids "$bn" | head -1)
+  [ -n "$bpid" ] && { taskkill //PID "$bpid" //F >/dev/null 2>&1; }
+  for i in $(seq 1 60); do [ -z "$(bash "$PROF" busy-pids "$bn")" ] && break; sleep 1; done
+  if [ -f "$bp/Load/WiiSD.raw" ] && [ -z "$(bash "$PROF" busy-pids "$bn")" ]; then
+    "$PYTHON" "$SP/sdcache.py" put "$key" "$(wp "$SDCACHE")" "$(wp "$bp/Load/WiiSD.raw")" "${WSX_SD_CACHE_GB:-24}" || true
+    mv "$bp/Load/WiiSD.raw" "$dest" && rc=0
+  fi
+  rm -rf "$bp"
+  return $rc
+}
+sd_cached_card() {   # puts a fresh copy of the image at $PROFILE/Load/WiiSD.raw
+  local key n st=()
+  # the save states the run's inputs load go on the card, no others (the guest rewrites its own on every run: sdcache.py used)
+  STATES_USED=$("$PYTHON" "$SP/sdcache.py" used --lib "$(wp "$LIB")" ${ABOOT:+"$(wp "$ABOOT")"} "$(wp "${AIN:-$P/autoinput.txt}")" ${CARDFILES:+"$(wp "$OUT/card")"}) || return 1
+  while IFS= read -r n; do [ -n "$n" ] && st+=(--state "$n"); done <<< "$STATES_USED"
+  key=$("$PYTHON" "$SP/sdcache.py" key ${st[@]+"${st[@]}"} --lib "$(wp "$LIB")" ${WSX_EXTRA_ISOS:+--extra "$(wp "$WSX_EXTRA_ISOS")"} --dolphin "$(wp "$D/Dolphin.exe")" \
+        ${GAME_ARGS[@]+"${GAME_ARGS[@]}"} --file "autoinput.txt=$(wp "${AIN:-$P/autoinput.txt}")" --file "settings.ini=$(wp "${SET:-$P/settingsRX2022.cfg}")" \
+        ${ABOOT:+--file "autoboot.txt=$(wp "$ABOOT")"} ${CARDFILES:+--cardfiles "$(wp "$OUT/card")"}) || return 1
+  mkdir -p "$PROFILE/Load"
+  if "$PYTHON" "$SP/sdcache.py" get "$key" "$(wp "$SDCACHE")" "$(wp "$PROFILE/Load/WiiSD.raw")" ${WSX_SD_CHECK:+--check}; then
+    echo "card: image $key from the cache"
+  else
+    TS "no cached image $key: packing it"
+    sd_build "$key" "$PROFILE/Load/WiiSD.raw" || return 1
+    echo "card: image $key packed and cached"
+  fi
+}
+if [ "$SDMODE" = cached ]; then
+  sd_cached_card || { echo "card: no usable cached image; Dolphin's folder sync instead"; SDMODE=full; rm -f "$PROFILE/Load/WiiSD.raw"; bash "$PROF" stage "$PROFILE" ${GAME_ARGS[@]+"${GAME_ARGS[@]}"} || exit 2; }
+fi
+if [ "$SDMODE" = full ]; then
+  CFGARGS+=(-C Dolphin.Core.WiiSDCardEnableFolderSync=True)
+  stage_card_files "$S"
+  echo "card: $(( ${#GAME_ARGS[@]} / 2 )) game(s) from the library"
+else
+  CFGARGS+=(-C Dolphin.Core.WiiSDCardEnableFolderSync=False)
+fi
+[ -n "$ABOOT" ] || echo "note: no autoboot file given -- the run will stay in the menu"   # without it WiiStation sits in its menu
+[ -n "$CARDFILES" ] && echo "card files: $(echo $CARDFILES)"
+TS "profile and card staged"
+
 rm -rf "$PROFILE/Dump/Frames" "$PROFILE/Dump/Audio"
 # Dolphin APPENDS to dolphin.log across launches. Keep the previous one aside so the copy this
 # run collects, and the fault grep at the end, describe this run only.
 [ -f "$PROFILE/Logs/dolphin.log" ] && mv "$PROFILE/Logs/dolphin.log" "$PROFILE/Logs/dolphin.log.prev"
-# the logs a run leaves: an earlier run's must not pass for this one's (a run cut off before
-# its trace fired read the previous run's ptrace.log)
-rm -f "$S/perf.log" "$S/usbpad.log" "$S/tty.log" "$S/ptrace.log" "$S/vramio.log" "$S/atrace.log" "$S/lab.log" "$S/pcring.log" "$S/xfb.bin" "$S/"xfb_*.bin "$S/"vram_*.bin "$S/"vtl_*.bin "$S/"hprof_*.bin "$S/"vsig_*.bin "$S/"frm_*.bin "$S/"cov_*.bin "$S/"aq_*.bin
-cp "${AIN:-$P/autoinput.txt}" "$S/autoinput.txt"; cp "${SET:-$P/settingsRX2022.cfg}" "$S/settings.ini"
-# SMB_FROM=<settings.ini>: the share settings (smb* and RomDirSMB lines) of the user's own
-# file, appended unread and unprinted -- the password stays out of logs and run folders; the
-# staged settings.ini is removed after the run like the rest.
-[ -n "${SMB_FROM:-}" ] && { echo >> "$S/settings.ini"; grep -E '^[[:space:]]*(smb[A-Za-z]+|RomDirSMB)[[:space:]]*=' "$SMB_FROM" >> "$S/settings.ini"; echo "share settings: from $SMB_FROM"; }
-# autoboot: without it WiiStation sits in its menu
-[ -n "$ABOOT" ] || echo "note: no autoboot file given -- the run will stay in the menu"
-if [ -n "$ABOOT" ]; then cp "$ABOOT" "$S/autoboot.txt"; fi
-CARDFILES=$(ls "$OUT/card" 2>/dev/null)
-[ -n "$CARDFILES" ] && cp -r "$OUT/card/"* "$S/" && echo "card files: $(echo $CARDFILES)"
 
 # --- run --------------------------------------------------------------------------------
+wait "$OTHERS_PID" 2>/dev/null; OTHERS=$(cat "$OTHERS_F" 2>/dev/null || echo 0); rm -f "$OTHERS_F"
+[ "$OTHERS" != "0" ] && echo "note: $OTHERS other Dolphin instance(s) are running on their own profiles; this run shares the CPU with them"
 echo "framedump run: start $(date +%T)"
 echo "dol: $DOL ($(stat -c %y "$DOL" 2>/dev/null | cut -c1-19))"
 echo "profile: $PROFILE_WIN"
@@ -325,8 +398,10 @@ TS "dolphin gone"
 
 # --- unstage ----------------------------------------------------------------------------
 # The card belongs to this profile alone, so only the per-run files are taken back off it.
-rm -f "$S/autoinput.txt" "$S/settings.ini" "$S/autoboot.txt"
-for c in $CARDFILES; do rm -rf "$S/$c"; done   # a folder too (card/settings/<ID>.ini)
+if [ "$SDMODE" = full ]; then
+  rm -f "$S/autoinput.txt" "$S/settings.ini" "$S/autoboot.txt"
+  for c in $CARDFILES; do rm -rf "$S/$c"; done   # a folder too (card/settings/<ID>.ini)
+fi
 
 # --- collect ----------------------------------------------------------------------------
 N=$(ls "$PROFILE/Dump/Frames" 2>/dev/null | wc -l); echo "frames dumped: $N"
@@ -341,7 +416,11 @@ else
   cp "$PROFILE/Logs/dolphin.log" "$OUT/dolphin.log" 2>/dev/null || true
 fi
 # save states the guest wrote: promoted to the library, which outlives this run's profile
-if [ -d "$S/states" ]; then cp -ru "$S/states/." "$LIB/states/" 2>/dev/null || true; fi
+if [ "$SDMODE" = full ]; then
+  if [ -d "$S/states" ]; then cp -ru "$S/states/." "$LIB/states/" 2>/dev/null || true; fi
+else
+  mkdir -p "$LIB/states"; "$PYTHON" "$SP/sdcache.py" states "$(wp "$PROFILE/Load/WiiSD.raw")" "$(wp "$LIB/states")" >/dev/null 2>&1 || true
+fi
 if [ "${AUDIO_DUMP:-0}" != 0 ]; then
   cp "$PROFILE/Dump/Audio"/*.wav "$OUT/" 2>/dev/null && ls -la "$OUT"/*.wav | awk '{print "audio dump:", $5, $9}'
 fi
@@ -349,70 +428,89 @@ fi
 # with our own cluster-chain reader instead.
 CARD="$PROFILE/Load/WiiSD.raw"
 [ -f "$CARD" ] || echo "no card image at $CARD -- did the folder sync run?"
-if [ -n "${SEVENZIP:-}" ]; then "$SEVENZIP" e -y -o"$OUT" "$CARD" 'wiistation/vram.bin' >/dev/null 2>&1 || echo "7z extract failed"
-else echo "SEVENZIP is not set: vram.bin not extracted (python scripts/tools.py setup, SETUP.md, extras)"; fi
-"$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/perf.log "$OUT/perf.log" 2>&1 | tail -1
-# 7-Zip handed back a stale ptrace.log after a rewrite; our own FAT reader does not
-"$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/ptrace.log "$OUT/ptrace.log" >/dev/null 2>&1
-# the seats the Players menu wrote when it closed (5.18.2)
-"$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/players.ini "$OUT/players.ini" >/dev/null 2>&1
-# VRAM transfers of the whole run (C0 reads, A0 loads, 80 moves, readback outcomes), repeats merged
-"$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/vramio.log "$OUT/vramio.log" >/dev/null 2>&1 && [ -s "$OUT/vramio.log" ] && echo "vramio: $(sed -n 2p "$OUT/vramio.log" | sed 's/^# //'), $(grep -vc '^#' "$OUT/vramio.log") lines"
-# the USB Pad Test page's log (Settings > Input > Test USB Pad; scripts/usbpad_read.py)
-"$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/usbpad.log "$OUT/usbpad.log" >/dev/null 2>&1 && [ -s "$OUT/usbpad.log" ] && echo "usbpad: $(wc -l < "$OUT/usbpad.log") lines"
-# what each port handed the PlayStation, one line per change (debug builds; scripts/padtest.py)
-"$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/padtrace.csv "$OUT/padtrace.csv" >/dev/null 2>&1
-# the run's console text (SysPrintf: a PS1 program's printf under the HLE BIOS), debug builds
-"$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/tty.log "$OUT/tty.log" >/dev/null 2>&1 && [ -s "$OUT/tty.log" ] && echo "tty: $(wc -l < "$OUT/tty.log") lines"
-# the unlock pictures the run's achievements took (Gamecube/ach_shot.c): PNGs in files/shots/, <set id>_<achievement id>.png
-"$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/achievements/shots "$OUT/shots" >/dev/null 2>&1 && echo "shots: $(ls "$OUT/shots" | wc -l) picture(s)"
-# the screenshots the run took (Gamecube/screenshot.c, the Shot combination): PNGs in screenshots/, <CdromId>_<n>.png
-"$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/screenshots "$OUT/screenshots" >/dev/null 2>&1 && echo "screenshots: $(ls "$OUT/screenshots" | wc -l) picture(s)"
-# the per-vblank timelines of a chain (debug builds; scripts/vtl_view.py)
-for i in $(seq -w 1 64); do
-	"$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/vtl_$i.bin" "$OUT/vtl_$i.bin" >/dev/null 2>&1 || break
-done
-ls "$OUT"/vtl_*.bin >/dev/null 2>&1 && echo "vtl: $(ls "$OUT"/vtl_*.bin | wc -l) timeline(s)"
-# the per-vblank guest signatures (debug builds; scripts/vsig_cmp.py)
-for i in $(seq -w 1 64); do
-	"$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/vsig_$i.bin" "$OUT/vsig_$i.bin" >/dev/null 2>&1 || break
-done
-# the presented frames per chained game (gate and cov builds, "FRM2": Gamecube/perf_prof.c; scripts/abcmp.py)
-for i in $(seq -w 1 64); do
-	"$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/frm_$i.bin" "$OUT/frm_$i.bin" >/dev/null 2>&1 || break
-done
-# block coverage per chained game (PROBES=cov builds; scripts/cov_report.py)
-# (a game that failed to load leaves a gap: stop after three misses in a row, not the first)
-miss=0
-for i in $(seq -w 1 64); do
-	if "$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/cov_$i.bin" "$OUT/cov_$i.bin" >/dev/null 2>&1; then miss=0
-	else miss=$((miss + 1)); [ $miss -ge 3 ] && break; fi
-done
-# the output driver's requests per chained game (debug builds; scripts/aq_cmp.py)
-for i in $(seq -w 1 64); do
-	"$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/aq_$i.bin" "$OUT/aq_$i.bin" >/dev/null 2>&1 || break
-done
-# the TV pictures of "xfb <vblank>" lines (debug builds; scripts/xfb2png.py)
-for i in $(seq -w 1 99); do
-	"$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/xfb_$i.bin" "$OUT/xfb_$i.bin" >/dev/null 2>&1 || break
-done
-ls "$OUT"/xfb_*.bin >/dev/null 2>&1 && echo "xfb: $(ls "$OUT"/xfb_*.bin | wc -l) picture(s)"
-# the sampling profiles (PROBES=hprof builds; scripts/hprof_view.py)
-for i in $(seq -w 1 16); do
-	"$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/hprof_$i.bin" "$OUT/hprof_$i.bin" >/dev/null 2>&1 || break
-done
-ls "$OUT"/hprof_*.bin >/dev/null 2>&1 && echo "hprof: $(ls "$OUT"/hprof_*.bin | wc -l) profile(s)"
-# per-game VRAM snapshots, up to CHAIN_MAX (64) (PadTest DX matrix writes wiistation/vram_NN.bin;
-# scripts/padtest_dx.py judge reads them from the run dir). Without this loop
-# the matrix always scores 0/12: nothing else collects them.
-for i in $(seq -w 1 64); do
-	"$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/vram_$i.bin" "$OUT/vram_$i.bin" >/dev/null 2>&1 || break
-done
-ls "$OUT"/vram_[0-9]*.bin >/dev/null 2>&1 && echo "vram-snaps: $(ls "$OUT"/vram_[0-9]*.bin | wc -l) snapshot(s)"
-# audio timeline (debug build, 'atrace <vblank>' in autoinput.txt); absent in most runs
-"$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/atrace.log "$OUT/atrace.log" >/dev/null 2>&1 && [ -s "$OUT/atrace.log" ] && echo "atrace: $(wc -l < "$OUT/atrace.log") lines"
-# the front XFB a scheduled `dump` wrote (scripts/xfb2png.py; XFB_RAM=1 for the real TV image)
-"$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/xfb.bin "$OUT/xfb.bin" >/dev/null 2>&1 && [ -s "$OUT/xfb.bin" ] && echo "xfb: $(wc -c < "$OUT/xfb.bin") bytes"
+# Everything is read in one process (scripts/sdimage_collect.py); WSX_SD_FULL=1 keeps one process per file.
+if [ -z "${WSX_SD_FULL:-}" ]; then
+  COLLECTED=$("$PYTHON" "$SP/sdimage_collect.py" "$(wp "$CARD")" "$(wp "$OUT")" 2>/dev/null)
+  has() { case $'\n'"$COLLECTED"$'\n' in *$'\n'"$1"$'\n'*) return 0;; esac; return 1; }
+  has perf.log && echo "$OUT/perf.log: $(stat -c %s "$OUT/perf.log") bytes"
+  has vramio.log && [ -s "$OUT/vramio.log" ] && echo "vramio: $(sed -n 2p "$OUT/vramio.log" | sed 's/^# //'), $(grep -vc '^#' "$OUT/vramio.log") lines"
+  has usbpad.log && [ -s "$OUT/usbpad.log" ] && echo "usbpad: $(wc -l < "$OUT/usbpad.log") lines"
+  has tty.log && [ -s "$OUT/tty.log" ] && echo "tty: $(wc -l < "$OUT/tty.log") lines"
+  has shots && echo "shots: $(ls "$OUT/shots" | wc -l) picture(s)"
+  has screenshots && echo "screenshots: $(ls "$OUT/screenshots" | wc -l) picture(s)"
+  ls "$OUT"/vtl_*.bin >/dev/null 2>&1 && echo "vtl: $(ls "$OUT"/vtl_*.bin | wc -l) timeline(s)"
+  ls "$OUT"/xfb_*.bin >/dev/null 2>&1 && echo "xfb: $(ls "$OUT"/xfb_*.bin | wc -l) picture(s)"
+  ls "$OUT"/hprof_*.bin >/dev/null 2>&1 && echo "hprof: $(ls "$OUT"/hprof_*.bin | wc -l) profile(s)"
+  ls "$OUT"/vram_[0-9]*.bin >/dev/null 2>&1 && echo "vram-snaps: $(ls "$OUT"/vram_[0-9]*.bin | wc -l) snapshot(s)"
+  has atrace.log && [ -s "$OUT/atrace.log" ] && echo "atrace: $(wc -l < "$OUT/atrace.log") lines"
+  has xfb.bin && [ -s "$OUT/xfb.bin" ] && echo "xfb: $(wc -c < "$OUT/xfb.bin") bytes"
+  has pcring.log && [ -s "$OUT/pcring.log" ] && echo "pcring: $(head -1 "$OUT/pcring.log")"
+else
+  if [ -n "${SEVENZIP:-}" ]; then "$SEVENZIP" e -y -o"$OUT" "$CARD" 'wiistation/vram.bin' >/dev/null 2>&1 || echo "7z extract failed"
+  else echo "SEVENZIP is not set: vram.bin not extracted (python scripts/tools.py setup, SETUP.md, extras)"; fi
+  "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/perf.log "$OUT/perf.log" 2>&1 | tail -1
+  # 7-Zip handed back a stale ptrace.log after a rewrite; our own FAT reader does not
+  "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/ptrace.log "$OUT/ptrace.log" >/dev/null 2>&1
+  # the seats the Players menu wrote when it closed (5.18.2)
+  "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/players.ini "$OUT/players.ini" >/dev/null 2>&1
+  # VRAM transfers of the whole run (C0 reads, A0 loads, 80 moves, readback outcomes), repeats merged
+  "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/vramio.log "$OUT/vramio.log" >/dev/null 2>&1 && [ -s "$OUT/vramio.log" ] && echo "vramio: $(sed -n 2p "$OUT/vramio.log" | sed 's/^# //'), $(grep -vc '^#' "$OUT/vramio.log") lines"
+  # the USB Pad Test page's log (Settings > Input > Test USB Pad; scripts/usbpad_read.py)
+  "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/usbpad.log "$OUT/usbpad.log" >/dev/null 2>&1 && [ -s "$OUT/usbpad.log" ] && echo "usbpad: $(wc -l < "$OUT/usbpad.log") lines"
+  # what each port handed the PlayStation, one line per change (debug builds; scripts/padtest.py)
+  "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/padtrace.csv "$OUT/padtrace.csv" >/dev/null 2>&1
+  # the run's console text (SysPrintf: a PS1 program's printf under the HLE BIOS), debug builds
+  "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/tty.log "$OUT/tty.log" >/dev/null 2>&1 && [ -s "$OUT/tty.log" ] && echo "tty: $(wc -l < "$OUT/tty.log") lines"
+  # the unlock pictures the run's achievements took (Gamecube/ach_shot.c): PNGs in files/shots/, <set id>_<achievement id>.png
+  "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/achievements/shots "$OUT/shots" >/dev/null 2>&1 && echo "shots: $(ls "$OUT/shots" | wc -l) picture(s)"
+  # the screenshots the run took (Gamecube/screenshot.c, the Shot combination): PNGs in screenshots/, <CdromId>_<n>.png
+  "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/screenshots "$OUT/screenshots" >/dev/null 2>&1 && echo "screenshots: $(ls "$OUT/screenshots" | wc -l) picture(s)"
+  # the per-vblank timelines of a chain (debug builds; scripts/vtl_view.py)
+  for i in $(seq -w 1 64); do
+    "$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/vtl_$i.bin" "$OUT/vtl_$i.bin" >/dev/null 2>&1 || break
+  done
+  ls "$OUT"/vtl_*.bin >/dev/null 2>&1 && echo "vtl: $(ls "$OUT"/vtl_*.bin | wc -l) timeline(s)"
+  # the per-vblank guest signatures (debug builds; scripts/vsig_cmp.py)
+  for i in $(seq -w 1 64); do
+    "$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/vsig_$i.bin" "$OUT/vsig_$i.bin" >/dev/null 2>&1 || break
+  done
+  # the presented frames per chained game (gate and cov builds, "FRM2": Gamecube/perf_prof.c; scripts/abcmp.py)
+  for i in $(seq -w 1 64); do
+    "$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/frm_$i.bin" "$OUT/frm_$i.bin" >/dev/null 2>&1 || break
+  done
+  # block coverage per chained game (PROBES=cov builds; scripts/cov_report.py)
+  # (a game that failed to load leaves a gap: stop after three misses in a row, not the first)
+  miss=0
+  for i in $(seq -w 1 64); do
+    if "$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/cov_$i.bin" "$OUT/cov_$i.bin" >/dev/null 2>&1; then miss=0
+    else miss=$((miss + 1)); [ $miss -ge 3 ] && break; fi
+  done
+  # the output driver's requests per chained game (debug builds; scripts/aq_cmp.py)
+  for i in $(seq -w 1 64); do
+    "$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/aq_$i.bin" "$OUT/aq_$i.bin" >/dev/null 2>&1 || break
+  done
+  # the TV pictures of "xfb <vblank>" lines (debug builds; scripts/xfb2png.py)
+  for i in $(seq -w 1 99); do
+    "$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/xfb_$i.bin" "$OUT/xfb_$i.bin" >/dev/null 2>&1 || break
+  done
+  ls "$OUT"/xfb_*.bin >/dev/null 2>&1 && echo "xfb: $(ls "$OUT"/xfb_*.bin | wc -l) picture(s)"
+  # the sampling profiles (PROBES=hprof builds; scripts/hprof_view.py)
+  for i in $(seq -w 1 16); do
+    "$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/hprof_$i.bin" "$OUT/hprof_$i.bin" >/dev/null 2>&1 || break
+  done
+  ls "$OUT"/hprof_*.bin >/dev/null 2>&1 && echo "hprof: $(ls "$OUT"/hprof_*.bin | wc -l) profile(s)"
+  # per-game VRAM snapshots, up to CHAIN_MAX (64) (PadTest DX matrix writes wiistation/vram_NN.bin;
+  # scripts/padtest_dx.py judge reads them from the run dir). Without this loop
+  # the matrix always scores 0/12: nothing else collects them.
+  for i in $(seq -w 1 64); do
+    "$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/vram_$i.bin" "$OUT/vram_$i.bin" >/dev/null 2>&1 || break
+  done
+  ls "$OUT"/vram_[0-9]*.bin >/dev/null 2>&1 && echo "vram-snaps: $(ls "$OUT"/vram_[0-9]*.bin | wc -l) snapshot(s)"
+  # audio timeline (debug build, 'atrace <vblank>' in autoinput.txt); absent in most runs
+  "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/atrace.log "$OUT/atrace.log" >/dev/null 2>&1 && [ -s "$OUT/atrace.log" ] && echo "atrace: $(wc -l < "$OUT/atrace.log") lines"
+  # the front XFB a scheduled `dump` wrote (scripts/xfb2png.py; XFB_RAM=1 for the real TV image)
+  "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/xfb.bin "$OUT/xfb.bin" >/dev/null 2>&1 && [ -s "$OUT/xfb.bin" ] && echo "xfb: $(wc -c < "$OUT/xfb.bin") bytes"
+fi
 # the other dumps of "dump <vblank>" lines, one per game and line (vram_gNN.bin, vram_gNN_dKK.bin,
 # vram_dKK.bin and the xfb files with the same tag): perf.log's "vramdump:" lines name them
 for v in $(grep -o 'file=vram[^ ]*\.bin' "$OUT/perf.log" 2>/dev/null | sed 's/^file=//' | sort -u); do
@@ -422,7 +520,7 @@ for v in $(grep -o 'file=vram[^ ]*\.bin' "$OUT/perf.log" 2>/dev/null | sed 's/^f
 done
 grep -c "^vramdump:" "$OUT/perf.log" 2>/dev/null | grep -qv "^0$" && echo "dumps: $(grep -c "^vramdump:" "$OUT/perf.log") (vram[_gNN][_dNN].bin and xfb with the same tag)"
 # the interpreter's PC ring (psxinterpreter.c), written once if the PC leaves code
-"$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/pcring.log "$OUT/pcring.log" >/dev/null 2>&1 && [ -s "$OUT/pcring.log" ] && echo "pcring: $(head -1 "$OUT/pcring.log")"
+[ -n "${WSX_SD_FULL:-}" ] && "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/pcring.log "$OUT/pcring.log" >/dev/null 2>&1 && [ -s "$OUT/pcring.log" ] && echo "pcring: $(head -1 "$OUT/pcring.log")"
 # the play build's folder (Gamecube/play_log.c): .runs/NAME/debuglogs/, read with scripts/play_logs.py
 mkdir -p "$OUT/debuglogs"
 if ! "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/debuglogs/play.log "$OUT/debuglogs/play.log" >/dev/null 2>&1; then
