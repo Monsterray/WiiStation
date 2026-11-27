@@ -1,6 +1,6 @@
 /* explorer_info_test.c - the explorer's format tag, region and disc count, on the host.
  *
- *     cc -std=c11 -O2 -o explorer_info_test tests/explorer_info_test.c Gamecube/fileBrowser/explorer_info.c
+ *     cc -std=c11 -O2 -o explorer_info_test tests/explorer_info_test.c Gamecube/fileBrowser/explorer_info.c cd_formats.c
  *     ./explorer_info_test [path of the repository's tests/fixtures/explorer]
  *
  * The names are the real ones on the test card (C:/wiistation-lib/games: isos, Formats, Tests),

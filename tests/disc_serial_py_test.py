@@ -384,6 +384,18 @@ check(ds.serial_of(D / "card/isos/Dev.m3u") is None, "m3u: an entry from the roo
 check(ds.serial_of(write("card/isos/Dev SLUS-00892.m3u", "sd:/games/Disc.cue\n"), D / "card") == "SCUS94244",
       "serial_of passes the card root")
 
+# ---- the format lists are the table's (cd_formats.c): no list of its own that could drift ----
+import re  # noqa: E402
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+table = re.findall(r'\{\s*"([a-z0-9]+)",\s*"[A-Za-z0-9]+",\s*CDF_([A-Z_]+)', (ROOT / "cd_formats.c").read_text(encoding="utf-8"))
+readable = {e for e, role in table if role not in ("UNSUPPORTED", "EXE")}   # a disc this reader opens
+check(len(table) == 21 and readable, "cd_formats.c rows parsed", len(table))
+check(set(ds.FORMATS) == readable, "disc_serial.py FORMATS = the table's readable formats", sorted(set(ds.FORMATS) ^ readable))
+c_src = (ROOT / "Gamecube/fileBrowser/disc_serial.c").read_text(encoding="utf-8")
+body = c_src[c_src.index("static int open_serial("):c_src.index("int ds_read_serial(")]
+c_read = set(re.findall(r'strcasecmp\(e, "([a-z0-9]+)"\)', body))
+check(c_read == readable, "disc_serial.c open_serial reads the table's readable formats", sorted(c_read ^ readable))
+
 tmp.cleanup()
 print("disc_serial_py: %d checks, %d failed" % (checks, failures))
 sys.exit(1 if failures else 0)

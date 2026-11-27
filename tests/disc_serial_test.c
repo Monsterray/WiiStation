@@ -1,7 +1,8 @@
 /* disc_serial_test.c - the explorer's serial reader (names, BOOT lines, every image layout), on the host.
  *
- *     cc -std=c11 -O2 -D_CRT_SECURE_NO_WARNINGS -o disc_serial_test tests/disc_serial_test.c Gamecube/fileBrowser/disc_serial.c
- *     ./disc_serial_test SCRATCH_DIR
+ *     cc -std=c11 -O2 -D_CRT_SECURE_NO_WARNINGS -o disc_serial_test tests/disc_serial_test.c Gamecube/fileBrowser/disc_serial.c \
+ *         Gamecube/fileBrowser/m3u.c cdimg_util.c cd_formats.c cd_boot.c
+ *     ./disc_serial_test SCRATCH_DIR [name samples tsv] [path cases tsv]   (tests/menu_engine/run.sh builds and runs it)
  *
  * Builds a tiny ISO 9660 volume (SYSTEM.CNF in the root) in the sector layouts the explorer meets
  * (2048, raw 2352 with the data at 16 or 24, 2336), wraps it as iso/bin/img/mdf and behind a cue,
