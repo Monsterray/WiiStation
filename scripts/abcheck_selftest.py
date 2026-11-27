@@ -50,6 +50,7 @@ FIXTURES = os.environ.get("ABTEST_FIXTURES") or "C:/wiistation-lib/abtest_fixtur
 sys.path.insert(0, HERE)
 import cov_report  # noqa: E402
 import cov_gate  # noqa: E402
+import srctree  # noqa: E402
 
 fails = []
 CHAIN = "CHAIN\n100 Core=1\nsd:/wiistation/isos/G\nG.cue\n"
@@ -167,7 +168,7 @@ try:
     os.makedirs(repo + "/scripts/runfiles")
     os.makedirs(repo + "/profiles/template/Config")
     os.makedirs(repo + "/Docs")
-    for f in ("wsx.sh", "tools_env.sh", "chain_key.py", "abcmp.py", "cov_gate.py", "cov_report.py", "depset.py", "depbundle.sh"):
+    for f in ("wsx.sh", "tools_env.sh", "chain_key.py", "srctree.py", "abcmp.py", "cov_gate.py", "cov_report.py", "depset.py", "depbundle.sh"):
         shutil.copy(os.path.join(HERE, f), repo + "/scripts/" + f)
     shutil.copy(os.path.join(HERE, "runfiles", "autoinput_none.txt"), repo + "/scripts/runfiles/")
     open(repo + "/scripts/runfiles/settingsRX2022.cfg", "w", newline="\n").write("VideoPlugin = OpenGX\n")
@@ -281,11 +282,24 @@ try:
         open("%s/abcache/%s_%s.run" % (runs, sha, key or cbk), "w").write(name + "\n")
 
     counter = [0]
+    trees = {}
+
+    def stamped(dol, rev):
+        """the DOL as `wsx.sh build debug gate` leaves it: the id of the source tree of rev at its end (rev None/False: no stamp)"""
+        if not rev:
+            return dol
+        if rev not in trees:
+            try:
+                trees[rev] = srctree.tree_id(repo, rev)
+            except RuntimeError:   # a revision that is no commit (the refused-revision cases)
+                return dol
+        return dol + srctree.MAGIC + trees[rev].encode() + b"\n"
 
     def case(name, want_rc, want_text, bdol=b"fake dol A", ndol=b"fake dol B", brun=None, nrun=None, brev=base, nrev=ran, chain="t1.txt", args=None,
-             anywhere=False, env_extra=None, key=None, quick=False):
+             anywhere=False, env_extra=None, key=None, quick=False, bstamp=None, nstamp=None):
         """brun/nrun: kwargs of write_run (None: a gate-preset run); the two DOLs are files in a fresh runs folder; quick: `abcheck --quick`
-        (chain None: the default chain); returns (exit code, output)"""
+        (chain None: the default chain); bstamp/nstamp: the revision whose tree is stamped into that DOL (None: the one it is given as,
+        False: no stamp: an old DOL); returns (exit code, output)"""
         if skipped():
             return None
         counter[0] += 1
@@ -296,6 +310,8 @@ try:
             env["ABC_BASE_REV"] = brev
         if nrev:
             env["ABC_NEW_REV"] = nrev
+        bdol = stamped(bdol, brev if bstamp is None else bstamp)
+        ndol = stamped(ndol, nrev if nstamp is None else nstamp)
         mkrun(runs, bdol, key=key, **(brun or {}))
         if ndol != bdol:
             mkrun(runs, ndol, key=key, **(nrun or {}))
@@ -698,9 +714,19 @@ try:
 
     case("light vs light, SAME", 5, "RESULT: SAME, NOT PROVEN (light build: no per-vblank VRAM/SPU/output/picture hashes", brun={"fields": 7}, nrun={"fields": 7})
     case("gate vs light, SAME", 5, "record different per-vblank fields", nrun={"fields": 7})
-    case("identical DOL bytes, revs differ in code", 5, "NEW DOL is byte-identical to BASE but the revs differ in code: NEW was probably not rebuilt",
-         ndol=b"fake dol A")
-    case("identical DOL bytes, revs differ in docs only", 5, "RESULT: SAME, NOT PROVEN (", ndol=b"fake dol A", nrev=docs)
+    # ---- the source stamp (audit 13, F1): a DOL is PROVEN only when the tree stamped into it is the tree of its ABC_*_REV
+    case("stale NEW DOL (identical bytes to BASE, revs differ in code): NOT PROVEN", 5, "NEW DOL was built from source tree", ndol=b"fake dol A", nstamp=base)
+    case("revs differ in docs only, identical DOL bytes: no stamp complaint (the tree ignores docs)", 5, "RESULT: SAME, NOT PROVEN (", ndol=b"fake dol A", nrev=docs)
+    g = case("stale NEW DOL with DIFFERENT bytes (built before the change, no ABC_NEW_COV): NOT PROVEN, never PROVEN", 5, "NEW DOL was built from source tree", nstamp=base)
+    no_proven_ = g is not None and not re.search(r"(?<!NOT )PROVEN", g[1])
+    check_true("  ... no line reads PROVEN", no_proven_ or skipped())
+    case("stale NEW DOL with different bytes, ABC_NEW_COV=1 with a good NEW store: still NOT PROVEN", 5, "NEW DOL was built from source tree", nstamp=base, env_extra=NC)
+    case("stale BASE DOL (stamped with another tree): NOT PROVEN", 5, "BASE DOL was built from source tree", bstamp=ran, env_extra=NC)
+    case("NEW DOL without a stamp (built before stamps): NOT PROVEN, says how to rebuild", 5, "NEW DOL has no source stamp", nstamp=False, env_extra=NC)
+    case("BASE DOL without a stamp: NOT PROVEN", 5, "BASE DOL has no source stamp", bstamp=False, env_extra=NC)
+    case("NEW DOL stamped with a docs-only sibling's tree (same source): matches, PROVEN", 0, "RESULT: PROVEN", nstamp=ran_docs, env_extra=NC)
+    g = case("a stamped revision that is a WORKTREE edit is its working tree", 5, "RESULT: SAME, NOT PROVEN (", brev="WORKTREE", bstamp="WORKTREE")
+    check_true("  ... and no stamp complaint", g is None or "source stamp" not in g[1] and "built from source tree" not in g[1])
     case("no revs given (coverage not judged)", 5, "coverage not judged: ABC_BASE_REV and ABC_NEW_REV are not set", brev=None, nrev=None)
     case("a vblank differs (gate)", 1, "RESULT: DIFFER", nrun={"mut": lambda rows: rows[5].__setitem__(8, 99)})   # field 8 = vram
     case("two runs of different chains", 3, "RESULT: INCOMPLETE", nrun={"chain": CHAIN.replace("100 Core=1", "90 Core=1"), "n": 95})
@@ -734,8 +760,8 @@ try:
              brun={"fields": 7}, nrun={"fields": 7})
     no_proven("quick light", g)
     case("quick, gate vs light: SAME, NOT PROVEN, exit 5", 5, "RESULT: SAME, NOT PROVEN (quick, 1 games; ", quick=True, nrun={"fields": 7})
-    case("quick, identical DOL bytes, revs differ in code: NOT PROVEN, exit 5", 5, "RESULT: SAME, NOT PROVEN (quick, 1 games; NEW DOL is byte-identical to BASE but the revs differ",
-         quick=True, ndol=b"fake dol A", env_extra=NC)
+    case("quick, a stale NEW DOL (built from BASE's source): NOT PROVEN, exit 5", 5, "RESULT: SAME, NOT PROVEN (quick, 1 games; NEW DOL was built from source tree",
+         quick=True, ndol=b"fake dol A", nstamp=base, env_extra=NC)
     case("quick without a chain: the default is quick_gate.txt (not in the throw-away repo: refused)", 2, "no such chain file: quick_gate.txt", quick=True, chain=None)
     # a chain file with a `#quick` line is quick whatever the flag says: running it by name never gives PROVEN
     open(repo + "/scripts/chains/tq.txt", "w", newline="\n").write("CHAIN\n#quick\n" + CHAIN[len("CHAIN\n"):])
@@ -773,7 +799,7 @@ try:
         runs = "%s/runs%d" % (tmp, counter[0])
         os.makedirs(runs + "/dols")
         log = runs + "/standin.log"
-        bd, nd = b"fake dol A", (b"fake dol A" if same_dol else b"fake dol B")
+        bd, nd = stamped(b"fake dol A", base), stamped(b"fake dol A" if same_dol else b"fake dol B", base if same_dol else ran)
         env = dict(env0, WSX_RUNS=runs, ABC_BASE_REV=base, ABC_NEW_REV=ran, STANDIN_SRC=tpl, STANDIN_LOG=log, STANDIN_SLEEP="3", ABC_PARALLEL=par)
         if skip:
             env["STANDIN_SKIP"] = hashlib.sha256(nd).hexdigest()[:16]
@@ -801,7 +827,7 @@ try:
     par_case("ABC_PARALLEL=1, the NEW run leaves no record: INCOMPLETE (quick), exit 3", "1", 3, "RESULT: INCOMPLETE (quick, 1 games)", 2, skip=True)
     # the cached BASE is a hand-made run whose settings.cfg is not what wsx.sh writes: the input check says so (a cached run is not rerun)
     par_case("ABC_PARALLEL=1, BASE cached: only NEW is run", "1", 5, "took different run inputs (settings.cfg differs)", 1, cached_base=True)
-    par_case("ABC_PARALLEL=1, identical DOL bytes: one run", "1", 5, "RESULT: SAME, NOT PROVEN (quick, 1 games; NEW DOL is byte-identical", 1, same_dol=True)
+    par_case("ABC_PARALLEL=1, identical DOL bytes: one run", "1", 5, "RESULT: SAME, NOT PROVEN (quick, 1 games; NEW DOL was built from source tree", 1, same_dol=True)
     # an abcmp tool error: the copy of abcmp.py in the throw-away repo raises when it compares (--complete still works)
     p = repo + "/scripts/abcmp.py"
     s = open(p).read()

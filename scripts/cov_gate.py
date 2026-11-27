@@ -310,6 +310,52 @@ def referenced(path):
     return CTX["memo"][path]
 
 
+def _mentioned_tokens(rev, tokens, code_only):
+    """the subset of tokens that _mentions() would find at rev, from one `git grep` for all of them (None: the search failed)"""
+    import tempfile
+    fd, pat = tempfile.mkstemp(prefix="cov_gate_pat_")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(sorted(tokens)) + "\n")
+        args = ["git", "-C", CTX["repo"], "grep", "-I", "-F", "-n", "-f", pat] + ([] if rev == "WORKTREE" else [rev])
+        spec = BUILD_INPUTS[:len(MAKEFILE_GLOBS) + len(BUILD_SCRIPTS)] if code_only else BUILD_INPUTS
+        r = subprocess.run(args + ["--"] + spec, capture_output=True, text=True, errors="replace")
+    finally:
+        os.remove(pat)
+    if r.returncode > 1:
+        return None
+    found = set()
+    for ln in r.stdout.splitlines():
+        if rev != "WORKTREE":
+            ln = ln[len(rev) + 1:]
+        f, _n, text = ln.split(":", 2)
+        if _build_input(f):
+            text = text.split("#", 1)[0] if code_only else text
+            found.update(t for t in tokens if t in text)
+    return found
+
+
+def referenced_many(paths):
+    """fill the memo of referenced() for many paths with two searches per revision instead of two per path (a source tree id looks at
+    every host file); the answers are the ones referenced() gives one by one"""
+    if CTX["repo"] is None:
+        return
+    todo = sorted(p for p in paths if p not in CTX["memo"])
+    if not todo:
+        return
+    names = {p.split("/")[-1] for p in todo}
+    folders = {d + "/" for p in todo for d in p.split("/")[:-1]}
+    hit = {p: False for p in todo}
+    for rev in CTX["revs"]:
+        n = _mentioned_tokens(rev, names, False)
+        f = _mentioned_tokens(rev, folders, True) if folders else set()
+        for p in todo:
+            parts = p.split("/")
+            if n is None or f is None or parts[-1] in n or any(d + "/" in f for d in parts[:-1]):
+                hit[p] = True
+    CTX["memo"].update(hit)
+
+
 def affects_dol(path):
     """False only for a file that cannot change the DOL (see the rules above)."""
     p = path.replace("\\", "/")

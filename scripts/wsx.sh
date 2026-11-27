@@ -342,6 +342,8 @@ build)
 		echo "host tests: $(grep -cE '0 failed|0 checks failed' "$RUNS/hosttest.log") suites passed"
 	fi
 	before=$(stat -c %Y "$REPO/$out" 2>/dev/null || echo 0)
+	# a gate or cov DOL carries the id of the source tree it is built from (scripts/srctree.py): abcheck checks it against ABC_*_REV
+	srctree=""; case "$probes" in gate|cov) srctree=$("$PYTHON" "$REPO/scripts/srctree.py" tree WORKTREE --repo "$REPO" 2>/dev/null) ;; esac
 	"$DKP_BASH" -lc "cd '$(cygpath -m "$REPO")' && $env bash scripts/build.sh $mode" > "$log" 2>&1
 	rc=$?
 	after=$(stat -c %Y "$REPO/$out" 2>/dev/null || echo 0)
@@ -350,6 +352,16 @@ build)
 		grep -n -B1 -A4 -E "error:|Error [0-9]|undefined reference" "$log" | head -30
 		echo "(full log: $log)"; exit 1
 	fi
+	# an edit made while the build ran: the DOL may hold either tree, so no stamp (a stamp must be the tree the DOL was compiled from)
+	if [ -n "$srctree" ]; then
+		srctree2=$("$PYTHON" "$REPO/scripts/srctree.py" tree WORKTREE --repo "$REPO" 2>/dev/null)
+		if [ "$srctree2" != "$srctree" ]; then
+			echo "BUILD NOT STAMPED: the source tree changed while the build ran (before $srctree, after ${srctree2:-unreadable}); $out has no stamp. Do not edit source files during a build; build again."
+			exit 1
+		fi
+	fi
+	if [ -n "$srctree" ]; then "$PYTHON" "$REPO/scripts/srctree.py" stamp "$REPO/$out" "$srctree" || { echo "BUILD FAILED (the source stamp could not be written to $out)"; exit 1; }; fi
+	case "$probes" in gate|cov) [ -n "$srctree" ] || echo "warning: no source tree id: $out has no stamp and abcheck will not call it PROVEN" ;; esac
 	w=$(grep -c "warning:" "$log")
 	echo "built $out $(date -d @"$after" +%T 2>/dev/null) ($w warnings, log $log)"
 	grep -E "warning:" "$log" | grep -E "ratectl|sdl\.c|cube\.c|oldGpuFps|perf_prof" | head -5
@@ -749,8 +761,8 @@ abcheck)
 	# Without ABC_NEW_COV a change that adds or rewrites code is never PROVEN (new side not measured).
 	# Caches: .runs/abcache (runs, pointers, details, .cov.txt).
 	# The LAST LINE is the one answer and the exit code follows it: RESULT: PROVEN exit 0 (SAME on every chain game, the gate
-	# preset VSG5 (presented frames and driver output included, overlay off) in both runs, every changed line with code ran in the reference, no changed file outside the method, and NEW
-	# not byte-identical to BASE when the revs differ); RESULT: SAME, NOT PROVEN (reason) exit 5; DIFFER 1; INCOMPLETE 3;
+	# preset VSG5 (presented frames and driver output included, overlay off) in both runs, every changed line with code ran in the reference, no changed file outside the method, and each DOL stamped
+	# with the source tree of its own ABC_*_REV, scripts/srctree.py); RESULT: SAME, NOT PROVEN (reason) exit 5; DIFFER 1; INCOMPLETE 3;
 	# NO COMPARISON 2 (usage, or an abcmp tool error). Nothing but PROVEN exits 0.
 	#   abcheck --quick BASE_DOL NEW_DOL [CHAIN]   (or ABC_QUICK=1) the routine check: CHAIN default quick_gate.txt (about 10 games, a
 	# third of the full chain's gate time). A chain file with a `#quick` line is ALWAYS quick, whatever its name or the flag. Quick
@@ -789,6 +801,22 @@ abcheck)
 		fi
 	done
 	bfull=""; case "${ABC_BASE_REV:-}" in ""|WORKTREE) ;; *) bfull="$ABC_BASE_REV" ;; esac   # the base revision, resolved, for the messages and the exact lookup
+	# What each DOL was built from (the stamp `wsx.sh build debug gate|cov` writes) against the tree of the revision it stands for. Read now,
+	# before the runs: the checkout can change in 30 minutes. A side that does not match, or a DOL with no stamp, can not be PROVEN.
+	stampwhy=""
+	if [ -n "${ABC_BASE_REV:-}" ] && [ -n "${ABC_NEW_REV:-}" ]; then
+		for side in BASE NEW; do
+			if [ "$side" = NEW ]; then sdol="$ndol"; srev="$ABC_NEW_REV"; else sdol="$bdol"; srev="$ABC_BASE_REV"; fi
+			sst=$("$PYTHON" "$REPO/scripts/srctree.py" read "$sdol" 2>/dev/null)
+			stree=$("$PYTHON" "$REPO/scripts/srctree.py" tree "$srev" --repo "$REPO" 2>/dev/null)
+			sr12="${srev:0:12}"
+			if [ -z "$stree" ]; then w="the source tree of $side revision $sr12 could not be read"
+			elif [ -z "$sst" ]; then w="$side DOL has no source stamp (rebuild it with wsx.sh build debug gate or cov)"
+			elif [ "$sst" != "$stree" ]; then w="$side DOL was built from source tree ${sst:0:12}, not from $sr12 (tree ${stree:0:12}): a stale DOL, rebuild it"
+			else w=""; fi
+			[ -z "$w" ] || stampwhy="${stampwhy:+$stampwhy; }$w"
+		done
+	fi
 	# abc_cov_make REVFULL SIDE: print the cov.json of the reference for REVFULL in $COV_LIB, making it when it is not there (the same
 	# maker for BASE and NEW: cov_ref_make); progress on stderr, 1 on failure
 	# The lock ($COV_LIB/.making) is taken BEFORE the worktree is created or checked out (audit 6: a refused second abcheck used to
@@ -948,16 +976,8 @@ abcheck)
 			if [ "$pres" != ok ]; then covrc=7; covwhy="$pres${covwhy:+; $covwhy}"; gw="$pres${gw:+; $gw}"; fi
 			if [ -n "$ncfail" ]; then covrc=7; covwhy="$ncfail${covwhy:+; $covwhy}"; fi
 			if [ -n "$inpfail" ]; then covrc=7; covwhy="$inpfail${covwhy:+; $covwhy}"; gw="$inpfail${gw:+; $gw}"; fi
-			# the same DOL twice cannot show anything about a code change between the revs: NEW was not rebuilt
-			if [ "$nsha" = "$bsha" ] && [ -n "${ABC_BASE_REV:-}" ] && [ -n "${ABC_NEW_REV:-}" ]; then
-				"$PYTHON" "$REPO/scripts/cov_gate.py" --affecting "$ABC_BASE_REV" "$ABC_NEW_REV" ${covf:+--base-cov "$covf"} --repo "$REPO" > /dev/null 2>&1
-				arc=$?
-				if [ "$arc" -eq 10 ]; then
-					covrc=7; covwhy="NEW DOL is byte-identical to BASE but the revs differ in code: NEW was probably not rebuilt${covwhy:+; $covwhy}"; gw="NEW DOL is byte-identical to BASE but the revs differ in code: NEW was probably not rebuilt"
-				elif [ "$arc" -ne 0 ]; then
-					covrc=7; covwhy="NEW DOL is byte-identical to BASE and the revs cannot be compared (cov_gate.py --affecting exit $arc)${covwhy:+; $covwhy}"; gw="NEW DOL is byte-identical to BASE and the revs cannot be compared (cov_gate.py --affecting exit $arc)"
-				fi
-			fi
+			# a DOL not built from the source of its revision says nothing about that revision (a stale NEW DOL passes every run check)
+			if [ -n "$stampwhy" ]; then covrc=7; covwhy="$stampwhy${covwhy:+; $covwhy}"; gw="$stampwhy"; fi
 			if [ -n "$quick" ]; then   # never PROVEN, never exit 0
 				if [ -n "$gw" ]; then echo "RESULT: SAME, NOT PROVEN (quick, $qn games; $gw)"; exit 5; fi
 				echo "(a quick check only: the full proof is \`wsx.sh abcheck BASE_DOL NEW_DOL\` on ref_gate2.txt)"
