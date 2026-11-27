@@ -1,0 +1,28 @@
+# The game id rule (cd_game_id in cd_boot.c; scripts/disc_serial.py game_id): the disc's standard serial, else the serial in the
+# picked file's name, else the homebrew id of the boot file, else none. Read by tests/cd_boot_test.c (the code the Wii runs) and
+# tests/disc_serial_py_test.py (the PC's port), so the two cannot drift.
+#
+# Columns, separated by TAB: name, the picked file's path, the disc's SYSTEM.CNF text (C escapes as in cd_boot_samples.tsv),
+# the source (DISC, NAME, HOMEBREW or NONE), the id ("-" for none).
+# The text "-" is a disc that cannot be read (or has no boot file); "PSXEXE" is a disc with a PSX.EXE and no SYSTEM.CNF.
+standard serial, no serial in the name	sd:/wiistation/isos/Frogger (USA)/Frogger (USA).cue	BOOT = cdrom:\\SLUS_005.06;1\r\n	DISC	SLUS00506
+lying name: the disc wins	sd:/isos/Crash Bandicoot 3 - Warped [SLUS-94244].cue	BOOT = cdrom:\\SCUS_942.44;1\r\n	DISC	SCUS94244
+lying folder: the disc wins	sd:/isos/SLUS-00001/Game.cue	BOOT = cdrom:\\SCUS_942.44;1\r\n	DISC	SCUS94244
+boot file in a folder on the disc	sd:/isos/Game.cue	BOOT = cdrom:\\EXE\\SLUS_006.34;1\r\n	DISC	SLUS00634
+lower case boot file	sd:/isos/Game.cue	BOOT = cdrom:\\scus_941.83;1\r\n	DISC	SCUS94183
+non-standard boot, serial in the file name	sd:/isos/Game [SLUS-00892].cue	BOOT = cdrom:PADTEST.EXE;1\r\n	NAME	SLUS00892
+non-standard boot, serial in the folder name	sd:/isos/SLUS-00892/a.cue	BOOT = cdrom:PADTEST.EXE;1\r\n	NAME	SLUS00892
+non-standard boot, lower case name serial	sd:/isos/game slus-00892.chd	BOOT = cdrom:MAIN.EXE;1\r\n	NAME	SLUS00892
+non-standard boot, playlist name	sd:/isos/Game [SCES-12345].m3u	BOOT = cdrom:MAIN.EXE;1\r\n	NAME	SCES12345
+non-standard boot, backslash path	sd:\\isos\\Game [SCES-12345].cue	BOOT = cdrom:MAIN.EXE;1\r\n	NAME	SCES12345
+non-standard boot, no serial anywhere	sd:/isos/Homebrew Demo.cue	BOOT = cdrom:PADTEST.EXE;1\r\n	HOMEBREW	PADTESTEX
+non-standard boot, 8 letters	sd:/isos/Demo.cue	BOOT = cdrom:\\GAME.EXE;1\r\n	HOMEBREW	GAMEEXE
+boot name of no letters or digits	sd:/isos/Demo.cue	BOOT = cdrom:\\__.__;1\r\n	HOMEBREW	SLUS99999
+PSX.EXE disc, no serial in the name	sd:/isos/Demo.cue	PSXEXE	HOMEBREW	SLUS99999
+PSX.EXE disc, serial in the name	sd:/isos/Demo [SLUS-00892].cue	PSXEXE	NAME	SLUS00892
+unreadable disc, serial in the name	sd:/isos/Game [SLUS-94244].cue	-	NAME	SLUS94244
+unreadable disc, no serial	sd:/isos/Game.cue	-	NONE	-
+no path, standard serial	-	BOOT = cdrom:\\SLUS_005.06;1\r\n	DISC	SLUS00506
+no path, homebrew	-	BOOT = cdrom:PADTEST.EXE;1\r\n	HOMEBREW	PADTESTEX
+no path, unreadable	-	-	NONE	-
+a nine-digit run is no serial	sd:/isos/Game 1234567/x.bin	BOOT = cdrom:PADTEST.EXE;1\r\n	HOMEBREW	PADTESTEX

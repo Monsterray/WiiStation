@@ -37,12 +37,27 @@
 #include "database.h"
 #include "Gamecube/perf_prof.h"
 #include "mem2_manager.h"   /* save-state buffers */
+#include "cd_boot.h"        /* the one SYSTEM.CNF reader and serial rule */
 
 int Log = 0;
 
 char CdromId[10];
 char debugInfo[256];
 char CdromLabel[33];
+
+/* The file the player picked ("sd:/wiistation/isos/Game.m3u": the playlist itself, as the explorer lists it), for
+ * cd_game_id's name rule. Set by the loaders (GamecubeMain.cpp) before the disc is read. */
+static char gamePath[256];
+
+void CdromSetGamePath(const char *path)
+{
+	snprintf(gamePath, sizeof gamePath, "%s", path ? path : "");
+}
+
+const char *CdromGetGamePath(void)
+{
+	return gamePath;
+}
 
 /* PSX Executable types */
 #define PSX_EXE     1
@@ -207,6 +222,27 @@ static void getFromCnf(char *buf, const char *key, u32 *val)
 		*val = strtol(buf + 1, NULL, 16);
 }
 
+/* The disc's boot file, through the one parser (cd_boot.c): mdir is the root directory, time is set to the
+ * file's first sector. 0: SYSTEM.CNF named it (b: its path and serial); 1: no SYSTEM.CNF, a PSX.EXE (b: the
+ * fixed id); -1: neither, or the named file is not on the disc. Leaves nothing to read: callers READTRACK. */
+static int find_boot_file(u8 *mdir, u8 *time, cd_boot *b)
+{
+	u8 *buf;
+
+	if (GetCdromFile(mdir, time, "SYSTEM.CNF;1") == -1) {
+		if (GetCdromFile(mdir, time, "PSX.EXE;1") == -1)
+			return -1;
+		cd_boot_psxexe(b);
+		return 1;
+	}
+	READTRACK();
+	if (!cd_boot_parse((char *)buf + 12, 2048, b))
+		return -1;		/* no BOOT line */
+	if (GetCdromFile(mdir, time, b->exe) == -1)
+		return -1;		/* main executable not found */
+	return 0;
+}
+
 int LoadCdrom() {
 	EXE_HEADER tmpHead;
 	struct iso_directory_record *dir;
@@ -232,41 +268,14 @@ int LoadCdrom() {
 
 	READDIR(mdir);
 
-	// Load SYSTEM.CNF and scan for the main executable
-	if (GetCdromFile(mdir, time, "SYSTEM.CNF;1") == -1) {
-		// if SYSTEM.CNF is missing, start an existing PSX.EXE
-		if (GetCdromFile(mdir, time, "PSX.EXE;1") == -1) return -1;
-
-		READTRACK();
+	// SYSTEM.CNF's boot file, or an existing PSX.EXE when there is no SYSTEM.CNF
+	{
+		cd_boot boot;
+		if (find_boot_file(mdir, time, &boot) < 0)
+			return -1;
 	}
-	else {
-		// read the SYSTEM.CNF
-		READTRACK();
-		char exename[256];
-
-		sscanf((char *)buf + 12, "BOOT = cdrom:\\%255s", exename);
-		if (GetCdromFile(mdir, time, exename) == -1) {
-			sscanf((char *)buf + 12, "BOOT = cdrom:%255s", exename);
-			if (GetCdromFile(mdir, time, exename) == -1) {
-				char *ptr = strstr((char *)buf + 12, "cdrom:");
-				if (ptr != NULL) {
-					ptr += 6;
-					while (*ptr == '\\' || *ptr == '/') ptr++;
-					strncpy(exename, ptr, 255);
-					exename[255] = '\0';
-					ptr = exename;
-					while (*ptr != '\0' && *ptr != '\r' && *ptr != '\n') ptr++;
-					*ptr = '\0';
-					if (GetCdromFile(mdir, time, exename) == -1)
-						return -1;
-				} else
-					return -1;
-			}
-		}
-
-		// Read the EXE-Header
-		READTRACK();
-	}
+	// Read the EXE-Header
+	READTRACK();
 
 	memcpy(&tmpHead, buf + 12, sizeof(EXE_HEADER));
 
@@ -375,8 +384,7 @@ int CdromReadId(void) {
 	unsigned char time[4];
 	char *buf;
 	unsigned char mdir[4096];
-	char exename[256];
-	int i, len, c;
+	int i;
 
 	time[0] = itob(0);
 	time[1] = itob(2);
@@ -386,7 +394,6 @@ int CdromReadId(void) {
 	 * cards and the test oracle all key on it). */
 	memset(CdromLabel, 0, sizeof(CdromLabel));
 	memset(CdromId, 0, sizeof(CdromId));
-	memset(exename, 0, sizeof(exename));
 
 	READTRACK();
 
@@ -399,57 +406,19 @@ int CdromReadId(void) {
 
 	READDIR(mdir);
 
-	if (GetCdromFile(mdir, time, "SYSTEM.CNF;1") != -1) {
-		READTRACK();
-
-		sscanf(buf + 12, "BOOT = cdrom:\\%255s", exename);
-		if (GetCdromFile(mdir, time, exename) == -1) {
-			sscanf(buf + 12, "BOOT = cdrom:%255s", exename);
-			if (GetCdromFile(mdir, time, exename) == -1) {
-				char *ptr = strstr(buf + 12, "cdrom:");			// possibly the executable is in some subdir
-				if (ptr != NULL) {
-					ptr += 6;
-					while (*ptr == '\\' || *ptr == '/') ptr++;
-					strncpy(exename, ptr, 255);
-					exename[255] = '\0';
-					ptr = exename;
-					while (*ptr != '\0' && *ptr != '\r' && *ptr != '\n') ptr++;
-					*ptr = '\0';
-					if (GetCdromFile(mdir, time, exename) == -1)
-					 	return -1;		// main executable not found
-				} else
-					return -1;
-			}
-		}
-		/* Workaround for Wild Arms EU/US which has non-standard string causing incorrect region detection */
-		if (exename[0] == 'E' && exename[1] == 'X' && exename[2] == 'E' && exename[3] == '\\') {
-			size_t offset = 4;
-			size_t i, len = strlen(exename) - offset;
-			for (i = 0; i < len; i++)
-				exename[i] = exename[i + offset];
-			exename[i] = '\0';
-		}
-	} else if (GetCdromFile(mdir, time, "PSX.EXE;1") != -1) {
-		strcpy(exename, "PSX.EXE;1");
-		strcpy(CdromId, "SLUS99999");
-	} else
-		return -1;		// SYSTEM.CNF and PSX.EXE not found
-
-	if (CdromId[0] == '\0') {
-		len = strlen(exename);
-		c = 0;
-		for (i = 0; i < len; ++i) {
-			if (exename[i] == ';' || c >= sizeof(CdromId) - 1)
-				break;
-			/* ctype takes a value representable as unsigned char; a signed char
-			 * from the disc's executable name would index before the table. */
-			if (isalnum((unsigned char)exename[i]))
-				CdromId[c++] = exename[i];
-		}
+	/* The id is cd_game_id's (cd_boot.c), the function the explorer's cover uses too, so a game has one id
+	 * everywhere (cover, Recent, settings, cards, states, achievement sets): the disc's standard serial
+	 * ("SCUS94423", from the boot file's name), else the serial in the picked file's name, else the homebrew id
+	 * (the boot file's first nine letters and digits, "SLUS99999" for none). */
+	{
+		cd_boot boot;
+		char id[CD_ID_MAX];
+		if (find_boot_file(mdir, time, &boot) < 0)
+			return -1;		// no SYSTEM.CNF and PSX.EXE, no BOOT line, or the main executable is not there
+		cd_game_id(gamePath, &boot, id);
+		memset(CdromId, 0, sizeof CdromId);		/* ids are at most 9 characters: nothing past the NUL is copied */
+		memcpy(CdromId, id, strnlen(id, sizeof CdromId - 1));
 	}
-
-	if (CdromId[0] == '\0')
-		strcpy(CdromId, "SLUS99999");
 
 	if (CdromLabel[0] == ' ') {
 		memcpy(CdromLabel, CdromId, 9);

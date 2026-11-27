@@ -62,6 +62,8 @@ int LoadCdrom();
 int LoadCdromFile(const char *filename, EXE_HEADER *head, u8 *time_bcd_out);
 int CheckCdrom();
 int CdromReadId(void);   /* CdromLabel + CdromId only: safe at a disc swap */
+void CdromSetGamePath(const char *path);   /* the picked file: its name's serial is the id of a disc with none of its own */
+const char *CdromGetGamePath(void);
 int Load(fileBrowser_file *exe);
 
 int SaveState();

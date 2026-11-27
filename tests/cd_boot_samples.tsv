@@ -1,0 +1,45 @@
+# SYSTEM.CNF samples for the one serial rule. Read by tests/cd_boot_test.c (the code the Wii runs: cd_boot.c)
+# and tests/disc_serial_py_test.py (the PC's port: scripts/disc_serial.py), so the two cannot drift.
+#
+# Columns, separated by TAB: name, the file's text, found (1/0), boot file, serial, standard (1/0).
+# The text uses C escapes: \r \n \t \0 and \\ (a backslash). found 0 rows leave the last three columns empty.
+# Real discs (read from the library 2026-11-22) and the odd spellings the old parsers disagreed on.
+Spyro	BOOT = cdrom:\\SCUS_942.28;1\r\nTCB = 4\r\nEVENT = 10\r\nSTACK = 801FFFF0\r\n	1	SCUS_942.28;1	SCUS94228	1
+Frogger	BOOT = cdrom:\\SLUS_005.06;1\nTCB = 4\nEVENT = 10\nSTACK = 801FFF00\n	1	SLUS_005.06;1	SLUS00506	1
+FF8	BOOT = cdrom:\\SLUS_008.92;1\r\nTCB = 4\r\n	1	SLUS_008.92;1	SLUS00892	1
+Tobal 2 (Japan)	BOOT = cdrom:\\SLPM_860.33;1\r\n	1	SLPM_860.33;1	SLPM86033	1
+PaRappa lower case	BOOT = cdrom:\\scus_941.83;1\r\n	1	scus_941.83;1	SCUS94183	1
+PadTest	BOOT = cdrom:PADTEST.EXE;1\r\n	1	PADTEST.EXE;1	PADTESTEX	0
+PadTest DX	BOOT=cdrom:\\PADTEST.EXE;1\r\n	1	PADTEST.EXE;1	PADTESTEX	0
+no spaces	BOOT=cdrom:\\SLUS_006.34;1	1	SLUS_006.34;1	SLUS00634	1
+wide spacing	BOOT   =   cdrom:   \\SLUS_006.34;1   \r\n	1	SLUS_006.34;1	SLUS00634	1
+tabs	BOOT\t=\tcdrom:\\SLUS_006.34;1\r\n	1	SLUS_006.34;1	SLUS00634	1
+lower case keys	boot = CDROM:\\slus_006.34;1\n	1	slus_006.34;1	SLUS00634	1
+BOOT after other lines	TCB = 4\r\nEVENT = 10\r\nSTACK = 801FFFF0\r\nBOOT = cdrom:\\SLES_012.34;1\r\n	1	SLES_012.34;1	SLES01234	1
+no ;1	BOOT = cdrom:\\SLUS_006.34\r\n	1	SLUS_006.34	SLUS00634	1
+cdrom0 device	BOOT = cdrom0:\\SLUS_006.34;1\r\n	1	SLUS_006.34;1	SLUS00634	1
+forward slash	BOOT = cdrom:/SLUS_006.34;1\r\n	1	SLUS_006.34;1	SLUS00634	1
+two slashes	BOOT = cdrom:\\\\SLUS_006.34;1\r\n	1	SLUS_006.34;1	SLUS00634	1
+no slash	BOOT = cdrom:SLUS_006.34;1\r\n	1	SLUS_006.34;1	SLUS00634	1
+name ends the text	BOOT = cdrom:\\SLUS_006.34;1	1	SLUS_006.34;1	SLUS00634	1
+trailing blanks	BOOT = cdrom:\\SLUS_006.34;1 \t \r\n	1	SLUS_006.34;1	SLUS00634	1
+text ends in NUL padding	BOOT = cdrom:\\SLUS_006.34;1\r\n\0\0\0	1	SLUS_006.34;1	SLUS00634	1
+Wild Arms EXE folder	BOOT = cdrom:\\EXE\\SCUS_942.17;1\r\n	1	EXE\\SCUS_942.17;1	SCUS94217	1
+folder, slash	BOOT = cdrom:/SYSTEM/SLPS_012.34;1\r\n	1	SYSTEM\\SLPS_012.34;1	SLPS01234	1
+folder, odd name	BOOT = cdrom:\\BIN\\GAME.EXE;1\r\n	1	BIN\\GAME.EXE;1	GAMEEXE	0
+cdrom: without BOOT	EXEC = cdrom:\\SLUS_006.34;1\r\n	1	SLUS_006.34;1	SLUS00634	1
+BOOT2 is not BOOT, but cdrom: is found	BOOT2 = cdrom:\\SLUS_006.34;1\r\n	1	SLUS_006.34;1	SLUS00634	1
+short name	BOOT = cdrom:\\GAME.EXE;1\r\n	1	GAME.EXE;1	GAMEEXE	0
+letters in the digits	BOOT = cdrom:\\SLUS_00A.34;1\r\n	1	SLUS_00A.34;1	SLUS00A34	0
+digits in the letters	BOOT = cdrom:\\SL1S_006.34;1\r\n	1	SL1S_006.34;1	SL1S00634	0
+long name cut at nine	BOOT = cdrom:\\HOMEBREWDEMO.EXE;1\r\n	1	HOMEBREWDEMO.EXE;1	HOMEBREWD	0
+nothing alphanumeric	BOOT = cdrom:\\__..;1\r\n	1	__..;1	SLUS99999	0
+empty		0
+no cdrom	TCB = 4\r\nEVENT = 10\r\n	0
+cdrom, no colon	BOOT = cdrom\r\n	0
+cdrom: and nothing after	BOOT = cdrom:\r\n	0
+cdrom: and only slashes	BOOT = cdrom:\\\\\r\n	0
+a different device	BOOT = host:\\SLUS_006.34;1\r\n	0
+BOOT line with the first letter of a word before it	XBOOT = cdrom:\\SLUS_006.34;1\r\n	1	SLUS_006.34;1	SLUS00634	1
+BOOT line after a blank line and indentation	\r\n   BOOT = cdrom:\\SLUS_006.34;1\r\n	1	SLUS_006.34;1	SLUS00634	1
+NUL before the BOOT line ends the text	TCB = 4\0BOOT = cdrom:\\SLUS_006.34;1\r\n	0

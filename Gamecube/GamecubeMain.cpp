@@ -48,6 +48,7 @@ extern "C" void __exception_setreload(int t);
 #include "wiiSXconfig.h"
 #include "config_parse.h"   /* the two scans in the settings parser */
 #include "../achievements.h"
+#include "../cd_formats.h"
 #include "ach_toast.h"
 #include "ach_shot.h"
 #include "screenshot.h"   /* screenshot_sync_vram */
@@ -1952,6 +1953,8 @@ int loadISOSwapDisc(fileBrowser_file* file, int pbpDisc) {
 	const unsigned previousDisc = cdrIsoMultidiskSelect;
 	char previousId[sizeof CdromId];
 	memcpy(previousId, CdromId, sizeof previousId);
+	char previousPath[FILE_BROWSER_MAX_PATH_LEN];
+	snprintf(previousPath, sizeof previousPath, "%s", CdromGetGamePath());
 
 	/* A multi-disc PBP holds every disc in one file. Without a named disc, picking the file that is in the
 	 * drive moves to its next disc (handlepbp wraps past the last to disc 1); another file starts at its
@@ -1972,6 +1975,7 @@ int loadISOSwapDisc(fileBrowser_file* file, int pbpDisc) {
     CdromLabel[0] = '\0';
 
 	SetIsoFile(&file->name[0]);
+	CdromSetGamePath(file->name);   /* the new disc's own file: its serial is the name rule's input */
 
 	if (ReloadCdromPlugin() < 0 || CDR_open() < 0) {
 		/* The new image is missing or damaged: put the old disc back, so the game goes on from it */
@@ -1979,6 +1983,7 @@ int loadISOSwapDisc(fileBrowser_file* file, int pbpDisc) {
 		cdrIsoMultidiskSelect = previousDisc;
 		SetIsoFile(&isoFile.name[0]);
 		memcpy(CdromId, previousId, sizeof previousId);
+		CdromSetGamePath(previousPath);
 		if (ReloadCdromPlugin() < 0 || CDR_open() < 0)
 			achievements_close();   /* not even the old one opens: nothing left to earn on */
 		return -1;
@@ -2021,6 +2026,7 @@ int loadISO(fileBrowser_file* picked)
 	memset(&subFile, 0, sizeof(fileBrowser_file));
 
 	memcpy(&isoFile, file, sizeof(fileBrowser_file) );
+	CdromSetGamePath(picked->name);   /* the id's name rule sees the file the explorer listed (the .m3u itself) */
 	hb_phase("load: close the last game", "");
 
 	if(hasLoadedISO || executedBios) {
@@ -2041,7 +2047,7 @@ int loadISO(fileBrowser_file* picked)
 	hb_phase("load: CheckCdrom", isoFile.name);
 
 	char *tempStr = &file->name[0];
-	bool isExe = strstr(tempStr,".EXE")!=NULL || strstr(tempStr,".exe")!=NULL;
+	bool isExe = cd_is_exe(tempStr) != 0;		/* by extension: strstr matched "Tools.exe/Game.cue" too */
 	/* A PS-X EXE has no disc ID: no per-game settings file, and not the last game's.
 	 * It needs loadSeparatelySetting() as a disc does: that makes the CPU core
 	 * (psxCpuInit), the BIOS file's reader and the chain line's settings. Without it,
