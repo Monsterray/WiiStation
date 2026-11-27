@@ -114,7 +114,13 @@ dolphin_running() { bash "$REPO/scripts/profile.sh" dolphin-busy ANY; }
 # file is hashed as a "== missing" marker, never left out. wsx.sh itself is not in it (it churns): the settings it writes
 # into a run are measured instead (settings.cfg, dolphin-options.txt: abcmp.py --refcheck). The game files themselves are
 # not in it: ABC_RERUN_BASE=1 after changing those.
+# chain_key is scripts/chain_key.py (one process: the shell version below forked a `cat` for each of about 180 input files, 1 s at full
+# speed and 5-7 s on a throttled PC, and is run by every abcheck); it hashes exactly the same bytes, and chain_key_sh stays as the
+# reference that abcheck_selftest.py compares it with (WSX_CHAIN_KEY_SH=1 runs the shell one).
 chain_key() {
+	if [ -n "${WSX_CHAIN_KEY_SH:-}" ]; then chain_key_sh "$@"; else "$PYTHON" "$REPO/scripts/chain_key.py" "$REPO" "$P" "$1"; fi
+}
+chain_key_sh() {
 	local cf="$1" f ins=()
 	while IFS= read -r f; do [ -n "$f" ] && ins+=("$REPO/scripts/autoinput/$f"); done < <(tr -d '\r' < "$cf" | sed -n -E 's|^[0-9]+[[:space:]]+sd:/wiistation/([^[:space:]]+).*|\1|p' | sort -u)
 	while IFS= read -r f; do [ -n "$f" ] && ins+=("$f"); done < <(
@@ -233,21 +239,31 @@ cov_ref_make_locked() {
 	if [ -f "$store/cov.json" ] && [ -z "${COVBASE_REDO:-}" ]; then echo "cov reference: $store/cov.json exists (COVBASE_REDO=1 remakes it)"; return 0; fi
 	if dolphin_running; then echo "cov reference: one of our runs is going; it needs the PC alone"; return 2; fi
 	mkdir -p "$RUNS/dols"
-	if [ -n "${COV_BUILD_CMD:-}" ]; then
-		( cd "$src" && eval "$COV_BUILD_CMD" ) || { echo "cov reference: cov build failed ($COV_BUILD_CMD)"; return 1; }
+	dol="$RUNS/dols/COV_${r12}.dol"; elf="$RUNS/dols/COV_${r12}.elf"; bun="$RUNS/dols/COV_${r12}.deps.txt"
+	# The cov DOL of a revision does not depend on the chain: a retry after a failed or cut-off chain run, or the quick chain after
+	# the full one at the same revision, reuses it (3-6 min saved). It is reused only when the file that stamps it (written right after
+	# a build whose tree was verified clean and at REV, below) names exactly this REV, and its ELF and dependency set are there;
+	# COVBASE_REDO=1 always rebuilds.
+	if [ -z "${COVBASE_REDO:-}" ] && [ -f "$dol" ] && [ -f "$elf" ] && [ -f "$bun" ] && [ "$(cat "$dol.rev" 2>/dev/null)" = "$rev" ]; then
+		echo "cov reference: reusing the cov DOL already built from $r12 ($dol)"
 	else
-		WSX_RUNS="$RUNS" bash "$src/scripts/wsx.sh" build debug cov || { echo "cov reference: cov build failed in $src"; return 1; }
+		rm -f "$dol.rev"; nht=1; [ -z "${WSX_COV_HOSTTEST:-}" ] || nht=""
+		# the build's own host tests (24 s) ran when the gate DOLs were built; a cov build adds only instrumentation (WSX_COV_HOSTTEST=1 keeps them)
+		if [ -n "${COV_BUILD_CMD:-}" ]; then
+			( cd "$src" && eval "$COV_BUILD_CMD" ) || { echo "cov reference: cov build failed ($COV_BUILD_CMD)"; return 1; }
+		else
+			WSX_NO_HOSTTEST="$nht" WSX_RUNS="$RUNS" bash "$src/scripts/wsx.sh" build debug cov || { echo "cov reference: cov build failed in $src"; return 1; }
+		fi
+		# the tree must still be exactly REV's source after the build (and before the store is written): a checkout or an edit during the
+		# build (another session in the same folder) would make the DOL something other than REV; write nothing then
+		if [ "$(git -C "$src" rev-parse HEAD)" != "$rev" ] || ! cov_tree_clean "$src" > /dev/null 2>&1; then
+			echo "cov reference: $src changed during the build (HEAD is not $r12, or the tree is not clean): no reference written"; return 2
+		fi
+		cp "$src/Gamecube/WiiSXRX_debug.dol" "$dol" && cp "$src/Gamecube/WiiSXRX_debug.elf" "$elf" || { echo "cov reference: the cov build left no DOL/ELF in $src/Gamecube"; return 1; }
+		# the build's dependency set: the .d files of the build just made (the same sources as the gate DOLs, one configuration)
+		"$DKP_BASH" -lc "bash '$(cygpath -m "$REPO")/scripts/depbundle.sh' '$(cygpath -m "$src")' '$(cygpath -m "$bun")'" || { echo "cov reference: depbundle.sh failed (no dependency set)"; return 1; }
+		echo "$rev" > "$dol.rev"
 	fi
-	# the tree must still be exactly REV's source after the build (and before the store is written): a checkout or an edit during the
-	# build (another session in the same folder) would make the DOL something other than REV; write nothing then
-	if [ "$(git -C "$src" rev-parse HEAD)" != "$rev" ] || ! cov_tree_clean "$src" > /dev/null 2>&1; then
-		echo "cov reference: $src changed during the build (HEAD is not $r12, or the tree is not clean): no reference written"; return 2
-	fi
-	dol="$RUNS/dols/COV_${r12}.dol"; elf="$RUNS/dols/COV_${r12}.elf"
-	cp "$src/Gamecube/WiiSXRX_debug.dol" "$dol" && cp "$src/Gamecube/WiiSXRX_debug.elf" "$elf" || { echo "cov reference: the cov build left no DOL/ELF in $src/Gamecube"; return 1; }
-	# the build's dependency set: the .d files of the build just made (the same sources as the gate DOLs, one configuration)
-	bun="$RUNS/dols/COV_${r12}.deps.txt"
-	"$DKP_BASH" -lc "bash '$(cygpath -m "$REPO")/scripts/depbundle.sh' '$(cygpath -m "$src")' '$(cygpath -m "$bun")'" || { echo "cov reference: depbundle.sh failed (no dependency set)"; return 1; }
 	n="covbase_${r12}_cw_${cbk}"
 	bash "$0" chain "$n" "$cf" --dol "$dol" --fast --secs "${COV_SECS:-3000}" --env XFB_RAM=1 --set FPS=0 || true
 	if ! "$PYTHON" "$REPO/scripts/abcmp.py" --complete --cov "$RUNS/$n"; then
