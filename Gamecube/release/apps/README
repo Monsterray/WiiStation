@@ -55,8 +55,12 @@ DISC IMAGE FORMATS:
  * .exe (PS-X EXE): homebrew and test programs; there is no disc.
  * LibCrypt-protected games (some PAL releases) need their .sbi file beside the
     image, with the same name, unless the image has a .sub.
- * Not supported: .ecm (unpack it first), .nrg, .cdi, .m3u playlists, and loose
-    .ape/.flac/.wav audio tracks.
+ * .m3u playlists open their first disc and give the disc change prompt the
+    playlist's discs.
+ * Not supported: .zip, .7z, .rar and .ecm (unpack them first), .mdx, .nrg, .cdi,
+    and loose .ape/.flac/.wav audio tracks. The file browser lists these seven
+    formats dimmed, marked "not supported"; pressing A on one shows a short
+    notice that fades by itself.
  * From the network share (smb:) and from DVD, images are not read ahead (nor
     unpacked ahead), so compressed images cost more there.
 

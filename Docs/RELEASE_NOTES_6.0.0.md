@@ -135,7 +135,7 @@ cacert.pem`, in this zip) and a random seed file on the card. The setup is in
 - **CPU core "Old PPC dynarec" (Core = 2) is broken**: some games jump to address 0 as they start. The
   default (Lightrec) and the interpreter are not affected. Do not select it.
 - Games from the network share and DVD are not read ahead, so compressed images cost more there.
-- `.m3u` playlists open their first disc and give the disc change prompt the playlist's discs. Not supported: `.ecm`, `.nrg`, `.cdi`, and loose audio-track files.
+- `.m3u` playlists open their first disc and give the disc change prompt the playlist's discs. Not supported: `.zip`, `.7z`, `.rar`, `.ecm` (unpack them first), `.mdx`, `.nrg`, `.cdi`, and loose audio-track files. The file browser lists the seven container and image formats dimmed and marked "not supported", and A on one shows a notice card that fades by itself, not a dialog.
 
 Details: [PARKED_BUGS.md](PARKED_BUGS.md).
 
