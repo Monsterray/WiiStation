@@ -6,7 +6,7 @@ abcmp.py --ngames RUN   the number of games of the run's chain (wsx.sh abcheck q
 abcmp.py --refcheck REF RUN   does the coverage reference REF (a store's bins/ folder: chain.txt, perf.log state lines, vsig_NN.bin,
                               settings.cfg, dolphin-options.txt, autoinput.txt, frm_NN.bin) stand for the gate run RUN? Prints "ok" (exit 0) or
                               why not (exit 1): same run settings byte for byte, and an equal per-vblank record in every vblank of
-                              every game. Wall-clock-dependent host code (frame pacing) is not in the record (TEST_METHOD.md section 11).
+                              every game. Wall-clock-dependent host code (frame pacing) is not in the record (Docs/TEST_METHOD_DESIGN.md, "Limits").
 
 --verdict prints one line (SAME / DIFFER first game, vblank and hash / INCOMPLETE) for wsx.sh abcheck.
 --preset prints "ok" when every game of both runs has the full per-vblank record (VSG5: ram, cycle, pc, cd, cdn, jitb,
@@ -395,7 +395,7 @@ def vtl_count(path):
 
 def cov_complete(run):
     """--complete --cov RUN: a finished game of a cov run is: an end state, a vtl_NN.bin that counts the chain's vblank limit, a
-    vsig_NN.bin with the full per-vblank record (VSG3: the cov preset turns it on, the stored reference is only worth something
+    vsig_NN.bin with the full per-vblank record (VSG5: the cov preset turns it on, the stored reference is only worth something
     when that record can be compared with the gate run's), and a cov_NN.bin with the COV2 magic (windowed) and a set bit."""
     lim = chain_games(run)
     if not lim:

@@ -206,7 +206,7 @@ def after_record(path, fn):
     return _listed(AFTER_RECORD, path, fn)
 
 
-# CODE THAT GATE BUILDS BYPASS (audit 10, tightened by audit 10's own audit). Gate and cov builds (PERF_PROF_VSIG3) feed the audio ring losslessly (a
+# CODE THAT GATE BUILDS BYPASS (audit 10, tightened by audit 10's own audit). Gate and cov builds (PERF_PROF_GATE) feed the audio ring losslessly (a
 # full ring makes the feeding thread wait for the consumer, perf_feed_stall: a drop would depend on host speed) and keep the output converter at its
 # nominal ratio. The rate path is host-speed dependent (its only input is the ring's occupancy), so in those builds it does NOT RUN: sdl.c and cube.c
 # compile out the calls to ratectl_update / resample_set_ppm / the voice-frequency write, ratectl_update is not built, and the SoundTempo pull-back is

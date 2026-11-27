@@ -1156,7 +1156,7 @@ void CALLBACK DF_SPUasync(unsigned int cycle, unsigned int flags, unsigned int p
     * and streamed speech gets silent gaps. Replaced by rate control at the output stage
     * (dfsound/ratectl.c) plus the frame limiter's bounded catch-up (oldGpuFps.c FrameCap);
     * kept so the two can be compared from one build. */
-#if !PERF_PROF_VSIG3   /* gate and cov builds: the queue depth is host speed, so the pull-back does not run at all (cov_gate sees it as not run) */
+#if !PERF_PROF_GATE   /* gate and cov builds: the queue depth is host speed, so the pull-back does not run at all (cov_gate sees it as not run) */
    if (spu_config.iTempo && !busy) {
     // cause more samples to be generated
     // (and break some games because of bad sync)

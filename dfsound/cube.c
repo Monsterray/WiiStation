@@ -195,7 +195,7 @@ static int cube_busy(void)
 static int cube_feed(void *data, int bytes)
 {
     const unsigned char *src = (const unsigned char *)data;
-#if PERF_PROF_VSIG3
+#if PERF_PROF_GATE
     unsigned long long stall_t0 = 0;
 #else
     const int fed = bytes / 4;     /* frames this feed covers, for the rate control */
@@ -219,7 +219,7 @@ static int cube_feed(void *data, int bytes)
         /* Ring full: drop the excess rather than overwrite a buffer the DSP may be
          * reading. The throttle above normally prevents this. */
         if (cube_queued() >= CUBE_BUFFERS) {
-#if PERF_PROF_VSIG3
+#if PERF_PROF_GATE
             /* Gate and cov builds never drop: wait for the AESND callback (an interrupt: it runs while this
              * thread sleeps) to hand a buffer to the DSP. The record then does not depend on host speed. */
             if (perf_feed_stall(&stall_t0))
@@ -234,12 +234,12 @@ static int cube_feed(void *data, int bytes)
         space = CUBE_BUF_BYTES - fill_used;
         chunk = bytes < space ? bytes : space;
 
-#if PERF_PROF_VSIG3
+#if PERF_PROF_GATE
         perf_drv_u32((unsigned)(filled % CUBE_BUFFERS));   /* VSG5 "drv": which buffer and offset the chunk goes to */
         perf_drv_u32((unsigned)fill_used);
 #endif
         memcpy(dst + fill_used, src, chunk);
-#if PERF_PROF_VSIG3
+#if PERF_PROF_GATE
         perf_drv_bytes(dst + fill_used, chunk); /* VSG5 "drv": the bytes as stored (read back from the buffer, so a bug in the copy shows) */
         stall_t0 = 0;                           /* a chunk went in: the next full ring starts a new 3 s wait */
 #endif
@@ -255,7 +255,7 @@ static int cube_feed(void *data, int bytes)
         }
     }
 
-#if PERF_PROF_VSIG3
+#if PERF_PROF_GATE
     perf_drv_u32((unsigned)filled);   /* VSG5 "drv": the buffer count published to the DSP callback, once per feed */
 #endif
 
@@ -267,7 +267,7 @@ static int cube_feed(void *data, int bytes)
      * interpolating modes arrive here already at 48000 Hz and the voice plays them 1:1.
      * Up to five buffers queued at the old rate play at the new one after a mode change, a
      * ~130 ms pitch wobble once per switch; the setting is a test knob, changed from the menu. */
-#if !PERF_PROF_VSIG3
+#if !PERF_PROF_GATE
     /* Not in gate and cov builds: the ring's occupancy (host speed) is the controller's only input, so there the rate
      * path does not run at all; the converter keeps its nominal ratio and the voice the frequency cube_init gave it.
      * Coverage then shows these lines as not run (cov_gate), instead of running them with a pinned 0 ppm. */

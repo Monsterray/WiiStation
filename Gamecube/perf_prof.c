@@ -658,8 +658,8 @@ static inline unsigned short vtl_u16(uint64_t ticks)
  * every CD sector the game read (cdriso.c ISOreadTrack) and their count, and Lightrec's
  * blocks compiled and code-buffer cleans (a full buffer frees the old blocks). */
 typedef struct { u32 ram, cycle, pc, cd, cdn, jitb, cleans;
-#if PERF_PROF_VSIG3
-	u32 ramf, vram, spu, out;   /* VSG3 (PERF_PROF_VSIG3): full RAM, full VRAM, SPU mixer, resampled output */
+#if PERF_PROF_GATE
+	u32 ramf, vram, spu, out;   /* gate record (PERF_PROF_GATE): full RAM, full VRAM, SPU mixer, resampled output */
 	u32 drv, frm;               /* VSG5: what the output driver stored (g_perf.drv_hash); presents issued so far (frm_n) */
 #endif
 } vsig_t;
@@ -668,7 +668,7 @@ u32 vsig_cd, vsig_cdn;
 extern unsigned int lightrec_jit_blocks, lightrec_code_cleans;   /* deps/lightrec */
 static unsigned int vsig_jit0, vsig_cleans0;   /* their values when this game began (perf_mem_closed) */
 
-#if PERF_PROF_VSIG3
+#if PERF_PROF_GATE
 /* The presented-frame record (gate and cov builds). Dolphin copies the EFB to the XFB lazily and the VI
  * flips its buffers at retrace, so the picture at "a vblank" depends on host timing (live4: the per-vblank
  * XFB hash was never the same twice). What the guest does is a sequence of presents instead: each is made
@@ -862,8 +862,8 @@ static void vsig_take(vsig_t *g)
 	g->cdn = vsig_cdn;
 	g->jitb = lightrec_jit_blocks - vsig_jit0;   /* this game's, so a game run twice in a chain compares */
 	g->cleans = lightrec_code_cleans - vsig_cleans0;
-#if PERF_PROF_VSIG3
-	/* VSG3: every word of RAM (ram samples only every 8th), the whole VRAM the plugin holds in
+#if PERF_PROF_GATE
+	/* gate record: every word of RAM (ram samples only every 8th), the whole VRAM the plugin holds in
 	 * psxVuw, the SPU mixer's running hash and the resampled output's */
 	{
 		extern unsigned short *psxVuw;
@@ -1066,12 +1066,12 @@ void perf_vtl_flush(int game)
 	}
 	snprintf(path, sizeof path, "sd:/wiistation/vsig_%02d.bin", game);
 	if (vsig && (f = fopen(path, "wb"))) {
-		unsigned vh[2] = { PERF_PROF_VSIG3 ? 0x56534735 : 0x56534732, vtl_n };   /* "VSG5" (13 fields, format in the FRM1 comment above) or "VSG2", then a vsig_t per vblank */
+		unsigned vh[2] = { PERF_PROF_GATE ? 0x56534735 : 0x56534732, vtl_n };   /* "VSG5" (13 fields, format in the FRM1 comment above) or "VSG2", then a vsig_t per vblank */
 		fwrite(vh, sizeof vh, 1, f);
 		fwrite(vsig, sizeof(vsig_t), vtl_n, f);
 		fclose(f);
 	}
-#if PERF_PROF_VSIG3
+#if PERF_PROF_GATE
 	/* the presents of this game: frm_NN.bin, "FRM2" (layout above vsig_t's use); always written, so a
 	 * missing file means the run did not finish this game */
 	snprintf(path, sizeof path, "sd:/wiistation/frm_%02d.bin", game);

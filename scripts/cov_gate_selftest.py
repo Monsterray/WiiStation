@@ -980,11 +980,11 @@ try:
     AESND_PAT = r"\bAESND_SetVoiceFrequency\b(?!\s*\(\s*\w+\s*,\s*voice_rate\s*\))"   # any use but the init call `(voice, voice_rate)`
 
     section("a12wiring")
-    # audit 11, hardened by audit 12: EVERY mention of a rate-path name is inside the first branch of an `#if !PERF_PROF_VSIG3` (no #else/#elif of that #if before it)
-    def vsig3_sites(text, call):
+    # audit 11, hardened by audit 12: EVERY mention of a rate-path name is inside the first branch of an `#if !PERF_PROF_GATE` (no #else/#elif of that #if before it)
+    def gate_sites(text, call):
         """[(line, guarded)] for each logical line of code (comments removed, a backslash continuation joined) that matches the regex `call`, or
         names a macro that stands for it (`#define ALIAS ... call`, followed to a fixed point); guarded: inside the first branch of an
-        `#if !PERF_PROF_VSIG3` (alone on its line: `|| X` would not make it a guard), however deep other #if's nest inside it.
+        `#if !PERF_PROF_GATE` (alone on its line: `|| X` would not make it a guard), however deep other #if's nest inside it.
         `call` is a TOKEN pattern (`\\bname\\b`), not `name(`: a call with a space (`name (x)`), split over two lines (`name` and `(x)`), and a
         mention that is no call (`p = name;`, a pointer taken) are all sites. What it cannot see: a pointer or macro that is copied inside the guard
         and used outside (`f = name;` inside, `f(x)` outside), a name built by token pasting, a call through a wrapper function defined elsewhere:
@@ -1014,7 +1014,7 @@ try:
             if d:
                 kw = d.group(1)
                 if kw in ("if", "ifdef", "ifndef"):
-                    stack.append([bool(re.match(r"#\s*if\s+!\s*PERF_PROF_VSIG3$", t)), True])
+                    stack.append([bool(re.match(r"#\s*if\s+!\s*PERF_PROF_GATE$", t)), True])
                 elif kw in ("else", "elif") and stack:
                     stack[-1][1] = False
                 elif kw == "endif" and stack:
@@ -1026,16 +1026,16 @@ try:
     VS = lambda body: "void f(void)\n{\n" + body + "}\n"
     C = "\tcall(1);\n"
     CP = r"\bcall\b"
-    check_true("wiring check, control: a call in the first branch of `#if !PERF_PROF_VSIG3`", vsig3_sites(VS("#if !PERF_PROF_VSIG3\n" + C + "#endif\n"), CP) == [(4, True)])
-    check_true("  ... with other #if's nested inside it", vsig3_sites(VS("#if !PERF_PROF_VSIG3\n#if X\n#else\n" + C + "#endif\n#endif\n"), CP) == [(6, True)])
-    GD = lambda body: "#if !PERF_PROF_VSIG3\n" + body + "#endif\n"
+    check_true("wiring check, control: a call in the first branch of `#if !PERF_PROF_GATE`", gate_sites(VS("#if !PERF_PROF_GATE\n" + C + "#endif\n"), CP) == [(4, True)])
+    check_true("  ... with other #if's nested inside it", gate_sites(VS("#if !PERF_PROF_GATE\n#if X\n#else\n" + C + "#endif\n#endif\n"), CP) == [(6, True)])
+    GD = lambda body: "#if !PERF_PROF_GATE\n" + body + "#endif\n"
     for what, body in (("no guard at all", C),
-                       ("after the #else of the guard (the gate-build path)", "#if !PERF_PROF_VSIG3\n#else\n" + C + "#endif\n"),
-                       ("after an #elif of the guard", "#if !PERF_PROF_VSIG3\n#elif X\n" + C + "#endif\n"),
-                       ("after the #endif of the guard", "#if !PERF_PROF_VSIG3\n#endif\n" + C),
-                       ("in the wrong branch (#if PERF_PROF_VSIG3)", "#if PERF_PROF_VSIG3\n" + C + "#endif\n"),
-                       ("`#if !PERF_PROF_VSIG3 || X` is no guard", "#if !PERF_PROF_VSIG3 || X\n" + C + "#endif\n"),
-                       ("a second call outside, the first one guarded", "#if !PERF_PROF_VSIG3\n" + C + "#endif\n" + C),
+                       ("after the #else of the guard (the gate-build path)", "#if !PERF_PROF_GATE\n#else\n" + C + "#endif\n"),
+                       ("after an #elif of the guard", "#if !PERF_PROF_GATE\n#elif X\n" + C + "#endif\n"),
+                       ("after the #endif of the guard", "#if !PERF_PROF_GATE\n#endif\n" + C),
+                       ("in the wrong branch (#if PERF_PROF_GATE)", "#if PERF_PROF_GATE\n" + C + "#endif\n"),
+                       ("`#if !PERF_PROF_GATE || X` is no guard", "#if !PERF_PROF_GATE || X\n" + C + "#endif\n"),
+                       ("a second call outside, the first one guarded", "#if !PERF_PROF_GATE\n" + C + "#endif\n" + C),
                        # audit 12, finding 4: the ways the old `call\(` regex was fooled
                        ("a space before the parenthesis, `call (2)`, unguarded", GD(C) + "\tcall (2);\n"),
                        ("a call split over two lines, `call` / `(2)`, unguarded", GD(C) + "\tcall\n\t\t(2);\n"),
@@ -1045,12 +1045,12 @@ try:
                        ("an alias of an alias, used outside", "#define A call\n#define B A\n" + GD(C) + "\tB(2);\n"),
                        ("an alias with parameters, `#define A(x) call(x)`, used outside", "#define A(x) call(x)\n" + GD(C) + "\tA(2);\n"),
                        ("an alias on a continued #define line, used outside", "#define A \\\n\tcall\n" + GD(C) + "\tA(2);\n")):
-        got = vsig3_sites(VS(body), CP)
+        got = gate_sites(VS(body), CP)
         check_true("wiring check: a call with %s is reported unguarded" % what, got and not all(g for _, g in got), str(got))
-    check_true("  ... a call named only in a comment is no site", vsig3_sites(VS("\t/* call(1) */\n"), CP) == [])
+    check_true("  ... a call named only in a comment is no site", gate_sites(VS("\t/* call(1) */\n"), CP) == [])
     check_true("  ... controls: all of those inside the guard are guarded (spaces, a split, a pointer, an alias used inside)",
-               all(g for _, g in vsig3_sites(VS("#define A call\n" + GD("\tcall (2);\n\tcall\n\t(3);\n\tp = call;\n\tA(4);\n")), CP)) and
-               len(vsig3_sites(VS("#define A call\n" + GD("\tcall (2);\n\tcall\n\t(3);\n\tp = call;\n\tA(4);\n")), CP)) == 4)
+               all(g for _, g in gate_sites(VS("#define A call\n" + GD("\tcall (2);\n\tcall\n\t(3);\n\tp = call;\n\tA(4);\n")), CP)) and
+               len(gate_sites(VS("#define A call\n" + GD("\tcall (2);\n\tcall\n\t(3);\n\tp = call;\n\tA(4);\n")), CP)) == 4)
     check_true("  ... the voice-frequency pattern: `(voice, hz)` is a site even split or spaced, the init call `(voice, voice_rate)` is not",
                [bool(re.search(AESND_PAT, t)) for t in ("AESND_SetVoiceFrequency(voice, hz);", "AESND_SetVoiceFrequency (v, hz);", "AESND_SetVoiceFrequency", "AESND_SetVoiceFrequency(voice, voice_rate);",
                                                        "AESND_SetVoiceFrequency( v , voice_rate );")] == [True, True, True, False, False])
@@ -1058,9 +1058,9 @@ try:
     for f, call in (("dfsound/sdl.c", r"\bratectl_update\b"), ("dfsound/sdl.c", r"\bresample_set_ppm\b"),
                     ("dfsound/cube.c", r"\bratectl_update\b"), ("dfsound/cube.c", r"\bresample_set_ppm\b"), ("dfsound/cube.c", AESND_PAT),
                     ("dfsound/dfspu.c", r"\biTempo\b"), ("dfsound/ratectl.c", r"\bratectl_update\b")):
-        wiring[(f, call)] = vsig3_sites(rd(f), call)
+        wiring[(f, call)] = gate_sites(rd(f), call)
     bad_sites = {"%s %s" % k: [ln for ln, g in v if not g] for k, v in wiring.items() if not v or not all(g for _, g in v)}
-    check_true("gate builds: every mention of the rate path (ratectl_update, resample_set_ppm, the voice-frequency write, the SoundTempo pull-back) is in the first branch of #if !PERF_PROF_VSIG3, no #else path to it, and each is found",
+    check_true("gate builds: every mention of the rate path (ratectl_update, resample_set_ppm, the voice-frequency write, the SoundTempo pull-back) is in the first branch of #if !PERF_PROF_GATE, no #else path to it, and each is found",
                not bad_sites, str(bad_sites))
     section(None)
     check_true("gate builds: the driver feeds wait for the consumer (perf_feed_stall) and the pull-back is gone",

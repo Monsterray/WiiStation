@@ -162,9 +162,9 @@ case "${PROBES:-all}" in
 	# deep: every split used to rank the subsystems (Docs/PERFORMANCE_PLAN.md Part A) -- the GPU, the GTE
 	# and the SPU split on top of light. What chain_table.py --detail reads. Costs ~1% of wall.
 	deep)  PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_GPUSPLIT=1 -DPERF_PROF_GTE=1 -DPERF_PROF_SPU=1" ;;
-	# gate: light plus the full per-vblank signature (VSG3: every RAM word, all of VRAM, SPU mixer,
-	# output hash) for the A/B determinism gate (TEST_METHOD.md). Slower than light.
-	gate)  PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_VSIG3=1" ;;
+	# gate: light plus the full per-vblank signature (VSG5: every RAM word, all of VRAM, SPU mixer,
+	# output hash) for the A/B determinism gate (Docs/TEST_METHOD.md). Slower than light.
+	gate)  PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_GATE=1" ;;
 	# cov: light plus basic-block coverage of our own code (cov_NN.bin per game, scripts/cov_report.py).
 	# Much slower than light (a call per block): never for a timing or hash comparison.
 	# GCC drops -fsanitize-coverage at LTO, so the whole build is -fno-lto (and -g1 for line tables:
@@ -172,9 +172,9 @@ case "${PROBES:-all}" in
 	# compiled in only for cov: the zstd/lzma archives after libchdr (EXTRA_LIBS), psxmem.c inlines
 	# CAST_SetGQR (its asm needs a constant register), and perf_prof.c defines weak stubs for the
 	# symbols that dead stores in cdrIsoInit and one unreachable GL call reference.
-	# The cov run also records the full per-vblank guest record (VSG3, the same as gate): a coverage reference counts only when
-	# that record equals the gate run's, vblank for vblank (abcmp.py --refcheck; TEST_METHOD.md "How to test a change").
-	cov)   PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_VSIG3=1 -DPERF_PROF_COV=1 -fsanitize-coverage=trace-pc -fno-lto -g1"
+	# The cov run also records the full per-vblank guest record (VSG5, the same as gate): a coverage reference counts only when
+	# that record equals the gate run's, vblank for vblank (abcmp.py --refcheck; Docs/TEST_METHOD_DESIGN.md, "What PROVEN requires").
+	cov)   PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_GATE=1 -DPERF_PROF_COV=1 -fsanitize-coverage=trace-pc -fno-lto -g1"
 	       MAKE_EXTRA=("EXTRA_LIBS=-lzstd -llzma -lzlibstatic") ;;
 	# pmc: light plus Broadway's performance counters, for a hardware session.
 	pmc)   PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_VSIG=0 -DPERF_PROF_PMC=1" ;;

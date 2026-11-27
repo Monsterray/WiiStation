@@ -117,7 +117,7 @@ static void SOUND_FillAudio(void *unused, Uint8 *stream, int len) {
     }
     /* dt in 44.1 kHz frames, the controller's unit: what the mixer had to produce for this
      * callback's worth of output */
-#if !PERF_PROF_VSIG3
+#if !PERF_PROF_GATE
     /* Not in gate and cov builds: the queue's occupancy (host speed) is the controller's only input, so there the rate
      * path does not run at all and the converter keeps its nominal ratio (resample_reset). Coverage then shows these
      * lines, and resample_set_ppm, as not run: a change to them cannot reach the record, and says so (cov_gate). */
@@ -264,7 +264,7 @@ static int sdl_busy(void) {
 static int sdl_feed(void *pSound, int lBytes) {
     const short *p = (const short *)pSound;
     int wp;
-#if PERF_PROF_VSIG3
+#if PERF_PROF_GATE
     unsigned long long stall_t0 = 0;
 #endif
 
@@ -275,7 +275,7 @@ static int sdl_feed(void *pSound, int lBytes) {
         int next = wp + 2;
         if (next >= BUFFER_SIZE) next = 0;
         if (next == iReadPos) {             /* full: drop the rest; the throttle normally prevents this */
-#if PERF_PROF_VSIG3
+#if PERF_PROF_GATE
             /* Gate and cov builds never drop: wait for the SDL audio thread (it drains the ring from the AI DMA
              * interrupt's wake-up while this thread sleeps) so the record does not depend on host speed. Frames
              * stored so far are published only after the feed, but a feed (at most 576 frames) is far smaller
@@ -287,12 +287,12 @@ static int sdl_feed(void *pSound, int lBytes) {
             perf_drop_note();
             break;
         }
-#if PERF_PROF_VSIG3
+#if PERF_PROF_GATE
         perf_drv_u32((unsigned)wp);         /* VSG5 "drv": where in the ring the frame goes (a ring-index bug moves it) */
 #endif
         pSndBuffer[wp]     = p[0];
         pSndBuffer[wp + 1] = p[1];
-#if PERF_PROF_VSIG3
+#if PERF_PROF_GATE
         perf_drv_bytes(&pSndBuffer[wp], 4); /* VSG5 "drv": the frame as stored (read back from the ring, so a bug in the store shows) */
         stall_t0 = 0;                       /* a frame went in: the next full ring starts a new 3 s wait */
 #endif
@@ -306,7 +306,7 @@ static int sdl_feed(void *pSound, int lBytes) {
      * apart in two runs at the same emulated cycle). */
     __asm__ __volatile__("" ::: "memory");   /* the frames land before the index that publishes them */
     iWritePos = wp;
-#if PERF_PROF_VSIG3
+#if PERF_PROF_GATE
     perf_drv_u32((unsigned)iWritePos);      /* VSG5 "drv": the index the callback is told about, once per feed */
 #endif
 

@@ -144,7 +144,7 @@ static void gc_vout_vsync(unsigned int)
  * second copies the cleared EFB to the front. A TV blanks while it takes a new mode too. */
 void gx_vout_mode_changed(void)
 {
-#if PERF_PROF_VSIG3
+#if PERF_PROF_GATE
 	/* the buffer the black frame lands in, taken now: a copy-done callback still registered from an
 	 * earlier present rotates NEXT/BACK in the DrawDone below and the retrace then swaps FRONT */
 	u32 *frm_front = xfb[FB_FRONT];
@@ -153,14 +153,14 @@ void gx_vout_mode_changed(void)
 	GX_CopyDisp(xfb[FB_BACK], GX_TRUE);
 	GX_CopyDisp(xfb[FB_FRONT], GX_TRUE);
 	GX_DrawDone();   /* a finish: Dolphin has written the copies to RAM by now */
-#if PERF_PROF_VSIG3
+#if PERF_PROF_GATE
 	perf_frame_present(2, frm_front, 1);   /* VSG5 record: the mode-change frame */
 #endif
 	VIDEO_SetNextFramebuffer(xfb[FB_FRONT]);
 	VIDEO_Flush();
 }
 
-#if PERF_PROF_VSIG3
+#if PERF_PROF_GATE
 /* 1 from the soft plugins' present until their copy has landed (gc_vout_copydone, in an interrupt) */
 static volatile int gc_present_pending;
 #endif
@@ -174,7 +174,7 @@ static void gc_vout_copydone(void)
 	xfb[FB_BACK] = tmp;
 
 	new_frame = 1;
-#if PERF_PROF_VSIG3
+#if PERF_PROF_GATE
 	gc_present_pending = 0;
 #endif
 }
@@ -203,7 +203,7 @@ void gc_vout_render(void)
 	GX_SetTevSwapModeTable(GX_TEV_SWAP0, GX_CH_BLUE, GX_CH_GREEN, GX_CH_RED ,GX_CH_ALPHA);
 	GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
 
-#if PERF_PROF_VSIG3
+#if PERF_PROF_GATE
 	{   /* VSG5: the copy goes to FB_BACK (gc_vout_drawdone, in the interrupt) and nothing moves BACK until
 		 * gc_vout_copydone rotates it; wait for that, then hash the buffer taken now, here, not in an interrupt */
 		u32 *frm_dst = xfb[FB_BACK];
@@ -245,7 +245,7 @@ int gx_vout_render(short canSwapFrameBuf)
 	GX_SetTevSwapModeTable(GX_TEV_SWAP0, GX_CH_BLUE, GX_CH_GREEN, GX_CH_RED, GX_CH_ALPHA);
 	GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
 
-#if PERF_PROF_VSIG3
+#if PERF_PROF_GATE
 	u32 *frm_dst = xfb[FB_BACK];   /* VSG5: the copy's target; the copy-done rotation moves it */
 #endif
 	gx_present_inflight = 1;
@@ -257,7 +257,7 @@ int gx_vout_render(short canSwapFrameBuf)
 	GX_PixModeSync();
 	GX_SetDrawDoneCallback(gx_vout_copydone);
 	GX_SetDrawDone();
-#if PERF_PROF_VSIG3
+#if PERF_PROF_GATE
 	/* gate and cov builds: the present is synchronous (no host-timed inflight skip) and its finished
 	 * copy is hashed here, in the main thread (perf_prof.c, FRM1) */
 	perf_frame_present(0, frm_dst, perf_frame_wait(&gx_present_inflight));

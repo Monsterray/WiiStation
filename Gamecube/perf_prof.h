@@ -105,13 +105,13 @@ void play_session_end(const char *why);   /* SysClose(), the chain's end */
 #ifndef PERF_PROF_VSIG
 #define PERF_PROF_VSIG 1
 #endif
-/* PERF_PROF_VSIG3 (preset "gate"): the per-vblank signature also holds a hash of every RAM word,
+/* PERF_PROF_GATE (preset "gate"): the per-vblank signature also holds a hash of every RAM word,
  * of the whole VRAM, of the SPU mixer, of the resampled output and of what the output driver stored
- * (the file is "VSG5"; TEST_METHOD.md), and every present is synchronous and recorded in frm_NN.bin
+ * (the file is "VSG5"; Docs/TEST_METHOD_DESIGN.md), and every present is synchronous and recorded in frm_NN.bin
  * (a hash of each finished XFB, "FRM1"; layout in perf_prof.c). About 940 K word hashes per vblank,
  * so a determinism-gate build only. The picture is in RAM under Dolphin only with XFB_RAM=1. */
-#ifndef PERF_PROF_VSIG3
-#define PERF_PROF_VSIG3 0
+#ifndef PERF_PROF_GATE
+#define PERF_PROF_GATE 0
 #endif
 /* PERF_PROF_COV (preset "cov"): which basic blocks of our own code ran. The build adds
  * -fsanitize-coverage=trace-pc (scripts/build.sh), which makes GCC call __sanitizer_cov_trace_pc at
@@ -748,7 +748,7 @@ typedef struct {
 	 * which steers by Wii time, and may differ. perf.log "state:" at a chained game's end. */
 	uint32_t spu_feed_frames, spu_feed_hash;
 	uint32_t rs_out_frames, rs_out_hash;
-#if PERF_PROF_VSIG3
+#if PERF_PROF_GATE
 	uint32_t drv_hash;            /* VSG5 "drv": FNV-1a over the bytes the output driver stored in its ring (perf_drv_bytes) */
 #endif
 	uint32_t limit_debt_max;     /* FrameCap: largest debt carried, 100 us ticks */
@@ -900,8 +900,8 @@ void perf_aq_log(unsigned queued, int ppm);
 void perf_drop_note(void);   /* the first audio drop of a game: its vblank goes to perf.log */
 static inline unsigned perf_fnv(unsigned h, const short *s, int n)
 { while (n-- > 0) h = (h ^ (unsigned short)*s++) * 16777619u; return h; }
-#if PERF_PROF_VSIG3
-/* Gate and cov builds (VSG5, TEST_METHOD.md): the output drivers (dfsound/sdl.c, cube.c) hash what they
+#if PERF_PROF_GATE
+/* Gate and cov builds (VSG5, Docs/TEST_METHOD_DESIGN.md): the output drivers (dfsound/sdl.c, cube.c) hash what they
  * store in their rings (perf_drv_bytes: a running byte-wise FNV-1a, so the split into chunks does not
  * matter), and a present is synchronous (perf_frame_wait spins on the flag the copy-done callback
  * clears, perf_frame_present hashes the finished XFB in the calling thread and records it). */
