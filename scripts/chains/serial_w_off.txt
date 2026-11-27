@@ -1,0 +1,51 @@
+CHAIN
+# serial-id, bench Wii: Official mode (Achievements=3 spectator via --set), hash id per reader
+# Not run on a Wii yet (no Wii runs in the serial-fix task): the expects are the ones the Dolphin chains (serial_a/b.txt) met.
+#expect cdrom=SLUS00506\b
+600 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Frogger (USA)
+Frogger (USA).cue
+#expect cdrom=SLUS00506\b
+600 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Formats/Frogger (USA) [CBN]
+Frogger (USA).cbn
+#expect cdrom=SLUS00506\b
+600 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Formats/Frogger (USA) [CCD]
+Frogger (USA).ccd
+#expect cdrom=SLUS00506\b
+600 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Formats/Frogger (USA) [CHDDEF]
+Frogger (USA).chd
+#expect cdrom=SLUS00506\b
+600 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Formats/Frogger (USA) [CHDZS]
+Frogger (USA).chd
+#expect cdrom=SLUS00506\b
+600 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Formats/Frogger (USA) [CUE1]
+Frogger (USA).cue
+#expect cdrom=SLUS00506\b
+600 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Formats/Frogger (USA) [ISO]
+Frogger (USA).iso
+#expect cdrom=SLUS00506\b
+600 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Formats/Frogger (USA) [MDS]
+Frogger (USA).mds
+#expect cdrom=SLUS00506\b
+600 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Formats/Frogger (USA) [PBP]
+Frogger (USA).pbp
+#expect cdrom=SLUS00506\b
+600 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Formats/Frogger (USA) [TOC]
+Frogger (USA).toc
+#expect cdrom=SCUS94227\b
+600 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Formats/Medievil [PBP]
+Medievil [U] [SCUS-94227].pbp
+#expect cdrom=SCUS94227\b
+600 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Formats/Medievil [CHD]
+Medievil [U] [SCUS-94227].chd

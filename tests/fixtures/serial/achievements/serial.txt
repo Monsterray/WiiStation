@@ -1,0 +1,3 @@
+Game=SLUS00506,SCUS94227,SCUS94425,SCUS94183
+Title=Serial test
+1|Test one|0xH000010=1|5|standard|never fires

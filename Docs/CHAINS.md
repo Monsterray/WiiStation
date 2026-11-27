@@ -309,6 +309,9 @@ One-off runs from a finished investigation; no doc names them. Kept as the setup
 - **`#expect REGEX` / `#expect !REGEX`** comment lines above a step (the parser skips them) are checked against that step's
   part of perf.log (and its skipped messages in tty.log, "message (chain N, not shown)") by `run_verdict.py` (`wsx.sh chain` and `wii_run.py` copy the chain file to `.runs/NAME/chain.txt`).
   A regex that is not found, or a `!` one that is, makes the verdict CHECK; a step that failed to load (end vblanks=0) with all its #expect met is no "no perf block" fault. Host test: `tests/run_verdict_expect_test.py`.
+  The set line `Achievements: loaded N for ID` goes to tty.log only; it counts as a line of its step (steps are counted by the
+  `Loaded CD Image:` lines, a skipped message names its own), so a step with a disc swap must not `#expect` it. The serial chains
+  (`serial_a.txt`, `serial_b.txt`) use both kinds; their `.cbin` and playlist steps are the `LF-SERIAL-*` folders that `scripts/loader_fixtures.py` builds from the library.
 - A single run (no chain file) checks the `#expect` lines of its input script, in autoinput.txt of the run folder, against all of
   perf.log (`run_expectations`). `autoinput/state_box.txt` uses it: Save State pressed in the menu (`menuopen` + `menukeys`) must
   draw the loading box (`save: ... loadbar_draws=N`, N above 0) and save once. Without the fix `LoadingBar_showBar` ran without

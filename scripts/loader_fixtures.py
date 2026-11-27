@@ -17,6 +17,9 @@ loader-fix list G1-G8 (ROM_TEST_PLAN.md section 7):
   G5  LF-CUE-SUBDIR       FILE "Audio/padtest.bin";  LF-CUE-MULTI data bin + FILE "Audio/track02.bin"
   G8  LF-M3U-LONG         playlist over the old 4 KB limit (comment lines first), 4 discs;  LF-M3U-NINE nine discs
 
+  G9  LF-SERIAL-{CBIN,CBIN-CUEASIS,LIE,M3U}   the .cbin serial cases, from the library's Frogger (USA) [CBN]
+      (write_serial_fixtures; scripts/chains/serial_a.txt, serial_b.txt, serial_w_cus.txt)
+
 Needs chdman (CHD) like disc_convert.py. Re-running replaces the LF-* folders it writes.
 """
 import os
@@ -99,6 +102,55 @@ def write_bin_2g(folder, padbin):
             gap -= len(zero)
     with open(os.path.join(folder, "padtest2g.cue"), "w") as f:
         f.write('FILE "padtest2g.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n')
+
+
+FROGGER_CBN = "C:/wiistation-lib/games/Formats/Frogger (USA) [CBN]"   # the library's compressed Frogger (170 MB)
+
+
+FROGGER_PBP = "C:/wiistation-lib/games/Formats/Frogger (USA) [PBP]"
+
+
+def link_or_copy(src, dst):
+    """A hard link when the volume allows (the three .cbin folders share one 170 MB file), else a copy."""
+    if os.path.exists(dst):
+        os.remove(dst)
+    try:
+        os.link(src, dst)
+    except OSError:
+        shutil.copyfile(src, dst)
+
+
+def write_serial_fixtures(out):
+    """G9: the serial-id cases of the .cbin / .cbn reader, built from the library's Frogger (USA) [CBN] (a real
+    CISO, SLUS00506), so every id and every message is reproducible from the library:
+      LF-SERIAL-CBIN          Frogger (USA).cbin + a .cue naming it: boots, cdrom id SLUS00506, set SLUS00506
+      LF-SERIAL-CBIN-CUEASIS  the same .cbin with the .cue as the .cbn has it (FILE names the .cbn, which is not
+                              there): refused with "Missing track file: Frogger (USA).cbn" (decided: a .cue that
+                              names a missing file is an error, not a guess)
+      LF-SERIAL-LIE           "Frogger [SLUS-94244].cbin": the name says SLUS-94244, the disc says SLUS00506; the
+                              disc wins
+      LF-SERIAL-M3U           Frogger (USA).m3u naming the library's Frogger (USA) [PBP] file (copied beside it)
+    Skipped with a message when the library copy is absent."""
+    src = os.path.join(FROGGER_CBN, "Frogger (USA).cbn")
+    cue = os.path.join(FROGGER_CBN, "Frogger (USA).cue")
+    if not (os.path.isfile(src) and os.path.isfile(cue)):
+        print("%s not found: LF-SERIAL-* not written" % FROGGER_CBN)
+        return
+    sheet = open(cue, "r").read()
+    assert 'FILE "Frogger (USA).cbn"' in sheet
+    for folder, name, text in (
+            ("LF-SERIAL-CBIN", "Frogger (USA)", sheet.replace("Frogger (USA).cbn", "Frogger (USA).cbin")),
+            ("LF-SERIAL-CBIN-CUEASIS", "Frogger (USA)", sheet),
+            ("LF-SERIAL-LIE", "Frogger [SLUS-94244]", sheet.replace("Frogger (USA).cbn", "Frogger [SLUS-94244].cbin"))):
+        put(out, folder, name + ".cue", text)
+        link_or_copy(src, os.path.join(out, folder, name + ".cbin"))
+    # LF-SERIAL-M3U: a playlist whose first (only) disc is the library's Frogger PBP: the id comes from that disc
+    pbp = os.path.join(FROGGER_PBP, "Frogger (USA).pbp")
+    if os.path.isfile(pbp):
+        put(out, "LF-SERIAL-M3U", "Frogger (USA).m3u", "Frogger (USA).pbp\n")
+        link_or_copy(pbp, os.path.join(out, "LF-SERIAL-M3U", "Frogger (USA).pbp"))
+    else:
+        print("%s not found: LF-SERIAL-M3U not written" % FROGGER_PBP)
 
 
 def main():
@@ -188,6 +240,13 @@ def main():
         "#EXTM3U\n" + "".join("# padding line %03d %s\n" % (i, "-" * 40) for i in range(120)) + (PAD_CUE_SD + "\n") * 4)
     put(out, "LF-M3U-NINE", "Game.m3u", "#EXTM3U\n" + (PAD_CUE_SD + "\n") * 9)
     shutil.rmtree(tmp, ignore_errors=True)
+
+    # G9: the disc's serial, not the file name (scripts/chains/serial_a.txt, serial_b.txt, serial_w_cus.txt)
+    write_serial_fixtures(out)
+    # LF-SERIAL-HOMEBREW: the PadTest disc (boot file PADTEST.EXE, no standard serial) under a name that carries a
+    # serial: the id is SLUS00892 on both sides (cd_game_id: disc serial > name serial > homebrew id)
+    put(out, "LF-SERIAL-HOMEBREW", "Pad [SLUS-00892].cue", 'FILE "Pad [SLUS-00892].bin" BINARY\n' + track)
+    put(out, "LF-SERIAL-HOMEBREW", "Pad [SLUS-00892].bin", padbin)
     print("wrote", out)
 
 

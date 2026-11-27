@@ -1,0 +1,59 @@
+CHAIN
+# serial-id matrix part A (Dolphin): every Frogger reader boots with cdrom id SLUS00506, and the Custom set (Game=SLUS00506,...)
+# is found by that id. A step's #expect lines (above it) are checked by run_verdict.py against that game's perf.log part and
+# its Achievements line of tty.log. The .cbin steps are built from the library's Frogger (USA) [CBN] by
+# scripts/loader_fixtures.py (LF-SERIAL-*, run it first). Run with the set file of this repo on the card:
+#   bash scripts/wsx.sh chain NAME scripts/chains/serial_a.txt --card tests/fixtures/serial/achievements \
+#     --set 'Achievements=1,AchievementFile="sd:/wiistation/achievements/serial.txt"'
+#expect cdrom=SLUS00506\b
+#expect Achievements: loaded 1 for SLUS00506
+300 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Frogger (USA)
+Frogger (USA).cue
+#expect cdrom=SLUS00506\b
+#expect Achievements: loaded 1 for SLUS00506
+300 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Formats/Frogger (USA) [CBN]
+Frogger (USA).cbn
+#expect cdrom=SLUS00506\b
+#expect Achievements: loaded 1 for SLUS00506
+300 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Tests/LoaderFixes/LF-SERIAL-CBIN
+Frogger (USA).cbin
+# a .cue that names the .cbn, which is not there: refused with a message, as decided
+#expect Missing track file: Frogger \(USA\)\.cbn
+300 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Tests/LoaderFixes/LF-SERIAL-CBIN-CUEASIS
+Frogger (USA).cbin
+# the name says SLUS-94244, the disc says SLUS00506: the disc wins (the set of SLUS00506 loads, not a name's)
+#expect cdrom=SLUS00506\b
+#expect !cdrom=SLUS94244
+#expect Achievements: loaded 1 for SLUS00506
+300 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Tests/LoaderFixes/LF-SERIAL-LIE
+Frogger [SLUS-94244].cbin
+#expect cdrom=SLUS00506\b
+#expect Achievements: loaded 1 for SLUS00506
+300 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Formats/Frogger (USA) [CCD]
+Frogger (USA).ccd
+#expect cdrom=SLUS00506\b
+#expect Achievements: loaded 1 for SLUS00506
+300 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Formats/Frogger (USA) [CHDDEF]
+Frogger (USA).chd
+#expect cdrom=SLUS00506\b
+#expect Achievements: loaded 1 for SLUS00506
+300 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Formats/Frogger (USA) [CUE1]
+Frogger (USA).cue
+#expect cdrom=SLUS00506\b
+#expect Achievements: loaded 1 for SLUS00506
+300 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Formats/Frogger (USA) [ISO]
+Frogger (USA).iso
+#expect cdrom=SLUS00506\b
+#expect Achievements: loaded 1 for SLUS00506
+300 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Formats/Frogger (USA) [MDS]
+Frogger (USA).mds

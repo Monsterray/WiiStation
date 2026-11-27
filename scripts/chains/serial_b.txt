@@ -1,0 +1,59 @@
+CHAIN
+# serial-id matrix part B (Dolphin): cdrom id per reader and game, Custom set found by serial where the set lists it (Game=SLUS00506,SCUS94227,SCUS94425,SCUS94183). Run:
+#   bash scripts/wsx.sh chain NAME scripts/chains/serial_b.txt --card tests/fixtures/serial/achievements \
+#     --set 'Achievements=1,AchievementFile="sd:/wiistation/achievements/serial.txt"'
+#expect cdrom=SLUS00506\b
+#expect Achievements: loaded 1 for SLUS00506
+300 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Formats/Frogger (USA) [PBP]
+Frogger (USA).pbp
+#expect cdrom=SLUS00506\b
+#expect Achievements: loaded 1 for SLUS00506
+300 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Formats/Frogger (USA) [TOC]
+Frogger (USA).toc
+#expect cdrom=SLUS00506\b
+#expect Achievements: loaded 1 for SLUS00506
+300 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Tests/LoaderFixes/LF-SERIAL-M3U
+Frogger (USA).m3u
+#expect cdrom=SCUS94227\b
+#expect Achievements: loaded 1 for SCUS94227
+300 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Formats/Medievil [PBP]
+Medievil [U] [SCUS-94227].pbp
+#expect cdrom=SLUS00892\b
+300 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Formats/Final Fantasy VIII [PBP]
+Final Fantasy VIII.pbp
+#expect cdrom=SCUS94425\b
+#expect Achievements: loaded 1 for SCUS94425
+300 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Formats/Spyro 2 [TOCRW]
+Spyro 2.toc
+#expect cdrom=SCUS94183\b
+#expect Achievements: loaded 1 for SCUS94183
+#expect !cdrom=sCUS
+300 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/PaRappa the Rapper (USA) (En,Fr,De,Es,It)
+PaRappa the Rapper (USA) (En,Fr,De,Es,It).cue
+# the PadTest disc (boot file PADTEST.EXE, no standard serial) in a file named with a serial: the name's serial is the id
+# (cd_game_id), not PADTESTEX; the fixture set does not list it, so no set is loaded
+#expect cdrom=SLUS00892\b
+#expect !cdrom=PADTESTEX
+300 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Tests/LoaderFixes/LF-SERIAL-HOMEBREW
+Pad [SLUS-00892].cue
+#expect cdrom=PADTESTEX\b
+300 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Tests/PadTest
+padtest.cue
+#expect cdrom=PADTESTEX\b
+300 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Tests/LoaderFixes/LF-PBP-PSXP
+game.pbp
+# a bare .exe has no SYSTEM.CNF: the emulator's fallback id
+#expect cdrom=Homebrew\b
+300 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Tests/ps1t_access-time
+access-time.exe

@@ -1,0 +1,30 @@
+CHAIN
+# serial-id, bench Wii: Custom set by serial, lying-name cbin sent (LF-SERIAL-LIE, written by scripts/loader_fixtures.py)
+# Run on the dev Wii (proven: job 20261122-220006-f0d27d, VERDICT OK) with --send-isos on the first run and the set put on the card:
+#   --put tests/fixtures/serial/achievements/serial.txt=achievements/serial.txt --set 'Achievements=1,AchievementFile="sd:/wiistation/achievements/serial.txt"'
+# (wii_lab.py's --put target is relative to sd:/wiistation/ and takes no ":"; --card is for Dolphin chains only.)
+#expect cdrom=SLUS00506\b
+#expect Achievements: loaded 1 for SLUS00506
+600 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Frogger (USA)
+Frogger (USA).cue
+#expect cdrom=SLUS00506\b
+#expect Achievements: loaded 1 for SLUS00506
+600 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Formats/Frogger (USA) [CBN]
+Frogger (USA).cbn
+#expect cdrom=SCUS94227\b
+#expect Achievements: loaded 1 for SCUS94227
+600 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Formats/Medievil [PBP]
+Medievil [U] [SCUS-94227].pbp
+#expect cdrom=SCUS94227\b
+#expect Achievements: loaded 1 for SCUS94227
+600 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Formats/Medievil [CHD]
+Medievil [U] [SCUS-94227].chd
+#expect cdrom=SLUS00506\b
+#expect Achievements: loaded 1 for SLUS00506
+600 sd:/wiistation/none.txt FPS=0
+sd:/wiistation/isos/Tests/LoaderFixes/LF-SERIAL-LIE
+Frogger [SLUS-94244].cbin
