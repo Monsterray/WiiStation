@@ -1,0 +1,37 @@
+# host seconds per game of a gate run of ref_gate2.txt (scripts/quick_hosttime.py table; AUDIO_DUMP=1 run ht_aud)
+# Measured 2026-11-23, DOL A10_gate, PC at about 73% of max frequency (median of 319 Get-Counter samples, 51-85). The 30 games took 147 s of
+# host time for 621 s of emulated time (4.2x faster than the Wii). The whole Dolphin run of the chain took 256 s (262 s without the audio
+# dump): the rest is start-up (SD image from the folders), shutdown (sync back) and collecting, about 60 s plus about 16 s per GiB of the
+# chain's disc folders (a 1-game test chain 63 s in all, a Spyro-only chain 76 s, the 10-game quick chain 136 s, the full chain 282 s).
+# Whole seconds of the Wii clock set the game boundaries: a game of a few seconds is good to +-20%; the sum is exact.
+# N  host seconds   (emulated seconds, rom)
+1 4.0   # 7.0 emu s, Frogger (USA).pbp
+2 1.3   # 6.0 emu s, clipping.exe
+3 7.1   # 39.0 emu s, Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+4 2.3   # 7.0 emu s, padtest.cue
+5 2.3   # 7.0 emu s, rectangles.exe
+6 33.1   # 187.0 emu s, test-all.exe
+7 1.6   # 8.0 emu s, bandwidth.exe
+8 3.0   # 17.0 emu s, Rayman (USA).cue
+9 5.4   # 19.0 emu s, bandwidth.exe
+10 1.2   # 7.0 emu s, vram-to-vram-overlap.exe
+11 4.1   # 8.0 emu s, lines.exe
+12 4.9   # 18.0 emu s, Rayman (USA).cue
+13 2.0   # 7.0 emu s, lines.exe
+14 0.8   # 6.0 emu s, clut-cache.exe
+15 14.7   # 52.0 emu s, Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+16 2.2   # 7.0 emu s, rectangles.exe
+17 2.9   # 12.0 emu s, Medievil [U] [SCUS-94227].chd
+18 2.3   # 7.0 emu s, Frogger (USA).toc
+19 2.7   # 7.0 emu s, Frogger (USA).cbn
+20 1.4   # 7.0 emu s, mask-bit.exe
+21 8.2   # 34.0 emu s, Final Fantasy VII [U] [Disc 1] [SCUS-94163].cue
+22 1.0   # 7.0 emu s, mask-bit.exe
+23 10.3   # 45.0 emu s, card_io.exe
+24 6.3   # 20.0 emu s, bandwidth.exe
+25 2.1   # 7.0 emu s, Frogger (USA).ccd
+26 1.4   # 8.0 emu s, getloc.exe
+27 2.3   # 7.0 emu s, Frogger (USA).mds
+28 1.3   # 7.0 emu s, uv-interpolation.exe
+29 0.9   # 7.0 emu s, clut-cache.exe
+30 14.0   # 44.0 emu s, Crash Bandicoot 3 - Warped [U] [SCUS-94244].cue

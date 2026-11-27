@@ -751,10 +751,23 @@ abcheck)
 	# preset VSG5 (presented frames and driver output included, overlay off) in both runs, every changed line with code ran in the reference, no changed file outside the method, and NEW
 	# not byte-identical to BASE when the revs differ); RESULT: SAME, NOT PROVEN (reason) exit 5; DIFFER 1; INCOMPLETE 3;
 	# NO COMPARISON 2 (usage, or an abcmp tool error). Nothing but PROVEN exits 0.
-	bdol="${1:-}"; ndol="${2:-}"; chain="${3:-ref_gate2.txt}"
-	[ -f "$bdol" ] && [ -f "$ndol" ] || { echo "abcheck BASE_DOL NEW_DOL [CHAIN]"; exit 2; }
+	#   abcheck --quick BASE_DOL NEW_DOL [CHAIN]   (or ABC_QUICK=1) the routine check: CHAIN default quick_gate.txt (about 10 games, a
+	# third of the full chain's gate time). A chain file with a `#quick` line is ALWAYS quick, whatever its name or the flag. Quick
+	# never prints a bare PROVEN and never exits 0 (TEST_METHOD.md, "Quick check vs full proof"):
+	#   RESULT: SAME (quick, N games) - not a proof                                   exit 6  (same records; coverage not judged
+	#                                                                                          unless ABC_BASE_COV=1 / ABC_NEW_COV=1)
+	#   RESULT: SAME (quick, N games), every changed line with code ran in the quick references - NOT the full proof   exit 6
+	#   RESULT: SAME, NOT PROVEN (quick, N games; reason)   exit 5 (light/gate mix, no picture in the record, inputs differ, same DOL)
+	#   RESULT: DIFFER (quick, N games; a real difference) exit 1;  RESULT: INCOMPLETE (quick, N games) exit 3
+	# Quick runs are cached and stored apart from the full chain's (the chain name and the hash of the chain file are in every key).
+	quick="${ABC_QUICK:-}"
+	if [ "${1:-}" = "--quick" ]; then quick=1; shift; fi
+	bdol="${1:-}"; ndol="${2:-}"; chain="${3:-}"
+	if [ -z "$chain" ]; then if [ -n "$quick" ]; then chain=quick_gate.txt; else chain=ref_gate2.txt; fi; fi
+	[ -f "$bdol" ] && [ -f "$ndol" ] || { echo "abcheck [--quick] BASE_DOL NEW_DOL [CHAIN]"; exit 2; }
 	cf="$chain"; [ -f "$cf" ] || cf="$REPO/scripts/chains/$chain"
 	[ -f "$cf" ] || { echo "no such chain file: $chain"; exit 2; }
+	if tr -d '\r' < "$cf" | grep -q -x '#quick[[:space:]]*'; then quick=1; fi   # the chain says it is quick: it can never be a proof
 	cb=$(basename "$cf" .txt); ac="$RUNS/abcache"; mkdir -p "$ac"
 	ck=$(chain_key "$cf"); cbk="${cb}_${ck}"
 	bsha=$(sha256sum "$bdol" | cut -c1-16); nsha=$(sha256sum "$ndol" | cut -c1-16)
@@ -856,7 +869,9 @@ abcheck)
 	# the gate run it stands for (BASE ref vs the BASE run, NEW ref vs the NEW run): same run settings, equal per-vblank guest record.
 	covrc=6; covwhy=""; ncfail=""; ncargs=(); covf=""; same=""
 	[ "$rc" -eq 0 ] && [[ "$vline" == SAME* ]] && [ -z "$inpfail" ] && same=1   # no cov reference is made for a pair that cannot be PROVEN anyway
-	if [ -z "${ABC_BASE_REV:-}" ] || [ -z "${ABC_NEW_REV:-}" ]; then
+	if [ -n "$quick" ] && [ -z "${ABC_BASE_COV:-}${ABC_NEW_COV:-}" ]; then   # quick: the gate runs only, no coverage lookup (no reference of the quick chain is made on the way)
+		echo "COVERAGE: not judged (quick mode: gate runs only; ABC_BASE_COV=1 ABC_NEW_COV=1 measure references for the quick chain)"; covwhy="coverage not judged (quick mode)"
+	elif [ -z "${ABC_BASE_REV:-}" ] || [ -z "${ABC_NEW_REV:-}" ]; then
 		echo "COVERAGE: not judged (set ABC_BASE_REV and ABC_NEW_REV)"; covwhy="coverage not judged: ABC_BASE_REV and ABC_NEW_REV are not set"
 	else
 		covf=$("$PYTHON" "$REPO/scripts/cov_gate.py" --find "$cbk" "$ABC_BASE_REV" --repo "$REPO" "$COV_LIB" 2> "$det.find.txt")
@@ -905,36 +920,47 @@ abcheck)
 		fi
 	fi
 	# one overall verdict, last line. Exit 0 only for PROVEN: 0 PROVEN, 1 DIFFER, 3 INCOMPLETE, 5 SAME but NOT PROVEN, 2 no comparison.
+	# quick mode: qn = the games of the chain; gw = the reasons from the gate part (everything but the coverage judgment). A quick SAME
+	# with a gate reason is `SAME, NOT PROVEN` (5); a quick SAME with a coverage reason only is `SAME (quick) - not a proof` (6).
+	qn=""; gw=""
+	[ -z "$quick" ] || qn=$("$PYTHON" "$REPO/scripts/abcmp.py" --ngames "$RUNS/$brun")
 	case "$rc" in
 		0)
 			case "$vline" in
 				SAME*) ;;
-				*) covrc=9; covwhy="abcmp exited 0 without a SAME verdict ($vline)" ;;
+				*) covrc=9; covwhy="abcmp exited 0 without a SAME verdict ($vline)"; gw="$covwhy" ;;
 			esac
 			# PROVEN needs the per-vblank VRAM/SPU/output hashes (VSG5 incl. the presented frames and the driver output, preset gate) in BOTH runs: without them a change that only
 			# alters VRAM, SPU or the audio output can pass as SAME
 			pres=$("$PYTHON" "$REPO/scripts/abcmp.py" "$RUNS/$brun" "$RUNS/$nrun" --preset 2>&1)
-			if [ "$pres" != ok ]; then covrc=7; covwhy="$pres${covwhy:+; $covwhy}"; fi
+			if [ "$pres" != ok ]; then covrc=7; covwhy="$pres${covwhy:+; $covwhy}"; gw="$pres${gw:+; $gw}"; fi
 			if [ -n "$ncfail" ]; then covrc=7; covwhy="$ncfail${covwhy:+; $covwhy}"; fi
-			if [ -n "$inpfail" ]; then covrc=7; covwhy="$inpfail${covwhy:+; $covwhy}"; fi
+			if [ -n "$inpfail" ]; then covrc=7; covwhy="$inpfail${covwhy:+; $covwhy}"; gw="$inpfail${gw:+; $gw}"; fi
 			# the same DOL twice cannot show anything about a code change between the revs: NEW was not rebuilt
 			if [ "$nsha" = "$bsha" ] && [ -n "${ABC_BASE_REV:-}" ] && [ -n "${ABC_NEW_REV:-}" ]; then
 				"$PYTHON" "$REPO/scripts/cov_gate.py" --affecting "$ABC_BASE_REV" "$ABC_NEW_REV" ${covf:+--base-cov "$covf"} --repo "$REPO" > /dev/null 2>&1
 				arc=$?
 				if [ "$arc" -eq 10 ]; then
-					covrc=7; covwhy="NEW DOL is byte-identical to BASE but the revs differ in code: NEW was probably not rebuilt${covwhy:+; $covwhy}"
+					covrc=7; covwhy="NEW DOL is byte-identical to BASE but the revs differ in code: NEW was probably not rebuilt${covwhy:+; $covwhy}"; gw="NEW DOL is byte-identical to BASE but the revs differ in code: NEW was probably not rebuilt"
 				elif [ "$arc" -ne 0 ]; then
-					covrc=7; covwhy="NEW DOL is byte-identical to BASE and the revs cannot be compared (cov_gate.py --affecting exit $arc)${covwhy:+; $covwhy}"
+					covrc=7; covwhy="NEW DOL is byte-identical to BASE and the revs cannot be compared (cov_gate.py --affecting exit $arc)${covwhy:+; $covwhy}"; gw="NEW DOL is byte-identical to BASE and the revs cannot be compared (cov_gate.py --affecting exit $arc)"
 				fi
+			fi
+			if [ -n "$quick" ]; then   # never PROVEN, never exit 0
+				if [ -n "$gw" ]; then echo "RESULT: SAME, NOT PROVEN (quick, $qn games; $gw)"; exit 5; fi
+				echo "(a quick check only: the full proof is \`wsx.sh abcheck BASE_DOL NEW_DOL\` on ref_gate2.txt)"
+				if [ "$covrc" -eq 0 ]; then echo "RESULT: SAME (quick, $qn games), every changed line with code ran in the quick references - NOT the full proof"; exit 6; fi
+				case "$covwhy" in "coverage not judged (quick mode)") echo "RESULT: SAME (quick, $qn games) - not a proof"; exit 6 ;; esac
+				echo "RESULT: SAME (quick, $qn games) - not a proof (coverage: $covwhy)"; exit 6
 			fi
 			if [ "$covrc" -eq 0 ]; then echo "RESULT: PROVEN"; exit 0; fi
 			echo "RESULT: SAME, NOT PROVEN ($covwhy)"; exit 5 ;;
 		1)
 			case "$vline" in
-				DIFFER*) echo "RESULT: DIFFER"; exit 1 ;;
+				DIFFER*) if [ -n "$quick" ]; then echo "RESULT: DIFFER (quick, $qn games; a real difference)"; else echo "RESULT: DIFFER"; fi; exit 1 ;;
 				*) echo "RESULT: NO COMPARISON (abcmp exited 1 without a DIFFER verdict: ${vline:-no output})"; exit 2 ;;
 			esac ;;
-		3) echo "RESULT: INCOMPLETE"; exit 3 ;;
+		3) if [ -n "$quick" ]; then echo "RESULT: INCOMPLETE (quick, $qn games)"; else echo "RESULT: INCOMPLETE"; fi; exit 3 ;;
 		*)
 			case "$vline" in
 				"NO COMPARISON"*) echo "RESULT: $vline" ;;

@@ -34,6 +34,7 @@ import glob
 import hashlib
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -166,7 +167,7 @@ try:
     os.makedirs(repo + "/scripts/runfiles")
     os.makedirs(repo + "/profiles/template/Config")
     os.makedirs(repo + "/Docs")
-    for f in ("wsx.sh", "tools_env.sh", "abcmp.py", "cov_gate.py", "cov_report.py", "depset.py", "depbundle.sh"):
+    for f in ("wsx.sh", "tools_env.sh", "chain_key.py", "abcmp.py", "cov_gate.py", "cov_report.py", "depset.py", "depbundle.sh"):
         shutil.copy(os.path.join(HERE, f), repo + "/scripts/" + f)
     shutil.copy(os.path.join(HERE, "runfiles", "autoinput_none.txt"), repo + "/scripts/runfiles/")
     open(repo + "/scripts/runfiles/settingsRX2022.cfg", "w", newline="\n").write("VideoPlugin = OpenGX\n")
@@ -277,10 +278,11 @@ try:
     counter = [0]
 
     def case(name, want_rc, want_text, bdol=b"fake dol A", ndol=b"fake dol B", brun=None, nrun=None, brev=base, nrev=ran, chain="t1.txt", args=None,
-             anywhere=False, env_extra=None, key=None):
-        """brun/nrun: kwargs of write_run (None: a gate-preset run); the two DOLs are files in a fresh runs folder"""
+             anywhere=False, env_extra=None, key=None, quick=False):
+        """brun/nrun: kwargs of write_run (None: a gate-preset run); the two DOLs are files in a fresh runs folder; quick: `abcheck --quick`
+        (chain None: the default chain); returns (exit code, output)"""
         if skipped():
-            return
+            return None
         counter[0] += 1
         runs = "%s/runs%d" % (tmp, counter[0])
         os.makedirs(runs + "/dols")
@@ -294,8 +296,10 @@ try:
             mkrun(runs, ndol, key=key, **(nrun or {}))
         open(runs + "/dols/base.dol", "wb").write(bdol)
         open(runs + "/dols/new.dol", "wb").write(ndol)
-        a = args if args is not None else ["abcheck", runs + "/dols/base.dol", runs + "/dols/new.dol", chain]
-        check(name, wsx(*a, env=env), want_rc, want_text, anywhere)
+        a = args if args is not None else ["abcheck"] + (["--quick"] if quick else []) + [runs + "/dols/base.dol", runs + "/dols/new.dol"] + ([chain] if chain else [])
+        got = wsx(*a, env=env)
+        check(name, got, want_rc, want_text, anywhere)
+        return got
 
     # ---- the cases
     NC = {"ABC_NEW_COV": "1"}
@@ -695,7 +699,60 @@ try:
     case("no revs given (coverage not judged)", 5, "coverage not judged: ABC_BASE_REV and ABC_NEW_REV are not set", brev=None, nrev=None)
     case("a vblank differs (gate)", 1, "RESULT: DIFFER", nrun={"mut": lambda rows: rows[5].__setitem__(8, 99)})   # field 8 = vram
     case("two runs of different chains", 3, "RESULT: INCOMPLETE", nrun={"chain": CHAIN.replace("100 Core=1", "90 Core=1"), "n": 95})
-    case("usage error (one DOL)", 2, "abcheck BASE_DOL NEW_DOL", args=["abcheck", tmp + "/nonexistent.dol"])
+    # ---- quick mode (TEST_METHOD.md, "Quick check vs full proof"): never a bare PROVEN, never exit 0; DIFFER is real; gate reasons stay NOT PROVEN
+    def no_proven(name, got):
+        """no line of the output reads PROVEN unless it is the words NOT PROVEN"""
+        if got is not None:
+            check_true("  ... " + name + ": no line reads PROVEN", not re.search(r"(?<!NOT )PROVEN", got[1]))
+    QN = " (quick, 1 games)"
+    g = case("quick (--quick), gate runs SAME, coverage not judged: SAME (quick), not a proof, exit 6", 6, "RESULT: SAME" + QN + " - not a proof", quick=True)
+    no_proven("quick SAME", g)
+    case("  ... the output says the coverage was not judged", 6, "COVERAGE: not judged (quick mode: gate runs only", quick=True, anywhere=True)
+    case("  ... and points at the full proof", 6, "the full proof is `wsx.sh abcheck BASE_DOL NEW_DOL`", quick=True, anywhere=True)
+    g = case("quick by ABC_QUICK=1 (no flag)", 6, "RESULT: SAME" + QN + " - not a proof", chain="t1.txt", env_extra={"ABC_QUICK": "1"})
+    no_proven("ABC_QUICK=1", g)
+    g = case("quick with ABC_NEW_COV=1 and both references exact: the N-games words, exit 6 (never PROVEN, never 0)", 6,
+             "RESULT: SAME" + QN + ", every changed line with code ran in the quick references - NOT the full proof", quick=True, env_extra=NC)
+    no_proven("quick with references", g)
+    g = case("quick with ABC_NEW_COV=1, the changed line never ran: SAME (quick), not a proof (coverage: ...), exit 6", 6,
+             "RESULT: SAME" + QN + " - not a proof (coverage: ", quick=True, nrev=dead, env_extra=NC)
+    no_proven("quick, line not run", g)
+    g = case("quick, a drv difference: DIFFER (quick, ...; a real difference), exit 1", 1, "RESULT: DIFFER (quick, 1 games; a real difference)", quick=True,
+             nrun={"mut": lambda rows: rows[5].__setitem__(11, 99)}, env_extra=NC)
+    no_proven("quick DIFFER", g)
+    g = case("quick, a frame-sequence difference: DIFFER, exit 1", 1, "RESULT: DIFFER (quick, 1 games; a real difference)", quick=True,
+             nrun={"fmut": lambda fr: fr[5].__setitem__(2, 1)})
+    no_proven("quick frame DIFFER", g)
+    g = case("quick, a run without its frame file: INCOMPLETE (quick, ...), exit 3", 3, "RESULT: INCOMPLETE" + QN, quick=True, nrun={"frm": False})
+    no_proven("quick INCOMPLETE", g)
+    g = case("quick, light vs light: SAME, NOT PROVEN (quick, ...; light build ...), exit 5", 5, "RESULT: SAME, NOT PROVEN (quick, 1 games; light build", quick=True,
+             brun={"fields": 7}, nrun={"fields": 7})
+    no_proven("quick light", g)
+    case("quick, gate vs light: SAME, NOT PROVEN, exit 5", 5, "RESULT: SAME, NOT PROVEN (quick, 1 games; ", quick=True, nrun={"fields": 7})
+    case("quick, identical DOL bytes, revs differ in code: NOT PROVEN, exit 5", 5, "RESULT: SAME, NOT PROVEN (quick, 1 games; NEW DOL is byte-identical to BASE but the revs differ",
+         quick=True, ndol=b"fake dol A", env_extra=NC)
+    case("quick without a chain: the default is quick_gate.txt (not in the throw-away repo: refused)", 2, "no such chain file: quick_gate.txt", quick=True, chain=None)
+    # a chain file with a `#quick` line is quick whatever the flag says: running it by name never gives PROVEN
+    open(repo + "/scripts/chains/tq.txt", "w", newline="\n").write("CHAIN\n#quick\n" + CHAIN[len("CHAIN\n"):])
+    open(repo + "/scripts/chains/tf.txt", "w", newline="\n").write("CHAIN\n# no marker\n" + CHAIN[len("CHAIN\n"):])
+    kq = wsx("abckey", "tq.txt")[1].strip().splitlines()[-1]
+    kf = wsx("abckey", "tf.txt")[1].strip().splitlines()[-1]
+    check_true("the #quick marker is in the chain key (a marked and an unmarked copy never share a cache or a store)", kq.startswith("tq_") and kf.startswith("tf_") and kq.split("_")[1] != kf.split("_")[1])
+    store(base, key=kq); store(ran, key=kq); store(base, key=kf); store(ran, key=kf)
+    g = case("a chain with a #quick line, no flag, no references: SAME (quick), not a proof, exit 6", 6, "RESULT: SAME" + QN + " - not a proof", chain="tq.txt", key=kq)
+    no_proven("#quick marker", g)
+    g = case("  ... with ABC_NEW_COV=1 and exact references: the N-games words, exit 6, never PROVEN", 6,
+             "RESULT: SAME" + QN + ", every changed line with code ran in the quick references - NOT the full proof", chain="tq.txt", key=kq, env_extra=NC)
+    no_proven("#quick marker with references", g)
+    case("the same games without the marker are an ordinary chain: PROVEN (the marker is the contract; a copy without it is another chain)", 0, "RESULT: PROVEN",
+         chain="tf.txt", key=kf, env_extra=NC)
+    check_true("scripts/chains/quick_gate.txt carries the #quick marker, ref_gate2.txt does not",
+               any(l.strip() == "#quick" for l in open(os.path.join(HERE, "chains", "quick_gate.txt"), errors="replace")) and
+               not any(l.strip() == "#quick" for l in open(os.path.join(HERE, "chains", "ref_gate2.txt"), errors="replace")))
+    # the in-process chain_key.py gives the key of the shell function it replaced (chain_key_sh), byte for byte
+    shk = lambda c: wsx("abckey", c, env=dict(env0, WSX_CHAIN_KEY_SH="1"))[1].strip().splitlines()[-1]
+    check_true("chain key: chain_key.py = the shell chain_key_sh (t1, tq)", shk("t1.txt") == cbk and shk("tq.txt") == kq)
+    case("usage error (one DOL)", 2, "abcheck [--quick] BASE_DOL NEW_DOL", args=["abcheck", tmp + "/nonexistent.dol"])
     # an abcmp tool error: the copy of abcmp.py in the throw-away repo raises when it compares (--complete still works)
     p = repo + "/scripts/abcmp.py"
     s = open(p).read()

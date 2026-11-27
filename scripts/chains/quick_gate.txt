@@ -1,0 +1,37 @@
+CHAIN
+#quick
+# quick chain: 9 games of ref_gate2.txt chosen by scripts/quick_pick.py; it holds 8559 of the 10135 blocks the full chain runs in the go() window
+# (84.4%; vendor and the old recompiler not counted) at 67 s of the full chain's 203 s of host seconds (32.9%; games plus 16 s per GiB of disc folders).
+# Per subsystem, blocks kept of the full chain's (floor 70%): gpu-opengx 2321/2813 (83%); gte 2161/2166 (100%); cpu-core 1303/1620
+#   (80%); gpu-soft 1041/1430 (73%); spu 491/636 (77%); cdrom 265/337 (79%); pads-sio 226/267 (85%); diagnostics 218/222 (98%);
+#   memcard-state 190/222 (86%); cd-readers 145/187 (78%); mdec 91/91 (100%); loader-fs 51/88 (58%); achievements 32/32 (100%);
+#   menu-ui 24/24 (100%)
+# Games (number in ref_gate2.txt): 1, 4, 5, 6, 14, 26, 28, 29, 30
+# An abcheck of this chain answers `SAME (quick, N games) - not a proof` at best; the full proof is ref_gate2.txt.
+300 sd:/wiistation/none.txt PadAutoAssign=1 ControllerType=1
+sd:/wiistation/isos/Formats/Frogger (USA) [PBP]
+Frogger (USA).pbp
+300 sd:/wiistation/statecheck_padtest.txt PadAutoAssign=1 ControllerType=0
+sd:/wiistation/isos/Tests/PadTestDX
+padtest.cue
+300 gpuPlugin=0
+sd:/wiistation/isos/Tests/ps1t_rectangles
+rectangles.exe
+3000 Core=1
+sd:/wiistation/isos/Tests/ps1t_test-all
+test-all.exe
+300 gpuPlugin=2
+sd:/wiistation/isos/Tests/ps1t_clut-cache
+clut-cache.exe
+400
+sd:/wiistation/isos/Tests/ps1t_cdrom-getloc
+getloc.exe
+300 gpuPlugin=2
+sd:/wiistation/isos/Tests/ps1t_uv-interpolation
+uv-interpolation.exe
+300 gpuPlugin=1
+sd:/wiistation/isos/Tests/ps1t_clut-cache
+clut-cache.exe
+2400 sd:/wiistation/crash3_long_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
+sd:/wiistation/isos/Crash Bandicoot 3 - Warped
+Crash Bandicoot 3 - Warped [U] [SCUS-94244].cue

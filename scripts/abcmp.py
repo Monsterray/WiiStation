@@ -2,6 +2,7 @@
 abcmp.py --complete RUN       exit 0 when every chain game of RUN has an end state and a full vsig, else 3
 abcmp.py --complete --cov RUN the same for a run on a cov build: end state, vblank count (vtl_NN.bin header), the full
                               per-vblank record (VSG5 + frm_NN.bin, the cov preset records them) and a readable cov_NN.bin per game
+abcmp.py --ngames RUN   the number of games of the run's chain (wsx.sh abcheck quick wording)
 abcmp.py --refcheck REF RUN   does the coverage reference REF (a store's bins/ folder: chain.txt, perf.log state lines, vsig_NN.bin,
                               settings.cfg, dolphin-options.txt, autoinput.txt, frm_NN.bin) stand for the gate run RUN? Prints "ok" (exit 0) or
                               why not (exit 1): same run settings byte for byte, and an equal per-vblank record in every vblank of
@@ -474,6 +475,9 @@ def main():
         cov_complete(args[0])
     if "--complete" in flags and len(args) == 1:
         run_complete(args[0])
+    if "--ngames" in flags and len(args) == 1:   # how many games the run's chain has (0: no readable chain.txt); wsx.sh abcheck's quick wording
+        print(len(chain_games(args[0]) or []))
+        sys.exit(0)
     if "--refcheck" in flags and len(args) == 2:
         why = refcheck(args[0], args[1])
         print("ok" if why is None else why)
