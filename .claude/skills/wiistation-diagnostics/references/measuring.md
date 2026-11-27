@@ -544,6 +544,19 @@ it the menu has no controller and Configure Buttons (`--page 40..65`) shows only
 which is how the ANALOG combo's cut-off label shipped. `--set K=V,...` passes settings to the runs.
 Game folders for a browser walk: `WSX_EXTRA_ISOS=DIR WSX_ISOS=FOLDER` (page 70 lists them; the
 cursor starts on the first folder, so `menukeys 90 S . A` opens it: S is the pad's join press, see PadWiiSX.c).
+**`menubrowse sd:/wiistation/isos/DimTest` (2026-11-27)** starts the browser in that folder (needs `menupage 70`), whatever else
+is on the card: on the dev Wii's real card the first folder is one of the player's games and `A` loaded it (a "browser
+walk" written against Dolphin's test card did, and the run then sat in the game: fixed, see below). A walk that has
+the line and a `labwalk` marker line (a leftover `menubrowse` on a player's card never quits WiiStation) also ends like a lab walk in Dolphin (menu.log on the card; read it with `scripts/sdimage_read.py` with
+`KEEP_PROFILE=1`, and run at least 45 s: a killed Dolphin loses the card's unwritten data). The report carries
+`folder=<folder shown last> notes=<notices shown> loaded_game=<0|1>`; put `#expect folder=\S*DimTest` and
+`#expect notes=[1-9]` lines in the walk so the verdict fails a walk that never showed the folder or notice
+(scripts/autoinput/browser_list_walk.txt, browser_press_walk.txt). A walk that loads a game ends after its script
+with `ok=0 ... loaded_game=1`; a lab chain with `menuopen` and `--single` runs (labend) are unchanged.
+**A stuck lab run (2026-11-27):** `wii_lab.py` on its timeout sends `STOP` to TCP 4301 on the Wii (Gamecube/lab_net.c
+listener thread, started after GO); WiiStation then stops the game, writes menu.log (`ok=0 ... end=pc stop`), sends
+the results and returns to HBC. It needs the CPU loop and IOS alive: a frozen one answers nothing, and the old
+wait-for-HBC / power-cycle path applies.
 
 - `wsx.sh menu NAME --dol A.dol [--dol2 B.dol] --page N` opens menu page N (`menupage N`) in
   each build and compares the still picture. `--input FILE` walks the menu frame by frame (a

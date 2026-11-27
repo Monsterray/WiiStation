@@ -45,12 +45,25 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 # --send-isos sends game folders from the library (scripts/profile.sh, GAME_LIBRARY), as the Dolphin
 # runs stage them; it used to read the user's own Dolphin folder, which lacks the converted formats
 BASE_SETTINGS = "gpuPlugin = 2\nFPS = 1\nPadType1 = 1\nPadAutoAssign = 0\n"
-RESULTS = ["perf.log", "menu.log", "vramio.log", "ptrace.log", "atrace.log", "lab.log", "tty.log", "dvd.log", "hb.log",
+RESULTS = ["perf.log", "menu.log", "menu_crumb.log", "vramio.log", "ptrace.log", "atrace.log", "lab.log", "tty.log", "dvd.log", "hb.log",
            "xfb.bin", "vram.bin"]   # a "dump <vblank>": the TV picture and VRAM then
 
 
-AFTER_FAILURE = ["hb.log", "dvd.log", "lab.log", "tty.log", "perf.log"]   # small files worth having
+AFTER_FAILURE = ["hb.log", "dvd.log", "lab.log", "tty.log", "perf.log", "menu_crumb.log"]   # small files worth having
 AFTER_FAILURE_LIMIT = 4 * 1024 * 1024   # HBC 1.10 sent a 1.5 MB hb.log fine; old HBCs crashed on large gets
+
+
+def ask_stop(wii, port=4301, timeout=5):
+    """The timeout passed: if WiiStation's lab stop listener (Gamecube/lab_net.c, TCP 4301) still answers, ask it to
+    stop the run, send its results and go back to HBC. True when it said OK. False: nothing listens (an old build, a
+    frozen CPU loop, a Wii already in HBC, IOS stuck), and the caller goes on as before."""
+    try:
+        with socket.create_connection((wii, port), timeout=timeout) as s:
+            s.settimeout(timeout)
+            s.sendall(b"STOP\n")
+            return s.recv(16).startswith(b"OK")
+    except OSError:
+        return False
 
 
 def collect_after_failure(wii, run, wait_s=300):
@@ -349,14 +362,23 @@ def main():
     # them (it crashed back, or an old build's lab mode) used to hold the Wii for the whole
     # timeout. Every 30 s, HBC itself answering (not the app's agent) ends the wait.
     srv.settimeout(30)
+    stop_at = None   # when STOP was sent: the results get STOP_GRACE s to arrive
+    STOP_GRACE = 150
     while True:
         try:
             c, _ = srv.accept()
             break
         except socket.timeout:
             waited = time.monotonic() - t0
+            if stop_at is None and waited >= a.timeout and ask_stop(a.wii):
+                stop_at = waited
+                print(f"no results after {a.timeout} s, but WiiStation still answered: asked it to stop and send its logs", flush=True)
+                continue
+            if stop_at is not None and waited < stop_at + STOP_GRACE:
+                continue
             if waited >= a.timeout:
-                print(f"no results after {a.timeout} s: the chain hung or crashed", flush=True)
+                print(f"no results after {a.timeout} s: the chain hung or crashed"
+                      + (" (WiiStation was asked to stop and did not send them)" if stop_at is not None else ""), flush=True)
                 collect_after_failure(a.wii, run)
                 sys.exit(2)
             if waited >= 60 and in_hbc(a.wii):

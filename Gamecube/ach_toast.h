@@ -16,6 +16,7 @@ unsigned ach_toast_take_jump(void); /* its id (once), 0 when no pop-up was on sc
 int ach_toast_wanted(void);   /* a toast is on screen (the overlay must be drawn) */
 int ach_toast_animating(void);   /* the card or the progress panel is on screen: it moves, so a vblank with no game present still draws it */
 void ach_toast_draw(void);    /* in the present's overlay; sets the whole-picture viewport */
+unsigned ach_toast_menu_notes(void);   /* how many notices the menu has shown (a lab walk's report) */
 void ach_toast_menu_note(const char *title, const char *desc);   /* the menu: a black notice card that fades by itself; the same title while it shows is ignored */
 /* Debug builds: one line to sd:/wiistation/menu_crumb.log, written and closed at once, so the
  * last line survives a hang. Nothing in a release build. */

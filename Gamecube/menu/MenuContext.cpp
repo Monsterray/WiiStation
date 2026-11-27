@@ -45,6 +45,7 @@ extern char originalMode;
 #include "../hbc_home.h"
 #include "../lab_net.h"
 void lab_menu_exit(const char *report);   /* GamecubeMain.cpp: menu.log, results, back to HBC */
+const char *fileBrowserFrame_LabFolder(void);   /* FileBrowserFrame.cpp: the folder the browser showed last */
 void lab_game_exit(void);   /* GamecubeMain.cpp: a single run's report, then the end of a chain's last game */
 extern "C" unsigned autoinput_labend_vblank;   /* PadWiiSX.c */
 extern "C" int statetool_labend_hit(void);   /* statetool.cpp: the script's "labend" vblank stopped the game */
@@ -147,6 +148,8 @@ extern "C" {
 	extern unsigned autoinput_menuopen_page;
 	extern unsigned autoinput_menukeys_frame;
 	extern char autoinput_menukeys[64];
+	extern char autoinput_menubrowse[96];
+	extern int autoinput_labwalk;
 	extern char autoinput_menuclick[32];
 	extern unsigned autoinput_menuclicks, autoinput_menuclick_frame;
 	void SettingsFrame_ScriptClick(const char *name, int n);
@@ -159,6 +162,56 @@ extern "C" unsigned autoinput_menutourgap;   /* PadWiiSX.c: "menutourgap <frames
 #ifdef PERF_PROF
 extern "C" void SysPrintf(const char *fmt, ...);
 #endif
+
+/* The state of a lab menu walk (see lab_walk_tick) */
+static unsigned labPages, labLastPage, labFrame, labEnd;   /* labEnd: set when the script is read, in isRunning */
+static int labShareRc;   /* page 71: what fileBrowser_waitForShare returned (0, or an SMB_ code); only reported once labShareWaited */
+static bool labShareWaited;
+
+/* The walk's ends, once per menu frame: isRunning calls it, and so does every modal message box (libgui
+ * MessageBox.cpp) in its own draw loop, which never returns to isRunning: a walk that loaded a game stops at the
+ * "Game Loaded" box until a button is pressed, and the end below was never reached (2026-11-27). Does not return
+ * when it ends the run. */
+extern "C" void lab_walk_tick(void)
+{
+	/* wii_lab.py gave up waiting and sent STOP (lab_net.c): report what there is and go back to HBC. */
+	if (lab_stop_requested()) {
+		char rep[400];
+		snprintf(rep, sizeof rep, "menu walk: ok=0 pages=%u last_page=%u keys=%u frames=%u end=pc stop loaded_game=%d notes=%u folder=%s",
+			labPages, labLastPage, (unsigned)strlen(autoinput_menukeys), labFrame, hasLoadedISO ? 1 : 0,
+			ach_toast_menu_notes(), fileBrowserFrame_LabFolder());
+		lab_menu_exit(rep);
+	}
+
+	/* Lab mode (scripts/wii_run.py --menu): the walk is over when its script is (labEnd), or after
+	 * 15 minutes whatever happens. Report it, send the results, back to HBC. Not in a lab chain or
+	 * a single run: a lab chain that opens the menu in a game (menuopen, the achievements book)
+	 * must go on, and a single run ends at its labend. A walk that loaded a game ends with its
+	 * script all the same (loaded_game=1, ok=0): it used to sit in the game until someone came.
+	 * A walk with a "menubrowse" and a "labwalk" line (the marker of scripts/autoinput/browser_*_walk.txt) ends like a
+	 * lab walk in Dolphin too (menu.log on the card); menubrowse alone only picks the start folder. */
+	static bool browseWalk;   /* sticky: loading a game resets the script (autoinput_reset), and with it menubrowse */
+	if (autoinput_menubrowse[0] && autoinput_labwalk)
+		browseWalk = true;
+	if ((lab_active() || browseWalk) && !perf_chain_index() && !(hasLoadedISO && autoinput_labend_vblank)) {
+		static unsigned long long labT0;
+		if (!labT0)
+			labT0 = perf_now_us();
+		bool late = perf_now_us() - labT0 > 15ULL * 60 * 1000000;
+		if (++labFrame >= 30 && ((labEnd && labFrame >= labEnd) || late)) {
+			char rep[400];
+			bool loaded = hasLoadedISO != 0;
+			int n = snprintf(rep, sizeof rep, "menu walk: ok=%d pages=%u last_page=%u keys=%u frames=%u end=%s",
+				late || loaded ? 0 : 1, labPages, labLastPage, (unsigned)strlen(autoinput_menukeys), labFrame,
+				late ? "time limit" : "script end");
+			n += snprintf(rep + n, sizeof rep - n, " loaded_game=%d notes=%u folder=%s", loaded ? 1 : 0,
+				ach_toast_menu_notes(), fileBrowserFrame_LabFolder());
+			if (labShareWaited)   /* 0 mounted, else an SMB_ code (SMB_CANCELLED = -114: Back in the loading box) */
+				snprintf(rep + n, sizeof rep - n, " share_rc=%d", labShareRc);
+			lab_menu_exit(rep);
+		}
+	}
+}
 
 bool MenuContext::isRunning()
 {
@@ -182,9 +235,6 @@ bool MenuContext::isRunning()
 	}
 //	printf("MenuContext isRunning\n");
 
-	static unsigned labPages, labLastPage, labFrame, labEnd;   /* lab menu walk: see the end of this function's script block */
-	static int labShareRc;   /* page 71: what fileBrowser_waitForShare returned (0, or an SMB_ code); only reported once labShareWaited */
-	static bool labShareWaited;
 
 	/* A few frames in, so that the menu has drawn itself once and the video mode has
 	 * settled, open the page the script asked for -- then never again. */
@@ -311,24 +361,7 @@ bool MenuContext::isRunning()
 			lab_game_exit();
 	}
 
-	/* Lab mode (scripts/wii_run.py --menu): the walk is over when its script is (labEnd), or after
-	 * 15 minutes whatever happens. Report it, send the results, back to HBC. Only a game-less run:
-	 * a lab chain that opens the menu in a game (menuopen, the achievements book) must go on. */
-	if (lab_active() && !perf_chain_index() && !hasLoadedISO) {
-		static unsigned long long labT0;
-		if (!labT0)
-			labT0 = perf_now_us();
-		bool late = perf_now_us() - labT0 > 15ULL * 60 * 1000000;
-		if (++labFrame >= 30 && ((labEnd && labFrame >= labEnd) || late)) {
-			char rep[200];
-			int n = snprintf(rep, sizeof rep, "menu walk: ok=%d pages=%u last_page=%u keys=%u frames=%u end=%s",
-				late ? 0 : 1, labPages, labLastPage, (unsigned)strlen(autoinput_menukeys), labFrame,
-				late ? "time limit" : "script end");
-			if (labShareWaited)   /* 0 mounted, else an SMB_ code (SMB_CANCELLED = -114: Back in the loading box) */
-				snprintf(rep + n, sizeof rep - n, " share_rc=%d", labShareRc);
-			lab_menu_exit(rep);
-		}
-	}
+	lab_walk_tick();
 
 	draw();
 

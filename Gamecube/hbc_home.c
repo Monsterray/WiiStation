@@ -49,6 +49,8 @@ void hbc_home_start(void)
  * PC stops the game, so it comes back to the menu the usual way. */
 void hbc_home_retrace(void)
 {
+	if (lab_stop_requested())   /* wii_lab.py's STOP: the game ends, the menu then reports (MenuContext.cpp) */
+		stop = 1;
 	if (agent_up && hbc_agent_exit_requested())
 		stop = 1;
 }

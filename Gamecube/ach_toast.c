@@ -1057,6 +1057,8 @@ static void draw_all(void)
 /* ---- the menu's note: a card with no game running ("7Z not supported") ---- */
 
 static Toast menu_note;
+static unsigned menu_notes_shown;   /* a lab walk's report says whether the notice came up (MenuContext.cpp) */
+unsigned ach_toast_menu_notes(void) { return menu_notes_shown; }
 
 #ifdef PERF_PROF
 #include <stdarg.h>
@@ -1092,6 +1094,7 @@ void ach_toast_menu_note(const char *title, const char *desc)
 	f->tier = T_BLACK;
 	f->icon = ICON_WARN;
 	menu_note_on = 1;
+	menu_notes_shown++;
 	menu_crumb("note: '%s' up", title);
 }
 

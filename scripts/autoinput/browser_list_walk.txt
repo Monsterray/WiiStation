@@ -1,0 +1,8 @@
+# Load from SD, starting in the DimTest fixture folder (isos/DimTest: the 7 unsupported-format files), listing only.
+# Independent of what else is on the card (menubrowse). Fails when the browser never showed DimTest.
+#expect folder=\S*DimTest
+#expect loaded_game=0
+menupage 70
+labwalk
+menubrowse sd:/wiistation/isos/DimTest
+menukeys 60 S . A . . . . . . . . . .

@@ -1,0 +1,9 @@
+# Load from SD in the DimTest fixture folder; A on an unsupported (dimmed) file must show the "not supported" notice.
+# Fails when the browser never showed DimTest, or no notice came up.
+#expect folder=\S*DimTest
+#expect notes=[1-9]
+#expect loaded_game=0
+menupage 70
+labwalk
+menubrowse sd:/wiistation/isos/DimTest
+menukeys 60 S . A . . D A . . . . . . . . . . . . . . . . . . . . . .

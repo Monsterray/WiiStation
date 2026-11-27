@@ -39,6 +39,8 @@ extern "C" void SysPrintf(const char *fmt, ...);
  * counted as progress for the hang watchdog). So during a chain a message goes to the
  * console log (tty.log), to stdout (the HBC agent's kept log) and to the heartbeat trail,
  * and the chain goes on. Returns true when the box is to be skipped. */
+extern "C" void lab_walk_tick(void);   /* menu/MenuContext.cpp */
+
 static bool unattended_message(const char *string)
 {
 	static char last[256];
@@ -370,7 +372,10 @@ void MessageBox::showMessage(const char* string)
 	wrapMessage();
 
 	while (messageBoxActive)
+	{
 		menu::Gui::getInstance().draw();
+		lab_walk_tick();   /* MenuContext.cpp: a lab walk ends here too */
+	}
 //	Input::getInstance().clearInputData();
 }
 
@@ -400,7 +405,10 @@ int MessageBox::askMessage(const char* string)
 
 	setReturnValue(0);
 	while (messageBoxActive)
+	{
 		menu::Gui::getInstance().draw();
+		lab_walk_tick();   /* MenuContext.cpp: a lab walk ends here too */
+	}
 //	Input::getInstance().clearInputData();
 	return getReturnValue();
 }

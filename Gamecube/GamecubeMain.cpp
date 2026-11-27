@@ -1475,6 +1475,8 @@ void lab_menu_exit(const char *report)
 	hb_phase("lab menu report", report);
 	autoinput_reset(NULL);
 	lab_report();
+	if (hasLoadedISO)   /* a walk that loaded a game: close it (its files, the card's saves) before the unmount */
+		SysClose();
 	hb_phase("exit", "lab");
 #ifdef HW_RVL
 	smb_shutdown();

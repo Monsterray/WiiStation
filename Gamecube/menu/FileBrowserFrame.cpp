@@ -1517,6 +1517,11 @@ static bool explorerUp(void)
 
 /* A source's root: the folder the loader names (autoboot, DVD, SMB when not mounted), or the
  * folder this source was left in. */
+extern "C" char autoinput_menubrowse[96];   /* PadWiiSX.c */
+
+/* The folder the browser showed last, for a lab walk's report (MenuContext.cpp) */
+const char *fileBrowserFrame_LabFolder(void) { return fbPath; }
+
 void fileBrowserFrame_OpenDirectory(fileBrowser_file* dir)
 {
 	fbRootIsList = false;
@@ -1538,6 +1543,14 @@ void fileBrowserFrame_OpenRomFolders(fileBrowser_file* deviceDefault, const char
 	const char *list = !strcasecmp(device, "usb:") ? romDirUSB :
 	                   !strcasecmp(device, "smb:") ? romDirSMB : romDirSD;
 
+	/* A lab walk's "menubrowse <path>" (PadWiiSX.c): start in that folder when it is on this device */
+	if (autoinput_menubrowse[0] && !strncasecmp(autoinput_menubrowse, device, strlen(device)) &&
+	    !stat(autoinput_menubrowse, &st) && S_ISDIR(st.st_mode))
+	{
+		fbRootIsList = false;
+		showFolder(autoinput_menubrowse, 0, false);
+		return;
+	}
 	memset(found, 0, sizeof(found));
 	while (n < ROM_DIRS_MAX && config_list_next(&list, item, sizeof(item)))
 	{

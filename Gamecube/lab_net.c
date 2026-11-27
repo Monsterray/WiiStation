@@ -14,6 +14,13 @@
  *      exits to the Homebrew Channel (its reload stub) instead of powering off, so the next
  *      test can be sent at once. A crash returns there too (__exception_setreload).
  *
+ *   4. A stop listener (lab_stop_listen_start, after GO): TCP LAB_STOP_PORT (4301) answers "STOP" with "OK" and sets
+ *      lab_stop_requested(). The retrace callback (hbc_home_retrace) then stops a running game and the menu
+ *      (MenuContext::isRunning) ends the run as a walk's end does: menu.log (ok=0, end=pc stop), the results
+ *      (lab_report), back to HBC. wii_lab.py sends it when its timeout passes and a run is still alive, so a
+ *      stuck run gives its logs and needs no power cycle. The lab has no listener on 4299 (hbc_home.c), so
+ *      this is the only way in. It needs the main loop to run: a frozen CPU loop or IOS still answers nothing.
+ *
  * Paths are relative to sd:/wiistation/ and may not contain "..", ':' or start with '/'. */
 #include <gccore.h>
 #include <network.h>
@@ -276,6 +283,8 @@ static void lab_mkdirs(const char *full)
 	}
 }
 
+static void lab_stop_listen_start(void);
+
 int lab_fetch(void)
 {
 	char line[256], full[256];
@@ -347,8 +356,75 @@ int lab_fetch(void)
 	lab_log(ok ? "the PC broke off: back to HBC in 5 s" : "files staged, starting the chain", lab_nwant);
 	if (ok)
 		sleep(5);
+	else
+		lab_stop_listen_start();
 	lab_buttons(0);
 	return ok;
+}
+
+/* ---- the stop listener (see the header comment, 4) ---- */
+#define LAB_STOP_PORT 4301
+static volatile int lab_stop, lab_listen_quit;
+static lwp_t lab_listen_thread;
+static u8 lab_listen_stack[16 * 1024] __attribute__((aligned(32)));
+
+int lab_stop_requested(void) { return lab_stop; }
+
+/* STOP counts only from the PC that drives this run (lab=HOST:PORT); anyone else on the network gets ALIVE */
+static int lab_from_host(const struct sockaddr_in *from)
+{
+	struct in_addr h;
+	return inet_aton(lab_host, &h) && from->sin_addr.s_addr == h.s_addr;
+}
+
+static void *lab_listen_main(void *arg)
+{
+	struct sockaddr_in sa;
+	struct pollsd p;
+	s32 l = net_socket(AF_INET, SOCK_STREAM, IPPROTO_IP);
+	(void)arg;
+	if (l < 0)
+		return NULL;
+	memset(&sa, 0, sizeof sa);
+	sa.sin_family = AF_INET;
+	sa.sin_port = htons(LAB_STOP_PORT);
+	sa.sin_addr.s_addr = INADDR_ANY;
+	if (net_bind(l, (struct sockaddr *)&sa, sizeof sa) < 0 || net_listen(l, 1) < 0) {
+		net_close(l);
+		return NULL;
+	}
+	while (!lab_listen_quit) {
+		p.socket = l;
+		p.events = POLLIN;
+		p.revents = 0;
+		if (net_poll(&p, 1, 250) > 0 && (p.revents & POLLIN)) {
+			struct sockaddr_in from;
+			socklen_t fl = sizeof from;
+			s32 c = net_accept(l, (struct sockaddr *)&from, &fl);
+			if (c >= 0) {
+				char buf[16];
+				int n = 0;
+				p.socket = c;
+				p.revents = 0;
+				if (net_poll(&p, 1, 2000) > 0 && (n = net_recv(c, buf, sizeof buf - 1, 0)) > 0) {
+					buf[n] = 0;
+					if (!strncmp(buf, "STOP", 4) && lab_from_host(&from)) {
+						lab_stop = 1;
+						net_send(c, "OK\n", 3, 0);
+					} else
+						net_send(c, "ALIVE\n", 6, 0);   /* anything else: still running */
+				}
+				net_close(c);
+			}
+		}
+	}
+	net_close(l);
+	return NULL;
+}
+
+static void lab_stop_listen_start(void)
+{
+	LWP_CreateThread(&lab_listen_thread, lab_listen_main, NULL, lab_listen_stack, sizeof lab_listen_stack, 40);
 }
 
 void lab_report(void)
@@ -360,8 +436,13 @@ void lab_report(void)
 
 	if (!lab_active())
 		return;
+	lab_listen_quit = 1;   /* the stop listener ends within a quarter second, whether or not the PC answers below */
+	/* wii_lab.py sends autoinput.txt with every run; left on the card, a later start from the Homebrew Channel
+	 * would read the lab's script (a "menubrowse" walk ended the menu with it) */
+	remove(LAB_ROOT "autoinput.txt");
 	lab_buttons(1);
 	if ((s = lab_connect()) < 0) {
+		usleep(400 * 1000);   /* the listener is gone before net_deinit */
 		lab_buttons(0);
 		return;
 	}
@@ -383,5 +464,6 @@ void lab_report(void)
 	}
 	lab_send(s, "END\n", 4);
 	net_close(s);
+	usleep(400 * 1000);
 	lab_buttons(0);
 }

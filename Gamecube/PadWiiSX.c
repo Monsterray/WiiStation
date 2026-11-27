@@ -213,6 +213,17 @@ int autoinput_padsweep_fast = 0;   /* "padsweep <vblank> fast": controller-GC.c'
  * The menu reads the pads directly rather than through the controller drivers, so nothing
  * else in a scripted run can reach a menu button, and anything that only happens on a press
  * could not be tested at all. */
+/* "menubrowse <path>": the file browser (Load from SD / USB / SMB) starts in that folder, e.g.
+ * "menubrowse sd:/wiistation/isos/DimTest", when the path is a folder on the source's device (FileBrowserFrame.cpp,
+ * fileBrowserFrame_OpenRomFolders). A walk then depends on nothing else on the card: without it the first folder of
+ * the list is whichever game the card holds, and a press loads that. A missing folder is not an error here: the
+ * browser opens as usual and the walk's `#expect folder=...` line on the menu.log report fails. The report
+ * (MenuContext.cpp) carries folder=<the folder last shown>, notes=<notices shown> and loaded_game=<0|1>. */
+char autoinput_menubrowse[96] = "";
+/* "labwalk": the marker of a walk that must end the menu by itself (scripts/autoinput/browser_*_walk.txt, run from
+ * wsx.sh or the lab). Without it a "menubrowse" line only chooses the start folder: a leftover lab script on a
+ * player's card must never quit WiiStation. */
+int autoinput_labwalk = 0;
 char autoinput_menuclick[32] = "";
 unsigned autoinput_menuclicks = 0;
 unsigned autoinput_menuclick_frame = 0;   /* 0 = 40 */
@@ -420,6 +431,8 @@ void autoinput_load(void)
 				continue;
 			}
 			if (sscanf(line, "menupage %u", &v) == 1) { autoinput_menupage = v; continue; }
+			if (!strncmp(line, "labwalk", 7)) { autoinput_labwalk = 1; continue; }
+			if (sscanf(line, "menubrowse %95[^\r\n]", autoinput_menubrowse) == 1) continue;
 			if (sscanf(line, "menutourgap %u", &v) == 1) { autoinput_menutourgap = v; continue; }
 			if (!strncmp(line, "menutour", 8)) {
 				const char *s = line + 8; int w;
@@ -539,6 +552,8 @@ void autoinput_reset(const char *path)
 	autoinput_padsweep_vbl = 0;
 	autoinput_padsweep_fast = 0;
 	autoinput_menupage = 0;
+	autoinput_menubrowse[0] = 0;
+	autoinput_labwalk = 0;
 	autoinput_menutours = 0;
 	autoinput_menutourgap = 0;
 	autoinput_menuopen_vblank = menuopen_page = 0;
