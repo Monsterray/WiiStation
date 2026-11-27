@@ -78,8 +78,20 @@ Off by default. Choose the mode in Settings > System > Achievements.
 
 ### Games and discs
 - Disc images: `.cue/.bin`, `.ccd/.img/.sub`, `.toc`, `.mds/.mdf`, `.iso`, `.pbp` (every disc of a
-  multi-disc PBP), `.cbn`, `.chd` (v1 to v5) and PS-X `.exe`. Compressed images are unpacked ahead, so they
-  load as fast as a plain `.bin`.
+  multi-disc PBP), `.cbn` and `.cbin` (CISO), `.chd` (v1 to v5) and PS-X `.exe`. Compressed images are unpacked
+  ahead, so they load as fast as a plain `.bin`.
+- **One rule for a game's id** (the serial that names its cover, its achievement set and its per-game files):
+  the id on the disc itself (SYSTEM.CNF, read from every format, also from inside `.pbp` and `.cbn`/`.cbin`),
+  and the file name only when the disc gives no standard serial. A file renamed to a wrong serial no longer
+  shows another game's cover or set. PaRappa the Rapper's id was `sCUS94183` (wrong case) and is now
+  `SCUS94183`. A game started as a bare `.exe` gets the id `Homebrew`. A disc whose boot file is not a
+  standard `SLUS_000.00`-style name (for example a folder on the disc with a boot file such as
+  `BINSLUS00`, which used to give that odd id) and that has a serial in its file or folder name, such as
+  `Pad [SLUS-00892].cue`, now uses that serial everywhere: covers, achievement sets and per-game files.
+  Per-game files saved under the old homebrew-shaped id (`PADTESTEX`, `MAINEXE`, `BINSLUS00`) are not
+  migrated. Recent entries with a homebrew-shaped id are read again from the disc. The PC tools that build or
+  fetch cover packs (`scripts/cover_pack.py`, `scripts/disc_art_fetch.py`) use the same rule
+  (`scripts/disc_serial.py`).
 - **Disc change prompt**: when a multi-disc game asks for another disc, play stops and a page lists the
   game's discs (found next to the playing image, or inside a multi-disc `.pbp`). The next disc is
   preselected; pick one to swap, or Keep to carry on with the disc in the drive. The `DiscChange`

@@ -8,7 +8,7 @@ LICENSE:
       and to have the source available.
 
 QUICK USAGE:
- * Disc images: .cue/.bin, .ccd/.img, .toc, .mds/.mdf, .iso, .pbp, .cbn, .chd and PS-X .exe.
+ * Disc images: .cue/.bin, .ccd/.img, .toc, .mds/.mdf, .iso, .pbp, .cbn/.cbin, .chd and PS-X .exe.
     What each one can and cannot do is under DISC IMAGE FORMATS below.
  * To install: Extract the contents of WiiStation-6.0.0.zip to the root of your SD card
  * For SD/USB: Put ISOs (.bin/.cue or other formats) in the directory named /wiistation/isos,
@@ -44,9 +44,9 @@ DISC IMAGE FORMATS:
  * .pbp (PSP eboot, e.g. from PSXPackager): compressed; one file can hold several
     discs. 0.2 s (compressed images are unpacked ahead while the game waits; that
     needs CD Read-Ahead, on by default: with it off, 3.0 s).
- * .cbn (CISO): compressed one sector at a time. Put the .cue beside it (same name)
-    for CD audio tracks; without one it is a single data track. 0.2 s (2.8 s with
-    CD Read-Ahead off).
+ * .cbn or .cbin (CISO): compressed one sector at a time. Put the .cue beside it
+    (same name, and its FILE line must name that .cbn/.cbin) for CD audio tracks;
+    without one it is a single data track. 0.2 s (2.8 s with CD Read-Ahead off).
  * .chd (MAME): compressed; CD audio plays. Make them with zstd, which unpacks
     faster than chdman's default (LZMA) at the same size:
         chdman createcd -i game.cue -o game.chd -c cdzs,cdfl
