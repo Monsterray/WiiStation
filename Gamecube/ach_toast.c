@@ -45,7 +45,7 @@ enum { ICON_TROPHY, ICON_KEY, ICON_HOURGLASS, ICON_FLAG, ICON_CROWN, ICON_DISC, 
 typedef struct {
 	char title[80], desc[96], pts[16], left[24], right[40], side[24];   /* fitted to the card at push time */
 	char badge[24];                                           /* the RetroAchievements picture, or "" */
-	unsigned char tier, icon, chip;                           /* chip: an ACH_TYPE_*, or STANDARD for none */
+	unsigned char tier, icon, chip, nobar;                    /* chip: an ACH_TYPE_*, or STANDARD for none */
 	float fill;                                               /* the set's progress, 0..1 */
 	unsigned blocks;                                          /* 0: a plain bar */
 } Face;
@@ -266,6 +266,7 @@ void ach_toast_push(const achievement_notice_t *n)
 	}
 }
 
+static int menu_note_on;   /* the menu's note (ach_toast_menu_note) is up */
 static unsigned jump_id;   /* ach_toast_menu_opened: the achievement of the pop-up that was on screen */
 
 void ach_toast_clear(void)
@@ -277,6 +278,7 @@ void ach_toast_clear(void)
 	progress.on = 0;
 	challenges = 0;
 	jump_id = 0;
+	menu_note_on = 0;   /* a game starts: a note still showing must not come back at the next menu visit */
 }
 
 int ach_toast_wanted(void) { return (q_len > 0 || progress.on || (challenges && achievementChallenge)) && !menuActive; }
@@ -733,7 +735,8 @@ static void draw_face(const Face *f, float x, float y, float t, int block_flash)
 	rect(x + 12, y + 14, x + 64, y + 66, k->ibox);
 	if (!draw_badge(f->badge, x + 14, y + 16, 48))
 		draw_icon(f->icon, x + 14, y + 16, t);
-	draw_meter(f, x + 10 + wl + 8, x + CARD_W - 10 - (wr ? wr + 8 : 0), y + 79, block_flash);
+	if (!f->nobar)
+		draw_meter(f, x + 10 + wl + 8, x + CARD_W - 10 - (wr ? wr + 8 : 0), y + 79, block_flash);
 	if (f->chip) {
 		rect(cx, y + 13, cx + wc, y + 27, CHIP_INK[f->chip]);   /* the WIN chip's dark edge; covered by the others */
 		rect(cx + 1, y + 14, cx + wc - 1, y + 26, CHIP_BG[f->chip]);
@@ -843,34 +846,36 @@ static void rays_at(float t, float t0, float tp, float te, float peak, float end
 
 /* ---- one frame of the toast at the head of the queue ---- */
 
-static void toast_frame(void)
+/* q: the card to draw. menu: it is the menu's note (the menu draws a frame per vblank and the
+ * game's clock stands still), so the clock counts draws. Returns 1 when the card is done. */
+static int toast_frame(Toast *q, int menu)
 {
-	Toast *q;
 	const Face *face;
 	float rate = Config.PsxType ? 50.0f : 60.0f;
 	float t, dur, tin, tout, off = 0, x, y = CARD_Y;
 	float flash = 0, glow = 0, sheen = 0, rs = 0, rr = 0, ra = 0, core_r = 0, core_a = 0;
 	int set, block = 0, switched = 0;
 
-	if (!q_len) return;
-	q = &queue[q_head];
 	/* Its clock runs only while it is drawn: a still screen that presents no frames (OpenGX
 	 * presents only what the game draws) holds the toast where it is, so it is never missed.
 	 * A game at 30 or 20 frames a second still moves it at full speed (2 or 3 vblanks a draw). */
-	if (!q->started) {
-		q->started = 1;
+	if (menu) {
+		q->shown++;
+	} else {
+		if (!q->started) {
+			q->started = 1;
+			q->last = frame_counter;
+		}
+		q->shown += frame_counter - q->last > 4 ? 4 : frame_counter - q->last;
 		q->last = frame_counter;
 	}
-	q->shown += frame_counter - q->last > 4 ? 4 : frame_counter - q->last;
-	q->last = frame_counter;
+	if (menu)   /* its clock counts the menu's draws, one per vblank of the TV, whatever the game's rate was */
+		rate = VIDEO_GetCurrentTvMode() == VI_PAL ? 50.0f : 60.0f;
 	t = q->shown / rate;
 	set = q->kind == KIND_BEATEN || q->kind == KIND_MASTERED;
 	dur = set ? 6.0f : q->kind == KIND_HINT ? 3.0f : q->kind == KIND_GAME || q->kind == KIND_WARNING ? 4.0f : 5.0f;
-	if (t >= dur) {   /* done: the next one starts on the next present */
-		q_head = (q_head + 1) % QUEUE;
-		q_len--;
-		return;
-	}
+	if (t >= dur)   /* done: the caller drops it */
+		return 1;
 	if (!q->fitted) {
 		fit_face(&q->f1);
 		if (set) fit_face(&q->f2);
@@ -937,6 +942,7 @@ static void toast_frame(void)
 		clip_off();
 	}
 	draw_rays(TIERS[set ? q->f2.tier : q->f1.tier].ray, x + ICON_CX, y + ICON_CY, rs, rr, ra);
+	return 0;
 }
 
 /* ---- the indicators, at the bottom right ---- */
@@ -1014,15 +1020,10 @@ static void hud_frame(float rate, u32 dt)
 	}
 }
 
-static void draw_all(void)
+/* the whole picture, set up for the shapes */
+static void overlay_begin(void)
 {
 	GXRModeObj *m = g_tv_mode ? g_tv_mode : vmode;
-	float rate = Config.PsxType ? 50.0f : 60.0f;
-	u32 dt;
-	if (!ach_toast_wanted()) return;
-	/* the indicators' clock runs only while drawn, as the toast's (at most 4 vblanks a draw) */
-	dt = hud_last && frame_counter - hud_last < 4 ? frame_counter - hud_last : hud_last ? 4 : 0;
-	hud_last = frame_counter;
 	/* the whole picture, in the same coordinates as IPLFont (16:9 pillarbox: 4:3 in the middle) */
 	ortho_l = screenMode == SCREENMODE_16x9_PILLARBOX ? -104 : 0;
 	ortho_r = screenMode == SCREENMODE_16x9_PILLARBOX ? 743 : 639;
@@ -1035,8 +1036,80 @@ static void draw_all(void)
 	GX_SetViewport(0, 0, m->fbWidth, m->efbHeight, 0.0f, 1.0f);
 	clip_off();
 	shapes_begin();
-	toast_frame();
+}
+
+static void draw_all(void)
+{
+	float rate = Config.PsxType ? 50.0f : 60.0f;
+	u32 dt;
+	if (!ach_toast_wanted()) return;
+	/* the indicators' clock runs only while drawn, as the toast's (at most 4 vblanks a draw) */
+	dt = hud_last && frame_counter - hud_last < 4 ? frame_counter - hud_last : hud_last ? 4 : 0;
+	hud_last = frame_counter;
+	overlay_begin();
+	if (q_len && toast_frame(&queue[q_head], 0)) {   /* done: the next one starts on the next present */
+		q_head = (q_head + 1) % QUEUE;
+		q_len--;
+	}
 	hud_frame(rate, dt);
+}
+
+/* ---- the menu's note: a card with no game running ("7Z not supported") ---- */
+
+static Toast menu_note;
+
+#ifdef PERF_PROF
+#include <stdarg.h>
+#include <ogc/lwp_watchdog.h>
+void menu_crumb(const char *fmt, ...)
+{
+	char line[200];
+	FILE *f;
+	va_list ap;
+	va_start(ap, fmt);
+	vsnprintf(line, sizeof line, fmt, ap);
+	va_end(ap);
+	SysPrintf("MC %s\n", line);   /* tty.log: Dolphin's run collects it */
+	f = fopen("sd:/wiistation/menu_crumb.log", "a");
+	if (!f) return;
+	fprintf(f, "%8llu ms  %s\n", (unsigned long long)ticks_to_millisecs(gettime()), line);
+	fclose(f);
+}
+#endif
+
+void ach_toast_menu_note(const char *title, const char *desc)
+{
+	Face *f;
+	if (menu_note_on && !strncmp(menu_note.f1.title, title, sizeof menu_note.f1.title - 1))
+		return;   /* the same note is still up: a second press does not stack another */
+	memset(&menu_note, 0, sizeof menu_note);
+	menu_note.kind = KIND_WARNING;
+	f = &menu_note.f1;
+	snprintf(f->title, sizeof f->title, "%s", title);
+	snprintf(f->desc, sizeof f->desc, "%s", desc);
+	snprintf(f->left, sizeof f->left, "NOTICE");
+	f->nobar = 1;   /* a notice has no progress bar and no status */
+	f->tier = T_BLACK;
+	f->icon = ICON_WARN;
+	menu_note_on = 1;
+	menu_crumb("note: '%s' up", title);
+}
+
+/* In the menu's frame, under the cursor. Its clock counts draws, one per vblank. */
+int ach_toast_menu_draw(void)
+{
+	static int logged;
+	if (!menu_note_on) return 0;
+	if (!logged) menu_crumb("note: first draw");
+	overlay_begin();
+	if (!logged) menu_crumb("note: overlay_begin done");
+	if (toast_frame(&menu_note, 1)) {
+		menu_note_on = 0;
+		menu_crumb("note: finished");
+		logged = 0;
+	} else
+		logged = 1;
+	return 1;
 }
 
 void ach_toast_draw(void)

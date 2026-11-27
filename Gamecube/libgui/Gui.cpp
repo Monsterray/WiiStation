@@ -35,6 +35,7 @@
 #include "../menu/MenuLayout.h"   /* where the logo sits; shared with the frames */
 #include "../perf_prof.h"
 #include "../players.h"
+#include "../ach_toast.h"   /* the menu's notice card */
 extern "C" void gxApplyEfbFormat(int game);
 extern "C" void applyCopyFilter(void);
 
@@ -173,6 +174,10 @@ void Gui::draw()
 //	menuLogo->drawComponent(*gfx);
 	menuLogo->draw(*gfx);
 	Focus::getInstance().drawMarks(*gfx);
+	/* the notice leaves its own GX state (vertex format 7, no texgen, its own matrices): the
+	 * MessageBox, LoadingBar and cursor below draw through Graphics, which needs drawInit's */
+	if (ach_toast_menu_draw())
+		gfx->drawInit();
 	if (MessageBox::getInstance().getActive()) MessageBox::getInstance().drawMessageBox(*gfx);
 	if (LoadingBar::getInstance().getActive()) LoadingBar::getInstance().drawLoadingBar(*gfx);
 	Cursor::getInstance().drawCursor(*gfx);

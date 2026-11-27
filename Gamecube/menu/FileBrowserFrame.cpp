@@ -66,6 +66,7 @@ extern "C" {
 #include "../cover_art.h"
 #include "../../database.h"
 #include "../players.h"
+#include "../ach_toast.h"   /* ach_toast_menu_note */
 extern long ISOgetTN(unsigned char *buffer);
 extern char debugInfo[256];
 }
@@ -970,8 +971,13 @@ static bool fbReadInfo(int i)
 	                         * 0.8 s on 450 files (libfat looks each name up from the folder's start) */
 	{
 		struct stat st;
+		const bool dim = ei_unsupported(e.name) != NULL;
+		if (dim)
+			menu_crumb("info: stat %s", e.name);		/* a dimmed row is never opened, only its size is read */
 		if (!stat(e.name, &st))
 			e.size = st.st_size > 0xFFFFFFFFLL ? 0xFFFFFFFFu : (unsigned int)st.st_size;
+		if (dim)
+			menu_crumb("info: stat done, size %u", e.size);
 	}
 	int discs = 1;
 	if (ei_wants_disc_count(e.name))
@@ -1755,8 +1761,9 @@ void fileBrowserFrame_LoadFile(int i)
 	if (!(dir_entries[i].attr & FILE_BROWSER_ATTR_DIR) && ei_unsupported(dir_entries[i].name))
 	{
 		char why[64];
-		snprintf(why, sizeof why, "%s files are not supported", ei_unsupported(dir_entries[i].name));
-		menu::MessageBox::getInstance().setMessage(why);
+		snprintf(why, sizeof why, "%s not supported", ei_unsupported(dir_entries[i].name));
+		menu_crumb("press A on %s", dir_entries[i].name);
+		ach_toast_menu_note(why, "Choose a disc image instead");	/* a card that fades by itself; no OK to press */
 		return;
 	}
 	if(dir_entries[i].attr & FILE_BROWSER_ATTR_DIR){
