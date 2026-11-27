@@ -171,7 +171,12 @@ try:
         shutil.copy(os.path.join(HERE, f), repo + "/scripts/" + f)
     shutil.copy(os.path.join(HERE, "runfiles", "autoinput_none.txt"), repo + "/scripts/runfiles/")
     open(repo + "/scripts/runfiles/settingsRX2022.cfg", "w", newline="\n").write("VideoPlugin = OpenGX\n")
-    open(repo + "/scripts/dolphin_run.sh", "w", newline="\n").write("#!/bin/bash\n# stand-in\n")
+    # stand-in run driver: does nothing, unless STANDIN_SRC names a finished run: then it logs "NAME start|end TIME" to STANDIN_LOG, waits
+    # STANDIN_SLEEP seconds and copies that run's record into the run folder (not for a run whose name holds STANDIN_SKIP: that one stays empty)
+    open(repo + "/scripts/dolphin_run.sh", "w", newline="\n").write(
+        '#!/bin/bash\n# stand-in\n[ -n "${STANDIN_SRC:-}" ] || exit 0\nd="$1"; n=$(basename "$d")\necho "$n start $(date +%s.%N)" >> "$STANDIN_LOG"\n'
+        'sleep "${STANDIN_SLEEP:-0}"\ncase "$n" in *"${STANDIN_SKIP:-@@}"*) ;; *) cp "$STANDIN_SRC"/vsig_01.bin "$STANDIN_SRC"/frm_01.bin "$STANDIN_SRC"/perf.log '
+        '"$STANDIN_SRC"/dolphin-options.txt "$d/" ;; esac\necho "$n end $(date +%s.%N)" >> "$STANDIN_LOG"\n')
     open(repo + "/scripts/profile.sh", "w", newline="\n").write("#!/bin/bash\nexit 1\n")   # dolphin-busy: no run going
     open(repo + "/profiles/template/Config/GCPadNew.ini", "w", newline="\n").write("[GCPad1]\nDevice = x\n")
     open(repo + "/scripts/chains/t1.txt", "w", newline="\n").write(CHAIN)
@@ -210,7 +215,7 @@ try:
 
     env0 = dict(os.environ, WSX_RUNS=tmp + "/runs", COV_LIB=tmp + "/cov", WSX_NO_LLM="1")
     env0["WSX_NO_WT_SCOPE"] = "1"   # a new-cov worktree must not register itself in the user's Claude config
-    for k in ("ABC_BASE_REV", "ABC_NEW_REV", "ABC_RERUN_BASE", "ABC_SECS", "ABC_NEW_COV", "ABC_BASE_COV", "COV_BUILD_CMD", "COV_WT", "COVBASE_REDO"):
+    for k in ("ABC_BASE_REV", "ABC_NEW_REV", "ABC_RERUN_BASE", "ABC_SECS", "ABC_NEW_COV", "ABC_BASE_COV", "COV_BUILD_CMD", "COV_WT", "COVBASE_REDO", "ABC_PARALLEL", "STANDIN_SRC", "STANDIN_LOG", "STANDIN_SKIP"):
         env0.pop(k, None)
 
     def wsx(*a, env=None):
@@ -753,6 +758,50 @@ try:
     shk = lambda c: wsx("abckey", c, env=dict(env0, WSX_CHAIN_KEY_SH="1"))[1].strip().splitlines()[-1]
     check_true("chain key: chain_key.py = the shell chain_key_sh (t1, tq)", shk("t1.txt") == cbk and shk("tq.txt") == kq)
     case("usage error (one DOL)", 2, "abcheck [--quick] BASE_DOL NEW_DOL", args=["abcheck", tmp + "/nonexistent.dol"])
+    # ---- ABC_PARALLEL (BASE and NEW chain runs at the same time): the stand-in run driver logs when each run starts and ends
+    section("parallel")
+    tpl = tmp + "/standin_tpl"
+    if not skipped():
+        write_run(tpl)
+
+    def par_case(name, par, want_rc, want_text, starts, overlap=None, skip=False, cached_base=False, same_dol=False, anywhere=False):
+        """quick abcheck of two never-run DOLs (the stand-in driver makes both runs, 3 s each); starts: how many runs the driver was asked for;
+        overlap: True when the two runs' times overlap (parallel), False when one ended before the other began (serial), None: not checked"""
+        if skipped():
+            return
+        counter[0] += 1
+        runs = "%s/runs%d" % (tmp, counter[0])
+        os.makedirs(runs + "/dols")
+        log = runs + "/standin.log"
+        bd, nd = b"fake dol A", (b"fake dol A" if same_dol else b"fake dol B")
+        env = dict(env0, WSX_RUNS=runs, ABC_BASE_REV=base, ABC_NEW_REV=ran, STANDIN_SRC=tpl, STANDIN_LOG=log, STANDIN_SLEEP="3", ABC_PARALLEL=par)
+        if skip:
+            env["STANDIN_SKIP"] = hashlib.sha256(nd).hexdigest()[:16]
+        if cached_base:
+            mkrun(runs, bd)
+        open(runs + "/dols/base.dol", "wb").write(bd)
+        open(runs + "/dols/new.dol", "wb").write(nd)
+        got = wsx("abcheck", "--quick", runs + "/dols/base.dol", runs + "/dols/new.dol", "t1.txt", env=env)
+        check(name, got, want_rc, want_text, anywhere)
+        t = {}
+        for ln in (open(log).read().split("\n") if os.path.exists(log) else []):
+            f = ln.split()
+            if len(f) == 3:
+                t[(f[0], f[1])] = float(f[2])
+        names = {k[0] for k in t}
+        check_true("  ... the driver made %d run(s)" % starts, len(names) == starts)
+        if overlap is not None and len(names) == 2:
+            a, b = sorted(names, key=lambda n: t[(n, "start")])
+            ov = t[(b, "start")] < t[(a, "end")] if (a, "end") in t else False
+            check_true("  ... the two runs %s" % ("overlap in time" if overlap else "run one after the other"), ov == overlap)
+    PQ = "RESULT: SAME (quick, 1 games) - not a proof"
+    par_case("ABC_PARALLEL=1: both runs made at once, SAME (quick), exit 6", "1", 6, PQ, 2, overlap=True)
+    par_case("  ... the output names both runs", "1", 6, "new run  abc_", 2, overlap=True, anywhere=True)
+    par_case("ABC_PARALLEL=0: one after the other, the same verdict", "0", 6, PQ, 2, overlap=False)
+    par_case("ABC_PARALLEL=1, the NEW run leaves no record: INCOMPLETE (quick), exit 3", "1", 3, "RESULT: INCOMPLETE (quick, 1 games)", 2, skip=True)
+    # the cached BASE is a hand-made run whose settings.cfg is not what wsx.sh writes: the input check says so (a cached run is not rerun)
+    par_case("ABC_PARALLEL=1, BASE cached: only NEW is run", "1", 5, "took different run inputs (settings.cfg differs)", 1, cached_base=True)
+    par_case("ABC_PARALLEL=1, identical DOL bytes: one run", "1", 5, "RESULT: SAME, NOT PROVEN (quick, 1 games; NEW DOL is byte-identical", 1, same_dol=True)
     # an abcmp tool error: the copy of abcmp.py in the throw-away repo raises when it compares (--complete still works)
     p = repo + "/scripts/abcmp.py"
     s = open(p).read()

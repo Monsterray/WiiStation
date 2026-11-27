@@ -736,6 +736,7 @@ abcheck)
 	# env: ABC_SECS (wall limit per chain run, default 1500); ABC_BASE_REV and ABC_NEW_REV (git revisions the
 	# coverage check diffs, e.g. the base commit and HEAD; WORKTREE = uncommitted edits; BOTH are required for the
 	# coverage judgment, there is no default); ABC_RERUN_BASE=1 runs both DOLs again even when cached.
+	# ABC_PARALLEL=0 runs BASE and NEW one after the other; the default (1) runs the two at once (two Dolphins, 17% to 44% faster, TEST_METHOD.md).
 	# Coverage references (exact binding, TEST_METHOD.md): the store $COV_LIB/<rev12>_cw_<chain>_<key>/ (cov.json + bins/) whose cov.json
 	# revision is EXACTLY the revision it stands for (ABC_BASE_REV for the base side, ABC_NEW_REV for the new side): no nearby
 	# revision, no ranking. A reference is also accepted only when `abcmp.py --refcheck` shows it ran the same guest path as the
@@ -843,8 +844,19 @@ abcheck)
 		fi
 		echo "$n"
 	}
-	brun=$(abrun "$bdol" "$bsha"); echo "base run $brun ($(basename "$bdol"), sha $bsha)" >&2
-	if [ "$nsha" = "$bsha" ]; then nrun="$brun"; else nrun=$(abrun "$ndol" "$nsha"); fi
+	# BASE and NEW run at the same time unless ABC_PARALLEL=0 (two Dolphins, each on its own profile and run folder; a cached BASE just returns).
+	# Each abrun prints its run name into a file of its own; the records are the same bytes as a serial run's (see TEST_METHOD.md).
+	if [ "${ABC_PARALLEL:-1}" != 0 ] && [ "$nsha" != "$bsha" ]; then
+		pf="$ac/.par.$$"
+		abrun "$bdol" "$bsha" > "$pf.b" & pb=$!
+		abrun "$ndol" "$nsha" > "$pf.n" & pn=$!
+		wait "$pb"; wait "$pn"
+		brun=$(tail -n 1 "$pf.b"); nrun=$(tail -n 1 "$pf.n"); rm -f "$pf.b" "$pf.n"
+		echo "base run $brun ($(basename "$bdol"), sha $bsha)" >&2
+	else
+		brun=$(abrun "$bdol" "$bsha"); echo "base run $brun ($(basename "$bdol"), sha $bsha)" >&2
+		if [ "$nsha" = "$bsha" ]; then nrun="$brun"; else nrun=$(abrun "$ndol" "$nsha"); fi
+	fi
 	echo "new run  $nrun ($(basename "$ndol"), sha $nsha)" >&2
 	# The run inputs of the two gate runs must be the same bytes (audit 6): each run is compared with its own cov reference, never with
 	# the other, and a cached BASE run can come from an older wsx.sh or other settings. A difference is NOT PROVEN, not a rerun of BASE
