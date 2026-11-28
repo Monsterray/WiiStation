@@ -483,7 +483,7 @@ int SaveMcd(int mcd, fileBrowser_file *savepath) {
           if (saveFile_writeFile(&hdrFile, tmp, dataOff + MCD_SIZE) == (int)(dataOff + MCD_SIZE))
             ret = 1;
           free(tmp);
-          return ret;
+          goto count; /* a container save is a save too: count it below */
         }
         free(tmp);
       }
@@ -496,6 +496,7 @@ int SaveMcd(int mcd, fileBrowser_file *savepath) {
   if(saveFile_writeFile(&saveFile, data, MCD_SIZE)==MCD_SIZE)
     ret = 1;
 
+count:
   PERF_INC(mcd_saves);
   PERF_ADD(mcd_save_us, perf_now_us() - t0);
   if (!ret) PERF_INC(mcd_fails);
