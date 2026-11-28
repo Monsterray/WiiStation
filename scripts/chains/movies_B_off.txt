@@ -1,0 +1,17 @@
+CHAIN
+# 2026-11-18 integration: every recorded movie, set B, achievements: off
+14160 sd:/wiistation/bomberman_party_edition_usa_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
+sd:/wiistation/isos/Bomberman - Party Edition (USA)
+Bomberman - Party Edition (USA).cue
+10800 sd:/wiistation/crash_bandicoot_3_warped_play.txt PadAutoAssign=1 ControllerType=0
+sd:/wiistation/isos/Crash Bandicoot 3 - Warped
+Crash Bandicoot 3 - Warped [U] [SCUS-94244].cue
+7200 sd:/wiistation/final_fantasy_vii_1_play.txt PadAutoAssign=1 ControllerType=0
+sd:/wiistation/isos/Final Fantasy VII/Final Fantasy VII 1
+Final Fantasy VII [U] [Disc 1] [SCUS-94163].cue
+7200 sd:/wiistation/gex2_quest_pointer_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
+sd:/wiistation/isos/Gex 2 - Enter the Gecko
+Gex 2 - Enter the Gecko [NTSC-U] [SLUS-00598].ccd
+14400 sd:/wiistation/gran_turismo_2_simulation_mode_v1_2_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
+sd:/wiistation/isos/Gran Turismo 2 (Simulation Mode) (v1.2)
+Gran Turismo 2 (Simulation Mode) (v1.2).cue

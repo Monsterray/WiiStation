@@ -1,0 +1,14 @@
+CHAIN
+# 2026-11-18 integration: every recorded movie, set D, achievements: Achievements=3 AchievementSpectator=1
+14400 sd:/wiistation/vagrant_story_usa_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1 Achievements=3 AchievementSpectator=1
+sd:/wiistation/isos/Vagrant Story (USA)
+Vagrant Story (USA).cue
+14400 sd:/wiistation/crash_team_racing_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1 Achievements=3 AchievementSpectator=1
+sd:/wiistation/isos/Crash Team Racing
+Crash Team Racing [U] [SCUS-94426].cue
+14760 sd:/wiistation/tiger_temple_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1 gpuPlugin=2 Achievements=3 AchievementSpectator=1
+sd:/wiistation/isos/Crash Team Racing
+Crash Team Racing [U] [SCUS-94426].cue
+28800 sd:/wiistation/dino2_readback_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1 Achievements=3 AchievementSpectator=1
+sd:/wiistation/isos/Dino Crisis 2 (USA)
+Dino Crisis 2 (USA).cue

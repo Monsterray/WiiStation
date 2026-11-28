@@ -1,0 +1,5 @@
+CHAIN
+# pilot: Official spectator login check
+1800 sd:/wiistation/spyro_the_dragon_play.txt PadAutoAssign=1 ControllerType=0 Achievements=3 AchievementSpectator=1
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue

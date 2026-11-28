@@ -1,0 +1,11 @@
+CHAIN
+# 2026-11-18 integration: every recorded movie, set E, achievements: off
+35835 sd:/wiistation/crash3_long_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
+sd:/wiistation/isos/Crash Bandicoot 3 - Warped
+Crash Bandicoot 3 - Warped [U] [SCUS-94244].cue
+35761 sd:/wiistation/ctr_vs4_play.txt ControllerType=0 PadType1=4 PadMirror=1 PadAutoAssign=0 PadType2=0 PadType3=1 PadType4=0 PadType5=0 PadType6=0
+sd:/wiistation/isos/Crash Team Racing
+Crash Team Racing [U] [SCUS-94426].cue
+36000 sd:/wiistation/spyro_long_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue

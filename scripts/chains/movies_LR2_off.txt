@@ -1,0 +1,14 @@
+CHAIN
+# integration movie runs for the living-room Wii (achievements off: lab_settings.ini leaves them at 0), games on its card
+14400 sd:/wiistation/spyro_tornado_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+14400 sd:/wiistation/crash_team_racing_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
+sd:/wiistation/isos/Crash Team Racing
+Crash Team Racing [U] [SCUS-94426].cue
+14760 sd:/wiistation/tiger_temple_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1 gpuPlugin=2
+sd:/wiistation/isos/Crash Team Racing
+Crash Team Racing [U] [SCUS-94426].cue
+28800 sd:/wiistation/dino2_readback_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
+sd:/wiistation/isos/Dino Crisis 2 (USA)
+Dino Crisis 2 (USA).cue

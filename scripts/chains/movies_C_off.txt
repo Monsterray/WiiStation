@@ -1,0 +1,17 @@
+CHAIN
+# 2026-11-18 integration: every recorded movie, set C, achievements: off
+14161 sd:/wiistation/legacy_of_kain_soul_reaver_u_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
+sd:/wiistation/isos/Legacy of Kain - Soul Reaver [U]
+Legacy of Kain - Soul Reaver [U] [SLUS-00708].cue
+14400 sd:/wiistation/spyro_the_dragon_play.txt PadAutoAssign=1 ControllerType=0
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+14400 sd:/wiistation/spyro_tornado_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+14163 sd:/wiistation/spyro_the_dragon_2_ripto_s_rage_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
+sd:/wiistation/isos/Spyro the Dragon 2 - Ripto's Rage
+Spyro the Dragon 2 - Ripto's Rage [NTSC-U] [SCUS-94425].ccd
+14400 sd:/wiistation/spyro_the_dragon_3_year_of_the_dragon_usa_rev_1_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
+sd:/wiistation/isos/Spyro the Dragon 3 - Year of the Dragon (USA) (Rev 1)
+Spyro - Year of the Dragon (USA) (Rev 1).cue

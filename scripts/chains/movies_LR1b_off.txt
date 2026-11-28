@@ -1,0 +1,14 @@
+CHAIN
+# integration movie runs for the living-room Wii (achievements off: lab_settings.ini leaves them at 0), games on its card
+10800 sd:/wiistation/crash_bandicoot_3_warped_play.txt PadAutoAssign=1 ControllerType=0
+sd:/wiistation/isos/Crash Bandicoot 3 - Warped
+Crash Bandicoot 3 - Warped [U] [SCUS-94244].cue
+7200 sd:/wiistation/final_fantasy_vii_1_play.txt PadAutoAssign=1 ControllerType=0
+sd:/wiistation/isos/Final Fantasy VII/Final Fantasy VII 1
+Final Fantasy VII [U] [Disc 1] [SCUS-94163].cue
+7200 sd:/wiistation/gex2_quest_pointer_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
+sd:/wiistation/isos/Gex 2 - Enter the Gecko
+Gex 2 - Enter the Gecko [NTSC-U] [SLUS-00598].ccd
+14400 sd:/wiistation/spyro_the_dragon_play.txt PadAutoAssign=1 ControllerType=0
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
