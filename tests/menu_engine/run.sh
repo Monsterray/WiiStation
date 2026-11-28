@@ -35,8 +35,9 @@ bin15=$(mktemp "${TMPDIR:-/tmp}/config_parse_test.XXXXXX") || exit 2
 bin16=$(mktemp "${TMPDIR:-/tmp}/psx_trigger_test.XXXXXX") || exit 2
 bin17=$(mktemp "${TMPDIR:-/tmp}/cdimg_util_test.XXXXXX") || exit 2
 bin18=$(mktemp "${TMPDIR:-/tmp}/resample_test.XXXXXX") || exit 2
+bin19=$(mktemp "${TMPDIR:-/tmp}/ws_file_test.XXXXXX") || exit 2
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/recent_list_dir.XXXXXX") || exit 2
-trap 'rm -f "$bin" "$bin2" "$bin3" "$bin4" "$bin5" "$bin6" "$bin7" "$bin8" "$bin9" "$bin10" "$bin11" "$bin12" "$bin13" "$bin14" "$bin15" "$bin16" "$bin17" "$bin18"; rm -rf "$scratch"' EXIT
+trap 'rm -f "$bin" "$bin2" "$bin3" "$bin4" "$bin5" "$bin6" "$bin7" "$bin8" "$bin9" "$bin10" "$bin11" "$bin12" "$bin13" "$bin14" "$bin15" "$bin16" "$bin17" "$bin18" "$bin19"; rm -rf "$scratch"' EXIT
 
 "$cxx" -std=c++11 -Wall -Wextra -Wno-unused-parameter -O0 \
 	-o "$bin" \
@@ -66,6 +67,13 @@ rc=$((rc + $?))
 	"$root/tests/recent_list_test.c" \
 	"$root/Gamecube/fileBrowser/recent_list.c" || exit 2
 "$bin3" "$scratch"
+rc=$((rc + $?))
+
+# The atomic replace of settings.ini and players.ini (Gamecube/ws_file.c): new, replace, failed write, long name, recovery.
+"$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$bin19" \
+	"$root/tests/ws_file_test.c" \
+	"$root/Gamecube/ws_file.c" || exit 2
+"$bin19" "$scratch"
 rc=$((rc + $?))
 
 # The cover pack index lookup (binary search of index.txt); the real pack's index too when it is here.

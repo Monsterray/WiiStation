@@ -41,6 +41,7 @@
 #include "boot_guard.h"   /* start-up's watchdog, until the HBC agent's */
 #include "hbc_home.h"
 #include "players.h"       /* playerSeat: players.ini */
+#include "ws_file.h"       /* ws_atomic_open/_recover: settings.ini, players.ini */
 #include "ach_players.h"   /* who plays, for the achievements */
 #include <network.h>
 extern "C" void __exception_setreload(int t);
@@ -685,6 +686,14 @@ static bool labSettings(void)
 	return lab_active() && !stat(LAB_SETTINGS, &s);
 }
 
+/* A save cut off between its remove and rename leaves only <path>.tmp: put it back before a read.
+ * Never in a lab run: lab runs do not change the Wii's own files (the next normal boot recovers it). */
+static void recover_save(const char *path)
+{
+	if (!lab_active())
+		ws_atomic_recover(path);
+}
+
 /* A lab run that brings no share of its own (smbipaddr empty) uses the one the Wii's own
  * settings.ini holds: the login is read where it already lives and goes nowhere, so a lab
  * run on a player's Wii can open the share without the PC sending or the card gaining it.
@@ -971,6 +980,7 @@ void loadSettings(int argc, char *argv[])
 		if(configFile_init(configFile_file)) {                //only if device initialized ok
             memset(Config.PatchesDir, '\0', sizeof(Config.PatchesDir));
             strcpy(Config.PatchesDir, "usb:/wiistation/ppf/");
+			recover_save("usb:/wiistation/settings.ini");
 			FILE* f = fopen( "usb:/wiistation/settings.ini", "r" );  //attempt to open file
 			if(f) {        //open ok, read it
 				readSettingsIni(f);
@@ -991,6 +1001,7 @@ void loadSettings(int argc, char *argv[])
             memset(Config.PatchesDir, '\0', sizeof(Config.PatchesDir));
             strcpy(Config.PatchesDir, "sd:/wiistation/ppf/");
             // add xjsxjs197 end
+			recover_save("sd:/wiistation/settings.ini");
 			FILE* f = fopen( "sd:/wiistation/settings.ini", "r" );  //attempt to open file
 			if(f) {        //open ok, read it
 				readSettingsIni(f);
@@ -1849,6 +1860,7 @@ static bool loadSeparatelySettingItem(const char* settingPathBuf)
 {
     struct stat s;
     fileBrowser_file* configFile_file;
+    recover_save(settingPathBuf);
     if (stat(settingPathBuf, &s))
     {
         return false;
@@ -2193,6 +2205,7 @@ static void readPlayers(void)
 {
 	char path[40];
 	snprintf(path, sizeof path, "%s:/wiistation/players.ini", playersDev);
+	recover_save(path);
 	FILE* f = fopen(path, "r");
 	if (!f)
 		return;
@@ -2221,7 +2234,7 @@ static void readPlayers(void)
  * when one changed since the file was read or written (the seats are not written). */
 bool writePlayers(void)
 {
-	char path[40];
+	char path[40], tmp[48];
 	bool changed = playersLinksChanged;
 	players_used();
 	for (int i = 0; i < OPTION_COUNT; i++)
@@ -2229,24 +2242,25 @@ bool writePlayers(void)
 	if (!changed)
 		return true;
 	snprintf(path, sizeof path, "%s:/wiistation/players.ini", playersDev);
-	FILE* f = fopen(path, "wb");
+	FILE* f = ws_atomic_open(path, tmp, sizeof tmp);   /* a power cut keeps the old file */
 	if (!f)
 		return false;
 	fprintf(f, "; WiiStation: the Miis last seated, the Official Mii and the accounts linked to Miis.\n"
 	           "; The seats are not kept: every seat is empty when WiiStation starts. The Players menu writes this file.\n"
 	           "; SETTINGS.md (Players) tells the keys.\n");
 	for (int i = 0; i < OPTION_COUNT; i++)
-		if (isPlayersRow(i) && OPTIONS[i].value) {
-			if (!isSeat(i))
-				fprintf(f, "%s = \"%s\"\n", OPTIONS[i].key, OPTIONS[i].value);
-			settingRemember(i);
-		}
+		if (isPlayersRow(i) && OPTIONS[i].value && !isSeat(i))
+			fprintf(f, "%s = \"%s\"\n", OPTIONS[i].key, OPTIONS[i].value);
 	const char *key, *name;
 	fprintf(f, "\n[Accounts]\n; A Mii's RetroAchievements account: achievements/ra/<name>.ini, \"*\" ra_account.ini\n");
 	for (int i = 0; (key = players_link_at(i, &name)); i++)
 		fprintf(f, "%s = \"%s\"\n", key, name);
+	if (ws_atomic_commit(f, tmp, path))
+		return false;   /* nothing is marked saved: the next save tries again */
+	for (int i = 0; i < OPTION_COUNT; i++)
+		if (isPlayersRow(i) && OPTIONS[i].value)
+			settingRemember(i);
 	playersLinksChanged = 0;
-	fclose(f);
 	return true;
 }
 
@@ -2267,9 +2281,14 @@ static void writeSettingLines(FILE* f){
 	}
 }
 
-/* A save to a settings file: from here the menu's values are the file's, so none is unsaved. */
+/* A save to a settings file. The caller calls settingsSaved() once the file is committed. */
 void writeConfig(FILE* f){
 	writeSettingLines(f);
+}
+
+/* settings.ini was written (writeConfig) and committed: from here the menu's values are the
+ * file's, so none is unsaved. Not after a failed save: the changes stay unsaved. */
+void settingsSaved(void){
 	for (int i = 0; i < OPTION_COUNT; i++)
 		settingRemember(i);
 	settingBaseSet = true;
@@ -2308,10 +2327,7 @@ int writeGameConfig(FILE* f){
 			fprintf(f, "%s = %d\n", OPTIONS[i].key, *OPTIONS[i].value);
 		n++;
 	}
-	for (int i = 0; i < OPTION_COUNT; i++)
-		settingRemember(i);
-	settingBaseSet = true;
-	return n;
+	return n;   /* the caller calls settingsSaved() once the file is committed */
 }
 
 /* The settings written into a save state: a copy, not a save, so the menu's changes stay unsaved. */

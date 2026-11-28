@@ -32,6 +32,7 @@
 #include "MenuContext.h"
 #include "MenuTypes.h"
 #include "../perf_prof.h"
+#include "../ws_file.h"	/* ws_atomic_open: settings.ini */
 #include "SettingsFrame.h"
 #include "OptionsFrame.h"
 #include "MenuEngine.h"	/* before Button.h: its include guard is BUTTON_H, a name the engine uses */
@@ -438,6 +439,7 @@ void Func_SelectLanguage()
 }
 
 extern void writeConfig(FILE* f);
+extern void settingsSaved(void);   /* GamecubeMain.cpp: after a committed writeConfig */
 
 void Func_SaveSettingsSD()
 {
@@ -451,12 +453,15 @@ void Func_SaveSettingsSD()
 		return;
 	}
 	if(configFile_init(configFile_file)) {                //only if device initialized ok
-		FILE* f = fopen( "sd:/wiistation/settings.ini", "wb" );  //attempt to open file
+		char tmp[48];
+		FILE* f = ws_atomic_open("sd:/wiistation/settings.ini", tmp, sizeof tmp);   /* a power cut keeps the old file */
 		if(f) {
 			writeConfig(f);                                   //write out the config
-			fclose(f);
-			menu::MessageBox::getInstance().setMessage("Saved settings to SD");
-			return;
+			if (!ws_atomic_commit(f, tmp, "sd:/wiistation/settings.ini")) {
+				settingsSaved();   /* only now: a failed save leaves the changes unsaved */
+				menu::MessageBox::getInstance().setMessage("Saved settings to SD");
+				return;
+			}
 		}
 	}
 	menu::MessageBox::getInstance().setMessage("Error saving settings to SD");
@@ -474,12 +479,15 @@ void Func_SaveSettingsUSB()
 		return;
 	}
 	if(configFile_init(configFile_file)) {                //only if device initialized ok
-		FILE* f = fopen( "usb:/wiistation/settings.ini", "wb" ); //attempt to open file
+		char tmp[48];
+		FILE* f = ws_atomic_open("usb:/wiistation/settings.ini", tmp, sizeof tmp);   /* a power cut keeps the old file */
 		if(f) {
 			writeConfig(f);                                   //write out the config
-			fclose(f);
-			menu::MessageBox::getInstance().setMessage("Saved settings to USB");
-			return;
+			if (!ws_atomic_commit(f, tmp, "usb:/wiistation/settings.ini")) {
+				settingsSaved();   /* only now: a failed save leaves the changes unsaved */
+				menu::MessageBox::getInstance().setMessage("Saved settings to USB");
+				return;
+			}
 		}
 	}
 	menu::MessageBox::getInstance().setMessage("Error saving settings to USB");
@@ -504,14 +512,17 @@ void Func_SaveSettingsSeparately()
 	const char* dev = usb ? "USB" : "SD";
 	snprintf(settingPathBuf, sizeof settingPathBuf, "%s:/wiistation/settings/%s.ini", usb ? "usb" : "sd", CdromId);
 	if (fileBrowser_libfat_init(usb ? &saveDir_libfat_USB : &saveDir_libfat_Default)) {   //only if device initialized ok
+		char tmp[72];
 		makeParentDirs(settingPathBuf);
-		FILE* f = fopen(settingPathBuf, "wb");
+		FILE* f = ws_atomic_open(settingPathBuf, tmp, sizeof tmp);   /* a power cut keeps the old file */
 		if (f) {
 			int n = writeGameConfig(f);
-			fclose(f);
-			snprintf(msg, sizeof msg, "This game: %d setting(s) saved to %s", n, dev);
-			menu::MessageBox::getInstance().setMessage(msg);
-			return;
+			if (!ws_atomic_commit(f, tmp, settingPathBuf)) {
+				settingsSaved();   /* only now: a failed save leaves the changes unsaved */
+				snprintf(msg, sizeof msg, "This game: %d setting(s) saved to %s", n, dev);
+				menu::MessageBox::getInstance().setMessage(msg);
+				return;
+			}
 		}
 	}
 	snprintf(msg, sizeof msg, "Error saving settings to %s", dev);

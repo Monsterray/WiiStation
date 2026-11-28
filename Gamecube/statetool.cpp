@@ -53,7 +53,6 @@ extern "C" {
 }
 extern char AutobootROM[1024];
 extern char AutobootPath[1024];
-void writeConfig(FILE *f);
 void writeConfigCopy(FILE *f);   /* GamecubeMain.cpp: a copy for a state, not a save */
 
 enum { ST_SAVE = 1, ST_LOAD, ST_CHECK, ST_FP, ST_SWAP };
