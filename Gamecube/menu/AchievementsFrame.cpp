@@ -57,6 +57,7 @@
 #include "../players.h"
 #include "../ach_shot.h"
 #include "../ach_picture.h"
+#include "../utf8_cut.h"
 #include "../../achievements.h"
 #ifdef HW_RVL
 #include "../ach_badge.h"
@@ -128,7 +129,7 @@ void clip(char *s, float scale, int maxw, bool always = false)
 		return;
 	size_t n = strlen(s);
 	while (n > 0 && width(s, scale) + width("...", scale) > maxw)
-		s[--n] = '\0';
+		n = utf8_drop_last(s, n);   /* a whole character: never a part of a UTF-8 sequence */
 	strcat(s, "...");
 }
 

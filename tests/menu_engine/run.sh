@@ -166,6 +166,11 @@ rc=$((rc + $?))
 "$bin16"
 rc=$((rc + $?))
 
+# The achievement title cutters' step (Gamecube/utf8_cut.h): accented, CJK and 4-byte titles never cut inside a character.
+"$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$scratch/utf8_cut_test" "$root/tests/utf8_cut_test.c" || exit 2
+"$scratch/utf8_cut_test"
+rc=$((rc + $?))
+
 # The .sub read cache (sub_cache.c) against direct reads of every sector, window reads, a failed window.
 "$cc" -std=c11 -Wall -Wextra -O2 -o "$bin13" \
 	"$root/tests/sub_cache_test.c" \

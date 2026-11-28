@@ -24,6 +24,7 @@
 #include "ach_shot.h"
 #include "perf_prof.h"
 #include "players.h"
+#include "utf8_cut.h"
 #ifdef HW_RVL
 #include "ach_badge.h"   /* RetroAchievements badge pictures (Official mode) */
 #endif
@@ -542,8 +543,9 @@ static void fit(char *s, size_t size, float scale, int width)
 	size_t len = strlen(s);
 	if (text_w(s, scale) <= width) return;
 	snprintf(cut, sizeof cut, "%s", s);
+	len = strlen(cut);
 	while (len > 0) {
-		cut[--len] = 0;
+		len = utf8_drop_last(cut, len);   /* a whole character: never a part of a UTF-8 sequence */
 		while (len > 0 && cut[len - 1] == ' ') cut[--len] = 0;
 		snprintf(s, size, "%s...", cut);
 		if (text_w(s, scale) <= width) return;
