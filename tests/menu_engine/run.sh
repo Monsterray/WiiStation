@@ -220,7 +220,7 @@ if [ -n "${pyt:-}" ]; then
 	# The explorer's PBP/CBN readers (disc_serial.c) against the emulator's (cdriso.c, copied out by cdriso_extract.py)
 	# on the same images: small generated ones, and the library's real .pbp/.cbn when it is on this PC.
 	# Not $LIB: the Windows linker reads that variable.
-	games="${GAME_LIBRARY:-C:/wiistation-lib/games}"
+	games="${GAME_LIBRARY:-C:/wiistation-lib}/games"
 	if [ -d "$games/Formats" ]; then set -- "$games"; else echo "container_ab: library images skipped ($games/Formats not found)"; set --; fi
 	z="$root/deps/libchdr/deps/zlib-1.3.1"
 	mkdir -p "$scratch/zlib" "$scratch/cab"
