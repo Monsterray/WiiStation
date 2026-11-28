@@ -217,6 +217,28 @@ if [ -n "${pyt:-}" ]; then
 	PYTHONUTF8=0 "$pyt" "$root/tests/disc_serial_py_test.py" > "$scratch/py_utf8_0.txt" || { cat "$scratch/py_utf8_0.txt"; rc=$((rc + 1)); }
 	PYTHONUTF8=1 "$pyt" "$root/tests/disc_serial_py_test.py" > "$scratch/py_utf8_1.txt" || { cat "$scratch/py_utf8_1.txt"; rc=$((rc + 1)); }
 	"$pyt" "$root/tests/disc_serial_test.py" >/dev/null 2>&1 || { echo "FAIL: tests/disc_serial_test.py"; rc=$((rc + 1)); }
+	# The explorer's PBP/CBN readers (disc_serial.c) against the emulator's (cdriso.c, copied out by cdriso_extract.py)
+	# on the same images: small generated ones, and the library's real .pbp/.cbn when it is on this PC.
+	# Not $LIB: the Windows linker reads that variable.
+	games="${GAME_LIBRARY:-C:/wiistation-lib/games}"
+	if [ -d "$games/Formats" ]; then set -- "$games"; else echo "container_ab: library images skipped ($games/Formats not found)"; set --; fi
+	z="$root/deps/libchdr/deps/zlib-1.3.1"
+	mkdir -p "$scratch/zlib" "$scratch/cab"
+	if "$pyt" "$root/tests/cdriso_extract.py" "$root/cdriso.c" "$scratch/cdriso_containers.c" &&
+	   "$pyt" "$root/tests/container_ab_fixtures.py" "$scratch/cab" "$@" &&
+	   (for c in inflate inftrees inffast adler32 crc32 zutil; do
+		"$cc" -std=gnu11 -w -O2 -D_CRT_SECURE_NO_WARNINGS -I"$z" -c "$z/$c.c" -o "$scratch/zlib/$c.o" || exit 1
+	    done) &&
+	   "$cc" -std=gnu11 -Wall -Wextra -Wno-sign-compare -Wno-unused-parameter -O2 -D_CRT_SECURE_NO_WARNINGS \
+		-I"$root" -I"$z" -o "$scratch/container_ab_test" \
+		"$root/tests/container_ab_test.c" "$scratch/cdriso_containers.c" \
+		"$root/Gamecube/fileBrowser/m3u.c" "$root/cdimg_util.c" "$root/cd_formats.c" "$root/cd_boot.c" "$scratch"/zlib/*.o; then
+		"$scratch/container_ab_test" "$scratch/cab/list.tsv" > "$scratch/cab.txt"; crc=$?
+		grep -v "^same " "$scratch/cab.txt"
+		rc=$((rc + crc))
+	else
+		echo "FAIL: container_ab_test did not build"; rc=$((rc + 1))
+	fi
 else
 	echo "disc_serial_py: SKIPPED (no python 3.8+ on PATH)"
 fi
