@@ -44,6 +44,8 @@ import zipfile
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 STAGE = REPO / ".runs" / "wii_install"
+sys.path.insert(0, str(REPO / "scripts"))
+import wsversion  # noqa: E402
 
 
 def dev_version(dol):
@@ -55,7 +57,7 @@ def dev_version(dol):
                                                     text=True, stderr=subprocess.DEVNULL).strip())
     except (subprocess.CalledProcessError, OSError):
         pass
-    ver = re.search(r'WIISTATION_VERSION "([^"]+)"', (root / "Gamecube/version.h").read_text()).group(1)
+    ver = wsversion.from_header(root)
     git = ["git", "-C", str(root)]
     rev = subprocess.check_output(git + ["rev-parse", "--short", "HEAD"], text=True).strip()
     dirty = subprocess.check_output(git + ["status", "--porcelain", "--untracked-files=no", "--", ".", ":!deps"], text=True).strip()

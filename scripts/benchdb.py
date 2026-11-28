@@ -29,6 +29,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import chain_table  # noqa: E402
 from cliutil import flag  # noqa: E402
+from wsversion import from_dol, parse_header  # noqa: E402
 
 REPO = chain_table.REPO
 DB = os.environ.get('WSX_BENCHDB', os.path.join(REPO, 'baselines', 'bench.sqlite'))
@@ -78,8 +79,7 @@ def git(*args):
 
 
 def version_at(sha):
-    m = re.search(r'WIISTATION_VERSION "([^"]+)"', git('show', sha + ':Gamecube/version.h'))
-    return m.group(1) if m else None
+    return parse_header(git('show', sha + ':Gamecube/version.h'))
 
 
 def preset_of(g):
@@ -141,9 +141,9 @@ def ingest(db, run, note=None, quiet=False):
     sha = info.get('commit')
     dol = os.path.join(run, 'boot.dol')
     if not version and os.path.isfile(dol):   # older builds: the version string compiled into the DOL
-        m = re.search(rb'WiiStation (\d+\.\d+\.\d+)', open(dol, 'rb').read())
-        if m:
-            version, src = m.group(1).decode(), 'dol'
+        version = from_dol(dol)
+        if version:
+            src = 'dol'
     if not version and sha:
         version, src = version_at(sha.split('+')[0]), 'commit'
     if not version and build:   # older logs: the last commit before the build's date

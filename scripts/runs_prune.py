@@ -15,14 +15,15 @@ Without --apply it only prints what it would delete. Landmarks are listed in .ru
 import collections
 import os
 import pathlib
-import re
 import shutil
 import sys
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from wsversion import from_dol, minor  # noqa: E402
+
 RUNS = pathlib.Path(__file__).resolve().parents[1] / ".runs"
 BIG = 1 << 20
-VERSION = re.compile(rb"\x00([45]\.\d{1,2}\.\d{1,2})\x00")
 
 
 def version(run, cache={}):
@@ -31,10 +32,9 @@ def version(run, cache={}):
         st = dol.stat()
         k = (st.st_size, int(st.st_mtime))
         if k not in cache:
-            m = VERSION.search(dol.read_bytes())
-            cache[k] = m.group(1).decode() if m else None
+            cache[k] = from_dol(dol)
         if cache[k]:
-            return ".".join(cache[k].split(".")[:2])
+            return minor(cache[k])
     return "day " + time.strftime("%Y-%m-%d", time.localtime(when(run)))
 
 

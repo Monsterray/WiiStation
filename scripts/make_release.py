@@ -16,7 +16,6 @@ Prints the zip's file list and its sha256.
 import argparse
 import hashlib
 import pathlib
-import re
 import subprocess
 import sys
 import time
@@ -25,6 +24,7 @@ import zipfile
 REPO = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "scripts"))
 import wii_install  # noqa: E402
+import wsversion  # noqa: E402
 
 NOTES = {"isos": "Put your PlayStation games here, one folder per game.",
          "bios": "Put a PlayStation BIOS here (scph*.bin) to boot through it."}
@@ -39,7 +39,7 @@ def main():
     ap.add_argument("--dol", type=pathlib.Path, default=REPO / "Gamecube/WiiSXRX_Release.dol")
     ap.add_argument("--allow-dirty", action="store_true", help="package although tracked files have changes")
     o = ap.parse_args()
-    ver = re.search(r'WIISTATION_VERSION "([^"]+)"', (REPO / "Gamecube/version.h").read_text()).group(1)
+    ver = wsversion.from_header(REPO)
     if not o.dol.is_file():
         sys.exit(f"{o.dol}: no such file (bash scripts/wsx.sh build release)")
     if o.dol.read_bytes().find(ver.encode()) < 0:
