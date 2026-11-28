@@ -257,6 +257,9 @@ static void waitForARelease()
 			WUPCData* data = WUPC_Data(i);
 			if (data != NULL && data->button & WPAD_CLASSIC_BUTTON_A) buttonHeld++;
 
+			/* USB pad: Gui::draw's Focus::updateFocus formats the HID buffer each frame (as FocusManager and MenuGlue read it) */
+			if (hidControllerConnected && ((PADStatus*)HID_MEM2_PAD_BUFF)[i].button & PAD_BUTTON_A) buttonHeld++;
+
 			if(i == 0)
 			{
 				const WiiDRCData* data = WiiDRC_Data();
