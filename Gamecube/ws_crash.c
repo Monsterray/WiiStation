@@ -13,6 +13,7 @@
  */
 #include <gccore.h>
 #include <ogc/machine/processor.h>   /* mfspr */
+#include <ogc/lwp_watchdog.h>        /* gettime, diff_ticks: uptime_ms */
 #include <string.h>
 #include <stdio.h>
 #include "ogc_compat.h"              /* WS_LIBOGC3 */
@@ -28,9 +29,69 @@ extern int lab_active(void);       /* lab_net.c */
 extern void lab_report(void);
 void hbc_agent_fatal(u32 code, const char *fmt, ...) __attribute__((noreturn));   /* hbc_agent.h */
 
-static int ram_word(u32 a)
+/* len bytes at a lie in cached MEM1 or MEM2 (the agent's agent_ram rule). */
+static int ram(u32 a, u32 len)
 {
-	return !(a & 3) && ((a >= 0x80000000 && a < 0x81800000) || (a >= 0x90000000 && a < 0x94000000));
+	return (a >= 0x80000000 && a < 0x81800000 && len <= 0x81800000 - a) ||
+	       (a >= 0x90000000 && a < 0x94000000 && len <= 0x94000000 - a);
+}
+
+/* When WiiStation started, for the block's uptime_ms. The agent counts from hbc_agent_init(),
+ * whose start time it keeps to itself; this constructor runs a little earlier, before main(). */
+static u64 ws_start_ticks;
+
+__attribute__((constructor))
+static void ws_crash_clock_start(void)
+{
+	ws_start_ticks = gettime();
+}
+
+/* Fill the crash block the way the agent's agent_record_kind() does for an exception (kind
+ * HBC_CRASH_EXCEPTION, code 0), unless the agent already recorded this one (same pc). Both
+ * library branches below only unpack their context and call this. Runs inside the exception:
+ * integer code only. */
+static void ws_record(u32 exid, u32 pc, u32 msr, u32 lr, u32 cr, u32 ctr, u32 sp,
+		     const char *reason)
+{
+	hbc_crash_block *b = (hbc_crash_block *)HBC_CRASH_ADDR;
+	u32 i;
+
+	if (b->magic == HBC_CRASH_MAGIC && b->check == hbc_crash_check(b) && b->pc == pc)
+		return;
+	memset(b, 0, sizeof *b);
+	b->magic = HBC_CRASH_MAGIC;
+	b->version = HBC_CRASH_VERSION;
+	b->kind = HBC_CRASH_EXCEPTION;
+	b->code = 0;   /* the agent's exception records carry no code either */
+	b->exception = exid;
+	b->pc = pc;
+	b->msr = msr;
+	b->lr = lr;
+	b->cr = cr;
+	b->ctr = ctr;
+	b->dar = mfspr(19);
+	b->dsisr = mfspr(18);
+	b->sp = sp;
+	b->uptime_ms = ws_start_ticks ? (u32)ticks_to_millisecs(diff_ticks(ws_start_ticks, gettime())) : 0;
+	/* Return addresses up the stack chain, as the agent walks it, with one addition: libogc's
+	 * exception stub links its frame with a physical back chain (exception_handler.S,
+	 * `clrlwi r4,sp,2; stwu r4,...`), so a crash inside a handler (the MSR[RI] clear path)
+	 * would stop the agent's walk there. OR-ing 0x80000000 maps a physical MEM1/MEM2 address
+	 * to its cached view and leaves a cached one unchanged. The read at next + 4 is checked. */
+	for (i = 0; i < HBC_CRASH_FRAMES && !(sp & 3) && ram(sp, 4); i++) {
+		u32 next = *(u32 *)sp;
+		if (!next || (next & 3))
+			break;
+		next |= 0x80000000;
+		if (!ram(next, 8) || next <= sp)
+			break;
+		b->frames[i] = *(u32 *)(next + 4);
+		sp = next;
+	}
+	strcpy(b->app, "WiiStation");
+	strncpy(b->reason, reason, sizeof b->reason - 1);
+	b->check = hbc_crash_check(b);
+	DCFlushRange(b, sizeof *b);
 }
 
 #if WS_LIBOGC3
@@ -46,38 +107,8 @@ static PPCExcptPanicFn ws_prev_panic;
 
 static void ws_crash_panic(unsigned exid, PPCContext *ctx)
 {
-	hbc_crash_block *b = (hbc_crash_block *)HBC_CRASH_ADDR;
-	u32 sp = ctx->gpr[1], i;
-
-	if (!(b->magic == HBC_CRASH_MAGIC && b->check == hbc_crash_check(b) && b->pc == ctx->pc)) {
-		memset(b, 0, sizeof *b);
-		b->magic = HBC_CRASH_MAGIC;
-		b->version = HBC_CRASH_VERSION;
-		b->kind = HBC_CRASH_EXCEPTION;
-		b->exception = exid;
-		b->pc = ctx->pc;
-		b->msr = ctx->msr;
-		b->lr = ctx->lr;
-		b->cr = ctx->cr;
-		b->ctr = ctx->ctr;
-		b->dar = mfspr(19);
-		b->dsisr = mfspr(18);
-		b->sp = sp;
-		for (i = 0; i < HBC_CRASH_FRAMES && ram_word(sp); i++) {
-			u32 next = *(u32 *)sp;
-			if (!next)
-				break;
-			next |= 0x80000000;   /* an exception frame's back chain is a physical address */
-			if (!ram_word(next) || next <= sp)
-				break;
-			b->frames[i] = *(u32 *)(next + 4);
-			sp = next;
-		}
-		strcpy(b->app, "WiiStation");
-		strcpy(b->reason, "no HBC agent hook in front (ws_crash)");
-		b->check = hbc_crash_check(b);
-		DCFlushRange(b, sizeof *b);
-	}
+	ws_record(exid, ctx->pc, ctx->msr, ctx->lr, ctx->cr, ctx->ctr, ctx->gpr[1],
+		  "no HBC agent hook in front (ws_crash)");
 	if (ws_prev_panic)
 		ws_prev_panic(exid, ctx);
 }
@@ -97,38 +128,10 @@ void __real_c_default_exceptionhandler(frame_context *ctx);
 void __wrap_c_default_exceptionhandler(frame_context *ctx)
 {
 	static const u8 vector[] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 0x0c, 0x0d, 0x0f, 0x13, 0x14, 0x17 };
-	hbc_crash_block *b = (hbc_crash_block *)HBC_CRASH_ADDR;
-	u32 n = ctx->EXCPT_Number, sp = ctx->GPR[1], i;
+	u32 n = ctx->EXCPT_Number;
 
-	if (!(b->magic == HBC_CRASH_MAGIC && b->check == hbc_crash_check(b) && b->pc == ctx->SRR0)) {
-		memset(b, 0, sizeof *b);
-		b->magic = HBC_CRASH_MAGIC;
-		b->version = HBC_CRASH_VERSION;
-		b->kind = HBC_CRASH_EXCEPTION;
-		b->exception = n < sizeof vector ? vector[n] : n;
-		b->pc = ctx->SRR0;
-		b->msr = ctx->SRR1;
-		b->lr = ctx->LR;
-		b->cr = ctx->CR;
-		b->ctr = ctx->CTR;
-		b->dar = mfspr(19);
-		b->dsisr = mfspr(18);
-		b->sp = sp;
-		for (i = 0; i < HBC_CRASH_FRAMES && ram_word(sp); i++) {
-			u32 next = *(u32 *)sp;
-			if (!next)
-				break;
-			next |= 0x80000000;   /* an exception frame's back chain is a physical address */
-			if (!ram_word(next) || next <= sp)
-				break;
-			b->frames[i] = *(u32 *)(next + 4);
-			sp = next;
-		}
-		strcpy(b->app, "WiiStation");
-		strcpy(b->reason, "past the agent's hook (MSR[RI] clear?)");
-		b->check = hbc_crash_check(b);
-		DCFlushRange(b, sizeof *b);
-	}
+	ws_record(n < sizeof vector ? vector[n] : n, ctx->SRR0, ctx->SRR1, ctx->LR, ctx->CR, ctx->CTR,
+		  ctx->GPR[1], "past the agent's hook (MSR[RI] clear?)");
 	__real_c_default_exceptionhandler(ctx);
 }
 #endif
