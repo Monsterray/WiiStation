@@ -449,9 +449,9 @@ static int ciso_frame(void *ctx, unsigned long lba, unsigned char *frame)
 			return 0;
 		if (le32(e) & 0x80000000u)
 		{
-			if (size != c->bsize)
+			if (size < c->bsize)		/* a stored block's span may include its index-alignment padding */
 				return 0;
-			memcpy(c->buf, c->in, size);
+			memcpy(c->buf, c->in, c->bsize);
 		}
 		else if (!inflate_block(c->in, (unsigned)size, c->buf, c->bsize))
 			return 0;

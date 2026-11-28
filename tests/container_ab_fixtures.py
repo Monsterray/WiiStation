@@ -174,11 +174,10 @@ def main():
     os.makedirs(out, exist_ok=True)
     a = volume("SLUS_005.06")
     b = volume("SCUS_944.23")
-    # KNOWN: a divergence found by this test and not fixed yet (the test checks it is still there; remove the
-    # note when a reader is changed). align5: a stored block's index span includes its padding to 32 bytes
-    # (2352 + 16); cdriso reads the span and uses the first 2352 bytes, disc_serial's ciso_frame wants the span to
-    # be exactly the block size and fails the sector. The library's CBNs are align 0, where the two agree.
-    KNOWN = "disc_serial ciso_frame fails a stored block padded by the index alignment; cdriso reads it"
+    # A row's 4th field marks a KNOWN divergence (the test then checks it is still there). None today. align5
+    # covers a stored block whose index span includes its padding to 32 bytes (2352 + 16): both readers use
+    # the first 2352 bytes (ciso_frame refused it until this test found it).
+    KNOWN = None
     images = [
         ("deflate.pbp", pbp([psisoimg(a)]), "SLUS00506", None),
         ("stored.pbp", pbp([psisoimg(a, stored_all=True)]), "SLUS00506", None),
