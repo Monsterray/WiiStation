@@ -211,11 +211,12 @@ Start from the verdict (`scripts/run_verdict.py`, 2026-11-09): the last lines of
 | CHECK | finished, but something looks wrong; up to 4 reasons with `file:line` | read the log at that line, or `wsx.sh triage NAME` |
 | NO-RESULTS | no perf.log, or no game reached its perf block | `wsx.sh triage NAME`; run.log's start (staging, shell) |
 | DIFFERS | with `--base`: frames (`frame_compare.py`) or audio (`wav_compare.py --exact`) not the same | `wsx.sh frames A B --crop` -- mind the off-by-one dump numbering below |
+| WII-LOST | `scripts/wii_run.py` only: the queue job never finished, or the Wii did not come back to HBC (what did come back is under it, `results:`) | `wiibench.py status`; the Wii needs a power cycle, never a forced one |
 
 `--base NAME` (run, chain) adds speed per game against that run (matched by position and
 name), and frames/audio when both runs have them. `wsx.sh wait NAME [--timeout S]` blocks until
 a background run's verdict exists and prints it (exit 0 OK, 1 CHECK/DIFFERS, 2 NO-RESULTS,
-3 ended without a verdict, 4 still running: call it again). The run writes `running` at start
+3 ended without a verdict or WII-LOST, 4 still running: call it again). The run writes `running` at start
 and the verdict removes it, so `wait` never returns the verdict of an earlier run of that name.
 
 | command | answers |

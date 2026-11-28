@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""run_verdict.py RUN_DIR [--base RUN_DIR] [--menu-rc N]
+"""run_verdict.py RUN_DIR [--base RUN_DIR] [--menu-rc N] [--no-write]
 
 The last thing wsx.sh run / chain / menu print: one VERDICT line and at most 6 lines under it,
 so a reader (a person, or a model with a small context) knows from the end of the output whether
@@ -12,6 +12,7 @@ written last and is what `wsx.sh wait NAME` waits for.
   status CHECK     the run finished but something looks wrong: the reasons follow, file:line
   status NO-RESULTS  no perf.log, or no game reached its perf block
   status DIFFERS   (with --base) frames or audio are not the same as the base run's
+  status WII-LOST  (wii_run.py only, through write_verdict) the queue job never finished or the Wii did not come back
 
 --base RUN_DIR: also compare with an earlier run of the same test -- the speed change per game
 (matched by name), frames (frame_compare.py, when both runs dumped frames) and audio
@@ -19,8 +20,9 @@ written last and is what `wsx.sh wait NAME` waits for.
 A chain with a game from the share and the same game from the card also gets audio_silence.py's verdict.
 --menu-rc N: a menu comparison's result (menu_compare.py: 0 same, 1 differs, 2 the walk did not
 move, other: failed).
+--no-write: print the verdict only; no verdict.txt / verdict.json, and `running` stays (wii_run.py, for a lost Wii).
 
-Exit code: 0 OK, 1 CHECK or DIFFERS, 2 NO-RESULTS. Standard library only.
+Exit code: 0 OK, 1 CHECK or DIFFERS, 2 NO-RESULTS (3 WII-LOST, wii_run.py). Standard library only.
 """
 import argparse
 import glob
@@ -245,6 +247,7 @@ def main():
     ap.add_argument('run')
     ap.add_argument('--base')
     ap.add_argument('--menu-rc', type=int)
+    ap.add_argument('--no-write', action='store_true')
     a = ap.parse_args()
     d = a.run.rstrip('/\\')
     name = os.path.basename(d)
@@ -337,11 +340,7 @@ def main():
                 if code != 0 and status == 'OK':
                     status = 'DIFFERS'
 
-    head = f'VERDICT {name}: {status}'
-    if games_txt:
-        head += ' | ' + games_txt
-    if extra:
-        head += ' | ' + ', '.join(extra)
+    summary = ' | '.join(s for s in (games_txt, ', '.join(extra)) if s)
     body = ['  ' + r[:150] for r in reasons[:4]] + ['  ' + c for c in cmp_lines]
     if os.path.isfile(os.path.join(d, 'triage.txt')):
         body.append('  triage: ' + os.path.join(d, 'triage.txt'))
@@ -351,13 +350,31 @@ def main():
         body.append('  next: wsx.sh triage %s   (or read run.log / perf.log at the lines above)' % name)
     elif rows and len(rows) > 1:
         body.append('  next: wsx.sh table %s [--detail gpu|tex|cpu|lc|pmc] for where the time went' % name)
-    lines = [head] + body[:6]
-    print('\n'.join(lines))
+    return write_verdict(d, status, summary, body,
+                         rc=rc, reasons=reasons, base=a.base,
+                         games=[dict(name=n, vblanks=v, speed=s) for n, v, s in (rows or [])],
+                         frames=nf, compare=cmp_lines, write=not a.no_write)
+
+
+EXIT = {'OK': 0, 'CHECK': 1, 'DIFFERS': 1, 'NO-RESULTS': 2, 'WII-LOST': 3}
+
+
+def write_verdict(d, status, summary='', body=(), write=True, **fields):
+    """The one writer of a verdict: prints "VERDICT NAME: STATUS | SUMMARY" and at most 6 body lines, writes the same
+    lines to RUN_DIR/verdict.txt and STATUS (+ fields) to RUN_DIR/verdict.json (last, atomic: `wsx.sh wait` keys on
+    it). NAME is the run folder's name. wii_run.py uses it for the outcomes no run file shows (the job was not queued
+    or never finished: NO-RESULTS / WII-LOST; the Wii did not come back: WII-LOST). Returns the exit code.
+    write=False (--no-write) only prints: wii_run.py reads what came back from a lost Wii without a verdict.json that
+    `wsx.sh wait` would take before its WII-LOST one."""
+    d = d.rstrip('/\\')
+    name = os.path.basename(d)
+    lines = [f'VERDICT {name}: {status}' + (' | ' + summary if summary else '')] + list(body)[:6]
+    print('\n'.join(lines), flush=True)
+    if not write:
+        return EXIT.get(status, 2)
     with open(os.path.join(d, 'verdict.txt'), 'w', encoding='utf-8', newline='\n') as f:
         f.write('\n'.join(lines) + '\n')
-    js = dict(name=name, status=status, rc=rc, reasons=reasons, base=a.base,
-              games=[dict(name=n, vblanks=v, speed=s) for n, v, s in (rows or [])],
-              frames=nf, compare=cmp_lines, finished=time.strftime('%Y-%m-%d %H:%M:%S'))
+    js = dict(name=name, status=status, **fields, finished=time.strftime('%Y-%m-%d %H:%M:%S'))
     tmp = os.path.join(d, 'verdict.json.tmp')
     with open(tmp, 'w', encoding='utf-8', newline='\n') as f:
         json.dump(js, f, indent=1)
@@ -366,7 +383,7 @@ def main():
         os.remove(os.path.join(d, 'running'))   # wsx.sh writes it when the run starts
     except OSError:
         pass
-    return {'OK': 0, 'CHECK': 1, 'DIFFERS': 1}.get(status, 2)
+    return EXIT.get(status, 2)
 
 
 if __name__ == '__main__':

@@ -1000,7 +1000,7 @@ covbase)
 wait)
 	# Block until run NAME (a run, a chain, or menu NAME) has its verdict, then print it. For a
 	# run started in the background: no `sleep N; tail` loops. Exit 0 OK, 1 CHECK/DIFFERS,
-	# 2 NO-RESULTS or no such run, 3 ended without a verdict, 4 still running at --timeout.
+	# 2 NO-RESULTS or no such run, 3 ended without a verdict or WII-LOST (wii_run.py), 4 still running at --timeout.
 	name="${1:-}"; shift || true
 	[ -n "$name" ] || { echo "wait NAME [--timeout SECONDS]   (default 540: under a 10-minute tool limit)"; exit 2; }
 	to=540; [ "${1:-}" = --timeout ] && to="${2:-540}"
@@ -1015,7 +1015,7 @@ wait)
 			if [ -n "$settled" ] || [ $(( now - $(stat -c %Y "$d/verdict.json") )) -lt $(( now - t0 + 2 )) ]; then
 				cat "$d/verdict.txt"
 				case "$(sed -n 's/.*"status": "\([A-Z-]*\)".*/\1/p' "$d/verdict.json")" in
-					OK) exit 0 ;; CHECK|DIFFERS) exit 1 ;; *) exit 2 ;;
+					OK) exit 0 ;; CHECK|DIFFERS) exit 1 ;; WII-LOST) exit 3 ;; *) exit 2 ;;
 				esac
 			fi
 			settled=1; sleep 3; continue

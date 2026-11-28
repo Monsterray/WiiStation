@@ -250,7 +250,8 @@ menu walk (no game; WiiStation writes `menu.log` "walked N pages, last page X" w
 exits to HBC). Start it with the Bash tool's run_in_background and read the last lines:
 `VERDICT NAME: OK|CHECK|NO-RESULTS|WII-LOST ...`. It queues `wii_lab.py` on the dev Wii (the queue and
 lease server), waits quietly, cleans the card, and exits 0 OK, 1 CHECK/DIFFERS, 2 NO-RESULTS,
-3 the Wii did not come back (power cycle; never force one). No `wiibench wait`/`status` polling.
+3 WII-LOST: the Wii did not come back (power cycle; never force one) or the queue job never finished
+(`wsx.sh wait NAME` exits 3 on it too). No `wiibench wait`/`status` polling.
 A menu run also ends by itself after 15 min (`MenuContext::isRunning`, lab mode).
 
 The dev Wii is at 192.168.8.213 in the Homebrew Channel. `python scripts/wii_lab.py NAME

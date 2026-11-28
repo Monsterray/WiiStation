@@ -8,7 +8,7 @@
                                                                          (one game, no chain: a menuopen line works)
 
 Start it with the Bash tool's run_in_background and read the end of its output: the last lines are
-    VERDICT NAME: OK|CHECK|NO-RESULTS|DIFFERS | ...        (scripts/run_verdict.py, also .runs/NAME/verdict.txt)
+    VERDICT NAME: OK|CHECK|NO-RESULTS|DIFFERS|WII-LOST | ...   (scripts/run_verdict.py, also .runs/NAME/verdict.txt)
 It queues scripts/wii_lab.py on the bench Wii through the wii-bench queue and lease server (--wii picks the bench Wii: devwii (default, the queue's $WII_BENCH_IP) or lrwii
 (192.168.8.243, WiiStation port 4301; both can run at once). The production Wii is never a target), waits for the job quietly (a progress line
 every 5 min), finds the run in .runs/NAME, and runs the verdict on it. wii_lab.py itself never touches the
@@ -39,6 +39,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from wii_targets import LRWII, PY, queue  # noqa: E402
+from run_verdict import write_verdict  # noqa: E402  (the one writer of VERDICT lines, verdict.txt and verdict.json)
 
 # queue name -> (address for wii_lab.py, or None for the queue default; WiiStation's connect-back port)
 WIIS = {"devwii": (None, 4300), "lrwii": (LRWII, 4301)}
@@ -102,8 +103,7 @@ def main():
                             "--timeout", str(timeout + 900), "--"] + cmd, capture_output=True, text=True)
     if p.returncode:
         print(p.stdout + p.stderr)
-        print(f"VERDICT {a.name}: NO-RESULTS | the job was not queued")
-        return 2
+        return write_verdict(str(run), "NO-RESULTS", "the job was not queued")
     job = p.stdout.split()[0]
     print(f"queued job {job}; waiting (the queue's turn, then up to {timeout} s of run)", flush=True)
 
@@ -127,8 +127,8 @@ def main():
                 w.kill()
                 subprocess.run(q + ["cancel", job], capture_output=True)
                 print(f"the job did not finish in {limit} s (cancelled if it had not started)")
-                print(f"VERDICT {a.name}: WII-LOST | queue job {job} unfinished: `wiibench.py status`, no force restart")
-                return 3
+                return write_verdict(str(run), "WII-LOST",
+                                     f"queue job {job} unfinished: `wiibench.py status`, no force restart")
     print(out.rstrip(), flush=True)
 
     lost = any(s in out for s in LOST)
@@ -139,11 +139,19 @@ def main():
         shutil.copyfile(run / "autoinput_in.txt", run / "autoinput.txt")   # ... and a single run's, against perf.log
     else:
         shutil.copyfile(a.menu, run / "autoinput.txt")   # ... and a menu walk's, against menu.log
-    # the job exit is the run's raw result; the verdict reads what came back
-    v = subprocess.run([sys.executable, str(REPO / "scripts/run_verdict.py"), d] + (["--base", a.base] if a.base else []))
-    if lost:
-        print(f"VERDICT {a.name}: WII-LOST | the Wii did not come back to HBC (job {job}; needs a power cycle, not a forced one)")
-        return 3
+    # the job exit is the run's raw result; the verdict reads what came back. A lost Wii: --no-write, so the only
+    # verdict.json is the WII-LOST one (a `wsx.sh wait` must never see run_verdict's status first)
+    v = subprocess.run([sys.executable, str(REPO / "scripts/run_verdict.py"), d] + (["--base", a.base] if a.base else [])
+                       + (["--no-write"] if lost else []), capture_output=lost, text=True, errors="replace")
+    if lost:   # one verdict: WII-LOST, with what came back under it (verdict.txt/json say the same)
+        lines = (v.stdout or "").splitlines()
+        i = next((k for k, ln in enumerate(lines) if ln.startswith("VERDICT ")), None)
+        if i is None:
+            body = [f"  results: run_verdict.py exit {v.returncode}"] + ["  " + ln for ln in (v.stderr or "").splitlines()[-3:]]
+        else:
+            body = ["  results: " + lines[i].split(": ", 1)[-1]] + lines[i + 1:]
+        return write_verdict(d, "WII-LOST",
+                             f"the Wii did not come back to HBC (job {job}; needs a power cycle, not a forced one)", body)
     return v.returncode
 
 
