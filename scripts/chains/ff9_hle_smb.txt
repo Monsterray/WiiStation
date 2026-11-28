@@ -1,0 +1,7 @@
+CHAIN
+# ff9_hle.txt with the game from the share: Final Fantasy IX disc 1 on the HLE BIOS (it hung in _card_wait).
+# Needs the FF9 card (7 saves) in the run: wsx.sh chain NAME ff9_hle_smb.txt --card <folder with saves/chain/SLUS01251.mcd>.
+# Verdict as ff9_hle.txt. The file name was checked on the share (run multidisc_B, 2026-11-16). Share login: SMB_FROM= (dolphin_run.sh) or --smb-from (wii_run.py).
+9000 sd:/wiistation/ff9_shots.txt PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=0
+smb:/Modding Systems/PSX/ROMs/Final Fantasy IX/Final Fantasy IX (USA) (Disc 1)
+Final Fantasy IX (USA) (Disc 1).cue
