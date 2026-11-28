@@ -377,10 +377,10 @@ void Func_PlayGame()
     				menu::MessageBox::getInstance().fadeMessage("Automatically saved to USB device");
     				break;
     			case NATIVESAVEDEVICE_CARDA:
-    				menu::MessageBox::getInstance().fadeMessage("Automatically saved to memcard in Slot A");
+    				menu::MessageBox::getInstance().fadeMessage("Automatically saved to memcard in slot A");
     				break;
     			case NATIVESAVEDEVICE_CARDB:
-    				menu::MessageBox::getInstance().fadeMessage("Automatically saved to memcard in Slot B");
+    				menu::MessageBox::getInstance().fadeMessage("Automatically saved to memcard in slot B");
     				break;
     		}
     		mcd1Written = mcd2Written = 0;  //nothing new written since save

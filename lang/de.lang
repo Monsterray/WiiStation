@@ -31,10 +31,10 @@ msgstr "Autom. auf SD-Karte gespeichert"
 msgid "Automatically saved to USB device"
 msgstr "Autom. auf USB-Gerät gespeichert"
 
-msgid "Automatically saved to memcard in Slot A"
+msgid "Automatically saved to memcard in slot A"
 msgstr "Autom. auf Memory Card in Slot A gespeichert"
 
-msgid "Automatically saved to memcard in Slot B"
+msgid "Automatically saved to memcard in slot B"
 msgstr "Autom. auf Memory Card in Slot B gespeichert"
 
 msgid "Failed to save game"
@@ -508,10 +508,10 @@ msgstr "Spiel auf SD-Karte gespeichert"
 msgid "Saved game to USB device"
 msgstr "Spiel auf USB-Gerät gespeichert"
 
-msgid "Saved game to memcard in Slot A"
+msgid "Saved game to memcard in slot A"
 msgstr "Spiel auf Memory Card in Slot A gespeichert"
 
-msgid "Saved game to memcard in Slot B"
+msgid "Saved game to memcard in slot B"
 msgstr "Spiel auf Memory Card in Slot B gespeichert"
 
 msgid "Failed to Save"

@@ -32,10 +32,10 @@ msgstr "自动保存到SD卡"
 msgid "Automatically saved to USB device"
 msgstr "自动保存到USB设备"
 
-msgid "Automatically saved to memcard in Slot A"
+msgid "Automatically saved to memcard in slot A"
 msgstr "自动保存到记忆卡A"
 
-msgid "Automatically saved to memcard in Slot B"
+msgid "Automatically saved to memcard in slot B"
 msgstr "自动保存到记忆卡B"
 
 msgid "Failed to save game"
@@ -509,10 +509,10 @@ msgstr "在SD卡上保存了游戏"
 msgid "Saved game to USB device"
 msgstr "在USB设备上保存了游戏"
 
-msgid "Saved game to memcard in Slot A"
+msgid "Saved game to memcard in slot A"
 msgstr "在插槽A的记忆卡上保存了游戏"
 
-msgid "Saved game to memcard in Slot B"
+msgid "Saved game to memcard in slot B"
 msgstr "在插槽B的记忆卡上保存了游戏"
 
 msgid "Failed to Save"

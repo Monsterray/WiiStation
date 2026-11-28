@@ -124,7 +124,7 @@ void Func_LoadSave()
 {
 	if(!hasLoadedISO)
 	{
-		menu::MessageBox::getInstance().setMessage("Please load a ISO first");
+		menu::MessageBox::getInstance().setMessage("Please load an ISO first");
 		return;
 	}
 
@@ -149,11 +149,11 @@ void Func_LoadSave()
 			break;
 		case NATIVESAVEDEVICE_CARDA:
 			if (result) menu::MessageBox::getInstance().setMessage("Loaded save from memcard in slot A");
-			else		menu::MessageBox::getInstance().setMessage("No saves found on memcard A");
+			else		menu::MessageBox::getInstance().setMessage("No saves found on memcard in slot A");
 			break;
 		case NATIVESAVEDEVICE_CARDB:
 			if (result) menu::MessageBox::getInstance().setMessage("Loaded save from memcard in slot B");
-			else		menu::MessageBox::getInstance().setMessage("No saves found on memcard B");
+			else		menu::MessageBox::getInstance().setMessage("No saves found on memcard in slot B");
 			break;
 	}
 	mcd1Written = mcd2Written = false;
@@ -185,10 +185,10 @@ void Func_SaveGame()
 				menu::MessageBox::getInstance().setMessage("Saved game to USB device");
 				break;
 			case NATIVESAVEDEVICE_CARDA:
-				menu::MessageBox::getInstance().setMessage("Saved game to memcard in Slot A");
+				menu::MessageBox::getInstance().setMessage("Saved game to memcard in slot A");
 				break;
 			case NATIVESAVEDEVICE_CARDB:
-				menu::MessageBox::getInstance().setMessage("Saved game to memcard in Slot B");
+				menu::MessageBox::getInstance().setMessage("Saved game to memcard in slot B");
 				break;
 		}
 		mcd1Written = mcd2Written = false;

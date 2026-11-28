@@ -32,10 +32,10 @@ msgstr "SD 카드에 자동으로 저장됨"
 msgid "Automatically saved to USB device"
 msgstr "USB 장치에 자동으로 저장됨"
 
-msgid "Automatically saved to memcard in Slot A"
+msgid "Automatically saved to memcard in slot A"
 msgstr "슬롯 A의 memcard에 자동으로 저장됨"
 
-msgid "Automatically saved to memcard in Slot B"
+msgid "Automatically saved to memcard in slot B"
 msgstr "슬롯 B의 memcard에 자동으로 저장됨"
 
 msgid "Failed to save game"
@@ -545,10 +545,10 @@ msgstr "SD 카드에 게임 저장"
 msgid "Saved game to USB device"
 msgstr "USB 장치에 게임 저장"
 
-msgid "Saved game to memcard in Slot A"
+msgid "Saved game to memcard in slot A"
 msgstr "슬롯 A의 메모리카드에 게임을 저장했습니다."
 
-msgid "Saved game to memcard in Slot B"
+msgid "Saved game to memcard in slot B"
 msgstr "슬롯 B의 메모리카드에 게임을 저장했습니다."
 
 msgid "Failed to Save"

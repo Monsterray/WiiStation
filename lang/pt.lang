@@ -32,10 +32,10 @@ msgstr "Salvo no cartão SD"
 msgid "Automatically saved to USB device"
 msgstr "Salvo no dispositivo USB"
 
-msgid "Automatically saved to memcard in Slot A"
+msgid "Automatically saved to memcard in slot A"
 msgstr "Salvo automaticamente no Memory Card A"
 
-msgid "Automatically saved to memcard in Slot B"
+msgid "Automatically saved to memcard in slot B"
 msgstr "Salvo automaticamente no Memory Card B"
 
 msgid "Failed to save game"
@@ -509,10 +509,10 @@ msgstr "Jogo salvo no SD"
 msgid "Saved game to USB device"
 msgstr "Jogo salvo no USB"
 
-msgid "Saved game to memcard in Slot A"
+msgid "Saved game to memcard in slot A"
 msgstr "Jogo salvo no MemoryCard A"
 
-msgid "Saved game to memcard in Slot B"
+msgid "Saved game to memcard in slot B"
 msgstr "Jogo salvo no MemoryCard B"
 
 msgid "Failed to Save"
