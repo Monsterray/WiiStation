@@ -273,9 +273,13 @@ static int cube_feed(void *data, int bytes)
      * Coverage then shows these lines as not run (cov_gate), instead of running them with a pinned 0 ppm. */
     {
         int queued = (int)cube_queued() * CUBE_BUF_FRAMES + fill_used / 4;
-        int ppm    = ratectl_update(&rate, queued, fed);
+        const int resampling = resample_active();
+        /* dt in 44.1 kHz frames, the controller's unit (as sdl.c): the interpolating modes fed
+         * 48 kHz frames, which would run the loop's time constants about 9% fast. */
+        int dt     = resampling ? (int)(((unsigned)fed * SINC) >> 16) : fed;
+        int ppm    = ratectl_update(&rate, queued, dt);
         u32 hz;
-        if (resample_active()) {
+        if (resampling) {
             resample_set_ppm(ppm);
             hz = WII_SPU_FREQ;
         } else {
