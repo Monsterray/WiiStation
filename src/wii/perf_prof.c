@@ -539,7 +539,7 @@ static void perf_vram_flush(void)
 	f = fopen("sd:/wiistation/vramio.log", "w");
 	if (!f) return;
 	fprintf(f, "# vblank[-last] xN kind x,y wxh a b   (C0 CPU read; A0 image load; 80 move: a,b = source;"
-		" C1 EFB sync of a read (GlesGpu/efbSync.inc): a = tiles GX drew, b = tiles no snapshot could fill;"
+		" C1 EFB sync of a read (src/plugins/gpu/gles/efbSync.inc): a = tiles GX drew, b = tiles no snapshot could fill;"
 		" C2: a = %% of the rect written, b = 1 if the live EFB was copied for it;"
 		" C4 present: a = frames kept (snapshots on), b = a read has missed;"
 		" F1 vblank (OpenGX, non-interlaced): x,y display, wxh = draw offset, a = iDrawnSomething,"

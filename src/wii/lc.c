@@ -36,7 +36,7 @@ static const struct {
 	const char *why;
 	const void *fill;
 } lc_regions[LC_REGION_COUNT] = {
-	[LC_SPU_GAUSS] = { "spu-gauss", LC_SPU_GAUSS_BYTES, "dfsound/dfspu.c",
+	[LC_SPU_GAUSS] = { "spu-gauss", LC_SPU_GAUSS_BYTES, "src/plugins/dfsound/dfspu.c",
 		"read 4x per sample per voice; the SPU is 1.8-10.9% of wall", gauss },
 	[LC_TEX_TILE]  = { "tex-tile",  LC_TEX_TILE_BYTES,  "deps/opengx/gc_gl.c",
 		"tiling output; the tiling pass is 4.0% of wall in Crash Bash", NULL },

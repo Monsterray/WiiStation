@@ -244,7 +244,7 @@ void hb_start(void)
 	if (f) {
 		char when[32];
 		perf_datetime(when, sizeof when);
-		fprintf(f, "# WiiStation heartbeat (Gamecube/hb_probe.c): every %d s; IOS calls in flight > %d ms; boot at=%s\n",
+		fprintf(f, "# WiiStation heartbeat (src/wii/hb_probe.c): every %d s; IOS calls in flight > %d ms; boot at=%s\n",
 		        HB_PERIOD_MS / 1000, HB_SLOW_MS, when);
 		fclose(f);
 	}
