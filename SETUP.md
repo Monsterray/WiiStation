@@ -100,6 +100,7 @@ which name and which part of this file.
 | `CHDMAN` | `chdman.exe` (MAME) | extra: disc conversion |
 | `FFMPEG` | `ffmpeg.exe` | extra: audio and video compares |
 | `SEVENZIP` | `7z.exe` | extra: archives |
+| `WS_BASELINES` | the reference-run store: kept runs, `bench.sqlite`, soft GPU fingerprints (default `C:/wiistation-lib/baselines`) | extra: benchmarks and regression compares |
 
 ## Extras
 
@@ -114,6 +115,11 @@ The test scripts also need Pillow: `python -m pip install pillow`.
   See `.claude/skills/wiistation-diagnostics`.
 - **Capture card, movie recording, PadTest DX, ps1-tests, chdman, ffmpeg, 7-Zip:** set the name
   in the table above; the script that needs it says so.
+- **Baselines (`WS_BASELINES`).** `scripts/benchdb.py`, `baseline_add.py` and `softgpu_check.sh`
+  keep their data there, outside git. `python scripts/tools.py baselines` prints the folder in
+  use. A checkout from before 2026-11-29 kept it in the repo's `baselines/`: while the
+  `WS_BASELINES` folder (or the file asked for) is missing, the scripts use that old folder and
+  print a one-line note.
 
 ## Safety on shared Wiis
 

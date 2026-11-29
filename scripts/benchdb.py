@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""benchdb.py -- every chained run's per-game numbers in one SQLite file (baselines/bench.sqlite,
-gitignored), so "where does this version stand" and "what changed" are one query, not a hunt
-through .runs/.
+"""benchdb.py -- every chained run's per-game numbers in one SQLite file, bench.sqlite in the
+baselines store outside git (WS_BASELINES; the default is in scripts/tools.py),
+so "where does this version stand" and "what changed" are one query, not a hunt through .runs/.
 
   benchdb.py ingest RUN_DIR... [--note TEXT]   add or replace runs (wsx.sh chain and wii_lab.py call it)
-  benchdb.py backfill                          ingest every chained run under .runs/ and baselines/
+  benchdb.py backfill                          ingest every chained run under .runs/ and the baselines store
   benchdb.py runs [--platform wii|dolphin] [--version V] [--limit N]
   benchdb.py latest [--platform wii] [--version V] [--preset speed]
                                                each game's most recent result
@@ -30,9 +30,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import chain_table  # noqa: E402
 from cliutil import flag  # noqa: E402
 from wsversion import from_dol, parse_header  # noqa: E402
+import tools  # noqa: E402
 
 REPO = chain_table.REPO
-DB = os.environ.get('WSX_BENCHDB', os.path.join(REPO, 'baselines', 'bench.sqlite'))
+DB = os.environ.get('WSX_BENCHDB') or tools.baselines('bench.sqlite')
 COLS = chain_table.COLS
 GATES = ('trace', 'gpu', 'cpu', 'vsig', 'gpusplit', 'gte', 'spu', 'pmc', 'hprof', 'texcheck', 'ach', 'play')
 
@@ -63,6 +64,7 @@ PRESETS = {   # scripts/build.sh's presets, by the gates that tell them apart
 
 def connect():
     # Parallel abcheck runs (BASE and NEW) ingest at the same time: wait for the lock.
+    os.makedirs(os.path.dirname(os.path.abspath(DB)), exist_ok=True)   # a new PC has no store yet
     db = sqlite3.connect(DB, timeout=60)
     db.row_factory = sqlite3.Row
     db.execute('PRAGMA foreign_keys = ON')
@@ -122,6 +124,16 @@ def log_path(run):
     return play if os.path.isfile(play) else os.path.join(run, 'perf.log')
 
 
+def run_id(run):
+    """A run's id: its path from the repo, or baselines/<name> for a run in the baselines store
+    (the ids it had while the store was in the repo)."""
+    run = os.path.abspath(run)
+    base = os.path.abspath(tools.baselines())
+    if os.path.normcase(os.path.dirname(run)) == os.path.normcase(base):
+        return 'baselines/' + os.path.basename(run)
+    return os.path.relpath(run, REPO).replace('\\', '/')
+
+
 def ingest(db, run, note=None, quiet=False):
     log = log_path(run)
     if not os.path.isfile(log):
@@ -158,7 +170,7 @@ def ingest(db, run, note=None, quiet=False):
         d = info.get('dol', '')
         dol = d if os.path.isfile(os.path.join(REPO, d)) and d.endswith('.dol') else None
         dol = os.path.join(REPO, dol) if dol else None
-    rid = os.path.relpath(os.path.abspath(run), REPO).replace('\\', '/')
+    rid = run_id(run)
     platform = 'wii' if info.get('platform', '').startswith('hardware') or info.get('wii') else 'dolphin'
     db.execute('DELETE FROM runs WHERE id=?', (rid,))
     db.execute('INSERT INTO runs (id, path, started, build, version, version_src, commit_sha, platform, '
@@ -235,7 +247,7 @@ def main():
     elif cmd == 'backfill':
         n = k = 0
         for perf in sorted(glob.glob(os.path.join(REPO, '.runs', '*', 'perf.log'))
-                           + glob.glob(os.path.join(REPO, 'baselines', '*', 'perf.log'))):
+                           + glob.glob(os.path.join(tools.baselines(), '*', 'perf.log'))):
             try:
                 g = ingest(db, os.path.dirname(perf), quiet=True)
             except Exception as e:   # one damaged log must not stop the rest

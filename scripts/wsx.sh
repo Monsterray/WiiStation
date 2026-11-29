@@ -449,7 +449,7 @@ chain)
 	[ "$cf" -ef "$RUNS/$name/chain.txt" ] || cp "$cf" "$RUNS/$name/chain.txt"   # run_verdict.py reads its `#expect` lines
 	"$PYTHON" "$REPO/scripts/chain_table.py" "$RUNS/$name"
 	st=$?
-	"$PYTHON" "$REPO/scripts/benchdb.py" ingest "$RUNS/$name" >/dev/null 2>&1   # baselines/bench.sqlite
+	"$PYTHON" "$REPO/scripts/benchdb.py" ingest "$RUNS/$name" >/dev/null 2>&1   # bench.sqlite in the baselines store (WS_BASELINES)
 	auto_triage "$RUNS/$name"
 	base=""; prev=""; for x in "$@"; do [ "$prev" = --base ] && base="$x"; prev="$x"; done
 	verdict "$RUNS/$name" "$base"

@@ -21,7 +21,7 @@ Each finding records its trigger, its effect, the smallest safe fix, and the che
 | Kind | Change | Check |
 | --- | --- | --- |
 | Tools | wii-homebrew-kit adopted: line endings LF, `.editorconfig`, `tests/host/hostcheck.h`, the kit's address comparison in `scripts/wii_targets.py` (protected Wiis can be added by `$WII_PROTECTED` or `.dev/wiis.json`, never removed) | `python scripts/wii_targets.py`, `python -m unittest tests/test_line_endings.py` |
-| Tools | `scripts/benchdb.py`: every chained run in `baselines/bench.sqlite` (gitignored); perf.log line 2 names the version and probe gates | `benchdb.py backfill`: 1113 runs, 3336 game results |
+| Tools | `scripts/benchdb.py`: every chained run in `bench.sqlite` of the baselines store outside git (`WS_BASELINES`, default `C:/wiistation-lib/baselines`); perf.log line 2 names the version and probe gates | `benchdb.py backfill`: 1113 runs, 3336 game results |
 
 ### 5.17.0: memory
 

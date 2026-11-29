@@ -7,7 +7,8 @@
 # an optimization that changes no pixel leaves every fingerprint as it was. That is what
 # makes these plugins the reference to judge OpenGX against.
 #
-#   --save NAME     run, then keep the fingerprints as baselines/softgpu/NAME.txt
+#   --save NAME     run, then keep the fingerprints as softgpu/NAME.txt in the baselines
+#                   store (WS_BASELINES; the default is in scripts/tools.py)
 #   --compare NAME  run, then compare with that baseline: any difference is a changed pixel
 #   --mode N        SoftGpuMode on every line (0 Accurate, 1 Hi-Fi, 2 Fast); the setting text
 #                   is part of each fingerprint line, so save and compare with the same --mode.
@@ -29,7 +30,7 @@ while [ $# -gt 0 ]; do
 		*) echo "unknown option $1"; exit 2 ;;
 	esac
 done
-[ -n "$mode" ] && [ -n "$name" ] || { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ -n "$mode" ] && [ -n "$name" ] || { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 A="$REPO/scripts/autoinput"
 run=softgpu_check
@@ -75,17 +76,18 @@ awk '/^statefp:/ { fp[++n] = $0 }
                      for (i = 1; i <= n; i++) { f = fp[i]; sub(/ cycle [0-9]+/, "", f); print rom " | " set " | " f }
                      n = 0 }' "$REPO/.runs/$run/perf.log" > "$out"
 grep -a "^gpucmd:" "$REPO/.runs/$run/perf.log" | tail -n 3 || true
-base="$REPO/baselines/softgpu/$name.txt"
+. "$REPO/scripts/tools_env.sh"; need PYTHON "level 2"
+base="$("$PYTHON" "$REPO/scripts/tools.py" baselines softgpu)/$name.txt"   # WS_BASELINES (tools.py)
 if [ "$mode" = --save ]; then
 	mkdir -p "$(dirname "$base")"
 	cp "$out" "$base"
-	echo "saved $(wc -l < "$out") fingerprints as baselines/softgpu/$name.txt"
+	echo "saved $(wc -l < "$out") fingerprints as $base"
 else
 	[ -f "$base" ] || { echo "no baseline $base"; exit 2; }
 	if diff -q "$base" "$out" > /dev/null; then
-		echo "IDENTICAL: all $(wc -l < "$out") fingerprints match baselines/softgpu/$name.txt"
+		echo "IDENTICAL: all $(wc -l < "$out") fingerprints match $base"
 	else
-		echo "DIFFERENT from baselines/softgpu/$name.txt:"
+		echo "DIFFERENT from $base:"
 		diff "$base" "$out" | head -n 20
 		exit 1
 	fi

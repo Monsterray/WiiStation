@@ -42,9 +42,10 @@ __pycache__/
 # Agent working notes on the SPU/sound output, not project source
 SOUND_SYSTEM.md
 
-# Baseline media (audio dumps, contact sheets): large binaries, kept beside the
-# committed baselines/<id>/perf.log + notes; see baselines/README.md
-baselines/media/
+# Reference runs, their media and bench.sqlite: outside git since 2026-11-29, in the baselines
+# store (WS_BASELINES, default C:/wiistation-lib/baselines; scripts/tools.py). An old checkout's
+# in-repo baselines/ is still read as a fallback, so keep it out of git.
+/baselines/
 
 # Dolphin user directories for unattended runs (scripts/profile.sh, scripts/dolphin_run.sh).
 # Each run's profile (with its SD image) is deleted when the run ends; named ones (movie_capture,
@@ -74,8 +75,6 @@ deps/wiidrc/lib/
 
 # RetroAchievements account files hold a password or token: never commit one
 ra_account.ini
-# the benchmark database (scripts/benchdb.py): rebuilt from .runs/ with "benchdb.py backfill"
-baselines/bench.sqlite
 
 # Wii keys and console data: never commit them (wii-homebrew-kit)
 /keys/*
@@ -89,8 +88,6 @@ sd-key
 
 # Screenshots of the Sony BIOS shell: local reference only, not for the public repo
 examples/playstation-scph1001-*.png
-# dolphin_run.sh logs: they name this workstation's folders; kept on disk only (numbers are in index.csv)
-baselines/*/run.log
 
 # deps/opengx archives: built by scripts/build.sh (in build_ogc3/ for the default build)
 deps/opengx/lib/*.a

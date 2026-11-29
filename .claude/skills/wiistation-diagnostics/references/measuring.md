@@ -244,7 +244,8 @@ between any two builds.
 
 The groups and their fields are the `DETAIL` table in `scripts/chain_table.py`; add a field
 there when a probe gains one. Keep a run you will compare against later with
-`scripts/baseline_add.py` (see the baselines memory).
+`scripts/baseline_add.py`; it goes to the baselines store outside git (`WS_BASELINES`, default
+`C:/wiistation-lib/baselines`).
 
 ## Triage and the reading under a compare (2026-10-11)
 
@@ -334,7 +335,7 @@ hashes in UploadScreen, OpenGX texel checks). The pattern to grep for is a loop 
 - `scripts/softgpu_check.sh --compare before` -- six games on both soft plugins (0 old,
   1 new), statefp VRAM/RAM hashes at fixed vblanks. Emulation is deterministic, so any
   change to the soft rasterizer that changes a pixel shows as DIFFERENT. Use it for every
-  soft GPU optimization; `--save NAME` stores a new baseline in `baselines/softgpu/`.
+  soft GPU optimization; `--save NAME` stores a new baseline in `softgpu/` of the baselines store (`WS_BASELINES`).
 - Both soft plugins use one rasterizer, `SoftGPU/soft.c` (plugin 0 dispatches from
   `gpulib/oldGpu.c`, plugin 1 from `SoftGPU/gpulib_if.c`). The unbuilt `PeopsSoftGPU/` was deleted on 2026-11-29.
 - A `PROBES=deep` debug build writes `gpucmd:` (time per GP0 command) for every GPU

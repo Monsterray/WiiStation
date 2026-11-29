@@ -9,7 +9,7 @@ Policy (user, 2026-10-12: "keep important runs from major and some minor generat
     and every run from the last --keep-days days (default 2), the work in progress;
   * every other run loses its bulk: frames/, boot.dol, *.wav/*.flac, vram*.bin and any other
     file of 1 MB or more.
-Runs filed with scripts/baseline_add.py are already copied to baselines/ and are not touched.
+Runs filed with scripts/baseline_add.py are already copied to the baselines store (WS_BASELINES) and are not touched.
 Without --apply it only prints what it would delete. Landmarks are listed in .runs/LANDMARKS.txt.
 """
 import collections

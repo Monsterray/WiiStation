@@ -6,6 +6,8 @@ An environment variable of the same name wins over the file. See SETUP.md.
     python scripts/tools.py setup   find the tools in the usual places, write the lines found
     python scripts/tools.py check   every name, its path, whether it exists, which levels work
     python scripts/tools.py NAME    print one path, or exit 1 saying how to set it
+    python scripts/tools.py baselines [SUB]   the reference-run store (WS_BASELINES), old in-repo one as fallback
+    import tools; tools.baselines("bench.sqlite")   the same from Python
     import tools; tools.get("PYTHON")   the same from Python (required=False returns None)
 
 Bash scripts read the file through scripts/tools_env.sh.
@@ -31,8 +33,12 @@ NAMES = {
     "CHDMAN": ("extra", ["C:/Program Files/*/chdman.exe", "chdman"]),
     "FFMPEG": ("extra", ["C:/Program Files*/ffmpeg/bin/ffmpeg.exe", "ffmpeg"]),
     "SEVENZIP": ("extra", ["C:/Program Files/7-Zip/7z.exe", "7z"]),
+    "WS_BASELINES": ("extra", ["C:/wiistation-lib/baselines"]),
 }
 NOT_A_PATH = ("WII_IP",)
+BASELINES_DEFAULT = "C:/wiistation-lib/baselines"
+REPO = pathlib.Path(__file__).resolve().parent.parent
+_noted = set()
 
 
 def _home():
@@ -84,6 +90,20 @@ def get(name, required=True):
     return v or None
 
 
+def baselines(sub=""):
+    """The reference-run store outside git (WS_BASELINES, default C:/wiistation-lib/baselines),
+    or SUB in it (bench.sqlite, softgpu, a run id). While that path is missing and the old in-repo
+    baselines/ has it, the old path, with a one-line note on stderr."""
+    new = os.path.join(get("WS_BASELINES", False) or BASELINES_DEFAULT, sub).replace("\\", "/").rstrip("/")
+    old = os.path.join(REPO, "baselines", sub).replace("\\", "/").rstrip("/")
+    if not os.path.exists(new) and os.path.exists(old):
+        if old not in _noted:
+            _noted.add(old)
+            print(f"note: {new} not found, using the old in-repo {old} (WS_BASELINES, SETUP.md)", file=sys.stderr)
+        return old
+    return new
+
+
 def _find(places):
     for p in places:
         hits = sorted(glob.glob(p)) or ([shutil.which(p)] if "/" not in p and shutil.which(p) else [])
@@ -132,6 +152,8 @@ if __name__ == "__main__":
         setup()
     elif a == ["check"]:
         check()
+    elif a[:1] == ["baselines"] and len(a) <= 2:
+        print(baselines(*a[1:]))
     elif len(a) == 1 and a[0] in NAMES:
         v = get(a[0], False)
         sys.exit(print(v) if v else (print(missing_msg(a[0]), file=sys.stderr) or 1))

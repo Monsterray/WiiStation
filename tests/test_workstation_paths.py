@@ -30,7 +30,6 @@ import unittest
 # Files kept as a record, with the paths they were made with. fnmatch patterns
 # against the path from the repository root; "*" crosses folders.
 EXEMPT = (
-    "baselines/*",
     "scripts/autoinput/*",   # recorded play files; headers name the machine they were made on
     "scripts/runfiles/*",
     "SETUP.md",              # example install folders for a new person (C:/tools/Dolphin-x64, ...)

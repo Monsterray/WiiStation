@@ -31,7 +31,7 @@ import tools  # noqa: E402
 
 
 def decode_if_needed(path):
-    """Baselines are kept as FLAC (baselines/media/<id>/audio.flac). The wave module
+    """Baselines are kept as FLAC (media/<id>/audio.flac in the baselines store). The wave module
     reads WAV only, so anything else is decoded with ffmpeg into a temporary WAV first;
     the caller gets the path to read and a flag saying whether to delete it afterwards."""
     if path.lower().endswith(".wav"):

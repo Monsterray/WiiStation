@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """baseline_add.py <run_dir> --id ID --game "Name" --purpose "why this run is kept" [options]
 
-Files one unattended run (a `scripts/dolphin_run.sh` output directory) as a baseline under
-`baselines/`, so later runs can be compared against it for regressions and improvements:
+Files one unattended run (a `scripts/dolphin_run.sh` output directory) as a baseline in the
+baselines store outside git (WS_BASELINES in ~/wii-tools.env, default in scripts/tools.py;
+written baselines/ below), so later runs can be compared against it for regressions and improvements:
 
-  baselines/<ID>/perf.log        the debug build's counters (text, small, committed)
+  baselines/<ID>/perf.log        the debug build's counters (text, small)
   baselines/<ID>/run.log         dolphin_run.sh's own log: build timestamp, Dolphin options
   baselines/<ID>/settings.cfg    the settings file the run was staged with (if given)
   baselines/<ID>/notes.md        game, purpose, build commit, and the key numbers
-  baselines/media/<ID>/audio.flac   the Dolphin audio dump, lossless (needs ffmpeg), ignored by git
-  baselines/media/<ID>/sheet.png    the contact sheet of the kept frames, ignored by git
-  baselines/index.csv            one row per baseline with the key metrics (committed)
+  baselines/media/<ID>/audio.flac   the Dolphin audio dump, lossless (needs ffmpeg)
+  baselines/media/<ID>/sheet.png    the contact sheet of the kept frames
+  baselines/index.csv            one row per baseline with the key metrics
 
 Options:
   --settings PATH   copy this settings file in
@@ -36,7 +37,7 @@ import tools
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-BASE = os.path.join(ROOT, "baselines")
+BASE = tools.baselines()
 INDEX_FIELDS = ["id", "date", "game", "purpose", "build", "settings", "dsp_lle", "frames", "guest_s", "vblanks",
                 "speed", "idle_pct", "hw_gpu_pct", "spu_pct", "out_us", "conv_us", "tile_us", "mdec_us",
                 "cd_reads", "cd_worst_us", "cdpf_hit", "cdpf_miss", "audio", "audio_s", "audio_rms_db", "audio_gaps"]
@@ -178,7 +179,7 @@ def main(argv):
         f.write("| metric | value |\n|---|---|\n")
         for k in INDEX_FIELDS[8:]:
             f.write("| %s | %s |\n" % (k, row[k]))
-        f.write("\nCompare: `python scripts/perf_compare.py baselines/%s/perf.log <run>/perf.log`\n" % bid)
+        f.write("\nCompare: `python scripts/perf_compare.py %s/%s/perf.log <run>/perf.log`\n" % (BASE, bid))
 
     # index
     index = os.path.join(BASE, "index.csv")

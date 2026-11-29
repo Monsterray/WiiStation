@@ -27,7 +27,7 @@ BANDS = [(20, 200), (200, 2000), (2000, 8000), (8000, 16000), (16000, 20000), (2
 
 
 def read(path):
-    # FLAC baselines (baselines/media/<id>/audio.flac) are decoded through wav_compare's helper
+    # FLAC baselines (media/<id>/audio.flac in the baselines store) are decoded through wav_compare's helper
     import os, sys as _sys
     _sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from wav_compare import decode_if_needed

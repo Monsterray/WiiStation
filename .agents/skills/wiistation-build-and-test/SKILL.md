@@ -37,7 +37,8 @@ exact counts and pictures, never GX times.
 
 Queue jobs only (`$WII_BENCH add ... -- python scripts/wii_lab.py ...`);
 `scripts/wii_targets.py` refuses anything outside a job and the protected Wiis. Runs land in
-`.runs/NAME` and in `baselines/bench.sqlite`.
+`.runs/NAME` and in `bench.sqlite` of the baselines store (`WS_BASELINES`, default
+`C:/wiistation-lib/baselines`; `python scripts/tools.py baselines`).
 
 ## Review and release
 
