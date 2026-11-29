@@ -387,7 +387,7 @@ check(ds.serial_of(write("card/isos/Dev SLUS-00892.m3u", "sd:/games/Disc.cue\n")
 # ---- the format lists are the table's (cd_formats.c): no list of its own that could drift ----
 import re  # noqa: E402
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-table = re.findall(r'\{\s*"([a-z0-9]+)",\s*"[A-Za-z0-9]+",\s*CDF_([A-Z_]+)', (ROOT / "cd_formats.c").read_text(encoding="utf-8"))
+table = re.findall(r'\{\s*"([a-z0-9]+)",\s*"[A-Za-z0-9]+",\s*CDF_([A-Z_]+)', (ROOT / "src/features/disc/cd_formats.c").read_text(encoding="utf-8"))
 readable = {e for e, role in table if role not in ("UNSUPPORTED", "EXE")}   # a disc this reader opens
 check(len(table) == 21 and readable, "cd_formats.c rows parsed", len(table))
 check(set(ds.FORMATS) == readable, "disc_serial.py FORMATS = the table's readable formats", sorted(set(ds.FORMATS) ^ readable))

@@ -30,6 +30,7 @@ sys.path.insert(0, HERE)
 from cliutil import flag  # noqa: E402
 import vtl_view  # noqa: E402
 import tools  # noqa: E402
+import ws_paths  # noqa: E402
 
 PY = sys.executable
 # A POSIX bash that sees C:/ (wsx.sh needs one): Git's (what wsx.sh is run from; devkitPro's MSYS2 sed broke its -E substitution), else MSYS2. A bare "bash" from
@@ -127,7 +128,7 @@ def cmd_page(name):
     path, h = header(name)
     if not h["marks"]:
         sys.exit(f"{path}: no '# mark:' lines -- press the Shot combo while recording")
-    dol = flag(sys.argv, "--dol", os.path.join(REPO, "Gamecube", "WiiSXRX_debug.dol"))
+    dol = flag(sys.argv, "--dol", str(ws_paths.dol("debug")))
     out, rundir = run_chain(f"marks_{name}_replay", name, h, [m["vbl"] for m in h["marks"]], dol)
     for m in h["marks"]:
         src = frame_at(rundir, m["vbl"])

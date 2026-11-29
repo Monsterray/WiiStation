@@ -1,11 +1,10 @@
 
 *.o
 *.d
-Gamecube/*.dol
-Gamecube/*.elf
-Gamecube/build_debug/*.*
-Gamecube/build_release/*.*
-Gamecube/build_play/
+# build output (src/wii/Makefile_Wii, scripts/ws_paths.*): DOLs, ELFs, maps and objects
+/build/
+# the output folders of the layout before 2026-11-29, left behind in old checkouts
+/Gamecube/
 deps/lightrec/lib/*
 
 deps/libchdr/lib/libchdr.a
@@ -68,8 +67,6 @@ scripts/wii_probe/*.dol
 # Third-party sources fetched at build time by scripts/fetch_deps.sh (pinned, never committed)
 deps/ext/
 build_ogc3/
-Gamecube/build*_ogc3/
-Gamecube/build*_ogc2/
 deps/libsmb2/lib/wii/
 deps/wiidrc/lib/
 

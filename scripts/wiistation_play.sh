@@ -36,12 +36,13 @@ for a in "$@"; do
 done
 set -- ${keep[@]+"${keep[@]}"}
 . "$(dirname "${BASH_SOURCE[0]}")/tools_env.sh"   # ~/wii-tools.env: PYTHON, DOLPHIN
+. "$(dirname "${BASH_SOURCE[0]}")/ws_paths.sh"   # ws_out: the DOL of a build
 need PYTHON "level 2"
 dolphin_dirs   # DOLPHIN_DIR (see dolphin_run.sh) and DOLPHIN_BASE
 D="$DOLPHIN_DIR/Dolphin.exe"
 case "${1:-release}" in
-	release) DOL="$REPO/build/WiiSXRX_Release.dol" ;;
-	debug)   DOL="$REPO/build/WiiSXRX_debug.dol" ;;
+	release) DOL=$(ws_out "$REPO" release dol) ;;
+	debug)   DOL=$(ws_out "$REPO" debug dol) ;;
 	*)       DOL="$1" ;;
 esac
 [ -f "$DOL" ] || { echo "no such dol: $DOL"; exit 2; }

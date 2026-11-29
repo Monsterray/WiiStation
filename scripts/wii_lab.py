@@ -38,6 +38,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tools  # noqa: E402
+import ws_paths  # noqa: E402
 from wii_targets import (bench_wii, existing_file, hbc, hbc_ready, card_ls, local_ip_towards,  # noqa: E402
                         in_hbc, parser, wiiload, LRWII, _same)
 
@@ -241,8 +242,8 @@ def main():
                     help="ask for at most N result files (64 for builds before e6723dd3, 2026-10-13: "
                          "their 65th WANT ended the exchange and the run never started)")
     a = ap.parse_args()
-    dol = {"debug": REPO / "build/WiiSXRX_debug.dol",
-           "release": REPO / "build/WiiSXRX_Release.dol"}.get(a.dol, pathlib.Path(a.dol))
+    dol = {"debug": ws_paths.dol("debug"),
+           "release": ws_paths.dol("release")}.get(a.dol, pathlib.Path(a.dol))
     if not dol.is_file():
         ap.error(f"--dol {a.dol}: no such file ({dol})")
     head = chain_header(a.chain)

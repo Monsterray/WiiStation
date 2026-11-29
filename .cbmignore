@@ -4,5 +4,6 @@
 # excluded -- we do modify gc_gl.c.
 deps/libchdr/
 deps/lightrec/
-Gamecube/build_debug/
-Gamecube/build_release/
+build/
+build_ogc3/
+Gamecube/

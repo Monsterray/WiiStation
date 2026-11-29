@@ -24,6 +24,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tools  # noqa: E402
+import ws_paths  # noqa: E402
 from wii_targets import REPO, bench_wii, card_ls, existing_file, hbc, parser, wait_in_hbc  # noqa: E402
 
 LIBRARY = pathlib.Path(tools.get("GAME_LIBRARY")) / "games"
@@ -109,7 +110,7 @@ def main():
     ap = parser(__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("agent", help="start a DOL, ask its agent, exit back to HBC")
-    p.add_argument("dol", nargs="?", type=existing_file, default=REPO / "build/WiiSXRX_Release.dol")
+    p.add_argument("dol", nargs="?", type=existing_file, default=ws_paths.dol("release"))
     p.add_argument("--settle", type=float, default=25, help="seconds from send to the first question")
     p.add_argument("--screen", metavar="PNG", help="also save the TV picture after --settle")
     p.add_argument("--card", metavar="PNG", help="also a capture-card still (the real HDMI picture), "

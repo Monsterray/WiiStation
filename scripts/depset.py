@@ -27,7 +27,8 @@ import subprocess
 import sys
 
 SRC_TU = (".c", ".cpp", ".cc", ".cxx", ".s", ".S")
-INSTR_DIRS = ("build/", "build_ogc3/deps/opengx/obj_prof")
+# build/ is the object folder since the 2026-11-29 layout move; Gamecube/build_ is a bundle of an older revision
+INSTR_DIRS = ("build/", "Gamecube/build_", "build_ogc3/deps/opengx/obj_prof")
 # the plain OpenGX (obj/) is built too, but only the release DOL links it; the debug/gate/cov DOLs link obj_prof
 UNLINKED = ("build_ogc3/deps/opengx/obj/", "deps/opengx/obj/")
 

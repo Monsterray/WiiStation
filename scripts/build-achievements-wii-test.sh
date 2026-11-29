@@ -18,7 +18,7 @@ make -s -C "$task_build/agent" DEVKITPRO="$DEVKITPRO" DEVKITPPC="$DEVKITPPC"
 cc="$DEVKITPPC/bin/powerpc-eabi-gcc"
 flags=(-DGEKKO -mrvl -mcpu=750 -meabi -mhard-float -O2 -g -Wall -Wextra -Werror
   -I"$DEVKITPRO/libogc2/include" -Ideps/rcheevos/include -fno-fast-math -fno-lto)
-for source in achievements.c cd_formats.c deps/rcheevos/src/runtime/*.c deps/rcheevos/src/util/*.c tests/achievements_wii.c; do
+for source in src/features/achievements/achievements.c src/features/disc/cd_formats.c deps/rcheevos/src/runtime/*.c deps/rcheevos/src/util/*.c tests/achievements_wii.c; do
   "$cc" "${flags[@]}" -c "$source" -o "$task_build/$(basename "${source%.c}").o"
 done
 "$cc" "${flags[@]}" -Dmain=achievements_test_main -c tests/achievements_test.c -o "$task_build/test.o"

@@ -70,7 +70,8 @@ OUT="$1"; SECS="${2:-170}"; AIN="${3:-}"; SET="${4:-}"; ABOOT="${5:-}"
 T_START=$(date +%s); TS() { echo "[t+$(( $(date +%s) - T_START ))s] $*"; }
 SP="$(cd "$(dirname "$0")" && pwd)"   # sheet.py and sdimage_read.py live next to this script
 REPO="$(cd "$SP/.." && pwd)"
-DOL="${DOL:-$REPO/build/WiiSXRX_debug.dol}"
+. "$SP/ws_paths.sh"
+DOL="${DOL:-$(ws_out "$REPO" debug dol)}"
 
 # Post-processing below is Python (summaries, sheets, FAT-image reads). Plain `python`
 # does not exist in the devkitPro MSYS2 bash on a stock machine, so PYTHON comes from

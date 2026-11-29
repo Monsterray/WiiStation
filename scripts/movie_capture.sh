@@ -66,6 +66,7 @@
 set -u
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 . "$(dirname "${BASH_SOURCE[0]}")/tools_env.sh"   # ~/wii-tools.env: PYTHON, GAME_LIBRARY, DOLPHIN_MOVIE
+. "$(dirname "${BASH_SOURCE[0]}")/ws_paths.sh"   # ws_out: the DOL of a build
 need PYTHON "level 2"; need GAME_LIBRARY "level 2"; need DOLPHIN_MOVIE "extras"
 TSV="$GAME_LIBRARY/games.tsv"   # every library game and the file it boots (scripts/library_check.py)
 MOVIE="$DOLPHIN_MOVIE/dolphin_movie.py"
@@ -132,7 +133,7 @@ if [ -n "$play" ]; then
 	# the settings it was recorded with (--set), unless given again
 	[ -n "$sets" ] || extra=$(sed -n 's/^# chain line: .*ControllerType=[0-9]\(.*\)$/\1/p' "$script" | tr -d '\r' | sed 's/ PadType2=1//')
 	built=$(sed -n 's/^# build: //p' "$script" | tr -d '\r')
-	case "$dol" in debug) doli="$REPO/build/WiiSXRX_debug.dol" ;; release) doli="$REPO/build/WiiSXRX_Release.dol" ;; *) doli="$dol" ;; esac
+	case "$dol" in debug|release) doli=$(ws_out "$REPO" "$dol" dol) ;; *) doli="$dol" ;; esac
 	want=$(printf '%s' "$built" | sed -n 's/.*sha1 \([0-9a-f]*\).*/\1/p')
 	have=$(sha1sum "$doli" 2>/dev/null | cut -c1-40)
 	if [ -z "$built" ]; then
@@ -201,7 +202,7 @@ fi
 rm -f "$SYNC/autoinput_rec.txt"
 # The DOL, copied now: an agent rebuilding build/WiiSXRX_debug.dol (it is deleted while the
 # link runs) left a recording with no DOL at all (2026-10-21). Wait for one being built.
-case "$dol" in debug) dolp="$REPO/build/WiiSXRX_debug.dol" ;; release) dolp="$REPO/build/WiiSXRX_Release.dol" ;; *) dolp="$dol" ;; esac
+case "$dol" in debug|release) dolp=$(ws_out "$REPO" "$dol" dol) ;; *) dolp="$dol" ;; esac
 for _ in $(seq 60); do [ -s "$dolp" ] && break; [ "$_" = 1 ] && echo "waiting for $dolp (a build is running?) ..."; sleep 5; done
 [ -s "$dolp" ] || { echo "no DOL at $dolp after 5 minutes: build it (scripts/wsx.sh build debug) and run this again"; exit 1; }
 sleep 2; cp "$dolp" "$dir/boot.dol" || exit 1

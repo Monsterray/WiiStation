@@ -113,10 +113,10 @@ HOST_SIDE = {
     "src/plugins/gpu/soft/oldGpuFps.c": None,                                           # frame limiter and frame skip (timeGetTime)
     "src/plugins/gpu/soft/drawGX.c": {"timeGetTime", "SoftTimedFrameCap", "CalcFps"},   # Soft Timed's clock, limiter call, fps meter
     "src/plugins/gpu/gles/gpuPlugin.c": {"FrameSkipGx"},                                # skip decision from the limiter's lateness (FrameSkipBehind)
-    "cdrom.c": {"cdrNetDefer"},                                            # deferral of a network read ends after NET_DEFER_MAX_MS of wall time
+    "src/core/cdrom.c": {"cdrNetDefer"},                                       # deferral of a network read ends after NET_DEFER_MAX_MS of wall time
     "src/wii/HidController/KernelHID.c": {"HIDUpdateRegisters"},                   # pad poll rate on the host clock
     "src/plugins/dfsound/xa.c": {"timeGetTime_spu"},                                   # gettimeofday
-    "achievements_official.c": {"achievements_official_wait"},             # waits on the network with a wall-clock limit
+    "src/features/achievements/achievements_official.c": {"achievements_official_wait"},           # waits on the network with a wall-clock limit
     "src/wii/ra_transport.c": {"system_ms"}, "src/features/achievements/ach_badge.c": {"now_ms"}, "src/features/achievements/ach_shot.c": {"us_since"},
 }
 

@@ -12,19 +12,19 @@ for source in deps/rcheevos/src/runtime/*.c deps/rcheevos/src/util/*.c; do
 done
 "${CC:-cc}" -std=c99 -O1 -g -Wall -Wextra -Werror \
   -fsanitize=address,undefined -fno-omit-frame-pointer \
-  -Ideps/rcheevos/include achievements.c cd_formats.c tests/achievements_test.c \
+  -Ideps/rcheevos/include src/features/achievements/achievements.c src/features/disc/cd_formats.c tests/achievements_test.c \
   "$task_dir"/*.o -lm -o "$task_dir/test"
 UBSAN_OPTIONS=halt_on_error=1 "$task_dir/test" "$task_dir"
 # Miis as players: who earns, the journal's key column, the union, states of other players, the cap
 "${CC:-cc}" -std=c99 -O1 -g -Wall -Wextra -Werror \
   -fsanitize=address,undefined -fno-omit-frame-pointer \
-  -Ideps/rcheevos/include achievements.c cd_formats.c tests/achievements_players_test.c \
+  -Ideps/rcheevos/include src/features/achievements/achievements.c src/features/disc/cd_formats.c tests/achievements_players_test.c \
   "$task_dir"/*.o -lm -o "$task_dir/players_test"
 UBSAN_OPTIONS=halt_on_error=1 "$task_dir/players_test" "$task_dir"
 # Official mode with Local players: the Miis besides the Official one earn rc_client's set into the Local journal
 "${CC:-cc}" -std=c99 -O1 -g -Wall -Wextra -Werror \
   -fsanitize=address,undefined -fno-omit-frame-pointer \
-  -Ideps/rcheevos/include achievements.c cd_formats.c tests/achievements_ra_test.c \
+  -Ideps/rcheevos/include src/features/achievements/achievements.c src/features/disc/cd_formats.c tests/achievements_ra_test.c \
   "$task_dir"/*.o -lm -o "$task_dir/ra_test"
 UBSAN_OPTIONS=halt_on_error=1 "$task_dir/ra_test" "$task_dir"
 # which account file a game load logs in with, and the names of the RetroAchievements Local journal
@@ -45,7 +45,7 @@ UBSAN_OPTIONS=halt_on_error=1 "$task_dir/clock_test"
 # Local mode (RetroAchievements' set, nothing sent): Guest and every seated Mii earn into the Local journal, the players change in play
 "${CC:-cc}" -std=c99 -O1 -g -Wall -Wextra -Werror \
   -fsanitize=address,undefined -fno-omit-frame-pointer \
-  -Ideps/rcheevos/include achievements.c cd_formats.c tests/achievements_local_test.c \
+  -Ideps/rcheevos/include src/features/achievements/achievements.c src/features/disc/cd_formats.c tests/achievements_local_test.c \
   "$task_dir"/*.o -lm -o "$task_dir/local_test"
 UBSAN_OPTIONS=halt_on_error=1 "$task_dir/local_test" "$task_dir"
 # Local mode's request rules (only downloads may leave) and the card's copy of the set (src/features/achievements/ach_ra_cache.h)
@@ -55,7 +55,7 @@ UBSAN_OPTIONS=halt_on_error=1 "$task_dir/ra_cache_test"
 # Official mode with no Local player: the page names the Mii that plays Official (it said Guest)
 "${CC:-cc}" -std=c99 -O1 -g -Wall -Wextra -Werror \
   -fsanitize=address,undefined -fno-omit-frame-pointer \
-  -Ideps/rcheevos/include achievements.c cd_formats.c tests/achievements_official_alone_test.c \
+  -Ideps/rcheevos/include src/features/achievements/achievements.c src/features/disc/cd_formats.c tests/achievements_official_alone_test.c \
   "$task_dir"/*.o -lm -o "$task_dir/official_alone_test"
 UBSAN_OPTIONS=halt_on_error=1 "$task_dir/official_alone_test" "$task_dir"
 # Local leaderboards: the file format (src/features/achievements/ach_boards.h: exact bytes, in-place improve, cut-short record, 30000 records)
@@ -65,7 +65,7 @@ UBSAN_OPTIONS=halt_on_error=1 "$task_dir/boards_test" "$task_dir"
 # ... and in the engine: every seated Mii keeps its best, LowerIsBetter, the pop-up, the book's table
 "${CC:-cc}" -std=c99 -O1 -g -Wall -Wextra -Werror \
   -fsanitize=address,undefined -fno-omit-frame-pointer \
-  -Ideps/rcheevos/include achievements.c cd_formats.c tests/achievements_boards_test.c \
+  -Ideps/rcheevos/include src/features/achievements/achievements.c src/features/disc/cd_formats.c tests/achievements_boards_test.c \
   "$task_dir"/*.o -lm -o "$task_dir/engine_boards_test"
 UBSAN_OPTIONS=halt_on_error=1 "$task_dir/engine_boards_test" "$task_dir"
 # the failure cards: the kind from rc_client's result code, and every card text fits at the menu font's real widths

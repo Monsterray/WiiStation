@@ -13,12 +13,12 @@ R=$(cd "$(dirname "$0")/../.." && pwd); T="$R/tests/gte_ab"; O="${TMP:-/tmp}/gte
 CC="${CC:-clang}"
 . "$R/scripts/tools_env.sh"; need PYTHON "level 2"   # ~/wii-tools.env
 command -v "$CC" >/dev/null 2>&1 || [ -x "$CC" ] || { echo "run.sh: no C compiler at $CC (set CC=)" >&2; exit 2; }
-A="${1:-}"; [ -n "$A" ] || { git -C "$R" show HEAD:gte.c > "$O/gte_a.c" || { echo "run.sh: no HEAD:gte.c (not a git checkout?)" >&2; exit 2; }; A="$O/gte_a.c"; }
+A="${1:-}"; [ -n "$A" ] || { git -C "$R" show HEAD:src/core/gte.c > "$O/gte_a.c" || { echo "run.sh: no HEAD:src/core/gte.c (not a git checkout?)" >&2; exit 2; }; A="$O/gte_a.c"; }
 B="${2:-$R/src/core/gte.c}"; N="${3:-30000}"
 case "$N" in ''|*[!0-9]*) echo "run.sh: CASES_PER_OP must be a number, got '$N'" >&2; exit 2;; esac
 [ -f "$A" ] || { echo "run.sh: no such A file $A" >&2; exit 2; }
 [ -f "$B" ] || { echo "run.sh: no such B file $B" >&2; exit 2; }
-F=(-O2 -w -I"$R" -I"$T/shim" -include "$T/shim/gctypes.h")
+F=(-O2 -w -I"$R" -I"$R/src/core" -I"$T/shim" -include "$T/shim/gctypes.h")
 for s in a:"$A" b:"$B"; do
 	"$CC" "${F[@]}" "$T/gte_ab.c" "${s#*:}" "$R/src/core/gte_divider.c" -o "$O/gte_${s%%:*}.exe"
 	"$O/gte_${s%%:*}.exe" "$O/${s%%:*}.bin" "$N" bench > "$O/${s%%:*}_t.txt"

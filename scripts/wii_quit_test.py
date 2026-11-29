@@ -16,10 +16,11 @@ import os, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from wii_targets import bench_wii, existing_file, hbc, in_hbc, parser, wait_in_hbc  # noqa: E402
+import ws_paths  # noqa: E402
 
 ap = parser(__doc__)
 ap.add_argument("name", help="the run's folder: .runs/NAME")
-ap.add_argument("--dol", type=existing_file, default="build/WiiSXRX_Release.dol",
+ap.add_argument("--dol", type=existing_file, default=str(ws_paths.dol("release")),
                 help="the DOL (default the release build); its .elf beside it gives source lines")
 ap.add_argument("--game", nargs=2, metavar=("FOLDER", "ROM"), help="boot this game, then exit it")
 ap.add_argument("--secs", type=int, default=30, help="with --game: seconds before the exit")
