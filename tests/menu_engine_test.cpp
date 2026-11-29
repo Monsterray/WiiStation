@@ -1,12 +1,12 @@
 /* menu_engine_test.cpp - the menu framework's layout and focus, on the host.
  *
- *     tests/menu_engine/run.sh            (builds with clang++ or g++, runs against fonts/En.dat)
+ *     tests/menu_engine/run.sh            (builds with clang++ or g++, runs against release/sd/wiistation/fonts/En.dat)
  *
  * Every OptionsFrame page is described here (its row and help tables are copied from
  * src/ui/menu/OptionsFrame.cpp) and laid out by MenuEngine. The expected rectangles,
  * text positions, focus links and help block are re-derived from OptionsFrame's own code --
  * its constructor, activateSubmenu() and the help loops -- and compared with the engine's.
- * The text widths are the real font's: fonts/En.dat, read the way IplFont reads it
+ * The text widths are the real font's: release/sd/wiistation/fonts/En.dat, read the way IplFont reads it
  * (1156-byte records, big-endian code, width in byte 3), so a label that is too wide for its
  * button is found here, not on a television.
  *

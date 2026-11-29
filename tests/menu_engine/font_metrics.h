@@ -1,7 +1,7 @@
 /* The real menu font and its Metrics for the host tests (shared by menu_engine_test and menu_pages_test).
  * Needs MenuEngine.h and <stdio.h>/<stdlib.h>/<string.h> included first. */
 
-/*  The font: fonts/En.dat, the way IplFont loads it  */
+/*  The font: release/sd/wiistation/fonts/En.dat, the way IplFont loads it  */
 
 static unsigned char glyphWidth[256];
 

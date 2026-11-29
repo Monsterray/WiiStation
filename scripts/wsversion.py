@@ -15,6 +15,7 @@ import sys
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 HEADER = "src/wii/version.h"
+OLD_HEADER = "Gamecube/version.h"   # before the 2026-11-29 layout move
 _H = re.compile(r'^#define\s+WIISTATION_VERSION\s+"([^"]+)"', re.M)
 _DOL = re.compile(rb"(?:Wii|Cube)Station (\d+\.\d+\.\d+)")
 
@@ -28,6 +29,8 @@ def parse_header(text):
 def from_header(root=REPO):
     """version.h's version in the checkout at root. ValueError when the file has none."""
     path = pathlib.Path(root) / HEADER
+    if not path.is_file() and (pathlib.Path(root) / OLD_HEADER).is_file():
+        path = pathlib.Path(root) / OLD_HEADER
     v = parse_header(path.read_text(encoding="utf-8", errors="replace"))
     if not v:
         raise ValueError(f"{path}: no WIISTATION_VERSION line")

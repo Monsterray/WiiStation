@@ -469,7 +469,7 @@ recording still reaches gameplay on today's build.
   stays in menus or attract mode.
 - [movie_capture.sh](../scripts/movie_capture.sh) records input and build identity. In
   2026-10-11 its launcher used Windows/Dolphin paths and did not run on the macOS bench setup.
-  The input recording code is in [PadWiiSX.c](../Gamecube/PadWiiSX.c).
+  The input recording code is in [PadWiiSX.c](../src/wii/PadWiiSX.c).
 
 ### Design
 
@@ -503,7 +503,7 @@ recording still reaches gameplay on today's build.
 - Use disposable cards and a fresh journal for each arm. Personal-card autosave off. The test
   build sends all card reads, writes and deletes to a fresh private directory. Its AutoSave
   setting loads only those cards.
-- The engine restores earned entries as inactive ([achievements.c](../achievements.c)), so
+- The engine restores earned entries as inactive ([achievements.c](../src/features/achievements/achievements.c)), so
   earned entries change the workload. Freeze the earned mask and report the active count.
   Measure the first unlock, notification and journal write apart from the steady cost.
 - A checkpoint with `ACH1` restores earned and hit progress. Reset progress for each arm and
@@ -528,12 +528,12 @@ the raw files. Record per scene:
 
 Profiler caveats:
 
-1. [VBlank timeline recording](../Gamecube/perf_prof.c) also computes a RAM/PC signature. Its
+1. [VBlank timeline recording](../src/wii/perf_prof.c) also computes a RAM/PC signature. Its
    source gives about 0.45 ms per frame, and it allocates timeline and signature buffers in
    MEM2. AGENTS.md records a measured 23.5% of a Wii frame for this probe (`PERF_PROF_VSIG`)
    in the FF7 intro. Use signatures for correctness. Turn them off for timing
    (`PERF_PROF_VSIG=0`) or state their cost.
-2. [Profiler groups](../Gamecube/perf_prof.h) include costly per-slice and draw tracing. Use the
+2. [Profiler groups](../src/wii/perf_prof.h) include costly per-slice and draw tracing. Use the
    same probe flags in A and B. Turn off heavy groups. Confirm a result with a release-like
    build. Do not use the reset and swap hooks in throughput runs.
 3. The speed and slow-frame helpers use 59.94/60 Hz and a 17.5 ms default. PAL needs its own

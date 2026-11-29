@@ -60,7 +60,7 @@
 
 extern int gx_vout_open(void); // src/plugins/gpu/soft/drawGX.c
 // _Bool, not bool: this file sees "#define bool unsigned short" (2 bytes,
-// from gpuPlugin.h/gpulib/stdafx.h), but the real definition in
+// from gpuPlugin.h/../lib/stdafx.h), but the real definition in
 // src/ui/libgui/GraphicsGX.cpp is genuine C++ bool (1 byte) -- writing
 // "bool" here would silently declare the wrong parameter width.
 extern void switchToTVMode(short dWidth, short dHeight, _Bool retMenu);
@@ -2084,7 +2084,7 @@ extern const unsigned char primTableCX[];
 // GX (their word count is only known to the primitive itself).
 ////////////////////////////////////////////////////////////////////////
 
-/* do_cmd_list() comes from ../gpulib/gpu.h (src/plugins/gpu/soft/gpulib_if.c implements it) */
+/* do_cmd_list() comes from ../lib/gpu.h (src/plugins/gpu/soft/gpulib_if.c implements it) */
 static uint32_t g_gp0TexWindow;            /* last GP0 E2 word (little-endian) */
 
 static inline int Gp0SignExtend11(unsigned int v)

@@ -70,10 +70,10 @@ SOURCES		:=	../../release/sd/wiistation/lang ../../release/sd/wiistation/fonts \
 				../ui/libgui/gui2 ../plugins/dfsound/ ./vm ../core/ppc
 
 # Pinned rcheevos: the runtime for the local engine; the client, its API and the PS1 hash for
-# Official mode (achievements_official.c; the HTTPS transport is Gamecube/ra_transport.c).
+# Official mode (achievements_official.c; the HTTPS transport is src/wii/ra_transport.c).
 SOURCES += ../../deps/rcheevos/src/runtime ../../deps/rcheevos/src/util
 SOURCES += ../../deps/rcheevos/src/client ../../deps/rcheevos/src/api ../../deps/rcheevos/src/hash
-# hbc-reborn's Mii SDK (public domain, HBC 1.12.1 bdf44d2): the Miis as players (Gamecube/players.c)
+# hbc-reborn's Mii SDK (public domain, HBC 1.12.1 bdf44d2): the Miis as players (src/features/players/players.c)
 SOURCES += ../../deps/mii
 
 DATA		:=	data
@@ -139,7 +139,7 @@ LDFLAGS	=	-g $(MACHDEP) -Wl,-Map,$(notdir $@).map,-wrap,$(WRAP_WIIUSE),-wrap,c_d
 # the play build (scripts/build.sh PROBES=play) links release's Lightrec: no asserts, no log
 LIGHTREC_LIB ?= lightrecWithLog
 # Official mode's HTTPS stack (Mbed TLS + curl, scripts/build-ra-https.sh): linked when it is in
-# build_ogc3/deps/ra_https, and Gamecube/ra_transport.c is built with RA_HTTPS; without it the
+# build_ogc3/deps/ra_https, and src/wii/ra_transport.c is built with RA_HTTPS; without it the
 # transport fails every request and the game runs on. Exported: the inner make runs elsewhere.
 ifeq ($(LIBOGC),3)
 RA_HTTPS_DIR ?= $(CURDIR)/../../build_ogc3/deps/ra_https
@@ -266,7 +266,7 @@ else
 $(filter rc_%.o md5.o achievements.o,$(OFILES)): CFLAGS += -fno-fast-math -fno-lto
 # rc_client with the PS1 disc hash only (no cartridge ROMs, zips or encrypted images)
 ra_transport.o: CFLAGS += $(RA_HTTPS_FLAGS)
-# rcheevos' allocations go to MEM2 (Gamecube/ws_rc_mem.c): MEM1 is the emulator's
+# rcheevos' allocations go to MEM2 (src/features/achievements/ws_rc_mem.c): MEM1 is the emulator's
 $(filter rc_%.o aes.o,$(OFILES)): CFLAGS += -Dmalloc=ws_rc_malloc -Dcalloc=ws_rc_calloc -Drealloc=ws_rc_realloc -Dfree=ws_rc_free -Dstrdup=ws_rc_strdup
 # The files that define -Wl,--wrap functions (__wrap_IOS_*, __wrap_wiiuse_set_leds, the VIDEO
 # and exception wraps) are kept out of LTO: GCC's LTO and --wrap do not mix reliably. With them

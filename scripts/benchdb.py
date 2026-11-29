@@ -81,7 +81,8 @@ def git(*args):
 
 
 def version_at(sha):
-    return parse_header(git('show', sha + ':src/wii/version.h'))
+    # src/wii/version.h since the 2026-11-29 layout move, Gamecube/version.h before it
+    return parse_header(git('show', sha + ':src/wii/version.h')) or parse_header(git('show', sha + ':Gamecube/version.h'))
 
 
 def preset_of(g):

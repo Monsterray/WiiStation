@@ -2,7 +2,7 @@
  * second line (ra_transport.c writes them, achievements_official.c shows them).
  *
  * The card's second line is 240 pixels wide (about 33 letters). tests/ach_cards_test.c measures every
- * text here with the menu font (fonts/En.dat), so a longer text fails the host test instead of being
+ * text here with the menu font (release/sd/wiistation/fonts/En.dat), so a longer text fails the host test instead of being
  * cut on the screen. Put what a player can do first. */
 #ifndef RA_WHY_H
 #define RA_WHY_H

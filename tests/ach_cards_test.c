@@ -2,7 +2,7 @@
  * from rc_client's result code, and that every card text fits the card at the menu font's real widths.
  *
  * The widths are measured as src/ui/libgui/IPLFont.cpp does (getStringWidth: the advance of each
- * glyph + 1, plus 5, times the scale) from the font file fonts/En.dat. The card's limits are the ones of
+ * glyph + 1, plus 5, times the scale) from the font file release/sd/wiistation/fonts/En.dat. The card's limits are the ones of
  * src/features/achievements/ach_toast.c, read from that file, so a change of the card's size fails here too.
  * Run from the repository root; scripts/test-achievements.sh builds and runs it. */
 #define HOSTCHECK_MAIN
