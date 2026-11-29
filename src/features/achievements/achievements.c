@@ -26,9 +26,9 @@
 #include "../../wii/perf_prof.h"
 #include "ach_progress.h"
 #include "ach_boards.h"
-#include "deps/rcheevos/include/rc_runtime.h"
-#include "deps/rcheevos/include/rc_runtime_types.h"   /* rc_format_value */
-#include "deps/rcheevos/src/util/md5.h"
+#include "../../../deps/rcheevos/include/rc_runtime.h"
+#include "../../../deps/rcheevos/include/rc_runtime_types.h"   /* rc_format_value */
+#include "../../../deps/rcheevos/src/util/md5.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

@@ -22,7 +22,7 @@
 #include <ogc/lwp_heap.h>
 
 #include "IPLFont.h"
-#include "../MEM2.h"
+#include "../../../../wii/MEM2.h"
 
 #include "gui2/gettext.h"
 #include "gui2/FreeTypeGX.h"

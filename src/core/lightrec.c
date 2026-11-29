@@ -33,7 +33,7 @@
  * pool is Lightning's compile state. Should the pool still be full, an allocation falls back
  * to the MEM2 heap (counted: perf.log lrmem: fallbacks=) rather than returning NULL. jitq's
  * thread allocates too: each pool operation runs with interrupts off (O(1), short). */
-#include "deps/lightrec/tlsf/tlsf.h"
+#include "../../deps/lightrec/tlsf/tlsf.h"
 #include <string.h>
 #include <ogc/machine/processor.h>   /* _CPU_ISR_Disable */
 #define LR_POOL (4u << 20)
@@ -136,7 +136,7 @@ extern void jit_set_memory_functions(void *(*)(size_t), void *(*)(void *, size_t
 #include "../wii/PadSSSPSX.h"
 #include "../wii/perf_prof.h"
 #include "../wii/wiiSXconfig.h"
-#include "deps/lightrec/lightrec.h"
+#include "../../deps/lightrec/lightrec.h"
 
 #define ARRAY_SIZE(x) (sizeof(x) ? sizeof(x) / sizeof((x)[0]) : 0)
 

@@ -15,8 +15,8 @@
 #include "../../../deps/mii/miidraw.h"
 #include "../achievements/achievements.h"
 #include "../../wii/mem2_manager.h"
-#include "../wiiSXconfig.h"
-#include "../gc_input/controller.h"
+#include "../../wii/wiiSXconfig.h"
+#include "../../wii/gc_input/controller.h"
 
 typedef struct {
 	player_mii p;

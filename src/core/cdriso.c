@@ -30,7 +30,7 @@
 #include <errno.h>
 #include <zlib.h>
 #ifdef USE_LIBCHDR
-#include "deps/libchdr/include/libchdr/chd.h"
+#include "../../deps/libchdr/include/libchdr/chd.h"
 #ifndef CD_TRACK_PADDING
 #define CD_TRACK_PADDING 4   /* libchdr cdrom.h: each CHD track is stored padded to 4 frames */
 #endif

@@ -28,11 +28,11 @@
 #ifdef HW_RVL
 #include "achievements.h"
 #include "../disc/cd_formats.h"
-#include "deps/rcheevos/include/rc_client.h"
-#include "deps/rcheevos/include/rc_consoles.h"
-#include "deps/rcheevos/include/rc_hash.h"
+#include "../../../deps/rcheevos/include/rc_client.h"
+#include "../../../deps/rcheevos/include/rc_consoles.h"
+#include "../../../deps/rcheevos/include/rc_hash.h"
 /* the pinned rc_client's own record of which game a disc hash belongs to (disc swaps) */
-#include "deps/rcheevos/src/client/rc_client_internal.h"
+#include "../../../deps/rcheevos/src/client/rc_client_internal.h"
 #include "../../core/psxcommon.h"
 #include "../../core/plugins.h"
 #include "ra_fault.h"

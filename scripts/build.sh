@@ -66,6 +66,9 @@ if [[ "$(cd "$REPO_ROOT" && pwd -P)" == *" "* ]]; then
 	fi
 	tar -C "$REPO_ROOT" --null -T "$file_list" -cf - | tar -C "$task_build" -xf -
 	mv "$file_list" "$task_build/.files"
+	# the layout before 2026-11-29 built in Gamecube/ (objects, .d files, DOLs): in a mirror made
+	# before the move they stay behind as untracked files, and depbundle.sh would read their .d files
+	[ -d "$REPO_ROOT/Gamecube" ] || rm -rf "$task_build/Gamecube"
 	# deps/ext (libwupc, ignored) is built once per checkout; without it the mirror fetches it once.
 	# -p keeps the times (so make does not rebuild against it), -u copies only what is newer
 	[ ! -d "$REPO_ROOT/deps/ext" ] || cp -rpu "$REPO_ROOT/deps/ext" "$task_build/deps/"

@@ -10,7 +10,7 @@ VERSION = beta2.5
 # build_ogc3/deps, so libogc v3 / devkitPPC r50 objects never land beside the default ones.
 # The copy carries sources only (no *.a, *.o, *.d): every archive is rebuilt there, and the
 # sources are re-synced from deps/ on each run. The sources reach the repo root with ../../
-# (deps/opengx/gc_gl.c includes ../../mem2_manager.h, ../../Gamecube/*.h), so every *.h of
+# (deps/opengx/gc_gl.c includes ../../src/wii/mem2_manager.h and other src/wii/*.h), so every *.h of
 # the repo is mirrored into build_ogc3/ at its own path. LIBOGC unset means 3 (the default since
 # 5.13.0); LIBOGC=2 builds deps/ in place for libogc2.
 LIBOGC ?= 3
@@ -35,8 +35,8 @@ endif
 
 #all:
 #	@$(ECHO) "Rebuilding Wii and logging to build.log..."
-#	@$(MAKE) -C Gamecube clean -f Makefile_Wii
-#	@$(MAKE) -C Gamecube -f Makefile_Wii 2> temp.log
+#	@$(MAKE) -C src/wii clean -f Makefile_Wii
+#	@$(MAKE) -C src/wii -f Makefile_Wii 2> temp.log
 #  #This step removes all leading pathes from the build.log
 #	@sed 's|.*wiisxr/Gamecube|/wiisxr/Gamecube|;s|/./|/|;s|\r\n|\n|' temp.log > build.log
 #  #note that msys doesn't seem to like sed -i
@@ -106,19 +106,19 @@ chdrstatic.a: ogc3_deps
 
 Wii: opengx.a lightrecWithLog.a zstd.a lzma.a zlibstatic.a chdrstatic.a
 	@$(ECHO) "Building Wii..."
-	@$(MAKE) -C Gamecube -f Makefile_Wii
+	@$(MAKE) -C src/wii -f Makefile_Wii
 
 Wii_Release: opengx.a lightrecNoLog.a zstd.a lzma.a zlibstatic.a chdrstatic.a
 	@$(ECHO) "Building Wii_Release..."
-	@$(MAKE) -C Gamecube -f Makefile_Wii_Release
+	@$(MAKE) -C src/wii -f Makefile_Wii_Release
 
 
 #GC:
 #	@$(ECHO) "Building GC..."
-#	@$(MAKE) -C Gamecube -f Makefile_GC
+#	@$(MAKE) -C src/wii -f Makefile_GC
 
-dist: Wii
-	@$(MAKE) -C release/sd/wiistation/ VERSION=$(VERSION)
+dist: Wii_Release
+	python scripts/make_release.py
 
 clean:
 	@$(ECHO) "Cleaning..."
@@ -133,8 +133,8 @@ else
 	@$(MAKE) -C $(DEPS_ROOT)/libchdr/deps/zlib-1.3.1 clean -f Makefile.wii
 	@$(MAKE) -C $(DEPS_ROOT)/libchdr clean -f Makefile.wii
 endif
-	@$(MAKE) -C Gamecube clean -f Makefile_Wii
-	@$(MAKE) -C Gamecube clean -f Makefile_Wii_Release
+	@$(MAKE) -C src/wii clean -f Makefile_Wii
+	@$(MAKE) -C src/wii clean -f Makefile_Wii_Release
 
 help:
 	@$(ECHO)
