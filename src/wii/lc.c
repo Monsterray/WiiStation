@@ -21,13 +21,13 @@ char lockedCache = 0;   /* the setting; all regions off until a Wii has measured
  *
  * Candidates that are not here yet, and why:
  *   - the PSX scratchpad (1 KB, the guest's hottest data). Lightrec reaches guest memory
- *     through MMU page mappings (Gamecube/vm/vm.c), 4 KB pages, and the scratchpad shares its
+ *     through MMU page mappings (src/wii/vm/vm.c), 4 KB pages, and the scratchpad shares its
  *     page with the hardware registers; putting it here needs a page mapped onto the locked
  *     cache's physical range. Try it with a Wii to hand.
  *   - the FMV frame conversion (UploadScreen / LoadTextureMovie, 4.2% of wall in Micro
  *     Machines): the same band pattern as LC_TEX_TILE, once that one is measured.
  * --------------------------------------------------------------------------------------- */
-extern const short gauss[];   /* dfsound/gauss_i.h, via dfsound/dfspu.c */
+extern const short gauss[];   /* src/plugins/dfsound/gauss_i.h, via src/plugins/dfsound/dfspu.c */
 
 static const struct {
 	const char *name;

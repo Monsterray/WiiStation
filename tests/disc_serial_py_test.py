@@ -391,7 +391,7 @@ table = re.findall(r'\{\s*"([a-z0-9]+)",\s*"[A-Za-z0-9]+",\s*CDF_([A-Z_]+)', (RO
 readable = {e for e, role in table if role not in ("UNSUPPORTED", "EXE")}   # a disc this reader opens
 check(len(table) == 21 and readable, "cd_formats.c rows parsed", len(table))
 check(set(ds.FORMATS) == readable, "disc_serial.py FORMATS = the table's readable formats", sorted(set(ds.FORMATS) ^ readable))
-c_src = (ROOT / "Gamecube/fileBrowser/disc_serial.c").read_text(encoding="utf-8")
+c_src = (ROOT / "src/wii/fileBrowser/disc_serial.c").read_text(encoding="utf-8")
 body = c_src[c_src.index("static int open_serial("):c_src.index("int ds_read_serial(")]
 c_read = set(re.findall(r'strcasecmp\(e, "([a-z0-9]+)"\)', body))
 check(c_read == readable, "disc_serial.c open_serial reads the table's readable formats", sorted(c_read ^ readable))

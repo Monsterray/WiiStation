@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """screenshot_check.py PNG VRAM_BIN SRC_X SRC_Y WIDTH HEIGHT
 
-Checks a WiiStation screenshot (Gamecube/screenshot.c) against the VRAM of the same vblank.
+Checks a WiiStation screenshot (src/wii/screenshot.c) against the VRAM of the same vblank.
 VRAM_BIN is the debug build's raw VRAM dump (`dump <vblank>` in an input script): 1024 x 512
 16-bit words, each stored little-endian as the PSX stores them (the Wii is big-endian, so this
 is a byte swap of the host's u16 values). SRC_X, SRC_Y, WIDTH and HEIGHT are the

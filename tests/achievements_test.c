@@ -308,7 +308,7 @@ int main(int argc, char **argv)
         assert(!strcmp(achievements_set_id(), ""));   /* Test mode keeps nothing, so it takes no unlock pictures */
         achievements_frame();
         ram[0x70] = 3; achievements_frame();
-        assert(notice_count == 1);   /* the settling time: a reading only sets the baseline (Gamecube/ach_progress.h) */
+        assert(notice_count == 1);   /* the settling time: a reading only sets the baseline (src/features/achievements/ach_progress.h) */
         assert(achievements_entry(0, &e) == 0 && !strcmp(e.progress, "3/10") && e.percent == 30);
         { int f; for (f = 0; f < ACH_SETTLE_FRAMES; f++) achievements_frame(); }
         ram[0x70] = 3; achievements_frame();

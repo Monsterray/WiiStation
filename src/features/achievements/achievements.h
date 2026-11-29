@@ -52,7 +52,7 @@ typedef struct achievement_notice achievement_notice_t;
 /* ---- the players (Local mode; Docs/ACHIEVEMENTS.md, Players and Miis): a Mii earns its own unlocks ----
  *
  * The journal keeps one line per Mii that earned an achievement. Who is playing comes from
- * the hook: the Miis seated on a port whose pad is connected (Gamecube/ach_players.c). With
+ * the hook: the Miis seated on a port whose pad is connected (src/features/achievements/ach_players.c). With
  * none, the player is Guest (a journal line without a key, as every line written before the
  * Players menu). The set's earned state is the union of the players' unlocks; an achievement
  * stays active while any player lacks it, and when it triggers only those get the line. */
@@ -90,7 +90,7 @@ const char *achievements_player_note(unsigned i);
  * One Mii plays Official: rc_client sends its unlocks to RetroAchievements (achievements_official.c).
  * Every other Mii seated on a connected pad earns the same set into the Local journal, with its
  * key, as in Local mode. The entries here come from rc_client's list; the journal's set digest
- * is made from the game's id (Gamecube/ach_account.h). The page then lists the Official Mii
+ * is made from the game's id (src/features/achievements/ach_account.h). The page then lists the Official Mii
  * first (rc_client's state), then each Local Mii. All calls on the emulator thread. */
 /* At a game load, before the set: the Miis that earn Local, the hook's players except
  * official_key ("" none: the Wii's account, or no Official side). How many; more than 0 turns
@@ -150,7 +150,7 @@ int achievements_board(unsigned i, const char **title, const char **desc);   /* 
  * 1 ready, 0 being fetched (ask again), -1 failed. */
 int achievements_board_scores(unsigned i, achievement_score_t *top, unsigned *n, achievement_score_t *mine);
 
-/* This Wii's own scores (Docs/ACHIEVEMENTS.md, "Local leaderboards"; Gamecube/ach_boards.h): every
+/* This Wii's own scores (Docs/ACHIEVEMENTS.md, "Local leaderboards"; src/features/achievements/ach_boards.h): every
  * seated Mii (or Guest) keeps its best on each board, in either RetroAchievements mode; nothing is
  * ever sent. The set's boards run on the console, in the frame. Rows come best first: the top part
  * (up to 8, rank = position), then every seated Mii with a score that is not in it, in rank order,
@@ -168,7 +168,7 @@ int achievements_board_local(unsigned i, achievement_local_score_t *rows, unsign
 /* achievements_official.c: the set is in (opens this game's file and asks who plays), the seats
  * changed, and a board's attempt ended with a score (id, value, LowerIsBetter, rc_format_value's
  * format, the board's title; returns how many Miis it is a new best for) */
-void achievements_boards_open(const char *path);   /* Gamecube/ach_account.h ach_boards_path */
+void achievements_boards_open(const char *path);   /* src/features/achievements/ach_account.h ach_boards_path */
 void achievements_boards_players_changed(void);
 int achievements_boards_score(unsigned id, int32_t value, int lower_is_better, int format, const char *title);
 
@@ -184,7 +184,7 @@ enum {
     ACH_NOTICE_HINT             /* a short hint, not an achievement: title, desc (a black banner, 3 s) */
 };
 
-/* One notice for the toast (Gamecube/ach_toast.c). Strings live until the set is closed. */
+/* One notice for the toast (src/features/achievements/ach_toast.c). Strings live until the set is closed. */
 struct achievement_notice {
     unsigned char kind;                /* ACH_NOTICE_* */
     unsigned id;

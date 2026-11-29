@@ -28,7 +28,7 @@
 #include "../wii/DEBUG.h"
 #include "../wii/wiiSXconfig.h"   /* gpuTiming */
 
-extern u32 acc_take_ticks(void);   /* SoftGPU/acc.c: GPU ticks drawn (SoftGpuMode Accurate / Hi-Fi) */
+extern u32 acc_take_ticks(void);   /* src/plugins/gpu/soft/acc.c: GPU ticks drawn (SoftGpuMode Accurate / Hi-Fi) */
 
 /* GpuTiming Accurate with the soft Accurate / Hi-Fi pipeline: the GPU stays busy for the
  * time it drew (one tick = 0.5293 CPU cycles, fitted to ps1-tests gpu/bandwidth). Called

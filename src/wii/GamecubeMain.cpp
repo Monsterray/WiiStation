@@ -140,14 +140,14 @@ char frameSkip;
 char useDithering;
 char mdecChroma;
 char fmvColour;
-extern char audioEnabled;   // defined in dfsound/cube.c alongside the output drivers
-char soundHwAccel;          // read by dfsound/out.c when it picks an output driver
+extern char audioEnabled;   // defined in src/plugins/dfsound/cube.c alongside the output drivers
+char soundHwAccel;          // read by src/plugins/dfsound/out.c when it picks an output driver
 char soundTempo;            // dfsound: legacy pull-back of the mixer clock when the output runs low
 char soundReverb;           // dfsound: SPU reverb bus on/off (Advanced Sound page)
 char soundMixerPrecision;   // dfsound: round instead of truncate in the voice mixer (Advanced Sound page)
-char soundXaResampler;      // dfsound/xa.c: real hardware zigzag FIR vs the legacy nearest/Gaussian step (Advanced Sound page)
-char soundRateControl;      // dfsound/ratectl.c: nudge the output rate from the queue's occupancy
-char soundResampler;        // read by dfsound/resample.c on every block it converts
+char soundXaResampler;      // src/plugins/dfsound/xa.c: real hardware zigzag FIR vs the legacy nearest/Gaussian step (Advanced Sound page)
+char soundRateControl;      // src/plugins/dfsound/ratectl.c: nudge the output rate from the queue's occupancy
+char soundResampler;        // read by src/plugins/dfsound/resample.c on every block it converts
 char gpuTiming, cpuTiming, limiterWait, limiterDebt, sioTiming;
 char jitDelay, jitQueueAt, jitThreadTest, jitPending, jitPick, jitFull, jitLightning;
 char cpuSpeed;   /* CpuSpeed: r3000a.c psxCycleMult */
@@ -179,7 +179,7 @@ char coopButtons[2][COOP_MAX][COOP_BUTTONS_SIZE];   /* CoopPButtonsK, for the Cu
 char padAssign[10];
 char padLightgun[10];
 char rumbleEnabled;
-/* OpenGX EFB sync into VRAM (GlesGpu/efbSync.inc): 0 auto, 1 always keep frames, 2 never */
+/* OpenGX EFB sync into VRAM (src/plugins/gpu/gles/efbSync.inc): 0 auto, 1 always keep frames, 2 never */
 extern "C" { char efbSyncSetting = 0; }
 /* OpenGX picture trials, off by default, not in the menu (Docs/GX_QUALITY.md):
  * GxTexMin 1 = minified texels filtered linear (magnified ones keep the Bilinear setting),
@@ -190,7 +190,7 @@ extern "C" { char gxTexMin = 0, gxColor = 0; }
  * depth, the mask check exact (deps/opengx/gc_gl.c OGX_ZC_SET); 1 Fast = the 5.14.0 tile guess
  * and P.E.Op.S.'s depth mask. Applied at the next present (the texture cache is rebuilt). */
 extern "C" { char gxMask = 0; }
-/* The soft GPU plugins' pixel pipeline (SoftGPU/acc.c, SETTINGS.md): 0 Accurate = PS1 rules
+/* The soft GPU plugins' pixel pipeline (src/plugins/gpu/soft/acc.c, SETTINGS.md): 0 Accurate = PS1 rules
  * (the PS1 dither matrix, mask set/check on every write, exact semi-transparency, CLUT and
  * texture caches), 1 Hi-Fi = the same rules without dither and with rounded 8-bit blending,
  * 2 Fast = the P.E.Op.S. code as before 5.16. Read per command list: no restart needed. */
@@ -354,7 +354,7 @@ static SettingOption OPTIONS[] =
   { "JitFull", &jitFull, 0, 1 },
   { "JitLightning", &jitLightning, 0, 127 },   /* test only: bit per GNU Lightning speed-up (deps/lightning LIGHTNING_OPT_*), 0x40 = verify */
   { "LimiterDebt", &limiterDebt, LIMITER_DEBT_SHORT, LIMITER_DEBT_LONG },
-  /* The locked cache: one bit per region in Gamecube/lc.c's table, 0 = all off. Not in the
+  /* The locked cache: one bit per region in src/wii/lc.c's table, 0 = all off. Not in the
    * menu -- it is for measuring, and a chained autoboot can set it per game. */
   { "LockedCache", &lockedCache, 0, 127 },
   /* When a chained game's VRAM is dumped (chain_end_vram_sync): for chain lines only */
@@ -2484,7 +2484,7 @@ void go(void) {
 	playLogGo("menu");
 #endif
 	filterTourStop();
-	GL_flip05Drop();   /* GlesGpu/gpuPlugin.c: a GP1 05 flip not yet presented */
+	GL_flip05Drop();   /* src/plugins/gpu/gles/gpuPlugin.c: a GP1 05 flip not yet presented */
 
 	// remove this callback to avoid any issues when returning to the menu.
 	GX_SetDrawDoneCallback(NULL);

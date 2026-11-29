@@ -38,7 +38,7 @@ extern "C" {
 /* One id per use. The value is also the region's bit in the LockedCache setting, so never
  * renumber: append. */
 enum lc_region {
-	LC_SPU_GAUSS = 0,   /* the SPU's gaussian interpolation table (dfsound/dfspu.c) */
+	LC_SPU_GAUSS = 0,   /* the SPU's gaussian interpolation table (src/plugins/dfsound/dfspu.c) */
 	LC_TEX_TILE  = 1,   /* OpenGX's tiling output, two outputs x two bands (deps/opengx/gc_gl.c) */
 	LC_REGION_COUNT
 };
@@ -72,7 +72,7 @@ void lc_report(FILE *f);
  * is not locked), and their names in buf, comma separated ("off" when none). */
 unsigned lc_usage(char *buf, int len);
 
-/* The LockedCache setting (Gamecube/GamecubeMain.cpp): one bit per region, 0 = all off. */
+/* The LockedCache setting (src/wii/GamecubeMain.cpp): one bit per region, 0 = all off. */
 extern char lockedCache;
 
 #ifdef __cplusplus

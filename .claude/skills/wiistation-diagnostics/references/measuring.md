@@ -25,10 +25,10 @@ hand-written several times.
 
 ### The sampling profiler (`hprof`)
 
-`Gamecube/hprof.c` + `hprof_entry.s`: PMC1 counts cycles; at each overflow (every 72900
+`src/wii/hprof.c` + `hprof_entry.s`: PMC1 counts cycles; at each overflow (every 72900
 cycles, 100 us) the 0xF00 exception counts the interrupted PC in 32-byte buckets. Each chained
 game writes `hprof_NN.bin`; `dolphin_run.sh` and `wii_lab.py` bring them back. Keep the ELF of
-the DOL that ran (`cp Gamecube/WiiSXRX_debug.elf` beside the DOL copy):
+the DOL that ran (`cp build/WiiSXRX_debug.elf` beside the DOL copy):
 
 ```bash
 python scripts/hprof_view.py .runs/NAME/hprof_01.bin --elf DOL.elf --top 30
@@ -75,7 +75,7 @@ python scripts/hprof_view.py .runs/NAME/hprof_01.bin --elf DOL.elf --callers
 ## Chains: many games, one boot
 
 `bash scripts/wsx.sh chain NAME FILE --secs LIMIT` runs a chained autoboot (format in
-`Gamecube/GamecubeMain.cpp` above `chainLoad()`), waits for the console to power off, and
+`src/wii/GamecubeMain.cpp` above `chainLoad()`), waits for the console to power off, and
 prints the table. Files in `scripts/chains/` (all 200+ of them, sorted by purpose -- standing
 suites, reusable checks, area tests, investigation records -- in `Docs/CHAINS.md`; look there
 before writing a new chain, and add a new standing one to it):
@@ -182,7 +182,7 @@ this way (timers, events, SPU mixer, GPU draw state; see the doc). Run `stateche
 after changing anything a state holds.
 
 `discswap V PATH` (the path may hold spaces) is the menu's Swap CD at vblank V, done where the
-state lines are done (Gamecube/statetool.cpp, the CPU stopped): perf.log says
+state lines are done (src/wii/statetool.cpp, the CPU stopped): perf.log says
 `discswap: PATH at vblank V ok`. The disc must be on the run's card (`WSX_ISOS` for wsx.sh).
 Example: `scripts/autoinput/ach_discswap.txt` with `scripts/chains/ach_discswap.txt`.
 `menuopen V PAGE` stops the game at vblank V as the menu combination does and opens menupage
@@ -336,11 +336,11 @@ hashes in UploadScreen, OpenGX texel checks). The pattern to grep for is a loop 
   1 new), statefp VRAM/RAM hashes at fixed vblanks. Emulation is deterministic, so any
   change to the soft rasterizer that changes a pixel shows as DIFFERENT. Use it for every
   soft GPU optimization; `--save NAME` stores a new baseline in `softgpu/` of the baselines store (`WS_BASELINES`).
-- Both soft plugins use one rasterizer, `SoftGPU/soft.c` (plugin 0 dispatches from
-  `gpulib/oldGpu.c`, plugin 1 from `SoftGPU/gpulib_if.c`). The unbuilt `PeopsSoftGPU/` was deleted on 2026-11-29.
+- Both soft plugins use one rasterizer, `src/plugins/gpu/soft/soft.c` (plugin 0 dispatches from
+  `src/plugins/gpu/lib/oldGpu.c`, plugin 1 from `src/plugins/gpu/soft/gpulib_if.c`). The unbuilt `PeopsSoftGPU/` was deleted on 2026-11-29.
 - A `PROBES=deep` debug build writes `gpucmd:` (time per GP0 command) for every GPU
   plugin; `scripts/gpucmd_table.sh [perf.log]` sums it per chained game.
-- `le16_store` (gpulib/gpu.h) has a memory clobber: every global is read again after each
+- `le16_store` (src/plugins/gpu/lib/gpu.h) has a memory clobber: every global is read again after each
   pixel store. Read the globals into locals before a span loop (see `drawPoly3Gi`).
 
 ## Controller and multitap tests (2026-10-02)
@@ -391,13 +391,13 @@ hashes in UploadScreen, OpenGX texel checks). The pattern to grep for is a loop 
   position. Use `PadAutoAssign=0` and explicit `PadTypeN` for a deterministic pad setup.
 - Crash Bash's pause text needs the GPU list walked in slices (`gpu_slow_llist_db`): every
   renderer honours `progress_addr` since 5.3.0 (Docs/GAME_HACKS.md).
-- Soft Timed (gpulib) had its own frame limiter (SoftGPU/drawGX.c) that waited a frame after
+- Soft Timed (gpulib) had its own frame limiter (src/plugins/gpu/soft/drawGX.c) that waited a frame after
   every call, late or not: in vtl, `limit` > 0 in a vblank that is already over 17 ms is that
   bug. It now uses the shared limiter (oldGpuFps.c FrameCap).
 
 ## Co-Op and the input menus (2026-10-04, 5.4.0)
 
-- Co-Op (`PadType1/2` = 5, Gamecube/coop.c): players are virtual controllers 10..25
+- Co-Op (`PadType1/2` = 5, src/wii/coop.c): players are virtual controllers 10..25
   (`COOP_VC`); mixing rules are `coop_buttons`/`coop_axis` in psx_analog.h, host-tested in
   tests/psx_analog_test.c. A script drives a Co-Op port like a pad (`script_port`), so a
   recording replays through it: `.runs/inputs/coop_crash.txt` must end in the same `state:`
@@ -410,7 +410,7 @@ hashes in UploadScreen, OpenGX texel checks). The pattern to grep for is a loop 
   whatever height they are given; a smaller row overlaps the next until `setBounds()` gives
   the height back. Labels are not clipped: text wider than its button runs over the edge.
   `setAutoSize(BTN_FIT_WIDTH)` + `setBounds()` fits a button to its label (+28 px).
-- The Settings, Options and action pages are tables in `Gamecube/menu/pages/*.h`; the host tests
+- The Settings, Options and action pages are tables in `src/ui/menu/pages/*.h`; the host tests
   (`sh tests/menu_engine/run.sh`) check them and the engine's layout rules. ConfigureInputFrame lays
   itself out in code (layoutTables) and is checked by screenshot only.
 - **A `vram=` difference in chained games 4+ with equal `ram=`/`pc=`/`cycle=`** was the
@@ -461,7 +461,7 @@ hashes in UploadScreen, OpenGX texel checks). The pattern to grep for is a loop 
 
 ## SMB shares (2026-10-08, 5.7.0)
 
-- `smb:` is `Gamecube/fileBrowser/smb2dev.c` over libsmb2 (deps/libsmb2, patches in
+- `smb:` is `src/wii/fileBrowser/smb2dev.c` over libsmb2 (deps/libsmb2, patches in
   Docs/BACKENDS.md). The user's share login is in their Dolphin `settings.ini`; never read
   or print the password. Runs take it unread: `SMB_FROM=<their settings.ini>` for
   dolphin_run.sh / wsx.sh, `--smb-from <file>` for wii_lab.py (kept out of run.info).
@@ -490,7 +490,7 @@ hashes in UploadScreen, OpenGX texel checks). The pattern to grep for is a loop 
   and fetches dvd.log/lab.log/tty.log/perf.log (<512 KB each) into the run folder, so a
   hung run explains itself without the user; if HBC never answers it says the Wii needs a
   power cycle. Results now include tty.log and dvd.log.
-- Heartbeat (debug builds, Gamecube/hb_probe.c): sd:/wiistation/hb.log, "ph" lines for every
+- Heartbeat (debug builds, src/wii/hb_probe.c): sd:/wiistation/hb.log, "ph" lines for every
   phase change (chain start/end, autoboot, load steps, game, dvd steps, message, lab report)
   and an "hb" line every 2 s (VI count, PS1 vblanks, guest PC, IOS call count, slowest call,
   current phase and its age, and every IOS call in flight > 500 ms with device and thread).
@@ -527,7 +527,7 @@ hashes in UploadScreen, OpenGX texel checks). The pattern to grep for is a loop 
 
 - `menuclick <name> <n> [frame]` presses a Settings button by name at that menu frame (default 40):
   a setting by key and value (`menuclick FPS 1`), an action n times (`menuclick SaveSettingsSD 1`);
-  names in Gamecube/menu/pages/SettingsPages.h. One click per script (the last line wins). A modal
+  names in src/ui/menu/pages/SettingsPages.h. One click per script (the last line wins). A modal
   MessageBox stops the menu frames, so a walk must dismiss it first. Save This Game, proven
   2026-10-18: `menupage 70`, `menukeys 60 A . . . . . . D A . . . . . . . . A` (open the Spyro
   folder, load the .cue, OK the info box), `menuclick SaveSettingsGame 1 600`, with `WSX_ISOS="Spyro the Dragon"
@@ -555,7 +555,7 @@ the line and a `labwalk` marker line (a leftover `menubrowse` on a player's card
 `#expect notes=[1-9]` lines in the walk so the verdict fails a walk that never showed the folder or notice
 (scripts/autoinput/browser_list_walk.txt, browser_press_walk.txt). A walk that loads a game ends after its script
 with `ok=0 ... loaded_game=1`; a lab chain with `menuopen` and `--single` runs (labend) are unchanged.
-**A stuck lab run (2026-11-27):** `wii_lab.py` on its timeout sends `STOP` to TCP 4301 on the Wii (Gamecube/lab_net.c
+**A stuck lab run (2026-11-27):** `wii_lab.py` on its timeout sends `STOP` to TCP 4301 on the Wii (src/wii/lab_net.c
 listener thread, started after GO); WiiStation then stops the game, writes menu.log (`ok=0 ... end=pc stop`), sends
 the results and returns to HBC. It needs the CPU loop and IOS alive: a frozen one answers nothing, and the old
 wait-for-HBC / power-cycle path applies.
@@ -568,7 +568,7 @@ wait-for-HBC / power-cycle path applies.
   WiimoteNew.ini, and the child runs use the profile (`WSX_PROFILE`) without taking its lock.
   The user's own profile is never touched.
 - The masks are the FPS overlay and the spinning logo. The logo boxes come from
-  Gamecube/menu/MenuLayout.h and are padded by 12 px.
+  src/ui/menu/MenuLayout.h and are padded by 12 px.
 - `--page` takes the last still picture of each run: the page opens a few frames after boot,
   so the main menu is an earlier still. Check the picture in `before_after.png`.
 - A walk prints how many times each run moved: changes above 2000 px after the menu settled. A

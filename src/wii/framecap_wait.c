@@ -1,6 +1,6 @@
 /* framecap_wait.c -- the frame limiter's sleeping wait (LimiterWait = 1).
  *
- * SoftGPU/oldGpuFps.c FrameCap() spins until the next frame is due, so no thread below the
+ * src/plugins/gpu/soft/oldGpuFps.c FrameCap() spins until the next frame is due, so no thread below the
  * emulator gets the CPU while a game runs: the HBC agent, the CD read-ahead, the network.
  * With LimiterWait = 1 it first calls framecap_sleep(): sleep on a timer alarm for all but the
  * last 0.2 ms of the wait (FC_MARGIN_US), then the spin finishes it exactly. perf.log "limitwait:" has

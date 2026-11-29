@@ -43,5 +43,5 @@ Queue jobs only (`$WII_BENCH add ... -- python scripts/wii_lab.py ...`);
 ## Review and release
 
 Report whether a check covered a host test, a build, a Dolphin run, or the bench Wii, with numbers.
-Release: `Gamecube/version.h`, `meta.xml`, `Gamecube/release/apps/README`; install on the bench Wii
+Release: `src/wii/version.h`, `meta.xml`, `release/README.txt`; install on the bench Wii
 with `scripts/wii_install.py` (queued) and `--play-build`.

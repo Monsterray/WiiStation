@@ -8,15 +8,15 @@ before touching any of them; the traps at the end cost real sessions.
 
 | Backend | Vtable | Chosen by | Implementations |
 |---|---|---|---|
-| CPU core | `R3000Acpu` (`r3000a.h`) | `psxCpuSelect()` in `r3000a.c`, from `Config.Cpu` (`Core` setting) | interpreter (`psxinterpreter.c`), Lightrec (`deps/lightrec/` + Wii adapter `lightrec.c`), old PPC dynarec (`ppc/`) |
-| GPU | `gpu_t` (`gpu.h`) | `setGpuPlugin()` in `Gamecube/GamecubeMain.cpp`, from `gpuPlugin` setting | Soft Fast (`gpulib/oldGpu.c`), Soft Timed (`SoftGPU/`), OpenGX (`GlesGpu/`, renders through `deps/opengx`). Both soft front ends draw through one of two pixel pipelines, chosen per command list by `SoftGpuMode`: `primTableAcc` (`SoftGPU/acc.c`, Accurate / Hi-Fi, Mednafen's rules, PS1-identical on ps1-tests) or `primTableJ` (`soft.c`/`prim.c`, P.E.Op.S., Fast) |
-| SPU | PCSX plugin API (`SPU_*` pointers in `plugins.h`) | fixed: `DFSOUND_PLUGIN` slot in `Gamecube/GamecubePlugins.h`, resolved by name in `Gamecube/plugins.c` `LoadPlugins()` | dfsound (`dfsound/`) |
+| CPU core | `R3000Acpu` (`r3000a.h`) | `psxCpuSelect()` in `r3000a.c`, from `Config.Cpu` (`Core` setting) | interpreter (`psxinterpreter.c`), Lightrec (`deps/lightrec/` + Wii adapter `lightrec.c`), old PPC dynarec (`src/core/ppc/`) |
+| GPU | `gpu_t` (`gpu.h`) | `setGpuPlugin()` in `src/wii/GamecubeMain.cpp`, from `gpuPlugin` setting | Soft Fast (`src/plugins/gpu/lib/oldGpu.c`), Soft Timed (`src/plugins/gpu/soft/`), OpenGX (`src/plugins/gpu/gles/`, renders through `deps/opengx`). Both soft front ends draw through one of two pixel pipelines, chosen per command list by `SoftGpuMode`: `primTableAcc` (`src/plugins/gpu/soft/acc.c`, Accurate / Hi-Fi, Mednafen's rules, PS1-identical on ps1-tests) or `primTableJ` (`soft.c`/`prim.c`, P.E.Op.S., Fast) |
+| SPU | PCSX plugin API (`SPU_*` pointers in `plugins.h`) | fixed: `DFSOUND_PLUGIN` slot in `src/wii/GamecubePlugins.h`, resolved by name in `src/wii/plugins.c` `LoadPlugins()` | dfsound (`src/plugins/dfsound/`) |
 | CD-ROM | PCSX plugin API (`CDR_*`) | fixed: `CDR_ISO_PLUGIN` slot | cdriso (`cdriso.c`: .cue/.bin, .ccd/.img/.sub, .toc, .mds/.mdf, .iso or bare .bin, .pbp, .cbn/.cbin, .chd, PS-X .exe; the formats and their limits are in the user README). One read-ahead thread (`pf_*`, `CdPrefetch`, priority below the emulator) reads raw images ahead and, since 5.13.0, decodes the next PBP/CBN blocks and CHD hunks ahead with its own FILE, z_stream and chd_file; never for `smb:` or `dvd:` |
-| Pad | PCSX plugin API (`PAD1_*`, `PAD2_*`) | fixed: `SSS_PAD1_PLUGIN`/`SSS_PAD2_PLUGIN` slots | SSSPSX (`Gamecube/PadSSSPSX.c`); `PadWiiSX.c` keeps the scripted-input parser both use |
-| Host input | `controller_t` (`Gamecube/gc_input/controller.h`) | auto-assign or the `PadType*`/`PadAssign*` settings | GameCube pad, Wiimote variants, Classic, Wii U Pro/GamePad, HID |
-| Menu font | `.dat` glyph files (`Gamecube/libgui/IPLFont.cpp`) | `MenuFont` setting, else per-language file, else built-in `fonts/En.dat` | `fonts/menu/*.dat`, made by `scripts/genfont.py` |
-| Network share | newlib device `smb:` (`Gamecube/fileBrowser/smb2dev.c`) | `smbipaddr`/`smbsharename` settings; mounted by the network thread (`fileBrowser-SMB.c`) | libsmb2 v6.0.0 (`deps/libsmb2`, SMB2/3), built by `deps/libsmb2/Makefile.wiistation`; patches below |
-| DVD | newlib device `dvd:` (`Gamecube/fileBrowser/fileBrowser-DVD.c`) | Load from DVD mounts the disc in the drive, again each time unless a game from it is loaded | libiso9660 (vendored: `Gamecube/fileBrowser/iso9660.c`, libogc2 2026, patches marked `WiiStation`) over WiiStation's own drive reader in `fileBrowser-DVD.c` (direct DI registers with AHBPROT, 0xD0 then 0xA8, every wait bounded; libdi only for DI_Init/DI_Mount/DI_Identify); a spin-up that times out is broken off and the drive reset (HW_RESETS bit 10), as IOS otherwise stalls every request behind it; no CD read-ahead thread (libiso9660 has no lock) |
+| Pad | PCSX plugin API (`PAD1_*`, `PAD2_*`) | fixed: `SSS_PAD1_PLUGIN`/`SSS_PAD2_PLUGIN` slots | SSSPSX (`src/wii/PadSSSPSX.c`); `PadWiiSX.c` keeps the scripted-input parser both use |
+| Host input | `controller_t` (`src/wii/gc_input/controller.h`) | auto-assign or the `PadType*`/`PadAssign*` settings | GameCube pad, Wiimote variants, Classic, Wii U Pro/GamePad, HID |
+| Menu font | `.dat` glyph files (`src/ui/libgui/IPLFont.cpp`) | `MenuFont` setting, else per-language file, else built-in `release/sd/wiistation/fonts/En.dat` | `release/sd/wiistation/fonts/*.dat`, made by `scripts/genfont.py` |
+| Network share | newlib device `smb:` (`src/wii/fileBrowser/smb2dev.c`) | `smbipaddr`/`smbsharename` settings; mounted by the network thread (`fileBrowser-SMB.c`) | libsmb2 v6.0.0 (`deps/libsmb2`, SMB2/3), built by `deps/libsmb2/Makefile.wiistation`; patches below |
+| DVD | newlib device `dvd:` (`src/wii/fileBrowser/fileBrowser-DVD.c`) | Load from DVD mounts the disc in the drive, again each time unless a game from it is loaded | libiso9660 (vendored: `src/wii/fileBrowser/iso9660.c`, libogc2 2026, patches marked `WiiStation`) over WiiStation's own drive reader in `fileBrowser-DVD.c` (direct DI registers with AHBPROT, 0xD0 then 0xA8, every wait bounded; libdi only for DI_Init/DI_Mount/DI_Identify); a spin-up that times out is broken off and the drive reset (HW_RESETS bit 10), as IOS otherwise stalls every request behind it; no CD read-ahead thread (libiso9660 has no lock) |
 | Settings | `OPTIONS[]` table in `GamecubeMain.cpp` | `settings.ini` (was settingsRX2022.cfg) (see `SETTINGS.md`) | one table, integers and quoted strings |
 
 ## libsmb2 patches (deps/libsmb2)
@@ -264,7 +264,7 @@ as before) and with the recordings (`scripts/chains/replay3.txt`, `replay_rest.t
 
 **GPU.** `gpuPtr` points at one of three `gpu_t` tables. All three share the SAME global
 VRAM and display state (`psxVuw`, `psxVub`, `PSXDisplay`, `PreviousPSXDisplay`,
-`lGPUstatusRet`, defined in `SoftGPU/gpulib_if.c`), which is what lets OpenGX hand
+`lGPUstatusRet`, defined in `src/plugins/gpu/soft/gpulib_if.c`), which is what lets OpenGX hand
 off-screen primitives to the software rasterizer and lets a VRAM dump from one plugin be
 compared with another. A fourth renderer would reuse those globals and provide the fourteen
 `gpu_t` entries; `GamecubeMain.cpp` still special-cases `gpuPtr == &newSoftGpu` in two places
@@ -280,7 +280,7 @@ implementation actually exists, is a `spu_t`/`cdr_t`/`pad_t` struct like `gpu_t`
 a setting, and deleting the string lookup.
 
 **Host input.** `controller_t` implementations register themselves in `controller_ts[]`;
-`auto_assign_controllers()` (`Gamecube/PlugPAD.c`) probes them and sets `padType[]`. Note
+`auto_assign_controllers()` (`src/wii/PlugPAD.c`) probes them and sets `padType[]`. Note
 that auto-assign overwrites `PadType1` with "none" when no host controller is present, which
 is why unattended runs set `PadAutoAssign = 0`.
 
@@ -303,8 +303,8 @@ is why unattended runs set `PadAutoAssign = 0`.
 - `sio.c` only polls a pad port whose `padType[]` is non-zero; the pad plugin never sees a
   poll otherwise.
 - `Config.Cpu` values: 0 Lightrec, 1 interpreter, 2 old dynarec (`DYNACORE_*` in
-  `Gamecube/wiiSXconfig.h`), not the order the menu shows them in.
-- The old dynarec and Lightrec both live in MEM2 with fixed regions (`Gamecube/MEM2.h`);
+  `src/wii/wiiSXconfig.h`), not the order the menu shows them in.
+- The old dynarec and Lightrec both live in MEM2 with fixed regions (`src/wii/MEM2.h`);
   moving the JIT buffer to MEM1 crashed CHD titles before.
 - The legacy plugin string lookup fails silently if a symbol name in a macro block is
   misspelled: the pointer stays NULL until first use.

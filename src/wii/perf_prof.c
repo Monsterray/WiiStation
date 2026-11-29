@@ -215,7 +215,7 @@ static void perf_xfb_write(const char *path)
 	FILE *f = fopen(path, "wb");
 	if (f) {
 		fwrite(hdr, 4, 2, f);
-		if (xfb[2]) {   /* FB_FRONT in SoftGPU/drawGX.c */
+		if (xfb[2]) {   /* FB_FRONT in src/plugins/gpu/soft/drawGX.c */
 			/* the GP wrote it behind the data cache: drop any stale lines before reading it cached */
 			DCInvalidateRange(MEM_K1_TO_K0(xfb[2]), g_xfb_w * g_xfb_h * 2);
 			fwrite(MEM_K1_TO_K0(xfb[2]), 2, g_xfb_w * g_xfb_h, f);
@@ -285,7 +285,7 @@ extern unsigned autoinput_atrace_vbl;         /* PadWiiSX.c: 'atrace <vblank>' l
  *   G    MixCD started contributing silence: a = ns_to, b = cdClearSamples
  *   S    heartbeat every 16th SPU_async: a = ring fill, b = cycle - cycles_played
  *        (after the tempo pull-back, if any), c = driver busy
- *   D    rate control, every 16th update (dfsound/ratectl.c): a = queued frames at the
+ *   D    rate control, every 16th update (src/plugins/dfsound/ratectl.c): a = queued frames at the
  *        driver, b = nudge in ppm, c = bit0 driver (0 sdl, 1 cube), bit1 demand saturated,
  *        bits2+ the integral term + 4096
  * Own file, rewritten whole: like ptrace.log, appending thousands of lines to perf.log
@@ -672,7 +672,7 @@ static unsigned int vsig_jit0, vsig_cleans0;   /* their values when this game be
 /* The presented-frame record (gate and cov builds). Dolphin copies the EFB to the XFB lazily and the VI
  * flips its buffers at retrace, so the picture at "a vblank" depends on host timing (live4: the per-vblank
  * XFB hash was never the same twice). What the guest does is a sequence of presents instead: each is made
- * synchronous in these builds (SoftGPU/drawGX.c: the present waits for its copy-done callback), then the
+ * synchronous in these builds (src/plugins/gpu/soft/drawGX.c: the present waits for its copy-done callback), then the
  * finished XFB is hashed here, in the calling (emulation) thread, never in an interrupt. The presents of
  * one chained game go to frm_NN.bin beside vsig_NN.bin; the per-vblank record's `frm` says how many had
  * been issued by that vblank.
@@ -823,7 +823,7 @@ void perf_frame_present(int kind, const void *xfb, int done)
 	frm_n++;
 }
 
-/* The ring of an output driver (dfsound/sdl.c, cube.c) is full. A gate or cov build must not drop the rest of the feed: whether the
+/* The ring of an output driver (src/plugins/dfsound/sdl.c, cube.c) is full. A gate or cov build must not drop the rest of the feed: whether the
  * ring is full depends on how fast the consumer drained it (the Wii's audio DMA runs in emulated Wii time, so a faster gate build
  * fills it where the slower cov build does not), and a drop changes `drv`. So the feeding (emulation) thread sleeps until the
  * consumer has freed room: the consumer is the SDL audio thread (woken by the AI DMA interrupt) or the AESND DSP callback (an
@@ -1705,7 +1705,7 @@ void perf_report(void)
 				lightning_opts, lightning_emit_nodes, lightning_lazy_replayed, lightning_get_regs,
 				lightning_verify_blocks, lightning_verify_bad, lightning_verify_control_bad, lightning_verify_opt_bad);
 		}
-		/* LimiterWait=1 (SoftGPU/oldGpuFps.c): how the sleeping wait behaved */
+		/* LimiterWait=1 (src/plugins/gpu/soft/oldGpuFps.c): how the sleeping wait behaved */
 		fprintf(f, "limitwait: sleeps=%lu sleep_us=%llu over_max_us=%llu overs=%lu\n",
 			(unsigned long)g_perf.limit_sleeps,
 			(unsigned long long)ticks_to_microsecs(g_perf.limit_sleep_ticks),

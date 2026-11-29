@@ -3,7 +3,7 @@
     python scripts/settings_check.py
     python scripts/settings_check.py .runs/ini_defaults/settings.ini
 
-The OPTIONS table in Gamecube/GamecubeMain.cpp is the one source. The checks:
+The OPTIONS table in src/wii/GamecubeMain.cpp is the one source. The checks:
 
   1. example_settings.ini has every table key that a settings file holds, in the same
      [sections] and order (UNSTORED_KEYS in GamecubeMain.cpp, e.g. FilterTour, are in no file).
@@ -16,9 +16,9 @@ The OPTIONS table in Gamecube/GamecubeMain.cpp is the one source. The checks:
      A label means a menu location. Grid settings need no label: the ports and Co-Op
      are drawn as one grid, not as rows.
   5. A labelled row has one choice text for each value. It has one help line.
-  6. Each ROW_CYCLE/ROW_RADIO row of Gamecube/menu/pages/OptionsPages.h names a key of the
+  6. Each ROW_CYCLE/ROW_RADIO row of src/ui/menu/pages/OptionsPages.h names a key of the
      table, and the table gives that key a label. The menu's text is the table's.
-  7. Settings tabs (Gamecube/menu/pages/SettingsPages.h): each row whose first button has a
+  7. Settings tabs (src/ui/menu/pages/SettingsPages.h): each row whose first button has a
      setting names a key of the table. A row's label override is a quoted text that differs
      from the table's label (an override equal to the table's is redundant). A setting button
      names a key and a value the table gives: SEG_FLAG needs a label, SEG_CYCLE needs choices,
@@ -47,8 +47,8 @@ def evaluate(expr, consts):
 
 
 def c_constants():
-    """{name: int} from the enums and the numeric #defines of Gamecube/wiiSXconfig.h"""
-    s = (REPO / "Gamecube/wiiSXconfig.h").read_text(encoding="utf-8")
+    """{name: int} from the enums and the numeric #defines of src/wii/wiiSXconfig.h"""
+    s = (REPO / "src/wii/wiiSXconfig.h").read_text(encoding="utf-8")
     s = re.sub(r"/\*.*?\*/", "", s, flags=re.S)
     s = re.sub(r"//[^\n]*", "", s)
     consts = {}
@@ -102,7 +102,7 @@ def split_fields(body):
 def key_list(name):
     """the keys of `static const char* const NAME[]` in GamecubeMain.cpp: UNSTORED_KEYS (no
     settings file holds them) or GLOBAL_ONLY_KEYS (a game's own file never holds them)"""
-    s = (REPO / "Gamecube/GamecubeMain.cpp").read_text(encoding="utf-8")
+    s = (REPO / "src/wii/GamecubeMain.cpp").read_text(encoding="utf-8")
     m = re.search(r"static const char\* const %s\[\]\s*=\s*\{([^}]*)\}" % name, s)
     return set(re.findall(r'"([^"]+)"', m.group(1)))
 
@@ -119,7 +119,7 @@ def table():
     unstored, global_only = key_list("UNSTORED_KEYS"), key_list("GLOBAL_ONLY_KEYS")
     assert key_list("SHARE_KEYS") <= global_only, "SHARE_KEYS holds a key that is not global-only"
     consts = c_constants()
-    s = (REPO / "Gamecube/GamecubeMain.cpp").read_text(encoding="utf-8")
+    s = (REPO / "src/wii/GamecubeMain.cpp").read_text(encoding="utf-8")
     texts = {m.group(1): re.findall(r'"((?:[^"\\]|\\.)*)"', m.group(2))
              for m in re.finditer(r"static const char\* const (OPT_\w+)\[\]\s*=\s*\{([^}]*)\}", s)}
     t = s[s.index("OPTIONS[] ="):]
@@ -216,7 +216,7 @@ def main():
     by_key = {r["key"]: r for r in rows}
 
     # 1. the example file
-    ex = ini(REPO / "Gamecube/release/example_settings.ini")
+    ex = ini(REPO / "release/sd/wiistation/example_settings.ini")
     want = [(r["section"], r["key"]) for r in rows if r["stored"] and r["section"] != "Players"]   # players.ini's
     got = [(s, k) for s, k, _ in ex]
     for k in sorted(key_list("UNSTORED_KEYS") | key_list("GLOBAL_ONLY_KEYS")):
@@ -318,9 +318,9 @@ def main():
             bad = 1
             print(f"{k}: no help line")
 
-    # 6. the Options pages (Gamecube/menu/pages/OptionsPages.h): a row names a key that has a label in the table
+    # 6. the Options pages (src/ui/menu/pages/OptionsPages.h): a row names a key that has a label in the table
     by_key = {r["key"]: r for r in rows}
-    frame = (REPO / "Gamecube/menu/pages/OptionsPages.h").read_text(encoding="utf-8")
+    frame = (REPO / "src/ui/menu/pages/OptionsPages.h").read_text(encoding="utf-8")
     frame_rows = re.findall(r'\bROW_(?:CYCLE|RADIO|RADIO_FIT)\(\s*"(\w+)"', frame)
     for k in frame_rows:
         if k not in by_key:
@@ -330,9 +330,9 @@ def main():
             bad = 1
             print(f"OptionsPages.h: row key '{k}' has no label in OPTIONS")
 
-    # 7. the Settings tabs (Gamecube/menu/pages/SettingsPages.h): row labels, and each setting button's key and value
+    # 7. the Settings tabs (src/ui/menu/pages/SettingsPages.h): row labels, and each setting button's key and value
     consts = c_constants()
-    sf = (REPO / "Gamecube/menu/pages/SettingsPages.h").read_text(encoding="utf-8")
+    sf = (REPO / "src/ui/menu/pages/SettingsPages.h").read_text(encoding="utf-8")
     sf = re.sub(r"/\*.*?\*/", "", sf, flags=re.S)
     sf = re.sub(r"(?m)^\s*//[^\n]*", "", sf)
     sf = re.sub(r"(?m)^#define[^\n]*(?:\\\n[^\n]*)*", "", sf)	# the macro definitions themselves

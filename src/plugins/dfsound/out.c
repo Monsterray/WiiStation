@@ -22,7 +22,7 @@ static struct out_driver out_drivers[MAX_OUT_DRIVERS];
 struct out_driver *out_current;
 static int driver_count;
 
-extern char soundHwAccel;   /* Gamecube/wiiSXconfig.h */
+extern char soundHwAccel;   /* src/wii/wiiSXconfig.h */
 
 #define REGISTER_DRIVER(d) { \
 	extern void out_register_##d(struct out_driver *drv); \

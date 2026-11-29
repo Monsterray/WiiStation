@@ -716,13 +716,13 @@ static void pf_start(const char *path, int secbytes, int slotbytes, int nslots, 
 	int i, extra = fetch == pf_read_at ? 0 : DA_CBUF_BYTES;
 	if (pf_active || !cdPrefetch)
 		return;
-	/* Not for a game on the network share: Gamecube/fileBrowser/smb2dev.c fetches the next
+	/* Not for a game on the network share: src/wii/fileBrowser/smb2dev.c fetches the next
 	 * 16 KB itself, and sectors read ahead and never used cost the game time over Wi-Fi. The
 	 * bench Wii, Ape Escape over SMB: 0.77x without, 0.64x with (5.7.0, 2026-10-08). */
 	if (!strncasecmp(path, "smb:", 4))
 		return;
 	/* Nor for a game on a DVD: libiso9660 has no lock, and this thread would read the disc
-	 * beside the emulator's own handle (Gamecube/fileBrowser/fileBrowser-DVD.c). */
+	 * beside the emulator's own handle (src/wii/fileBrowser/fileBrowser-DVD.c). */
 	if (!strncasecmp(path, "dvd:", 4))
 		return;
 	if (nslots > PF_MAX_SLOTS)

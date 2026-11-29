@@ -52,7 +52,7 @@ fi
 log "Installing/updating wii-dev, wii-sdl, ppc-zlib and unzip via pacman"
 "$PACMAN" -Sy --noconfirm
 # wii-dev: devkitPPC, libogc (v3), libfat-ogc; wii-sdl: the SDL 1.2 the default (libogc v3)
-# build links for its sound output (dfsound/sdl.c)
+# build links for its sound output (src/plugins/dfsound/sdl.c)
 "$PACMAN" -S --needed --noconfirm wii-dev wii-sdl ppc-zlib unzip
 
 log "Toolchain setup complete."

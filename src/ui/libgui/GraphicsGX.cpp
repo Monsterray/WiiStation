@@ -100,7 +100,7 @@ short      texCacheUsedInfo[8];
 
 
 extern u32* xfb[3];
-extern "C" void gx_vout_mode_changed(void);   /* SoftGPU/drawGX.c */
+extern "C" void gx_vout_mode_changed(void);   /* src/plugins/gpu/soft/drawGX.c */
 /* The XFB size switchToTVMode() last set up (bytes per line / 2, lines): perf_prof.c's
  * 'dump <vblank>' writes the front XFB with it (xfb.bin, scripts/xfb2png.py). */
 extern "C" { unsigned g_xfb_w = 640, g_xfb_h = 480; }
@@ -111,7 +111,7 @@ extern GXRModeObj *vmode;	/* GamecubeMain.cpp: the menu's mode */
 extern "C" char gxColor;	/* GamecubeMain.cpp: GxColor, Docs/GX_QUALITY.md */
 
 /* The EFB format: RGB8 for the menu and by default; with OpenGX, GxColor 1 = RGBA6 (GX dithers
- * it where the game asks: GlesGpu/gpuPrim.c GxDitherPrim), 2 = RGB565 multisampled where the
+ * it where the game asks: src/plugins/gpu/gles/gpuPrim.c GxDitherPrim), 2 = RGB565 multisampled where the
  * mode on the TV is anti-aliased (switchToTVMode). Docs/GX_QUALITY.md. switchToTVMode runs
  * only in 240p: MainFrame applies it again before a game resumes. */
 extern "C" void gxApplyEfbFormat(int game)
@@ -137,7 +137,7 @@ extern "C" void applyCopyFilter(void)
 #include "IPLFontC.h"
 extern "C" {
 extern u32 frame_counter;					/* psxcounters.c: the game's vblanks */
-extern unsigned int gTexMovieName;			/* GlesGpu/gpuTexture.c */
+extern unsigned int gTexMovieName;			/* src/plugins/gpu/gles/gpuTexture.c */
 void glChgTextureFilter(unsigned int gTexMovieName);	/* deps/opengx/gc_gl.c */
 void resetTexCacheInfo(void);
 }
@@ -254,7 +254,7 @@ extern "C" void filterTourStop(void)
 	applyCopyFilter();
 }
 
-/* OpenGX queued the copy of its frame to the XFB (gx_vout_render, SoftGPU/drawGX.c): the
+/* OpenGX queued the copy of its frame to the XFB (gx_vout_render, src/plugins/gpu/soft/drawGX.c): the
  * point between frames for a new EFB format. Pixels left in the EFB would be read in the other
  * format, so a copy that kept them is made again with the clear (the same picture, the EFB
  * cleared), as a present that clears does, and the EFB no longer mirrors the uploaded screen
@@ -277,7 +277,7 @@ extern "C" void filterTourCopied(u32 *xfbBack, int cleared)
 	applyCopyFilter();
 }
 
-/* Once per present, from showFpsAndDebugInfo (SoftGPU/drawGX.c), before the copy to the XFB:
+/* Once per present, from showFpsAndDebugInfo (src/plugins/gpu/soft/drawGX.c), before the copy to the XFB:
  * the next step when its time is up, then its names under the FPS counter, in bold. Soft Mode
  * and GPU Timing are read live; Bilinear and Far Textures go on OpenGX's textures now (each
  * one loaded again at its next bind); GX Color waits for filterTourCopied. */
@@ -444,11 +444,11 @@ extern "C" void switchToTVMode(short dWidth, short dHeight, bool retMenu){
 	GX_SetDither(GX_FALSE);
 
 	/* The copy settings for the new mode are in place before the VI takes it, and the VI takes
-	 * it showing a black frame copied with them (SoftGPU/drawGX.c). The VI used to switch
+	 * it showing a black frame copied with them (src/plugins/gpu/soft/drawGX.c). The VI used to switch
 	 * first and wait a vsync or two showing the last copy, made for the old mode: on a Wii a
 	 * garbled frame, in Dolphin -- whose XFB cache has no copy of the size the VI then reads --
 	 * a solid purple one (MediEvil, each 320 <-> 512 switch around its loading screen). The old
-	 * soft GPU (plugin 0) presents through its own path in gpulib/oldGpu.c and is left as it was. */
+	 * soft GPU (plugin 0) presents through its own path in src/plugins/gpu/lib/oldGpu.c and is left as it was. */
 	if (!retMenu && gpuPlugin != OLD_SOFT)
 		gx_vout_mode_changed();
 
@@ -539,7 +539,7 @@ Graphics::Graphics(GXRModeObj *rmode)
 
 	VIDEO_Configure(vmode);
 
-	/* Three XFBs: the menu flips two, a game uses all three (SoftGPU/drawGX.c: one being copied
+	/* Three XFBs: the menu flips two, a game uses all three (src/plugins/gpu/soft/drawGX.c: one being copied
 	 * to, one finished and waiting for the retrace, one on the TV), so a present never waits
 	 * for the retrace. In MEM2: 1.8 MB (PAL 2.1 MB) of MEM1 back, and the VI reads MEM2
 	 * addresses (libogc's __setFbbRegs shifts any address over 16 MB). */

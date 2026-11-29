@@ -12,7 +12,7 @@ script's (default 1800 s for the chain, plus up to 5 min to collect after a fail
 The Wii must be sitting in the Homebrew Channel. This script:
   1. waits for HBC's wiiload port (TCP 4299) and listens on --port (4300) itself;
   2. sends the DOL with wiiload, with the argument lab=<this PC>:<port>;
-  3. WiiStation connects back (Gamecube/lab_net.c) and gets the chain as autoboot.txt, the
+  3. WiiStation connects back (src/wii/lab_net.c) and gets the chain as autoboot.txt, the
      input scripts it names, the base settings (as scripts/wsx.sh uses, as lab_settings.ini: the card's own
      settings.ini is never read or written) and, with
      --send-isos, the game folders that are not already on the card (same name and size: a game
@@ -54,7 +54,7 @@ AFTER_FAILURE_LIMIT = 4 * 1024 * 1024   # HBC 1.10 sent a 1.5 MB hb.log fine; ol
 
 
 def ask_stop(wii, port=4301, timeout=5):
-    """The timeout passed: if WiiStation's lab stop listener (Gamecube/lab_net.c, TCP 4301) still answers, ask it to
+    """The timeout passed: if WiiStation's lab stop listener (src/wii/lab_net.c, TCP 4301) still answers, ask it to
     stop the run, send its results and go back to HBC. True when it said OK. False: nothing listens (an old build, a
     frozen CPU loop, a Wii already in HBC, IOS stuck), and the caller goes on as before."""
     try:
@@ -241,8 +241,8 @@ def main():
                     help="ask for at most N result files (64 for builds before e6723dd3, 2026-10-13: "
                          "their 65th WANT ended the exchange and the run never started)")
     a = ap.parse_args()
-    dol = {"debug": REPO / "Gamecube/WiiSXRX_debug.dol",
-           "release": REPO / "Gamecube/WiiSXRX_Release.dol"}.get(a.dol, pathlib.Path(a.dol))
+    dol = {"debug": REPO / "build/WiiSXRX_debug.dol",
+           "release": REPO / "build/WiiSXRX_Release.dol"}.get(a.dol, pathlib.Path(a.dol))
     if not dol.is_file():
         ap.error(f"--dol {a.dol}: no such file ({dol})")
     head = chain_header(a.chain)

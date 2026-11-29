@@ -1466,8 +1466,8 @@ void cdrInterrupt(void) {
 				if (CdromId[0] == '\0')
 					cdr.Result[1] |= 0x80;
 			}
-			// canClearFrameBuf is defined in GlesGpu/gpuPlugin.c as `BOOL`, but that
-			// file's BOOL is gpulib/stdafx.h's `#define BOOL unsigned short` (2 bytes) --
+			// canClearFrameBuf is defined in src/plugins/gpu/gles/gpuPlugin.c as `BOOL`, but that
+			// file's BOOL is src/plugins/gpu/lib/stdafx.h's `#define BOOL unsigned short` (2 bytes) --
 			// not libogc2's `typedef unsigned int BOOL` (4 bytes) that this file sees.
 			// Declare the real width here so this doesn't become a 4-byte store into
 			// a 2-byte global, corrupting whatever follows it in gpuPlugin.c.

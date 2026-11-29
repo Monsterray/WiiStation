@@ -39,7 +39,7 @@
 #      as each measured run.
 #   2. Its input script is the single line "record". WiiStation writes each change of the
 #      real pads on ports 1 and 2 to the card (sd:/wiistation/autoinput_rec.txt). The
-#      clock is the emulated vblank (Gamecube/PadWiiSX.c). Playback uses the same clock,
+#      clock is the emulated vblank (src/wii/PadWiiSX.c). Playback uses the same clock,
 #      so the recording replays exactly at all Dolphin speeds. (A Dolphin .dtm movie
 #      counts host frames. These go out of step when the emulation is slower than full
 #      speed. scripts/dtm2autoinput.py is for old movies only.)
@@ -69,7 +69,7 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 need PYTHON "level 2"; need GAME_LIBRARY "level 2"; need DOLPHIN_MOVIE "extras"
 TSV="$GAME_LIBRARY/games.tsv"   # every library game and the file it boots (scripts/library_check.py)
 MOVIE="$DOLPHIN_MOVIE/dolphin_movie.py"
-REC_CARD="wiistation/autoinput_rec.txt"            # where WiiStation writes the recording (Gamecube/PadWiiSX.c)
+REC_CARD="wiistation/autoinput_rec.txt"            # where WiiStation writes the recording (src/wii/PadWiiSX.c)
 REC_PRESS='^(?:p2 )?(\d+) [0-9a-f]{4}'             # a press line: "VBL BTNS" for port 1, "p2 VBL BTNS" for port 2
 
 game=""; name=""; mins=20; dol=debug; play=""; frames=False; ct=0; sets=""
@@ -132,7 +132,7 @@ if [ -n "$play" ]; then
 	# the settings it was recorded with (--set), unless given again
 	[ -n "$sets" ] || extra=$(sed -n 's/^# chain line: .*ControllerType=[0-9]\(.*\)$/\1/p' "$script" | tr -d '\r' | sed 's/ PadType2=1//')
 	built=$(sed -n 's/^# build: //p' "$script" | tr -d '\r')
-	case "$dol" in debug) doli="$REPO/Gamecube/WiiSXRX_debug.dol" ;; release) doli="$REPO/Gamecube/WiiSXRX_Release.dol" ;; *) doli="$dol" ;; esac
+	case "$dol" in debug) doli="$REPO/build/WiiSXRX_debug.dol" ;; release) doli="$REPO/build/WiiSXRX_Release.dol" ;; *) doli="$dol" ;; esac
 	want=$(printf '%s' "$built" | sed -n 's/.*sha1 \([0-9a-f]*\).*/\1/p')
 	have=$(sha1sum "$doli" 2>/dev/null | cut -c1-40)
 	if [ -z "$built" ]; then
@@ -199,9 +199,9 @@ else
 fi
 
 rm -f "$SYNC/autoinput_rec.txt"
-# The DOL, copied now: an agent rebuilding Gamecube/WiiSXRX_debug.dol (it is deleted while the
+# The DOL, copied now: an agent rebuilding build/WiiSXRX_debug.dol (it is deleted while the
 # link runs) left a recording with no DOL at all (2026-10-21). Wait for one being built.
-case "$dol" in debug) dolp="$REPO/Gamecube/WiiSXRX_debug.dol" ;; release) dolp="$REPO/Gamecube/WiiSXRX_Release.dol" ;; *) dolp="$dol" ;; esac
+case "$dol" in debug) dolp="$REPO/build/WiiSXRX_debug.dol" ;; release) dolp="$REPO/build/WiiSXRX_Release.dol" ;; *) dolp="$dol" ;; esac
 for _ in $(seq 60); do [ -s "$dolp" ] && break; [ "$_" = 1 ] && echo "waiting for $dolp (a build is running?) ..."; sleep 5; done
 [ -s "$dolp" ] || { echo "no DOL at $dolp after 5 minutes: build it (scripts/wsx.sh build debug) and run this again"; exit 1; }
 sleep 2; cp "$dolp" "$dir/boot.dol" || exit 1

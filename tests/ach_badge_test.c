@@ -1,4 +1,4 @@
-/* Host test for Gamecube/ach_badge_conv.h: the badge name check and RGBA8 -> RGB5A3 (64 x 64,
+/* Host test for src/features/achievements/ach_badge_conv.h: the badge name check and RGBA8 -> RGB5A3 (64 x 64,
  * GX 4 x 4 tile order). Expected values are worked out by hand. */
 #include <stdio.h>
 #include <stdlib.h>

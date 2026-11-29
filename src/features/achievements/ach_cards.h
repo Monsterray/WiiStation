@@ -6,7 +6,7 @@
  * never started), and then the second line is the transport's reason (ra_why.h).
  *
  * A title is cut after about 234 pixels at scale 0.8, a second line after 240 at 0.56
- * (Gamecube/ach_toast.c). tests/ach_cards_test.c measures every text here with the menu font.
+ * (src/features/achievements/ach_toast.c). tests/ach_cards_test.c measures every text here with the menu font.
  * Put what a player can do first. */
 #ifndef ACH_CARDS_H
 #define ACH_CARDS_H

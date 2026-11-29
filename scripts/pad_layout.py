@@ -3,7 +3,7 @@
 
 Draw ports 1 and 2 of a Dolphin GCPadNew.ini as PlayStation pads. Each button shows the
 Dolphin key or pad input that operates it, through WiiStation's default GameCube mapping
-(Gamecube/gc_input/controller-GC.c):
+(src/wii/gc_input/controller-GC.c):
   A Cross, B Square, X Circle, Y Triangle, Start Start, Z+Start Select,
   L L1, R R1, Z+L L2, Z+R R2, D-pad D-pad.
 The PlayStation pad is digital, so the GameCube sticks have no function.

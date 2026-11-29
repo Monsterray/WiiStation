@@ -9,9 +9,9 @@ path and keeps these lists (all repo-relative, "/" separators):
   all      every file any object of the build depends on (sources, headers, #included .c files), inside the repo
   tu       the translation units themselves (the first prerequisite of every .d)
   inc_src  .c/.cpp/.S files that are listed but are not a unit's own source: a source #included by another one
-           (Gamecube/ra_transport.c includes ../tests/achievement_seed.c when the HTTPS stack is built)
+           (src/wii/ra_transport.c includes ../tests/achievement_seed.c when the HTTPS stack is built)
   uninst   repo files that objects WITHOUT coverage instrumentation (Lightrec, libchdr, the HBC agent, ...; everything except
-           Gamecube/build_*/ and OpenGX's obj_prof) depend on: a change there can alter code the coverage index does not see, so
+           build/*/ and OpenGX's obj_prof) depend on: a change there can alter code the coverage index does not see, so
            cov_gate.py makes it NOT PROVEN. Outside deps/ every such file; under deps/ only those that an instrumented object
            includes as well (deps/lightrec/lightrec.h): the rest of deps/ is uninstrumented code's own source, which has no
            coverage lines and is NOT PROVEN by the line rule
@@ -27,7 +27,7 @@ import subprocess
 import sys
 
 SRC_TU = (".c", ".cpp", ".cc", ".cxx", ".s", ".S")
-INSTR_DIRS = ("Gamecube/build_", "build_ogc3/deps/opengx/obj_prof")
+INSTR_DIRS = ("build/", "build_ogc3/deps/opengx/obj_prof")
 # the plain OpenGX (obj/) is built too, but only the release DOL links it; the debug/gate/cov DOLs link obj_prof
 UNLINKED = ("build_ogc3/deps/opengx/obj/", "deps/opengx/obj/")
 

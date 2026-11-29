@@ -1,9 +1,9 @@
 /* cdimg_util_test.c - the pure helpers of cdriso.c, on the host.
  *
- *     cc -std=c11 -O2 -o cdimg_util_test tests/cdimg_util_test.c cdimg_util.c
+ *     cc -std=c11 -O2 -o cdimg_util_test tests/cdimg_util_test.c src/features/disc/cdimg_util.c
  *     ./cdimg_util_test [scratch folder]
  *
- * cc ... -DLEGACY builds the same checks against the logic cdriso.c had before the loader fixes (copied from
+ * cc ... -DLEGACY builds the same checks against the logic src/core/cdriso.c had before the loader fixes (copied from
  * be8486ce, with the Wii's 32-bit int and long made explicit), to show the checks fail on the old code.
  * Exit status = the number of failed checks.
  */

@@ -1,5 +1,5 @@
 /* scripts/test-achievements.sh: the HTTP Date parser and the time zone learnt from it
- * (tests/achievement_clock.c, built into Gamecube/ra_transport.c). */
+ * (tests/achievement_clock.c, built into src/wii/ra_transport.c). */
 #include "achievement_clock.h"
 #include <assert.h>
 #include <stdio.h>

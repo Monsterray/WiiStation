@@ -208,7 +208,7 @@ int autoinput_padsweep_fast = 0;   /* "padsweep <vblank> fast": controller-GC.c'
  * "menuclick <name> <n> [frame]": press one button of the Settings tabs at that menu frame
  * (default 40: ten frames after the page opens; a later one lets menukeys load a game first,
  * e.g. for Save Settings > This Game). The name is the setting's key ("FPS") or an action's
- * own name ("SaveSettingsSD"); both are in Gamecube/menu/pages/SettingsPages.h. A choice
+ * own name ("SaveSettingsSD"); both are in src/ui/menu/pages/SettingsPages.h. A choice
  * takes its value: "menuclick FPS 1" sets Show FPS to 1. Any other button is pressed n times.
  * The menu reads the pads directly rather than through the controller drivers, so nothing
  * else in a scripted run can reach a menu button, and anything that only happens on a press
@@ -272,7 +272,7 @@ int autoinput_menuopen_due(void)
 	return 1;
 }
 /* "state save NAME <vblank>", "state load NAME <vblank>", "statecheck <vblank> <n>" (and the
- * old "statetest <vblank>", now statecheck with n = 120): Gamecube/statetool.cpp. */
+ * old "statetest <vblank>", now statecheck with n = 120): src/wii/statetool.cpp. */
 void statetool_request(int op, const char *name, unsigned vbl, unsigned n);
 void statetool_reset(void);
 void statetool_achdump(unsigned vbl);
@@ -489,7 +489,7 @@ void autoinput_load(void)
 				extern char filterTour; extern unsigned filterTourVbl; void filterTourStart(void);
 				filterTour = 1; filterTourVbl = v ? v * 60 : 240; filterTourStart(); continue;
 			}
-			if (!strncmp(line, "ogxnomask", 9)) { extern int iUseMask; iUseMask = 0; continue; }   /* test: OpenGX mask-bit emulation off (GlesGpu/gpuDraw.c) */
+			if (!strncmp(line, "ogxnomask", 9)) { extern int iUseMask; iUseMask = 0; continue; }   /* test: OpenGX mask-bit emulation off (src/plugins/gpu/gles/gpuDraw.c) */
 			if (sscanf(line, "xfbcol %u %u", &autoinput_xfbcol[0], &autoinput_xfbcol[1]) == 2) continue;
 			if (sscanf(line, "xfb %u", &v) == 1) { sched_add(autoinput_xfb_vbl, &autoinput_xfb_n, AUTOIN_XFBS, v, "xfb"); continue; }
 			if (sscanf(line, "report %u", &v) == 1) { sched_add(autoinput_report_vbl, &autoinput_report_n, AUTOIN_REPORTS, v, "report"); continue; }

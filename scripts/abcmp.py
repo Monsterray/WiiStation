@@ -50,7 +50,7 @@ import re
 import struct
 import sys
 
-# ---- THE BINARY LAYOUT of the record (the one place to adjust when Gamecube/perf_prof.c changes; vsig_cmp.py imports it) ----
+# ---- THE BINARY LAYOUT of the record (the one place to adjust when src/wii/perf_prof.c changes; vsig_cmp.py imports it) ----
 # vsig_NN.bin: big-endian u32 magic, u32 n, then n rows of K u32 (one row per emulated vblank), K by magic:
 BASE = ["ram", "cycle", "pc", "cd", "cdn", "jitb", "cleans", "ramf", "vram", "spu", "out"]   # VSG1 has the first 3, VSG2 the first 7, VSG3 all 11
 VSG_FORMATS = {   # magic -> (name, fields)
@@ -76,7 +76,7 @@ WHAT = {"cd": "CD reads", "cdn": "CD reads", "jitb": "JIT", "cleans": "JIT", "cy
 VSG_FIELDS = {len(f): f for _, f in VSG_FORMATS.values()}   # row width -> field names (widths are distinct)
 DRV_COL = VSG_FIELDS[FULL].index("drv")
 FRM_COL = VSG_FIELDS[FULL].index("frm")
-FRM_CAP = 65536   # FRM_MAX in Gamecube/perf_prof.c: frames stored per game
+FRM_CAP = 65536   # FRM_MAX in src/wii/perf_prof.c: frames stored per game
 
 
 def load_vsig(path):

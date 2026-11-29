@@ -6,7 +6,7 @@
                                      <device>:/wiistation/controllers/VVVV_PPPP.ini)
   usbpad_read.py --selftest          check the parser on a built-in sample
 
-The log comes from Settings > Input > Test USB Pad on the Wii (Gamecube/menu/UsbPadTestFrame.cpp),
+The log comes from Settings > Input > Test USB Pad on the Wii (src/ui/menu/UsbPadTestFrame.cpp),
 written to <device>:/wiistation/usbpad.log. How to run the test and read this table:
 Docs/CONTROLLER_TESTING.md, section 6.
 

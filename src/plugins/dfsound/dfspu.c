@@ -355,7 +355,7 @@ INLINE int GetInterpolationCubic(const sample_buf *sb, int spos)
 }
 
 
-/* The gaussian table, or its copy in the locked cache (Gamecube/lc.c, LC_SPU_GAUSS): four
+/* The gaussian table, or its copy in the locked cache (src/wii/lc.c, LC_SPU_GAUSS): four
  * reads per sample per voice, from a table the locked cache never lets fall out. do_channels()
  * picks one or the other once per call. */
 _Static_assert(sizeof(gauss) <= LC_SPU_GAUSS_BYTES, "gauss[] outgrew its locked-cache region");
@@ -739,7 +739,7 @@ static int do_samples_noise(int *dst, int ch, int ns_to)
 extern void mix_chan(int *SSumLR, int count, int lv, int rv);
 extern void mix_chan_rvb(int *SSumLR, int count, int lv, int rv, int *rvb);
 #else
-/* extern char soundMixerPrecision (Gamecube/wiiSXconfig.h): round-to-nearest instead of
+/* extern char soundMixerPrecision (src/wii/wiiSXconfig.h): round-to-nearest instead of
  * C's truncate-toward-negative-infinity `>>14`, at every point this file scales a signed
  * value down by 14 bits. Halves the average quantisation error at that step; the result's
  * scale is identical either way, so nothing downstream needs to know which mode is active. */
@@ -1154,7 +1154,7 @@ void CALLBACK DF_SPUasync(unsigned int cycle, unsigned int flags, unsigned int p
     * half a frame of extra audio. That keeps the driver fed when the core runs slower than
     * real time, but the SPU then consumes CD-XA faster than the emulated drive delivers it
     * and streamed speech gets silent gaps. Replaced by rate control at the output stage
-    * (dfsound/ratectl.c) plus the frame limiter's bounded catch-up (oldGpuFps.c FrameCap);
+    * (src/plugins/dfsound/ratectl.c) plus the frame limiter's bounded catch-up (oldGpuFps.c FrameCap);
     * kept so the two can be compared from one build. */
 #if !PERF_PROF_GATE   /* gate and cov builds: the queue depth is host speed, so the pull-back does not run at all (cov_gate sees it as not run) */
    if (spu_config.iTempo && !busy) {

@@ -34,7 +34,7 @@ static const char *dir;
 static const char SET[] = "Game=TEST12345\nTitle=Players\n"
 	"1|Alpha|0xH000010=1|10\n2|Beta|0xH000011=1|10\n3|Gamma|0xH000012=1|10\n";
 
-/* who sits: set by each test; the hook gives these, as Gamecube/ach_players.c would */
+/* who sits: set by each test; the hook gives these, as src/features/achievements/ach_players.c would */
 static achievement_player_t seated[ACH_PLAYERS_MAX];
 static unsigned seated_n;
 static unsigned hook(achievement_player_t *out)
@@ -410,7 +410,7 @@ static void test_players_changed_loads_again(void)
 	CHECK(lines_with(read_file(path(1)), " Alpha") == 2, "Kat's line and Ollie's, none twice");
 }
 
-/* ---- the seats: which Miis earn (Gamecube/ach_players.h) ---- */
+/* ---- the seats: which Miis earn (src/features/achievements/ach_players.h) ---- */
 
 static unsigned conn_mask;
 static int seat_connected(int seat) { return (int)(conn_mask >> seat & 1); }

@@ -3,8 +3,8 @@
     python scripts/settings_roundtrip.py make OUT.ini
     python scripts/settings_roundtrip.py check IN.ini WRITTEN.ini
 
-make: a settings file with every key of the OPTIONS table (Gamecube/GamecubeMain.cpp) at a
-value other than its default (Gamecube/release/example_settings.ini), inside the table's range.
+make: a settings file with every key of the OPTIONS table (src/wii/GamecubeMain.cpp) at a
+value other than its default (release/sd/wiistation/example_settings.ini), inside the table's range.
 A few keys keep their default because changing them changes the run itself (KEEP below).
 
 check: WRITTEN is the settings.ini that WiiStation wrote after it read IN (a Save from the
@@ -38,7 +38,7 @@ def values(path):
 
 
 def make(out):
-    default = values(sc.REPO / "Gamecube/release/example_settings.ini")
+    default = values(sc.REPO / "release/sd/wiistation/example_settings.ini")
     lines = []
     for r in sc.table():
         if not r["stored"]:

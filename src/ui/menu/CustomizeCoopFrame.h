@@ -1,7 +1,7 @@
 /**
  * WiiStation - CustomizeCoopFrame.h
  *
- * Which PlayStation buttons one Co-Op player works (Gamecube/coop.c). The submenu number
+ * Which PlayStation buttons one Co-Op player works (src/wii/coop.c). The submenu number
  * is the player: port * COOP_MAX + player.
  *
  * This program is free software; you can redistribute it and/

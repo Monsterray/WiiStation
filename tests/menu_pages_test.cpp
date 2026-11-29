@@ -1,5 +1,5 @@
 /**
- * Host test of the shared page tables (Gamecube/menu/pages/*.h): the tables the menu runs, compiled
+ * Host test of the shared page tables (src/ui/menu/pages/*.h): the tables the menu runs, compiled
  * here with empty hooks. Checks what used to be index coupling with nothing watching it.
  *     sh tests/menu_engine/run.sh        (builds and runs this too)
  */
@@ -112,7 +112,7 @@ static void check(bool ok, const char *what, const char *page)
  * Each page is built by the same function the Wii runs (buildActionPage, buildSettingsPage,
  * buildOptionsPage) and put through layoutPage, linkFocus, checkLayout and checkFooters. The texts
  * the program works out at run time come from the real tables: the settings' labels and choice
- * texts are read from Gamecube/GamecubeMain.cpp (OPTIONS and the OPT_* arrays). */
+ * texts are read from src/wii/GamecubeMain.cpp (OPTIONS and the OPT_* arrays). */
 
 using namespace menu::engine;
 
@@ -181,7 +181,7 @@ static HostArray *findArray(const char *name)
 static bool loadSettingsTable(const char *root)
 {
 	char path[512], line[2048], *fl[16];
-	snprintf(path, sizeof path, "%s/Gamecube/GamecubeMain.cpp", root);
+	snprintf(path, sizeof path, "%s/src/wii/GamecubeMain.cpp", root);
 	FILE *f = fopen(path, "r");
 	bool inTable = false;
 	if (!f)

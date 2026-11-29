@@ -4,7 +4,7 @@ Notes for a proper fix (written 2026-10-19, main 59f1348 = 5.14.0). The 5.14.0 c
 heuristic. This file holds what is known, the PS1 rules, where WiiStation loses the bit, the
 candidate designs with their cost, and the tests that a fix must pass.
 
-Related: `Docs/EFB_SYNC.md` (the readback model), `GlesGpu/efbSync.inc`, `GlesGpu/gpuPlugin.c`
+Related: `Docs/EFB_SYNC.md` (the readback model), `src/plugins/gpu/gles/efbSync.inc`, `src/plugins/gpu/gles/gpuPlugin.c`
 `EfbBeforeGxCommand()`, skill `references/case-studies.md` section 16, commit 173d3dc (merge
 7d3c793).
 
@@ -78,11 +78,11 @@ per pixel, for every source of bit 15 (texel STP, E6.0, an image load).
 
 Code (commit 173d3dc):
 
-- `GlesGpu/efbSync.inc`: `static unsigned char efb_stp[EFB_TY][EFB_TX]`, one byte per 16x16
+- `src/plugins/gpu/gles/efbSync.inc`: `static unsigned char efb_stp[EFB_TY][EFB_TX]`, one byte per 16x16
   tile. `efb_gx_draw(x0, y0, x1, y1, stp)` writes `stp` into every tile of the primitive's
   bounding box. `efb_sync()` writes `(colour & 0x7FFF) | (efb_stp ? 0x8000 : 0)`.
   `efb_reset()` clears the array.
-- `GlesGpu/gpuPlugin.c` `EfbBeforeGxCommand()`: `stp = sSetMask != 0 || ((cmd < 0x40 || cmd
+- `src/plugins/gpu/gles/gpuPlugin.c` `EfbBeforeGxCommand()`: `stp = sSetMask != 0 || ((cmd < 0x40 || cmd
   >= 0x60) && (cmd & 0x04))`. Set-mask draws and textured polygons / rectangles count as
   set. Untextured draws and lines count as clear.
 
@@ -109,11 +109,11 @@ When a wrong bit can show: (a) the game uses a GX-drawn frame as a semi-transpar
 
 | Path | What happens to bit 15 | Exact? |
 |---|---|---|
-| Soft plugins (Soft Fast / Soft Timed), `SoftGpuMode` Accurate or Hi-Fi (`SoftGPU/acc.c`) | PS1 rules on every write path, in `psxVuw`: ps1-tests `gpu/mask-bit` 5/5 | yes: the reference |
-| Soft plugins, `SoftGpuMode` Fast (`SoftGPU/soft.c`, P.E.Op.S.) | primitives as the PS1; GP0 A0 loads ignore E6 (mask-bit 3/5); Soft Timed's masked A0 path swaps bytes on the Wii | no |
+| Soft plugins (Soft Fast / Soft Timed), `SoftGpuMode` Accurate or Hi-Fi (`src/plugins/gpu/soft/acc.c`) | PS1 rules on every write path, in `psxVuw`: ps1-tests `gpu/mask-bit` 5/5 | yes: the reference |
+| Soft plugins, `SoftGpuMode` Fast (`src/plugins/gpu/soft/soft.c`, P.E.Op.S.) | primitives as the PS1; GP0 A0 loads ignore E6 (mask-bit 3/5); Soft Timed's masked A0 path swaps bytes on the Wii | no |
 | OpenGX `OffscreenSoftDraw()` (primitives outside the live buffer) | soft rasterizer into `psxVuw` | yes |
 | OpenGX image load / VRAM move / fill in `psxVuw` | CPU code, E6.0 applied in `primMoveImage` | yes in `psxVuw` |
-| OpenGX GX draw into the EFB | the EFB is `GX_PF_RGB8_Z24` (`Gamecube/libgui/GraphicsGX.cpp`, the TV-mode set-up and `GX_Init` path): no alpha bits | lost |
+| OpenGX GX draw into the EFB | the EFB is `GX_PF_RGB8_Z24` (`src/ui/libgui/GraphicsGX.cpp`, the TV-mode set-up and `GX_Init` path): no alpha bits | lost |
 | GX textures | `_ogx_scramble_*` (`gc_gl.c`) write the PS1 word with bit 15 forced to 1 (RGB5A3 "opaque RGB555"), 0000h = alpha 0. The texel STP only selects the pass (TEX_TYPE_1 / TEX_TYPE_2), and only for semi-transparent draws. | lost in the texture |
 | Snapshots (`efb_capture_live`) | `GX_TF_RGB565` copy | lost |
 | `efb_sync()` | 5.14.0 tile heuristic (section 4) | approximate |
@@ -352,15 +352,15 @@ differently). Code:
     second pass of a two-pass draw sampled stale TMEM after a sub-upload); `glClear` sets
     `needLoadMtx` (the draw after a full-VRAM clear used the clear's matrices); a pass-0 draw
     without a semi copy (allocation failed) is skipped, not drawn from an uninitialised object.
-- `GlesGpu/efbSync.inc`: `efb_capture_live()` adds a `GX_TF_Z8` copy (top byte of depth, iResX x
+- `src/plugins/gpu/gles/efbSync.inc`: `efb_capture_live()` adds a `GX_TF_Z8` copy (top byte of depth, iResX x
   iResY bytes) beside the RGB565 one; `efb_sync()` sets bit 15 per pixel from it (`EFB_Z_SET`:
   < 0x40). `efb_stp[][]` is kept for Fast. The fast path now reads both copies row by row (also
   faster for Fast: FF7's sync 624 -> 393 ms in 1200 vblanks, deep build).
-- `GlesGpu/gpuPlugin.c`: GP0 A0 loads apply E6 (`VW_PUT_MASK`: bit 15 OR set-mask, no write
+- `src/plugins/gpu/gles/gpuPlugin.c`: GP0 A0 loads apply E6 (`VW_PUT_MASK`: bit 15 OR set-mask, no write
   over a set pixel with check-mask; `primLoadImage` syncs the rect first); both modes.
   `gpuPrim.c`: GP0 80 with check-mask skips set destination pixels (after syncing them);
   `TitleFillArea` (the psxVuw copy of tile rectangles) ORs set-mask.
-- `Gamecube/menu/MainFrame.cpp`, `MenuContext.cpp`: the game-start `clearEFB` clears depth to far
+- `src/ui/menu/MainFrame.cpp`, `MenuContext.cpp`: the game-start `clearEFB` clears depth to far
   (it was 0, which reads as bit 1: Spyro's letterbox bars came back as 0x8000).
 - Probes: `ogxskip: mask2=` (opaque textured draws that took both passes) `zcap=` (Z8 copies).
 

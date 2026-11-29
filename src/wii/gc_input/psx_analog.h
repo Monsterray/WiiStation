@@ -182,7 +182,7 @@ static inline float psx_tilt_g(float g)
 #define STICK_DPAD_RIGHT 8
 #define STICK_DPAD_DEAD  64    /* half of the 128 steps from rest to an edge */
 
-/* Co-Op (Gamecube/coop.c): several players make one PlayStation pad.
+/* Co-Op (src/wii/coop.c): several players make one PlayStation pad.
  * Buttons are active low (0 = pressed): a button is pressed when any player who may use it
  * presses it; `allowed` has a 1 for each button this player works. */
 static inline uint16_t coop_buttons(uint16_t acc, uint16_t in, uint16_t allowed)

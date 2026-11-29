@@ -109,7 +109,7 @@ def main():
     ap = parser(__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("agent", help="start a DOL, ask its agent, exit back to HBC")
-    p.add_argument("dol", nargs="?", type=existing_file, default=REPO / "Gamecube/WiiSXRX_Release.dol")
+    p.add_argument("dol", nargs="?", type=existing_file, default=REPO / "build/WiiSXRX_Release.dol")
     p.add_argument("--settle", type=float, default=25, help="seconds from send to the first question")
     p.add_argument("--screen", metavar="PNG", help="also save the TV picture after --settle")
     p.add_argument("--card", metavar="PNG", help="also a capture-card still (the real HDMI picture), "

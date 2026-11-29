@@ -44,7 +44,7 @@ Accurate option.
 `scripts/chains/ps1tests_gpu.txt` runs the 14 ps1-tests GPU tests that have a real-PS1 result
 (`bin/gpu/<test>/psx.log` or `vram.png`) under Soft Fast, Soft Timed and OpenGX;
 `python scripts/ps1tests_gpu_check.py .runs/NAME` prints PASS/FAIL per test and renderer.
-With `SoftGpuMode` Accurate (`SoftGPU/acc.c`) both soft plugins pass all 13 picture and
+With `SoftGpuMode` Accurate (`src/plugins/gpu/soft/acc.c`) both soft plugins pass all 13 picture and
 register tests; `gpu/bandwidth` (GPU and DMA speed) needs `GpuTiming` Accurate as well.
 Hi-Fi passes the 6 tests that check state, not colour (mask-bit, gp0-e1, clut-cache,
 texture-flip, texture-overflow, vram-to-vram-overlap); Fast (the P.E.Op.S. code) passes 2

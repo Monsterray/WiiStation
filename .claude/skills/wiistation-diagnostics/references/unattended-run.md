@@ -145,7 +145,7 @@ Triangle 1000, Square 8000, Up 0010, Right 0020, Down 0040, Left 0080, Select 00
 Y/Cb/Cr at every vblank of the window as `xfbcol:` lines in perf.log, so a one-frame flash shows on the Wii
 without frame dumps (Dolphin needs `--env XFB_RAM=1`; Ape finish_lvl1: Wii and Dolphin agree within one
 present). Parsed when the pad plugin opens
-(`autoinput_load()` in `Gamecube/PadWiiSX.c`); a script with presses also makes port 1 report
+(`autoinput_load()` in `src/wii/PadWiiSX.c`); a script with presses also makes port 1 report
 a connected digital pad. Known timelines: Spyro title Start ~1400-1500, level pause ~2100 or
 ~3634 with the recorded movie; BIOS shell menu visible from ~600, X at 1500 opens Memory
 Card, Triangle back, Down, X opens CD Player.
@@ -256,7 +256,7 @@ lease server), waits quietly, cleans the card, and exits 0 OK, 1 CHECK/DIFFERS, 
 A menu run also ends by itself after 15 min (`MenuContext::isRunning`, lab mode).
 
 The dev Wii is at 192.168.8.213 in the Homebrew Channel. `python scripts/wii_lab.py NAME
-CHAINFILE` sends the DOL with wiiload and `lab=<PC>:4300`; `Gamecube/lab_net.c` fetches the
+CHAINFILE` sends the DOL with wiiload and `lab=<PC>:4300`; `src/wii/lab_net.c` fetches the
 chain and its input scripts, runs it, sends the logs back into `.runs/NAME/` and exits to
 HBC, ready for the next one. A crash returns to HBC after 10 s with no results (exit 3).
 It needs an inbound firewall allow for TCP 4300 (the network is Public). Speed numbers
@@ -289,12 +289,12 @@ Rules and fixes learned on the bench (2026-09-29/30):
   smallest first, waits for HBC).
   Logs come back only through wii_lab.py's upload. `hbc.py crash [--clear]` is a small
   status request and is safe.
-- **A DSI used to leave no crash report**: Gamecube/vm/vm.c hooks EX_DSI after the HBC
+- **A DSI used to leave no crash report**: src/wii/vm/vm.c hooks EX_DSI after the HBC
   agent and its dsihandler.s passed every foreign DSI to libogc's default entry, skipping
   the agent. Fixed 2026-09-30 (vm_dsi_next: the entry VM_Init found). Proved on the Wii with
   the debug input command `crashtest <vblank>` (stores to 0xFFFFFFF4, a DSI like the
   2026-09-29 crash): crash screen, HBC after 10 s, `hbc.py crash` shows DSI + backtrace;
-  resolve with `powerpc-eabi-addr2line -f -C -e Gamecube/WiiSXRX_debug.elf ADDR...` (the ELF
+  resolve with `powerpc-eabi-addr2line -f -C -e build/WiiSXRX_debug.elf ADDR...` (the ELF
   of the DOL that ran). Re-run a crashtest after touching exception or VM code.
 - **Crash hunts:** `scripts/wii_crash_job.py NAME CHAIN DOL SECS` clears HBC's crash
   report, runs the chain, then reads the report. A crash leaves libogc2's crash screen up
@@ -328,7 +328,7 @@ Rules and fixes learned on the bench (2026-09-29/30):
   not return. Worse, another workstation's queue took a running WiiStation chain for idle
   HBC and its `hbc.py run` made the agent exit it mid-chain: games "played as normal", then
   HBC, no results, perf.log cut off mid-game (2026-09-30, twice). Fix: lab mode starts the
-  agent with `no_network` (Gamecube/hbc_home.c), so a running chain does not answer 4299.
+  agent with `no_network` (src/wii/hbc_home.c), so a running chain does not answer 4299.
   The queue-side fix (treat an agent app as busy) belongs to hbc-reborn's wiibench.py.
   A chain that stops mid-game with no crash report: suspect an outside exit first.
 - Other agents and workstations can take the Wii between two of our jobs. A small request

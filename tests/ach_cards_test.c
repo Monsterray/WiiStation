@@ -1,9 +1,9 @@
-/* ach_cards_test.c -- the failure cards (Gamecube/ach_cards.h, ra_why.h): which card a failure gets
+/* ach_cards_test.c -- the failure cards (src/features/achievements/ach_cards.h, ra_why.h): which card a failure gets
  * from rc_client's result code, and that every card text fits the card at the menu font's real widths.
  *
- * The widths are measured as Gamecube/libgui/IPLFont.cpp does (getStringWidth: the advance of each
+ * The widths are measured as src/ui/libgui/IPLFont.cpp does (getStringWidth: the advance of each
  * glyph + 1, plus 5, times the scale) from the font file fonts/En.dat. The card's limits are the ones of
- * Gamecube/ach_toast.c, read from that file, so a change of the card's size fails here too.
+ * src/features/achievements/ach_toast.c, read from that file, so a change of the card's size fails here too.
  * Run from the repository root; scripts/test-achievements.sh builds and runs it. */
 #define HOSTCHECK_MAIN
 #include "host/hostcheck.h"
@@ -13,8 +13,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define FONT_FILE "fonts/En.dat"
-#define TOAST_FILE "Gamecube/ach_toast.c"
+#define FONT_FILE "release/sd/wiistation/fonts/En.dat"
+#define TOAST_FILE "src/features/achievements/ach_toast.c"
 #define GLYPH_BYTES (4 + 24 * 24 * 2)   /* code (2), advance (2), a 24 x 24 IA8 texture */
 
 static int adv[65536];   /* advance + 1 per code; 0: no glyph */

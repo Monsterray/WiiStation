@@ -27,7 +27,7 @@
 #include "gpu.h"
 #include "../wii/perf_prof.h"   /* perf_ram_write: "ramwatch" */
 
-extern u32 acc_take_ticks(void);   /* SoftGPU/acc.c: GPU ticks drawn (SoftGpuMode Accurate / Hi-Fi) */
+extern u32 acc_take_ticks(void);   /* src/plugins/gpu/soft/acc.c: GPU ticks drawn (SoftGpuMode Accurate / Hi-Fi) */
 
 #ifndef min
 #define min(a, b) ((b) < (a) ? (b) : (a))

@@ -38,7 +38,7 @@ Run these when a change touches their area; the skill and AGENTS.md name most of
 | `gpu_carry` | 3 | GPU plugin state carried from one game into the next. FF7 booted after Medievil made no | case-studies.md, measuring.md |
 | `gte_testall` | 1 | ps1-tests gte/test-all alone (real-PS1 log: $PS1_TESTS/ref/gte_test-all.psx.log). | test-roms.md |
 | `gte_testall_int` | 1 | ps1-tests gte/test-all on the interpreter (Core=1); real-PS1 log $PS1_TESTS/ref/gte_test-all.psx.log. | test-roms.md |
-| `hangtest` | 1 | The hang watchdog (Gamecube/ws_crash.c): the input script spins the emulation thread at | scripts/wii_clean.py, unattended-run.md |
+| `hangtest` | 1 | The hang watchdog (src/wii/ws_crash.c): the input script spins the emulation thread at | scripts/wii_clean.py, unattended-run.md |
 | `lab_check` | 1 | lab connection check | Docs/PARKED_BUGS.md |
 | `lc_ab` | 6 | The locked cache on and off, same game, same boot: a hardware session runs this file | Docs/LOCKED_CACHE.md, measuring.md, scripts/chain_compare.py |
 | `library20` | 17 | every game of the library (games.tsv), 1200 vblanks each, no input: intros and demos (regression and anomaly sweeps) | CONTRIBUTING.md, Docs/GAMES_TO_GET.md, Docs/MEMORY_MAP.md +3 |
@@ -112,14 +112,14 @@ last column holds the result; keep the chain so that result can be reproduced.
 
 | Chain | Games | What it is for | Cited by |
 |---|---|---|---|
-| `ach_book_bench` | 1 | The unlock pictures on the bench Wii (Gamecube/ach_shot.c): Spyro's attract demo with the book's set (tests/fixtures/ach_book), | Docs/ACHIEVEMENTS.md, scripts/autoinput/ach_book_bench.txt, tests/fixtures/ach_book/Tests/AchBook/set.txt |
+| `ach_book_bench` | 1 | The unlock pictures on the bench Wii (src/features/achievements/ach_shot.c): Spyro's attract demo with the book's set (tests/fixtures/ach_book), | Docs/ACHIEVEMENTS.md, scripts/autoinput/ach_book_bench.txt, tests/fixtures/ach_book/Tests/AchBook/set.txt |
 | `ach_cost` | 4 | Achievement costs on the bench Wii: Spyro's attract demo with achievements off, then with the | Docs/ACHIEVEMENTS_NOTES.md |
 | `ach_cost_517` | 6 | What the achievement system costs, 5.17.0 (2026-10-24): Spyro's attract demo and CTR's | Docs/ACHIEVEMENTS_NOTES.md, scripts/autoinput/ach_banner.txt |
 | `ach_cost_official` | 4 | Achievement costs on the bench Wii: Spyro's attract demo with achievements off, then with the | Docs/ACHIEVEMENTS_NOTES.md |
 | `ach_discswap` | 1 | Official mode through a disc swap: Frogger (CUE), swapped to Frogger as CHD (the set goes on), then to | Docs/ACHIEVEMENTS.md, measuring.md, scripts/autoinput/ach_discswap.txt |
 | `ach_discswap_local` | 1 | A Local multi-disc set through two swaps: FF8 disc 1 (CUE), at 900 disc 2 (CCD, named by the | Docs/ACHIEVEMENTS.md, scripts/autoinput/ach_discswap_local.txt, tests/fixtures/ach_multidisc/Tests/AchMultiDisc/set.txt |
 | `ach_hash_formats` | 20 | Official mode's PS1 hash in every format WiiStation boots (scripts/chains/cd_audit.txt's 16 Frogger copies, Spyro 2 as CUE/PBP/TOC+RW, FF... | Docs/ACHIEVEMENTS.md |
-| `ach_hud` | 1 | The achievement indicators (Gamecube/ach_toast.c) and the list page: the game card, the | measuring.md, scripts/autoinput/ach_hud.txt, tests/fixtures/ach_hud/Tests/AchHud/set.txt |
+| `ach_hud` | 1 | The achievement indicators (src/features/achievements/ach_toast.c) and the list page: the game card, the | measuring.md, scripts/autoinput/ach_hud.txt, tests/fixtures/ach_hud/Tests/AchHud/set.txt |
 | `ach_hud_bench` | 1 | The achievement indicators on the bench Wii (the set: tests/fixtures/ach_hud, sent with --put), | scripts/autoinput/ach_hud_bench.txt |
 | `ach_local` | 3 | Local mode (Achievements = 4, Docs/ACHIEVEMENTS.md "Local mode"): the official set, nothing sent, from the card. | Docs/ACHIEVEMENTS.md |
 | `ach_local_bench` | 2 | Local mode on the bench Wii (scripts/bench_ra_local.py). Spyro, Guest alone, AchievementSpectator=1 as every bench run | scripts/bench_ra_local.py |
@@ -127,10 +127,10 @@ last column holds the result; keep the chain so that result can be reproduced.
 | `ach_official_bench` | 2 | Official mode on the bench Wii, everything the menus show, read into perf.log by achdump | Docs/PARKED_BUGS.md, measuring.md, scripts/autoinput/ach_official_ctr.txt +1 |
 | `ach_official_formats` | 20 | Official mode on the bench Wii in every format on its card: hash, then the RetroAchievements set (Casual) | Docs/ACHIEVEMENTS.md |
 | `ach_official_ra` | 1 | Official mode with Local players (Docs/ACHIEVEMENTS.md, Players and Miis step 4c), Spyro, spectator (nothing reaches an | Docs/ACHIEVEMENTS.md, scripts/autoinput/ach_official_ra.txt, scripts/bench_ra_mii.py |
-| `ach_overlay` | 1 | Overlay placement and small text (Gamecube/ach_toast.c): Spyro's attract demo with the HUD set, the game card then the first | scripts/autoinput/ach_overlay.txt |
+| `ach_overlay` | 1 | Overlay placement and small text (src/features/achievements/ach_toast.c): Spyro's attract demo with the HUD set, the game card then the first | scripts/autoinput/ach_overlay.txt |
 | `ach_overlay_bench` | 1 | Overlay placement and animation on the bench Wii: Spyro, the HUD set, TV pictures from the input script ("xfb <vblank>", a debug build: | scripts/autoinput/ach_overlay_bench.txt |
 | `ach_players` | 5 | Per-Mii achievements (Local mode, Docs/ACHIEVEMENTS.md, Players and Miis phase 3), Spyro with a set whose hit counts fire | Docs/ACHIEVEMENTS.md, scripts/autoinput/ach_players_none.txt, scripts/autoinput/ach_players_p2.txt +1 |
-| `ach_toast` | 2 | Achievement toast (Gamecube/ach_toast.c): every tier in one boot, over Spyro's attract demo. | Docs/ACHIEVEMENTS.md, scripts/ach_toast_fixture.sh |
+| `ach_toast` | 2 | Achievement toast (src/features/achievements/ach_toast.c): every tier in one boot, over Spyro's attract demo. | Docs/ACHIEVEMENTS.md, scripts/ach_toast_fixture.sh |
 | `ape_attract_texmin` | 4 | *(no comment in the file)* | Docs/GX_QUALITY.md |
 | `ape_front_reg` | 6 | *(no comment in the file)* | Docs/EFB_SYNC.md |
 | `ape_front_reg2` | 5 | *(no comment in the file)* | Docs/EFB_SYNC.md |

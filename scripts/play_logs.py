@@ -7,7 +7,7 @@ between visits to the menu, the slowest stretches by vblank, and how it ended (a
 hang HBC kept, a fatal stop, or no end line at all).
 
 FOLDER is a copy of sd:/wiistation/debuglogs/ (or .runs/NAME/debuglogs/ after a Dolphin run):
-  play.log, play_old.log   sessions, settings, perf reports (Gamecube/play_log.c)
+  play.log, play_old.log   sessions, settings, perf reports (src/wii/play_log.c)
   vtl_<session>.bin        per-vblank timelines (scripts/vtl_view.py reads one in detail)
   hb.log, hb_old.log       the heartbeat: what the console was doing every 2 s
 
@@ -232,7 +232,7 @@ def selftest():
         "crash: check=1234abcd kind=0 exception=3 code=0 pc=80001234 lr=80005678 dar=00000000 dsisr=0 uptime_ms=90000 app=WiiStation reason=bad frames=80001234\n"
         "crash: check=1234abcd kind=0 exception=3 code=0 pc=80001234 lr=80005678 dar=00000000 dsisr=0 uptime_ms=90000 app=WiiStation reason=bad frames=80001234\n")
     open(os.path.join(d, 'hb.log'), 'w').write(
-        "# WiiStation heartbeat (Gamecube/hb_probe.c): every 2 s; boot at=2026-10-19 10:00:00\n"
+        "# WiiStation heartbeat (src/wii/hb_probe.c): every 2 s; boot at=2026-10-19 10:00:00\n"
         "hb    95.0 vi=1 psxvbl=4000 pc=80001234 calls=1 slowest=1ms | game 93.0s sd:/a b/Spyro.cue\n")
     import io
     import contextlib

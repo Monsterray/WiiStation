@@ -72,7 +72,7 @@ C2, then the hardware session (the bench Wii and `scripts/wii_lab.py` are ready)
   no longer drops anything (`fill=491/0/0`), `texk: conv` 3709 -> 590 at vblank 3450; TEXCHECK
   stale=0 at 135980 hits. The one open G5 gate is its bench-Wii deep run (MediEvil `texsel`
   13.2% -> expected ~2-3%; every pre-fix hardware run in `baselines/` predates the fix).
-- Of G4, the only open item is display-list reading (`GlesGpu/gpuPlugin.c:2457-2461`,
+- Of G4, the only open item is display-list reading (`src/plugins/gpu/gles/gpuPlugin.c:2457-2461`,
   0.6-1.5%); the FF7 0.86x and readback items are done.
 - C2 (GTE 32-bit fast paths) is open; probes exist (`PERF_PROF_GTE`, `gte: calls=... us=...`),
   the exact divide table exists (`gte_divider.h`, bit-exact, host-tested) — the fast paths in
@@ -145,7 +145,7 @@ The GPU split probes (`PERF_PROF_GPUSPLIT`: perf.log `gpusplit:`, `gpuprim:`, `g
   texel is the lever.
 - **Optimise, in this order:**
   1. Place sub-textures on 4x4-block boundaries in `GetCompressTexturePlace`
-     (`GlesGpu/gpuTexture.c`) so uploads take `_ogx_scramble_4b_sub`, the block path. The
+     (`src/plugins/gpu/gles/gpuTexture.c`) so uploads take `_ogx_scramble_4b_sub`, the block path. The
      position inside the texture page is the plugin's choice, not the game's, so every upload
      can be aligned. This is step 1 of Part B (the locked-cache plan, below); it needs no locked cache.
      **DONE** (b11b30d, `SubTexReserve` in gpuTexture.c)
@@ -291,7 +291,7 @@ The GPU split probes (`PERF_PROF_GPUSPLIT`: perf.log `gpusplit:`, `gpuprim:`, `g
      - Per page, after clipping the halfword range to that page: first texel
        `(hw0 - page) << (2-k)`, last texel `((hw1 - page + 1) << (2-k)) - 1`.
      - The page and texel arithmetic goes into a small pure header (like
-       `SoftGPU/dither5.h`), shared by the Wii code and the host test.
+       `src/plugins/gpu/soft/dither5.h`), shared by the Wii code and the host test.
   2. **Host test** `tests/texinval_test.c`: for every depth, page and halfword range, the
      entries the function drops equal a brute-force "shares a texel" check, over all
      entry rectangles on a grid. It must fail on today's code (the 4/8-bit end) and pass
@@ -540,7 +540,7 @@ init thread, the USB HID thread. None touch the LC. Keep all LC use on the emula
 
 > **Correction, 2026-09-22. Every `hw_gpu_us` number below is wrong, and so is every share
 > of wall beside it.** The debug build these runs used had `CMD_LOG_3D`, `CMD_LOG_2D`,
-> `CMD_LOG_LINE` and `CMD_LOG_GT4FT4` defined unconditionally in `GlesGpu/gpuPrim.c`, so it
+> `CMD_LOG_LINE` and `CMD_LOG_GT4FT4` defined unconditionally in `src/plugins/gpu/gles/gpuPrim.c`, so it
 > ran a `sprintf` for every primitive a game drew and threw the string away, plus a hash
 > over every pixel of every VRAM image transfer and screen fill in `DebugLogVramHalf()`.
 > All of it was inside the GP0 and DMA2 handlers, so all of it was charged to `hw_gpu_us`.
@@ -627,13 +627,13 @@ only 440 MiB/s; a pass past the 256 KiB L2 runs 2-3x slower, which is what step 
 ### Step 0. Hardware baseline (no code)
 Take the Dolphin numbers again first, with the logging fix and `PERF_PROF_GPUSPLIT`: what is
 written below was ordered by figures that no longer hold.
-Run `Gamecube/WiiSXRX_debug.dol` (this build, with the `texk:` probes) on the Wii for Spyro,
+Run `build/WiiSXRX_debug.dol` (this build, with the `texk:` probes) on the Wii for Spyro,
 Medievil's intro, and one texture-streaming 2D title; copy `sd:/wiistation/perf.log` back. Read
 `hw_gpu_us`, `texk:` and `spu_us` as fractions of `wall_us`. Everything below is ordered by the
 Dolphin numbers and should be reordered by these.
 
 ### Step 1. Block-aligned sub-texture placement (no LC yet; a prerequisite and a win on its own)
-`GetCompressTexturePlace` (GlesGpu/gpuTexture.c) carves free rectangles with a 1-texel guard
+`GetCompressTexturePlace` (src/plugins/gpu/gles/gpuTexture.c) carves free rectangles with a 1-texel guard
 border and no alignment, so 73% of uploads take opengx's per-pixel unaligned path instead of
 the 4x4-block fast path. Round each reserved rectangle to multiples of 4 and place the texel
 origin on a 4-boundary (the guard border stays inside the rounding). Cost: up to 3 texels of
@@ -697,7 +697,7 @@ regions pack and run together): VRAM dumps and per-game-end state hashes are bit
 the stall the region removes -- so the hardware `mdec_us` is the number still open.
 
 ### Step 4. SoftGPU frame conversion (soft plugins only)
-`gx_convert_us` in SoftGPU/drawGX.c converts the whole PSX framebuffer to a GX texture every
+`gx_convert_us` in src/plugins/gpu/soft/drawGX.c converts the whole PSX framebuffer to a GX texture every
 frame: the textbook streaming kernel (up to 1 MB in, ~0.6 MB out per frame). Source rows in by
 LC DMA (the soft rasterizer wrote them: `DCStoreRange` first, or convert straight from the
 cache), tiles out by LC DMA, double-buffered. Only worth it if the soft plugins are a target;
@@ -746,7 +746,7 @@ belongs in the hardware session, with the counters below.
 
 ### Probes to build the hardware session around
 All of these are in the tree and off by default; each says how to turn it on in its own
-comment in `Gamecube/perf_prof.h`.
+comment in `src/wii/perf_prof.h`.
 
 | gate | what it gives |
 |---|---|
@@ -767,7 +767,7 @@ Dolphin gave `pmc1=1149497231 pmc2=0`, which is the shape to expect.
 
 ### Not a locked-cache candidate: `hw_gpu`
 Two thirds of guest time in Dolphin's accounting is the GPU command path
-(GlesGpu/gpuPrim.c -> opengx `glDrawArrays` -> GX write-gather FIFO). It is control-heavy code,
+(src/plugins/gpu/gles/gpuPrim.c -> opengx `glDrawArrays` -> GX write-gather FIFO). It is control-heavy code,
 not a stream; the tools for it are GX display lists, batching and vertex-format packing, and
 the first question is whether hardware agrees with the 66% at all (step 0). Give it its own
 task once the hardware numbers exist.

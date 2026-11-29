@@ -35,8 +35,8 @@ enum OptReturn { OPT_RET_GENERAL = 0, OPT_RET_VIDEO = 1, OPT_RET_AUDIO = 3 };
 void applySpuReverb(void);
 void applyFrameSkip(void);
 void Func_AchievementsMode(void);	/* OptionsFrame.cpp: the cycle runs in display order, not numeric */
-void applyVideoGamma(void);			/* Gamecube/libgui/GraphicsGX.cpp */
-extern "C" void applyCopyFilter(void);	/* Gamecube/libgui/GraphicsGX.cpp */
+void applyVideoGamma(void);			/* src/ui/libgui/GraphicsGX.cpp */
+extern "C" void applyCopyFilter(void);	/* src/ui/libgui/GraphicsGX.cpp */
 void Func_UsbPadTestAdvanced(void);	/* UsbPadTestFrame.cpp */
 void pluginsEnter(void);
 void pluginsLeave(void);
@@ -133,7 +133,7 @@ static const SetRow INPUT_ROWS[] =
  * cycles pair up in table order (Video Color | MDEC Chroma, Gamma | Filter Tour, ...). Dithering and MDEC Chroma are read when a disc image is opened, so they take effect
  * at the next game load (SETTINGS.md section 2). Gamma is written to the video encoder now, Deflicker Level to the
  * frame copy now (and again at every game start or resume, go()). Video Mode is read when WiiStation starts. Filter
- * Tour runs while a game does. Soft Mode (SoftGPU/acc.c) is read for every GPU command list: it applies at once. */
+ * Tour runs while a game does. Soft Mode (src/plugins/gpu/soft/acc.c) is read for every GPU command list: it applies at once. */
 static const SetRow ADVGFX_ROWS[] =
 {
 	ROW_RADIO_H("Dithering", NULL,
@@ -173,7 +173,7 @@ static const SetRow CD_ROWS[] =
 	ROW_RADIO("DiscChange", NULL),
 };
 
-/* Readouts only. Every large MEM2 region is reserved at a fixed address (Gamecube/MEM2.h),
+/* Readouts only. Every large MEM2 region is reserved at a fixed address (src/wii/MEM2.h),
  * so there is nothing here a setting could move at runtime; what this page is for is seeing
  * where the memory went, which is what any change to that layout has to be argued from. */
 static const SetRow MEMORY_ROWS[] =

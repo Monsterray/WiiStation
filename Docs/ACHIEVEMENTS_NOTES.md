@@ -58,7 +58,7 @@ services are not tested.
 - The local setup script, the library preflight regression test, the host checks and the
   settings check passed.
 - Build logs are in the ignored `.runs/achievement-build/`. Outputs were
-  `Gamecube/WiiSXRX_Release.dol` and `.elf`. README has the isolated setup instructions.
+  `build/WiiSXRX_Release.dol` and `.elf`. README has the isolated setup instructions.
 
 ## Engine suite on the Wii
 
@@ -324,7 +324,7 @@ vs Official spectator), DOL: speed probes + `-DPERF_PROF_ACHIEVEMENTS=1`, bench 
   opens, Load ISO hashes and asks for the set, Play Game waits for it ("Loading achievements...",
   at most 8 s), and `go()` waits the same way for autoboot and chains (before `perf_reset()`).
 - **MEM2 made the per-frame walk of the set 1.5-1.7x slower.** rcheevos now allocates in MEM1 up
-  to 1 MB (`Gamecube/ws_rc_mem.c`), then MEM2; CTR's set takes about 350 KB of MEM1 (lowest MEM1
+  to 1 MB (`src/features/achievements/ws_rc_mem.c`), then MEM2; CTR's set takes about 350 KB of MEM1 (lowest MEM1
   free 3056 vs 3400 KB).
 - RetroAchievements' "Warning: Unknown Emulator" (id 101000001) is triggered at once; it is
   shown as a black card (`ACH_NOTICE_WARNING`, tier `T_BLACK`, no flash), not as an unlock.

@@ -62,7 +62,7 @@ disc change. Decode the presses with `scripts/dtm2autoinput.py` and use autoinpu
 
 When WiiStation crashes, libogc prints its exception screen and later reloads (`SYS_ResetSystem`); when it exits, the same call runs. Dolphin turns that into a host stop request and, with `[Interface] ConfirmStop = True` (its default), shows "Do you want to stop the current emulation?" and waits for a human, in batch mode too. `scripts/dolphin_run.sh` now writes `ConfirmStop = False` into `Dolphin.ini` for the run (restored afterwards) so the emulation just ends. If you drive Dolphin by hand for a run, set it yourself first.
 
-The exception screen itself is invisible under Dolphin's default `XFBToTextureEnable = True`: only GPU-made XFB copies are presented, never a CPU-written framebuffer. Run with `XFB_RAM=1` (the script sets `[Hacks] XFBToTextureEnable = False`) and the crash dump with PC, LR and the stack trace appears in the frame dump; resolve the addresses with `powerpc-eabi-addr2line -e Gamecube/WiiSXRX_debug.elf`.
+The exception screen itself is invisible under Dolphin's default `XFBToTextureEnable = True`: only GPU-made XFB copies are presented, never a CPU-written framebuffer. Run with `XFB_RAM=1` (the script sets `[Hacks] XFBToTextureEnable = False`) and the crash dump with PC, LR and the stack trace appears in the frame dump; resolve the addresses with `powerpc-eabi-addr2line -e build/WiiSXRX_debug.elf`.
 
 ## Getting more out of Dolphin (what works unattended, what does not)
 
@@ -81,7 +81,7 @@ origin/master -- Source/Core` for anything newer). 2026-10-20.
   performance-monitor exception, so `wsx.sh build debug hprof` samples there too, by Dolphin's
   instruction-count estimate (no cache misses, ~1.9x a Wii's samples). `hprof <from> <to>`
   input lines (up to 8) restrict it to those vblanks, so one stretch can be profiled alone
-  (`scripts/chains/tiger_temple_spots.txt`). Keep the ELF: `cp Gamecube/WiiSXRX_debug.elf` next
+  (`scripts/chains/tiger_temple_spots.txt`). Keep the ELF: `cp build/WiiSXRX_debug.elf` next
   to the DOL copy; `hprof_view.py hprof_01.bin --elf X.elf`.
   **Fixed 2026-10-20 (try/hprof-dolphin):** in libogc v3 builds the sampler went through
   tuxedo's `PPCExcptDefaultHandler`. Its FP spill reset the FPU owner on every sample and

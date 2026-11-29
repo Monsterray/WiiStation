@@ -1,6 +1,6 @@
 # dvd_image.ps1 -Out FILE.iso -GameRoot DIR [-Games "Name1","Name2"] [-Folder "PSX Games"]
 #
-# A test disc for Load from DVD (Gamecube/fileBrowser/fileBrowser-DVD.c): an ISO9660 + Joliet
+# A test disc for Load from DVD (src/wii/fileBrowser/fileBrowser-DVD.c): an ISO9660 + Joliet
 # image with the named game folders of GameRoot under one folder, made by Windows' own IMAPI2
 # -- the engine behind Explorer's "Burn to disc", so it has the same layout a user's burned
 # disc has. IMAPI2 records each directory's size in bytes (120, not 2048), which the old

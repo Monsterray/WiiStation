@@ -1,4 +1,4 @@
-/* ws_crash.h - WiiStation's additions to the HBC agent's crash reports (Gamecube/ws_crash.c). */
+/* ws_crash.h - WiiStation's additions to the HBC agent's crash reports (src/wii/ws_crash.c). */
 #ifndef WS_CRASH_H
 #define WS_CRASH_H
 

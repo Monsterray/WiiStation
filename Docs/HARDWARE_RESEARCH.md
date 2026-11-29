@@ -38,7 +38,7 @@ What follows from them:
 4. **Uncached reads are very expensive** (MEM2: 20 MiB/s): never read K1 memory in a loop.
 5. **Locked-cache DMA should load from MEM1, not MEM2** (3x), and store anywhere.
 6. **Storage is not a bottleneck**: a PS1 disc stream is ~0.3 MB/s against ~7 MiB/s; only
-   latency (seeks) shows. The share is network-bound (`Gamecube/fileBrowser/smb2dev.c`).
+   latency (seeks) shows. The share is network-bound (`src/wii/fileBrowser/smb2dev.c`).
 
 ## Checked against WiiStation (2026-10-08)
 

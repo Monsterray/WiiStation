@@ -7,7 +7,7 @@ them; each reason is checked here.
 
 Everything here is about the **OpenGX** renderer (`gpuPlugin = 2`). The default renderer is
 Soft Fast (`gpuPlugin = 0`); the soft renderers draw with the CPU at the PS1's resolution and
-already dither exactly like a PS1 (`SoftGPU/soft.c`, `dither5.h`).
+already dither exactly like a PS1 (`src/plugins/gpu/soft/soft.c`, `dither5.h`).
 
 ## Status (2026-11-03)
 The study text below was written 2026-10-19 and some lines ("not built", "not measured", "nothing
@@ -65,7 +65,7 @@ Findings on the earlier reasons:
   texels, rounded up to whole 4x4 GX blocks (`SubTexReserve`, `SUBTEX_ALIGN`). Texel 0 is
   transparent; semi-transparent texels go to a second texture (`semiTransData`).
 - **Dither.** The `Dithering` setting reaches the soft renderers only
-  (`SoftGPU/drawGX.c plugin_call_rearmed_cbs` -> `iUseDither`). In GlesGpu, `bDrawDither`
+  (`src/plugins/gpu/soft/drawGX.c plugin_call_rearmed_cbs` -> `iUseDither`). In GlesGpu, `bDrawDither`
   is never assigned, `cmdTexturePage` (E1) does not read bit 9 for drawing, and
   `glEnable(GL_DITHER)` is ignored by OpenGX (no `GL_DITHER` case in `gc_gl.c`). OpenGX
   draws 24-bit colour with no dither: the setting does nothing there.
@@ -308,7 +308,7 @@ queued through wii-bench with `wii_lab.py` (command in the file). Compare:
 
 ## PS1-exact dither on OpenGX (design, not built)
 
-A PS1 adds a 4x4 offset (-4..+3, `SoftGPU/dither5.h`) to the 8-bit colour, then truncates
+A PS1 adds a 4x4 offset (-4..+3, `src/plugins/gpu/soft/dither5.h`) to the 8-bit colour, then truncates
 to 5 bits, per PS1 pixel. On GX: a second TEV stage adds a signed 4x4 I8 texture whose
 coordinates come from the vertex position (`GX_TG_POS` through a matrix that scales EFB
 pixels back to PS1 pixels, so one offset covers a 2x2 EFB block at 2x resolution), and the
@@ -330,7 +330,7 @@ stage; the cost is one TEV stage and one texgen on dithered draws.
 4. `Dithering` on OpenGX: either make it do something (GX dither via `GxColor`, or the
    exact TEV dither in 240p) or say in the menu that it applies to the soft renderers only.
    Status (2026-11-03): at `GxColor` 0 (default) it still does nothing on OpenGX (`bDrawDither` is
-   never assigned; `GL_DITHER` is ignored). At `GxColor` 1 and 2 `GxDitherPrim()` (`GlesGpu/gpuPrim.c`,
+   never assigned; `GL_DITHER` is ignored). At `GxColor` 1 and 2 `GxDitherPrim()` (`src/plugins/gpu/gles/gpuPrim.c`,
    c49d60be) reads `useDithering` and switches GX dither per primitive. The exact PS1 TEV
    dither is not built; the menu note is not written.
 5. Status (2026-11-03): open; mipmaps for far ground are planned later (see "The Wii's anisotropy and the texture cache"). Mipmaps only if 3 shows that minified textures still shimmer and the MEM2 pool has room.
@@ -361,7 +361,7 @@ Near; the hand is a 32x32 sprite, `cmd=65`, drawn about 2x magnified):
 - Anisotropic taps cannot improve a sprite or a magnified polygon (nothing is minified), so
   there is nothing to lose by keeping them off those draws.
 
-Fix: `GlesGpu/gpuPrim.c aniso_mark()` sets `ogx_aniso_ok` for each textured draw: a polygon (not a
+Fix: `src/plugins/gpu/gles/gpuPrim.c aniso_mark()` sets `ogx_aniso_ok` for each textured draw: a polygon (not a
 sprite or tile) whose affine map has one texel or more per EFB pixel along x or y (the footprint
 `lod_probe` already measured, now `tex_footprint()`). `deps/opengx/gc_gl.c`: every texture object
 is made with the plain filter (`ogx_texq`: linear minification, magnified texels as the

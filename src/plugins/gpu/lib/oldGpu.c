@@ -128,7 +128,7 @@
 #include "../../../wii/perf_prof.h"   /* PERF_GPU_CMD */
 
 void CALLBACK GPUsetframelimit(unsigned long option); // defined below; used earlier in this file
-int gc_vout_open(void); // SoftGPU/drawGX.c
+int gc_vout_open(void); // src/plugins/gpu/soft/drawGX.c
 
 ////////////////////////////////////////////////////////////////////////
 // PPDK developer must change libraryName field and can change revision and build
@@ -186,7 +186,7 @@ extern unsigned int      lGPUInfoVals[16];
 #define _IN_GPU
 
 static uint16_t *vram_ptr_orig = NULL;
-// The real definition (gpulib/gpulib.c) uses its own, larger VRAM_SIZE/VRAM_ALIGN
+// The real definition (src/plugins/gpu/lib/gpulib.c) uses its own, larger VRAM_SIZE/VRAM_ALIGN
 // (deliberately doubled there for an overdraw guard), so declaring a size here would
 // just be a second, smaller, and wrong bound on the same object. Only &globalVram[0]
 // is ever taken in this file -- never subscripted or sizeof'd -- so leave it unsized.
@@ -484,7 +484,7 @@ void PEOPS_GPUupdateLace(void)
   /* -1 sentinel so the limiter is re-applied on the first lace after any
    * plugin switch. PEOPS_GPUopen() covers boot, but a menu switch into this
    * plugin does not re-open it, and 1 == FRAMELIMIT_AUTO (the default) made
-   * the compare false forever. Same fix as GlesGpu/gpuPlugin.c. */
+   * the compare false forever. Same fix as src/plugins/gpu/gles/gpuPlugin.c. */
   static char oldframeLimit = -1;
   lGPUstatusRet^=0x80000000;                           // odd/even bit
 
@@ -1345,9 +1345,9 @@ gpu_t oldSoftGpu = {
     GPUsetframelimit
 };
 
-/* Screenshots (Gamecube/screenshot.c): the rectangle of VRAM the old soft and OpenGX
+/* Screenshots (src/wii/screenshot.c): the rectangle of VRAM the old soft and OpenGX
  * renderers draw, at its real resolution (PSXDisplay, as CHECK_SCREEN_INFO in
- * GlesGpu/gpuPlugin.c reads it). The two renderers share this global. */
+ * src/plugins/gpu/gles/gpuPlugin.c reads it). The two renderers share this global. */
 void PSX_display_rect(int *x, int *y, int *w, int *h, int *rgb24)
 {
     *x = PSXDisplay.DisplayPosition.x;

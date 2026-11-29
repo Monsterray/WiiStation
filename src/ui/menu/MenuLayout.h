@@ -4,14 +4,14 @@
  * The menu's shared geometry. Every Settings tab and every Options page is laid out from
  * these, so that the tabs look alike and a new one has somewhere to start.
  *
- * The screen is 640x480 whatever the television does with it (Gamecube/libgui/GraphicsGX.cpp).
+ * The screen is 640x480 whatever the television does with it (src/ui/libgui/GraphicsGX.cpp).
  * Nothing clips: a button or a string placed past an edge is simply drawn off the screen,
  * which is why tests/menu_engine/run.sh lays out every shipped page and checks it against
  * everything here, rather than waiting for someone to notice on a television.
  *
  * THE RULES
  *   - Nothing comes within MENU_EDGE of any edge of the screen.
- *   - Nothing enters the logo's corner. The spinning logo (Gamecube/libgui/Logo.cpp) is
+ *   - Nothing enters the logo's corner. The spinning logo (src/ui/libgui/Logo.cpp) is
  *     drawn over every frame, so the rows that reach that far have to stop short of it;
  *     MENU_ROW_RIGHT() gives the right edge available to a row that ends at a given y.
  *   - A row whose buttons have a label on the left starts at TAB_BUTTON_X, and its label

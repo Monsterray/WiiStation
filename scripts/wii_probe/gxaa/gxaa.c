@@ -1,6 +1,6 @@
 /* gxaa.c -- GX anti-aliasing test bench for the real Wii (Docs/GX_QUALITY.md, "AA loop").
  *
- * Sets up WiiStation's 240p video mode (Gamecube/libgui/GraphicsGX.cpp switchToTVMode), draws a
+ * Sets up WiiStation's 240p video mode (src/ui/libgui/GraphicsGX.cpp switchToTVMode), draws a
  * fixed test pattern with GX (gradients, thin slivers, near-horizontal and near-vertical edges,
  * a depth test, an EFB-to-texture readback) and copies it to the XFB. Each wiiload argument is
  * one variant, a comma list of key=value; the program shows each for HOLD frames in turn and

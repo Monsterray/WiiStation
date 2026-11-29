@@ -2,7 +2,7 @@
 
 The Wii has one rule: cd_boot.c (the SYSTEM.CNF boot line -> the boot file's name -> "SCUS94423"), used by the
 emulator (the id that keys per-game files, Local/Test achievement sets) and by the explorer's cover lookup through
-Gamecube/fileBrowser/disc_serial.c (ds_game_serial). This file follows both, line for line, so the art the PC
+src/wii/fileBrowser/disc_serial.c (ds_game_serial). This file follows both, line for line, so the art the PC
 saves is under the key the Wii looks up:
 
   1. the disc: the volume's SYSTEM.CNF (cd_boot_parse), read from cue/bin, iso, img/ccd, mdf/mds, toc, m3u (its

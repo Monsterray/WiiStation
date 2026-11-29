@@ -32,7 +32,7 @@ PSX = {"Select": 0x0001, "L3": 0x0002, "R3": 0x0004, "Start": 0x0008, "Up": 0x00
        "Triangle": 0x1000, "Circle": 0x2000, "Cross": 0x4000, "Square": 0x8000}
 GC0 = ["Start", "A", "B", "X", "Y", "Z", "Up", "Down"]          # byte 0 bits
 GC1 = ["Left", "Right", "L", "R"]                                # byte 1 bits 0..3
-# WiiStation's default GameCube mapping (Gamecube/gc_input/controller-GC.c):
+# WiiStation's default GameCube mapping (src/wii/gc_input/controller-GC.c):
 # A Cross, B Square, X Circle, Y Triangle, Start (without Z) Start, Start+Z Select, L L1, R R1.
 DEFAULT_MAP = {"A": "Cross", "B": "Square", "X": "Circle", "Y": "Triangle", "Start": "Start",
                "L": "L1", "R": "R1", "Up": "Up", "Down": "Down", "Left": "Left", "Right": "Right"}

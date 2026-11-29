@@ -1,16 +1,16 @@
 """make_release.py [--allow-dirty] [--dol PATH] -- build WiiStation-<version>.zip, what a player
 unzips onto the SD card root:
 
-  apps/WiiStation/   boot.dol (Gamecube/WiiSXRX_Release.dol), meta.xml, icon.png
-  wiistation/        controllers/, fonts/, lang/, example_settings.ini, achievements/cacert.pem,
+  apps/WiiStation/   boot.dol (build/WiiSXRX_Release.dol), meta.xml, icon.png
+  wiistation/        controllers/, release/sd/wiistation/fonts/, release/sd/wiistation/lang/, example_settings.ini, achievements/cacert.pem,
                      isos/ and bios/ (each with a one-line README.txt, so the folders exist)
-  README.txt         Gamecube/release/apps/README
+  README.txt         release/README.txt
 
 No games, BIOS, saves, covers or settings go in. The staging is wii_install.py's (same code),
 so the zip and a dev install hold the same files. Output: .runs/release/WiiStation-<version>.zip.
 
 Refuses a DOL without the real HTTPS transport (marker string), a DOL older than the newest commit, a DOL that does not carry the version in
-Gamecube/version.h, and a dirty tracked tree (--allow-dirty: for review before the commit).
+src/wii/version.h, and a dirty tracked tree (--allow-dirty: for review before the commit).
 Prints the zip's file list and its sha256.
 """
 import argparse
@@ -36,7 +36,7 @@ def git(*a):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--dol", type=pathlib.Path, default=REPO / "Gamecube/WiiSXRX_Release.dol")
+    ap.add_argument("--dol", type=pathlib.Path, default=REPO / "build/WiiSXRX_Release.dol")
     ap.add_argument("--allow-dirty", action="store_true", help="package although tracked files have changes")
     o = ap.parse_args()
     ver = wsversion.from_header(REPO)
@@ -47,7 +47,7 @@ def main():
     if o.dol.read_bytes().find(b"WS-RA-TRANSPORT:curl+mbedtls") < 0:
         sys.exit(f"{o.dol.name} has the stub achievement transport (no HTTPS): Official mode cannot work.\n"
                  "Run scripts/build-ra-https.sh, then rebuild (SETUP.md, 'Official mode HTTPS stack').")
-    if o.dol.read_bytes().find(b"test_fault.txt") >= 0:   # Gamecube/ra_fault.c: a fake RetroAchievements server, test builds only
+    if o.dol.read_bytes().find(b"test_fault.txt") >= 0:   # src/features/achievements/ra_fault.c: a fake RetroAchievements server, test builds only
         sys.exit(f"{o.dol.name} contains the achievement test server (PERF_PROF): build it with scripts/wsx.sh build release.")
     newest = int(git("log", "-1", "--format=%ct"))
     if o.dol.stat().st_mtime < newest:
@@ -62,7 +62,7 @@ def main():
     for d, note in NOTES.items():
         (root / "wiistation" / d).mkdir()
         (root / "wiistation" / d / "README.txt").write_text(note + "\r\n")
-    (root / "README.txt").write_bytes((REPO / "Gamecube/release/apps/README").read_bytes())
+    (root / "README.txt").write_bytes((REPO / "release/README.txt").read_bytes())
     zpath = out / f"WiiStation-{ver}.zip"
     zpath.unlink(missing_ok=True)
     stamp = time.localtime(newest)[:6]   # the newest commit's time, so the same tree gives the same zip

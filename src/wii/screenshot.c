@@ -30,16 +30,16 @@
 
 #define SHOT_DIR "sd:/wiistation/screenshots"
 
-/* The display width for each GPUSTAT horizontal resolution (gpulib/gpulib.c update_width) */
+/* The display width for each GPUSTAT horizontal resolution (src/plugins/gpu/lib/gpulib.c update_width) */
 static const unsigned short SHOT_HRES[8] = { 256, 368, 320, 368, 512, 368, 640, 368 };
 
 extern unsigned short *psxVuw;   /* the VRAM, 1024 x 512 16-bit pixels */
 extern char CdromId[10];
 extern unsigned int frame_counter;   /* psxcounters.c: +1 per vblank -- the screenshot's place in a recording */
 extern char gpuPlugin;           /* GamecubeMain.cpp: the renderer the settings chose */
-int gpu_screenshot_sync(int x, int y, int w, int h);   /* GlesGpu/gpuPlugin.c */
-void gpu_screenshot_stats(int out[4]);   /* GlesGpu/gpuPlugin.c: what that sync found */
-void PSX_display_rect(int *x, int *y, int *w, int *h, int *rgb24);   /* gpulib/oldGpu.c */
+int gpu_screenshot_sync(int x, int y, int w, int h);   /* src/plugins/gpu/gles/gpuPlugin.c */
+void gpu_screenshot_stats(int out[4]);   /* src/plugins/gpu/gles/gpuPlugin.c: what that sync found */
+void PSX_display_rect(int *x, int *y, int *w, int *h, int *rgb24);   /* src/plugins/gpu/lib/oldGpu.c */
 
 void screenshot_sync_vram(void)
 {

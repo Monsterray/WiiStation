@@ -4317,7 +4317,7 @@ void psxBiosCnfLoaded(u32 tcb_cnt, u32 evcb_cnt, u32 stack) {
 /* The BIOS's vblank read of a port: 01h 42h 00h.., as sio.c would carry it, so a multitap
  * answers with slot A as it does to the real BIOS. Buffer: 00h, the ID, then the data (the
  * 5Ah is dropped). Nothing there: the ID reads FFh. */
-unsigned char SSS_PortStart(int port, unsigned char addr, int *ack);   /* Gamecube/PadSSSPSX.c */
+unsigned char SSS_PortStart(int port, unsigned char addr, int *ack);   /* src/wii/PadSSSPSX.c */
 unsigned char SSS_PortByte(int port, unsigned char value, int *ack);
 #define psxBios_PADpoll(pad) { \
 	int i, ack; \

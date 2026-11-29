@@ -109,7 +109,7 @@ tempting wrong turns.
 
 ## 8. Replacing the tempo pull-back: rate control at the output stage (follow-up to 7)
 
-- Design (2026-09-20, `dfsound/ratectl.c`): the mixer stays on emulated time; each output
+- Design (2026-09-20, `src/plugins/dfsound/ratectl.c`): the mixer stays on emulated time; each output
   driver nudges its playback rate by at most +-0.5 % from its queue occupancy (PI, time
   constants in audio frames, slew-limited), the SDL callback by scaling its 16.16 step, the
   DSP driver with `AESND_SetVoiceFrequency`. Each driver plays silence until its queue first
@@ -324,7 +324,7 @@ tempting wrong turns.
   The dump's tail stops decaying for ~6 s at -40 dB, and its raw autocorrelation peaks at a lag
   of 1.4314 s (0.71): a loop, not an echo.
 - Probes (debug build, removed after): an atrace `K` event per SPU write of KON/KOFF, main and
-  reverb volume, SPUCNT and the reverb registers (dfsound/registers.c DF_SPUwriteRegister), and a
+  reverb volume, SPUCNT and the reverb registers (src/plugins/dfsound/registers.c DF_SPUwriteRegister), and a
   per-voice envelope sample in DF_SPUasync. Findings: the BIOS sets the Hall preset (work area
   1DA2 = E128 -> 0xF6C0 bytes = 31584 halfwords = 1.432 s at 22050 Hz), reverb volume 5EBC; all
   logo voices are keyed off or released by 18 s; CTR's EXE is in RAM by vblank 770 (`ramcell

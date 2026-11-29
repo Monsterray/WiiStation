@@ -6,7 +6,7 @@
 SETFILE is a Custom-mode definition file (Docs/ACHIEVEMENTS.md, "Definition file"), which may also carry
 Board=ID|Title|Description|Mem|Format|LowerIsBetter lines (the set's leaderboards, for the local boards). The script
 writes DIR/achievements/ra_cache/gameid-<hash>.json and sets-<hash>.json, the two answers Local
-mode keeps on the card (Gamecube/ach_ra_cache.h), in the shape the server gives them. Put DIR on a
+mode keeps on the card (src/features/achievements/ach_ra_cache.h), in the shape the server gives them. Put DIR on a
 test card with `wsx.sh chain ... --card DIR`: Local mode then loads that "official" set with no
 network and no account, which is how a Dolphin run shows that Local mode works from the card and
 sends nothing. The hash is the one the log prints ("Achievements: disc hash ...").

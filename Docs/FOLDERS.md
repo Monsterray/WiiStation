@@ -68,9 +68,9 @@ Everything in this repo uses the new paths. If you have your own setup, check th
   `usb:/wiistation/isos` (Gex 3 lives on USB: the SD card is full). There is no `wiisxrx` on it
   (checked 2026-10-09). Upload with `hbc.py put` through the bench queue, using **Windows paths**
   (`C:/...`): `hbc.py` is a Windows Python and cannot open `/c/...` paths.
-- **Code**: the defaults are in `Gamecube/fileBrowser/fileBrowser-libfat.c` (`biosDir_libfat_*`,
-  `saveDir_*`), `Gamecube/GamecubeMain.cpp` (settings paths, `romDirSD`/`romDirUSB`) and
-  `Gamecube/PadWiiSX.c` (`sd:/wiistation/autoinput.txt`).
+- **Code**: the defaults are in `src/wii/fileBrowser/fileBrowser-libfat.c` (`biosDir_libfat_*`,
+  `saveDir_*`), `src/wii/GamecubeMain.cpp` (settings paths, `romDirSD`/`romDirUSB`) and
+  `src/wii/PadWiiSX.c` (`sd:/wiistation/autoinput.txt`).
 
 To find leftovers in your own setup:
 

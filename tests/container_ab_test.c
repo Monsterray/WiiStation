@@ -5,7 +5,7 @@
  *     python tests/container_ab_fixtures.py T [C:/wiistation-lib/games]
  *     cc -std=gnu11 -w -O2 -c -Ideps/libchdr/deps/zlib-1.3.1 deps/libchdr/deps/zlib-1.3.1/{inflate,inftrees,inffast,adler32,crc32,zutil}.c
  *     cc -std=gnu11 -O2 -D_CRT_SECURE_NO_WARNINGS -I. -Ideps/libchdr/deps/zlib-1.3.1 -o container_ab_test \
- *         tests/container_ab_test.c T/cdriso_containers.c Gamecube/fileBrowser/m3u.c cdimg_util.c cd_formats.c cd_boot.c *.o
+ *         tests/container_ab_test.c T/cdriso_containers.c src/wii/fileBrowser/m3u.c cdimg_util.c cd_formats.c cd_boot.c *.o
  *     ./container_ab_test T/list.tsv          (tests/menu_engine/run.sh does all of this)
  *
  * The explorer reads a game's serial from the image itself (disc_serial.c: pbp_frame, ciso_frame, inflate_block);

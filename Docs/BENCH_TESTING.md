@@ -22,7 +22,7 @@ From the repository root, substitute a fresh bundle name for each run:
 
 ```sh
 python3 scripts/bench_smoke.py prepare \
-  --dol Gamecube/WiiSXRX_Release.dol \
+  --dol build/WiiSXRX_Release.dol \
   --client 'deps/hbc-reborn/tools/hbc.py' \
   --bundle .runs/bench/my-release-smoke
 

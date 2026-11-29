@@ -1,5 +1,5 @@
 CHAIN
-# The unlock pictures on the bench Wii (Gamecube/ach_shot.c): Spyro's attract demo with the book's set (tests/fixtures/ach_book),
+# The unlock pictures on the bench Wii (src/features/achievements/ach_shot.c): Spyro's attract demo with the book's set (tests/fixtures/ach_book),
 # Local mode, four unlocks (at 100, 400 and 1300 hits, #2 is primed between). perf.log gets one "ach_shot:" line each: the cost in the
 # emulated frame (grab), the deflate slices (their total and the longest) and the file's write on the worker thread.
 # The set file carries a nonce comment, so each run is a new set for the pictures and the journal:

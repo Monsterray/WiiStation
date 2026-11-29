@@ -26,8 +26,8 @@ needs commits, not uncommitted edits).
 export WSX_RUNS=$PWD/.runs; mkdir -p .runs/dols
 # 1. build both DOLs with the gate preset (BASE once, in a work tree at BASE so your own tree is not touched)
 git worktree add ../base_wt <base commit>
-(cd ../base_wt && bash scripts/wsx.sh build debug gate && cp Gamecube/WiiSXRX_debug.dol "$OLDPWD/.runs/dols/BASE.dol")
-bash scripts/wsx.sh build debug gate && cp Gamecube/WiiSXRX_debug.dol .runs/dols/NEW.dol
+(cd ../base_wt && bash scripts/wsx.sh build debug gate && cp build/WiiSXRX_debug.dol "$OLDPWD/.runs/dols/BASE.dol")
+bash scripts/wsx.sh build debug gate && cp build/WiiSXRX_debug.dol .runs/dols/NEW.dol
 git worktree remove ../base_wt
 # 2. quick check (about 3 min):
 ABC_BASE_REV=<base commit> ABC_NEW_REV=HEAD bash scripts/wsx.sh abcheck --quick .runs/dols/BASE.dol .runs/dols/NEW.dol

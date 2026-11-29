@@ -32,7 +32,7 @@
 extern u32 frame_counter;          /* psxcounters.c: +1 per vblank */
 extern char menuActive;
 extern GXRModeObj *vmode, *g_tv_mode;
-/* Gamecube/libgui/GraphicsGX.cpp: IPLFont's TMEM region. The overlay already loads the font
+/* src/ui/libgui/GraphicsGX.cpp: IPLFont's TMEM region. The overlay already loads the font
  * there during a present (OpenGX forgets region 0's tag after it: flipEGL's font_drew). */
 extern GXTexRegion texCacheRegionS[8];
 int IplFont_getStringWidth(char *string, float scale);

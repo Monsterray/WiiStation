@@ -24,7 +24,7 @@
  * with nothing sent: spectator mode, every seated Mii (or Guest) earns into the Local journal, and
  * server_call below lets only the downloads through (the login, the game id, the set), keeps
  * the two downloads on the card, and answers a game load from the card with no network and no
- * account when the card has the set (Gamecube/ach_ra_cache.h). */
+ * account when the card has the set (src/features/achievements/ach_ra_cache.h). */
 #ifdef HW_RVL
 #include "achievements.h"
 #include "../disc/cd_formats.h"
@@ -177,7 +177,7 @@ static void lists_drop(void)
 
 static int set_ready(void) { return client && game_loaded && !media_pending; }
 
-/* The progress pop-up rule (Gamecube/ach_progress.h): the step each measured achievement was
+/* The progress pop-up rule (src/features/achievements/ach_progress.h): the step each measured achievement was
  * last at, and the settling time after a load, reset, disc swap or state load */
 static ach_steps_t steps;
 static unsigned settle;
@@ -295,7 +295,7 @@ const char *achievements_official_presence(void)
 
 unsigned achievements_official_board_count(void) { boards_build(); return boarded_n; }
 
-/* ---- this Wii's own scores (achievements.c, Gamecube/ach_boards.h) ----
+/* ---- this Wii's own scores (achievements.c, src/features/achievements/ach_boards.h) ----
  * In Casual rc_client keeps the set's leaderboards switched off (they run in Hardcore only) and,
  * if it ran them, would send each score to the server. So they run here: the definitions rc_client
  * parsed (client->game->subsets, its shared memrefs, which do_frame keeps current) are evaluated

@@ -103,7 +103,7 @@ What stays in MEM1 is fixed: the state and code LUT (2.5 MB), the code buffer (2
 VRAM, the memory LUTs, `GXtexture`.
 
 **The three XFBs are in MEM2** (`GraphicsGX.cpp`, 1.8 MB, PAL 2.1 MB). The menu flips two; a game
-uses all three (`SoftGPU/drawGX.c`: one being copied to, one finished and waiting for the
+uses all three (`src/plugins/gpu/soft/drawGX.c`: one being copied to, one finished and waiting for the
 retrace, one on the TV), so a present never waits for the retrace. The VI reads MEM2: libogc's
 `__setFbbRegs` sets the extended-address bit for any address over 16 MB (bench Wii perf.log
 `vireg: cur=130cb140`, TFBL `1098 658a`). Measured: Dolphin frames (XFB read from RAM) and
@@ -118,7 +118,7 @@ on the bench Wii malloc 5904 KB, lowest MEM1 free 1600 KB (Official achievements
 ### MEM2
 
 libogc's usable window is 51.4 MB. WiiStation reserves fixed regions at fixed addresses
-(`Gamecube/MEM2.h`), and whatever is left becomes the general heap that `_mem2_malloc` hands
+(`src/wii/MEM2.h`), and whatever is left becomes the general heap that `_mem2_malloc` hands
 out:
 
 | Region | Size | Notes |
@@ -148,7 +148,7 @@ balance means changing that layout and rebuilding — which section 3 is about.
 
 ## 3. The 9 MB glyph cache
 
-`Gamecube/libgui/IPLFont.cpp` builds the menu font by allocating **one 1152-byte RGB5A3 tile
+`src/ui/libgui/IPLFont.cpp` builds the menu font by allocating **one 1152-byte RGB5A3 tile
 per character** out of a dedicated heap covering the whole `CN_FONT_SIZE` region. 9 MB
 divided by 1152 is 8192 glyphs, which is the giveaway: the region is sized for a full CJK
 font, and it is reserved whether or not one is loaded.

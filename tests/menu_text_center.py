@@ -3,8 +3,8 @@
 
 --old: the layout before 6.0.0's fix (advance box centered); default: ink centered, as
 IplFont::drawString does now (inkSpan). Keep this model in step with IPLFont.cpp.
-Reads the menu glyph atlases (fonts/En.dat, fonts/menu/*.dat) and lays each label out
-exactly as Gamecube/libgui/IPLFont.cpp does (getStringWidth = (sum(adv+1)+5)*scale,
+Reads the menu glyph atlases (release/sd/wiistation/fonts/En.dat, release/sd/wiistation/fonts/*.dat) and lays each label out
+exactly as src/ui/libgui/IPLFont.cpp does (getStringWidth = (sum(adv+1)+5)*scale,
 drawString(centered) starts at x - width/2, each glyph at the rounded pen, ink at its
 column in the 24x24 cell). Prints, per font and label, the empty margin left and right of
 the ink inside the width the code centers with, and the ink centre's offset from the
@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from genfont import read_dat, detile, CELL
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-FONTS = ["fonts/En.dat", "fonts/menu/Sans.dat", "fonts/menu/SansBold.dat", "fonts/menu/Serif.dat", "fonts/menu/Classic.dat"]
+FONTS = ["release/sd/wiistation/fonts/En.dat", "release/sd/wiistation/fonts/Sans.dat", "release/sd/wiistation/fonts/SansBold.dat", "release/sd/wiistation/fonts/Serif.dat", "release/sd/wiistation/fonts/Classic.dat"]
 LABELS = ["Load ISO", "Players", "Off", "On", "Video", "Achievements", "1 of 2", "Settings", "Back", "OK",
           "0", "1", "2", "10", "Yes", "No", "Quit", "Play Game", "gjpqy"]
 

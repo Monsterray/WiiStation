@@ -13,7 +13,7 @@ Line numbers drift; the function names do not.
 
 `database.c` `Apply_Hacks_Cdrom()` (called from `misc.c` CheckCdrom) clears `Config.hacks`
 and matches `CdromId` against each table. `Config.hacks.dwActFixes` goes to the one shared
-global `dwActFixes` (defined in `SoftGPU/prim.c`), which OpenGX, the soft GPU and the old
+global `dwActFixes` (defined in `src/plugins/gpu/soft/prim.c`), which OpenGX, the soft GPU and the old
 soft GPU all read.
 
 **Bit collision.** The `AUTO_FIX_*` values (0x100-0x10000) reuse P.E.Op.S. fix-bit numbers
@@ -45,30 +45,30 @@ their tests are removed. 0x100 meant two things; fixed (see `AUTO_FIX_GPU_BUSY`)
 |---|---|---|---|
 | `AUTO_FIX_GPU_BUSY` 0x100 | Star Wars Dark Forces (SLUS00297, SLPS00685, SLES00585/00640/00646) | OpenGX and the old soft GPU fake busy/idle on status reads (`iFakePrimBusy`) | GPU busy timing |
 | `AUTO_FIX_FLAT_TEX_WRAP` 0x20000 | Dark Forces | soft GPU `drawPoly3FT`: flat-textured triangles through the texture-window rasterizers, which mask U/V. It shared 0x100 with GPU_BUSY, so any game given one got both; **FIXED** by the split (Dark Forces keeps both, unchanged) | likely: wrap U/V at 8 bits in the fast rasterizer, as the hardware's 8-bit coordinates do; then drop the flag |
-| `AUTO_FIX_QUADS_AS_2TRIANGLES` 0x200 | all games (forced on in FileBrowserFrame.cpp) | `SoftGPU/soft.c` IsNoRect | make it the unconditional path |
-| `AUTO_FIX_DINO_CRISIS2` 0x400 | Dino Crisis 2 (SLUS01279, SLPM86627, SLES03221-03225) | `GlesGpu/gpuPrim.c` primSprtS drops every 64x48 textured sprite ("VRAM work data, not a sprite") | draw off-display targets into VRAM in software (the off-screen path already does this for other primitives) |
+| `AUTO_FIX_QUADS_AS_2TRIANGLES` 0x200 | all games (forced on in FileBrowserFrame.cpp) | `src/plugins/gpu/soft/soft.c` IsNoRect | make it the unconditional path |
+| `AUTO_FIX_DINO_CRISIS2` 0x400 | Dino Crisis 2 (SLUS01279, SLPM86627, SLES03221-03225) | `src/plugins/gpu/gles/gpuPrim.c` primSprtS drops every 64x48 textured sprite ("VRAM work data, not a sprite") | draw off-display targets into VRAM in software (the off-screen path already does this for other primitives) |
 | `AUTO_FIX_FF9` 0x800 | none | **REMOVED** with `bCheckFF9G4` (never set) | - |
 | `AUTO_FIX_NEED_SOFT_TITLE` 0x1000 | none | **REMOVED** (the only test was commented) | - |
 | `AUTO_FIX_CHRONO_CROSS` 0x2000 | Chrono Cross (SCPS45447/48, SLPS02364/65, SLPS91464/65, SLPS02777/78, SLPM87395/96, SLUS01041/01080) | OpenGX only: GPUSTAT bit 31 toggles every 3rd status read instead of every vsync | derive bit 31 from the scanline / field, as gpulib does |
 | `AUTO_FIX_NO_SWAP_BUF` 0x4000 | Tomb Raider series (41 IDs), Vagrant Story | **REMOVED** (set, but every test was commented out); the Tomb Raider entries went with it | re-derive if Tomb Raider shows a problem |
-| `AUTO_FIX_VRAM_READBACK` 0x8000 | Dino Crisis 2, Vagrant Story (SLPS02377, SCPS45486, SLPS91457, SLPM87393, SLUS01040), Spyro (SCUS94228, SCES01438, SCPS10083), Ape Escape (SCUS94423, SCES01564, SCPS10091) | `GlesGpu/efbSync.inc`: EFB snapshots at every present from the start (EFB_SYNC.md) | an auto mode that learns earlier, or cheaper snapshots |
+| `AUTO_FIX_VRAM_READBACK` 0x8000 | Dino Crisis 2, Vagrant Story (SLPS02377, SCPS45486, SLPS91457, SLPM87393, SLUS01040), Spyro (SCUS94228, SCES01438, SCPS10083), Ape Escape (SCUS94423, SCES01564, SCPS10091) | `src/plugins/gpu/gles/efbSync.inc`: EFB snapshots at every present from the start (EFB_SYNC.md) | an auto mode that learns earlier, or cheaper snapshots |
 | `AUTO_FIX_EFB_SYNC_OFF` 0x10000 | none | **[DEAD]** so far: tested, never set; kept on purpose as the switch for a game EFB sync breaks | keep until needed |
 | old bits 0x1 (FF7 battle cursor), 0x2 (Capcom 384 px), 0x4 (Lunar brightness), 0x8 (skip coord adjust / swap-front detection), 0x10 (no coord check), 0x20 (Legend of Dragoon palette, PC fps), 0x80 (old frame skip) | none | **REMOVED**: nothing set bits below 0x100; each test now takes the path it always took | - |
 
 ## OpenGX (GlesGpu), keyed on a shape of data
 
-- `gpuPrim.c` TitleFillArea and `SoftGPU/soft.c` FillSoftwareArea: a 1x1 fill at (1020,511)
+- `gpuPrim.c` TitleFillArea and `src/plugins/gpu/soft/soft.c` FillSoftwareArea: a 1x1 fill at (1020,511)
   alternates its colour by +1 each call ("pinball ... emu protection???", Pro Pinball). Proper
   fix unknown; probably the timing or readback of a protection probe.
 - `gpuPrim.c` primTileS: a tile of size 0 becomes the screen width/height, and 1023 -> 1024,
   511 -> 512. Not keyed; origin unknown. Hardware draws nothing for size 0.
 - `gpuPrim.c` Gradius "lClearOnSwap" (ly0 == -6 && ly2 == 10): commented out.
-- `gpuPlugin.c` and `gpulib/oldGpu.c` CheckForEndlessLoop ("Tekken 3"): all games; a guard
+- `gpuPlugin.c` and `src/plugins/gpu/lib/oldGpu.c` CheckForEndlessLoop ("Tekken 3"): all games; a guard
   against display-list loops. Proper fix: gpulib-style loop detection with a count limit.
 
 ## CPU
 
-- `ppc/pR3000A.c` (old PPC dynarec only), `Config.pR3000Fix` from the table above: recJR (1),
+- `src/core/ppc/pR3000A.c` (old PPC dynarec only), `Config.pR3000Fix` from the table above: recJR (1),
   recLW (2), recMULT-by-shift and recSRA (3), recSLL (4) fall back to the interpreter. Proper
   fix: the code generation bugs. `r3000a.c` suspends it while the BIOS runs.
 - `gte.c` limH clamp 0x1000 ("Valkyrie Profile world map"): all games, an upstream value
@@ -95,7 +95,7 @@ their tests are removed. 0x100 meant two things; fixed (see `AUTO_FIX_GPU_BUSY`)
 
 ## SPU
 
-No game-keyed code. `dfsound/registers.c` volume sweep is a general approximation.
+No game-keyed code. `src/plugins/dfsound/registers.c` volume sweep is a general approximation.
 
 ## Generic, data-driven per-game mechanisms (not hacks)
 

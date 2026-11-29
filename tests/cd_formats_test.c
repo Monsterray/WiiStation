@@ -1,6 +1,6 @@
 /* cd_formats_test.c - the disc format table and cd_path_with_ext, on the host.
  *
- *     cc -std=c11 -O2 -o cd_formats_test tests/cd_formats_test.c cd_formats.c && ./cd_formats_test
+ *     cc -std=c11 -O2 -o cd_formats_test tests/cd_formats_test.c src/features/disc/cd_formats.c && ./cd_formats_test
  *
  * The OLD lists (the five places that kept their own before cd_formats.c) are copied below; every entry of each
  * must still be there, and the table must hold nothing else but .cbin. Exit status = the number of failed checks. */

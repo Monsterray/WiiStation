@@ -16,7 +16,7 @@
 **/
 
 /* The USB HID gamepad. Two kinds of entry in every list:
- *  - the GameCube-style pad HidController/PADReadGC.c makes from the controller ini, or from
+ *  - the GameCube-style pad src/wii/HidController/PADReadGC.c makes from the controller ini, or from
  *    the report descriptor for a pad with no ini (A, B, X, Y, L1 ... R3, D-pad, sticks);
  *  - every input of the pad itself, by its HID name (Btn 1..32, Hat Up.., Axis Z+..), from
  *    hidState (hid_layout.h). Their mask is HID_RAW | the input number.

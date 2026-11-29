@@ -71,7 +71,7 @@ The file is the PCSX layout WiiStation always wrote, then optional sections afte
 | Section | Holds |
 |---|---|
 | `PAD1` | the pad plugin: DualShock or digital mode, config mode, the rumble map, a reply half sent (`SSS_PADfreeze`). Before it, a state loaded into Ape Escape came back with a digital pad |
-| `SPU1` | the SPU mixer: every voice as it runs, each voice's interpolation history, the FM buffer, the XA and CD-DA samples waiting to be mixed, a few counters (`dfsound/dfspu.c` `spu_ext_save`). The PCSX layout keeps one XA sector or a capped CD-DA tail and rebuilds the rest roughly |
+| `SPU1` | the SPU mixer: every voice as it runs, each voice's interpolation history, the FM buffer, the XA and CD-DA samples waiting to be mixed, a few counters (`src/plugins/dfsound/dfspu.c` `spu_ext_save`). The PCSX layout keeps one XA sector or a capped CD-DA tail and rebuilds the rest roughly |
 | `GPU1` | the OpenGX GPU plugin between commands: a command half received, a VRAM transfer part done, the busy countdown, the whole status (`GL_GPUfreezeExtra`). Written and read only with that plugin |
 | `BIO1` | the HLE BIOS's learned interrupt handlers (`psxbios.c` `psxBiosSoftcallFreeze`). Written only with the HLE BIOS |
 | `TIM1` | no data: the timers and the event table were saved exactly and are put back as they were, after the devices' own restores rescheduled their events |

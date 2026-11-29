@@ -40,8 +40,8 @@ need PYTHON "level 2"
 dolphin_dirs   # DOLPHIN_DIR (see dolphin_run.sh) and DOLPHIN_BASE
 D="$DOLPHIN_DIR/Dolphin.exe"
 case "${1:-release}" in
-	release) DOL="$REPO/Gamecube/WiiSXRX_Release.dol" ;;
-	debug)   DOL="$REPO/Gamecube/WiiSXRX_debug.dol" ;;
+	release) DOL="$REPO/build/WiiSXRX_Release.dol" ;;
+	debug)   DOL="$REPO/build/WiiSXRX_debug.dol" ;;
 	*)       DOL="$1" ;;
 esac
 [ -f "$DOL" ] || { echo "no such dol: $DOL"; exit 2; }

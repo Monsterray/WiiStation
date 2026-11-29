@@ -1,9 +1,9 @@
-/* pointer_art_test.c - host test for Gamecube/libgui/PointerArt.c.
+/* pointer_art_test.c - host test for src/ui/libgui/PointerArt.c.
  *
- *   cc -std=c11 -Wall -Wextra -O2 -I Gamecube/libgui -o t tests/pointer_art_test.c \
- *      Gamecube/libgui/PointerArt.c && ./t
+ *   cc -std=c11 -Wall -Wextra -O2 -I src/ui/libgui -o t tests/pointer_art_test.c \
+ *      src/ui/libgui/PointerArt.c && ./t
  *
- * It decodes the built-in hands (Gamecube/libgui/resources/Hand.bin) and, when the Wii Menu's
+ * It decodes the built-in hands (src/ui/libgui/resources/Hand.bin) and, when the Wii Menu's
  * cursor.ash is on this PC, those too. That file is Nintendo's: it is read from
  * C:/wiistation-lib/wii_menu_cursors/ (or $WS_CURSOR_ASH) and never copied into the repository; the
  * Menu half SKIPs when it is absent. Contact sheets (3 poses x 8 seat colors + the gray of no
@@ -244,7 +244,7 @@ int main(void)
 	char why[80];
 	PaArt art;
 	const char *env = getenv("WS_CURSOR_ASH");
-	uint8_t *blob = slurp("Gamecube/libgui/resources/Hand.bin", &n);
+	uint8_t *blob = slurp("src/ui/libgui/resources/Hand.bin", &n);
 	uint8_t *ash;
 	size_t an = 0;
 
@@ -252,15 +252,15 @@ int main(void)
 	crc_init();
 	{
 		size_t fn = 0;
-		uint8_t *fb = slurp("Gamecube/libgui/resources/SeatFont.bin", &fn);
+		uint8_t *fb = slurp("src/ui/libgui/resources/SeatFont.bin", &fn);
 		CHECK(fb && pa_font_load(&font, fb, fn, why, sizeof why) == 0);
 		free(fb);
 		CHECK(pa_font_load(&font, (const uint8_t *)"SGL0", 4, why, sizeof why) != 0);
-		fb = slurp("Gamecube/libgui/resources/SeatFont.bin", &fn);
+		fb = slurp("src/ui/libgui/resources/SeatFont.bin", &fn);
 		CHECK(fb && pa_font_load(&font, fb, fn, why, sizeof why) == 0);
 		free(fb);
 	}
-	if (!blob) blob = slurp("../Gamecube/libgui/resources/Hand.bin", &n);
+	if (!blob) blob = slurp("../src/ui/libgui/resources/Hand.bin", &n);
 	CHECK(blob != NULL);
 	if (blob) {
 		printf("built-in hands:\n");

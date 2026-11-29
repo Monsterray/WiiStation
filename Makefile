@@ -118,7 +118,7 @@ Wii_Release: opengx.a lightrecNoLog.a zstd.a lzma.a zlibstatic.a chdrstatic.a
 #	@$(MAKE) -C Gamecube -f Makefile_GC
 
 dist: Wii
-	@$(MAKE) -C Gamecube/release/ VERSION=$(VERSION)
+	@$(MAKE) -C release/sd/wiistation/ VERSION=$(VERSION)
 
 clean:
 	@$(ECHO) "Cleaning..."

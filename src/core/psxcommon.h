@@ -61,7 +61,7 @@ typedef uintptr_t uptr;
 #include "system.h"
 #include "coredebug.h"
 
-// Also declared in ppc/pR3000A.h (its original home); redeclared here since
+// Also declared in src/core/ppc/pR3000A.h (its original home); redeclared here since
 // this is the header nearly every core file already includes, and several
 // of them (database.c, lightrec.c, misc.c, psxbios.c, r3000a.c) call
 // SysPrintf without ever pulling in the CPU-recompiler-specific header.

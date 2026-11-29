@@ -11,7 +11,7 @@ use the same settings, saves, memory cards and games.
 ## Build and install
 
 ```bash
-bash scripts/wsx.sh build debug play          # Gamecube/WiiSXRX_play.dol (+ .elf: keep it)
+bash scripts/wsx.sh build debug play          # build/WiiSXRX_play.dol (+ .elf: keep it)
 ```
 
 Bench Wii (always through the queue):
@@ -123,8 +123,8 @@ frames) are identical outside the FPS line; the FPS line differs only in its dig
 
 - Build preset: `scripts/build.sh` `PROBES=play`: `-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0
   -DPERF_PROF_VSIG=0 -DPERF_PLAY=1 -UDISP_DEBUG -USHOW_DEBUG` on top of the debug Makefile, and
-  the debug Lightrec (`lightrecWithLog`, asserts on); built in `Gamecube/build_play/`, output `WiiSXRX_play.dol`/`.elf`.
-- `Gamecube/play_log.c` holds the queues, the files and the session lines; `perf_log_open()` /
+  the debug Lightrec (`lightrecWithLog`, asserts on); built in `build/play/`, output `WiiSXRX_play.dol`/`.elf`.
+- `src/wii/play_log.c` holds the queues, the files and the session lines; `perf_log_open()` /
   `perf_log_close()` (perf_prof.h) are where every `perf.log` line goes in every build (the
   plain file in the others). `GamecubeMain.cpp`: session start in `loadISO()`, end in
   `SysClose()` and at a chain's end, `play: go` / `play: menu` in `go()`.

@@ -1,4 +1,4 @@
-/* psx_trigger_test.c - Instant Trigger (Gamecube/gc_input/psx_trigger.h).
+/* psx_trigger_test.c - Instant Trigger (src/wii/gc_input/psx_trigger.h).
  *
  *     cc -O2 -o psx_trigger_test tests/psx_trigger_test.c && ./psx_trigger_test
  *

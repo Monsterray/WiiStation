@@ -21,7 +21,7 @@ Already cloned without `--recursive`? Run `git submodule update --init` in the c
 3. `sh scripts/setup-devkitpro-windows.sh`. It installs the Wii libraries this project needs
    (pacman packages).
 4. `bash scripts/build-ra-https.sh --rebuild` (one time; Official mode's HTTPS stack, see below).
-5. `scripts/wsx.sh build release`. It prints the DOL: `Gamecube/WiiSXRX_Release.dol`.
+5. `scripts/wsx.sh build release`. It prints the DOL: `build/WiiSXRX_Release.dol`.
 
 The build finds devkitPro at `C:\devkitPro`. If you installed it somewhere else, put
 `DEVKITPRO=<folder>` in `~/wii-tools.env` (see "Tool paths" below).
@@ -56,7 +56,7 @@ WII_IP=192.168.1.50
 **Try it once, from memory:** with the Wii in the Homebrew Channel,
 
 ```bash
-python deps/hbc-reborn/tools/hbc.py --wii 192.168.1.50 send Gamecube/WiiSXRX_Release.dol
+python deps/hbc-reborn/tools/hbc.py --wii 192.168.1.50 send build/WiiSXRX_Release.dol
 ```
 
 WiiStation starts. It reads games from the Wii's SD card (or USB drive), folder

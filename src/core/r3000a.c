@@ -39,7 +39,7 @@ extern bool needInitCpu;
 
 /* The CPU core is a backend behind the R3000Acpu vtable: interpreter,
  * Lightrec (deps/lightrec + the Wii adapter in lightrec.c) or the old PPC
- * dynarec (ppc/). Config.Cpu selects it; this is the one place that maps
+ * dynarec (src/core/ppc/). Config.Cpu selects it; this is the one place that maps
  * the setting to a core, so a new core is added here and nowhere else. */
 void psxCpuSelect(void) {
 	switch (Config.Cpu) {

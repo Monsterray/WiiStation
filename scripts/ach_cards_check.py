@@ -5,7 +5,7 @@
     python scripts/ach_cards_check.py wii         boot 1 on the bench Wii (wii_run.py, through the queue)
 
 Boot 1 runs scripts/chains/ach_cards.txt against the fake server tests/fixtures/ach_cards/achievements/
-test_fault.txt (Gamecube/ra_fault.c, debug build): 11 loads of one game, each answered its own way. The
+test_fault.txt (src/features/achievements/ra_fault.c, debug build): 11 loads of one game, each answered its own way. The
 run's tty.log has one `Achievements: on screen: TITLE / DESC` line per card; each must be the one EXPECTED
 names, in order. Exit 1 on the first mismatch, so a changed or too-long text fails here and in
 tests/ach_cards_test.c (the width of every text on the card).

@@ -1,6 +1,6 @@
 /* m3u_test.c - the .m3u playlist parser, on the host.
  *
- *     cc -std=c11 -O2 -o m3u_test tests/m3u_test.c Gamecube/fileBrowser/m3u.c
+ *     cc -std=c11 -O2 -o m3u_test tests/m3u_test.c src/wii/fileBrowser/m3u.c
  *     ./m3u_test [scratch folder]
  *
  * Exit status = the number of failed checks.

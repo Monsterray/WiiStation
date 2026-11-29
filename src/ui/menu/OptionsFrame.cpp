@@ -10,7 +10,7 @@
  *  General tab  -> "Achievements": the achievement mode, the set file and the account
  *
  * HOW TO ADD A ROW
- *   A setting row (ROW_CYCLE or ROW_RADIO) needs: its OPTIONS[] line in Gamecube/GamecubeMain.cpp
+ *   A setting row (ROW_CYCLE or ROW_RADIO) needs: its OPTIONS[] line in src/wii/GamecubeMain.cpp
  *   (the key, the variable, its lowest and highest value, the label, the choice names and the
  *   help line; that line is what saves and loads it, and what the menu shows); a row in
  *   SETTINGS.md; and one entry below with the key and an apply function (NULL when the emulator
@@ -37,10 +37,10 @@
  *   bold and right-aligned so the colons line up, and a line with no term continues the one
  *   above it. A help block that runs into the rows or the logo is reported by the menu
  *   engine's layout check in debug builds and by tests/menu_engine/run.sh, which
- *   measure the lines against the screen (Gamecube/menu/MenuLayout.h).
+ *   measure the lines against the screen (src/ui/menu/MenuLayout.h).
  *
  * WHERE THINGS GO
- *   The menu engine (Gamecube/menu/MenuEngine.h) works out every position and every focus
+ *   The menu engine (src/ui/menu/MenuEngine.h) works out every position and every focus
  *   link. This frame describes the page on show as an engine Page, built from the tables
  *   below, and places its buttons, labels and help at the rectangles the engine gives back.
  *   That happens when a page or a tab is shown, never per frame. The click handlers, the
@@ -147,7 +147,7 @@ void infoMem1(char *buf, int len)
 }
 
 /* The locked cache: half of the CPU's 32 KB data cache, locked as 16 KB of scratch memory
- * for the regions the LockedCache setting turns on (Gamecube/lc.c, Docs/LOCKED_CACHE.md).
+ * for the regions the LockedCache setting turns on (src/wii/lc.c, Docs/LOCKED_CACHE.md).
  * It is set up when a game starts, so this shows the last game's regions. */
 void infoLockedCache(char *buf, int len)
 {

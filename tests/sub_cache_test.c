@@ -1,6 +1,6 @@
 /* sub_cache_test.c - the .sub read cache (sub_cache.c) against direct reads, on the host.
  *
- *     cc -std=c11 -O2 -o sub_cache_test tests/sub_cache_test.c sub_cache.c && ./sub_cache_test
+ *     cc -std=c11 -O2 -o sub_cache_test tests/sub_cache_test.c src/features/disc/sub_cache.c && ./sub_cache_test
  *
  * A synthetic .sub (96 bytes per sector, every byte a function of the sector and its index) is
  * served from memory through the cache's read function. For every sector, including those before

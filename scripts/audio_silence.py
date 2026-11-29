@@ -3,7 +3,7 @@
 
 The verdict of a share-versus-card audio test: a chain that plays one game from the share (smb:)
 and the same game from the card (sd:), in one boot. For each game it reads the "silence:" line
-of the perf block (dfsound, Gamecube/perf_prof.c): the audible silences of 20 ms and more during
+of the perf block (dfsound, src/wii/perf_prof.c): the audible silences of 20 ms and more during
 an XA stream -- gaps in the guest's XA ring that ended with the stream going on, plus the host
 output running dry -- and says whether the share is as audible as the card.
 

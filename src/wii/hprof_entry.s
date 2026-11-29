@@ -1,8 +1,8 @@
-/* hprof_entry.s - the performance-monitor exception (0xF00) entry for Gamecube/hprof.c.
+/* hprof_entry.s - the performance-monitor exception (0xF00) entry for src/wii/hprof.c.
  * libogc's vector code saved r0-r5, CR, LR, CTR, XER, SRR0 and SRR1 in the frame and
  * comes here with translation on. Save the other volatile registers, give the
  * interrupted PC to hprof_sample (integer code only: the FPU state is not saved), restore,
- * return. The same frame handling as Gamecube/vm/dsihandler.s. hprof_sample also gets LR. */
+ * return. The same frame handling as src/wii/vm/dsihandler.s. hprof_sample also gets LR. */
 #include <ppc-asm.h>
 #include <ogc/machine/asm.h>
 

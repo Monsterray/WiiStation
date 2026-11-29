@@ -9,7 +9,7 @@
  *                                                                         *
  ***************************************************************************/
 
-/* The alternative to the SDL driver (dfsound/sdl.c), selected by the SoundHwAccel
+/* The alternative to the SDL driver (src/plugins/dfsound/sdl.c), selected by the SoundHwAccel
  * setting. Both receive the same thing from the SPU emulator: a signed 16-bit stereo
  * stream at the PlayStation's own 44100 Hz. The difference is what happens next.
  *

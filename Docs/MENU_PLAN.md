@@ -127,7 +127,7 @@ pad, Wii Remote, Wii Remote with a Nunchuk or a Classic Controller plugged in, o
   `ach_book_reseat` gave the same 6 page changes and 10 presses on the old and the new build.
 The focus graph (defaults, links, dead ends, reachability) is checked on the host for every engine page, in
 `tests/menu_pages_test.cpp` (`checkFocusGraph`), and for Configure Buttons and Customize Co-Op too: their rectangles
-are in `Gamecube/menu/pages/FreePages.h`, which the frames and the test both read. Not graph-checked: Configure Input (its
+are in `src/ui/menu/pages/FreePages.h`, which the frames and the test both read. Not graph-checked: Configure Input (its
 buttons, shown and active states and hand links are set at run time by the frame) and Players (one board component; the
 cards, coins, Edit ring and pages are the board's own state machine, covered by the flows and the `--pb` scenarios).
 Not checked: real hardware (the Wiis run older builds).
@@ -291,7 +291,7 @@ recent list, last-played record or cover picture; the region comes from the name
    is worth it.
 
 Rules for the work: the release build must cost no more than today on the Wii (layout once per
-page show; drawing stays the GX path); translations keep working (`lang/*.lang` keys); every
+page show; drawing stays the GX path); translations keep working (`release/sd/wiistation/lang/*.lang` keys); every
 screen is screenshotted before and after; nothing is removed before its replacement works on a Wii.
 
 ## Part 2. The framework plan as built (2026-10-09 .. 2026-11-03)
@@ -308,7 +308,7 @@ wrap (46e0fde6, b23d8601), two-column pages (11a1a2a2), a compact four-column la
 268bfb66). `scripts/menu_text_width.py` no longer carries `TAB_ROWS`. Not done or unverified:
 the Range row (not in `MenuEngine.h`), modal dialogs owned by the engine (no sign of it), save-state
 slots as a List (unverified), the Cheats page (nothing built, see CHEATS_PLAN.md).
-`PlayersFrame` and `AchievementsFrame` do not use `MenuEngine` (grep of `Gamecube/menu`).
+`PlayersFrame` and `AchievementsFrame` do not use `MenuEngine` (grep of `src/ui/menu`).
 
 The original text follows. The goal (Monty, 2026-10-09): one robust way to build every menu --
 tabs, columns, rows, rows that are only buttons, a safe place for the spinning logo, D-pad
@@ -317,7 +317,7 @@ instead of hand-placed coordinate tables.
 
 ### Where we are
 
-Nine frames in `Gamecube/menu` (Main, LoadRom, FileBrowser, CurrentRom, Settings, Options,
+Nine frames in `src/ui/menu` (Main, LoadRom, FileBrowser, CurrentRom, Settings, Options,
 ConfigureInput, ConfigureButtons, CustomizeCoOp), built three different ways:
 
 | Frame | Layout | Focus (D-pad) | Size |
@@ -333,7 +333,7 @@ What hurts today (from the inventory):
   `scripts/menu_text_width.py` keeps a *second* hand-typed copy of the Settings layout.
 - **Five copies** of the tab-row focus loop, one per tab; two row pitches (60 and 70) on one screen.
 - **A new setting touches 6-8 files**: `wiiSXconfig.h`, the settings table in `GamecubeMain.cpp`,
-  `example_settings.ini`, `SETTINGS.md`, the menu tables, the help text, `lang/*.lang`.
+  `example_settings.ini`, `SETTINGS.md`, the menu tables, the help text, `release/sd/wiistation/lang/*.lang`.
 - **Hazards**: focus follows links through inactive buttons with no visibility check or cycle
   guard (`Button.cpp:383-420`); the pointer can click hidden-but-active buttons (`CursorManager`
   checks no visibility); `Button` silently forces height 56; Settings polls tab-switch input
@@ -436,7 +436,7 @@ been screenshotted in Dolphin and used on the bench Wii.
 - Order of the projects: libogc3/devkitPro update first (Docs/done/LIBOGC3_PLAN.md), then this framework,
   all steps to the end, then cheats.
 - Translations stay: English by default, a language only where contributors provide it
-  (`lang/*.lang`); new labels get keys so they can be translated.
+  (`release/sd/wiistation/lang/*.lang`); new labels get keys so they can be translated.
 - Every page keeps its look: the framework straightens the code, not the layout. Rearranging comes
   after, as its own decision.
 - Performance: the engine lays out and links focus when a page is shown, not per frame; drawing
@@ -445,14 +445,14 @@ been screenshotted in Dolphin and used on the bench Wii.
 
 ### Questions for Monty
 1. Is the order right? (Cheats need the List row early -- step 4 could move before step 2.)
-2. Translations: `lang/*.lang` has no entries for newer labels (Advanced, Memory, ...). Keep the
+2. Translations: `release/sd/wiistation/lang/*.lang` has no entries for newer labels (Advanced, Memory, ...). Keep the
    gettext files and add entries, or drop translations for new rows?
 3. Should two-column pages (e.g. CurrentRom) keep their look, or move to one column of Buttons rows?
 4. Any screen you want redesigned rather than ported as-is?
 
 ## Part 3. Save-state slots with pictures (was SAVE_STATE_THUMBNAILS.md)
 
-**Status (2026-11-03): not built.** `GPU__getScreenPic` in `Gamecube/plugins.c` still returns -1 and
+**Status (2026-11-03): not built.** `GPU__getScreenPic` in `src/wii/plugins.c` still returns -1 and
 no `getScreenPic` exists in the GPU code (grep). The achievement unlock pictures (`ach_shot.c`) are
 a separate feature and do not fill the state file's picture area.
 
@@ -474,7 +474,7 @@ commented out for a long time, and it would not compile if you uncommented it: `
 2026-11-29, had a `GPUgetScreenPic` whose whole body was `// Unsupported`.)
 
 There is also no single place to read the picture from. Each of the three renderers keeps its
-own copy of the display geometry — `PSXDisplay` is defined in `SoftGPU/gpulib_if.c`, and
+own copy of the display geometry — `PSXDisplay` is defined in `src/plugins/gpu/soft/gpulib_if.c`, and
 GlesGpu has its own. Without that struct you do not know where
 in the 1 MB of emulated VRAM the visible picture starts, or how big it is.
 
@@ -511,7 +511,7 @@ has nothing to give leaves it zeroed, which is what the file holds today, so not
 - Convert 128×96 RGB888 to RGB5A3 in GX's 4×4 tile order. There is already an example of
   this in the tree — `glTexSubImage2D` in `deps/opengx/gc_gl.c` does the same tiling for
   the game's textures.
-- Hand the result to `menu::Image` (`Gamecube/libgui/Image.h`), which wraps a `GXTexObj`,
+- Hand the result to `menu::Image` (`src/ui/libgui/Image.h`), which wraps a `GXTexObj`,
   and draw it with `Graphics::drawImage` from `CurrentRomFrame::drawChildren`.
 
 The Current ROM screen has room at roughly x 520–650, y 240–340, to the right of the Load

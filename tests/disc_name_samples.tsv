@@ -1,4 +1,4 @@
-# Serials in names (ds_name_serial, Gamecube/fileBrowser/disc_serial.c). Read by tests/disc_serial_test.c (the Wii's
+# Serials in names (ds_name_serial, src/wii/fileBrowser/disc_serial.c). Read by tests/disc_serial_test.c (the Wii's
 # code) and tests/disc_serial_py_test.py (the PC's port, scripts/disc_serial.py): the two cannot drift.
 # Columns, separated by TAB: the path, the serial it carries (no TAB: none).
 sd:/wiistation/isos/Ape Escape [U] [SCUS-94423].cue	SCUS94423

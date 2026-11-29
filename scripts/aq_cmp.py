@@ -1,7 +1,7 @@
 """aq_cmp.py A/aq_NN.bin [B/aq_NN.bin]
 
-The output driver's requests of one chained game (Gamecube/perf_prof.c perf_aq_log, debug
-builds; dfsound/sdl.c calls it once per SDL audio callback). Each record: the emulated vblank
+The output driver's requests of one chained game (src/wii/perf_prof.c perf_aq_log, debug
+builds; src/plugins/dfsound/sdl.c calls it once per SDL audio callback). Each record: the emulated vblank
 and PSX cycle when the Wii asked for audio, the mixer frames produced so far (44.1 kHz), the
 frames queued in the driver's ring (48 kHz), the rate control's nudge (ppm) and the Wii time
 since the first request.

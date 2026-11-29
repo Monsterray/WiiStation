@@ -216,7 +216,7 @@ int IsHidRuning(void);
 extern volatile s32 hidControllerConnected;
 extern volatile s32 loadingControllerIni;
 
-/* For the USB Pad Test page (Gamecube/menu/UsbPadTestFrame.cpp). HIDOpen fills it in for the
+/* For the USB Pad Test page (src/ui/menu/UsbPadTestFrame.cpp). HIDOpen fills it in for the
  * device it picks as the controller; the page only reads it. Games never look at it. */
 typedef struct {
 	u32 nDevices;            /* devices /dev/usb/hid listed at the last HIDOpen */

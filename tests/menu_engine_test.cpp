@@ -3,7 +3,7 @@
  *     tests/menu_engine/run.sh            (builds with clang++ or g++, runs against fonts/En.dat)
  *
  * Every OptionsFrame page is described here (its row and help tables are copied from
- * Gamecube/menu/OptionsFrame.cpp) and laid out by MenuEngine. The expected rectangles,
+ * src/ui/menu/OptionsFrame.cpp) and laid out by MenuEngine. The expected rectangles,
  * text positions, focus links and help block are re-derived from OptionsFrame's own code --
  * its constructor, activateSubmenu() and the help loops -- and compared with the engine's.
  * The text widths are the real font's: fonts/En.dat, read the way IplFont reads it
@@ -2117,7 +2117,7 @@ static void testStdStrip(void)
 
 int main(int argc, char **argv)
 {
-	const char *font = argc > 1 ? argv[1] : "fonts/En.dat";
+	const char *font = argc > 1 ? argv[1] : "release/sd/wiistation/fonts/En.dat";
 
 	if (!loadFont(font)) {
 		printf("cannot read the font file '%s' (pass its path as the first argument)\n", font);

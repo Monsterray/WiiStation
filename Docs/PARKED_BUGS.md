@@ -361,7 +361,7 @@ prints the previous episode (its `vblank` then looks wrong).
 
 ## Old PPC dynarec (Core = 2): jumps to address 0 at the start of a game -- PARKED 2026-09-30
 
-**Status (2026-11-03): still open (as far as the log shows).** No commit since 2026-09-30 names this fault. The only `ppc/` change is 485efc54 (2026-10-10), a stop-flag check in `iJump`/`iBranch` (not a jump-to-0 fix); no `Core=2` chain exists in `scripts/chains/`, so it was not re-run. Unverified.
+**Status (2026-11-03): still open (as far as the log shows).** No commit since 2026-09-30 names this fault. The only `src/core/ppc/` change is 485efc54 (2026-10-10), a stop-flag check in `iJump`/`iBranch` (not a jump-to-0 fix); no `Core=2` chain exists in `scripts/chains/`, so it was not re-run. Unverified.
 
 **Symptom.** A chain with `Core=2` on Crash 3 never reaches its first chain end; Dolphin logs
 `ISI exception at 0x00000000` (a branch to 0). Found while moving the dynarec's 10 MB into the
@@ -371,4 +371,4 @@ are not affected.
 
 **Where to start.** `wsx.sh chain NAME FILE` with a `Core=2` chain line and `--dol` a debug
 build; the old core's recError path and 3778ed3's opcode propagation changes in
-ppc/pR3000A.c are the recent edits there. Bisect by transplant (ppc/ only) if needed.
+src/core/ppc/pR3000A.c are the recent edits there. Bisect by transplant (src/core/ppc/ only) if needed.

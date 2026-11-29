@@ -5,7 +5,7 @@ game it was made for before it can be replaced by a proper fix. This file lists 
 first the ones that are **not** in the library (`C:/wiistation-lib/games`, `games.tsv`), then
 the ones that are.
 
-Sources: `database.c` (all tables), `Gamecube/menu/FileBrowserFrame.cpp`
+Sources: `database.c` (all tables), `src/ui/menu/FileBrowserFrame.cpp`
 (`CheckGameR3000AutoFix`), `misc.c` (`CheckPsxType`), `Docs/GAME_HACKS.md` (also the hacks
 that are general code made for one game), `Docs/PARKED_BUGS.md`, `Docs/GPU_REVIEW_BRIEF.md`,
 `Docs/STP_BIT15.md`. No other code compares `CdromId` with a serial (grep of the tree,
@@ -79,7 +79,7 @@ the whole JIT. Proper fix: correct self-modifying-code detection in Lightrec.
 
 Old PPC dynarec only (`Core = 2`, `Config.pR3000Fix`, `FileBrowserFrame.cpp`): the listed
 instructions fall back to the interpreter. Proper fix: the code generation bugs in
-`ppc/pR3000A.c`. Low priority: Core 2 is not the default and is parked (PARKED_BUGS.md).
+`src/core/ppc/pR3000A.c`. Low priority: Core 2 is not the default and is parked (PARKED_BUGS.md).
 
 | Game (region) | Serial to get | Hack | What a proper fix needs |
 |---|---|---|---|

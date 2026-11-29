@@ -20,8 +20,8 @@ paths in `~/wii-tools.env`. Things worth knowing on top of it:
 ## Build
 
 ```sh
-bash scripts/wsx.sh build release          # Gamecube/WiiSXRX_Release.dol
-bash scripts/wsx.sh build debug [PRESET]   # Gamecube/WiiSXRX_debug.dol; speed for any benchmark
+bash scripts/wsx.sh build release          # build/WiiSXRX_Release.dol
+bash scripts/wsx.sh build debug [PRESET]   # build/WiiSXRX_debug.dol; speed for any benchmark
 ```
 
 `scripts/build.sh` pins the toolchain and rebuilds the dependencies in `build_ogc3/`.

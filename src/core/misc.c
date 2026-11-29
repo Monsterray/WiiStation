@@ -628,9 +628,9 @@ struct misc_save_data {
  * not know, so a later build can add sections without breaking this one.
  *   PAD1  the pad plugin: DualShock mode, config mode, rumble map (PadSSSPSX.c)
  *   SPU1  the SPU mixer: interpolation history, FM buffer, XA and CD-DA samples waiting
- *         (dfsound/dfspu.c spu_ext_save)
+ *         (src/plugins/dfsound/dfspu.c spu_ext_save)
  *   GPU1  the OpenGX GPU plugin between commands: a command half received, a VRAM transfer
- *         part done, the busy countdown (GlesGpu/gpuPlugin.c GL_GPUfreezeExtra); only
+ *         part done, the busy countdown (src/plugins/gpu/gles/gpuPlugin.c GL_GPUfreezeExtra); only
  *         written and read with that plugin
  *   BIO1  the HLE BIOS's learned interrupt handlers (psxbios.c psxBiosSoftcallFreeze); only
  *         written with the HLE BIOS

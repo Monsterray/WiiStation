@@ -1,6 +1,6 @@
-/* ach_progress_test.c -- the progress pop-up rule (Gamecube/ach_progress.h): a pop-up only at a
+/* ach_progress_test.c -- the progress pop-up rule (src/features/achievements/ach_progress.h): a pop-up only at a
  * new 10 % step, never for the first reading after a load, reset, disc swap or state load; and
- * the unlock pictures' file names (Gamecube/ach_shot.h). Plain C, no file is opened.
+ * the unlock pictures' file names (src/features/achievements/ach_shot.h). Plain C, no file is opened.
  * scripts/test-achievements.sh builds and runs it. */
 #define HOSTCHECK_MAIN
 #include "host/hostcheck.h"

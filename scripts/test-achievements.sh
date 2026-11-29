@@ -34,7 +34,7 @@ UBSAN_OPTIONS=halt_on_error=1 "$task_dir/account_test"
 # the progress pop-up rule (only a new 10 % step, the first reading is the baseline) and the unlock pictures' file names
 "${CC:-cc}" -std=c99 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined   tests/ach_progress_test.c -o "$task_dir/progress_test"
 UBSAN_OPTIONS=halt_on_error=1 "$task_dir/progress_test"
-# badge pictures: the name check and the RGBA8 -> RGB5A3 tiling (Gamecube/ach_badge_conv.h)
+# badge pictures: the name check and the RGBA8 -> RGB5A3 tiling (src/features/achievements/ach_badge_conv.h)
 "${CC:-cc}" -std=c99 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
   tests/ach_badge_test.c -o "$task_dir/badge_test"
 UBSAN_OPTIONS=halt_on_error=1 "$task_dir/badge_test"
@@ -48,7 +48,7 @@ UBSAN_OPTIONS=halt_on_error=1 "$task_dir/clock_test"
   -Ideps/rcheevos/include achievements.c cd_formats.c tests/achievements_local_test.c \
   "$task_dir"/*.o -lm -o "$task_dir/local_test"
 UBSAN_OPTIONS=halt_on_error=1 "$task_dir/local_test" "$task_dir"
-# Local mode's request rules (only downloads may leave) and the card's copy of the set (Gamecube/ach_ra_cache.h)
+# Local mode's request rules (only downloads may leave) and the card's copy of the set (src/features/achievements/ach_ra_cache.h)
 "${CC:-cc}" -std=c99 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
   tests/ach_ra_cache_test.c -o "$task_dir/ra_cache_test"
 UBSAN_OPTIONS=halt_on_error=1 "$task_dir/ra_cache_test"
@@ -58,7 +58,7 @@ UBSAN_OPTIONS=halt_on_error=1 "$task_dir/ra_cache_test"
   -Ideps/rcheevos/include achievements.c cd_formats.c tests/achievements_official_alone_test.c \
   "$task_dir"/*.o -lm -o "$task_dir/official_alone_test"
 UBSAN_OPTIONS=halt_on_error=1 "$task_dir/official_alone_test" "$task_dir"
-# Local leaderboards: the file format (Gamecube/ach_boards.h: exact bytes, in-place improve, cut-short record, 30000 records)
+# Local leaderboards: the file format (src/features/achievements/ach_boards.h: exact bytes, in-place improve, cut-short record, 30000 records)
 "${CC:-cc}" -std=c99 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
   tests/ach_boards_test.c -o "$task_dir/boards_test"
 UBSAN_OPTIONS=halt_on_error=1 "$task_dir/boards_test" "$task_dir"

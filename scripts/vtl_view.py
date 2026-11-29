@@ -1,6 +1,6 @@
 """vtl_view.py VTL_NN.BIN [--top N] [--slow-ms MS] [--around VBLANK]
 
-Reads a per-vblank timeline (Gamecube/perf_prof.c perf_vtl_flush; a chained run brings one
+Reads a per-vblank timeline (src/wii/perf_prof.c perf_vtl_flush; a chained run brings one
 back per game as .runs/NAME/vtl_NN.bin) and shows where a slowdown a person saw is:
 
   - runs of slow vblanks: wall longer than --slow-ms (default 17.5, a 60 Hz vblank is 16.7)

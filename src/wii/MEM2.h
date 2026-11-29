@@ -35,7 +35,7 @@
 // the most a font may take.
 #define CN_FONT_SIZE (9*MB)
 
-// The old PPC dynarec's 10 MB is no longer a fixed region either: ppc/pR3000A.c takes it
+// The old PPC dynarec's 10 MB is no longer a fixed region either: src/core/ppc/pR3000A.c takes it
 // from the general MEM2 heap when that core starts (Core = 2) and frees it at shutdown.
 #define RECMEM2_SIZE (10*MB)
 

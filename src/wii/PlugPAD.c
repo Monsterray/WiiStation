@@ -118,7 +118,7 @@ controller_t *assign_port_as(int i, int ptype, int w)
 		break;
 #if defined(HW_RVL) && defined(WII) && !defined(NO_BT)
 	case PADTYPE_HID: {
-		extern volatile s32 hidControllerConnected;   /* HidController/KernelHID.c */
+		extern volatile s32 hidControllerConnected;   /* src/wii/HidController/KernelHID.c */
 		if (hidControllerConnected)
 			type = &controller_HidGC;
 		break;
@@ -306,7 +306,7 @@ static int led_player(int wv)
 }
 
 /* The Wii Remote channel whose pointer is the light gun or mouse of port or multitap slot
- * wv (0..9), or -1: the test PadSSSPSX.c UpdateState makes (SoftGPU/drawGX.c's reticle) */
+ * wv (0..9), or -1: the test PadSSSPSX.c UpdateState makes (src/plugins/gpu/soft/drawGX.c's reticle) */
 int pad_gun_chan(int wv)
 {
 #if defined(WII) && !defined(NO_BT)

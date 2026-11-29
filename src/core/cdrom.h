@@ -66,7 +66,7 @@ void cdrDiscRequestDone(void);       /* answered (swapped, or kept): quiet until
 void cdrDiscWatchVblank(void);       /* psxcounters.c, once per vblank */
 /* Windows the watch looked at, how many it found armed (the game had stopped the motor), requests raised: since the game began. */
 void cdrDiscWatchStats(unsigned *windows, unsigned *armed, unsigned *requests);
-/* Raised once when the watch fires; implemented by the front end (Gamecube/disc_change.cpp), which asks the
+/* Raised once when the watch fires; implemented by the front end (src/wii/disc_change.cpp), which asks the
  * player and calls cdrDiscRequestDone() when it is answered. */
 void cdrDiscChangeRequested(void);
 

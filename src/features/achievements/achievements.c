@@ -106,7 +106,7 @@ typedef struct {
     unsigned char type;      /* ACH_TYPE_*, optional */
     uint32_t has;            /* the players (bit = index in player[]) that earned it: this session, the journal or a state */
     uint32_t written;        /* of those, the ones already in the journal */
-    unsigned char measured;  /* the measured step (percent / 10) last seen, ACH_STEP_NONE before a reading: the pop-up rule, Gamecube/ach_progress.h */
+    unsigned char measured;  /* the measured step (percent / 10) last seen, ACH_STEP_NONE before a reading: the pop-up rule, src/features/achievements/ach_progress.h */
     unsigned char unofficial;   /* RetroAchievements: an unpromoted achievement */
     int rarity_x100;         /* RetroAchievements: the share of players x 100; -1 = unknown */
     char badge[16];          /* RetroAchievements: the badge name */
@@ -340,7 +340,7 @@ int achievements_board_scores(unsigned i, achievement_score_t *top, unsigned *n,
     return OFFICIAL(board_scores) ? achievements_official_board_scores(i, top, n, mine) : -1;
 }
 
-/* ---- local leaderboards (Gamecube/ach_boards.h): this Wii's best score of every seated Mii, per board ----
+/* ---- local leaderboards (src/features/achievements/ach_boards.h): this Wii's best score of every seated Mii, per board ----
  * The set's boards are evaluated in achievements_official.c (the definitions rc_client parsed);
  * a finished attempt comes here, and every seated Mii (Guest when none) keeps its best. The file is
  * read when the set is in and written at achievements_flush (never in a frame). Nothing is sent. */

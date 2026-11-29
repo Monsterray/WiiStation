@@ -1,6 +1,6 @@
 /* cd_boot_test.c - the SYSTEM.CNF boot line and the serial rule (cd_boot.c), on the host.
  *
- *     cc -std=c11 -O2 -o cd_boot_test tests/cd_boot_test.c cd_boot.c
+ *     cc -std=c11 -O2 -o cd_boot_test tests/cd_boot_test.c src/features/disc/cd_boot.c
  *     ./cd_boot_test
  *
  * The samples live in tests/cd_boot_samples.tsv (the SYSTEM.CNF texts of real discs read from the library on

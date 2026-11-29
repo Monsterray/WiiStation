@@ -17,7 +17,7 @@ which is the useful number when the same script was run through two different dr
 --exact: are the two dumps the same samples? Prints the first differing frame, how many
 differ and by how much, and exits 1 when they differ. Two runs of the same build and chain
 under Dolphin are bit-identical, so this proves a change leaves the audio alone -- or, when
-they differ, says from which frame. Note the output stage's rate control (dfsound/ratectl.c)
+they differ, says from which frame. Note the output stage's rate control (src/plugins/dfsound/ratectl.c)
 steers by Wii time: a change that moves Wii-side timing moves the resampled output even when
 the SPU's samples are the same, so a difference here is not by itself a mixer fault.
 

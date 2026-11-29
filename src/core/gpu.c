@@ -14,7 +14,7 @@
 #include "psxdma.h"
 #include "../wii/wiiSXconfig.h"   /* gpuTiming */
 
-extern int acc_active(void);   /* SoftGPU/acc.c */
+extern int acc_active(void);   /* src/plugins/gpu/soft/acc.c */
 
 void gpu_state_change(int what, int cycles)
 {

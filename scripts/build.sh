@@ -19,7 +19,7 @@
 # the default fully-quiet (-w) build -- use them when auditing the codebase
 # for real bugs; expect several hundred warnings that are legacy-C style
 # noise (unused parameters in plugin callbacks, sign-compare, etc.) rather
-# than a regression -- see Gamecube/Makefile_Wii's CWARNFLAGS comment.
+# than a regression -- see src/wii/Makefile_Wii's CWARNFLAGS comment.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -151,7 +151,7 @@ v_x=$(sed -n 's/.*<version>\(.*\)<\/version>.*/\1/p' release/sd/apps/WiiStation/
 #   PROBES=hprof  light plus the sampling profiler, no vsig: its RAM hash is inlined into
 #                 psxRcntUpdate and was 36-40% of every profile (2026-10-21)
 #   PROBES="-DPERF_PROF_TRACE=0"   pass your own defines
-# See the sub-gate comments in Gamecube/perf_prof.h for what each group costs.
+# See the sub-gate comments in src/wii/perf_prof.h for what each group costs.
 MAKE_EXTRA=()   # extra make variables of a preset (cov only)
 case "${PROBES:-all}" in
 	all)   PROBE_DEFINES="" ;;
@@ -181,7 +181,7 @@ case "${PROBES:-all}" in
 	       MAKE_EXTRA=("EXTRA_LIBS=-lzstd -llzma -lzlibstatic") ;;
 	# pmc: light plus Broadway's performance counters, for a hardware session.
 	pmc)   PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_VSIG=0 -DPERF_PROF_PMC=1" ;;
-	# hprof: light plus the sampling profiler (Gamecube/hprof.c, hprof_NN.bin per game,
+	# hprof: light plus the sampling profiler (src/wii/hprof.c, hprof_NN.bin per game,
 	# scripts/hprof_view.py). Uses PMC1, so not with pmc.
 	hprof) PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_VSIG=0 -DPERF_PROF_HPROF=1" ;;
 	# texcheck: deep plus the texture-cache staleness oracle (gpuTexture.c, "texcheck:" in

@@ -155,7 +155,7 @@ extern int newDwFrameRateTicks;
  * period of debt and dropped the rest, so after a disc-read stall of a few frames the
  * emulated clock stayed that far behind the wall clock for good; the sound output, which
  * is mixed at emulated rate, then stayed that much lower in its queue and the SPU had to
- * stretch time to refill it (the pull-back that broke CD-XA, see dfsound/ratectl.c).
+ * stretch time to refill it (the pull-back that broke CD-XA, see src/plugins/dfsound/ratectl.c).
  * The debt is bounded: the sound drivers keep about 125 ms in hand and paying back more
  * than that would only overfill them, and a long load stall should not turn into seconds
  * of fast-forward. A stall beyond the bound is dropped as before, minus the bound. */
@@ -184,7 +184,7 @@ static unsigned long framecap_period256(void)
  return (unsigned long)(TIMEBASE * 256.0 / hz + 0.5);
 }
 
-void framecap_sleep(long wait_ticks);   /* Gamecube/framecap_wait.c: LimiterWait=1 */
+void framecap_sleep(long wait_ticks);   /* src/wii/framecap_wait.c: LimiterWait=1 */
 
 /* How far the last vblank ended behind its due time, in ticks (<= 0: on time). OpenGX's
  * Frame Skip reads it (FrameSkipBehind). */

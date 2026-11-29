@@ -49,7 +49,7 @@ unmeasured).
 
 ## Steps
 All in a worktree on `try/libogc3`; main keeps shipping on libogc2 until step 5 passes.
-1. **Compat header + build switch.** `Gamecube/ogc_compat.h` (gcbool, renamed constants,
+1. **Compat header + build switch.** `src/wii/ogc_compat.h` (gcbool, renamed constants,
    POLL*, if_config); `scripts/build.sh` gets `LIBOGC=2|3` choosing toolchain, libogc and libs.
    Main still builds byte-identical on libogc2.
 2. **The MMU question first (go/no-go).** Port vm.c's DSI handler and segment setup to tuxedo; a

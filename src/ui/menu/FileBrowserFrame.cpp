@@ -255,7 +255,7 @@ static void fbInfoReset(void)			/* a new dir_entries */
 		fbInfo = (FbInfo*)calloc(num_entries, sizeof(FbInfo));
 }
 
-/*  The list: the engine's ROW_LIST, paged (Gamecube/menu/MenuEngine.h)  */
+/*  The list: the engine's ROW_LIST, paged (src/ui/menu/MenuEngine.h)  */
 
 static void fileBrowserItem(void *ctx, int index, eng::ListItem &out);
 extern int fileBrowserMode;

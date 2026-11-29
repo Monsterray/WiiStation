@@ -1,4 +1,4 @@
-# The achievements book (Gamecube/menu/AchievementsFrame.cpp) over Spyro's attract demo (scripts/chains/ach_book_bench.txt).
+# The achievements book (src/ui/menu/AchievementsFrame.cpp) over Spyro's attract demo (scripts/chains/ach_book_bench.txt).
 # Hit counts on an always-true condition, so each moment comes a fixed number of evaluated frames after the load
 # whatever the game does: #4 unlocks at 100, #3 at 400, #2 is primed from 700 to 1300 hits, then unlocks; #1 and #5
 # count (measured: pop-ups at each 10 % step after the settling time); #6 to #12 are never earned in a run.

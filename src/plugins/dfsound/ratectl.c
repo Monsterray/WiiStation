@@ -1,7 +1,7 @@
 /* ratectl.c -- dynamic rate control for the sound output stage
  *
  * The SPU emulator mixes exactly as much audio as emulated time has passed, and the
- * frame limiter (SoftGPU/oldGpuFps.c FrameCap) keeps emulated time close to wall time.
+ * frame limiter (src/plugins/gpu/soft/oldGpuFps.c FrameCap) keeps emulated time close to wall time.
  * Close is not equal: the limiter runs on a 100 us tick and targets a frame rate a little
  * different from the emulated vblank's, the Wii's audio clock is its own crystal, and the
  * output drivers play at a fixed 48000 Hz. Left alone, the drivers' queues fill or drain
@@ -46,7 +46,7 @@
 #include "ratectl.h"
 #include "../../wii/perf_prof.h"
 
-extern char soundRateControl;   /* the SoundRateControl setting (Gamecube/GamecubeMain.cpp) */
+extern char soundRateControl;   /* the SoundRateControl setting (src/wii/GamecubeMain.cpp) */
 
 #define RC_HZ          44100    /* the frames dt_frames counts */
 #define RC_I_MAX_PPM   2500     /* the integral term alone may hold this much */

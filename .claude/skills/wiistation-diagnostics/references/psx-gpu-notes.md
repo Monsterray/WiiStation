@@ -2,15 +2,15 @@
 
 ## Plugins and shared state
 
-- Three GPU plugins: Soft Fast (`gpulib/oldGpu.c`, `gpuPlugin = 0`, ground truth), Soft Timed
-  (`SoftGPU/gpulib_if.c` + `soft.c`/`prim.c`, `gpuPlugin = 1`), OpenGX (`GlesGpu/gpuPlugin.c`,
+- Three GPU plugins: Soft Fast (`src/plugins/gpu/lib/oldGpu.c`, `gpuPlugin = 0`, ground truth), Soft Timed
+  (`src/plugins/gpu/soft/gpulib_if.c` + `soft.c`/`prim.c`, `gpuPlugin = 1`), OpenGX (`src/plugins/gpu/gles/gpuPlugin.c`,
   a unity build that `#include`s `gpuDraw.c`, `gpuTexture.c`, `gpuVramReadback.inc`,
   `gpuPrim.c`; renders through `deps/opengx/gc_gl.c`).
 - `psxVuw`/`psxVub` (the 1024x512 16-bit VRAM), `PSXDisplay`, `PreviousPSXDisplay`,
-  `lGPUstatusRet` are single globals defined in `SoftGPU/gpulib_if.c` and used by the GX plugin
+  `lGPUstatusRet` are single globals defined in `src/plugins/gpu/soft/gpulib_if.c` and used by the GX plugin
   through externs. The software rasterizer therefore draws into the GX plugin's VRAM when
   called while OpenGX is active — that is how off-screen primitives are handled.
-- `do_cmd_list(list, n, &cycles, &last, &cmd)` (declared in `gpulib/gpu.h`) executes raw GP0
+- `do_cmd_list(list, n, &cycles, &last, &cmd)` (declared in `src/plugins/gpu/lib/gpu.h`) executes raw GP0
   words with the Soft Timed rasterizer, including E1..E6 state words; `cmd_lengths[]` gives
   word counts.
 
@@ -64,7 +64,7 @@
   is only loaded, never drawn. Any other deferred upload (`bNeedUploadAfter`, `hiddenLoad`)
   carries the same risk. (2026-10-21)
 
-## VRAM readback (GlesGpu/gpuVramReadback.inc)
+## VRAM readback (src/plugins/gpu/gles/gpuVramReadback.inc)
 
 Gated per game by `dwActFixes & AUTO_FIX_VRAM_READBACK` (`database.c`
 `special_game_hack_vram_readback`: Dino Crisis 2, Vagrant Story, Spyro). Snapshots of the EFB
@@ -108,11 +108,11 @@ spheres and button splashes this way at x 640..830 and paints them as 15-bit tex
 
 ## Input path
 
-- Pad plugin bound in `Gamecube/GamecubePlugins.h` is SSSPSX (`PadSSSPSX.c`); `PadWiiSX.c`
+- Pad plugin bound in `src/wii/GamecubePlugins.h` is SSSPSX (`PadSSSPSX.c`); `PadWiiSX.c`
   holds the scripted-input parser (`autoinput_load/mask/active`) that both use.
 - `sio.c` answers the pad-select byte from the plugin only when `padType[0] != 0`
   (`PadType1` setting); otherwise 0xFF, no SIO interrupt, and the title sees no controller.
-  `auto_assign_controllers()` (`Gamecube/PlugPAD.c`, at boot and every 15 menu frames while
+  `auto_assign_controllers()` (`src/wii/PlugPAD.c`, at boot and every 15 menu frames while
   `PadAutoAssign = 1`) sets `padType` to NONE for ports with no host controller.
 - The BIOS shell polls ~2x per vblank; with a pad present `sio: start` grows accordingly.
 

@@ -1,6 +1,6 @@
 CHAIN
-# The failure cards (Gamecube/ach_cards.h) through the real login and set load: 11 loads of one game, each against
-# its own answer of the fake server tests/fixtures/ach_cards/achievements/test_fault.txt (Gamecube/ra_fault.c, load=N).
+# The failure cards (src/features/achievements/ach_cards.h) through the real login and set load: 11 loads of one game, each against
+# its own answer of the fake server tests/fixtures/ach_cards/achievements/test_fault.txt (src/features/achievements/ra_fault.c, load=N).
 # Loads 1-4 Official login (net, HTTP 503, refused, denied), 5-7 Local (net, refused, set error), 8-10 Official set
 # (set error, HTTP 404, unknown disc), 11 Local with the unknown disc. The unknown disc comes last: rc_client
 # remembers a hash RA does not know, so every later set load would show it. scripts/ach_cards_check.py builds the card,

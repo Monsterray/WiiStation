@@ -3,7 +3,7 @@
 # configuration: all entropy from the Wii's secret seed file) and curl 8.16.0, built for libogc v3
 # + devkitPPC r50 by scripts/build-achievements-native-https-test.sh (proven on the bench Wii,
 # job 20261023-135603-294ade), installed into build_ogc3/deps/ra_https, where Makefile_Wii and
-# Makefile_Wii_Release find it and build Gamecube/ra_transport.c with RA_HTTPS.
+# Makefile_Wii_Release find it and build src/wii/ra_transport.c with RA_HTTPS.
 #   usage: scripts/build-ra-https.sh [--rebuild]     (run from the devkitPro shell, as build.sh)
 # Without --rebuild it installs the last build in .runs/https-ogc3 if there is one.
 set -e

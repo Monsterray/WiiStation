@@ -19,7 +19,7 @@
 How it works: the cov build compiles every basic block of our code with a call to
 __sanitizer_cov_trace_pc (-fsanitize-coverage=trace-pc). `index` lists those call sites in the ELF
 and maps each to file:line:function (innermost frame, so an inlined function counts as itself). A run writes
-cov_NN.bin per game (a bitmap of call sites hit, Gamecube/perf_prof.c),
+cov_NN.bin per game (a bitmap of call sites hit, src/wii/perf_prof.c),
 counted only inside the coverage window: go()'s Execute loop (COV2 files; loader, menu and boot code outside it are not counted).
 Blocks are the unit; a function is "executed" when any of its blocks ran.
 
@@ -32,6 +32,7 @@ flag is in the table: the game's own sources and the OpenGX library, not libogc,
 """
 import json
 import os
+import posixpath
 import re
 import shutil
 import struct
@@ -42,21 +43,23 @@ BIN = "C:/devkitPro/devkitPPC/bin/"
 # (name, regex on the repo-relative path, optional regex on the function name); first match wins.
 # The function rule lets sio.c and misc.c split (memory cards and save states live inside them).
 SUBSYSTEMS = [
+    # Paths are repo-relative, either layout: src/core/sio.c today, sio.c in a tree from before the 2026-11-29 move
+    # (an old revision's reference), hence (^|/) for a core file and both folder names for the rest.
     ("vendor", r"^deps/(rcheevos|stb|mii)|^C:/|^deps/(libsmb2|smb2)", None),
     ("memcard-state", r"statetool", None),
-    ("memcard-state", r"^(sio|misc)\.c$", r"Mcd|mcd|[sS]tate|events_restore|calcCrc"),
-    ("pads-sio", r"^sio\.c$|PadWiiSX|PadSSSPSX|PlugPAD|^HidController/|gc_input/|coop\.c|buttonfiles|autoinput", None),
-    ("cd-readers", r"^(cdriso|cdimg_util|ppf|sub_cache)\.[ch]|^deps/(libiso9660|libchdr)|^Gamecube/fileBrowser/iso9660", None),
-    ("cdrom", r"^(cdrom|decode_xa)\.c", None),
-    ("disc-load", r"^misc\.c$", r"Cdrom|Cdrom|Load$|PSXGetFileType|CheckPsxType|CheckCdrom|mmssdd|GetCdromFile|BiosBootBypass|SetBootRegs|SendPcsx|RecvPcsx"),
+    ("memcard-state", r"(^|/)(sio|misc)\.c$", r"Mcd|mcd|[sS]tate|events_restore|calcCrc"),
+    ("pads-sio", r"(^|/)sio\.c$|PadWiiSX|PadSSSPSX|PlugPAD|HidController/|gc_input/|coop\.c|buttonfiles|autoinput", None),
+    ("cd-readers", r"(^|/)(cdriso|cdimg_util|ppf|sub_cache)\.[ch]|^deps/(libiso9660|libchdr)|fileBrowser/iso9660", None),
+    ("cdrom", r"(^|/)(cdrom|decode_xa)\.c", None),
+    ("disc-load", r"(^|/)misc\.c$", r"Cdrom|Cdrom|Load$|PSXGetFileType|CheckPsxType|CheckCdrom|mmssdd|GetCdromFile|BiosBootBypass|SetBootRegs|SendPcsx|RecvPcsx"),
     ("disc-change", r"disc_change|DiscChange|next_disc|m3u", None),
-    ("spu", r"^dfsound/|^spu\.c|^Gamecube/(spu|aesnd|audio|ratectl|sdl)", None),
-    ("gpu-opengx", r"^GlesGpu/|^deps/opengx/|PlugGPU", None),
-    ("gpu-soft", r"^(SoftGPU|gpulib)/|^gpu\.c", None),
-    ("mdec", r"^mdec\.c", None),
-    ("gte", r"^gte", None),
-    ("cpu-core", r"^(psxinterpreter|lightrec|r3000a|psxbios|psxmem|psxhw|psxcounters|psxdma|misc|coredebug)\.|^Gamecube/(lightrec|vm/)|^mem2_manager", None),
-    ("ppc-old-dynarec", r"^ppc/", None),   # the pre-Lightrec PowerPC recompiler: linked, never run
+    ("spu", r"^(src/plugins/)?dfsound/|(^|/)spu\.c|^(Gamecube|src/wii)/(spu|aesnd|audio|ratectl|sdl)", None),
+    ("gpu-opengx", r"^(GlesGpu|src/plugins/gpu/gles)/|^deps/opengx/|PlugGPU", None),
+    ("gpu-soft", r"^(SoftGPU|gpulib|src/plugins/gpu/soft|src/plugins/gpu/lib)/|(^|/)gpu\.c", None),
+    ("mdec", r"(^|/)mdec\.c", None),
+    ("gte", r"(^|/)gte", None),
+    ("cpu-core", r"(^|/)(psxinterpreter|lightrec|r3000a|psxbios|psxmem|psxhw|psxcounters|psxdma|misc|coredebug)\.|^(Gamecube|src/wii)/(lightrec|vm/)|(^|/)mem2_manager", None),
+    ("ppc-old-dynarec", r"^(src/core/)?ppc/", None),   # the pre-Lightrec PowerPC recompiler: linked, never run
     ("achievements", r"achievements|ach_|rc_|ra_transport|ra_fault", None),
     ("menu-ui", r"menu|explorer|cover|font|settings|config|lang|libgui|screenshot|players|theme|keyboard|PointerArt|vi_encoder", None),
     ("loader-fs", r"fileBrowser|smb|dvd|fat|chain|boot|GamecubeMain|plugins?\.c|Plugin\.c|database", None),
@@ -76,8 +79,10 @@ def norm(path):
     m = re.search(r"/(?:ws-test-method|[Ww]ii[Ss]tation[^/]*|ws-[a-z0-9_-]+)/(.*)$", p)
     if m:
         p = m.group(1)
-    p = re.sub(r"^.*?/(Gamecube|GlesGpu|SoftGPU|dfsound|deps|HidController|gpulib|ppc)/", r"\1/", p) if "/" in p and not p.startswith(("Gamecube/", "GlesGpu/", "SoftGPU/", "dfsound/", "deps/")) else p
-    return p
+    top = ("src/core", "src/wii", "src/ui", "src/features", "src/plugins", "Gamecube", "GlesGpu", "SoftGPU", "dfsound", "deps", "HidController", "gpulib", "ppc")
+    p = re.sub(r"^.*?/(%s)/" % "|".join(top), r"\1/", p) if "/" in p and not p.startswith(tuple(t + "/" for t in top)) else p
+    # the Makefile names sources through its own folder (src/wii/../core/cdriso.c; Gamecube/../cdriso.c before the move)
+    return posixpath.normpath(p) if "/" in p else p
 
 
 _FUNC = re.compile(r"^[0-9a-f]+ <(.*)>:$")

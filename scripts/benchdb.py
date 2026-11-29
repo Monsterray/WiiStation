@@ -81,7 +81,7 @@ def git(*args):
 
 
 def version_at(sha):
-    return parse_header(git('show', sha + ':Gamecube/version.h'))
+    return parse_header(git('show', sha + ':src/wii/version.h'))
 
 
 def preset_of(g):

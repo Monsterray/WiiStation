@@ -70,7 +70,7 @@ OUT="$1"; SECS="${2:-170}"; AIN="${3:-}"; SET="${4:-}"; ABOOT="${5:-}"
 T_START=$(date +%s); TS() { echo "[t+$(( $(date +%s) - T_START ))s] $*"; }
 SP="$(cd "$(dirname "$0")" && pwd)"   # sheet.py and sdimage_read.py live next to this script
 REPO="$(cd "$SP/.." && pwd)"
-DOL="${DOL:-$REPO/Gamecube/WiiSXRX_debug.dol}"
+DOL="${DOL:-$REPO/build/WiiSXRX_debug.dol}"
 
 # Post-processing below is Python (summaries, sheets, FAT-image reads). Plain `python`
 # does not exist in the devkitPro MSYS2 bash on a stock machine, so PYTHON comes from
@@ -461,9 +461,9 @@ else
   "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/padtrace.csv "$OUT/padtrace.csv" >/dev/null 2>&1
   # the run's console text (SysPrintf: a PS1 program's printf under the HLE BIOS), debug builds
   "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/tty.log "$OUT/tty.log" >/dev/null 2>&1 && [ -s "$OUT/tty.log" ] && echo "tty: $(wc -l < "$OUT/tty.log") lines"
-  # the unlock pictures the run's achievements took (Gamecube/ach_shot.c): PNGs in files/shots/, <set id>_<achievement id>.png
+  # the unlock pictures the run's achievements took (src/features/achievements/ach_shot.c): PNGs in files/shots/, <set id>_<achievement id>.png
   "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/achievements/shots "$OUT/shots" >/dev/null 2>&1 && echo "shots: $(ls "$OUT/shots" | wc -l) picture(s)"
-  # the screenshots the run took (Gamecube/screenshot.c, the Shot combination): PNGs in screenshots/, <CdromId>_<n>.png
+  # the screenshots the run took (src/wii/screenshot.c, the Shot combination): PNGs in screenshots/, <CdromId>_<n>.png
   "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/screenshots "$OUT/screenshots" >/dev/null 2>&1 && echo "screenshots: $(ls "$OUT/screenshots" | wc -l) picture(s)"
   # the per-vblank timelines of a chain (debug builds; scripts/vtl_view.py)
   for i in $(seq -w 1 64); do
@@ -474,7 +474,7 @@ else
   for i in $(seq -w 1 64); do
     "$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/vsig_$i.bin" "$OUT/vsig_$i.bin" >/dev/null 2>&1 || break
   done
-  # the presented frames per chained game (gate and cov builds, "FRM2": Gamecube/perf_prof.c; scripts/abcmp.py)
+  # the presented frames per chained game (gate and cov builds, "FRM2": src/wii/perf_prof.c; scripts/abcmp.py)
   for i in $(seq -w 1 64); do
     "$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/frm_$i.bin" "$OUT/frm_$i.bin" >/dev/null 2>&1 || break
   done
@@ -521,7 +521,7 @@ done
 grep -c "^vramdump:" "$OUT/perf.log" 2>/dev/null | grep -qv "^0$" && echo "dumps: $(grep -c "^vramdump:" "$OUT/perf.log") (vram[_gNN][_dNN].bin and xfb with the same tag)"
 # the interpreter's PC ring (psxinterpreter.c), written once if the PC leaves code
 [ -n "${WSX_SD_FULL:-}" ] && "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/pcring.log "$OUT/pcring.log" >/dev/null 2>&1 && [ -s "$OUT/pcring.log" ] && echo "pcring: $(head -1 "$OUT/pcring.log")"
-# the play build's folder (Gamecube/play_log.c): .runs/NAME/debuglogs/, read with scripts/play_logs.py
+# the play build's folder (src/wii/play_log.c): .runs/NAME/debuglogs/, read with scripts/play_logs.py
 mkdir -p "$OUT/debuglogs"
 if ! "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/debuglogs/play.log "$OUT/debuglogs/play.log" >/dev/null 2>&1; then
 	rm -rf "$OUT/debuglogs"   # not a play build

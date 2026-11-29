@@ -231,7 +231,7 @@ static unsigned long timeGetTime_spu()
 // HI-FI XA RESAMPLER: real hardware's own 37800 -> 44100 Hz filter
 ////////////////////////////////////////////////////////////////////////
 
-/* extern char soundXaResampler (Gamecube/wiiSXconfig.h). This is the SPU's own real 37800 Hz
+/* extern char soundXaResampler (src/wii/wiiSXconfig.h). This is the SPU's own real 37800 Hz
  * XA-ADPCM sample rate converter: a 7-phase, 29-tap "zigzag" FIR run on a 32-entry ring
  * buffer, six input samples in for every seven output samples (37800*7/6 = 44100 exactly,
  * so the ratio is exact with no drift). Coefficients are DuckStation's ResampleXAADPCM

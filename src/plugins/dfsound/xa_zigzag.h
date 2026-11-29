@@ -1,4 +1,4 @@
-/* xa_zigzag.h - the SPU's own 37800 -> 44100 Hz XA filter (dfsound/xa.c FeedXA_zigzag), kept
+/* xa_zigzag.h - the SPU's own 37800 -> 44100 Hz XA filter (src/plugins/dfsound/xa.c FeedXA_zigzag), kept
  * apart so tests/xa_zigzag_test.c runs the same code on the host. Plain C, no SPU state. */
 #ifndef XA_ZIGZAG_H
 #define XA_ZIGZAG_H

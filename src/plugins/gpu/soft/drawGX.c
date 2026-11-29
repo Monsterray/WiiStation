@@ -86,7 +86,7 @@ static void GX_Flip(const void *buffer, int pitch, u8 fmt,
 void drawLine(float x1, float y1, float x2, float y2, char r, char g, char b);
 void drawCircle(int x, int y, int radius, int numSegments, char r, char g, char b);
 void drawGunReticles(void);
-void ach_toast_draw(void);   /* Gamecube/ach_toast.c */
+void ach_toast_draw(void);   /* src/features/achievements/ach_toast.c */
 
 void switchToTVMode(short dWidth, short dHeight, bool retMenu);
 void pl_chg_psxtype(int is_pal_); // defined below; used earlier in this file
@@ -251,7 +251,7 @@ int gx_vout_render(short canSwapFrameBuf)
 	gx_present_inflight = 1;
 	GX_CopyDisp(xfb[FB_BACK], canSwapFrameBuf ? GX_TRUE : GX_FALSE);
 	{
-		extern void filterTourCopied(u32 *xfbBack, int cleared);   /* Gamecube/libgui/GraphicsGX.cpp */
+		extern void filterTourCopied(u32 *xfbBack, int cleared);   /* src/ui/libgui/GraphicsGX.cpp */
 		filterTourCopied(xfb[FB_BACK], canSwapFrameBuf);   /* a Filter Tour GX Color step */
 	}
 	GX_PixModeSync();
@@ -300,7 +300,7 @@ void gc_vout_disabled(void)
 	gc_vout_vsync(0);
 }
 
-extern void filterTourDraw(void);   /* Gamecube/libgui/GraphicsGX.cpp: the Filter Tour */
+extern void filterTourDraw(void);   /* src/ui/libgui/GraphicsGX.cpp: the Filter Tour */
 void showFpsAndDebugInfo(void)
 {
 	filterTourDraw();
@@ -319,7 +319,7 @@ void showFpsAndDebugInfo(void)
 		}
 		#endif // SHOW_DEBUG
     }
-	{	/* the ANALOG button's note (Gamecube/PadSSSPSX.c), red when the light is on */
+	{	/* the ANALOG button's note (src/wii/PadSSSPSX.c), red when the light is on */
 		extern const char *pad_note(int *red);
 		int red;
 		const char *note = pad_note(&red);
@@ -525,7 +525,7 @@ static void GX_Flip(const void *buffer, int pitch, u8 fmt,
 
 	//Write menu/debug text on screen
 	showFpsAndDebugInfo();
-	ach_toast_draw();   /* Gamecube/ach_toast.c: an achievement just unlocked */
+	ach_toast_draw();   /* src/features/achievements/ach_toast.c: an achievement just unlocked */
 
 	gc_vout_render();
 }
@@ -536,10 +536,10 @@ static void GX_Flip(const void *buffer, int pitch, u8 fmt,
  * PadLightgun on, a Wii Remote (with or without Nunchuk) assigned to it. GunReticle = 0 turns
  * it off. The pointer is in 640x480 TV pixels whatever the picture's shape, and the reticle
  * is drawn in those over the whole viewport: GX_Flip (the soft plugins) has the whole picture
- * as its viewport, and flipEGL (OpenGX, GlesGpu/gpuPlugin.c) sets one for it. The colour is
+ * as its viewport, and flipEGL (OpenGX, src/plugins/gpu/gles/gpuPlugin.c) sets one for it. The colour is
  * the remote's: green, red, blue, yellow for remotes 1 to 4. Raw GX in vertex format 7,
  * which the OpenGX overlay code also takes and OpenGX itself does not use. */
-/* PlugPAD.c: not here, where gpulib/stdafx.h makes BOOL (virtualControllers_t.inUse) a short */
+/* PlugPAD.c: not here, where src/plugins/gpu/lib/stdafx.h makes BOOL (virtualControllers_t.inUse) a short */
 extern int pad_gun_chan(int pad);
 
 int gunReticleWanted(void)
@@ -866,7 +866,7 @@ static float  fps_cur  = 0;
 
 static unsigned long timeGetTime()
 {
-    /* the same tick as SoftGPU/oldGpuFps.c timeGetTime(), which says why it counts from the
+    /* the same tick as src/plugins/gpu/soft/oldGpuFps.c timeGetTime(), which says why it counts from the
      * first call (the time base starts at the RTC, not at zero) */
     static unsigned long long tb0;
     unsigned long long t = (unsigned long long)gettime();
@@ -878,7 +878,7 @@ static unsigned long timeGetTime()
 #endif
 }
 
-/* Soft Timed takes the limiter the other plugins use (SoftGPU/oldGpuFps.c): it keeps a
+/* Soft Timed takes the limiter the other plugins use (src/plugins/gpu/soft/oldGpuFps.c): it keeps a
  * schedule with a bounded debt (LimiterDebt) and sleeps (LimiterWait). The copy that was here
  * waited a full frame after each call whatever the frame before had cost, so a game that
  * alternates a slow and a fast vblank lost the difference every pair: Crash Bash's arena ran
@@ -939,7 +939,7 @@ static void CalcFps(void)
 
     }
 
-    {   /* the shared, unclamped counter (SoftGPU/oldGpuFps.c) */
+    {   /* the shared, unclamped counter (src/plugins/gpu/soft/oldGpuFps.c) */
         extern void ws_fps_vblank(void);
         ws_fps_vblank();
     }

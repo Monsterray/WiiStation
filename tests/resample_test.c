@@ -1,9 +1,9 @@
-/* resample_test.c: the output stage's rate control (dfsound/resample.c, resample_set_ppm), on the host.
+/* resample_test.c: the output stage's rate control (src/plugins/dfsound/resample.c, resample_set_ppm), on the host.
  *
  * Why it exists: the A/B test method (Docs/TEST_METHOD_DESIGN.md) cannot prove anything about the rate path. Gate builds always run the
- * resampler at the nominal ratio (SINC, resample_set_ppm never called), so a change to ANY line of dfsound/resample.c that only
+ * resampler at the nominal ratio (SINC, resample_set_ppm never called), so a change to ANY line of src/plugins/dfsound/resample.c that only
  * matters at another ratio (`phase += SINC` for `phase += st`, the output bound `n < max_out`, the chunk size) gives identical gate
- * records. The scanner therefore calls every change in resample.c NOT PROVEN (cov_gate.py BYPASSED["dfsound/resample.c"] = None,
+ * records. The scanner therefore calls every change in resample.c NOT PROVEN (cov_gate.py BYPASSED["src/plugins/dfsound/resample.c"] = None,
  * the whole file); this test is its real check: the same real resample.c, driven with a ppm that is not 0.
  * tests/menu_engine/run.sh also runs MUTANTS of resample.c through it (RESAMPLE_SRC below) and fails when one of them passes:
  * the output bound `n < 560`, the chunk size hard-coded to 527, `phase += SINC`, `st = SINC`.
@@ -41,7 +41,7 @@ char soundResampler;
 enum soundResampler { SOUND_RESAMPLE_HOLD = 0, SOUND_RESAMPLE_LINEAR, SOUND_RESAMPLE_CUBIC };
 
 #ifndef RESAMPLE_SRC
-#define RESAMPLE_SRC "../dfsound/resample.c"   /* run.sh: a mutant copy of it, with -I dfsound for its headers */
+#define RESAMPLE_SRC "../src/plugins/dfsound/resample.c"   /* run.sh: a mutant copy of it, with -I src/plugins/dfsound for its headers */
 #endif
 #include RESAMPLE_SRC
 
@@ -96,7 +96,7 @@ int main(int argc, char **argv)
         char path[1024], *txt;
         FILE *f;
         long n;
-        snprintf(path, sizeof(path), "%s/psxcommon.h", argv[1]);
+        snprintf(path, sizeof(path), "%s/src/core/psxcommon.h", argv[1]);
         f = fopen(path, "rb");
         if (!f) { printf("cannot read %s\n", path); return 2; }
         txt = (char *)malloc(1 << 20);

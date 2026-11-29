@@ -2,8 +2,8 @@
 """genfont.py --ref OLD.dat --ttf FONT.ttf --out NEW.dat [--px 24] [--preview out.png]
                 [--new-widths] [--text "Settings Play Game"]
 
-Regenerate a WiiStation menu font file (fonts/*.dat, loaded by
-Gamecube/libgui/IPLFont.cpp). Format, per glyph: uint16 big-endian character
+Regenerate a WiiStation menu font file (release/sd/wiistation/fonts/*.dat, loaded by
+src/ui/libgui/IPLFont.cpp). Format, per glyph: uint16 big-endian character
 code, uint16 big-endian advance width, then a 24x24 GX IA8 texture (4x4
 tiles, texel = alpha byte then intensity byte, 1152 bytes).
 

@@ -15,7 +15,7 @@ that looks wrong. Each screenshot becomes a "# mark: VBLANK WxH FILE" line in th
       order (scripts/ptrace_summary.py). The DOL must carry the trace: build it with
       `wsx.sh build debug all` (default .runs/marks_trace.dol, made then).
 
-The replays use the build given (default Gamecube/WiiSXRX_debug.dol). A recording replays
+The replays use the build given (default build/WiiSXRX_debug.dol). A recording replays
 exactly on the build it was made with ("# build:" line); probes do not change the guest.
 """
 import json

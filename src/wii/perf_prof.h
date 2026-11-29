@@ -30,7 +30,7 @@ void perf_datetime(char *buf, int size);
 /* The play build (scripts/build.sh PROBES=play, WiiSXRX_play.dol; Docs/DEBUG_PLAY.md): a debug
  * build for long sessions on a real console. No on-screen debug text, and no SD write from
  * the emulator thread: perf.log lines go to a RAM queue that the heartbeat thread appends to
- * sd:/wiistation/debuglogs/play.log (Gamecube/play_log.c). Every other build writes perf.log
+ * sd:/wiistation/debuglogs/play.log (src/wii/play_log.c). Every other build writes perf.log
  * directly, as before. */
 #ifndef PERF_PLAY
 #define PERF_PLAY 0
@@ -174,7 +174,7 @@ void play_session_end(const char *why);   /* SysClose(), the chain's end */
 #define PERF_PROF_GPUSPLIT 0
 #endif
 /* PERF_PROF_HPROF samples where the Wii's own CPU is, every 100 us, from PMC1's overflow
- * exception (Gamecube/hprof.c). About 0.2% of a run. It uses PMC1, so not with
+ * exception (src/wii/hprof.c). About 0.2% of a run. It uses PMC1, so not with
  * PERF_PROF_PMC. PROBES=hprof. */
 #ifndef PERF_PROF_HPROF
 #define PERF_PROF_HPROF 0
@@ -254,7 +254,7 @@ typedef struct {
 	uint32_t achievement_frames;
 	unsigned long long toast_ticks, toast_max_ticks;   /* ach_toast_draw: CPU time to issue the card */
 	uint32_t toast_draws;
-	uint32_t toast_idle;           /* OverlayToastIdle (GlesGpu/gpuPlugin.c): vblanks the pop-up was drawn with no game present */
+	uint32_t toast_idle;           /* OverlayToastIdle (src/plugins/gpu/gles/gpuPlugin.c): vblanks the pop-up was drawn with no game present */
 	/* CPU / JIT (Wii adapter level, lightrec.c) */
 	uint32_t jit_slices;          /* lightrec execute slices run */
 	uint32_t jit_resets_full;     /* invalidate_all (cache flush) */
@@ -311,7 +311,7 @@ typedef struct {
 	uint32_t limit_overs;         /* ... wake-ups more than 0.5 ms late */
 	uint64_t spu_ticks;
 	uint32_t spu_calls;
-	/* Subset of spu_*: the 44100 -> 48000 output conversion (dfsound/resample.c),
+	/* Subset of spu_*: the 44100 -> 48000 output conversion (src/plugins/dfsound/resample.c),
 	 * so the cost of the SoundResampler modes can be read on its own. Zero on the
 	 * DSP path in Hold mode, where the microcode does it. */
 	uint64_t out_ticks;
@@ -326,7 +326,7 @@ typedef struct {
 	uint32_t hw_gpu_calls;
 	uint32_t jit_nested;
 
-	/* OpenGX texture-cache behaviour (GlesGpu/gpuTexture.c + deps/opengx),
+	/* OpenGX texture-cache behaviour (src/plugins/gpu/gles/gpuTexture.c + deps/opengx),
 	 * for the texture pop-in investigation: how hard the 64-page sub-texture
 	 * pool is churning, and how often the opaque/semi-transparent layer
 	 * split drops a draw outright. */
@@ -386,7 +386,7 @@ typedef struct {
 	uint32_t off_soft_prims, off_soft_rejected, off_soft_inside, pad_startpoll, pad_update, ai_calls;
 	uint32_t ai_ambiguous;        /* script lines without a read stamp that took effect in a vblank the game read the port twice */
 	uint32_t rumble_on, rumble_off;   /* motor on/off calls into the controller driver */
-	/* Port 1's protocol (Gamecube/PadSSSPSX.c): commands by type (0x40..0x4F), and the
+	/* Port 1's protocol (src/wii/PadSSSPSX.c): commands by type (0x40..0x4F), and the
 	 * first reply to a 0x42 poll sent while a button was held: its ID and bytes. */
 	uint32_t pad_cmd[16];
 	uint8_t pad_press_id, pad_press_len, pad_press[8];
@@ -500,7 +500,7 @@ typedef struct {
 	/* GPU. Cache hit/miss/batch counters come from deps/opengx gc_gl.c and so
 	 * only move on the OpenGX (GlesGpu) plugin; the SoftGPU plugin does not go
 	 * through that layer, and reports resets/loads/bytes/convert_us/drawdone
-	 * from SoftGPU/drawGX.c instead. Present counters work on both. */
+	 * from src/plugins/gpu/soft/drawGX.c instead. Present counters work on both. */
 	uint32_t gx_tex_hits;         /* texture-cache hits (OpenGX only) */
 	uint32_t gx_tex_misses;       /* texture-cache misses (OpenGX only) */
 	uint32_t gx_tex_resets;       /* OpenGX: evicts; SoftGPU: tex re-inits */
@@ -560,7 +560,7 @@ typedef struct {
 	uint64_t sd_rd_sec, sd_rd_us, sd_rd_bg_us;
 	uint32_t sd_wr, sd_wr_worst_us;
 	uint64_t sd_wr_sec, sd_wr_us;
-	/* 240p mode (GlesGpu/gpuPlugin.c): switchToTVMode() calls, and the last one's size and
+	/* 240p mode (src/plugins/gpu/gles/gpuPlugin.c): switchToTVMode() calls, and the last one's size and
 	 * the display range and height it came from. */
 	uint32_t tv_calls, tv_w, tv_h, tv_y0, tv_y1, tv_height, tv_double;
 	uint16_t tv_log[8][3];        /* the first 8 calls: width, height, vblank */
@@ -571,7 +571,7 @@ typedef struct {
 	uint64_t io_total_us;         /* total sector-read time */
 	uint32_t io_worst_us;         /* worst single sector-read (stall) */
 
-	/* CD-XA streaming: cdrom.c -> decode_xa.c -> dfsound/xa.c FeedXA -> MixCD. A gap is a
+	/* CD-XA streaming: cdrom.c -> decode_xa.c -> src/plugins/dfsound/xa.c FeedXA -> MixCD. A gap is a
 	 * MixCD call that found the XA ring empty with the repeat count used up while a stream
 	 * was active: the mixer then contributes silence. */
 	uint32_t xa_sectors;          /* sectors decoded and queued (FeedXA calls) */
@@ -621,7 +621,7 @@ typedef struct {
 	 * operations finished by a game's _card_wait and by the vblank handler. */
 	uint32_t card_async_reads, card_async_writes, card_done_wait, card_done_vint;
 
-	/* The locked cache's DMA (Gamecube/lc.c). */
+	/* The locked cache's DMA (src/wii/lc.c). */
 	uint32_t lc_stores, lc_loads;
 	uint64_t lc_store_bytes, lc_load_bytes, lc_wait_ticks;
 
@@ -732,7 +732,7 @@ typedef struct {
 	uint32_t xa_stream_on;        /* a sector was queued and the silence since is under ~2 s */
 	uint32_t silence[2][5];       /* [0] guest, [1] host */
 
-	/* Output-stage rate control (dfsound/ratectl.c): the nudge applied to the playback
+	/* Output-stage rate control (src/plugins/dfsound/ratectl.c): the nudge applied to the playback
 	 * rate, in ppm, and the queue occupancy it was computed from, in 44.1 kHz frames. */
 	int32_t  rate_ppm_now, rate_ppm_min, rate_ppm_max;
 	int32_t  rate_i_now;          /* the integral term's share of rate_ppm_now */
@@ -801,7 +801,7 @@ typedef struct {
 	uint64_t bios_exc_us;
 	uint32_t bios_exc_calls;
 
-	/* Menu (Gamecube/libgui) */
+	/* Menu (src/ui/libgui) */
 	uint32_t menu_frames;         /* Gui::draw calls */
 	uint64_t menu_us;             /* time inside Gui::draw (includes the vsync wait) */
 	uint64_t menu_draw_us;        /* of that, before swapBuffers: the CPU work */
@@ -901,7 +901,7 @@ void perf_drop_note(void);   /* the first audio drop of a game: its vblank goes 
 static inline unsigned perf_fnv(unsigned h, const short *s, int n)
 { while (n-- > 0) h = (h ^ (unsigned short)*s++) * 16777619u; return h; }
 #if PERF_PROF_GATE
-/* Gate and cov builds (VSG5, Docs/TEST_METHOD_DESIGN.md): the output drivers (dfsound/sdl.c, cube.c) hash what they
+/* Gate and cov builds (VSG5, Docs/TEST_METHOD_DESIGN.md): the output drivers (src/plugins/dfsound/sdl.c, cube.c) hash what they
  * store in their rings (perf_drv_bytes: a running byte-wise FNV-1a, so the split into chunks does not
  * matter), and a present is synchronous (perf_frame_wait spins on the flag the copy-done callback
  * clears, perf_frame_present hashes the finished XFB in the calling thread and records it). */

@@ -49,7 +49,7 @@ extern volatile int stop;
 #include <sdcard/wiisd_io.h>
 #include <ogc/usbstorage.h>
 /* The front SD slot is mounted through a copy of the driver's table whose read and write
- * are counted and timed (perf.log "sd:", Gamecube/perf_prof.h), so a run says what the card
+ * are counted and timed (perf.log "sd:", src/wii/perf_prof.h), so a run says what the card
  * itself was asked to do -- how many commands, of what size, and on a Wii how long each
  * took. That is what decides the CD settings (SETTINGS.md CdBuffer, CdPrefetch). */
 extern int cd_prefetch_thread_is_self(void);   /* cdriso.c */

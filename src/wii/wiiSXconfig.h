@@ -32,7 +32,7 @@ enum audioEnabled
 	AUDIO_ENABLE
 };
 
-/* Which sound output path the SPU emulator feeds (dfsound/out.c): the CPU one, which
+/* Which sound output path the SPU emulator feeds (src/plugins/dfsound/out.c): the CPU one, which
  * resamples 44100 -> 48000 itself and goes out through SDL, or the DSP one, which hands
  * the stream to an AESND voice at 44100 and lets the DSP microcode convert it. */
 extern char soundHwAccel;
@@ -53,7 +53,7 @@ enum soundTempo
 	SOUND_TEMPO_ON
 };
 
-/* dfsound/dfspu.c do_samples: whether the SPU's stereo reverb bus (reverb.c) is mixed in.
+/* src/plugins/dfsound/dfspu.c do_samples: whether the SPU's stereo reverb bus (reverb.c) is mixed in.
  * Was hardcoded on; a setting mainly so it can be turned off as an A/B check on a game's
  * reverb effect (echo, hall, room) without also touching anything else. */
 extern char soundReverb;
@@ -63,7 +63,7 @@ enum soundReverb
 	SOUND_REVERB_ON
 };
 
-/* dfsound/dfspu.c mix_chan/mix_chan_rvb/do_samples_finish: round each per-voice and final
+/* src/plugins/dfsound/dfspu.c mix_chan/mix_chan_rvb/do_samples_finish: round each per-voice and final
  * volume scale-down to the nearest value instead of truncating (a plain C `>>14` on a
  * signed value always rounds toward -infinity). Halves the average quantisation error at
  * each of those steps; the value's scale is unchanged, so nothing downstream (MixCD,
@@ -76,7 +76,7 @@ enum soundMixerPrecision
 	SOUND_MIXER_PRECISION_HIFI
 };
 
-/* dfsound/xa.c FeedXA: how 37800 Hz stereo/mono CD-XA is stepped up to 44100 Hz. Legacy is
+/* src/plugins/dfsound/xa.c FeedXA: how 37800 Hz stereo/mono CD-XA is stepped up to 44100 Hz. Legacy is
  * nearest-sample or the 4-tap Gaussian FeedXA always had (shared with Interpolation).
  * HiFi replaces it, for 37800 Hz streams only, with the real hardware's own 7-phase,
  * 29-tap "zigzag" FIR (coefficients from DuckStation's ResampleXAADPCM, itself derived from
@@ -90,7 +90,7 @@ enum soundXaResampler
 	SOUND_XA_RESAMPLER_HIFI
 };
 
-/* dfsound/ratectl.c: keep the output driver's queue at its target by nudging the playback
+/* src/plugins/dfsound/ratectl.c: keep the output driver's queue at its target by nudging the playback
  * rate by at most +-0.5 %, from the queue's occupancy. The mixer stays on emulated time. */
 extern char soundRateControl;
 enum soundRateControl
@@ -100,7 +100,7 @@ enum soundRateControl
 };
 
 /* How the mixer's 44100 Hz output is converted to the audio interface's 48000 Hz
- * (dfsound/resample.c). Hold is what both paths always did; the other two interpolate on
+ * (src/plugins/dfsound/resample.c). Hold is what both paths always did; the other two interpolate on
  * the CPU. Settings -> Audio -> Advanced. */
 extern char soundResampler;
 enum soundResampler
@@ -168,13 +168,13 @@ extern char jitQueueAt;
 extern char jitPending, jitPick, jitFull;     /* deps/lightrec jitq: compiles allowed to wait, in 64s; the order the thread takes them in */
 extern char jitLightning;        /* test only: deps/lightning LIGHTNING_OPT_* bits, 63 = all on, 0x40 adds a self-check */
 extern char jitThreadTest;       /* test only: the jitq thread sleeps this many ms before each compile */          /* deps/lightrec jitq: interpreted visits before the compile is queued */
-extern char limiterWait;         /* how the frame limiter waits (SoftGPU/oldGpuFps.c FrameCap) */
+extern char limiterWait;         /* how the frame limiter waits (src/plugins/gpu/soft/oldGpuFps.c FrameCap) */
 enum limiterWait
 {
 	LIMITER_WAIT_SPIN=0,     /* busy-wait the whole time: exact, but no other thread runs */
 	LIMITER_WAIT_SLEEP       /* sleep on a timer alarm until 0.2 ms before the frame is due, then spin */
 };
-extern char limiterDebt;         /* how much lateness the frame limiter pays back (SoftGPU/oldGpuFps.c) */
+extern char limiterDebt;         /* how much lateness the frame limiter pays back (src/plugins/gpu/soft/oldGpuFps.c) */
 enum limiterDebt
 {
 	LIMITER_DEBT_SHORT=0,    /* 12.5 ms: a longer stall is dropped (the value since 2026-09-20) */
@@ -393,7 +393,7 @@ enum padType
 	PADTYPE_COOP      /* ports only: several controllers make one PlayStation pad (coop.c) */
 };
 
-/* Co-Op (Gamecube/coop.c): per PlayStation port, up to COOP_MAX players. Each has a
+/* Co-Op (src/wii/coop.c): per PlayStation port, up to COOP_MAX players. Each has a
  * controller type (PADTYPE_NONE/GAMECUBE/WII/HID), a physical controller (0..3) and a
  * layout (COOP_LAYOUT_*: which PlayStation buttons and sticks that player works). */
 #define COOP_MAX 8
@@ -546,7 +546,7 @@ enum trapFilter
 	TRAPFILTER_ENABLE
 };
 
-/* The Wii video encoder's gamma (VIDEO_SetGamma, Gamecube/vi_encoder.c): 0..5 is 1.0..1.5,
+/* The Wii video encoder's gamma (VIDEO_SetGamma, src/wii/vi_encoder.c): 0..5 is 1.0..1.5,
  * brighter as it rises. 0 is the encoder as it starts: nothing is written for it at boot. */
 extern char gammaLevel;
 
@@ -590,7 +590,7 @@ enum lightGun
 	LIGHTGUN_JUST,
 	LIGHTGUN_MOUSE
 };
-extern char gunReticle;   /* GunReticle: 1 draws where a light gun's Wii Remote points (SoftGPU/drawGX.c) */
+extern char gunReticle;   /* GunReticle: 1 draws where a light gun's Wii Remote points (src/plugins/gpu/soft/drawGX.c) */
 
 extern char memCard[2];
 enum memCard

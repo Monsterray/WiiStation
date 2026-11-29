@@ -1,4 +1,4 @@
-/* texinval_test.c - GlesGpu/texInval.h against a brute-force "shares a halfword" check.
+/* texinval_test.c - src/plugins/gpu/gles/texInval.h against a brute-force "shares a halfword" check.
  *
  *     cc -O2 -o texinval_test tests/texinval_test.c && ./texinval_test
  *

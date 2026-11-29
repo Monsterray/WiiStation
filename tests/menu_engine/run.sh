@@ -42,44 +42,44 @@ trap 'rm -f "$bin" "$bin2" "$bin3" "$bin4" "$bin5" "$bin6" "$bin7" "$bin8" "$bin
 "$cxx" -std=c++11 -Wall -Wextra -Wno-unused-parameter -O0 \
 	-o "$bin" \
 	"$root/tests/menu_engine_test.cpp" \
-	"$root/Gamecube/menu/MenuEngine.cpp" || exit 2
+	"$root/src/ui/menu/MenuEngine.cpp" || exit 2
 
-"$bin" "$root/fonts/En.dat"
+"$bin" "$root/release/sd/wiistation/fonts/En.dat"
 rc=$?
 
-# The shared page tables (Gamecube/menu/pages/*.h), as the Wii build compiles them, with empty hooks.
+# The shared page tables (src/ui/menu/pages/*.h), as the Wii build compiles them, with empty hooks.
 "$cxx" -std=c++11 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -O0 -o "$bin6" \
-	"$root/tests/menu_pages_test.cpp" "$root/Gamecube/menu/MenuEngine.cpp" || exit 2
-"$bin6" "$root" "$root/fonts/En.dat"
+	"$root/tests/menu_pages_test.cpp" "$root/src/ui/menu/MenuEngine.cpp" || exit 2
+"$bin6" "$root" "$root/release/sd/wiistation/fonts/En.dat"
 rc=$((rc + $?))
 
 # The explorer's format/region/disc-count classifiers (plain C, the code the Wii runs).
 case "$cxx" in *clang*) cc=clang ;; *) cc=gcc ;; esac
 "$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$bin2" \
 	"$root/tests/explorer_info_test.c" \
-	"$root/Gamecube/fileBrowser/explorer_info.c" \
-	"$root/cd_formats.c" || exit 2
+	"$root/src/wii/fileBrowser/explorer_info.c" \
+	"$root/src/features/disc/cd_formats.c" || exit 2
 "$bin2" "$root/tests/fixtures/explorer"
 rc=$((rc + $?))
 
 # The Recent record (recent.ini): add, move to front, cap, damaged and missing files.
 "$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$bin3" \
 	"$root/tests/recent_list_test.c" \
-	"$root/Gamecube/fileBrowser/recent_list.c" || exit 2
+	"$root/src/wii/fileBrowser/recent_list.c" || exit 2
 "$bin3" "$scratch"
 rc=$((rc + $?))
 
-# The atomic replace of settings.ini and players.ini (Gamecube/ws_file.c): new, replace, failed write, long name, recovery.
+# The atomic replace of settings.ini and players.ini (src/wii/ws_file.c): new, replace, failed write, long name, recovery.
 "$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$bin19" \
 	"$root/tests/ws_file_test.c" \
-	"$root/Gamecube/ws_file.c" || exit 2
+	"$root/src/wii/ws_file.c" || exit 2
 "$bin19" "$scratch"
 rc=$((rc + $?))
 
 # The cover pack index lookup (binary search of index.txt); the real pack's index too when it is here.
 "$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$bin4" \
 	"$root/tests/cover_index_test.c" \
-	"$root/Gamecube/fileBrowser/cover_index.c" || exit 2
+	"$root/src/wii/fileBrowser/cover_index.c" || exit 2
 real="${GAME_LIBRARY:-}/cover_pack/covers/index.txt"   # GAME_LIBRARY: ~/wii-tools.env, when exported
 if [ -n "${GAME_LIBRARY:-}" ] && [ -f "$real" ]; then "$bin4" "$scratch" "$real"; else "$bin4" "$scratch"; fi
 rc=$((rc + $?))
@@ -87,25 +87,25 @@ rc=$((rc + $?))
 # The serial reader (names, BOOT lines, every image layout, cue/toc/ccd/mds/m3u, PBP DISC_ID).
 "$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$bin7" \
 	"$root/tests/disc_serial_test.c" \
-	"$root/Gamecube/fileBrowser/disc_serial.c" \
-	"$root/Gamecube/fileBrowser/m3u.c" \
-	"$root/cdimg_util.c" \
-	"$root/cd_formats.c" \
-	"$root/cd_boot.c" || exit 2
+	"$root/src/wii/fileBrowser/disc_serial.c" \
+	"$root/src/wii/fileBrowser/m3u.c" \
+	"$root/src/features/disc/cdimg_util.c" \
+	"$root/src/features/disc/cd_formats.c" \
+	"$root/src/features/disc/cd_boot.c" || exit 2
 "$bin7" "$scratch" "$root/tests/disc_name_samples.tsv" "$root/tests/disc_path_cases.tsv"
 rc=$((rc + $?))
 
 # The SYSTEM.CNF boot line and the one serial rule of the emulator and the browser (cd_boot.c).
 "$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$scratch/cd_boot_test" \
 	"$root/tests/cd_boot_test.c" \
-	"$root/cd_boot.c" || exit 2
+	"$root/src/features/disc/cd_boot.c" || exit 2
 "$scratch/cd_boot_test" "$root/tests/cd_boot_samples.tsv" "$root/tests/game_id_samples.tsv"
 rc=$((rc + $?))
 
 # The disc format table (the old lists must still be in it, .cbin, short names) and cd_path_with_ext.
 "$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$scratch/cd_formats_test" \
 	"$root/tests/cd_formats_test.c" \
-	"$root/cd_formats.c" || exit 2
+	"$root/src/features/disc/cd_formats.c" || exit 2
 "$scratch/cd_formats_test"
 rc=$((rc + $?))
 
@@ -116,22 +116,22 @@ rc=$((rc + $?))
 
 # The pointer hands: the built-in ones, and the Wii Menu's from its local cursor.ash (SKIPs when it is not on
 # this PC; that file is Nintendo's and is never in the repository). Contact sheets go to .runs/pointers/.
-"$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -I "$root/Gamecube/libgui" -o "$bin9" \
-	"$root/tests/pointer_art_test.c" "$root/Gamecube/libgui/PointerArt.c" || exit 2
+"$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -I "$root/src/ui/libgui" -o "$bin9" \
+	"$root/tests/pointer_art_test.c" "$root/src/ui/libgui/PointerArt.c" || exit 2
 (cd "$root" && mkdir -p .runs/pointers/parts && "$bin9")
 rc=$((rc + $?))
 # The next-disc lookup (the other discs of the playing game; real library names, the share's layout).
 "$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$bin10" \
 	"$root/tests/next_disc_test.c" \
-	"$root/Gamecube/fileBrowser/next_disc.c" \
-	"$root/cd_formats.c" || exit 2
+	"$root/src/wii/fileBrowser/next_disc.c" \
+	"$root/src/features/disc/cd_formats.c" || exit 2
 "$bin10"
 rc=$((rc + $?))
 
 # The .m3u playlist parser (BOM, line ends, comments, slashes, device and relative paths, limits).
 "$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$bin11" \
 	"$root/tests/m3u_test.c" \
-	"$root/Gamecube/fileBrowser/m3u.c" || exit 2
+	"$root/src/wii/fileBrowser/m3u.c" || exit 2
 "$bin11" "$scratch"
 rc=$((rc + $?))
 
@@ -139,7 +139,7 @@ rc=$((rc + $?))
 # a line reader that never splits a line, 64-bit sector offsets and file sizes (G1-G6 of ROM_TEST_PLAN.md).
 "$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$bin17" \
 	"$root/tests/cdimg_util_test.c" \
-	"$root/cdimg_util.c" || exit 2
+	"$root/src/features/disc/cdimg_util.c" || exit 2
 "$bin17" "$scratch"
 rc=$((rc + $?))
 
@@ -149,24 +149,24 @@ rc=$((rc + $?))
 if command -v wsl >/dev/null 2>&1 && command -v cygpath >/dev/null 2>&1 &&
    wsl -e sh -c 'command -v gcc >/dev/null' >/dev/null 2>&1; then
 	wroot=$(cygpath -m "$root")
-	wsl -e sh -c "cd \"\$(wslpath -u '$wroot')\" && gcc -std=gnu11 -Wall -Wextra -O2 -o /tmp/cdimg_util_posix tests/cdimg_util_test.c cdimg_util.c && /tmp/cdimg_util_posix /tmp; r=\$?; rm -f /tmp/cdimg_util_posix; exit \$r"
+	wsl -e sh -c "cd \"\$(wslpath -u '$wroot')\" && gcc -std=gnu11 -Wall -Wextra -O2 -o /tmp/cdimg_util_posix tests/cdimg_util_test.c src/features/disc/cdimg_util.c && /tmp/cdimg_util_posix /tmp; r=\$?; rm -f /tmp/cdimg_util_posix; exit \$r"
 	rc=$((rc + $?))
 else
 	echo "cdimg_util: POSIX (fseeko) run skipped, no gcc in WSL"
 fi
 
-# The analog-stick maths and every controller driver's conversion (Gamecube/gc_input/psx_analog.h, the code the Wii runs).
+# The analog-stick maths and every controller driver's conversion (src/wii/gc_input/psx_analog.h, the code the Wii runs).
 lm=-lm; "$cc" -dumpmachine 2>/dev/null | grep -q msvc && lm=   # clang for Windows has math in its runtime
 "$cc" -std=c11 -Wall -Wextra -O2 -o "$bin12" "$root/tests/psx_analog_test.c" $lm || exit 2
 "$bin12"
 rc=$((rc + $?))
 
-# Instant Trigger's latch (Gamecube/gc_input/psx_trigger.h): off = the click alone, the threshold, the hysteresis band.
+# Instant Trigger's latch (src/wii/gc_input/psx_trigger.h): off = the click alone, the threshold, the hysteresis band.
 "$cc" -std=c11 -Wall -Wextra -O2 -o "$bin16" "$root/tests/psx_trigger_test.c" || exit 2
 "$bin16"
 rc=$((rc + $?))
 
-# The achievement title cutters' step (Gamecube/utf8_cut.h): accented, CJK and 4-byte titles never cut inside a character.
+# The achievement title cutters' step (src/ui/utf8_cut.h): accented, CJK and 4-byte titles never cut inside a character.
 "$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$scratch/utf8_cut_test" "$root/tests/utf8_cut_test.c" || exit 2
 "$scratch/utf8_cut_test"
 rc=$((rc + $?))
@@ -174,7 +174,7 @@ rc=$((rc + $?))
 # The .sub read cache (sub_cache.c) against direct reads of every sector, window reads, a failed window.
 "$cc" -std=c11 -Wall -Wextra -O2 -o "$bin13" \
 	"$root/tests/sub_cache_test.c" \
-	"$root/sub_cache.c" || exit 2
+	"$root/src/features/disc/sub_cache.c" || exit 2
 "$bin13"
 rc=$((rc + $?))
 
@@ -191,14 +191,14 @@ rc=$((rc + $?))
 # Decoding a cover (stb_image, JPEG and PNG) into the explorer's RGB5A3 slot; the real pack's covers when it is here.
 "$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$bin5" \
 	"$root/tests/cover_art_test.c" \
-	"$root/Gamecube/cover_art.c" || exit 2
+	"$root/src/features/cover_art/cover_art.c" || exit 2
 if [ -f "$real" ]; then "$bin5" "$(dirname "$real")"; else "$bin5"; fi
 rc=$((rc + $?))
-# The output stage's rate control (dfsound/resample.c, resample_set_ppm): the A/B test method cannot see it (gate builds pin the ratio).
+# The output stage's rate control (src/plugins/dfsound/resample.c, resample_set_ppm): the A/B test method cannot see it (gate builds pin the ratio).
 "$cc" -std=c11 -Wall -Wextra -O2 -o "$bin18" "$root/tests/resample_test.c" || exit 2
 "$bin18" "$root"
 rc=$((rc + $?))
-# The same test is the only real check of dfsound/resample.c (cov_gate.py says NOT PROVEN for any change there), so it must catch mutants
+# The same test is the only real check of src/plugins/dfsound/resample.c (cov_gate.py says NOT PROVEN for any change there), so it must catch mutants
 # of the lines that only matter at another ratio: each of these changes one line and the test has to FAIL on it.
 n=0
 for m in 's/n < max_out/n < 560/' \
@@ -206,9 +206,9 @@ for m in 's/n < max_out/n < 560/' \
          's/phase += st;/phase += SINC;/' \
          's/st = step;/st = SINC;/'; do
 	n=$((n + 1))
-	sed "$m" "$root/dfsound/resample.c" > "$scratch/resample_mut.c"
-	if cmp -s "$root/dfsound/resample.c" "$scratch/resample_mut.c"; then echo "resample mutant $n ($m) changes nothing: update run.sh"; rc=$((rc + 1)); continue; fi
-	"$cc" -std=c11 -w -O2 -I"$scratch" -I"$root/dfsound" -DRESAMPLE_SRC='"resample_mut.c"' -o "$bin18" "$root/tests/resample_test.c" || exit 2
+	sed "$m" "$root/src/plugins/dfsound/resample.c" > "$scratch/resample_mut.c"
+	if cmp -s "$root/src/plugins/dfsound/resample.c" "$scratch/resample_mut.c"; then echo "resample mutant $n ($m) changes nothing: update run.sh"; rc=$((rc + 1)); continue; fi
+	"$cc" -std=c11 -w -O2 -I"$scratch" -I"$root/src/plugins/dfsound" -DRESAMPLE_SRC='"resample_mut.c"' -o "$bin18" "$root/tests/resample_test.c" || exit 2
 	if "$bin18" "$root" > "$scratch/mut.txt"; then echo "FAIL: resample_test does not catch mutant $n: $m"; rc=$((rc + 1)); else echo "resample mutant $n caught ($(tail -1 "$scratch/mut.txt" | cut -d: -f1))"; fi
 done
 
@@ -237,15 +237,15 @@ if [ -n "${pyt:-}" ]; then
 	if [ -d "$games/Formats" ]; then set -- "$games"; else echo "container_ab: library images skipped ($games/Formats not found)"; set --; fi
 	z="$root/deps/libchdr/deps/zlib-1.3.1"
 	mkdir -p "$scratch/zlib" "$scratch/cab"
-	if "$pyt" "$root/tests/cdriso_extract.py" "$root/cdriso.c" "$scratch/cdriso_containers.c" &&
+	if "$pyt" "$root/tests/cdriso_extract.py" "$root/src/core/cdriso.c" "$scratch/cdriso_containers.c" &&
 	   "$pyt" "$root/tests/container_ab_fixtures.py" "$scratch/cab" "$@" &&
 	   (for c in inflate inftrees inffast adler32 crc32 zutil; do
 		"$cc" -std=gnu11 -w -O2 -D_CRT_SECURE_NO_WARNINGS -I"$z" -c "$z/$c.c" -o "$scratch/zlib/$c.o" || exit 1
 	    done) &&
 	   "$cc" -std=gnu11 -Wall -Wextra -Wno-sign-compare -Wno-unused-parameter -O2 -D_CRT_SECURE_NO_WARNINGS \
-		-I"$root" -I"$z" -o "$scratch/container_ab_test" \
+		-I"$root/src/features/disc" -I"$z" -o "$scratch/container_ab_test" \
 		"$root/tests/container_ab_test.c" "$scratch/cdriso_containers.c" \
-		"$root/Gamecube/fileBrowser/m3u.c" "$root/cdimg_util.c" "$root/cd_formats.c" "$root/cd_boot.c" "$scratch"/zlib/*.o; then
+		"$root/src/wii/fileBrowser/m3u.c" "$root/src/features/disc/cdimg_util.c" "$root/src/features/disc/cd_formats.c" "$root/src/features/disc/cd_boot.c" "$scratch"/zlib/*.o; then
 		"$scratch/container_ab_test" "$scratch/cab/list.tsv" > "$scratch/cab.txt"; crc=$?
 		grep -v "^same " "$scratch/cab.txt"
 		rc=$((rc + crc))

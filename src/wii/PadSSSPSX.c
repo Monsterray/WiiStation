@@ -299,7 +299,7 @@ static int power_on_mode (void)
 	return controllerType == CONTROLLERTYPE_ANALOG && analogAuto == ANALOGAUTO_ALWAYS;
 }
 
-/* The note the ANALOG button leaves on screen for 2 s (showFpsAndDebugInfo, SoftGPU/drawGX.c):
+/* The note the ANALOG button leaves on screen for 2 s (showFpsAndDebugInfo, src/plugins/gpu/soft/drawGX.c):
  * its text, and whether the light is on (red) */
 extern u32 frame_counter;   /* psxcounters.c: +1 per vblank */
 static char pad_note_text[48];

@@ -2,8 +2,8 @@
 
 Everything here is compiled only with `-DPERF_PROF` (Makefile_Wii debug target and the
 `libOpengx_prof.a` archive). In the release build `PERF_INC()` and friends are no-ops and
-the timers are inline zero, so probes cost nothing on hardware. Source: `Gamecube/perf_prof.c`
-and `.h`; the GX plugin's hooks are in `GlesGpu/gpuPlugin.c`, `gpuPrim.c`, `gpuVramReadback.inc`
+the timers are inline zero, so probes cost nothing on hardware. Source: `src/wii/perf_prof.c`
+and `.h`; the GX plugin's hooks are in `src/plugins/gpu/gles/gpuPlugin.c`, `gpuPrim.c`, `gpuVramReadback.inc`
 and `deps/opengx/gc_gl.c`.
 
 ## perf.log (sd:/wiistation/perf.log, read it with scripts/sdimage_read.py)
@@ -16,7 +16,7 @@ scheduled `dump` vblank. Lines and what they mean:
 |---|---|
 | `--- perf frames=N ---` | presents so far (flipEGL count) |
 | `fixes: dwActFixes=.. cdrom=..` | active per-game hack bits (database.c) and the disc id |
-| `cpu:`, `wall:`, `inside:`, `slicecost:`, `slice:` | CPU core timing; `wall: vblanks=` is the emulated vblank count. `inside: spu_us` is the whole audio mixer per report, and `out_us` the part of it spent in the 44100→48000 output conversion (`dfsound/resample.c`; zero on the DSP path in Hold mode, where the microcode converts) |
+| `cpu:`, `wall:`, `inside:`, `slicecost:`, `slice:` | CPU core timing; `wall: vblanks=` is the emulated vblank count. `inside: spu_us` is the whole audio mixer per report, and `out_us` the part of it spent in the 44100→48000 output conversion (`src/plugins/dfsound/resample.c`; zero on the DSP path in Hold mode, where the microcode converts) |
 | `irq: cdr=.. gpudma=.. rcnt=..` | interrupt histogram; only non-zero sources are printed — a missing `sio=` means the SIO never interrupted (no pad traffic) |
 | `ram:` | MEM1/MEM2 usage, `heap_ok`, `null_read` |
 | `gpu: tex_hit/miss/resets/loads` | texture cache activity |
@@ -35,7 +35,7 @@ scheduled `dump` vblank. Lines and what they mean:
 | `ai_ev: vblank mask` | every change of the scripted button mask |
 | `ptrace:` + `pt:` (older builds) | trace episode, now in ptrace.log |
 | `xa: sectors starts fed trunc fill_min fill_max freq stereo dt_min dt_max filtered` | CD-XA sectors queued into the SPU (`FeedXA`), stream starts, 44.1 kHz samples written, feeds cut short by a full ring, ring fill at feed time, the stream's format, PSX cycles between sectors (37.8 kHz stereo at 2x = 1806336), sectors dropped by the file/channel filter |
-| `rate: ppm i min max occ_min occ_max occ_avg updates sat changes prefill \| limit: debt_max debt_drops` | output-stage rate control (`dfsound/ratectl.c`): the playback-rate nudge now applied (ppm; + = faster), its integral term's share, the extremes it reached (must stay within +-5000), the driver's queue occupancy in 44.1 kHz frames at each update (min, max, mean; the targets are 5512 for SDL and 5760 for the DSP path), controller updates, updates whose demand exceeded the cap, AESND voice-frequency writes, output frames of silence played before the queue first reached its target; frame limiter: the largest schedule debt carried (100 us ticks, bound 1250) and stalls longer than the bound |
+| `rate: ppm i min max occ_min occ_max occ_avg updates sat changes prefill \| limit: debt_max debt_drops` | output-stage rate control (`src/plugins/dfsound/ratectl.c`): the playback-rate nudge now applied (ppm; + = faster), its integral term's share, the extremes it reached (must stay within +-5000), the driver's queue occupancy in 44.1 kHz frames at each update (min, max, mean; the targets are 5512 for SDL and 5760 for the DSP path), controller updates, updates whose demand exceeded the cap, AESND voice-frequency writes, output frames of silence played before the queue first reached its target; frame limiter: the largest schedule debt carried (100 us ticks, bound 1250) and stalls longer than the bound |
 | `xamix: mix hold gaps gap_calls gap_samples \| spu: ns pulls busy desync aev \| out: dry drop` | `MixCD` calls that consumed XA, calls that repeated the last sample (ring empty), silence episodes and their length in calls/samples while a stream was active; mixer samples produced, tempo pull-backs (`SoundTempo`), calls that found the output driver busy, `do_samples` clock resets, audio-timeline records; output frames the driver had no data for (SDL zero-fills, AESND repeats its last buffer) and feeds dropped because the driver was full |
 
 Typical readings: a game polls the pad ~2x per vblank (`start` ≈ 2×vblanks); `padtype0=0`
@@ -46,7 +46,7 @@ the draw (GX state, Dolphin); `offsoft prims` > 0 means the title renders off-sc
 
 `wsx.sh build debug play` makes `WiiSXRX_play.dol`: the light probes without vsig, no debug text
 on screen (`-UDISP_DEBUG -USHOW_DEBUG`; the FPS line only with FPS on, the release one), and
-every log in `sd:/wiistation/debuglogs/` (Gamecube/play_log.c, player guide Docs/DEBUG_PLAY.md):
+every log in `sd:/wiistation/debuglogs/` (src/wii/play_log.c, player guide Docs/DEBUG_PLAY.md):
 `play.log` (per session: start/end lines, `settings:`, `play: go ... set:` with every numeric
 setting, `play: menu`, the usual perf blocks, `fatal:`, `crash:` = HBC's crash block copied at
 the next boot), `vtl_<session>.bin` (the vtl streamed for the whole session, header count 0 =
@@ -75,7 +75,7 @@ second, so 1 s steps over 14400 vblanks resolve it.
 one line per distinct event, repeats merged (`first-last xN`, and two alternating events --
 a double-buffered game -- fold too), 2048 lines max. `dolphin_run.sh` extracts it to
 `.runs/NAME/vramio.log`; its two header lines explain the fields. Kinds: `C0` CPU read,
-`A0` image load, `80` move (a,b = source), and the EFB sync (GlesGpu/efbSync.inc,
+`A0` image load, `80` move (a,b = source), and the EFB sync (src/plugins/gpu/gles/efbSync.inc,
 Docs/EFB_SYNC.md): `C1` a = tiles GX drew in the rect, b = tiles no snapshot could fill;
 `C2` a = % of the rect written, b = 1 if the live EFB was copied; `C4` per present, a =
 snapshots on, b = a read has missed. `F1` per vblank and `F5` per GP1 05 (any size):
@@ -181,7 +181,7 @@ How this settled the Spyro speech gaps is in case-studies.md.
 
 ## Broadway performance counters (PERF_PROF_PMC) -- the wrap below is FIXED
 
-`perf_pmc_read()` (`Gamecube/perf_prof.c`) reads PMC1..4 once, at report time, over the
+`perf_pmc_read()` (`src/wii/perf_prof.c`) reads PMC1..4 once, at report time, over the
 whole run. The counters are 32 bits: at 729 MHz a cycle count wraps every ~5.9 s, so on a
 Wii any run longer than that reports the total modulo 2^32 -- meaningless, and it will not
 look wrong. (Found while porting the probe to Wii64, September 2026; Dolphin's numbers hide

@@ -151,7 +151,7 @@ void heap_poison(uint32_t pattern)
    void *chunks[256];
    uint32_t size, n = 0, i;
 
-   /* the fixed regions under the heap (Gamecube/MEM2.h): memory cards, HID, SPU, BIOS */
+   /* the fixed regions under the heap (src/wii/MEM2.h): memory cards, HID, SPU, BIOS */
    for (i = 0; i < (uint32_t)(NEW_MEM2_LO - MEM2_LO) / 4; i++)
       ((uint32_t *)MEM2_LO)[i] = pattern;
    for (size = 64u << 20; size >= 4096 && n < 256; ) {

@@ -1,6 +1,6 @@
 # Cheat engine -- plan (for review, 2026-10-10)
 
-**Status (2026-11-03): still nothing built.** No cheat engine or `.cht` reader in `Gamecube/` (grep
+**Status (2026-11-03): still nothing built.** No cheat engine or `.cht` reader in `src/wii/` (grep
 for gameshark and `.cht`; no commit adds one). It waits on the List and
 Range rows of `Docs/MENU_PLAN.md`; List exists (ce8218c7), Range does not.
 

@@ -22,7 +22,7 @@ that line, from the ELF line table; a block is the address range from one covera
 Per changed function it says EXERCISED, PARTLY (some changed lines ran), NOT EXERCISED, or NOT PROVEN. Changed files
 that can change the DOL but have no coverage data (Makefiles, assembly, data, linker scripts, build scripts, binary
 files, files with no line hunks) are NOT PROVEN as a whole ("OUTSIDE the method"); only files that cannot change the
-DOL are ignored (affects_dol() below; the list follows from how scripts/build.sh and Gamecube/Makefile_Wii work).
+DOL are ignored (affects_dol() below; the list follows from how scripts/build.sh and src/wii/Makefile_Wii work).
 Exit codes: 0 = all changed code was executed and nothing is outside the method, 3 = not, 4 = nothing to judge (no
 difference between the revs, bad revs, or only files that cannot affect the DOL), 5 = not judged because the reference
 was measured on other source or has no line map: never a pass.
@@ -68,20 +68,20 @@ CODE = (".c", ".cpp", ".cc", ".inc", ".h", ".hpp", ".s", ".S")
 #      headers, sources that other sources #include), always;
 #   2. the build itself: scripts/build.sh and its helpers, the Makefiles, linker scripts, specs;
 #   3. any C, C++, assembly or header source anywhere in the repo, in the set or not (conservative: the set comes from ONE
-#      build configuration, and another one, for example with the HTTPS stack, compiles and #includes more: Gamecube/
+#      build configuration, and another one, for example with the HTTPS stack, compiles and #includes more: src/wii/
 #      ra_transport.c includes ../tests/achievement_seed.c there);
 #   4. .gitattributes and .gitmodules (line-ending rules and submodule pins change what a checkout feeds the build);
 #   5. everything else, an unknown file type (a font, a language file, a picture, a binary) included, except the files that are
 #      host-only. Host-only (fifth audit, finding 7) means one of:
 #        - documentation: `*.md` and Docs/ (no build reads it);
 #        - a file under scripts/, tests/, host_tests/, tools/, baselines/, .claude/, .agents/, .runs/, .profiles/, profiles/ or
-#          Gamecube/release/ that nothing which builds the DOL names (`referenced()` below). The build reads files that never show in a
+#          release/sd/wiistation/ that nothing which builds the DOL names (`referenced()` below). The build reads files that never show in a
 #          .d file (an .incbin or bin2o input), so a folder name alone proves nothing: the file counts unless a search of the build
 #          inputs finds no mention of it.
 #      LICENSE, .gitignore, .editorconfig, .cbmignore and build.log are host-only too.
 SRC_EXT = (".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".inc", ".inl", ".s", ".S", ".asm", ".ld", ".specs", ".mk")
 HOST_FOLDERS = ("scripts/", "tests/", "host_tests/", "tools/", "baselines/", ".claude/", ".agents/", ".runs/", ".profiles/",
-                "profiles/", "Gamecube/release/")
+                "profiles/", "release/")
 NO_EFFECT_FILES = {"LICENSE", ".gitignore", ".editorconfig", ".cbmignore", "build.log"}
 BUILD_FILES = {".gitattributes", ".gitmodules"}
 BUILD_SCRIPTS = {"scripts/build.sh", "scripts/tools_env.sh", "scripts/fetch_deps.sh", "scripts/build-ra-https.sh"}
@@ -102,22 +102,22 @@ DEP = {}   # the dependency set of the reference(s) in use (set_deps), {} when a
 # is the aim: a miss is a false PROVEN (blocker), a member that should not be here only a false NOT PROVEN.
 HOST_SIDE = {
     # host-only: written for the host (profile counters, logs, the HBC agent), never read by the guest
-    "Gamecube/perf_prof.c": None, "Gamecube/perf_prof.h": None,            # sampling profiler and the perf.log counters
-    "Gamecube/hb_probe.c": None,                                           # HBC agent probe: slot timing, netlog lines
+    "src/wii/perf_prof.c": None, "src/wii/perf_prof.h": None,            # sampling profiler and the perf.log counters
+    "src/wii/hb_probe.c": None,                                           # HBC agent probe: slot timing, netlog lines
     "deps/hbc_agent/": None,                                               # the HBC agent itself (network, overlay, safety)
-    "Gamecube/lab_net.c": None,                                            # lab-run network client
-    "Gamecube/DEBUG.c": None, "Gamecube/profile.c": None,                  # on-screen debug text and section timers (host clock)
-    "Gamecube/boot_guard.c": None,                                         # start-up watchdog on the host clock
+    "src/wii/lab_net.c": None,                                            # lab-run network client
+    "src/wii/DEBUG.c": None, "src/wii/profile.c": None,                  # on-screen debug text and section timers (host clock)
+    "src/wii/boot_guard.c": None,                                         # start-up watchdog on the host clock
     # host clock: when a frame is waited for, skipped or dropped follows the wall clock, not the emulated one
-    "Gamecube/framecap_wait.c": None,                                      # the sleeping limiter wait (timer alarm)
-    "SoftGPU/oldGpuFps.c": None,                                           # frame limiter and frame skip (timeGetTime)
-    "SoftGPU/drawGX.c": {"timeGetTime", "SoftTimedFrameCap", "CalcFps"},   # Soft Timed's clock, limiter call, fps meter
-    "GlesGpu/gpuPlugin.c": {"FrameSkipGx"},                                # skip decision from the limiter's lateness (FrameSkipBehind)
+    "src/wii/framecap_wait.c": None,                                      # the sleeping limiter wait (timer alarm)
+    "src/plugins/gpu/soft/oldGpuFps.c": None,                                           # frame limiter and frame skip (timeGetTime)
+    "src/plugins/gpu/soft/drawGX.c": {"timeGetTime", "SoftTimedFrameCap", "CalcFps"},   # Soft Timed's clock, limiter call, fps meter
+    "src/plugins/gpu/gles/gpuPlugin.c": {"FrameSkipGx"},                                # skip decision from the limiter's lateness (FrameSkipBehind)
     "cdrom.c": {"cdrNetDefer"},                                            # deferral of a network read ends after NET_DEFER_MAX_MS of wall time
-    "HidController/KernelHID.c": {"HIDUpdateRegisters"},                   # pad poll rate on the host clock
-    "dfsound/xa.c": {"timeGetTime_spu"},                                   # gettimeofday
+    "src/wii/HidController/KernelHID.c": {"HIDUpdateRegisters"},                   # pad poll rate on the host clock
+    "src/plugins/dfsound/xa.c": {"timeGetTime_spu"},                                   # gettimeofday
     "achievements_official.c": {"achievements_official_wait"},             # waits on the network with a wall-clock limit
-    "Gamecube/ra_transport.c": {"system_ms"}, "Gamecube/ach_badge.c": {"now_ms"}, "Gamecube/ach_shot.c": {"us_since"},
+    "src/wii/ra_transport.c": {"system_ms"}, "src/features/achievements/ach_badge.c": {"now_ms"}, "src/features/achievements/ach_shot.c": {"us_since"},
 }
 
 
@@ -141,7 +141,7 @@ def host_side(path, fn):
 # identical A/B record says nothing about them: a changed line is NOT PROVEN, "runs after the record". Same format as HOST_SIDE:
 # path -> None (whole file, or a folder with "/") or the function names. A miss is a false PROVEN, so a member stays when in doubt.
 AFTER_RECORD = {
-    "SoftGPU/drawGX.c": {
+    "src/plugins/gpu/soft/drawGX.c": {
         "gc_vout_vsync",         # pre-retrace callback: rotates FRONT/NEXT and calls VIDEO_SetNextFramebuffer / VIDEO_Flush (scanout phase)
         "gx_vout_mode_changed",  # the copies it issues are in the record (kind 2) but its VIDEO_SetNextFramebuffer / VIDEO_Flush are not
         "gc_vout_disabled",      # black frame to the TV when video is off: scanout only, no copy is recorded
@@ -157,21 +157,21 @@ AFTER_RECORD = {
         "gc_vout_copydone",      # rotates NEXT/BACK, sets new_frame, clears gc_present_pending
         "gx_vout_copydone",      # the same for OpenGX, guarded on gx_present_inflight
     },
-    "Gamecube/vi_encoder.c": None,           # I2C writes to the video encoder: the record has the requested gamma/trap state, not the registers
-    "dfsound/sdl.c": {
+    "src/wii/vi_encoder.c": None,           # I2C writes to the video encoder: the record has the requested gamma/trap state, not the registers
+    "src/plugins/dfsound/sdl.c": {
         "SOUND_FillAudio",       # the SDL callback that takes the ring to the device: drv hashes what was stored, not what is played
         "InitSDL", "DestroySDL", # SDL audio subsystem start and stop
         "sdl_init",              # SDL_OpenAudio spec (rate, format, channels, buffer size, callback) and SDL_PauseAudio(0): the device side
         "sdl_finish",            # SDL_PauseAudio(1) at a game's end
     },
-    "dfsound/cube.c": {
+    "src/plugins/dfsound/cube.c": {
         "cube_callback",         # the AESND DMA callback: the same, hardware side of the stream
         "cube_init", "cube_finish",       # AESND voice allocation, format, frequency, volume, start and stop
         "pauseAudio", "resumeAudio",      # AESND_SetVoiceStop from the menu and the HOME overlay
     },
-    "Gamecube/menu/": None,                  # the menu: runs before and after a game, no vblank record
-    "Gamecube/libgui/Gui.cpp": None,         # the menu's frame loop and fade (VIDEO_SetBlack, VIDEO_WaitVSync)
-    "Gamecube/libgui/GraphicsGX.cpp": {
+    "src/ui/menu/": None,                  # the menu: runs before and after a game, no vblank record
+    "src/ui/libgui/Gui.cpp": None,         # the menu's frame loop and fade (VIDEO_SetBlack, VIDEO_WaitVSync)
+    "src/ui/libgui/GraphicsGX.cpp": {
         "swapBuffers",           # the menu's present (GX_CopyDisp + VIDEO_SetNextFramebuffer + VIDEO_WaitVSync)
         "switchToTVMode",        # the game's TV mode switch: VIDEO_Configure, VIDEO_Flush, the waits (cfg hashes the mode objects, not what the VI ends up doing)
         "?",                     # menu::Graphics::Graphics (func_ranges cannot name a constructor with an initializer list: it is "?"): VIDEO_Init,
@@ -185,7 +185,7 @@ AFTER_RECORD = {
 # side) of a function whose body, at BASE or at NEW, has such a line is NOT PROVEN, whatever the changed line says (in_flight_fn); file
 # scope keeps the per-line rule. A call line that looks bare but continues `int r =` is a use of the value (split_use). A changed line (either side) whose code mentions one
 # of these names, or uses the value returned by gx_vout_render (0 = skipped), is NOT PROVEN. Matched on the code text of the line (comments
-# removed). The names are the async present state of SoftGPU/drawGX.c and what flipEGL (GlesGpu/gpuPlugin.c) derives from it.
+# removed). The names are the async present state of src/plugins/gpu/soft/drawGX.c and what flipEGL (src/plugins/gpu/gles/gpuPlugin.c) derives from it.
 INFLIGHT_RE = re.compile(r"\b(gx_vout_busy|gx_vout_wait_idle|gx_present_inflight|gc_present_pending|new_frame|presentSubmitted|"
                          r"needFlipEGL|lastPresentVbl|pres_skipped)\b")
 RENDER_CALL_RE = re.compile(r"\bgx_vout_render(_t)?\b")
@@ -222,10 +222,10 @@ def after_record(path, fn):
 # cube_feed). Taking it out of the list would let a rewritten ring-full test that has no `cube_queued` call through, and the list cannot tell the two
 # uses apart without parsing, so a behavior-preserving edit of those two lines is reported NOT PROVEN; a behavior-changing one shows as DIFFER.
 BYPASSED = {
-    "dfsound/ratectl.c": None,                 # the whole controller: it does not run (not built) in gate builds
-    "dfsound/resample.c": None,                # the whole file (audit 12): gate builds run the converter at the nominal ratio only, see BYPASS_NOTE
-    "dfsound/sdl.c": {"sdl_busy"},             # reads the queue depth: its only readers are the perf timeline and the SoundTempo pull-back (compiled out)
-    "dfsound/cube.c": {"cube_busy"},           # the same for the AESND ring
+    "src/plugins/dfsound/ratectl.c": None,                 # the whole controller: it does not run (not built) in gate builds
+    "src/plugins/dfsound/resample.c": None,                # the whole file (audit 12): gate builds run the converter at the nominal ratio only, see BYPASS_NOTE
+    "src/plugins/dfsound/sdl.c": {"sdl_busy"},             # reads the queue depth: its only readers are the perf timeline and the SoundTempo pull-back (compiled out)
+    "src/plugins/dfsound/cube.c": {"cube_busy"},           # the same for the AESND ring
 }
 BYPASS_RE = re.compile(r"\b(out_drop|perf_drop_note|perf_feed_stall|iReadPos|cube_queued|CUBE_BUFFERS|ratectl_update|tempo_pull|spu_pulls|"
                        r"ppm|resample_set_ppm|voice_rate|AESND_SetVoiceFrequency)\b|->busy\s*\(")
@@ -235,7 +235,7 @@ BYPASS_RE = re.compile(r"\b(out_drop|perf_drop_note|perf_feed_stall|iReadPos|cub
 # DIFFER (the bypass only stops PROVEN). Its real check is tests/resample_test.c, which drives the real file at ppm that are not 0 (and, run by
 # tests/menu_engine/run.sh, must fail on mutants of the lines above). The text goes into the status of a function of such a file.
 BYPASS_NOTE = {
-    "dfsound/resample.c": "rate-dependent code: an identical A/B cannot prove it, its check is tests/resample_test.c",
+    "src/plugins/dfsound/resample.c": "rate-dependent code: an identical A/B cannot prove it, its check is tests/resample_test.c",
 }
 
 
@@ -271,8 +271,8 @@ def set_context(repo, *revs):
 
 
 def _build_input(p):
-    """a file that builds the DOL: not under a host folder (Gamecube/release/ is searched: the Makefile runs it), unless a build script"""
-    return p in BUILD_SCRIPTS or not p.startswith(tuple(f for f in HOST_FOLDERS if f != "Gamecube/release/"))
+    """a file that builds the DOL: not under a host folder (release/ is searched: the Makefile reads the card's lang/ and fonts/ from it), unless a build script"""
+    return p in BUILD_SCRIPTS or not p.startswith(tuple(f for f in HOST_FOLDERS if f != "release/"))
 
 
 def _mentions(rev, tokens, code_only):

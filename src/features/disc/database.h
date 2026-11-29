@@ -9,7 +9,7 @@ extern "C" {
 #define AUTO_FIX_QUADS_AS_2TRIANGLES 0x200
 #define AUTO_FIX_DINO_CRISIS2        0x400
 #define AUTO_FIX_CHRONO_CROSS        0x2000
-/* OpenGX EFB sync (GlesGpu/efbSync.inc): keep snapshots of drawn frames from the start,
+/* OpenGX EFB sync (src/plugins/gpu/gles/efbSync.inc): keep snapshots of drawn frames from the start,
  * for a game that reads its frames back (default: from its first read that needs one) */
 #define AUTO_FIX_VRAM_READBACK       0x8000
 /* ... or never sync the EFB into VRAM, for a game the sync would harm */

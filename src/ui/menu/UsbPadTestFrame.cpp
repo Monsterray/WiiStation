@@ -25,7 +25,7 @@
  * also named as the HID input it moved (hid_layout.c: Button2, HatUp, AxisZ+), and a full run
  * ends with a suggested controller ini ("suggest:" lines).
  *
- * The reports come from HidController/KernelHID.c (HID_MEM2_PACKET_ADDR, hidProbe). A gamepad
+ * The reports come from src/wii/HidController/KernelHID.c (HID_MEM2_PACKET_ADDR, hidProbe). A gamepad
  * with no controller ini is read by its report descriptor's layout, as in a game. A device
  * whose descriptor names no gamepad input is only read while this page is open (hidRawMode),
  * and then only after it is plugged in again; it is never given to a game. Nothing here

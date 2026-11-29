@@ -40,10 +40,10 @@ noise is what hides the next real one.
 
 These are not style. Do them first.
 
-1. **`SoftGPU/drawGX.c:489,511`** — `drawCircle` and `drawLine` are defined with no return
+1. **`src/plugins/gpu/soft/drawGX.c:489,511`** — `drawCircle` and `drawLine` are defined with no return
    type, so they default to `int` and *conflict with their own declarations*. Four warnings
    between them (`-Wimplicit-int` plus "conflicting types"). Give them the declared type.
-2. **`GlesGpu/gpuPlugin.c`, 18 sites** — objects with internal linkage (`ReadbackEnabled`,
+2. **`src/plugins/gpu/gles/gpuPlugin.c`, 18 sites** — objects with internal linkage (`ReadbackEnabled`,
    `MarkCpuVramWrite`, `g_readbackState` and others) are used from `inline` functions that are
    not `static` (`FinishedVRAMWrite`, `FinishedVRAMRead`). That is a constraint violation in
    C99 and later; it links today because of link-time optimization. Make those helpers
@@ -55,18 +55,18 @@ These are not style. Do them first.
    dropping the flag so the next one cannot slip in. One of them, the `GXTexRegionCallback`
    signature in `GraphicsGX.cpp`, is a const mismatch against libogc's own prototype and
    deserves a real fix rather than a cast.
-4. **`Gamecube/plugins.c:490`, 2 sites** — the netplay table casts `void (*)(netInfo *)` to
+4. **`src/wii/plugins.c:490`, 2 sites** — the netplay table casts `void (*)(netInfo *)` to
    `long (*)(netInfo *)`. Calling through a function pointer of the wrong type is undefined;
    it survives only because this ABI returns in a register the caller then ignores. Fix the
    table's types, or delete the netplay path if it is dead.
 5. **Four `-Wformat=`** — `%x` given a `long`. Harmless where `long` and `int` are both 32 bits,
    which is everywhere this runs, but the correct specifier costs nothing.
-6. **`ppc/ppc.h:45`** — `ppcAlign` is declared `inline` and never defined.
+6. **`src/core/ppc/ppc.h:45`** — `ppcAlign` is declared `inline` and never defined.
 
 ## Group B: one lever, 53 warnings
 
 Fifty-three of the 87 `-Wincompatible-pointer-types` are a single family: `GETLE32` and
-`PUTLE32`, whose definitions in `gpulib/gpu.h` take whatever they are handed and cast it. One
+`PUTLE32`, whose definitions in `src/plugins/gpu/lib/gpu.h` take whatever they are handed and cast it. One
 of them, `PUTLE32`, is visibly broken as written (it assigns to a cast and ignores its second
 argument), which means either nothing uses that definition or its uses are getting a different
 one (the unbuilt `PeopsSoftGPU/swap.h` had one; that folder was deleted 2026-11-29). Work out which definition is in force, give the pair honest
@@ -78,12 +78,12 @@ big-endian target, so a Spyro run comparison before and after is not optional.
 
 `-Wunused-parameter` is the largest group and the least informative. It concentrates where
 signatures are fixed by an interface and a parameter genuinely is not needed: the Lightrec
-adapter (22), `SoftGPU/gpulib_if.c` (10), `Gamecube/plugins.c` (9), and the controller drivers
+adapter (22), `src/plugins/gpu/soft/gpulib_if.c` (10), `src/wii/plugins.c` (9), and the controller drivers
 (8 and 7 in the Wii DRC and HID GameCube back ends). Editing 177 call signatures to add
 `(void)x;` is churn that changes no behaviour and risks typos in code that is otherwise
 correct.
 
-Add `-Wno-unused-parameter` to the `WARN=1` flags in `Gamecube/Makefile_Wii` and
+Add `-Wno-unused-parameter` to the `WARN=1` flags in `src/wii/Makefile_Wii` and
 `Makefile_Wii_Release` instead, with a comment saying why. That alone takes the count from 560
 to under 400 and makes the rest readable.
 

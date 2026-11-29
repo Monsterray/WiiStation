@@ -268,11 +268,11 @@ try:
     files0 = {"cdrom.c": src_bytes, "other.c": b"int other;\n", "Makefile": b"CFLAGS=-O2\n", "asm.s": b"\tblr\n", "hdr.h": b"#define X 1\n",
               "data.dat": b"\0\1\2\3\4", "Docs/a.md": b"a\n", "scripts/tool.py": b"x = 1\n", "scripts/build.sh": b"echo 1\n",
               "scripts/wsx.sh": b"echo 1\n", "scripts/depbundle.sh": b"echo 1\n", "scripts/tools_env.sh": b"echo 1\n",
-              "scripts/fetch_deps.sh": b"echo 1\n", "scripts/build-ra-https.sh": b"echo 1\n", "tests/t.c": b"int t;\n", "Gamecube/release/meta.xml": b"<v>1</v>\n",
+              "scripts/fetch_deps.sh": b"echo 1\n", "scripts/build-ra-https.sh": b"echo 1\n", "tests/t.c": b"int t;\n", "release/sd/wiistation/meta.xml": b"<v>1</v>\n",
               "tests/fixture.txt": b"expected 1\n", "tests/seed.c": b"int seed;\n", "tools/gen.txt": b"g 1\n",
               "uh.h": b"/* uh */\nint uh_k;\n", "plain.h": b"/* plain */\nint plain_k;\n", "deps/foo/x.c": b'#include "../../uh.h"\nint foo;\n'}
     sr = subprocess.run(["git", "-C", ROOT, "show", ref["rev"] + ":tests/achievement_seed.c"], capture_output=True)
-    if sr.returncode == 0:   # the file the HTTPS build compiles into Gamecube/ra_transport.c
+    if sr.returncode == 0:   # the file the HTTPS build compiles into src/wii/ra_transport.c
         files0["tests/achievement_seed.c"] = sr.stdout
 
     def put(files):
@@ -355,7 +355,7 @@ try:
     check("scripts/build.sh (the build runs it)", gate(repo, base, commit_on(base, {"scripts/build.sh": b"echo 2\n"}, "b"), c_base), 3, "build.sh")
     check("docs only", gate(repo, base, commit_on(base, {"Docs/a.md": b"b\n"}, "doc"), c_base), 4, "nothing proven")
     check("scripts/ tooling only (not used by the build)", gate(repo, base, commit_on(base, {"scripts/tool.py": b"x = 2\n"}, "t"), c_base), 4, "nothing proven")
-    check("tests/ non-source fixture and release packaging only", gate(repo, base, commit_on(base, {"tests/fixture.txt": b"expected 2\n", "Gamecube/release/meta.xml": b"<v>2</v>\n",
+    check("tests/ non-source fixture and release packaging only", gate(repo, base, commit_on(base, {"tests/fixture.txt": b"expected 2\n", "release/sd/wiistation/meta.xml": b"<v>2</v>\n",
                                                                                                   "tools/gen.txt": b"g 2\n"}, "tr"), c_base), 4, "nothing proven")
     got = gate(repo, base, commit_on(base, {"tests/t.c": b"int t = 1;\n"}, "tc"), c_base)   # finding C: C source anywhere can reach the DOL
     check("a changed tests/t.c is a source change: NOT PROVEN (finding C)", got, 3, "tests/t.c", "nothing proven")
@@ -779,7 +779,7 @@ try:
 
     # finding 2: a deps/ header that instrumented and uninstrumented objects both include
     dsh = os.path.join(tmp, "shared_bundle.txt")
-    open(dsh, "w", newline="\n").write("#ROOT C:/b\n#D Gamecube/build_debug/a.d\nGamecube/build_debug/a.o: C:/b/Gamecube/a.c C:/b/deps/lightrec/lightrec.h\n"
+    open(dsh, "w", newline="\n").write("#ROOT C:/b\n#D build/debug/a.d\nGamecube/build_debug/a.o: C:/b/Gamecube/a.c C:/b/deps/lightrec/lightrec.h\n"
                                        "#D deps/lightrec/obj/l.d\ndeps/lightrec/obj/l.o: C:/b/deps/lightrec/l.c C:/b/deps/lightrec/lightrec.h\n")
     dp = cov_gate.depset.parse(dsh)
     check_true("depset.parse: a deps/ header shared by instrumented and uninstrumented objects is in uninst, the rest of deps/ is not",
@@ -795,12 +795,12 @@ try:
     H0 = "int g;\nvoid f(void)\n{\n\tg = 1;\n\tg = 2;\n}\n"
     H1 = H0.replace("g = 2;", "g = 3;")
     tcase("host-side control: the same change in an ordinary file, every line ran: PROVEN", {"foo.c": H0}, {"foo.c": H1}, 0, "every changed line with code ran", HS)
-    tcase("host-side (audit 6): a ran line changed in framecap_wait.c (host clock): NOT PROVEN", {"Gamecube/framecap_wait.c": H0}, {"Gamecube/framecap_wait.c": H1}, 3, HS)
-    tcase("  ... without --new-cov too", {"Gamecube/framecap_wait.c": H0}, {"Gamecube/framecap_wait.c": H1}, 3, HS, newcov=False)
-    tcase("  ... a line only deleted (old side)", {"Gamecube/hb_probe.c": H0}, {"Gamecube/hb_probe.c": H0.replace("\tg = 2;\n", "")}, 3, HS)
-    tcase("  ... a line only added (new side)", {"Gamecube/perf_prof.c": H1.replace("\tg = 3;\n", "")}, {"Gamecube/perf_prof.c": H1}, 3, HS)
+    tcase("host-side (audit 6): a ran line changed in framecap_wait.c (host clock): NOT PROVEN", {"src/wii/framecap_wait.c": H0}, {"src/wii/framecap_wait.c": H1}, 3, HS)
+    tcase("  ... without --new-cov too", {"src/wii/framecap_wait.c": H0}, {"src/wii/framecap_wait.c": H1}, 3, HS, newcov=False)
+    tcase("  ... a line only deleted (old side)", {"src/wii/hb_probe.c": H0}, {"src/wii/hb_probe.c": H0.replace("\tg = 2;\n", "")}, 3, HS)
+    tcase("  ... a line only added (new side)", {"src/wii/perf_prof.c": H1.replace("\tg = 3;\n", "")}, {"src/wii/perf_prof.c": H1}, 3, HS)
     tcase("  ... a file in a host folder (deps/hbc_agent/)", {"deps/hbc_agent/sdk/a.c": H0}, {"deps/hbc_agent/sdk/a.c": H1}, 3, HS)
-    tcase("  ... a comment-only edit of a host-side file is still no change", {"Gamecube/framecap_wait.c": H0}, {"Gamecube/framecap_wait.c": H0.replace("g = 1;", "g = 1; /* x */")}, 4, "no measurable code change")
+    tcase("  ... a comment-only edit of a host-side file is still no change", {"src/wii/framecap_wait.c": H0}, {"src/wii/framecap_wait.c": H0.replace("g = 1;", "g = 1; /* x */")}, 4, "no measurable code change")
     HF0 = "int g;\nvoid other(void)\n{\n\tg = 1;\n\tg = 2;\n}\nvoid cdrNetDefer(void)\n{\n\tg = 4;\n\tg = 5;\n}\n"
     tcase("host-side function: a change in cdrNetDefer of cdrom.c: NOT PROVEN", {"cdrom.c": HF0}, {"cdrom.c": HF0.replace("g = 5;", "g = 6;")}, 3, HS)
     tcase("  ... control: the same change in another function of cdrom.c: PROVEN", {"cdrom.c": HF0}, {"cdrom.c": HF0.replace("g = 2;", "g = 3;")}, 0, "every changed line with code ran", HS)
@@ -823,35 +823,35 @@ try:
     # VSG5 audit: code that runs AFTER the record (AFTER_RECORD): the picture/audio were recorded before it, so an identical A/B says nothing
     AR = "runs after the record"
     tcase("after-record control: an ordinary file, every line ran: PROVEN", {"foo.c": H0}, {"foo.c": H1}, 0, "every changed line with code ran", AR)
-    tcase("after-record: a ran line changed in vi_encoder.c (whole file: I2C writes): NOT PROVEN", {"Gamecube/vi_encoder.c": H0}, {"Gamecube/vi_encoder.c": H1}, 3, AR)
-    tcase("  ... without --new-cov too", {"Gamecube/vi_encoder.c": H0}, {"Gamecube/vi_encoder.c": H1}, 3, AR, newcov=False)
-    tcase("  ... a line only deleted (old side)", {"Gamecube/vi_encoder.c": H0}, {"Gamecube/vi_encoder.c": H0.replace("\tg = 2;\n", "")}, 3, AR)
-    tcase("  ... a line only added (new side)", {"Gamecube/vi_encoder.c": H1.replace("\tg = 3;\n", "")}, {"Gamecube/vi_encoder.c": H1}, 3, AR)
-    tcase("  ... a comment-only edit is still no change", {"Gamecube/vi_encoder.c": H0}, {"Gamecube/vi_encoder.c": H0.replace("g = 1;", "g = 1; /* x */")}, 4, "no measurable code change")
-    tcase("after-record: a file in the menu folder (Gamecube/menu/)", {"Gamecube/menu/MainFrame.cpp": H0}, {"Gamecube/menu/MainFrame.cpp": H1}, 3, AR)
-    tcase("after-record: libgui/Gui.cpp (the menu's frame loop and fade)", {"Gamecube/libgui/Gui.cpp": H0}, {"Gamecube/libgui/Gui.cpp": H1}, 3, AR)
+    tcase("after-record: a ran line changed in vi_encoder.c (whole file: I2C writes): NOT PROVEN", {"src/wii/vi_encoder.c": H0}, {"src/wii/vi_encoder.c": H1}, 3, AR)
+    tcase("  ... without --new-cov too", {"src/wii/vi_encoder.c": H0}, {"src/wii/vi_encoder.c": H1}, 3, AR, newcov=False)
+    tcase("  ... a line only deleted (old side)", {"src/wii/vi_encoder.c": H0}, {"src/wii/vi_encoder.c": H0.replace("\tg = 2;\n", "")}, 3, AR)
+    tcase("  ... a line only added (new side)", {"src/wii/vi_encoder.c": H1.replace("\tg = 3;\n", "")}, {"src/wii/vi_encoder.c": H1}, 3, AR)
+    tcase("  ... a comment-only edit is still no change", {"src/wii/vi_encoder.c": H0}, {"src/wii/vi_encoder.c": H0.replace("g = 1;", "g = 1; /* x */")}, 4, "no measurable code change")
+    tcase("after-record: a file in the menu folder (src/ui/menu/)", {"src/ui/menu/MainFrame.cpp": H0}, {"src/ui/menu/MainFrame.cpp": H1}, 3, AR)
+    tcase("after-record: libgui/Gui.cpp (the menu's frame loop and fade)", {"src/ui/libgui/Gui.cpp": H0}, {"src/ui/libgui/Gui.cpp": H1}, 3, AR)
     AF0 = "int g;\nvoid other(void)\n{\n\tg = 1;\n\tg = 2;\n}\nvoid FUNC(void)\n{\n\tg = 4;\n\tg = 5;\n}\n"
-    for path, fn in (("SoftGPU/drawGX.c", "gc_vout_vsync"), ("SoftGPU/drawGX.c", "gx_vout_mode_changed"), ("SoftGPU/drawGX.c", "gc_vout_disabled"),
-                     ("SoftGPU/drawGX.c", "gx_vout_wait_idle"), ("SoftGPU/drawGX.c", "gx_vout_busy"), ("dfsound/sdl.c", "SOUND_FillAudio"),
-                     ("dfsound/cube.c", "cube_callback"), ("Gamecube/libgui/GraphicsGX.cpp", "swapBuffers"),
+    for path, fn in (("src/plugins/gpu/soft/drawGX.c", "gc_vout_vsync"), ("src/plugins/gpu/soft/drawGX.c", "gx_vout_mode_changed"), ("src/plugins/gpu/soft/drawGX.c", "gc_vout_disabled"),
+                     ("src/plugins/gpu/soft/drawGX.c", "gx_vout_wait_idle"), ("src/plugins/gpu/soft/drawGX.c", "gx_vout_busy"), ("src/plugins/dfsound/sdl.c", "SOUND_FillAudio"),
+                     ("src/plugins/dfsound/cube.c", "cube_callback"), ("src/ui/libgui/GraphicsGX.cpp", "swapBuffers"),
                      # audit 8, B1: output setup that runs in every chain
-                     ("SoftGPU/drawGX.c", "gc_vout_open"), ("SoftGPU/drawGX.c", "gx_vout_open"),
+                     ("src/plugins/gpu/soft/drawGX.c", "gc_vout_open"), ("src/plugins/gpu/soft/drawGX.c", "gx_vout_open"),
                      # audit 9: the copy-done IRQ rotation runs in gate builds but is not in the record
-                     ("SoftGPU/drawGX.c", "gc_vout_copydone"), ("SoftGPU/drawGX.c", "gx_vout_copydone"),
-                     ("Gamecube/libgui/GraphicsGX.cpp", "switchToTVMode"),
-                     ("dfsound/sdl.c", "sdl_init"), ("dfsound/sdl.c", "sdl_finish"), ("dfsound/sdl.c", "InitSDL"), ("dfsound/sdl.c", "DestroySDL"),
-                     ("dfsound/cube.c", "cube_init"), ("dfsound/cube.c", "cube_finish"), ("dfsound/cube.c", "pauseAudio"), ("dfsound/cube.c", "resumeAudio")):
+                     ("src/plugins/gpu/soft/drawGX.c", "gc_vout_copydone"), ("src/plugins/gpu/soft/drawGX.c", "gx_vout_copydone"),
+                     ("src/ui/libgui/GraphicsGX.cpp", "switchToTVMode"),
+                     ("src/plugins/dfsound/sdl.c", "sdl_init"), ("src/plugins/dfsound/sdl.c", "sdl_finish"), ("src/plugins/dfsound/sdl.c", "InitSDL"), ("src/plugins/dfsound/sdl.c", "DestroySDL"),
+                     ("src/plugins/dfsound/cube.c", "cube_init"), ("src/plugins/dfsound/cube.c", "cube_finish"), ("src/plugins/dfsound/cube.c", "pauseAudio"), ("src/plugins/dfsound/cube.c", "resumeAudio")):
         t0 = AF0.replace("FUNC", fn)
         tcase("after-record function: %s in %s: NOT PROVEN" % (fn, path), {path: t0}, {path: t0.replace("g = 5;", "g = 6;")}, 3, AR)
-    tcase("  ... control: another function of the same file: PROVEN", {"SoftGPU/drawGX.c": AF0.replace("FUNC", "gc_vout_vsync")},
-          {"SoftGPU/drawGX.c": AF0.replace("FUNC", "gc_vout_vsync").replace("g = 2;", "g = 3;")}, 0, "every changed line with code ran", AR)
+    tcase("  ... control: another function of the same file: PROVEN", {"src/plugins/gpu/soft/drawGX.c": AF0.replace("FUNC", "gc_vout_vsync")},
+          {"src/plugins/gpu/soft/drawGX.c": AF0.replace("FUNC", "gc_vout_vsync").replace("g = 2;", "g = 3;")}, 0, "every changed line with code ran", AR)
     tcase("  ... the same function name in another file is no member", {"other.c": AF0.replace("FUNC", "gc_vout_vsync")},
           {"other.c": AF0.replace("FUNC", "gc_vout_vsync").replace("g = 5;", "g = 6;")}, 0, "every changed line with code ran", AR)
-    tcase("  ... a host-side function of the same file keeps its own reason (drawGX.c timeGetTime)", {"SoftGPU/drawGX.c": AF0.replace("FUNC", "timeGetTime")},
-          {"SoftGPU/drawGX.c": AF0.replace("FUNC", "timeGetTime").replace("g = 5;", "g = 6;")}, 3, HS)
+    tcase("  ... a host-side function of the same file keeps its own reason (drawGX.c timeGetTime)", {"src/plugins/gpu/soft/drawGX.c": AF0.replace("FUNC", "timeGetTime")},
+          {"src/plugins/gpu/soft/drawGX.c": AF0.replace("FUNC", "timeGetTime").replace("g = 5;", "g = 6;")}, 3, HS)
     CT = "namespace menu {\nGraphics::Graphics(int r)\n\t: a(r)\n{\n\tg = 4;\n\tg = 5;\n}\n}\n"   # menu::Graphics::Graphics: func_ranges calls it "?"
-    tcase("after-record (audit 8, B1): the body of menu::Graphics::Graphics (VIDEO_Configure): NOT PROVEN", {"Gamecube/libgui/GraphicsGX.cpp": CT},
-          {"Gamecube/libgui/GraphicsGX.cpp": CT.replace("g = 5;", "g = 6;")}, 3, AR)
+    tcase("after-record (audit 8, B1): the body of menu::Graphics::Graphics (VIDEO_Configure): NOT PROVEN", {"src/ui/libgui/GraphicsGX.cpp": CT},
+          {"src/ui/libgui/GraphicsGX.cpp": CT.replace("g = 5;", "g = 6;")}, 3, AR)
     # audit 8, B2: code that depends on a present in flight (gate builds present synchronously)
     PF0 = "int g;\nvoid f(void)\n{\n\tg = 1;\n\tg = 2;\n}\n"
     PFS = "depends on a present in flight"
@@ -905,11 +905,11 @@ try:
     BP = "bypassed in gate builds: the feed is lossless and the ratio pinned"
     BP0 = "int g;\nvoid other(void)\n{\n\tg = 1;\n\tg = 2;\n}\nvoid FUNC(void)\n{\n\tg = 4;\n\tg = 5;\n}\n"
     tcase("bypass control: an ordinary file, every line ran: PROVEN", {"foo.c": H0}, {"foo.c": H1}, 0, "every changed line with code ran", BP)
-    tcase("bypass: a ran line changed in ratectl.c (whole file: pinned in gate builds): NOT PROVEN", {"dfsound/ratectl.c": H0}, {"dfsound/ratectl.c": H1}, 3, BP)
-    tcase("  ... without --new-cov too", {"dfsound/ratectl.c": H0}, {"dfsound/ratectl.c": H1}, 3, BP, newcov=False)
-    tcase("  ... a line only deleted (old side)", {"dfsound/ratectl.c": H0}, {"dfsound/ratectl.c": H0.replace("\tg = 2;\n", "")}, 3, BP)
-    tcase("  ... a line only added (new side)", {"dfsound/ratectl.c": H1.replace("\tg = 3;\n", "")}, {"dfsound/ratectl.c": H1}, 3, BP)
-    for path, fn in (("dfsound/sdl.c", "sdl_busy"), ("dfsound/cube.c", "cube_busy")):
+    tcase("bypass: a ran line changed in ratectl.c (whole file: pinned in gate builds): NOT PROVEN", {"src/plugins/dfsound/ratectl.c": H0}, {"src/plugins/dfsound/ratectl.c": H1}, 3, BP)
+    tcase("  ... without --new-cov too", {"src/plugins/dfsound/ratectl.c": H0}, {"src/plugins/dfsound/ratectl.c": H1}, 3, BP, newcov=False)
+    tcase("  ... a line only deleted (old side)", {"src/plugins/dfsound/ratectl.c": H0}, {"src/plugins/dfsound/ratectl.c": H0.replace("\tg = 2;\n", "")}, 3, BP)
+    tcase("  ... a line only added (new side)", {"src/plugins/dfsound/ratectl.c": H1.replace("\tg = 3;\n", "")}, {"src/plugins/dfsound/ratectl.c": H1}, 3, BP)
+    for path, fn in (("src/plugins/dfsound/sdl.c", "sdl_busy"), ("src/plugins/dfsound/cube.c", "cube_busy")):
         t0 = BP0.replace("FUNC", fn)
         tcase("bypass function: %s in %s: NOT PROVEN" % (fn, path), {path: t0}, {path: t0.replace("g = 5;", "g = 6;")}, 3, BP)
         tcase("  ... control: another function of %s: PROVEN" % path, {path: t0}, {path: t0.replace("g = 2;", "g = 3;")}, 0, "every changed line with code ran", BP)
@@ -925,21 +925,21 @@ try:
     tcase("  ... `busy` as a plain name is no member (gx_vout_busy has its own rule; this is a control)", {"foo.c": PF0}, {"foo.c": PF0.replace("g = 2;", "g = busy;")}, 0, "every changed line with code ran", BP)
     # the rule is per LINE: the store and its hash in sdl_feed ARE in the record, so a changed line next to the ring-full test stays provable
     SF0 = "int g;\nvoid sdl_feed(void)\n{\n\tg = 1;\n\tif (g == iReadPos) g = 4;\n\tg = 2;\n}\n"
-    tcase("bypass is per line: a recorded line of sdl_feed changed, the ring-full test untouched: PROVEN", {"dfsound/sdl.c": SF0},
-          {"dfsound/sdl.c": SF0.replace("g = 2;", "g = 3;")}, 0, "every changed line with code ran", BP)
-    tcase("  ... the ring-full test itself changed: NOT PROVEN", {"dfsound/sdl.c": SF0}, {"dfsound/sdl.c": SF0.replace("g == iReadPos", "g != iReadPos")}, 3, BP)
+    tcase("bypass is per line: a recorded line of sdl_feed changed, the ring-full test untouched: PROVEN", {"src/plugins/dfsound/sdl.c": SF0},
+          {"src/plugins/dfsound/sdl.c": SF0.replace("g = 2;", "g = 3;")}, 0, "every changed line with code ran", BP)
+    tcase("  ... the ring-full test itself changed: NOT PROVEN", {"src/plugins/dfsound/sdl.c": SF0}, {"src/plugins/dfsound/sdl.c": SF0.replace("g == iReadPos", "g != iReadPos")}, 3, BP)
     # the ppm lines of cube_feed (the rate path: audit 10's own audit): per line, the recorded store next to them stays provable
     CF0 = "int g;\nvoid cube_feed(void)\n{\n\tg = 1;\n\tg = 2;\n\tg = 4;\n}\n"
-    tcase("bypass is per line: a ppm line of cube_feed changed (the rate nudge): NOT PROVEN", {"dfsound/cube.c": CF0}, {"dfsound/cube.c": CF0.replace("g = 4;", "g = ppm * 2;")}, 3, BP)
-    tcase("  ... the hz line of cube_feed (voice frequency from ppm)", {"dfsound/cube.c": CF0}, {"dfsound/cube.c": CF0.replace("g = 4;", "g = (1000000 + ppm) / 1000000;")}, 3, BP)
-    tcase("  ... the recorded store next to it changed: PROVEN", {"dfsound/cube.c": CF0}, {"dfsound/cube.c": CF0.replace("g = 2;", "g = 3;")}, 0, "every changed line with code ran", BP)
+    tcase("bypass is per line: a ppm line of cube_feed changed (the rate nudge): NOT PROVEN", {"src/plugins/dfsound/cube.c": CF0}, {"src/plugins/dfsound/cube.c": CF0.replace("g = 4;", "g = ppm * 2;")}, 3, BP)
+    tcase("  ... the hz line of cube_feed (voice frequency from ppm)", {"src/plugins/dfsound/cube.c": CF0}, {"src/plugins/dfsound/cube.c": CF0.replace("g = 4;", "g = (1000000 + ppm) / 1000000;")}, 3, BP)
+    tcase("  ... the recorded store next to it changed: PROVEN", {"src/plugins/dfsound/cube.c": CF0}, {"src/plugins/dfsound/cube.c": CF0.replace("g = 2;", "g = 3;")}, 0, "every changed line with code ran", BP)
     section("a12resample")
-    # audit 12: ALL of dfsound/resample.c is bypassed (audits 10, 11 and 12 each found another line that consumes the pinned ratio: the ppm math, `step`/`st`, the
+    # audit 12: ALL of src/plugins/dfsound/resample.c is bypassed (audits 10, 11 and 12 each found another line that consumes the pinned ratio: the ppm math, `step`/`st`, the
     # output bound `n < max_out`, the chunk size). A gate build runs the resampler at the nominal ratio only; its real check is tests/resample_test.c.
     RS0 = ("static unsigned int phase, step;\nint run(int in_frames, unsigned int st, int max_out)\n{\n\tint n = 0;\n\tphase += st;\n\twhile (n < max_out)\n\t\tn++;\n"
            "\treturn n;\n}\nvoid feed(void)\n{\n\tunsigned int st;\n\tint chunk = 512;\n\tst = step;\n\trun(chunk, st, 576);\n}\n"
            "void resample_set_ppm(int ppm)\n{\n\tstep = 1000000 + ppm;\n}\n")
-    RP = "dfsound/resample.c"
+    RP = "src/plugins/dfsound/resample.c"
     RN = "tests/resample_test.c"
     BPR = BP + " (rate-dependent code: an identical A/B cannot prove it, its check is " + RN + "; "   # the reason with the note, in the report line
     for what, a_, b_ in (("`phase += st` -> `phase += SINC` (rate control gone in release, the gate record the same)", "phase += st;", "phase += SINC;"),
@@ -954,10 +954,10 @@ try:
     tcase("  ... a line deleted (old side)", {RP: RS0}, {RP: RS0.replace("\tphase += st;\n", "")}, 3, BPR)
     tcase("  ... a line added (new side)", {RP: RS0.replace("\tphase += st;\n", "")}, {RP: RS0}, 3, BPR)
     tcase("  ... without --new-cov too", {RP: RS0}, {RP: RS0.replace("n < max_out", "n < 560")}, 3, BPR, newcov=False)
-    tcase("  ... control: a line in another dfsound file stays PROVEN when it ran", {"dfsound/spu_x.c": RS0}, {"dfsound/spu_x.c": RS0.replace("n++;", "n += 1;")}, 0, "every changed line with code ran", BP)
+    tcase("  ... control: a line in another dfsound file stays PROVEN when it ran", {"src/plugins/dfsound/spu_x.c": RS0}, {"src/plugins/dfsound/spu_x.c": RS0.replace("n++;", "n += 1;")}, 0, "every changed line with code ran", BP)
     tcase("  ... control: the same lines in a file of another folder are no member", {"foo/resample.c": RS0}, {"foo/resample.c": RS0.replace("n < max_out", "n < 560")}, 0, "every changed line with code ran", BP)
     rs_src = open(os.path.join(ROOT, RP), encoding="latin-1").read()
-    check_true("BYPASSED: dfsound/resample.c is listed as a whole file, with a note that names its real check",
+    check_true("BYPASSED: src/plugins/dfsound/resample.c is listed as a whole file, with a note that names its real check",
                cov_gate.BYPASSED.get(RP, 0) is None and RN in cov_gate.BYPASS_NOTE.get(RP, ""))
     check_true("BYPASS_NOTE: the real check exists and includes resample.c (and the mutants run.sh feeds it are still in the file)",
                os.path.isfile(os.path.join(ROOT, RN)) and "RESAMPLE_SRC" in open(os.path.join(ROOT, RN), encoding="latin-1").read()
@@ -972,7 +972,7 @@ try:
             have = {r[0] for r in cov_gate.func_ranges(open(fp, encoding="latin-1").read())}
             br_bad += ["%s:%s" % (p, f) for f in fns if f not in have]
     check_true("BYPASSED: every listed file and function exists in this tree (update the list when one is renamed)", not br_bad, str(br_bad))
-    srcs = "".join(open(os.path.join(ROOT, p), encoding="latin-1").read() for p in ("dfsound/sdl.c", "dfsound/cube.c", "dfsound/dfspu.c", "dfsound/ratectl.c", "dfsound/resample.c", "Gamecube/perf_prof.h"))
+    srcs = "".join(open(os.path.join(ROOT, p), encoding="latin-1").read() for p in ("src/plugins/dfsound/sdl.c", "src/plugins/dfsound/cube.c", "src/plugins/dfsound/dfspu.c", "src/plugins/dfsound/ratectl.c", "src/plugins/dfsound/resample.c", "src/wii/perf_prof.h"))
     names = [n for n in re.findall(r"[A-Za-z_]\w*", cov_gate.BYPASS_RE.pattern.replace("->busy", "").replace("\\b", "")) if n not in ("s", "tempo_pull")]   # tempo_pull: only in bases from ed5a9831 to 711588dc
     check_true("BYPASS_RE: every name it lists appears in the audio sources (update it when one is renamed)", all(n in srcs for n in names), str([n for n in names if n not in srcs]))
     check_true("BYPASS_RE: the `->busy(` form is used by DF_SPUasync", "out_current->busy()" in srcs)
@@ -1055,21 +1055,21 @@ try:
                [bool(re.search(AESND_PAT, t)) for t in ("AESND_SetVoiceFrequency(voice, hz);", "AESND_SetVoiceFrequency (v, hz);", "AESND_SetVoiceFrequency", "AESND_SetVoiceFrequency(voice, voice_rate);",
                                                        "AESND_SetVoiceFrequency( v , voice_rate );")] == [True, True, True, False, False])
     wiring = {}
-    for f, call in (("dfsound/sdl.c", r"\bratectl_update\b"), ("dfsound/sdl.c", r"\bresample_set_ppm\b"),
-                    ("dfsound/cube.c", r"\bratectl_update\b"), ("dfsound/cube.c", r"\bresample_set_ppm\b"), ("dfsound/cube.c", AESND_PAT),
-                    ("dfsound/dfspu.c", r"\biTempo\b"), ("dfsound/ratectl.c", r"\bratectl_update\b")):
+    for f, call in (("src/plugins/dfsound/sdl.c", r"\bratectl_update\b"), ("src/plugins/dfsound/sdl.c", r"\bresample_set_ppm\b"),
+                    ("src/plugins/dfsound/cube.c", r"\bratectl_update\b"), ("src/plugins/dfsound/cube.c", r"\bresample_set_ppm\b"), ("src/plugins/dfsound/cube.c", AESND_PAT),
+                    ("src/plugins/dfsound/dfspu.c", r"\biTempo\b"), ("src/plugins/dfsound/ratectl.c", r"\bratectl_update\b")):
         wiring[(f, call)] = gate_sites(rd(f), call)
     bad_sites = {"%s %s" % k: [ln for ln, g in v if not g] for k, v in wiring.items() if not v or not all(g for _, g in v)}
     check_true("gate builds: every mention of the rate path (ratectl_update, resample_set_ppm, the voice-frequency write, the SoundTempo pull-back) is in the first branch of #if !PERF_PROF_GATE, no #else path to it, and each is found",
                not bad_sites, str(bad_sites))
     section(None)
     check_true("gate builds: the driver feeds wait for the consumer (perf_feed_stall) and the pull-back is gone",
-               "perf_feed_stall(&stall_t0)" in rd("dfsound/sdl.c") and "perf_feed_stall(&stall_t0)" in rd("dfsound/cube.c") and "tempo_pull" not in rd("dfsound/dfspu.c"))
+               "perf_feed_stall(&stall_t0)" in rd("src/plugins/dfsound/sdl.c") and "perf_feed_stall(&stall_t0)" in rd("src/plugins/dfsound/cube.c") and "tempo_pull" not in rd("src/plugins/dfsound/dfspu.c"))
 
     # finding 4: the scanner reads these definitions (and says "?" for the ones it cannot read)
     fr = lambda t: [r[0] for r in cov_gate.func_ranges(t)]
     B = "\n{\n\treturn 0;\n}\n"
-    check_true("func_ranges: a function that returns a function pointer is found by its name (SoftGPU/acc.c)", fr("void (**acc_prim_table(void))(unsigned char *)" + B) == ["acc_prim_table"])
+    check_true("func_ranges: a function that returns a function pointer is found by its name (src/plugins/gpu/soft/acc.c)", fr("void (**acc_prim_table(void))(unsigned char *)" + B) == ["acc_prim_table"])
     check_true("func_ranges: operator()", fr("bool Foo::operator()(int a) const" + B) == ["operator()"])
     check_true("func_ranges: operator==", fr("bool operator==(const Foo &a, const Foo &b)" + B) == ["operator=="])
     check_true("func_ranges: noexcept(true) after the parameters", fr("int f(int a) noexcept(true)" + B) == ["f"])
@@ -1079,7 +1079,7 @@ try:
                     ("K&R parameter declarations", "int f(a, b)\nint a;\nchar b;" + B), ("a try block", "int f(int a) try" + B + "catch (...) { return 1; }\n")):
         check_true("func_ranges: %s -> \"?\" (unreadable header)" % what, fr(t) and set(fr(t)) == {"?"}, str(cov_gate.func_ranges(t)))
     # scanner noise (the false "?" ranges of the repo): braces that open no function
-    check_true("func_ranges noise: `#if` duplicated initializers, `{` after `};` (Gamecube/PlugPAD.c)",
+    check_true("func_ranges noise: `#if` duplicated initializers, `{` after `};` (src/wii/PlugPAD.c)",
                fr("static int *tab[] =\n#if A\n{ &a, &b,\n };\n#else\n{ &a,\n };\n#endif\nint f(void)" + B) == ["f"])
     check_true("func_ranges noise: a nested initializer after calls (gc_input/controller-*.c)",
                fr("struct T t = {\n\t0,\n\tsizeof(a)/sizeof(a[0]),\n\ta,\n\t{ .x = &b[1] },\n};\nint f(void)" + B) == ["f"])

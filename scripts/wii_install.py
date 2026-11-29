@@ -8,12 +8,12 @@ Run it as a bench-queue job (it talks to HBC on the Wii):
 It stages, in .runs/wii_install/, what a release zip holds, and uploads it with hbc-reborn's
 `hbc.py sync` (only new or changed files go over: size, then CRC-32; nothing on the card is
 deleted, so the user's settings, saves and games stay):
-  sd:/apps/WiiStation/      boot.dol (Gamecube/WiiSXRX_Release.dol), meta.xml, icon.png
+  sd:/apps/WiiStation/      boot.dol (build/WiiSXRX_Release.dol), meta.xml, icon.png
                             (meta.xml stamped: version "5.16.0-dev <commit>[+]", date = the DOL's;
                             HBC then shows which build is installed. --production keeps it as is)
-  sd:/wiistation/controllers/  the HID controller files (Gamecube/release/controllers)
-  sd:/wiistation/fonts/        En.dat, the menu fonts (fonts/menu) and the language fonts (fonts/*.zip)
-  sd:/wiistation/lang/         the menu languages (lang/)
+  sd:/wiistation/controllers/  the HID controller files (release/sd/wiistation/controllers)
+  sd:/wiistation/fonts/        En.dat, the menu fonts (release/sd/wiistation/fonts/menu) and the language fonts (release/sd/wiistation/fonts/*.zip)
+  sd:/wiistation/lang/         the menu languages (release/sd/wiistation/lang/)
   sd:/wiistation/example_settings.ini  every setting, with its default and what it does
   sd:/wiistation/achievements/cacert.pem  the CA bundle Official mode trusts, pinned
                             (scripts/ra_ca_bundle.py: a bundle that is not the pinned one is refused)
@@ -27,7 +27,7 @@ only when he asks for it, run directly (not through the bench queue): it first c
 idle on his TV (no app running), then writes sd:/apps/WiiStation (boot.dol, meta.xml, icon.png)
 and nothing else -- not sd:/wiistation, where his settings, saves and cards live; no deletes.
 
---play-build installs the play build (Gamecube/WiiSXRX_play.dol, `wsx.sh build debug play`;
+--play-build installs the play build (build/WiiSXRX_play.dol, `wsx.sh build debug play`;
 Docs/DEBUG_PLAY.md) as a second HBC app beside the normal one: sd:/apps/WiiStationDebug/ with
 the same icon and a meta.xml named "WiiStation (debug)", always version-stamped. The normal app
 is not touched. With --production too, that folder is all it writes. The build writes its logs
@@ -84,7 +84,7 @@ def stage(dol, dev=True, folder="WiiStation", root=STAGE):
     app.mkdir(parents=True)
     shutil.copy2(dol, app / "boot.dol")
     for f in ("meta.xml", "icon.png"):
-        shutil.copy2(REPO / "Gamecube/release/apps/WiiStation" / f, app / f)
+        shutil.copy2(REPO / "release/sd/apps/WiiStation" / f, app / f)
     if folder != "WiiStation":   # the play build: its own name in HBC's list
         meta = app / "meta.xml"
         meta.write_text(meta.read_text(encoding="utf-8").replace(
@@ -96,11 +96,11 @@ def stage(dol, dev=True, folder="WiiStation", root=STAGE):
     if dev:   # the production Wii keeps the release meta.xml
         v = re.search(r"<version>([^<]*)", stamp_meta(app / "meta.xml", dol)).group(1)
         print(f"meta.xml version: {v}", flush=True)
-    shutil.copytree(REPO / "Gamecube/release/controllers", STAGE / "wiistation" / "controllers")
+    shutil.copytree(REPO / "release/sd/wiistation/controllers", STAGE / "wiistation" / "controllers")
     fonts = STAGE / "wiistation" / "fonts"
     fonts.mkdir(parents=True)
-    shutil.copy2(REPO / "fonts/En.dat", fonts)
-    for f in (REPO / "fonts/menu").glob("*.dat"):
+    shutil.copy2(REPO / "release/sd/wiistation/fonts/En.dat", fonts)
+    for f in (REPO / "release/sd/wiistation/fonts/menu").glob("*.dat"):
         shutil.copy2(f, fonts)
     for z in (REPO / "fonts").glob("*.zip"):
         zipfile.ZipFile(z).extractall(fonts)
@@ -116,7 +116,7 @@ def stage_extras(root=STAGE):
     from ra_ca_bundle import BUNDLE, verify_pin
     verify_pin()
     (root / "wiistation" / "achievements").mkdir(parents=True, exist_ok=True)
-    shutil.copy2(REPO / "Gamecube/release/example_settings.ini", root / "wiistation")
+    shutil.copy2(REPO / "release/sd/wiistation/example_settings.ini", root / "wiistation")
     shutil.copy2(BUNDLE, root / "wiistation" / "achievements")
 
 
@@ -146,7 +146,7 @@ def main():
     if o.setup_folders and not o.production:
         ap.error("--setup-folders is for --production (the bench install always syncs them)")
     prod_wii = PRODUCTION_WII if o.production else None
-    dol = o.dol or REPO / ("Gamecube/WiiSXRX_play.dol" if o.play_build else "Gamecube/WiiSXRX_Release.dol")
+    dol = o.dol or REPO / ("build/WiiSXRX_play.dol" if o.play_build else "build/WiiSXRX_Release.dol")
     if not dol.is_file():
         sys.exit(f"{dol}: no such file (scripts/wsx.sh build {'debug play' if o.play_build else 'release'})")
     if prod_wii and os.environ.get("WII_BENCH_JOB_START"):
@@ -191,7 +191,7 @@ def main():
         r = hbc_run("sync", str(local), remote, timeout=900)
         if r.returncode:
             sys.exit(f"sync of {remote} failed (exit {r.returncode})")
-    example = REPO / "Gamecube/release/example_settings.ini"   # beside settings.ini; WiiStation does not read it
+    example = REPO / "release/sd/wiistation/example_settings.ini"   # beside settings.ini; WiiStation does not read it
     shipped = not prod_wii or o.setup_folders
     if shipped:
         print(f"{example.name} -> sd:/wiistation/{example.name}", flush=True)

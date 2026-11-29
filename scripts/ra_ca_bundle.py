@@ -1,6 +1,6 @@
 """ra_ca_bundle.py [check | update SRC --source TEXT] -- the CA bundle Official mode trusts.
 
-The bundle is Gamecube/release/achievements/cacert.pem. It ships with every install
+The bundle is release/sd/wiistation/achievements/cacert.pem. It ships with every install
 (wii_install.py puts it at sd:/wiistation/achievements/cacert.pem) and the Wii's TLS checks
 RetroAchievements' certificate against it, so it is pinned: cacert.pem.source beside it holds its
 SHA-256 and where it came from, and wii_install.py refuses a bundle that does not match.
@@ -30,7 +30,7 @@ import ssl
 import sys
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
-BUNDLE = REPO / "Gamecube/release/achievements/cacert.pem"
+BUNDLE = REPO / "release/sd/wiistation/achievements/cacert.pem"
 PIN = BUNDLE.with_name("cacert.pem.source")
 HOSTS = ("retroachievements.org", "media.retroachievements.org")
 MAX_SIZE = 1 << 20

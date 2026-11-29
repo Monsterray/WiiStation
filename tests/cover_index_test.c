@@ -1,6 +1,6 @@
 /* cover_index_test.c - the cover pack's index lookup, on the host.
  *
- *     cc -std=c11 -O2 -o cover_index_test tests/cover_index_test.c Gamecube/fileBrowser/cover_index.c
+ *     cc -std=c11 -O2 -o cover_index_test tests/cover_index_test.c src/wii/fileBrowser/cover_index.c
  *     ./cover_index_test SCRATCH_DIR [REAL_INDEX_TXT]
  *
  * Builds small indexes in SCRATCH_DIR (sorted, CRLF, no final newline, damaged, unsorted) and checks

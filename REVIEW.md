@@ -7,11 +7,11 @@ Each finding records its trigger, its effect, the smallest safe fix, and the che
 | Subsystem | What to trace | Check |
 | --- | --- | --- |
 | CPU (Lightrec, `lightrec.c`, `deps/lightrec/`) | PS1 code -> compiled block -> IRQs at block ends | `vsig_cmp.py`, `replay_check.py --all`, ps1-tests |
-| GPU (OpenGX `GlesGpu/`, soft `SoftGPU/`) | GP0 command -> GX draw or software raster -> XFB | `wsx.sh frames A B` = 0 different, ptrace/vramio |
-| SPU / XA / CDDA (`dfsound/`, `spu.c`) | sector -> XA ring -> mixer -> resampler -> AI/DSP | `wsx.sh audio A B` bit-identical (rate control off) |
-| CD (`Gamecube/fileBrowser`, CHD/PBP loaders) | file -> sector cache -> CD-ROM controller | `cd_*` chains, `cd_hash_check.txt` |
+| GPU (OpenGX `src/plugins/gpu/gles/`, soft `src/plugins/gpu/soft/`) | GP0 command -> GX draw or software raster -> XFB | `wsx.sh frames A B` = 0 different, ptrace/vramio |
+| SPU / XA / CDDA (`src/plugins/dfsound/`, `spu.c`) | sector -> XA ring -> mixer -> resampler -> AI/DSP | `wsx.sh audio A B` bit-identical (rate control off) |
+| CD (`src/wii/fileBrowser`, CHD/PBP loaders) | file -> sector cache -> CD-ROM controller | `cd_*` chains, `cd_hash_check.txt` |
 | Memory | MEM1 / MEM2 per game, between chained games | perf.log `gameclose:`, `chain_table.py` memory line |
-| Menus (`Gamecube/menu`, `libgui`) | input -> frame -> XFB | `wsx.sh menu A --dol X --dol2 Y` |
+| Menus (`src/ui/menu`, `libgui`) | input -> frame -> XFB | `wsx.sh menu A --dol X --dol2 Y` |
 | Achievements | rcheevos client -> HTTPS -> toast | `ach_*` chains, `achdump` |
 
 ## Findings

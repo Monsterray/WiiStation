@@ -3,7 +3,7 @@
  * (setting SoftGpuMode: 0 Accurate, 1 Hi-Fi, 2 Fast = the P.E.Op.S. code in soft.c).
  *
  * Included by gpulib_if.c after soft.c and prim.c (one unit). Both soft plugins use it:
- * Soft Fast (gpulib/oldGpu.c) and Soft Timed (gpulib/gpulib.c) dispatch their GP0 commands
+ * Soft Fast (src/plugins/gpu/lib/oldGpu.c) and Soft Timed (src/plugins/gpu/lib/gpulib.c) dispatch their GP0 commands
  * through primTableAcc instead of primTableJ when the mode is not Fast.
  *
  * The drawing rules -- triangle setup and edge walking, colour and UV interpolation in fixed
@@ -28,7 +28,7 @@
 
 #ifdef _IN_GPU
 
-extern char softGpuMode;   /* Gamecube/GamecubeMain.cpp, setting SoftGpuMode */
+extern char softGpuMode;   /* src/wii/GamecubeMain.cpp, setting SoftGpuMode */
 #define SOFTGPU_ACCURATE 0
 #define SOFTGPU_HIFI     1
 #define SOFTGPU_FAST     2

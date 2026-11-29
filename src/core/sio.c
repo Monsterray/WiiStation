@@ -112,7 +112,7 @@ void sioWrite8(unsigned char value) {
 #endif
 	PERF_INC(sio_write8);
 	/* A controller or multitap transfer: each byte goes to the device on the port until it
-	 * stops acknowledging (Gamecube/PadSSSPSX.c). The device decides how long its reply is;
+	 * stops acknowledging (src/wii/PadSSSPSX.c). The device decides how long its reply is;
 	 * it used to come from the ID byte here, and a byte after the address byte that was
 	 * not a command (bit 6 clear) ended the transfer without a reply. */
 	if (padst) {
@@ -364,7 +364,7 @@ static void McdFileName(char *out, int size, int mcd, const char *dir)
 }
 
 //call me from menu, takes slot and save path as args
-/* A chained autoboot (Gamecube/GamecubeMain.cpp) deletes, when it ends, every memory card
+/* A chained autoboot (src/wii/GamecubeMain.cpp) deletes, when it ends, every memory card
  * file its games loaded or saved: it runs on a development card, and it should leave the
  * next chain the same fresh start it had. Off until mcd_track_begin(). The files are in
  * <saves>/chain/ (McdFileName), so a player's own cards are never loaded or deleted. */

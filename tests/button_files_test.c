@@ -1,7 +1,7 @@
 /* button_files_test.c - the button mapping file names, the migration from the old names, and
  * the choice of the device a set is read from. Runs on the host with a fake file system.
  *
- *     cc -o button_files_test tests/button_files_test.c Gamecube/buttonfiles.c && ./button_files_test
+ *     cc -o button_files_test tests/button_files_test.c src/wii/buttonfiles.c && ./button_files_test
  *
  * Exit 0 when every check passes. The Wii's own file calls are in GamecubeMain.cpp, not here.
  */

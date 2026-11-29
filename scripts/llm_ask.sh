@@ -5,7 +5,7 @@
 # llm_complete tool (scripts/llm.py), saving the full Q+A transcript for later review:
 #
 #   bash scripts/llm_ask.sh "why does interp_exitearly fire here?" \
-#       --file Gamecube/GamecubeMain.cpp --out interp-exit
+#       --file src/wii/GamecubeMain.cpp --out interp-exit
 #
 # Prints three lines: model, response chars, transcript path. The transcript
 # (.runs/llm/<slug>.md) holds prompt, attached files, model, timestamps and the

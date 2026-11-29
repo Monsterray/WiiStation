@@ -6,7 +6,7 @@ different reasons and neither tool can see the other's half.
 ## 1. The maths, on the host
 
 `tests/psx_analog_test.c` compiles with any host compiler and runs every possible input
-through the conversion the Wii runs, because `Gamecube/gc_input/psx_analog.h` is plain C
+through the conversion the Wii runs, because `src/wii/gc_input/psx_analog.h` is plain C
 with no libogc in it. The drivers call the same header functions (`psx_stick_out`, `psx_tilt_g`,
 `psx_unit_*`, `psx_dpad_unit`), so the test includes them and copies no constants. `sh tests/menu_engine/run.sh`
 runs it. It covers the conversions only: which axis a driver reads, driver dispatch and the active-low
@@ -38,7 +38,7 @@ The numbers each driver scales by are repeated in the test rather than included 
 drivers, which need libogc. A driver that changes its scaling without changing the test
 will not be caught, so the test prints the ranges it used.
 
-`tests/psx_trigger_test.c` does the same for Instant Trigger (`Gamecube/gc_input/psx_trigger.h`, the one
+`tests/psx_trigger_test.c` does the same for Instant Trigger (`src/wii/gc_input/psx_trigger.h`, the one
 latch every driver with analog triggers calls): setting Off gives the pad's own click and nothing else, On
 presses from `TRIGGER_ON` (40 of 255) and lets go at `TRIGGER_OFF` (24), and the band between holds
 whichever state the trigger had, so a resting or noisy trigger does not chatter. `sh tests/menu_engine/run.sh`
@@ -64,7 +64,7 @@ the PlayStation packing -- runs on it exactly as on a real pad. It repeats, so a
 started before the game has finished loading still catches a whole sweep. Being inside the
 emulator, it works on real hardware as well as under Dolphin.
 
-**A pad timeline.** In a debug build `perf_pad_event` (`Gamecube/perf_prof.c`) records one
+**A pad timeline.** In a debug build `perf_pad_event` (`src/wii/perf_prof.c`) records one
 line each time what a virtual port hands the PlayStation changes, with the driver's own
 output beside the final bytes, and writes `sd:/wiistation/padtrace.csv` on every perf report.
 Repeats are dropped, so a stick held still costs one line. Release builds compile it out.
@@ -198,7 +198,7 @@ What the matrix found on 2026-10-02 (the old code passed 0 of 10 cells; now 12 o
 - The long read was a canned reply, not the four controllers clocked at once: no cut-short
   read after refused slot blocks, a command other than 42h taken as a read, a multitap with
   every slot empty still answering, and the request accepted from an empty slot.
-  Gamecube/PadSSSPSX.c now models the multitap as Mednafen does from hardware tests.
+  src/wii/PadSSSPSX.c now models the multitap as Mednafen does from hardware tests.
 - The HLE BIOS returned from a `syscall` at an address ending in FCh 256 bytes short (a
   byte-swapped add on the big-endian Wii). PadTest DX 2.4.0 hung in ResetGraph under the HLE
   BIOS (main's build too); any program can hit it. Fixed in psxbios.c.
@@ -309,14 +309,14 @@ usbpad.log > 046D_C216.ini` writes only the ini, ready for `<device>:/wiistation
 For a log from before these lines (no `hid=`), it builds an old-style ini from the `ini`
 column instead (a hat d-pad: `DPAD=1` and the eight values).
 
-The page reads the same report buffer the games read (`HidController/KernelHID.c`,
+The page reads the same report buffer the games read (`src/wii/HidController/KernelHID.c`,
 `hidProbe`), so a pad that is NOT MAPPED here is not mapped in a game either. Its own code
-is `Gamecube/menu/UsbPadTestFrame.cpp`. A Dolphin run collects the log as
+is `src/ui/menu/UsbPadTestFrame.cpp`. A Dolphin run collects the log as
 `.runs/NAME/usbpad.log` (`scripts/dolphin_run.sh`).
 
 ## 7. Every input of a USB pad: the report descriptor, the automatic layout, the ini
 
-Added 2026-10-19 (`HidController/hid_layout.c`, plain C). When a USB pad is plugged in,
+Added 2026-10-19 (`src/wii/HidController/hid_layout.c`, plain C). When a USB pad is plugged in,
 WiiStation reads its HID report descriptor (the first 512 bytes) and finds every gamepad
 input in it: buttons 1-32 (usage page Button), up to two hat switches, and the axes X, Y, Z,
 Rx, Ry, Rz, Slider, Dial, Brake and Accelerator, each with its report ID, bit position, bit
@@ -402,8 +402,8 @@ layout, the ini syntax for all 60 inputs, every cut-off length, 20000 junk descr
 that no shipped ini reads as new-style:
 
 ```
-clang -O2 -Wall -o hid_layout_test tests/hid_layout_test.c HidController/hid_layout.c
-./hid_layout_test Gamecube/release/controllers/[0-9A-F]*.ini
+clang -O2 -Wall -o hid_layout_test tests/hid_layout_test.c src/wii/HidController/hid_layout.c
+./hid_layout_test release/sd/wiistation/controllers/[0-9A-F]*.ini
 ```
 
 It needs a real Wii for the rest: Dolphin has no USB HID pads.

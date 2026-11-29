@@ -4,7 +4,7 @@
 #   sh scripts/menu_pages_walk.sh TAG A.dol            # baseline: one still per page, kept in .runs/walk_cache/<sha1 of A>/pN.png
 #   sh scripts/menu_pages_walk.sh TAG A.dol B.dol      # A against B, page by page: frames differing per page
 #
-# One Dolphin boot per DOL: a "menutour" line (Gamecube/PadWiiSX.c) opens the pages in turn, 60 menu
+# One Dolphin boot per DOL: a "menutour" line (src/wii/PadWiiSX.c) opens the pages in turn, 60 menu
 # frames apart, and scripts/menu_tour.py splits the frames into one still per page. A DOL's stills are
 # cached by its hash, so a DOL that was walked before is not run again (its missing pages only).
 # Pages are the numbers of MenuContext.cpp's "menupage": 1-5 Settings tabs, 6-14 Options pages, 15

@@ -1,4 +1,4 @@
-# The RetroAchievements server for scripts/chains/ach_cards.txt (Gamecube/ra_fault.c): one rule per line,
+# The RetroAchievements server for scripts/chains/ach_cards.txt (src/features/achievements/ra_fault.c): one rule per line,
 # the first that matches answers. load=N is the Nth game load of the boot. Loads 5-7 and 11 run in Local
 # mode, 1-4 and 8-10 in Official (scripts/ach_cards_check.py holds what each must show). The unknown disc is load 10 and
 # the last set load: rc_client remembers a hash RA does not know.

@@ -45,7 +45,7 @@ from wii_targets import LRWII, PRODUCTION_WII, bench_wii, card_ls, hbc, producti
 FOLDER = "sd:/wiistation/achievements"
 SEED_BYTES = 64
 ACCOUNT_MAX = 4096
-NAME_OK = re.compile(r"[A-Za-z0-9_-]{1,31}")   # an account file's name (Gamecube/ach_account.h accepts more; this makes only these)
+NAME_OK = re.compile(r"[A-Za-z0-9_-]{1,31}")   # an account file's name (src/features/achievements/ach_account.h accepts more; this makes only these)
 
 
 def main():

@@ -58,7 +58,7 @@ believing the symptom.
   (c4c1be5); it was committed, and every bench job failed at once with a SyntaxError until
   99d7409. The same trap put real newlines into C string literals three times on 2026-09-30:
   for any text with a backslash, use the Edit tool.
-- The frame limiter's tick (SoftGPU/oldGpuFps.c timeGetTime) is **10 us**, not the 100 us its
+- The frame limiter's tick (src/plugins/gpu/soft/oldGpuFps.c timeGetTime) is **10 us**, not the 100 us its
   old comments said: a sleep computed from the comments asks for ten times the wait (the
   "usleep oversleeps" verdict of 2026-09-29 was this; fc56602).
 - The PowerShell tool refuses `Remove-Item` when the same command line mentions a
@@ -129,15 +129,15 @@ believing the symptom.
   settings files `settings_res{0,1,2}.cfg` (CPU path) and `settings_dsp_res{0,1,2}.cfg`
   (DSP path) in `WiiSDSync_paused_by_claude`, and its cost is `out_us` on perf.log's
   `inside:` line. Verify the arithmetic natively first: a clang harness (pattern kept in
-  the scratchpad as `rs_test/`) compiles `dfsound/resample.c` against three stub headers
+  the scratchpad as `rs_test/`) compiles `src/plugins/dfsound/resample.c` against three stub headers
   and measures image suppression with numpy in seconds; a Dolphin run is for the drivers
   and the cost, not for the maths.
 - `PROBES=all|light|min` on `scripts/build.sh` selects how much instrumentation the debug
-  build carries (see the sub-gates in `Gamecube/perf_prof.h`). Worth about 2% of emulated
+  build carries (see the sub-gates in `src/wii/perf_prof.h`). Worth about 2% of emulated
   CPU time, so reach for it only when profiling the guest; the big costs are host-side.
 - `XFB_RAM=1` makes CPU-written framebuffers visible in the frame dump — the libogc exception
   screen after a guest crash, and the debug console. Resolve its addresses with
-  `powerpc-eabi-addr2line -e Gamecube/WiiSXRX_debug.elf`.
+  `powerpc-eabi-addr2line -e build/WiiSXRX_debug.elf`.
 - **`wsx.sh build` refuses while one of our runs is going** ("a build now would skew its
   timing"); `FORCE=1` builds anyway, fine when the running run is not a timing run. It exits
   0 either way under `| tail`, so `build ... | tail -3 && cp WiiSXRX_debug.dol X` copies the
@@ -157,7 +157,7 @@ believing the symptom.
 ## Bisecting
 
 Old commits do not build under GCC 16/libogc2. Bisect by transplant: check the subsystem's
-old files (e.g. all of `GlesGpu/`) out of a past commit over a current worktree and build that.
+old files (e.g. all of `src/plugins/gpu/gles/`) out of a past commit over a current worktree and build that.
 Valid because the plugin's interface to the core is stable.
 
 ## Local models and the code graph

@@ -1,4 +1,4 @@
-/* Host test of the Recent record (Gamecube/fileBrowser/recent_list.c).
+/* Host test of the Recent record (src/wii/fileBrowser/recent_list.c).
  *   recent_list_test <scratch dir>        exit status = failed checks */
 #include "../src/wii/fileBrowser/recent_list.h"
 

@@ -1,6 +1,6 @@
 /* cover_art_test.c - decoding a cover (JPEG or PNG) into the explorer's RGB5A3 slot, on the host.
  *
- *     cc -std=c11 -O2 -o cover_art_test tests/cover_art_test.c Gamecube/cover_art.c
+ *     cc -std=c11 -O2 -o cover_art_test tests/cover_art_test.c src/features/cover_art/cover_art.c
  *     ./cover_art_test [COVERS_DIR]        (the pack's covers folder: C:/wiistation-lib/cover_pack/covers)
  *
  * With a covers folder: the first JPEG and first PNG of box/ must decode, give a picture that is not

@@ -961,7 +961,7 @@ long LIB_GPUfreeze(uint32_t type, GPUFreeze_t *freeze)
   return 1;
 }
 
-/* A pop-up that moves (Gamecube/ach_toast.c) while the game shows a still picture and flips
+/* A pop-up that moves (src/features/achievements/ach_toast.c) while the game shows a still picture and flips
  * nothing (loading), or blanks the display: after IDLE_LACES such vblanks the picture (or the
  * black) is presented again at each, so the pop-up goes on animating. Nothing while the game
  * flips: its dirty frame resets the count. */

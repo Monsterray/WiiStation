@@ -3,7 +3,7 @@
 **Status 2026-09-28: both bugs are fixed. Open: re-check Dino Crisis 2 and Vagrant Story
 (the other readback games) in the scenes that read back; neither has a recording yet.**
 
-Input for a focused session on the OpenGX GPU plugin (`GlesGpu/`, `deps/opengx/`). It holds
+Input for a focused session on the OpenGX GPU plugin (`src/plugins/gpu/gles/`, `deps/opengx/`). It holds
 two open bugs, with what is measured and what is not, and the parts of the pipeline that
 make them hard. Read `AGENTS.md` (GX/OpenGX rules) and `.claude/skills/wiistation-diagnostics`
 first.
@@ -40,7 +40,7 @@ the space scene of the intro, vblank ~986 onward (trace `trace 985` + `trace 106
   stars clamped to the edge instead of culled.
 
 **FIXED (2026-09-28).** The OpenGX tile commands (`primTileS`, `primTile1`, `primTile8`,
-`primTile16`, GlesGpu/gpuPrim.c) pinned a vertex at x <= -1024 to 0 and y <= -512 to 0. The
+`primTile16`, src/plugins/gpu/gles/gpuPrim.c) pinned a vertex at x <= -1024 to 0 and y <= -512 to 0. The
 GTE saturates an off-screen star's SX/SY to exactly -1024, so every far off-screen star was
 drawn on the left or top edge (the corner when both were saturated). The GPU reads a vertex
 as 11-bit signed and clips it against the drawing area; the tiles now sign-extend 11 bits,
@@ -64,7 +64,7 @@ PC leaves code).
 The earlier Crash 3 star bug (stars dropped on alternate frames, draw offset counted twice
 in `primTile1`, fixed) is a different mechanism.
 
-**2026-09-27 update: the readback tracker was redesigned (GlesGpu/efbSync.inc,
+**2026-09-27 update: the readback tracker was redesigned (src/plugins/gpu/gles/efbSync.inc,
 Docs/EFB_SYNC.md). Ape Escape's pause screen now shows the frozen game; Spyro's pause is
 unchanged. Ape Escape's scene fades, CRT turn-off and WARNING screen were a presentation
 problem, fixed 2026-09-28 (ec16be0, EFB_SYNC.md "When a frame is presented").** The analysis below is the record of how it was found.
@@ -132,7 +132,7 @@ map is the DISPLAYED buffer (`GetProposedActiveMap`: `PSXDisplay.DisplayPosition
 Spyro works through a special case written around this (`TryCapturePreviousReadRect`: a
 read of the back buffer while the drawing area lies over the "previous" display).
 
-**Direction for the fix -- DONE (75f2796, GlesGpu/efbSync.inc):** define the tracker's live map as the buffer at `GDrawOffset` (what
+**Direction for the fix -- DONE (75f2796, src/plugins/gpu/gles/efbSync.inc):** define the tracker's live map as the buffer at `GDrawOffset` (what
 the EFB holds), credit draws to it, and label a snapshot with the buffer that was drawn;
 serve a read, move or texture sample of the drawn buffer from the live EFB and of any other
 buffer from the snapshot taken when it was last presented. That makes Spyro's case the

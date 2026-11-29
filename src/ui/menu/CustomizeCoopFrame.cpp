@@ -1,7 +1,7 @@
 /**
  * WiiStation - CustomizeCoopFrame.cpp
  *
- * Which PlayStation buttons one Co-Op player works (Gamecube/coop.c). It looks like
+ * Which PlayStation buttons one Co-Op player works (src/wii/coop.c). It looks like
  * Configure Buttons -- the same controller picture and the same places for each button --
  * without that page's mapping controls (menu combination, fast forward, sensitivity, stick
  * inversion). Each button lights when this player has it; the presets above choose a set,

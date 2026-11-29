@@ -1,6 +1,6 @@
 """hprof_view.py HPROF_NN.BIN --elf ELF [--top N] [--min PCT] [--callers]
 
-Reads a sampling profile (Gamecube/hprof.c, a PROBES=hprof build; a chained run brings one
+Reads a sampling profile (src/wii/hprof.c, a PROBES=hprof build; a chained run brings one
 back per game as .runs/NAME/hprof_NN.bin) and shows where the Wii's CPU was: the share in
 WiiStation's own code, in Lightrec's generated code ("jit") and elsewhere, then the
 functions with the most samples. One sample is one period (100 us at 729 MHz).

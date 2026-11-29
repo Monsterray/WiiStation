@@ -2,13 +2,13 @@
 """Summarise the debug build's audio timeline (sd:/wiistation/atrace.log, extracted by
 dolphin_run.sh as <outdir>/atrace.log).
 
-Records (written by perf_audio_event, Gamecube/perf_prof.c):
+Records (written by perf_audio_event, src/wii/perf_prof.c):
   F/R  an XA sector was queued (R = stream start): a = ring fill before the feed,
        b = cycle - cycles_played, f = bit0 driver busy, bits1-3 XARepeat, bit4 ends a gap
   H    the mixer started repeating the last XA sample (ring empty)
   G    the mixer started contributing silence (repeats used up)
   S    heartbeat every 16th SPU_async: a = ring fill, b = cycle - cycles_played, f = busy
-  D    rate control every 16th update (dfsound/ratectl.c): a = frames queued at the output
+  D    rate control every 16th update (src/plugins/dfsound/ratectl.c): a = frames queued at the output
        driver, b = nudge in ppm, f = bit0 driver (0 sdl, 1 cube), bit1 demand saturated,
        bits2+ integral term + 4096
 

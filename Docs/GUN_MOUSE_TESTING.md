@@ -7,8 +7,8 @@ is what a Dolphin run checks without a person; section 4 needs a person at a rea
 
 ## 1. How a port becomes a gun or a mouse
 
-A port (or multitap slot) is a pointer device when all three hold (`Gamecube/PadSSSPSX.c`
-`UpdateState`, and `pad_gun_chan` in `Gamecube/PlugPAD.c` for the reticle):
+A port (or multitap slot) is a pointer device when all three hold (`src/wii/PadSSSPSX.c`
+`UpdateState`, and `pad_gun_chan` in `src/wii/PlugPAD.c` for the reticle):
 
 - `LightGun` in `settings.ini` is 1 (GunCon), 2 (Justifier) or 3 (Mouse). Menu: Input, Light Gun.
 - `PadLightgunN` for that port is 1. The default is 1 for every port. Menu: Configure Buttons,
@@ -26,7 +26,7 @@ A port (or multitap slot) is a pointer device when all three hold (`Gamecube/Pad
 into the 4:3 picture (`x * 848 / 640 - 104`).
 
 The reticle (`GunReticle = 1`, the default) is drawn on the picture sent to the TV, over the game
-(`drawGunReticles`, `SoftGPU/drawGX.c`; called by both soft plugins and by OpenGX's `flipEGL`): a
+(`drawGunReticles`, `src/plugins/gpu/soft/drawGX.c`; called by both soft plugins and by OpenGX's `flipEGL`): a
 small cross where the remote points, and a ring for a gun. Its colour is the remote's: green,
 red, blue, yellow for remotes 1 to 4. It is not in the game's frame, so a VRAM dump or a save
 state never holds it.

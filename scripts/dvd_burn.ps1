@@ -18,7 +18,7 @@
 # -DryRun checks the media and the sizes and writes nothing. Run it first.
 #
 # A Wii reads DVD-R and, on some drives, DVD+R; no Wii reads CDs. Many Wiis made after 2008
-# cannot read burned DVDs at all (Gamecube/fileBrowser/fileBrowser-DVD.c).
+# cannot read burned DVDs at all (src/wii/fileBrowser/fileBrowser-DVD.c).
 param(
     [Parameter(Mandatory)] [string]$GameRoot,
     [string[]]$Games,

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """wsversion.py -- WiiStation's version (Major.Minor.Patch), read the same way by every script.
 
-The one source is Gamecube/version.h (`#define WIISTATION_VERSION "6.0.0"`; scripts/build.sh checks meta.xml
+The one source is src/wii/version.h (`#define WIISTATION_VERSION "6.0.0"`; scripts/build.sh checks meta.xml
 against it). A built DOL carries it in the credits line "WiiStation 6.0.0" (GameCube: "CubeStation 6.0.0"),
-Gamecube/menu/MainFrame.cpp. A bare "\\0X.Y.Z\\0" search is wrong: a DOL also holds the HBC agent's and the
+src/ui/menu/MainFrame.cpp. A bare "\\0X.Y.Z\\0" search is wrong: a DOL also holds the HBC agent's and the
 libraries' versions (1.12.6, 1.6.55, ...).
 
     python scripts/wsversion.py [DOL]     prints version.h's version, or the DOL's
@@ -14,13 +14,13 @@ import re
 import sys
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
-HEADER = "Gamecube/version.h"
+HEADER = "src/wii/version.h"
 _H = re.compile(r'^#define\s+WIISTATION_VERSION\s+"([^"]+)"', re.M)
 _DOL = re.compile(rb"(?:Wii|Cube)Station (\d+\.\d+\.\d+)")
 
 
 def parse_header(text):
-    """The version in the text of a version.h (also `git show REV:Gamecube/version.h`), or None."""
+    """The version in the text of a version.h (also `git show REV:src/wii/version.h`), or None."""
     m = _H.search(text or "")
     return m.group(1) if m else None
 

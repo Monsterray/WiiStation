@@ -19,7 +19,7 @@ from wii_targets import bench_wii, existing_file, hbc, in_hbc, parser, wait_in_h
 
 ap = parser(__doc__)
 ap.add_argument("name", help="the run's folder: .runs/NAME")
-ap.add_argument("--dol", type=existing_file, default="Gamecube/WiiSXRX_Release.dol",
+ap.add_argument("--dol", type=existing_file, default="build/WiiSXRX_Release.dol",
                 help="the DOL (default the release build); its .elf beside it gives source lines")
 ap.add_argument("--game", nargs=2, metavar=("FOLDER", "ROM"), help="boot this game, then exit it")
 ap.add_argument("--secs", type=int, default=30, help="with --game: seconds before the exit")

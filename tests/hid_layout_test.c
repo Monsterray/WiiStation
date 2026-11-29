@@ -1,9 +1,9 @@
 /* hid_layout_test.c - USB HID gamepads: descriptor -> report -> GameCube-shaped pad, exhaustively.
  *
- *     clang -O2 -Wall -o hid_layout_test tests/hid_layout_test.c HidController/hid_layout.c
- *     ./hid_layout_test Gamecube/release/controllers/[0-9A-F]*.ini
+ *     clang -O2 -Wall -o hid_layout_test tests/hid_layout_test.c src/wii/HidController/hid_layout.c
+ *     ./hid_layout_test release/sd/wiistation/controllers/[0-9A-F]*.ini
  *
- * HidController/hid_layout.c is plain C, so the code the Wii runs is the code under test.
+ * src/wii/HidController/hid_layout.c is plain C, so the code the Wii runs is the code under test.
  * For five real or real-shaped descriptors it checks every button, every hat value and every
  * axis value through hid_decode, the automatic layout of each pad, the ini override syntax,
  * descriptors cut off at every length, and that no shipped controller ini is taken for a new-

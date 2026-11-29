@@ -8,7 +8,7 @@ Where a list is long it lives in the code, and the code is the truth: this text 
 
 | Layer | Files | Job |
 |---|---|---|
-| Record | `Gamecube/perf_prof.c/.h`, `SoftGPU/drawGX.c`, `Gamecube/vi_encoder.c`, `dfsound/` (presets `gate`, `cov` in `scripts/build.sh`) | the guest's per-vblank record, the presented frames, block coverage |
+| Record | `src/wii/perf_prof.c/.h`, `src/plugins/gpu/soft/drawGX.c`, `src/wii/vi_encoder.c`, `src/plugins/dfsound/` (presets `gate`, `cov` in `scripts/build.sh`) | the guest's per-vblank record, the presented frames, block coverage |
 | Run | `scripts/dolphin_run.sh`, `scripts/sdcache.py`, `scripts/sdimage_collect.py` | one game chain in Dolphin on a fresh profile and card, results collected |
 | Compare | `scripts/abcmp.py` | two runs equal or not, `--preset` and `--refcheck` rules |
 | Coverage | `scripts/cov_gate.py`, `cov_report.py`, `cov_pick.py`, `depset.py`, `depbundle.sh` | which changed lines a reference run exercised |
@@ -46,7 +46,7 @@ Built by `PERF_PROF_GATE` (preset `gate`; `cov` adds `PERF_PROF_COV` and `-fsani
    - `AFTER_RECORD`: functions that run after the record or set up the output (the copy-done rotation, the pre-retrace swap, mode switch, I2C writes, audio device side, the menu).
    - `HOST_SIDE`: code that reads the host clock or exists only for the host (profiler, HBC agent, frame limiter, a few single functions). The reference only vouches for the guest path.
    - `INFLIGHT_RE` / `in_flight()`: per function, a body that names a present in flight (gate builds present synchronously).
-   - `BYPASSED` / `BYPASS_RE`: all of `dfsound/ratectl.c` and `resample.c`, `sdl_busy`, `cube_busy`, named rate symbols: gate builds pin the rate. Checked by `tests/resample_test.c`.
+   - `BYPASSED` / `BYPASS_RE`: all of `src/plugins/dfsound/ratectl.c` and `resample.c`, `sdl_busy`, `cube_busy`, named rate symbols: gate builds pin the rate. Checked by `tests/resample_test.c`.
    - `affects_dol()`, `SRC_EXT`, `HOST_FOLDERS`, `BUILD_SCRIPTS`, `BUILD_FILES`, `NO_EFFECT_FILES`: which changed files count at all; a file the method cannot judge (Makefile, assembly,
      linker script, data, build script) is "OUTSIDE the method": NOT PROVEN.
    - Signature changes of a kept function (callers change without an edit), code lines with no instructions, and headers the scanner cannot read: NOT PROVEN.

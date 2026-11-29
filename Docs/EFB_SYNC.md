@@ -1,6 +1,6 @@
 # EFB sync: PlayStation VRAM where the GX renderer drew
 
-`GlesGpu/efbSync.inc` (2026-09-27) replaces `gpuVramReadback.inc`. It is the one place that
+`src/plugins/gpu/gles/efbSync.inc` (2026-09-27) replaces `gpuVramReadback.inc`. It is the one place that
 keeps the emulated VRAM (`psxVuw`) right for pixels the OpenGX plugin drew with GX into the
 EFB instead of into VRAM.
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Builds Gamecube/libgui/resources/SeatFont.bin: the glyphs of the seat labels drawn on the pointer
-hands ("1".."8", "A".."D", "-"), from Selawik Bold (SIL OFL 1.1, fonts/OFL-Selawik.txt,
+"""Builds src/ui/libgui/resources/SeatFont.bin: the glyphs of the seat labels drawn on the pointer
+hands ("1".."8", "A".."D", "-"), from Selawik Bold (SIL OFL 1.1, release/sd/wiistation/fonts/OFL-Selawik.txt,
 https://github.com/microsoft/Selawik). It is made to sit beside the Wii Menu's player numbers: heavy,
 rounded strokes. No Nintendo font or glyph is used; only the weight and size were compared.
 

@@ -1,6 +1,6 @@
 """vsig_cmp.py A/vsig_NN.bin B/vsig_NN.bin
 
-Compares two runs' per-vblank guest signatures (Gamecube/perf_prof.c vsig: a hash of every
+Compares two runs' per-vblank guest signatures (src/wii/perf_prof.c vsig: a hash of every
 8th word of guest RAM, the cycle count and the PC at each vblank) and prints the first
 vblank where they differ, with a few vblanks of context. Two runs of the same game, build
 and input must agree everywhere; the first difference is where the guests parted.

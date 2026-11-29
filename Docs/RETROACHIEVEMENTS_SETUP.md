@@ -24,7 +24,7 @@ Research of 2026-11-09 (sources at the end). "Fact" = read in the source; "infer
 | Item | Status |
 |---|---|
 | Own login (token), Casual only (`rc_client_set_hardcore_enabled(client, 0)`) | done |
-| User-Agent `WiiStation/6.0.0 (Wii)` | done: the rcheevos clause (`rc_client_get_user_agent_clause`) follows it, e.g. `WiiStation/6.0.0 (Wii) rcheevos/12.5` (Gamecube/ra_transport.c; a debug run logs it) |
+| User-Agent `WiiStation/6.0.0 (Wii)` | done: the rcheevos clause (`rc_client_get_user_agent_clause`) follows it, e.g. `WiiStation/6.0.0 (Wii) rcheevos/12.5` (src/wii/ra_transport.c; a debug run logs it) |
 | Rich Presence pings (rc_client's own timing: 30 s, then every 2 min) | done (rc_client) |
 | Unlocks kept when offline, sent when back (rc_client retries; "offline" path in achievements_official.c) | done |
 | Leaderboards: none submitted (Casual); this Wii's own table only (local, never sent) | done |

@@ -1,4 +1,4 @@
-/* dither_test.c - SoftGPU/dither5.h against the soft GPU's original dither rule.
+/* dither_test.c - src/plugins/gpu/soft/dither5.h against the soft GPU's original dither rule.
  *
  *     cc -O2 -o dither_test tests/dither_test.c && ./dither_test
  */

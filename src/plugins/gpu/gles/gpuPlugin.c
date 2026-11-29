@@ -58,13 +58,13 @@
 #include "../../../wii/MEM2.h"
 #include "../../../wii/perf_prof.h"
 
-extern int gx_vout_open(void); // SoftGPU/drawGX.c
+extern int gx_vout_open(void); // src/plugins/gpu/soft/drawGX.c
 // _Bool, not bool: this file sees "#define bool unsigned short" (2 bytes,
 // from gpuPlugin.h/gpulib/stdafx.h), but the real definition in
-// Gamecube/libgui/GraphicsGX.cpp is genuine C++ bool (1 byte) -- writing
+// src/ui/libgui/GraphicsGX.cpp is genuine C++ bool (1 byte) -- writing
 // "bool" here would silently declare the wrong parameter width.
 extern void switchToTVMode(short dWidth, short dHeight, _Bool retMenu);
-extern void applyCopyFilter(void);   /* Gamecube/libgui/GraphicsGX.cpp: Deflicker, Deflicker Level */
+extern void applyCopyFilter(void);   /* src/ui/libgui/GraphicsGX.cpp: Deflicker, Deflicker Level */
 
 static short DrawSemiTrans=FALSE;
 static short ly0,lx0,ly1,lx1,ly2,lx2,ly3,lx3;        // global psx vertex coords
@@ -250,7 +250,7 @@ static int gx_vout_render_t(short c)
 #define VRAM_SIZE ((1024 * 512 * 2) + 4096)
 #define VRAM_ALIGN 16
 static uint16_t *vram_ptr_orig = NULL;
-// The real definition (gpulib/gpulib.c) uses its own, larger VRAM_SIZE/VRAM_ALIGN
+// The real definition (src/plugins/gpu/lib/gpulib.c) uses its own, larger VRAM_SIZE/VRAM_ALIGN
 // (deliberately doubled there for an overdraw guard), so declaring a size here would
 // just be a second, smaller, and wrong bound on the same object. Only &globalVram[0]
 // is ever taken in this file -- never subscripted or sizeof'd -- so leave it unsized.
@@ -487,7 +487,7 @@ void GL_flip05Drop(void)
 
 /* Frame Skip (setting SkipFrames -> UseFrameSkip), at each frame boundary: every
  * updateDisplayGl, presented or not. When the limiter's schedule says the last vblank ended
- * behind the wall clock (FrameSkipBehind, SoftGPU/oldGpuFps.c), the next frame is not drawn:
+ * behind the wall clock (FrameSkipBehind, src/plugins/gpu/soft/oldGpuFps.c), the next frame is not drawn:
  * its drawing commands go to primTableSkipGx (fills, image loads, moves, reads and E1-E6 still
  * run, and off-screen primitives still reach VRAM through OffscreenSoftDraw), a 24-bit upload
  * waits for the next drawn frame (UploadScreen), and the frame is not presented. At most
@@ -1154,7 +1154,7 @@ if(!(dwActFixes&AUTO_FIX_CHRONO_CROSS))
     UseFrameSkip = frameSkip;   /* GPUsetframelimit latches it only when the limit changes:
                                  * the menu and a chain line's SkipFrames= would not reach it */
 
- GxCheckFrameRate();                                  // SoftGPU/oldGpuFps.c
+ GxCheckFrameRate();                                  // src/plugins/gpu/soft/oldGpuFps.c
 #if PERF_PROF_GPUSPLIT
     PERF_ADD(rcu_lace_limit_ticks, perf_now_ticks() - rcu_lf0_);
     rcu_lf0_ = perf_now_ticks();
@@ -1839,7 +1839,7 @@ void RestoreDispCopyInfo(void)
     /* The mode on the TV now: in 240p that is switchToTVMode()'s, not the menu's vmode,
      * which put the display copy back to 480 lines after every EFB capture. The source goes
      * first, because GX_SetDispCopyYScale() reads its height. */
-    extern GXRModeObj *g_tv_mode;   /* Gamecube/libgui/GraphicsGX.cpp */
+    extern GXRModeObj *g_tv_mode;   /* src/ui/libgui/GraphicsGX.cpp */
     GXRModeObj *m = g_tv_mode ? g_tv_mode : vmode;
     GX_SetDispCopySrc(0,0,m->fbWidth,m->efbHeight);
     float yscale = GX_GetYScaleFactor(m->efbHeight,m->xfbHeight);
@@ -2079,12 +2079,12 @@ extern const unsigned char primTableCX[];
 // shell draw into such areas on purpose -- the shell renders its spheres and
 // button splashes off-screen and then paints them as 15-bit textures, which
 // this port then sampled as black. Those primitives are rasterized here with
-// the New Soft renderer (SoftGPU/gpulib_if.c, same psxVuw), preceded by the
+// the New Soft renderer (src/plugins/gpu/soft/gpulib_if.c, same psxVuw), preceded by the
 // current E1..E6 state so its clip/texture/offset match. Lines are left to
 // GX (their word count is only known to the primitive itself).
 ////////////////////////////////////////////////////////////////////////
 
-/* do_cmd_list() comes from ../gpulib/gpu.h (SoftGPU/gpulib_if.c implements it) */
+/* do_cmd_list() comes from ../gpulib/gpu.h (src/plugins/gpu/soft/gpulib_if.c implements it) */
 static uint32_t g_gp0TexWindow;            /* last GP0 E2 word (little-endian) */
 
 static inline int Gp0SignExtend11(unsigned int v)
@@ -2350,7 +2350,7 @@ if(iDataWriteMode==DR_VRAMTRANSFER)
    VRAMWrite.ImagePtr+=iGPUHeight*1024;
 
   /* The transfer runs on local copies of VRAMWrite. PUTLE16 is an asm store with a
-   * "memory" clobber (gpulib/gpu.h), so with the globals every field, psxVuw_eom and
+   * "memory" clobber (src/plugins/gpu/lib/gpu.h), so with the globals every field, psxVuw_eom and
    * iGPUHeight were stored and loaded again around each pixel: about 63 cycles a word on a
    * Wii (FF7: 3.7 s of 67). The steps are the same; the copies go back at every exit.
    * It notes the pixels it changes (CheckWriteUpdate) only while the EFB mirrors psxVuw
@@ -2969,7 +2969,7 @@ static void OverlayCopyEfb(void *buf)
 
 static int OverlaySaveEfb(void)
 {
-    extern GXRModeObj *g_tv_mode;   /* Gamecube/libgui/GraphicsGX.cpp: the mode on the TV */
+    extern GXRModeObj *g_tv_mode;   /* src/ui/libgui/GraphicsGX.cpp: the mode on the TV */
     GXRModeObj *m = g_tv_mode ? g_tv_mode : vmode;
     int size = GX_GetTexBufferSize(m->fbWidth, m->efbHeight, GX_TF_RGBA8, 0, GX_FALSE);
 
@@ -3056,11 +3056,11 @@ static void OverlayRestoreEfb(void *buf)
     bSetClip = TRUE;
 }
 
-/* The light gun reticle (SoftGPU/drawGX.c) over the whole picture, with the plugin's viewport
+/* The light gun reticle (src/plugins/gpu/soft/drawGX.c) over the whole picture, with the plugin's viewport
  * put back after it as OverlayRestoreEfb does */
 extern int gunReticleWanted(void);
 extern void drawGunReticles(void);
-extern const char *pad_note(int *red);   /* Gamecube/PadSSSPSX.c: the ANALOG button's note */
+extern const char *pad_note(int *red);   /* src/wii/PadSSSPSX.c: the ANALOG button's note */
 static void OverlayGunReticles(void)
 {
     extern GXRModeObj *g_tv_mode;
@@ -3076,7 +3076,7 @@ static void OverlayGunReticles(void)
     bSetClip = TRUE;
 }
 
-/* The achievement toast (Gamecube/ach_toast.c) over the whole picture: it sets its own
+/* The achievement toast (src/features/achievements/ach_toast.c) over the whole picture: it sets its own
  * viewport, and the plugin's is put back after it as OverlayGunReticles does */
 extern int ach_toast_wanted(void);
 extern void ach_toast_draw(void);
@@ -3240,7 +3240,7 @@ static void flipEGL(void)
      * OpenGX's state cache: it has to forget what it last set (deps/opengx/gc_gl.c). */
     ogx_state_invalidate();
     perf_present_tick(perf_now_us() - flip_t0);
-    { extern unsigned int ws_presents; ws_presents++; }   /* the FPS counter (SoftGPU/oldGpuFps.c) */
+    { extern unsigned int ws_presents; ws_presents++; }   /* the FPS counter (src/plugins/gpu/soft/oldGpuFps.c) */
 }
 
 #include "../../../wii/wiiSXconfig.h"
@@ -3311,7 +3311,7 @@ gpu_t glesGpu = {
     GPUsetframelimit
 };
 
-/* Screenshots (Gamecube/screenshot.c): the GX-drawn pixels of a VRAM rect go into psxVuw
+/* Screenshots (src/wii/screenshot.c): the GX-drawn pixels of a VRAM rect go into psxVuw
  * before the picture is read. This is the copy every VRAM read makes (efb_sync). */
 static int shot_stats[4];   /* the last gpu_screenshot_sync: tiles, tiles GX had drawn, tiles it could not fill, history on */
 int gpu_screenshot_sync(int x, int y, int w, int h)
@@ -3334,7 +3334,7 @@ int gpu_screenshot_sync(int x, int y, int w, int h)
     return r;
 }
 
-/* For the screenshot's log line (Gamecube/screenshot.c): what the last sync found */
+/* For the screenshot's log line (src/wii/screenshot.c): what the last sync found */
 void gpu_screenshot_stats(int out[4])
 {
     memcpy(out, shot_stats, sizeof shot_stats);

@@ -1,6 +1,6 @@
 """Host test of wii_lab.ask_stop (no Wii): python -m unittest tests/wii_lab_stop_test.py
 
-The lab stop request (Gamecube/lab_net.c, TCP 4301): a listener that answers OK means WiiStation will end the run and
+The lab stop request (src/wii/lab_net.c, TCP 4301): a listener that answers OK means WiiStation will end the run and
 send its results; nothing listening, or another answer, means the caller goes on to wait for HBC as before."""
 import pathlib
 import socket

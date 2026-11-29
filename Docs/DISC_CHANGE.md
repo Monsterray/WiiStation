@@ -20,17 +20,17 @@ Status: detector, next-disc lookup, the on-screen prompt and `.m3u` playlists ar
 - Fires after `DW_FIRE_WINDOWS` (2) consecutive windows with motor off (no ROTATING bit in StatP), at least
   `DW_MIN_POLLS` (40) Nop/GetlocP/GetID polls, 0 sectors, and no setloc/read/seek/play. It sets
   `cdrDiscRequested()`, logs "disc change requested: ..." and calls `cdrDiscChangeRequested()` (the front end:
-  Gamecube/). A window with more than 2 data sectors ends the request. `cdrReset` and a state load clear the watch;
+  src/wii/). A window with more than 2 data sectors ends the request. `cdrReset` and a state load clear the watch;
   `cdrDiscRequestDone()` (answered) quiets it until the game stops the motor again.
 - Cannot fire in play, loading, FMV (sectors every window), CD audio (motor rotating) or a paused game (no vblanks).
   Known possible false positive: a game that stops the motor and then polls the drive every vblank for 2 s on an
   ordinary screen (a lid-check loop). The default prompt mode asks, so it costs one keypress.
 - Log: the `cdwatch:` per-window line only with the `cdlog` input line.
 - Test hook: input line `discswapauto <path>` swaps to that image (loadISOSwap, as `discswap`) the vblank
-  after the watch fires (`Gamecube/statetool.cpp`, `cdrDiscChangeRequested`).
+  after the watch fires (`src/wii/statetool.cpp`, `cdrDiscChangeRequested`).
 - `loadISOSwap` keeps the old image and puts it back when the new one does not open.
 
-## Next-disc lookup (`Gamecube/fileBrowser/next_disc.c`, host test `tests/next_disc_test.c`)
+## Next-disc lookup (`src/wii/fileBrowser/next_disc.c`, host test `tests/next_disc_test.c`)
 
 `nd_find(current_path, list_fn, ...)` lists the game folder through a caller-provided function, matches
 files by a name key (extension and every `(...)`/`[...]` group dropped, so serials, regions and
@@ -50,7 +50,7 @@ reads on from disc 3 (run dc_sw8, stills SLUS01296_*.png show the field after "C
 
 ## The prompt (2026-11-16)
 
-`cdrDiscChangeRequested` (`Gamecube/disc_change.cpp`) stops the emulation; `Func_PlayGame` (`menu/MainFrame.cpp`) sees
+`cdrDiscChangeRequested` (`src/wii/disc_change.cpp`) stops the emulation; `Func_PlayGame` (`menu/MainFrame.cpp`) sees
 `discChange_pending()` and runs `DiscChangeFrame` (`menu/DiscChangeFrame.cpp`): the game's discs (`discChange_list`),
 the next one preselected and lit, a status line, and Keep. A swaps to the lit disc, Left/Right move, B keeps. A
 swap that does not open leaves the old disc in the drive and shows "Disc N did not open".
@@ -75,7 +75,7 @@ Each chain file says what it expects: `#expect REGEX` lines above a step (Docs/C
 `d_type` comes from the devoptab's `st_mode`
 (libfat, SMB, iso9660 all fill it), and `discChange_swap` refuses a path longer than a fileBrowser name.
 
-## Playlists (`.m3u`; `Gamecube/fileBrowser/m3u.c`, host test `tests/m3u_test.c`)
+## Playlists (`.m3u`; `src/wii/fileBrowser/m3u.c`, host test `tests/m3u_test.c`)
 
 The file browser lists `.m3u` files on SD, USB, SMB and DVD (one filter, `discExts[]` in `fileBrowser-libfat.c`).
 One pure-C parser, `m3u_parse`, serves the browser's disc count, the loader and the prompt. It takes a UTF-8 BOM,

@@ -47,7 +47,7 @@ picture drawing; Board pages are custom by design.
 | `MenuPageView` (glue): pool, labels, help line, focus links, draw loop for any Form or List | the adapter each frame writes by hand |
 | click context: `Button` calls `fn(void *ctx, int tag)` | acPick0..7, Func_Select1..8, the copied CI functions, most of Settings' 178 handlers, button index maps |
 | `glue::input()`: all pads read once per frame into one struct (direction, A, B, shoulders, page keys, pointer, C stick, Z) | 6 frames' own pad polling |
-| page tables in `Gamecube/menu/pages/*.h`, compiled by both the Wii build and the host test | the test's copies of the tables (they can drift) |
+| page tables in `src/ui/menu/pages/*.h`, compiled by both the Wii build and the host test | the test's copies of the tables (they can drift) |
 | rows bound by setting key (`ROW_SET("CpuSpeed")`): label, choices and help come from the settings table | index-coupled rows, separate help arrays |
 | `glue::logProblems` | two copied debug logs |
 
@@ -97,13 +97,13 @@ wide read-only reviews. One step per commit on `try/menu-standard`.
 - Step 1: `wsx.sh build` runs the host tests first (`WSX_NO_HOSTTEST=1` skips); `scripts/menu_pages_walk.sh TAG A.dol [B.dol]` photographs
   (or compares) every page, frames kept in `.runs/menu_TAG_pN`. Menu CPU per page on the bench Wii: NOT done, no lab mode measures it yet
   (a new run mode goes to the dev Wii first).
-- Step 2 (Options half): the Options tables live in `Gamecube/menu/pages/OptionsPages.h`, included by OptionsFrame.cpp and by
+- Step 2 (Options half): the Options tables live in `src/ui/menu/pages/OptionsPages.h`, included by OptionsFrame.cpp and by
   `tests/menu_pages_test.cpp` (hooks stubbed; checks ids, titles, tabs, return targets, row/footer counts, keys). Footer length against
   rows is a static_assert. The old copies in tests/menu_engine_test.cpp still pin the Settings tabs and three Options pages for layout;
   the Settings tables move with step 5 (they are index-coupled to FRAME_BUTTONS and cannot be shared before that).
 - Step 3 (Account) and step 4: `glue::ListView` (Account), `glue::PageView` (MenuPageView.h/.cpp: title, tabs, row widgets, help,
   footer, click context, layout owner). OptionsFrame.cpp 1133 -> ~540 lines with the tables in the header.
-- Step 5 (2026-11-07, Settings by setting key): the five tabs are tables in `Gamecube/menu/pages/SettingsPages.h` (shared with the host
+- Step 5 (2026-11-07, Settings by setting key): the five tabs are tables in `src/ui/menu/pages/SettingsPages.h` (shared with the host
   test). A row is a list of buttons; a button is bound to its setting by key: `SEG_SET(key, value)` (a choice), `SEG_FLAG(key)`,
   `SEG_CYCLE(key)`, or `SEG_ACT(name, text, fn)` (no setting). Text, lit state and the click (write the setting, then an optional `apply`)
   come from the key; a button may replace the click (`act`), the lit test (`lit`) or the text (`textFn`) where the setting alone is not
@@ -121,7 +121,7 @@ wide read-only reviews. One step per commit on `try/menu-standard`.
   (`PageView::FLAT` mark, 0 frames). By-name clicks checked on the DOL: `menuclick ScreenMode 1`, `Interlaced 1`, `LightGun 1`,
   `ControllerType 1`, `FPS 1` all change the page as pressed. `autoinput_menuclick` holds ONE click: the last line of a script wins.
   Not measured: menu CPU on the bench Wii; release build.
-- Step 6 (2026-11-08, ActionMenu): Main and Current ISO are tables in `Gamecube/menu/pages/ActionPages.h` (a button = text, click,
+- Step 6 (2026-11-08, ActionMenu): Main and Current ISO are tables in `src/ui/menu/pages/ActionPages.h` (a button = text, click,
   row, slot, width, dy; a row = x0, gap) built by `glue::ActionMenu` (MenuPageView.h/.cpp: layout once, buttons from the pool,
   focus links, `setText` for the Play/Resume and Slot labels, layout log under PERF_PROF). MainFrame.cpp 428 -> ~350,
   CurrentRomFrame.cpp 402 -> ~280. The host test checks both tables. Proof: Main's first frame and pages 16 (Current ISO), 17, 1

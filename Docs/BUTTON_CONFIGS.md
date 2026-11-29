@@ -33,8 +33,8 @@ This page describes the system as it is now. Section 3 says which problems the c
 | Wii U GamePad | D | `wiiu-gamepad.cfg` | `controlD.cfg` |
 | Game file (per disc) | - | `games/<CdromId>.cfg` | `<CdromId>.btn` |
 
-The names come from `Gamecube/buttonfiles.c`. The identifiers are in each driver's `controller_t`
-(`Gamecube/gc_input/controller-*.c`). The GameCube-only build has the G type only.
+The names come from `src/wii/buttonfiles.c`. The identifiers are in each driver's `controller_t`
+(`src/wii/gc_input/controller-*.c`). The GameCube-only build has the G type only.
 
 ### 2.2 The ways data moves
 
@@ -105,7 +105,7 @@ and GamePad drivers now follow the analog source and Y inversion settings too (t
 mapping). Tilt is 45 degrees to full travel with a 3 degree dead zone (`psx_tilt_unit`).
 
 A button field is an index into the type's button table. A bad index becomes 0 with no message.
-The format has no count and no checksum. See `Gamecube/PlugPAD.c` (`read_slot`, `write_slot`).
+The format has no count and no checksum. See `src/wii/PlugPAD.c` (`read_slot`, `write_slot`).
 
 ### 2.6 Auto Load Slot
 
@@ -154,28 +154,28 @@ Each problem names the cause it had. "Fixed" means the change removed that cause
    files stale. Either document it or write the old names too. Decide before release.
 3. P3: a failed write can leave one device half-written. Decide whether a temporary file and a rename
    are worth the code.
-4. Version: `Gamecube/version.h` is 5.10.0. This change may be a Minor step, and needs a note in
-   `Gamecube/release/apps/README`. Not changed here.
+4. Version: `src/wii/version.h` is 5.10.0. This change may be a Minor step, and needs a note in
+   `release/README.txt`. Not changed here.
 5. Auto Load Slot still applies at the next game start. Keep it, or apply it at once?
 
 ## 6. Test
 
 Host test of the names, the migration and the device choice:
 
-    cc -O2 -o button_files_test tests/button_files_test.c Gamecube/buttonfiles.c && ./button_files_test
+    cc -O2 -o button_files_test tests/button_files_test.c src/wii/buttonfiles.c && ./button_files_test
 
 The Wii's file calls (GamecubeMain.cpp) are not covered. They need the hardware check in section 5.
 
 ## 7. Source references
 
-- `Gamecube/buttonfiles.h`, `Gamecube/buttonfiles.c`: names, paths, migration, device choice.
+- `src/wii/buttonfiles.h`, `src/wii/buttonfiles.c`: names, paths, migration, device choice.
 - `tests/button_files_test.c`: the host test.
-- `Gamecube/GamecubeMain.cpp`: `buttonDevice` (493), `buttonFileExists` (495), `buttonDeviceReady` (501),
+- `src/wii/GamecubeMain.cpp`: `buttonDevice` (493), `buttonFileExists` (495), `buttonDeviceReady` (501),
   `loadControllerMapping` (508), boot calls (660, 679), `writeGameButtons` (1222), `saveButtonConfigs`
   (1242), `openGameButtons` (1269), `loadGameButtons` (1288), reload in `loadSeparatelySetting` (1364).
-- `Gamecube/menu/ConfigureButtonsFrame.cpp`: `saveAllButtonConfigs` (813), `Func_SaveConfig` (831).
-- `Gamecube/menu/SettingsFrame.cpp`: `Func_SaveButtonsSD` (1679), `Func_SaveButtonsUSB` (1684),
+- `src/ui/menu/ConfigureButtonsFrame.cpp`: `saveAllButtonConfigs` (813), `Func_SaveConfig` (831).
+- `src/ui/menu/SettingsFrame.cpp`: `Func_SaveButtonsSD` (1679), `Func_SaveButtonsUSB` (1684),
   `Func_ToggleButtonLoad` (1694).
-- `Gamecube/PlugPAD.c`: `load_configurations` (457; the Auto copy at 478), `write_slot` (492),
+- `src/wii/PlugPAD.c`: `load_configurations` (457; the Auto copy at 478), `write_slot` (492),
   `save_configurations` (522), `save_game_slot` (538).
 - `SETTINGS.md`: the `LoadButtonSlot` row and section 6.2.

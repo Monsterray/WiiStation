@@ -31,10 +31,10 @@
 #include "../wii/perf_prof.h"
 #include "../wii/ws_crash.h"
 
-/* Scripted save states (Gamecube/statetool.cpp): stops the CPU when one is due. */
+/* Scripted save states (src/wii/statetool.cpp): stops the CPU when one is due. */
 void statetool_vblank(void);
-void screenshot_vblank(void);   /* Gamecube/screenshot.c */
-void ach_shot_tick(void);       /* Gamecube/ach_shot.c: a slice of an unlock picture */
+void screenshot_vblank(void);   /* src/wii/screenshot.c */
+void ach_shot_tick(void);       /* src/features/achievements/ach_shot.c: a slice of an unlock picture */
 
 /******************************************************************************/
 
@@ -100,9 +100,9 @@ int gLightgun;
 #define FPS_FRACTIONAL_PAL  (53203425/314./3406) // ~49.75
 #define FPS_FRACTIONAL_NTSC (53693175/263./3413) // ~59.81
 
-/* The FrameRate setting (Gamecube/wiiSXconfig.h): Auto keeps 60/50 Hz and the per-game
+/* The FrameRate setting (src/wii/wiiSXconfig.h): Auto keeps 60/50 Hz and the per-game
  * fractional fixes; TV runs the TV's own rate (NTSC 60000/1001 = 59.94 Hz, PAL 50 Hz), which
- * SoftGPU/oldGpuFps.c FrameCap then paces one emulated vblank per Wii video retrace; PS1 runs
+ * src/plugins/gpu/soft/oldGpuFps.c FrameCap then paces one emulated vblank per Wii video retrace; PS1 runs
  * a PlayStation's rate (the GPU's dot clock over its lines and dots: 59.82 / 49.75 Hz). Read
  * every frame, so a change in the menu applies at the next vblank. */
 extern char frameRateMode;
@@ -503,15 +503,15 @@ void psxRcntUpdate()
             frame_counter++;
             achievements_frame(); /* every emulated frame, including skipped displays */
             {
-                extern unsigned char pad_unplug[2];   /* Gamecube/PlugPAD.c set_port_type() */
+                extern unsigned char pad_unplug[2];   /* src/wii/PlugPAD.c set_port_type() */
                 if (pad_unplug[0]) pad_unplug[0]--;
                 if (pad_unplug[1]) pad_unplug[1]--;
             }
             {
-                extern void pad_vblank(void);   /* Gamecube/PadSSSPSX.c: rumble duty cycle, Wii Remote LEDs */
+                extern void pad_vblank(void);   /* src/wii/PadSSSPSX.c: rumble duty cycle, Wii Remote LEDs */
                 pad_vblank();
             }
-            ws_alive();   /* progress, for the HBC agent's hang watchdog (Gamecube/ws_crash.h) */
+            ws_alive();   /* progress, for the HBC agent's hang watchdog (src/wii/ws_crash.h) */
             statetool_vblank();
             cdrDiscWatchVblank();
             screenshot_vblank();

@@ -2,8 +2,8 @@
  * ogc_compat.c -- libogc v3 definitions for names WiiStation declares as plain externs.
  *
  * libogc v3 turned these into static inline functions in its headers, so no symbol is
- * emitted for them. Our code (and HidController/global.h, lightrec.c, DEBUG.c, profile.c,
- * SoftGPU/oldGpuFps.c) declares them as ordinary externs and links against the symbol.
+ * emitted for them. Our code (and src/wii/HidController/global.h, lightrec.c, DEBUG.c, profile.c,
+ * src/plugins/gpu/soft/oldGpuFps.c) declares them as ordinary externs and links against the symbol.
  * This file gives the symbols a definition. It is compiled only for LIBOGC=3
  * (Makefile_Wii / Makefile_Wii_Release add it there); libogc2 keeps its own.
  *
@@ -63,7 +63,7 @@ u32 VIDEO_GetRetraceCount(void)
 	return ws_retrace_count;
 }
 
-/* gettime(): lwp_watchdog.h makes it static inline in v3. HidController/global.h
+/* gettime(): lwp_watchdog.h makes it static inline in v3. src/wii/HidController/global.h
  * and the debug/profile files declare it extern. */
 u64 gettime(void)
 {

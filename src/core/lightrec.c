@@ -148,8 +148,8 @@ extern void jit_set_memory_functions(void *(*)(size_t), void *(*)(void *, size_t
 #	define unlikely(x)     (x)
 #endif
 
-/* The code buffer, in MEM1 (Gamecube/MEM2.h LIGHTREC_CODE_SIZE says why and how big). Not static:
- * Gamecube/hprof.c tells samples in generated code from the rest by its address. */
+/* The code buffer, in MEM1 (src/wii/MEM2.h LIGHTREC_CODE_SIZE says why and how big). Not static:
+ * src/wii/hprof.c tells samples in generated code from the rest by its address. */
 #define BUF_SIZE LIGHTREC_CODE_SIZE
 s8 code_buffer_mem1[BUF_SIZE] __attribute__((aligned(32)));
 static s8* code_buffer = code_buffer_mem1;
@@ -273,7 +273,7 @@ static void lightrec_tansition_from_pcsx(struct lightrec_state *state)
  * all happens inside lightrec_execute(), so without this timing it is
  * indistinguishable from JIT time in the profile. */
 /* Gated on PERF_PROF_CPU: two time-base reads per hardware access, and there are
- * millions of them. See the sub-gate comments in Gamecube/perf_prof.h. */
+ * millions of them. See the sub-gate comments in src/wii/perf_prof.h. */
 #if !PERF_PROF_CPU
 #define HW_TIMED(expr) do { expr; } while (0)
 #else
@@ -696,7 +696,7 @@ static int lightrec_plugin_init(void)
 			lightrec_map, ARRAY_SIZE(lightrec_map),
 			&lightrec_ops);
 	/* No caller checks the result, and a NULL state does not fault on the Wii: address 0
-	 * is the PS1's RAM (Gamecube/vm/vm.c), so Lightrec read its fields from guest memory
+	 * is the PS1's RAM (src/wii/vm/vm.c), so Lightrec read its fields from guest memory
 	 * and stopped later as "fault 6 ... (block 00000000)", a map count of 0. */
 	if (!lightrec_state)
 		ws_fatal(WS_CRASH_CPU_INIT, "Lightrec: no memory for its state");

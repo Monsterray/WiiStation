@@ -1,4 +1,4 @@
-/* players_recent_test.c -- Gamecube/players_recent.h on the PC.
+/* players_recent_test.c -- src/features/players/players_recent.h on the PC.
  *   clang tests/players_recent_test.c -o .runs/players_recent_test.exe && .runs/players_recent_test.exe */
 #include <assert.h>
 #include "../src/features/players/players_recent.h"

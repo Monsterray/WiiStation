@@ -24,13 +24,13 @@ this was `MII_PLAN.md` until 2026-11-04) and what is planned.
 | Menu controls | System tab, Achievements: Mode, Unofficial, Encore, Challenge icons, the set file. Current ISO, Achievements: the book (2026-10-29), see [The book](#the-book). ISO Info: the achievement status line. |
 | Unlock toast | In the product (2026-10-23): the tier card slides in at the top right on each unlock, in both GPU plugins. See [Unlock toast](#unlock-toast). |
 | Indicators | In the product (2026-10-24, `ach_toast.c`): the game card when a set loads (the Disc Read disc spins up; N of M earned, points), a progress panel at the bottom right when measured progress crosses a new 10 % step (2026-10-29, see [Progress pop-ups](#progress-pop-ups)), one box per primed challenge for as long as it is primed (the setting `AchievementChallenge` hides them). The pop-ups sit 16 px from the right edge of the picture. Local sets get them from rc_runtime's events. |
-| Unlock pictures | In the product (2026-10-29, `Gamecube/ach_shot.c`): the game's frame at each unlock, saved to `sd:/wiistation/achievements/shots/`. See [Unlock pictures](#unlock-pictures). |
-| Badges | In the product (2026-10-24, `Gamecube/ach_badge.c`): RetroAchievements pictures, 64 x 64 RGB5A3 (15-bit, the PS1's colour), in the card, the panel and the boxes. Cached on the card (`achievements/badges/`) and in a 256 KB pool; asked for when the notice comes. |
+| Unlock pictures | In the product (2026-10-29, `src/features/achievements/ach_shot.c`): the game's frame at each unlock, saved to `sd:/wiistation/achievements/shots/`. See [Unlock pictures](#unlock-pictures). |
+| Badges | In the product (2026-10-24, `src/features/achievements/ach_badge.c`): RetroAchievements pictures, 64 x 64 RGB5A3 (15-bit, the PS1's colour), in the card, the panel and the boxes. Cached on the card (`achievements/badges/`) and in a 256 KB pool; asked for when the notice comes. |
 | RetroAchievements login, awards, Rich Presence | In the product (Official, Casual). Rich presence is shown on the list page and sent with rc_client's pings. |
 | Leaderboards | Official: read only, the list and each board's ten best scores and the player's own (Achievements > Leaderboards). RetroAchievements takes leaderboard entries in Hardcore only, so a Casual client submits none. Local: this Wii's own scores per Mii, kept in a file on the card and shown in the Leaderboards tab; nothing is sent. See [Local leaderboards file](#local-leaderboards-file). |
 | Hardcore | Not implemented: needs RetroAchievements to approve WiiStation as a client. |
 | `rc_client`, API and PS1 hash code | Built into the Wii DOL (2026-10-23): `achievements_official.c` logs in from `ra_account.ini`, identifies the disc by the upstream PS1 hash in every format WiiStation boots (BIN/CUE, ISO, IMG/CCD, MDF/MDS, TOC, CBN, CHD, PBP), read at game load through WiiStation's own CD plugin; the same hash as upstream rcheevos' hasher (Frogger in 16 formats, Spyro 2 in 3: `scripts/chains/ach_hash_formats.txt`). On the bench Wii with the account, every format copy on its card finds its set: Frogger in 16 formats (31 achievements), MediEvil and Rayman as CHD and PBP (50, 58): `scripts/chains/ach_official_formats.txt`, job 20261023-212834-b319a4, evaluates each frame and sends unlocks to the toast with their rarity. Working on the bench Wii (2026-10-23): logged in, Spyro identified, its 89-achievement set loaded in Casual. No unlock has been earned yet. |
-| HTTPS (Mbed TLS 3.6.4 + curl 8.16.0) | In the Wii build when `scripts/build-ra-https.sh` has installed it (`Gamecube/ra_transport.c`, a worker thread, one kept-open connection). Needs, on the card in `sd:/wiistation/achievements/`: `tls_seed.bin` (64 secret random bytes for this Wii) and `ra_account.ini` (both put by `scripts/ra_setup.py`), and `cacert.pem` (shipped with every install, pinned). The clock learns its time zone from the server. See [Official setup](#official-setup). Costs: [the notes](ACHIEVEMENTS_NOTES.md#official-mode-cost-on-the-bench-wii). |
+| HTTPS (Mbed TLS 3.6.4 + curl 8.16.0) | In the Wii build when `scripts/build-ra-https.sh` has installed it (`src/wii/ra_transport.c`, a worker thread, one kept-open connection). Needs, on the card in `sd:/wiistation/achievements/`: `tls_seed.bin` (64 secret random bytes for this Wii) and `ra_account.ini` (both put by `scripts/ra_setup.py`), and `cacert.pem` (shipped with every install, pinned). The clock learns its time zone from the server. See [Official setup](#official-setup). Costs: [the notes](ACHIEVEMENTS_NOTES.md#official-mode-cost-on-the-bench-wii). |
 
 The engine uses the upstream rcheevos C runtime at commit
 `683197d8dc92555a51e8280a4123d071ed66bff3`. The unlocks are local. They are not official
@@ -117,7 +117,7 @@ Title=Fixture
 
 ## Unlock toast
 
-`Gamecube/ach_toast.c` draws a card at the top right of the picture when an achievement unlocks.
+`src/features/achievements/ach_toast.c` draws a card at the top right of the picture when an achievement unlocks.
 The design, the tiers and the mockups are in [design/PS1_STYLES.md](design/PS1_STYLES.md).
 
 | Tier | When | Effect |
@@ -138,7 +138,7 @@ The design, the tiers and the mockups are in [design/PS1_STYLES.md](design/PS1_S
   `achievements.h`), with the Beaten and Mastered flags. `loadISO` points it at `ach_toast_push`.
   Earned achievements restored from the journal or a state do not notify.
 - The card, the progress panel and the challenge icons end 16 px (of the 640 wide picture) from the right edge of the picture on the TV. In Force 16:9 (`ScreenMode` 2) the overlay's ortho is -104..743 over the whole EFB, and the margin is 16 x 848 / 640 units of it: the edge is the screen's (OpenGX's game fills it; the soft plugins' 4:3 picture sits in the middle with black bars, and the pop-ups go over the bar). Counted from x = 640, as until 2026-10-29, they ended 14 % of the screen short of the edge on OpenGX (user, real Wii).
-- A pop-up that moves keeps moving when the game does not present: OpenGX `OverlayToastIdle` (GlesGpu/gpuPlugin.c) shows the last presented frame again with the pop-up each vblank after 5 without a present (`flipEGL` keeps that frame in `ovl_buf` while a pop-up animates, also for presents that clear the EFB; the game's own EFB is put aside and back); the Soft plugin presents again in `LIB_GPUupdateLace` (gpulib), and a blanked display shows the pop-up over black (`gc_vout_flip` with no picture).
+- A pop-up that moves keeps moving when the game does not present: OpenGX `OverlayToastIdle` (src/plugins/gpu/gles/gpuPlugin.c) shows the last presented frame again with the pop-up each vblank after 5 without a present (`flipEGL` keeps that frame in `ovl_buf` while a pop-up animates, also for presents that clear the EFB; the game's own EFB is put aside and back); the Soft plugin presents again in `LIB_GPUupdateLace` (gpulib), and a blanked display shows the pop-up over black (`gc_vout_flip` with no picture).
 - Up to 4 toasts wait in a queue. Each one shows for 5 s (6 s for Beaten and Mastered).
 - It is drawn in the present's overlay, on the picture sent to the TV, never in the game's frame:
   OpenGX in `flipEGL` (`OverlayAchToast`), the Soft plugins in `GX_Flip`.
@@ -153,7 +153,7 @@ The design, the tiers and the mockups are in [design/PS1_STYLES.md](design/PS1_S
 ### Progress pop-ups
 
 The progress panel (bottom right) shows a measured achievement ("12/40") only when its progress
-crosses a new 10 % step: 10 %, 20 % ... of the target. The rule is `Gamecube/ach_progress.h` (plain C,
+crosses a new 10 % step: 10 %, 20 % ... of the target. The rule is `src/features/achievements/ach_progress.h` (plain C,
 `tests/ach_progress_test.c`); Official mode applies it to rc_client's PROGRESS_INDICATOR events
 (`achievements_official.c` `indicator()`), Local and Test mode to rc_runtime's progress events.
 
@@ -175,7 +175,7 @@ digest (Local). The first unlock of an achievement on this console keeps its pic
 file is never replaced. The picture is VRAM's displayed area as the screenshot button takes it, so
 neither the card nor any overlay is in it.
 
-It is made without a visible hitch (`Gamecube/ach_shot.c`):
+It is made without a visible hitch (`src/features/achievements/ach_shot.c`):
 
 1. At the unlock (a vblank, emulator thread) the displayed picture is copied out of VRAM as PNG scanlines
    into MEM2 (`screenshot_grab`; OpenGX reads its EFB first). That is the only cost in the frame.
@@ -200,7 +200,7 @@ in `ach_shot.c` or grab only the rows a slice needs.
 
 ### The book
 
-Current ISO, Achievements (`Gamecube/menu/AchievementsFrame.cpp`). A header with the player's coin and
+Current ISO, Achievements (`src/ui/menu/AchievementsFrame.cpp`). A header with the player's coin and
 name, the game, "12 / 89 earned", "95 / 610 points" and a bar; tabs In progress (not earned, measured
 progress above 0, most progress first), Locked and Earned (newest first when the time is known); a fourth
 tab, Leaderboards, when the set has some. A row: badge (a plain tile in a Local set; dimmed when not
@@ -250,7 +250,7 @@ The engine exposes the published rcheevos PS1 map, and nothing more:
 
 | Event | Code | What the engine does |
 |---|---|---|
-| Game load | `loadISO` (`Gamecube/GamecubeMain.cpp`) calls `achievements_load(CdromId)` after settings and boot | Reads and checks the set, restores journal unlocks, validates addresses |
+| Game load | `loadISO` (`src/wii/GamecubeMain.cpp`) calls `achievements_load(CdromId)` after settings and boot | Reads and checks the set, restores journal unlocks, validates addresses |
 | Each emulated frame | `psxcounters.c` calls `achievements_frame()` at the frame end (`hSyncCount` reaches `HSyncTotal`) | Evaluates once per emulated frame, also on frames that the display skips |
 | Reset | `r3000a.c` calls `achievements_pause()` before the BIOS runs, then `achievements_reset()` | No evaluation during BIOS code. Hit and progress state reset. Earned achievements stay earned. |
 | CPU stop (menu, state operation) | `achievements_flush()` after each `psxCpu->Execute()` | Writes unlocks that are not yet in the journal |
@@ -301,7 +301,7 @@ book shows them in Local mode; Official mode's book still shows RetroAchievement
 this Wii's scores for a later "This Wii" view). Custom mode has none (a definition file has no boards).
 Nothing is sent: the scores are made on the console from the definitions rc_client parsed, rc_client's
 own leaderboard state is never touched, and the never-send locks of Local mode and Official mode are
-unchanged. Code: `Gamecube/ach_boards.h` (the file, plain C, host-tested), `achievements.c` (who
+unchanged. Code: `src/features/achievements/ach_boards.h` (the file, plain C, host-tested), `achievements.c` (who
 keeps a score, the table, the pop-up), `achievements_official.c` (`boards_frame`: the evaluation),
 `AchievementsFrame.cpp` (`drawLocalBoard`).
 
@@ -404,26 +404,26 @@ layout does not change.
 | File | Content |
 |---|---|
 | `achievements.c`, `achievements.h` | The engine. All calls belong to the emulator thread. |
-| `Gamecube/ach_toast.c`, `ach_toast.h`, `ach_icons.h` | The unlock toast and its 16 x 16 icons |
+| `src/features/achievements/ach_toast.c`, `ach_toast.h`, `ach_icons.h` | The unlock toast and its 16 x 16 icons |
 | `deps/rcheevos/` | Pinned rcheevos `include/`, `src/runtime/`, `src/util/`, `src/client/`, `src/api/`, `src/hash/`. The emulator compiles only the runtime and util sources. |
-| `Gamecube/achievements_bench.cpp` | Bench-only hooks (`ACHIEVEMENTS_BENCH`): stop-boundary counts, reset and disc-swap checks, card isolation, return to HBC after a chain. Product builds omit it. |
+| `src/features/achievements/achievements_bench.cpp` | Bench-only hooks (`ACHIEVEMENTS_BENCH`): stop-boundary counts, reset and disc-swap checks, card isolation, return to HBC after a chain. Product builds omit it. |
 | `misc.c` | The `ACH1` state section |
-| `tests/achievement_seed.c`, `tests/achievement_clock.c` | TLS seed storage and the UTC clock (with the Date-header time zone): built into the product by `Gamecube/ra_transport.c`, tested on the host. |
+| `tests/achievement_seed.c`, `tests/achievement_clock.c` | TLS seed storage and the UTC clock (with the Date-header time zone): built into the product by `src/wii/ra_transport.c`, tested on the host. |
 | `achievements_official.c` | Official mode: rc_client, the PS1 hash through the CD plugin, the list, leaderboards, rich presence, states |
-| `Gamecube/ra_transport.c` | HTTPS worker; the clock's time zone learnt from verified responses |
-| `Gamecube/ach_badge.c`, `ach_badge.h`, `ach_badge_conv.h` | Badge pictures: download, card cache, PNG decode (libpng), RGB5A3 |
-| `Gamecube/ach_players.h`, `ach_players.c` | Who earns (Local): the seated Miis on connected pads, the engine's hook `achievements_players` |
-| `Gamecube/ach_account.h` | Which account file a link means, the RetroAchievements set's journal digest and path, the leaderboards file's path (plain C) |
-| `Gamecube/ach_boards.h` | The local leaderboards file: format, in-place writes, the table (plain C, header only). See [Local leaderboards file](#local-leaderboards-file) |
-| `Gamecube/ach_ra_cache.h` | Local mode: which requests may leave the console, the card's copy of the set (file names, what is kept, how old), the login that is made up (plain C) |
+| `src/wii/ra_transport.c` | HTTPS worker; the clock's time zone learnt from verified responses |
+| `src/features/achievements/ach_badge.c`, `ach_badge.h`, `ach_badge_conv.h` | Badge pictures: download, card cache, PNG decode (libpng), RGB5A3 |
+| `src/features/achievements/ach_players.h`, `ach_players.c` | Who earns (Local): the seated Miis on connected pads, the engine's hook `achievements_players` |
+| `src/features/achievements/ach_account.h` | Which account file a link means, the RetroAchievements set's journal digest and path, the leaderboards file's path (plain C) |
+| `src/features/achievements/ach_boards.h` | The local leaderboards file: format, in-place writes, the table (plain C, header only). See [Local leaderboards file](#local-leaderboards-file) |
+| `src/features/achievements/ach_ra_cache.h` | Local mode: which requests may leave the console, the card's copy of the set (file names, what is kept, how old), the login that is made up (plain C) |
 | `tests/achievements_local_test.c`, `tests/ach_ra_cache_test.c` | Host tests: Local mode (Guest and Miis earn, players change in play, the numbers of the modes); the request rules and the cache names |
 | `tests/achievements_ra_test.c`, `tests/ach_account_test.c` | Host tests: the Local side of Official mode (who, journal, restore, the page, a failed account, the cap); the account paths and names |
 | `tests/ach_boards_test.c`, `tests/achievements_boards_test.c` | Host tests: the leaderboards file (exact bytes, in place, torn write, 30,000 records); the engine (every seated Mii keeps its best, LowerIsBetter, the pop-up, the table) |
 | `tests/achievements_players_test.c` | Host test: old lines are Guest's, two Miis, a swap, a missing Mii, the 1 MiB cap, the union, states of other players |
-| `Gamecube/menu/AchievementsFrame.cpp` | The book: tabs, rows, the detail with the unlock picture, the leaderboards (Official: one player at a time; Local: this Wii's table) |
-| `Gamecube/ach_progress.h` | The 10 % step rule of the progress pop-up (plain C) |
-| `Gamecube/ach_shot.c`, `ach_shot.h` | The unlock pictures: grab, sliced compression, the worker's write; the file names (plain C) |
-| `Gamecube/ach_picture.c`, `ach_picture.h` | One unlock picture as a 256 x 192 RGB5A3 texture for the book |
+| `src/ui/menu/AchievementsFrame.cpp` | The book: tabs, rows, the detail with the unlock picture, the leaderboards (Official: one player at a time; Local: this Wii's table) |
+| `src/features/achievements/ach_progress.h` | The 10 % step rule of the progress pop-up (plain C) |
+| `src/features/achievements/ach_shot.c`, `ach_shot.h` | The unlock pictures: grab, sliced compression, the worker's write; the file names (plain C) |
+| `src/features/achievements/ach_picture.c`, `ach_picture.h` | One unlock picture as a 256 x 192 RGB5A3 texture for the book |
 | `scripts/ra_setup.py`, `scripts/ra_ca_bundle.py` | The per-Wii files (seed, account; `--ra-name NAME` puts an account in `achievements/ra/NAME.ini` for a Mii); the pinned CA bundle and its checks |
 
 The runtime objects are compiled without fast-math and LTO. This keeps the floating-point
@@ -485,7 +485,7 @@ PROBES='-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_CPU=0' \
   bash scripts/build-achievements-bench.sh
 python3 scripts/achievement_fixture.py .runs/bench/fixture
 python3 scripts/bench_achievement_games.py prepare \
-  --dol Gamecube/WiiSXRX_debug.dol --client deps/hbc-reborn/tools/hbc.py \
+  --dol build/WiiSXRX_debug.dol --client deps/hbc-reborn/tools/hbc.py \
   --fixture .runs/bench/fixture --bundle .runs/bench/games-frozen
 python "$WII_BENCH" add \
   --name wiistation-achievements-games --agent wiistation --timeout 600 \
@@ -555,7 +555,7 @@ Rules the SDK sets that touch WiiStation:
 - `mii_icon` draws in the EFB's corner between frames: call it after the menu's last copy and
   before the next frame, then set the menu's GX state again (pixel format, viewport, scissor,
   projection, vertex format, TEV). The menu mixes raw GX and OpenGX, so the icons are made in
-  one place (`Gamecube/menu/mii_coins.c`, new) right after `Gui::draw()`'s copy.
+  one place (`src/ui/menu/mii_coins.c`, new) right after `Gui::draw()`'s copy.
 - Icons are textures kept in MEM2 (64x64 RGB5A3 = 8 KB, 100 Miis = 800 KB) and made lazily, the
   visible page first. The models are freed as soon as the icon exists; nothing of the SDK stays
   in memory once a game starts (MEM1 is what chains run out of).
@@ -726,7 +726,7 @@ here is typed by hand, and no secret passes through a log or a person's screen.
 
 | File | Comes from | Safety |
 |---|---|---|
-| `cacert.pem` | Every install (`wii_install.py`): `Gamecube/release/achievements/cacert.pem` | Pinned: `cacert.pem.source` holds its SHA-256 and origin (MSYS2 `ca-certificates-20241223-1`, Mozilla NSS); the install refuses another file. `scripts/ra_ca_bundle.py` checks the pin, lists expired and expiring roots, and connects to retroachievements.org and media.retroachievements.org trusting only this bundle. `ra_ca_bundle.py update SRC --source TEXT` replaces it only after every check passes; the script never downloads a bundle. |
+| `cacert.pem` | Every install (`wii_install.py`): `release/sd/wiistation/achievements/cacert.pem` | Pinned: `cacert.pem.source` holds its SHA-256 and origin (MSYS2 `ca-certificates-20241223-1`, Mozilla NSS); the install refuses another file. `scripts/ra_ca_bundle.py` checks the pin, lists expired and expiring roots, and connects to retroachievements.org and media.retroachievements.org trusting only this bundle. `ra_ca_bundle.py update SRC --source TEXT` replaces it only after every check passes; the script never downloads a bundle. |
 | `tls_seed.bin` | `scripts/ra_setup.py --seed` | 64 bytes of `os.urandom`, made in a private temp folder, sent through HBC, zeroed and deleted; never printed. Never replaces a seed that is there. |
 | `ra_account.ini` | `scripts/ra_setup.py --account FILE` | Sent unopened (only its size is checked). Never replaces a file that is there (it holds the token after the first login). |
 | `ra/<name>.ini` | `scripts/ra_setup.py --account FILE --ra-name NAME` | The same, for an account a Mii links to: NAME is letters, digits, `_` and `-`, under 32 characters. |
@@ -743,7 +743,7 @@ valid then.
 - The account file is a Mii's ([Players and Miis](#players-and-miis), step 4a): the Mii that plays Official
   (`players_official()`) is linked to `sd:/wiistation/achievements/ra/<name>.ini`, or to this
   Wii's `sd:/wiistation/achievements/ra_account.ini` (link `*`; also what is used when no Mii
-  is linked to the Official seat). `Gamecube/ach_account.h` turns a link into a path
+  is linked to the Official seat). `src/features/achievements/ach_account.h` turns a link into a path
   (`ach_account_path`, host-tested in `tests/ach_account_test.c`): a name with a `/`, `\`, `:`
   or a leading `.` is no file name and counts as a failed account. The files have `User=` and
   `Password=`.
@@ -801,7 +801,7 @@ another mode uses custom achievements (Custom, the former Local). Setting `Achie
 |---|---|
 | Who earns | Every seated Mii on a connected pad, or Guest when there is none (`achievements_ra_plan_all`). Nobody is the Official Mii: there is no account side. The journal is Official mode's Local side: `achievements/ra_local/<game id>.unlocks`, lines `<digest> <id> <player key> <title>`, the digest made from the game id. So a Mii that earned Spyro's set as a Local Mii of Official mode keeps it in Local mode, and the other way round. Guest's lines have no key. |
 | Rules | Casual; Hardcore is not implemented. `AchievementUnofficial` applies. Encore is on (nothing is the account's). The toast has no side tag (all earn Local) and names the players as in Custom mode. |
-| Never sent | Three locks. (1) rc_client is put in spectator mode before the game loads: it makes no session start, no ping (so no rich presence on the profile), no award, no leaderboard entry. (2) `server_call` (`achievements_official.c`) refuses every request that is not the login, the game id or the set (`ach_req_kind`, `ach_local_may_send` in `Gamecube/ach_ra_cache.h`) with an answer made on the console (`ra_transport_complete`): a refusal shows in the log as "a request of kind X is refused". (3) The test is the log: only "a login download goes to the server", "a gameid ...", "a set ..." lines can appear, or none (a game load served from the card). Rich presence is Official only. Leaderboards in Local mode are this Wii's own: the scores are evaluated on the console, kept in a file on the card, and never sent (no request kind exists for a score; see [Local leaderboards file](#local-leaderboards-file)). |
+| Never sent | Three locks. (1) rc_client is put in spectator mode before the game loads: it makes no session start, no ping (so no rich presence on the profile), no award, no leaderboard entry. (2) `server_call` (`achievements_official.c`) refuses every request that is not the login, the game id or the set (`ach_req_kind`, `ach_local_may_send` in `src/features/achievements/ach_ra_cache.h`) with an answer made on the console (`ra_transport_complete`): a refusal shows in the log as "a request of kind X is refused". (3) The test is the log: only "a login download goes to the server", "a gameid ...", "a set ..." lines can appear, or none (a game load served from the card). Rich presence is Official only. Leaderboards in Local mode are this Wii's own: the scores are evaluated on the console, kept in a file on the card, and never sent (no request kind exists for a score; see [Local leaderboards file](#local-leaderboards-file)). |
 | The download | The patch API needs a login. The account is any one: the Official Mii's linked file if it is there, else `achievements/ra_account.ini`, else the first `*.ini` in `achievements/ra/`. A password login stores the token as in Official mode. Nothing else about the account is used: no unlock list is fetched (spectator mode). |
 | The card's copy | `sd:/wiistation/achievements/ra_cache/`: `gameid-<hash>.json` (the answer to a disc's hash, only when the game is known) and `sets-<hash>.json` (the set), each written only after a successful answer, through a temp file and a rename; never the login (it holds the token), never a request. A game load whose set file is on the card and younger than 30 days (`ACH_CACHE_REFRESH_DAYS`; a wrong clock counts as young) makes no request at all: the login is made up on the console (`ach_synth_login`: the user "Local", the token "offline", never stored), so Local also works with no account and no network. An older copy is asked for again; if the server cannot be reached (no answer or a 5xx) or the login fails, the old copy is used. Badges have their own cache (`achievements/badges/`, as before): a badge not yet cached shows as the title's letter until it can be downloaded. |
 | No network, nothing saved | The status line says "No network, no saved set" and a black banner on the game card says "Local: no network, no set / Go online once to save it". With a network but no account: "Local: no account / Link one in Players". A disc the server does not know says "No set for this disc" as in Official mode. |
@@ -915,19 +915,19 @@ These rules come from [the research](ACHIEVEMENTS_RESEARCH.md).
   `VBlankStart` calls `gpuPtr->updateLace()` and `SysUpdate()`. The frame-end branch increments
   `frame_counter`. Never tie evaluation to the Wii screen refresh or an FPS counter.
 - `psxmem.c`: `psxM` is the 2 MiB RAM. `psxH` holds hardware and scratchpad storage.
-- `Gamecube/GamecubeMain.cpp`: `loadISO` does image load, identification, reset, settings and
+- `src/wii/GamecubeMain.cpp`: `loadISO` does image load, identification, reset, settings and
   cards. `loadISOSwap` clears `CdromId` and opens the disc again. A stale serial or file name
   must not select a set.
 - `misc.c`: the `WSXE` extension has tags, lengths and skips unknown tags. Bound the
   achievement section and tie it to the game hash, the runtime version and the definition
   identity.
-- `Gamecube/fileBrowser/fileBrowser-SMB.c` starts the network in a worker. Its connection state
+- `src/wii/fileBrowser/fileBrowser-SMB.c` starts the network in a worker. Its connection state
   is private and made for SMB. Make general only the network readiness that achievements need.
-- `Gamecube/fileBrowser/smb2dev.c` pumps asynchronous reads while games run. HTTPS will compete
+- `src/wii/fileBrowser/smb2dev.c` pumps asynchronous reads while games run. HTTPS will compete
   with it for IOS and network time.
 - Both Wii makefiles set big-endian macros. Neither links an HTTP or TLS stack today.
   `mem2_manager.c` and the profiler measure allocation pressure and run time.
-- Menus are in `Gamecube/menu/`.
+- Menus are in `src/ui/menu/`.
 
 ### Phases and exit gates
 
@@ -964,8 +964,8 @@ to the log as `Achievements: on screen: TITLE / DESCRIPTION` (debug builds). A c
 a game reload: the mode is read when a game loads.
 
 The kind of the failure comes from the code rc_client reports for the request that failed
-(`ach_fail_classify` in `Gamecube/ach_cards.h`), never from the words of an error. The texts are in the
-same file (`ACH_CARDS_LOCAL`, `ACH_CARDS_OFFICIAL`); the transport's reasons are in `Gamecube/ra_why.h`.
+(`ach_fail_classify` in `src/features/achievements/ach_cards.h`), never from the words of an error. The texts are in the
+same file (`ACH_CARDS_LOCAL`, `ACH_CARDS_OFFICIAL`); the transport's reasons are in `src/features/achievements/ra_why.h`.
 
 | Kind | Local title | Official title | Second line |
 |---|---|---|---|
@@ -981,10 +981,10 @@ nothing is earned), "No set for a .exe", "Disc not identified" (no PS1 boot file
 for its hash).
 
 Each text must fit its line (234 px at scale 0.8 for a title, 240 px at 0.56 for a second line):
-`tests/ach_cards_test.c` measures all of them with `fonts/En.dat` and runs in `scripts/test-achievements.sh`.
+`tests/ach_cards_test.c` measures all of them with `release/sd/wiistation/fonts/En.dat` and runs in `scripts/test-achievements.sh`.
 
 Test server (debug and play builds, `PERF_PROF`; `scripts/make_release.py` refuses a DOL that contains it):
-a file `sd:/wiistation/achievements/test_fault.txt` makes `Gamecube/ra_fault.c` answer every request in place
+a file `sd:/wiistation/achievements/test_fault.txt` makes `src/features/achievements/ra_fault.c` answer every request in place
 of the network (`ra_transport_set_backend`): nothing leaves the console. One rule per line, the first that
 matches answers: `WHEN... : ANSWER [BODY]`. WHEN is `*` or `name=value` pairs: a parameter of the request
 (`r=login2`, `u=`, `m=`, `g=`) and `load=N`, the Nth game load of the boot. ANSWER is an HTTP status with

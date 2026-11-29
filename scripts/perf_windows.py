@@ -2,7 +2,7 @@
 
 Counters per vblank in the windows between perf reports. perf.log's counters are cumulative
 within a game, so two reports bracket a window; `report <vblank>` lines in an input script
-(Gamecube/PadWiiSX.c) put reports where you want them (e.g. at the edges of the slow stretches
+(src/wii/PadWiiSX.c) put reports where you want them (e.g. at the edges of the slow stretches
 `scripts/vtl_view.py` lists).
 
 Prints one row per window (vblanks, then wall ms per vblank), and with --slow the counters

@@ -3,18 +3,18 @@
 Finished plan, kept for reference (moved 2026-11-04).
 
 Every user-facing setting: where the menu shows it, whether the settings file saves and loads
-it, whether `Gamecube/release/example_settings.ini` and `SETTINGS.md` document it, and when a
+it, whether `release/sd/wiistation/example_settings.ini` and `SETTINGS.md` document it, and when a
 value read from a file at game start takes effect. Key names are those of 84cb091, except that
 `SoundHwAccel` is now `SoundDriver` (renamed in 5.13.x; `setOption` still reads the old name).
 See "Status (2026-11-03)" below for the keys added since.
 
 ## How it was checked
 
-- One source: the `OPTIONS[]` table in `Gamecube/GamecubeMain.cpp`. `writeSettingLines()` writes
+- One source: the `OPTIONS[]` table in `src/wii/GamecubeMain.cpp`. `writeSettingLines()` writes
   every row, `setOption()` reads every row; there is no other reader or writer of settings.ini
   (code graph: `settingByKey`/`setOption` callers; `readConfig` adds only the legacy
   `LimitFrames`). Every global the menu code writes (graph: WRITES edges from
-  `Gamecube/menu/*`) that is a setting is a table row; the rest is menu state.
+  `src/ui/menu/*`) that is a setting is a table row; the rest is menu state.
 - `python scripts/settings_check.py`: table vs example_settings.ini vs SETTINGS.md vs the menu
   tables -- 164 keys, ok.
 - `scripts/settings_roundtrip.py`: every key at a non-default value, a Dolphin boot that reads
@@ -183,7 +183,7 @@ Ranges (`PadType<n>`, `Coop<p>Type<n>` ...) are one row each.
 
 ## Status (2026-11-03)
 
-Checked against `OPTIONS[]` in `Gamecube/GamecubeMain.cpp` and `Gamecube/release/example_settings.ini`
+Checked against `OPTIONS[]` in `src/wii/GamecubeMain.cpp` and `release/sd/wiistation/example_settings.ini`
 on main (e857a9c2). The table above is the 2026-10-18 audit and has not been redone: the code now has
 214 keys (`python scripts/settings_check.py`: "checked 214 keys, 81 ranges"), and the counts above
 (164) are the 10-18 counts.

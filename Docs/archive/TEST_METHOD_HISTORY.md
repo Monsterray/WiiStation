@@ -63,8 +63,8 @@ Facts read from the code and docs (not re-measured):
 
 DOLs (all `debug light`, WT/.runs/dols/; diffs in WT/.runs/):
 - A_light = develop. B1_neutral = `psxcounters.c`: swap `psxRcntRmode`/`psxRcntRtarget`, rename a static.
-- B2_cd = `cdrom.c` seek floor 20000 -> 20001. B2_spu = `dfsound/adsr.c` `<` -> `<=` at the sustain test.
-  B2_gpu = `SoftGPU/soft.c` mode-0 blend mask 0x7bde -> 0x7fde on one operand.
+- B2_cd = `cdrom.c` seek floor 20000 -> 20001. B2_spu = `src/plugins/dfsound/adsr.c` `<` -> `<=` at the sustain test.
+  B2_gpu = `src/plugins/gpu/soft/soft.c` mode-0 blend mask 0x7bde -> 0x7fde on one operand.
 
 Reference chain `scripts/chains/ref_gate.txt` (new, in WT, uncommitted): Spyro under OpenGX, Soft Fast,
 Soft Timed (1800 vblanks each, title-screen input), Spyro Core=1 interpreter (600), Crash 3 with the
@@ -130,7 +130,7 @@ IDENTICAL fingerprint stream on the reference set, and a first-diverging-vblank 
 Commands (A/B, one at a time; `PY=C:/Python312/python.exe`):
 ```
 export WSX_RUNS=$PWD/.runs
-bash scripts/wsx.sh build debug light && cp Gamecube/WiiSXRX_debug.dol .runs/dols/NEW.dol
+bash scripts/wsx.sh build debug light && cp build/WiiSXRX_debug.dol .runs/dols/NEW.dol
 bash scripts/wsx.sh chain ref_NEW ref_gate.txt --dol .runs/dols/NEW.dol --fast --secs 270
 $PY scripts/abcmp.py .runs/ref_A .runs/ref_NEW          # exit 0 identical, 1 differs
 ```
@@ -159,7 +159,7 @@ with run_in_background and use `wsx.sh wait NAME --timeout 240`).
 2. `wsx.sh abcheck BASE_DOL NEW_DOL [CHAIN]` (about 40 lines of bash): run chain with each DOL in turn
    (sequential until parallel is measured), call abcmp.py, print "IDENTICAL" or first divergence per game
    with the subsystem (field that parted first: cd, cycle, pc, ram, vram, spu, out).
-3. VSG3 in `Gamecube/perf_prof.c` (written in WT, uncommitted, about 20 lines + 2 lines each in
+3. VSG3 in `src/wii/perf_prof.c` (written in WT, uncommitted, about 20 lines + 2 lines each in
    vsig_cmp.py and abcmp.py, build running at hand-off): per-vblank full RAM hash (`ramf`), full VRAM
    hash (`vram`), SPU mixer hash (`spu`), output hash (`out`). Gives a first diverging vblank for GPU
    and SPU changes. Cost: about 786 K word hashes per vblank on the guest; debug builds only (vsig is
@@ -167,7 +167,7 @@ with run_in_background and use `wsx.sh wait NAME --timeout 240`).
 4. In-guest XFB hash (about 15 lines, build on the `xfbcol` code at perf_prof.c:1124, needs
    `XFB_RAM=1`): picture proof for OpenGX without PNGs. DONE in two steps. Sixth audit: VSG4 field `xfb`, one sample per vblank (nondeterministic, replaced). Seventh audit
    (section 15): VSG5 plus `frm_NN.bin`, the list of presented frames hashed after a synchronous present in gate and cov builds (`perf_frame_present`, `perf_frame_wait` in
-   `Gamecube/perf_prof.c`, called from `SoftGPU/drawGX.c`), and `drv` (driver output hash, `dfsound/sdl.c`, `dfsound/cube.c`).
+   `src/wii/perf_prof.c`, called from `src/plugins/gpu/soft/drawGX.c`), and `drv` (driver output hash, `src/plugins/dfsound/sdl.c`, `src/plugins/dfsound/cube.c`).
 5. Unique HBC-agent port per instance (or agent off in test runs) before running Dolphins in parallel
    (small; where the port is chosen was not looked up).
 6. `ref_gate.txt` (written) plus a short `ref_smoke` cut (3 games, about 80 s).
@@ -192,7 +192,7 @@ Built and committed on try/test-method (nothing merged or pushed):
 - VSG3 behind a build gate: `PERF_PROF_VSIG3` (preset `wsx.sh build debug gate`), default off, so `light` is
   unchanged. Not yet built from this gate and not measured.
 - Coverage: `PERF_PROF_COV` + preset `wsx.sh build debug cov` (adds `-fsanitize-coverage=trace-pc`; the
-  callback `__sanitizer_cov_trace_pc` in `Gamecube/perf_prof.c` sets one bit per call site and writes
+  callback `__sanitizer_cov_trace_pc` in `src/wii/perf_prof.c` sets one bit per call site and writes
   `cov_NN.bin` per chained game; `dolphin_run.sh` collects it). Tools: `scripts/cov_report.py` (index the
   ELF, per-subsystem table, never-executed functions, dump), `scripts/cov_gate.py BASE NEW --base-cov`
   (lists changed functions and whether the reference run executed them; exit 3 = not proven),
@@ -207,7 +207,7 @@ Built and committed on try/test-method (nothing merged or pushed):
 NOT working yet (first thing to fix): the cov build instruments almost nothing of our own code. The index
 of `.runs/dols/COV.elf` has 11,460 blocks: 1,012 in `deps/opengx/gc_gl.c` and 10,446 with no line info
 (functions of rc_*/achievements: the objects the Makefile builds with `-fno-lto`). The main objects are LTO
-(`-flto` in `Gamecube/Makefile_Wii:96`) and GCC drops `-fsanitize-coverage` at LTO. A second build with
+(`-flto` in `src/wii/Makefile_Wii:96`) and GCC drops `-fsanitize-coverage` at LTO. A second build with
 `-fno-lto` appended to the preset gave the same 11,460 blocks, so either that flag did not reach the main
 objects (check with a verbose make in the mirror `C:/devkitPro/msys2/tmp/wiistation-build-78f995fe66`, and
 whether the "probe gates changed, cleaning" step really removed the objects) or they were not rebuilt. The
@@ -220,7 +220,7 @@ run, per-wave base store not done. Sections 1 to 7 above are the first agent's t
 
 Facts found this time:
 - The first agent's `.runs/build_b3.sh` was NOT dead: PID 52084 (bash .runs/build_b3.sh) was still building
-  in WT from 23:36 and mutates `psxcounters.c`, `dfsound/adsr.c`, `SoftGPU/soft.c` (it `git checkout`s them
+  in WT from 23:36 and mutates `psxcounters.c`, `src/plugins/dfsound/adsr.c`, `src/plugins/gpu/soft/soft.c` (it `git checkout`s them
   after each build). It started before the VSG3 edit was gated, so A3/B3_* DOLs are unreliable: rebuild them.
   Stopping it was denied to this agent (process kill); when it ends, `git status` in WT should show
   psxcounters.c clean. Commit only by named paths. `.runs/build_debug.log` is shared by every build.
@@ -230,7 +230,7 @@ Facts found this time:
   `git worktree remove --force` on that path.
 - Three `tests/menu_engine/run.sh` runs while builds were going took 153, 211 and 78 s (15 suites, same output
   every time, no flake). The 10 s in section 3 is the idle figure; re-time with nothing else running.
-- The HBC agent port clash is harmless: `Gamecube/hbc_home.c:35` sets `cfg.no_network = lab_active()`; in
+- The HBC agent port clash is harmless: `src/wii/hbc_home.c:35` sets `cfg.no_network = lab_active()`; in
   Dolphin runs a failed SO_BIND only means no listener, and games 1 to 3 of the parallel runs matched. A unique
   port per instance is needed only if `hbc.py` must talk to an instance. The 5x slowdown of 4 parallel runs is
   unexplained and 2 parallel was not measured.
@@ -374,7 +374,7 @@ Notes:
 - Menu, loader (SMB, DVD, FAT), achievements, disc change and pads/controllers are 0 to 23 percent covered by the chain and cannot be gated by it. The chain DOES show
   menu code between games (game switches, the loading bar, message boxes, the file browser), so before audit 9 those blocks counted as covered. Since audit 9 coverage counts
   only inside the window (next bullet). They need a menu walk (`wsx.sh menu`) on a cov build (not done), host tests, or the Wii.
-- Coverage window (audit 9). A cov build records block hits only while `go()` (`Gamecube/GamecubeMain.cpp`) runs its `psxCpu->Execute()` loop: `perf_cov_window(1)` before the
+- Coverage window (audit 9). A cov build records block hits only while `go()` (`src/wii/GamecubeMain.cpp`) runs its `psxCpu->Execute()` loop: `perf_cov_window(1)` before the
   `do { psxCpu->Execute(); ... } while (statetool_service());` loop, `perf_cov_window(0)` after it. Everything outside is NOT EXERCISED, whatever ran: the boot and loader code (`loadISO`,
   `SysInit`/`psxInit`/`LoadPlugins`/`OpenPlugins`, `SysReset`/`psxReset`, the CD image open, the BIOS load, the `go()` prelude), `enterGame`/`switchToTVMode`, the file browser,
   `MessageBox`, the `Logo` loading bar, `players.c`, the screenshot sync, and `gameEndReport`/`perf_vtl_flush`/`chainNext`. A changed line there is a false NOT PROVEN (accepted: the
@@ -391,16 +391,16 @@ Notes:
   made before the run inputs went into the chain key) are never found again; they are kept as evidence only. A reference is only as good as the DOL recorded in it; `covbase`
   records the DOL's hash, the one made by hand from COV2.dol has the caveat in section 10.
 - Host timing (what a measured reference proves and what it does not). The cov chain run is about 2 to 3 times slower than a gate chain run (15 min against 5.5 to 7.5 min), and some
-  of our code reads the wall clock: the frame limiter in `Gamecube/framecap_wait.c` (lines 62 to 67: the `now > target` check on `gettime()`) and the frame-skip decision in
-  `GlesGpu/gpuPlugin.c` `FrameSkipGx` (lines 504 and 505, `FrameSkipBehind()`). Such code can run differently in a slow cov run than in a gate run.
+  of our code reads the wall clock: the frame limiter in `src/wii/framecap_wait.c` (lines 62 to 67: the `now > target` check on `gettime()`) and the frame-skip decision in
+  `src/plugins/gpu/gles/gpuPlugin.c` `FrameSkipGx` (lines 504 and 505, `FrameSkipBehind()`). Such code can run differently in a slow cov run than in a gate run.
   What `--refcheck` gives: the cov run's per-vblank guest record (RAM, cycle, pc, CD, JIT, VRAM, SPU, output) equals the gate run's in every vblank of all 30 games, and the run
   settings are equal byte for byte (the chain runs `--fast` with `SoundRateControl=0 SoundTempo=0`). That proves the guest took the same path. It does NOT prove that host-only
   lines ran the same way: the record shows only the guest, and the union of hit blocks hides the difference. Seen (sixth audit): two cov runs of the same code differed in the block
-  `slot_give` of `Gamecube/hb_probe.c` (games 6 and 7), because it depends on host timing. So code that depends on the host clock or exists only for the host is NOT PROVEN when a
+  `slot_give` of `src/wii/hb_probe.c` (games 6 and 7), because it depends on host timing. So code that depends on the host clock or exists only for the host is NOT PROVEN when a
   line of it changes, whatever the coverage says: "host-side code: the record cannot see its effect". The list is `HOST_SIDE` in `scripts/cov_gate.py` (files, folders, and
   functions where only part of a file is host-side; it is checked against the tree by `cov_gate_selftest.py`): the profiler (`perf_prof.c/.h`), the HBC agent and its probe
-  (`hb_probe.c`, `deps/hbc_agent/`), `lab_net.c`, `DEBUG.c`, `profile.c`, `boot_guard.c`, the frame limiter and skip code (`framecap_wait.c`, `SoftGPU/oldGpuFps.c`,
-  `PeopsSoftGPU/fps.c`, `FrameSkipGx`, the clocks and fps meter in `SoftGPU/drawGX.c`), and a few single functions that decide from the wall clock (`cdrNetDefer`,
+  (`hb_probe.c`, `deps/hbc_agent/`), `lab_net.c`, `DEBUG.c`, `profile.c`, `boot_guard.c`, the frame limiter and skip code (`framecap_wait.c`, `src/plugins/gpu/soft/oldGpuFps.c`,
+  `PeopsSoftGPU/fps.c`, `FrameSkipGx`, the clocks and fps meter in `src/plugins/gpu/soft/drawGX.c`), and a few single functions that decide from the wall clock (`cdrNetDefer`,
   `HIDUpdateRegisters`, `timeGetTime_spu`, `achievements_official_wait`, `system_ms`, `now_ms`, `us_since`). To keep it current, search the sources for a clock read
   (`gettime(`, `SYS_Time`, `gettimeofday`, `timeGetTime`) and for new host-only files when you add one; a clock read that feeds guest state is in the record and does not belong
   there. A miss gives a false PROVEN, a needless member only a false NOT PROVEN. Check such a change with the Wii run (section 5).
@@ -415,7 +415,7 @@ Notes:
   or in a macro call's parentheses is not a function. A `(` left unbalanced by an `#if`/`#else` pair is forgotten after the next top-level `}`.
 - What the gate treats as DOL-affecting beyond the C/C++/assembly sources (`affects_dol()`, fifth audit): `.gitattributes` and `.gitmodules` always; documentation (`*.md`,
   `Docs/`) and `LICENSE`, `.gitignore` and the like never; a file under `scripts/`, `tests/`, `host_tests/`, `tools/`, `baselines/`, `.claude/`, `.agents/`, `.runs/`,
-  `.profiles/`, `profiles/` or `Gamecube/release/` only when a build input names it. The search (`referenced()`) looks, at BASE and at NEW, in Makefiles, `.mk`, assembly,
+  `.profiles/`, `profiles/` or `release/sd/wiistation/` only when a build input names it. The search (`referenced()`) looks, at BASE and at NEW, in Makefiles, `.mk`, assembly,
   linker scripts, C/C++ sources and headers (`deps/` included, the host folders not) and the build scripts for the file's name (so an `.incbin` or `bin2o` input that no `.d`
   file lists is found; a mention in a comment counts, which only makes more files count), and in Makefile and build-script lines before any `#` for the name of each folder above
   it plus `/`: one line naming `scripts/` makes every file under `scripts/` count. The search cannot find a name built at run time (`$(NAME)_blob.bin`); a failed search counts as
@@ -448,14 +448,14 @@ Notes:
     `VIDEO_SetNextFramebuffer`), `gc_vout_open` and `gx_vout_open` (they register that callback: without it the TV freezes in release and the record stays identical),
     `gx_vout_mode_changed` (its copies are recorded as kind 2, its scanout call is not), `gc_vout_disabled`, `gx_vout_wait_idle`, `gx_vout_busy`, `switchToTVMode` and
     `menu::Graphics::Graphics` in `GraphicsGX.cpp` (`VIDEO_Configure`; the scanner cannot name a constructor with an initializer list, so the entry is `?`, which also covers file-scope
-    lines of that file), `Gamecube/vi_encoder.c` (I2C writes; the record has only the requested gamma and trap state), the audio device side in `dfsound/sdl.c` (`SOUND_FillAudio`,
-    `InitSDL`, `DestroySDL`, `sdl_init`, `sdl_finish`) and `dfsound/cube.c` (`cube_callback`, `cube_init`, `cube_finish`, `pauseAudio`, `resumeAudio`), and the menu
-    (`Gamecube/menu/`, `Gamecube/libgui/Gui.cpp`, `GraphicsGX.cpp` `swapBuffers`). Each is checked against the tree by `cov_gate_selftest.py` (the exists-in-tree test).
+    lines of that file), `src/wii/vi_encoder.c` (I2C writes; the record has only the requested gamma and trap state), the audio device side in `src/plugins/dfsound/sdl.c` (`SOUND_FillAudio`,
+    `InitSDL`, `DestroySDL`, `sdl_init`, `sdl_finish`) and `src/plugins/dfsound/cube.c` (`cube_callback`, `cube_init`, `cube_finish`, `pauseAudio`, `resumeAudio`), and the menu
+    (`src/ui/menu/`, `src/ui/libgui/Gui.cpp`, `GraphicsGX.cpp` `swapBuffers`). Each is checked against the tree by `cov_gate_selftest.py` (the exists-in-tree test).
   - Present in flight (audit 8). Code whose behavior depends on whether a present is still on its way is fixed in gate builds (the present is synchronous), yet a coverage run shows it
     as exercised. `cov_gate.py` therefore judges by TEXT, per function since audit 9 (per line before: a changed line next to the flagged line escaped): any changed line in a function whose body, on
     either side (old or new text), mentions `gx_vout_busy`, `gx_vout_wait_idle`, `gx_present_inflight`, `gc_present_pending`, `new_frame`, `presentSubmitted`, `needFlipEGL`,
     `lastPresentVbl` or `pres_skipped` (comments removed), or uses the return value of `gx_vout_render`, is NOT PROVEN. A bare statement `gx_vout_render(x);` does not count, but a
-    bare statement whose previous code line ends in `=`, `(`, `return`, `&&`, `||`, `?` or `:` does (the split `int r =` / `gx_vout_render(x);`). Lines at file scope (`?`) keep the per-line rule. Examples: `GlesGpu/gpuPlugin.c` `if (presentSubmitted && canClearFrameBuf)` and `... && !gx_vout_busy()`.
+    bare statement whose previous code line ends in `=`, `(`, `return`, `&&`, `||`, `?` or `:` does (the split `int r =` / `gx_vout_render(x);`). Lines at file scope (`?`) keep the per-line rule. Examples: `src/plugins/gpu/gles/gpuPlugin.c` `if (presentSubmitted && canClearFrameBuf)` and `... && !gx_vout_busy()`.
     The rule is by name, so a new variable that carries the same state under another name is a miss: add it to `INFLIGHT_RE`. It is over-conservative (every `needFlipEGL = TRUE` in
     `gpuPrim.c` counts).
   - What `drv` covers (audit 8). The audio driver's stored frames in order, and where they went: `sdl_feed` mixes the write index into the hash before each frame and the published
@@ -670,11 +670,11 @@ Self-tests after the live runs, no code changed since `6a5ad351`: `scripts/abcmp
 
 ### Picture hash (VSG4), sixth audit blocker (2026-11-22)
 
-The per-vblank record had no picture: OpenGX (`GlesGpu/`, `gpuPlugin=2`) draws with GX into the EFB, not into `psxVuw` (`efbSync.inc`), so a change to its drawing (a blend mode,
+The per-vblank record had no picture: OpenGX (`src/plugins/gpu/gles/`, `gpuPlugin=2`) draws with GX into the EFB, not into `psxVuw` (`efbSync.inc`), so a change to its drawing (a blend mode,
 a vertex color) left every field identical and was PROVEN while the picture was wrong. The present path (how any plugin's frame reaches the TV) was invisible too.
 
 What changed (commit "test-method: picture hash per vblank in the A/B record"):
-- `Gamecube/perf_prof.c`: `vsig_t` gets a 12th field `xfb` (preset gate and cov; file magic `VSG4`, 0x56534734). `vsig_xfb_hash()` takes FNV-1a over the front XFB, `xfb[2]` (FB_FRONT,
+- `src/wii/perf_prof.c`: `vsig_t` gets a 12th field `xfb` (preset gate and cov; file magic `VSG4`, 0x56534734). `vsig_xfb_hash()` takes FNV-1a over the front XFB, `xfb[2]` (FB_FRONT,
   what `VIDEO_SetNextFramebuffer` gave the video interface: the one `xfbcol` and the `xfb` dumps read), `g_xfb_w * g_xfb_h * 2` bytes, after `DCInvalidateRange` over it (the GP wrote
   it), with width and height mixed in; 0 when there is no XFB. About 153 K word hashes a vblank at 640x480, on top of the 790 K the RAM and VRAM hashes already take.
   Under Dolphin the copies reach RAM only with `XFB_RAM=1` (`Graphics.Hacks.XFBToTextureEnable=False`, `dolphin_run.sh`); without it the field is a constant.
@@ -692,7 +692,7 @@ Live results (this PC, Dolphin `--fast`, one at a time, `--env XFB_RAM=1`, DOL `
 | # | Case | Expected | Got | Run folders (under WT/.runs) |
 |---|---|---|---|---|
 | a | Determinism: `scripts/chains/xfb_short.txt` (new; 6 games: Frogger PBP, clipping gpuPlugin=1, bandwidth, lines, rectangles all gpuPlugin=2, Spyro gpuPlugin=2), the same DOL twice | every field identical | `SAME 6 games`, `IDENTICAL`, 12 fields in every vblank of 299/299/299/299/299/598 vblanks; `--preset` ok. The `xfb` field takes 19, 2, 5, 7, 11 and 63 different values per game, so it is a picture, not a constant | `xfb_det1`, `xfb_det2` |
-| b | Sensitivity: an off-tree change (`.runs/xfb/mutation.diff`: flat colors of tiles and flat quads in `GlesGpu/gpuPrim.c` `^ 0x00100000`, and the modulation color at `SetRenderMode` `^ 0x00080000`; applied to the work tree for one build and reverted with `git checkout -- GlesGpu/gpuPrim.c`, never committed), gate DOL `XFB_gate_mut.dol`, same chain | `xfb` differs, `ram`/`ramf`/`vram`/`spu`/`out` do not | `DIFFER`: game 1 (Frogger) first `xfb` difference at vblank 66, game 3 (bandwidth) at vblank 15, game 5 (rectangles) at vblank 1, game 6 (Spyro) at vblank 512; games 2 (clipping, soft) and 4 (lines) identical. In every differing game ONLY `xfb` parts: ram, cycle, pc, cd, cdn, jitb, cleans, ramf, vram, spu and out are the same in every vblank (vsig_cmp.py). The end-of-game `state:` vram hash differs in games 3, 5 and 6 (the chain end copies the EFB into `psxVuw`), which is the only place the old tool could have seen it | `xfb_mut` against `xfb_det1` |
+| b | Sensitivity: an off-tree change (`.runs/xfb/mutation.diff`: flat colors of tiles and flat quads in `src/plugins/gpu/gles/gpuPrim.c` `^ 0x00100000`, and the modulation color at `SetRenderMode` `^ 0x00080000`; applied to the work tree for one build and reverted with `git checkout -- src/plugins/gpu/gles/gpuPrim.c`, never committed), gate DOL `XFB_gate_mut.dol`, same chain | `xfb` differs, `ram`/`ramf`/`vram`/`spu`/`out` do not | `DIFFER`: game 1 (Frogger) first `xfb` difference at vblank 66, game 3 (bandwidth) at vblank 15, game 5 (rectangles) at vblank 1, game 6 (Spyro) at vblank 512; games 2 (clipping, soft) and 4 (lines) identical. In every differing game ONLY `xfb` parts: ram, cycle, pc, cd, cdn, jitb, cleans, ramf, vram, spu and out are the same in every vblank (vsig_cmp.py). The end-of-game `state:` vram hash differs in games 3, 5 and 6 (the chain end copies the EFB into `psxVuw`), which is the only place the old tool could have seen it | `xfb_mut` against `xfb_det1` |
 | c | Cost: `ref_gate2.txt` (30 games), the same chain, `--fast`, with the picture hash and `XFB_RAM=1` (`XFB_gate.dol`) against the same chain on the VSG3 gate DOL `GATE_6a5ad351.dol` without it (one extra run, because the known 6 min 55 s was taken on a busier PC and is not comparable) | small | 3 min 47 s (227 s) against 3 min 24 s (204 s): +23 s, +11 percent of the whole chain run (build of the profile, boot and collect included). Both complete (30 games). The guest records agree: `abcmp.py` of the two runs says `SAME 30 games` on the 11 fields both have, so `XFB_RAM=1` and the hash move nothing in the guest. The `xfb` field varies in every run: 19, 2, 71, 9, 12, 1, 5, 6, 8, 13, 7, 180, 7, 1, 666, 11, 177, 18, 18, 1, 315, 1, 1, 5, 18, 2, 18, 1, 2, 633 different values per game (a 1 is a game whose picture never changes, for example a test that draws once) | `xfb_cost`, `xfb_costbase` |
 
 Not measured: the determinism of the `xfb` field over all 30 games twice (case a is 6 games, case c one run), the cost on a Wii (the gate preset is Dolphin-only), and a sensitivity run on the full chain (case b is a 6-game chain).
@@ -701,7 +701,7 @@ Not measured: the determinism of the `xfb` field over all 30 games twice (case a
 
 BASE = `3b657aa3` (`3b657aa37f590845b16e6735f225fc69b3b095bf`), gate DOL `.runs/dols/GATE4_BASE3b65.dol` (123 s). Throw-away commits on it, off every branch, made by `.runs/live4/mk_tw.sh`
 and built detached in `ws-test-method-b` (`.runs/live4/build_gates.sh`): `a25e0a2c4714cdb426cd5dc4736ead1e18c651ac` (` __asm__ volatile("nop");` after `cdrom.c` line 166, `dw.start_vbl = frame_counter;`
-in `dwReset`, still there; DOL `GATE4_TWnop.dol`, 92 s) and `6b6d08c1a002fa1aac53c290c9a8c60bb7768b02` (`.runs/xfb/mutation.diff` applied to `GlesGpu/gpuPrim.c`; DOL `GATE4_TWcol.dol`, 93 s).
+in `dwReset`, still there; DOL `GATE4_TWnop.dol`, 92 s) and `6b6d08c1a002fa1aac53c290c9a8c60bb7768b02` (`.runs/xfb/mutation.diff` applied to `src/plugins/gpu/gles/gpuPrim.c`; DOL `GATE4_TWcol.dol`, 93 s).
 Chain `ref_gate2.txt` (30 games), `--fast`, `--env XFB_RAM=1` (done by `abcheck`).
 
 | # | Case | Expected | Got | Exit | Time | Files (under WT/.runs/live4 unless noted) |
@@ -722,7 +722,7 @@ Live4 showed the per-vblank picture hash (VSG4 `xfb`) was nondeterministic over 
 draw-done, `VideoCommon/BPStructs.cpp`), and which of the XFB buffers is the front one at a PS1 vblank is rotated by the video-interface retrace (`gc_vout_vsync`), which is host timed.
 A sample at an arbitrary vblank therefore saw a copy that had landed in some runs and not in others.
 
-VSG5 (commits `1d0063f9`, `22988317`, `63455a8f`; format in the comment above `frm_t` in `Gamecube/perf_prof.c`):
+VSG5 (commits `1d0063f9`, `22988317`, `63455a8f`; format in the comment above `frm_t` in `src/wii/perf_prof.c`):
 - `vsig_NN.bin` magic `VSG5` (0x56534735): 13 fields per vblank, `ram cycle pc cd cdn jitb cleans ramf vram spu out drv frm`. `xfb` is gone. `drv` is a running FNV-1a over the bytes
   `sdl_feed` / `cube_feed` stored in the output ring; `frm` is the number of presents issued before this record.
 - `frm_NN.bin` (magic `FRM2`, 0x46524d32 since audit 9; `FRM1` 0x46524d31 is history and is now read as a missing frame file; header 3 big-endian u32: magic, stored count, issued count, which may exceed the 65536 stored; `abcmp.py` says NOT PROVEN, "issued more frames than the frame file holds", when issued is larger than stored): per present 5 big-endian u32 `seq vbl hash cfg kind`. `hash` = FNV-1a over the XFB size and the finished XFB words; `cfg` = FNV-1a over the display
@@ -744,8 +744,8 @@ speedup). Frame files add about 145 KB for the 30 games. The `wsx.sh`-only commi
 
 BASE = `63455a8f` (`63455a8f610fdee55f5de361699354738a0c54c6`), gate DOL `.runs/dols/GATE6_base.dol` (built in `ws-test-method-b`; the older `V5_gate.dol` came from the work tree before the commit and was not used).
 Throw-away commits on it, off every branch, made by `.runs/live6/mk_tw6.sh` and built detached in `ws-test-method-b` (`build6.sh`, 42 to 97 s each): `0cd1d5a1a1546222d65f8ffbf34eec6bc57e365e`
-(`__asm__ volatile("nop");` after `cdrom.c` line 166, in `dwReset`), `f1ec80e5f2649f1d4d8d3aa87165b530f250999f` (`.runs/xfb/mutation.diff` on `GlesGpu/gpuPrim.c`), `7fbfeb7a0f489cad078ee0dc5aa03d2dbbc668c3`
-(`dfsound/sdl.c` `sdl_feed`: L and R swapped in the input buffer before it is hashed and stored; the chain runs use `sdl_feed` because `SoundDriver` defaults to CPU/SDL, `soundHwAccel` 0).
+(`__asm__ volatile("nop");` after `cdrom.c` line 166, in `dwReset`), `f1ec80e5f2649f1d4d8d3aa87165b530f250999f` (`.runs/xfb/mutation.diff` on `src/plugins/gpu/gles/gpuPrim.c`), `7fbfeb7a0f489cad078ee0dc5aa03d2dbbc668c3`
+(`src/plugins/dfsound/sdl.c` `sdl_feed`: L and R swapped in the input buffer before it is hashed and stored; the chain runs use `sdl_feed` because `SoundDriver` defaults to CPU/SDL, `soundHwAccel` 0).
 Chain `ref_gate2.txt` (30 games), `--fast --env XFB_RAM=1 --set FPS=0` (done by `abcheck`). One `abcheck` per case, no retries needed; BASE gate run `abc_2b68485880e11ad0_...` made in case 1 and reused.
 
 | # | Case | Expected | Got | Exit | Time | Files (under WT/.runs/live6 unless noted) |
@@ -782,7 +782,7 @@ after `cdrom.c` line 166 in `dwReset`, `94ea535dc2fc97046e0913506523a4858f7ec88d
 |---|---|---|---|---|---|
 | 1 | `ABC_BASE_REV=b224a7a9... ABC_NEW_REV=8311765... ABC_BASE_COV=1 ABC_NEW_COV=1 abcheck A9_gate.dol TW8_nop.dol` | PROVEN | `SAME 30 games`; the new BASE store `C:/wiistation-lib/cov/b224a7a9aea6_cw_ref_gate2_2d9203107060d1cd` was made (10,208 blocks, 30 games, `VERDICT covbase_... OK`), then `RESULT: SAME, NOT PROVEN (the BASE coverage reference does not stand for the BASE gate run: coverage run took a different guest path than the gate run: DIFFER first at game 5 (ps1t_rectangles/rectangles.exe) vblank 95: drv hash (audio driver output))`. The NEW store was not made (the BASE refcheck fails first). | 5 | 17 min 43 s |
 | 1b | `abcmp.py --refcheck <BASE store>/bins .runs/abc_bec3335b79547712_ref_gate2_2d9203107060d1cd` by hand | ok | `coverage run took a different guest path than the gate run: DIFFER first at game 5 (ps1t_rectangles/rectangles.exe) vblank 95: drv hash (audio driver output)` | 1 | under 1 s |
-| 2 | `cov_gate.py b224a7a9 <Logo.cpp throw-away> --base-cov <new store cov.json>` (no Dolphin) | NOT EXERCISED / NOT PROVEN | `[old] NOT PROVEN Gamecube/libgui/Logo.cpp drawBand (0/0 code lines ran) lines with no instructions: 305`, `[new] NOT PROVEN ... new-side lines not measured: 305`, `COVERAGE: 2 changed function(s) NOT fully exercised or NOT PROVEN` | 3 | 1 s |
+| 2 | `cov_gate.py b224a7a9 <Logo.cpp throw-away> --base-cov <new store cov.json>` (no Dolphin) | NOT EXERCISED / NOT PROVEN | `[old] NOT PROVEN src/ui/libgui/Logo.cpp drawBand (0/0 code lines ran) lines with no instructions: 305`, `[new] NOT PROVEN ... new-side lines not measured: 305`, `COVERAGE: 2 changed function(s) NOT fully exercised or NOT PROVEN` | 3 | 1 s |
 | 3 | the `cdrom.c` line 166 nop, same call | the window's effect | `[old] PARTLY cdrom.c dwReset (0/1 code lines ran) ... never ran: 0x80104d00`: `dwReset` runs when a game starts, before the `go()` window, so it is now NOT EXERCISED (a false NOT PROVEN, section 11); the line-166 nop can no longer be PROVEN | 3 | 1 s |
 | 4 | a nop on `cdrom.c` line 1660 (`*((u32*)subqPos) = ...` in `cdrReadInterrupt`, commit made by `mk_tw8b.py hot`), same call | EXERCISED (old side) | `[old] EXERCISED cdrom.c cdrReadInterrupt (1/1 code lines ran)`; the new side is NOT PROVEN only because `--new-cov` was not given | 3 | 1 s |
 | 5 | `sdl_feed` late publish, gate runs only | DIFFER on `drv` | not run: stopped after case 1 (the instructions say to stop when case 1 is not PROVEN); `TW8_late.dol` is built | | |
@@ -838,7 +838,7 @@ The audit of the audit-10 work found one blocker and two should-fix items. Commi
 
 1. Blocker, a false PROVEN. The gate and cov builds pinned the rate control by having `ratectl_update` return 0, but `resample_set_ppm(0)` still RAN inside the coverage window on every `SOUND_FillAudio`, so its lines counted as exercised, and a change to its math (a sign flip, a clamp, the auditor's probe: `ppm` doubled in line 69) did nothing at 0 ppm: identical records, EXERCISED, PROVEN. The `ppm` lines of `cube_feed` (`resample_set_ppm(ppm)`, the `hz` line) had the same problem. In release `SoundRateControl` defaults ON, so such a bug ships.
    Fix at the cause: code whose only input is host speed must not run at all in those builds, so that coverage tells the truth. Under `PERF_PROF_VSIG3` (a) `sdl.c` `sdl_callback` and `cube.c` `cube_feed` no longer call `ratectl_update` / `resample_set_ppm` (and `cube_feed` skips the voice-frequency write; `cube_init` sets the frequency at start), (b) `ratectl_update` is not built (a call added there fails to link), (c) the SoundTempo pull-back in `DF_SPUasync` is compiled out instead of `tempo_pull = 0`. The converter keeps the `step` that `resample_reset` gave it (`SINC`), the same value `resample_set_ppm(0)` computed, so the record is unchanged. What else has only a pinned input in gate builds (graph: `trace_path` from `ratectl_update`, `resample_set_ppm`, `busy`): `sdl_busy` and `cube_busy` (the queue depth; their only readers are the perf timeline and the pull-back) stay listed in `BYPASSED`; `resample_active` does not depend on host speed. A changed line in a compiled-out block carries no instructions, so a cov store made at the new base says NOT PROVEN for it, and `resample_set_ppm` (which still exists in the build) never runs: NOT EXERCISED.
-   `cov_gate.py` keeps the lists as the backstop for bases made before this change (their cov stores still show those lines as run code): `BYPASSED["dfsound/resample.c"] = {"resample_set_ppm"}`, and `BYPASS_RE` gains `ppm`, `resample_set_ppm`, `voice_rate`, `AESND_SetVoiceFrequency`. Self-tests: a math change in `resample_set_ppm` is NOT PROVEN; ppm lines of `cube_feed` (`ppm * 2`, the `hz` line) are NOT PROVEN while a recorded store next to them stays PROVEN; the wiring check now looks for the `#if !PERF_PROF_VSIG3` guards.
+   `cov_gate.py` keeps the lists as the backstop for bases made before this change (their cov stores still show those lines as run code): `BYPASSED["src/plugins/dfsound/resample.c"] = {"resample_set_ppm"}`, and `BYPASS_RE` gains `ppm`, `resample_set_ppm`, `voice_rate`, `AESND_SetVoiceFrequency`. Self-tests: a math change in `resample_set_ppm` is NOT PROVEN; ppm lines of `cube_feed` (`ppm * 2`, the `hz` line) are NOT PROVEN while a recorded store next to them stays PROVEN; the wiring check now looks for the `#if !PERF_PROF_VSIG3` guards.
 2. Should-fix, a stale lock for ever (`wsx.sh`, `cov_lock_take`). The takeover was guarded by a `.making.takeover` folder that nothing but the taker's own `rmdir` removed: a maker killed between its `mkdir` and its `rmdir` blocked every later takeover ("was taken over by another maker just now"). The folder is gone, not patched: a PID in it would only move the question to the PID-less moment before it is written, and clearing a dead guard needs a guard of its own. Now the right to replace a dead lock is the rename itself, `mv -T .making .making.dead.<PID>.<mtime of its pid file>`. `mv -T` renames only to a name that is free (onto a non-empty folder it fails) and the name belongs to that one dead lock, so of several makers that saw it exactly one wins, and a slow maker with an old view cannot move the winner's NEW lock (its name differs, or the grave is taken). The two-maker race of `ff0dfccd` (both makers winning, each with a name of its own) cannot recur in the form it had: there is no name of the taker's own. (Audit 11 found the same failure by another way: the winner's own grave was pruned when the dead lock was more than a day old, so a slow maker's `mv` could succeed; see "Audit 11 fixes".) A maker killed after the rename leaves a grave and no lock: the next maker's plain `mkdir` succeeds. A grave is never reused (the mtime tells two dead locks of one reused PID apart) and graves older than a day are pruned. A grave that holds another PID than the one seen (the lock was replaced while the maker looked) is put back. Residual: a manual `rm -rf .making` between a slow maker's read and its `mv` can let it move a NEW lock; it then checks the PID in the grave and puts it back (two makers would have to race inside that put-back).
    Checked by reproducing the leftover with the old and the new function (a dead lock and a leftover `.making.takeover` folder): old `rc=2` "taken over by another maker just now", new `rc=0`.
 3. Should-fix, vacuous assertions (`abcheck_selftest.py` 309, 362). They looked for `.making.stale.*` (the method before last), which nothing creates, so they could not fail. Now: after a takeover exactly one grave exists and no `.takeover*` or `.stale.*` name; after the two-maker race exactly one grave (one winner). New cases: a leftover `.making.takeover` folder of a killed taker does not block; a grave and no lock (killed after the rename): the next maker builds; an old grave of the same PID and another mtime does not block; the grave of this very dead lock exists: refused and the lock is left alone (a real grave holds the moved lock, so the test's grave holds a pid file: a rename onto an EMPTY folder would succeed).
@@ -850,13 +850,13 @@ The audit of the audit-10 work found one blocker and two should-fix items. Commi
 Determinism: the new gate DOL (`.runs/dols/A10b_gate.dol`, tree at `3ba22d25`) on `ref_gate2.txt` with the options of `.runs/live9_A` (`--fast --secs 3000 --env XFB_RAM=1 --set FPS=0`), run `.runs/a10fix_A`: `VERDICT OK`, rc=0, 30 games; `cmp` of all 30 `vsig_NN.bin` and all 30 `frm_NN.bin` against `.runs/live9_A`: 60 of 60 identical (`vsig` holds the `drv` hash, so the audio driver record is the same). Self-tests at `296c1aca`, one at a time: `cov_gate_selftest.py` 299 ok, 0 FAIL; `abcmp_selftest.py` 132 ok, 0 FAIL; `abcheck_selftest.py` 121 ok, 0 FAIL.
 Local second review (`llm_review_diff`, `muse-glimmer:30b`): the C diff (`a3d991a66ea0`), `cov_gate.py` (`34ef25d179ae`), `wsx.sh` (`e2f5ed4572f1`), `abcheck_selftest.py` (`539d77e5e5c6`): 0 findings each.
 
-The auditor's probe, repeated after the fix. Real cov store for the new base: `C:/wiistation-lib/cov/e2e1eeda2228_cw_ref_gate2_2d9203107060d1cd` (`wsx.sh covbase` at `e2e1eeda`, 30 games complete, no "feed timeout" or "first drop" in its `perf.log`). Throw-away commit `210851a4e2ac69c445e9637689b2425dbe1f2a54` (a dangling commit on top of `e2e1eeda`, no branch): line 69 of `dfsound/resample.c` doubles ppm (`1000000 + 2 * ppm`). `python scripts/cov_gate.py e2e1eeda 210851a4e2ac69c445e9637689b2425dbe1f2a54 --base-cov <store> --repo .` (output `.runs/a10fix/probe_cov_gate.txt`):
+The auditor's probe, repeated after the fix. Real cov store for the new base: `C:/wiistation-lib/cov/e2e1eeda2228_cw_ref_gate2_2d9203107060d1cd` (`wsx.sh covbase` at `e2e1eeda`, 30 games complete, no "feed timeout" or "first drop" in its `perf.log`). Throw-away commit `210851a4e2ac69c445e9637689b2425dbe1f2a54` (a dangling commit on top of `e2e1eeda`, no branch): line 69 of `src/plugins/dfsound/resample.c` doubles ppm (`1000000 + 2 * ppm`). `python scripts/cov_gate.py e2e1eeda 210851a4e2ac69c445e9637689b2425dbe1f2a54 --base-cov <store> --repo .` (output `.runs/a10fix/probe_cov_gate.txt`):
 ```
-  [old] NOT PROVEN    dfsound/resample.c  resample_set_ppm  (0/0 code lines ran)  bypassed in gate builds: the feed is lossless and the ratio pinned (1 changed line(s)
-  [new] NOT PROVEN    dfsound/resample.c  resample_set_ppm  (0/0 code lines ran)  bypassed in gate builds: the feed is lossless and the ratio pinned (1 changed line(s)
+  [old] NOT PROVEN    src/plugins/dfsound/resample.c  resample_set_ppm  (0/0 code lines ran)  bypassed in gate builds: the feed is lossless and the ratio pinned (1 changed line(s)
+  [new] NOT PROVEN    src/plugins/dfsound/resample.c  resample_set_ppm  (0/0 code lines ran)  bypassed in gate builds: the feed is lossless and the ratio pinned (1 changed line(s)
 COVERAGE: 2 changed function(s) NOT fully exercised or NOT PROVEN: an identical A/B does not prove them   (rc=3)
 ```
-The same with the backstop switched off (`BYPASSED` and `BYPASS_RE` emptied; output `.runs/a10fix/probe_cov_gate_nobackstop.txt`), i.e. what coverage alone says: `[old] NOT PROVEN dfsound/resample.c resample_set_ppm (0/0 code lines ran) lines with no instructions: 69`: the function is never called in the build, so the linker drops it and line 69 has no code in the store. Before the fix the same probe said `[old] EXERCISED`.
+The same with the backstop switched off (`BYPASSED` and `BYPASS_RE` emptied; output `.runs/a10fix/probe_cov_gate_nobackstop.txt`), i.e. what coverage alone says: `[old] NOT PROVEN src/plugins/dfsound/resample.c resample_set_ppm (0/0 code lines ran) lines with no instructions: 69`: the function is never called in the build, so the linker drops it and line 69 has no code in the store. Before the fix the same probe said `[old] EXERCISED`.
 
 ### Audit 11 fixes (2026-11-22): the winner's grave, the pinned ratio read by gate builds, a resampler test, a stricter wiring check
 
@@ -872,7 +872,7 @@ Audit 11 found no false PROVEN. Five should-fix items remained; all were checked
            [old]   A rc=0 ... graves=1        [old]   B's mv refused (grave taken)
    ```
    (`demo2.sh` inlines the old steps instead of calling the function, so it still prints the old worst case; the case below replaces it.)
-2. The pinned ratio is still consumed (`dfsound/resample.c`: `phase += st` in `run()`, `st = step;` in `resample_feed`). In gate builds `step` is always `SINC`, so `phase += SINC` (rate control off in a release build) gives the same gate record; it was NOT PROVEN only by the per-block rule (PARTLY), by luck. Now by rule: `cov_gate.py` `BYPASS_FILE_RE = {"dfsound/resample.c": \b(st|step)\b}`, per file so it hides no other `st`. A changed line (either side) that names `st` or `step` in `resample.c` is NOT PROVEN "bypassed in gate builds: the feed is lossless and the ratio pinned". It also catches a change of the declaration, `resample_reset`'s `step = SINC;` and the call that passes `st` on: a false NOT PROVEN for a behavior-preserving edit there, never a false PROVEN. Self-tests (`cov_gate_selftest.py`): the auditor's probe (`phase += st` to `phase += SINC`), `st = step;` to `st = SINC;`, the call, a deleted line, without `--new-cov`; controls: another line of `resample.c` PROVEN, a longer name (`stx`) is no member, the same lines in another file are no member; the real `resample.c` still holds the lines the rule is for. With the rule emptied (mutant) 5 of those cases FAIL: the four with `--new-cov` then end `rc=0`, PROVEN (a false PROVEN at the toy level), the fifth `rc=3` for another reason.
+2. The pinned ratio is still consumed (`src/plugins/dfsound/resample.c`: `phase += st` in `run()`, `st = step;` in `resample_feed`). In gate builds `step` is always `SINC`, so `phase += SINC` (rate control off in a release build) gives the same gate record; it was NOT PROVEN only by the per-block rule (PARTLY), by luck. Now by rule: `cov_gate.py` `BYPASS_FILE_RE = {"src/plugins/dfsound/resample.c": \b(st|step)\b}`, per file so it hides no other `st`. A changed line (either side) that names `st` or `step` in `resample.c` is NOT PROVEN "bypassed in gate builds: the feed is lossless and the ratio pinned". It also catches a change of the declaration, `resample_reset`'s `step = SINC;` and the call that passes `st` on: a false NOT PROVEN for a behavior-preserving edit there, never a false PROVEN. Self-tests (`cov_gate_selftest.py`): the auditor's probe (`phase += st` to `phase += SINC`), `st = step;` to `st = SINC;`, the call, a deleted line, without `--new-cov`; controls: another line of `resample.c` PROVEN, a longer name (`stx`) is no member, the same lines in another file are no member; the real `resample.c` still holds the lines the rule is for. With the rule emptied (mutant) 5 of those cases FAIL: the four with `--new-cov` then end `rc=0`, PROVEN (a false PROVEN at the toy level), the fifth `rc=3` for another reason.
    Since the A/B tool can never prove rate behavior, a host test now does: `tests/resample_test.c` (run by `tests/menu_engine/run.sh`, plain `clang`) `#include`s the real `resample.c` and, for Hold, Linear and Cubic, feeds 441,000 input frames at a ppm that is not 0: ppm 0 gives 480,000 output frames; +1000/+5000/+25000 ppm give fewer, by 1/(1+ppm/1e6) (`resample.h`: "Positive plays faster"), -1000/-5000/-25000 give more; ppm beyond +-25000 (also INT_MAX, INT_MIN) equals the limit; `resample_reset` returns to nominal; the count does not depend on how the input is cut (blocks of 1, 777, 4096). `phase += SINC`, `st = SINC`, a wrong clamp or a wrong phase carry each fail it (36, 36, 6 and 33 failed checks in scratch runs).
    The test found a real latent bug at once. The guard in `resample_set_ppm` was +-50000, but the output buffer holds 576 frames per 512 input frames, which is enough only down to about -32500 ppm: below that `run()` stopped at `max_out` with the phase still below 1 and `phase -= 0x10000` wrapped, a corrupt stream (4096 output frames for 441,000 input frames at -50000). The controller's own authority is +-5000, so no release build reaches it; the guard was wrong all the same. The guard is now `PPM_LIMIT 25000` with a compile-time check (`resample_chunk_holds_ppm_limit`) that a chunk fits the buffer at the slowest ratio the limit allows. This changes `resample_set_ppm` (not called in gate builds, bypassed by the list) and a typedef, nothing a gate build runs, so no gate chain was run for it.
 3. Self-tests (`abcheck_selftest.py`). Deleting the put-back branch gave 0 FAIL and no case aged a dead lock. New cases, each run against the fixed code and against a mutant (scratch clone, `mut` = the change named):
@@ -881,7 +881,7 @@ Audit 11 found no false PROVEN. Five should-fix items remained; all were checked
    - the put-back: a `tasklist` stand-in on PATH replaces the lock by a live maker's exactly between the PID read and the move; the maker must refuse, put the lock back (its PID file intact, no grave) and say so.
    Results (`abcheck_selftest.py`, the lock block): fixed code 0 FAIL. Original `wsx.sh` (`c9a8175b`): FAIL on "its grave is NOT pruned by the maker that made it" and on "the lock was not moved". Prune-all mutant (no `touch`, no `! -path`; the old behavior): the same two FAIL. No-put-back mutant (the `if [ "$(cat "$g/pid")" != "$w" ]` branch deleted): FAIL on "the lock was replaced by a live maker's while we looked" and on its lock check. Mutants without only the `touch`, or without only the `! -path`: 0 FAIL, as designed (each protects alone).
 4. Docs: the How-to list of bypassed names now has `resample_set_ppm` (function), `ppm`, `voice_rate`, `AESND_SetVoiceFrequency` and the `step`/`st` rule of `resample.c`; the "Known limits" text that said `ratectl_update` returns 0 ppm and the pull-back never acts is marked superseded, like the one in "Audit 10 / live9".
-5. Wiring check (`cov_gate_selftest.py`). The regex accepted an `#else` between the guard and the call and tested one occurrence. Now `vsig3_sites` walks the file with a stack of `#if`s (comments removed by `code_view`): every `ratectl_update(`, `resample_set_ppm(`, `AESND_SetVoiceFrequency(voice, hz)` (the init call is not a rate-path call) and `iTempo` line of `sdl.c`, `cube.c`, `dfspu.c` and `ratectl.c` must be inside the FIRST branch of an `#if !PERF_PROF_VSIG3` (alone on its line: `|| X` is no guard), and each name must be found at least once. Self-tests of the walker: control, nested `#if`, and reported unguarded: no guard, after the `#else`, after an `#elif`, after the `#endif`, in `#if PERF_PROF_VSIG3`, `|| X`, a second call outside. Mutant on the real source (scratch clone): the `cube.c` guard followed by an `#else` right away: the wiring check FAILs and names `dfsound/cube.c` and its `ratectl_update(` line (the other 5 sites pass); 293 other cases ok before the run was stopped.
+5. Wiring check (`cov_gate_selftest.py`). The regex accepted an `#else` between the guard and the call and tested one occurrence. Now `vsig3_sites` walks the file with a stack of `#if`s (comments removed by `code_view`): every `ratectl_update(`, `resample_set_ppm(`, `AESND_SetVoiceFrequency(voice, hz)` (the init call is not a rate-path call) and `iTempo` line of `sdl.c`, `cube.c`, `dfspu.c` and `ratectl.c` must be inside the FIRST branch of an `#if !PERF_PROF_VSIG3` (alone on its line: `|| X` is no guard), and each name must be found at least once. Self-tests of the walker: control, nested `#if`, and reported unguarded: no guard, after the `#else`, after an `#elif`, after the `#endif`, in `#if PERF_PROF_VSIG3`, `|| X`, a second call outside. Mutant on the real source (scratch clone): the `cube.c` guard followed by an `#else` right away: the wiring check FAILs and names `src/plugins/dfsound/cube.c` and its `ratectl_update(` line (the other 5 sites pass); 293 other cases ok before the run was stopped.
 
 Self-tests at the code commits `351fcbe4`, `97f77137`, `c089e6b6`, one at a time, `python -u`, no Dolphin running: `cov_gate_selftest.py` 320 ok, 0 FAIL; `abcheck_selftest.py` 127 ok, 0 FAIL (full run, before a last tidy of one cleanup loop in the test); `tests/resample_test.c` 0 checks failed. The final `abcheck_selftest.py` and `abcmp_selftest.py` re-runs at `c089e6b6` were still going when this was written: their counts are in the report of the run, not here.
 
@@ -889,7 +889,7 @@ Self-tests at the code commits `351fcbe4`, `97f77137`, `c089e6b6`, one at a time
 
 Audit 12 found no false PROVEN on the code as built. Five findings remained; all were checked real. No audit 13 (agreed with Monty): the limits below are documented, not chased.
 
-1. `dfsound/resample.c` is bypassed as a whole file (`cov_gate.py`, `BYPASSED["dfsound/resample.c"] = None`; the per-name `BYPASS_FILE_RE` of audit 11 is gone). The audit's mutants changed the output bound (`n < max_out` to `n < 560`) and hard-coded the chunk size (527); neither names `st` or `step`, so the name rule let them through as PROVEN. The code is rate-dependent: an identical A/B cannot show it, because the gate build pins the ratio. The status line now says so: "rate-dependent code: an identical A/B cannot prove it, its check is tests/resample_test.c". `tests/resample_test.c` can be built on its own (`#ifndef RESAMPLE_SRC` include hook) and `tests/menu_engine/run.sh` feeds it four mutants (`n < 560`, chunk 527, `phase += SINC`, `st = SINC`); the run fails if one of them passes (12, 12, 36 and 36 failed checks).
+1. `src/plugins/dfsound/resample.c` is bypassed as a whole file (`cov_gate.py`, `BYPASSED["src/plugins/dfsound/resample.c"] = None`; the per-name `BYPASS_FILE_RE` of audit 11 is gone). The audit's mutants changed the output bound (`n < max_out` to `n < 560`) and hard-coded the chunk size (527); neither names `st` or `step`, so the name rule let them through as PROVEN. The code is rate-dependent: an identical A/B cannot show it, because the gate build pins the ratio. The status line now says so: "rate-dependent code: an identical A/B cannot prove it, its check is tests/resample_test.c". `tests/resample_test.c` can be built on its own (`#ifndef RESAMPLE_SRC` include hook) and `tests/menu_engine/run.sh` feeds it four mutants (`n < 560`, chunk 527, `phase += SINC`, `st = SINC`); the run fails if one of them passes (12, 12, 36 and 36 failed checks).
 2. Lock (`scripts/wsx.sh`, `cov_lock_take`). The lock is built whole, with the maker's PID in it, under `.making.new.<PID>`, and renamed into place with `mv -T` (atomic; it fails when the target is not empty). So a lock can no longer stand without a PID for a moment, and a PID-less, garbage-PID or empty `.making` is a leftover: an empty one is replaced by the rename, the others go to a grave `.making.dead.none.<mtime>`. Temp folders of dead PIDs, and any older than a day, are pruned.
 3. Residue, accepted. A maker killed between the `mv` and the `touch` of its grave leaves a grave with the old mtime that a later prune may take. It needs a second maker that stalls across two lock lifetimes, and the put-back check still follows. Not removed; documented in the comment of `cov_lock_take`.
 4. Wiring walker (`cov_gate_selftest.py`, `vsig3_sites`). It reads tokens (`\bname\b`, so `ratectl_update (x)` and a call split over lines count), joins backslash continuations, follows `#define` aliases to a fixed point, and treats any use of `AESND_SetVoiceFrequency` except `(x, voice_rate)` as a rate-path call. The old walker missed a call with a space, a split call, a pointer taken, a macro alias, and 3 of 4 AESND variants. Limits (in its docstring): a pointer or macro copied inside the guard and used outside, token pasting, and wrappers in other files. The `BYPASS_RE` backstop still covers changed lines.
@@ -930,7 +930,7 @@ cg_resample_not_whole      rc=1  236 s  ok=4 FAIL=11
       FAIL: ... a line deleted (old side)                                        rc=0  ['COVERAGE: every changed line with code ran in the reference set']
       FAIL: ... a line added (new side)                                          rc=0  ['COVERAGE: every changed line with code ran in the reference set']
       FAIL: ... without --new-cov too                                            rc=3  ['COVERAGE: 1 changed function(s) NOT fully exercised or NOT PROVEN: an ide
-      FAIL: BYPASSED: dfsound/resample.c is listed as a whole file, with a note that names its real check
+      FAIL: BYPASSED: src/plugins/dfsound/resample.c is listed as a whole file, with a note that names its real check
 cg_no_note                 rc=1   48 s  ok=4 FAIL=11
       FAIL: bypass whole file: resample.c, `phase += st` -> `phase += SINC` (rate control gone in release, the gate record the same): NOT PROVEN, the real check i
       FAIL: bypass whole file: resample.c, the output bound `n < max_out` -> `n < 560` (audit 12): NOT PROVEN, the real check is named rc=3  ['COVERAGE: 2 changed
@@ -963,7 +963,7 @@ Reading the table: `lock_old_wsx` is the `wsx.sh` of `c9a8175b`; `lock_no_temp_p
 
 What an identical-A/B gate (`abcheck`: coverage, gate record, `abcmp`) cannot prove, and why. Where this text and an older section disagree, this one wins. A line in any of these places is reported NOT PROVEN or is outside the check; none of them can turn into a false PROVEN by the tool's own rules, but the tool cannot show them either.
 
-- Rate-dependent audio code, all of `dfsound/resample.c` included. Gate and cov builds pin the ratio and feed the ring losslessly, so an identical A/B gives the same record whatever the rate code does. The check for it is a host test, `tests/resample_test.c` (run by `tests/menu_engine/run.sh`). The same holds for `ratectl.c`, `resample_set_ppm`, `ppm`, `voice_rate` and the voice-frequency write: they are bypassed by name and listed as bypassed.
+- Rate-dependent audio code, all of `src/plugins/dfsound/resample.c` included. Gate and cov builds pin the ratio and feed the ring losslessly, so an identical A/B gives the same record whatever the rate code does. The check for it is a host test, `tests/resample_test.c` (run by `tests/menu_engine/run.sh`). The same holds for `ratectl.c`, `resample_set_ppm`, `ppm`, `voice_rate` and the voice-frequency write: they are bypassed by name and listed as bypassed.
 - Host-side code (SDL, the Windows tools, the scripts): it never runs on the Wii, so no Wii record shows it. Host tests only.
 - Code after the record (`AFTER_RECORD`: the copy-done rotation and what follows the last recorded vblank): the record is closed by then.
 - Present in flight: a frame being presented when the record stops. It is counted per function (audit 9), but timing inside it is not shown.

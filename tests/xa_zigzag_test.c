@@ -1,4 +1,4 @@
-/* xa_zigzag_test.c - the XA 37800 -> 44100 Hz filter (dfsound/xa_zigzag.h) against the
+/* xa_zigzag_test.c - the XA 37800 -> 44100 Hz filter (src/plugins/dfsound/xa_zigzag.h) against the
  * 29-tap loop it replaced (2026-10-01), output word by output word.
  *
  *     cc -O2 -o xa_zigzag_test tests/xa_zigzag_test.c && ./xa_zigzag_test
@@ -13,7 +13,7 @@
 
 #include "../src/plugins/dfsound/xa_zigzag.h"
 
-/* the old code, from dfsound/xa.c before 2026-10-01 */
+/* the old code, from src/plugins/dfsound/xa.c before 2026-10-01 */
 static short ref_ring[2][32];
 static unsigned int ref_p;
 

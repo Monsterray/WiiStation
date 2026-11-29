@@ -71,7 +71,7 @@ What games do with it, measured in WiiStation (tty.log `pad` lines, 2026-10-19):
 
 PSX Pad Type **Analog** (`ControllerType = 1`) is the SCPH-1200 DualShock, as it already was for the
 config commands (Docs/CONTROLLER_TESTING.md). Its ANALOG button is a key combination on the Wii
-controller (SETTINGS.md section 6.6; `analog_button` in `Gamecube/PadSSSPSX.c`):
+controller (SETTINGS.md section 6.6; `analog_button` in `src/wii/PadSSSPSX.c`):
 
 - digital at each game start, unlocked (each game start is a power-on);
 - a press switches 41h <-> 73h, unless the game locked the mode with 44h key 3;

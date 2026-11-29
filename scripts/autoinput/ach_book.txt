@@ -1,4 +1,4 @@
-# The achievements book (Gamecube/menu/AchievementsFrame.cpp): two Miis, A (82625a00) and B (82625dd1), on pad ports 1 and 2.
+# The achievements book (src/ui/menu/AchievementsFrame.cpp): two Miis, A (82625a00) and B (82625dd1), on pad ports 1 and 2.
 # The game runs to vblank 1700 (unlocks at 100, 400 and 1300, progress pop-ups), the menu opens at the book (page 15), then
 # a walk: Locked tab, down, Earned tab, detail, next, back, the other player.
 #   WSX_EXTRA_ISOS=tests/fixtures/ach_book WSX_ISOS="Tests/AchBook,Spyro the Dragon" \

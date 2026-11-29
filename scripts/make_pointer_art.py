@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds Gamecube/libgui/resources/Hand.bin, the built-in pointer hands, from the Homebrew Channel's
+"""Builds src/ui/libgui/resources/Hand.bin, the built-in pointer hands, from the Homebrew Channel's
 recolor-ready hand art (GPL v2): <pose>_base.png, <pose>_mask.png, <pose>_shade_alpha.png.
 
     python scripts/make_pointer_art.py [HAND_RECOLOR_DIR]
