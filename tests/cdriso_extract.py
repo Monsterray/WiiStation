@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes the emulator's container readers (cdriso.c: PBP and CBN/CISO) to one C file the host can build.
 
-    python tests/cdriso_extract.py cdriso.c OUT.c      (tests/menu_engine/run.sh does this for container_ab_test.c)
+    python tests/cdriso_extract.py src/core/cdriso.c OUT.c      (tests/menu_engine/run.sh does this for container_ab_test.c)
 
 cdriso.c cannot be linked on the host: it includes libogc (lwp, mutex, semaphore), psxcommon.h and the plugin
 headers, the settings (wiiSXconfig.h), the SMB device and the file browser, and its ISOopen/ISOclose run the
