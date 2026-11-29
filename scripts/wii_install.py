@@ -5,14 +5,16 @@ Run it as a bench-queue job (it talks to HBC on the Wii):
     python "$WII_BENCH" add --cwd <repo> \\
         --name "WiiStation install" -- python scripts/wii_install.py
 
-It stages, in .runs/wii_install/, what a release zip holds, and uploads it with hbc-reborn's
-`hbc.py sync` (only new or changed files go over: size, then CRC-32; nothing on the card is
-deleted, so the user's settings, saves and games stay):
+It stages, in .runs/wii_install/, what a release zip holds (release/sd, the card's tree, with the
+DOL; copy_card), and uploads part of it with hbc-reborn's `hbc.py sync` (only new or changed
+files go over: size, then CRC-32; nothing on the card is deleted, so the user's settings, saves
+and games stay):
   sd:/apps/WiiStation/      boot.dol (build/WiiSXRX_Release.dol), meta.xml, icon.png
                             (meta.xml stamped: version "5.16.0-dev <commit>[+]", date = the DOL's;
                             HBC then shows which build is installed. --production keeps it as is)
   sd:/wiistation/controllers/  the HID controller files (release/sd/wiistation/controllers)
-  sd:/wiistation/fonts/        En.dat, the menu fonts (release/sd/wiistation/fonts/menu) and the language fonts (release/sd/wiistation/fonts/*.zip)
+  sd:/wiistation/fonts/        the menu fonts and their licenses, the language fonts unpacked
+                               (release/sd/wiistation/fonts, *.zip)
   sd:/wiistation/lang/         the menu languages (release/sd/wiistation/lang/)
   sd:/wiistation/example_settings.ini  every setting, with its default and what it does
   sd:/wiistation/achievements/cacert.pem  the CA bundle Official mode trusts, pinned
@@ -45,6 +47,7 @@ import zipfile
 REPO = pathlib.Path(__file__).resolve().parents[1]
 STAGE = REPO / ".runs" / "wii_install"
 sys.path.insert(0, str(REPO / "scripts"))
+import ws_paths  # noqa: E402
 import wsversion  # noqa: E402
 
 
@@ -74,17 +77,37 @@ def stamp_meta(meta, dol):
     return s
 
 
+SD = REPO / "release" / "sd"   # the card as a release ships it (Docs/SOURCE_LAYOUT.md)
+# in the repository only: an empty folder's marker, and the CA bundle's pin (scripts/ra_ca_bundle.py)
+REPO_ONLY = {".keep", "cacert.pem.source"}
+
+
+def copy_card(dst, sd=SD):
+    """Copy the card tree sd (release/sd) to dst as a card holds it: every folder, the empty ones
+    too; every file but REPO_ONLY; the language fonts (wiistation/fonts/*.zip) unpacked."""
+    for d in sorted(p for p in sd.rglob("*") if p.is_dir()):
+        (dst / d.relative_to(sd)).mkdir(parents=True, exist_ok=True)
+    for f in sorted(p for p in sd.rglob("*") if p.is_file()):
+        rel = f.relative_to(sd)
+        if f.name in REPO_ONLY:
+            continue
+        if rel.parent.as_posix() == "wiistation/fonts" and f.suffix == ".zip":
+            zipfile.ZipFile(f).extractall(dst / rel.parent)
+            continue
+        shutil.copy2(f, dst / rel)
+
+
 def stage(dol, dev=True, folder="WiiStation", root=STAGE):
-    """Lay out apps/<folder> and wiistation/{controllers,fonts,lang} under root (make_release.py
-    zips the same tree); returns the (local, remote) folders wii_install syncs."""
+    """Lay out the card under root: release/sd (copy_card) and the DOL as apps/<folder>/boot.dol
+    (make_release.py zips the same tree); returns the (local, remote) folders wii_install syncs."""
     STAGE = root
     if STAGE.exists():
         shutil.rmtree(STAGE)
+    copy_card(STAGE)
     app = STAGE / "apps" / folder
-    app.mkdir(parents=True)
+    if folder != "WiiStation":
+        (STAGE / "apps" / "WiiStation").rename(app)
     shutil.copy2(dol, app / "boot.dol")
-    for f in ("meta.xml", "icon.png"):
-        shutil.copy2(REPO / "release/sd/apps/WiiStation" / f, app / f)
     if folder != "WiiStation":   # the play build: its own name in HBC's list
         meta = app / "meta.xml"
         meta.write_text(meta.read_text(encoding="utf-8").replace(
@@ -96,28 +119,24 @@ def stage(dol, dev=True, folder="WiiStation", root=STAGE):
     if dev:   # the production Wii keeps the release meta.xml
         v = re.search(r"<version>([^<]*)", stamp_meta(app / "meta.xml", dol)).group(1)
         print(f"meta.xml version: {v}", flush=True)
-    shutil.copytree(REPO / "release/sd/wiistation/controllers", STAGE / "wiistation" / "controllers")
-    fonts = STAGE / "wiistation" / "fonts"
-    fonts.mkdir(parents=True)
-    shutil.copy2(REPO / "release/sd/wiistation/fonts/En.dat", fonts)
-    for f in (REPO / "release/sd/wiistation/fonts/menu").glob("*.dat"):
-        shutil.copy2(f, fonts)
-    for z in (REPO / "fonts").glob("*.zip"):
-        zipfile.ZipFile(z).extractall(fonts)
-    shutil.copytree(REPO / "lang", STAGE / "wiistation" / "lang")
     return [(app, "sd:/apps/" + folder)] + [
         (STAGE / "wiistation" / d, "sd:/wiistation/" + d) for d in ("controllers", "lang", "fonts")]
 
 
-def stage_extras(root=STAGE):
-    """The two single files a release carries besides the folders: example_settings.ini and
-    the pinned CA bundle (a bundle that is not the pinned one is refused)."""
-    sys.path.insert(0, str(REPO / "scripts"))
-    from ra_ca_bundle import BUNDLE, verify_pin
-    verify_pin()
-    (root / "wiistation" / "achievements").mkdir(parents=True, exist_ok=True)
-    shutil.copy2(REPO / "release/sd/wiistation/example_settings.ini", root / "wiistation")
-    shutil.copy2(BUNDLE, root / "wiistation" / "achievements")
+def skeleton(root=STAGE):
+    """The rest of the staged wiistation/ tree, which a card gets only where it is missing
+    (--setup-folders): [(folder, [files])], relative to root/wiistation, controllers, fonts and
+    lang left out (they are synced), example_settings.ini and the CA bundle too (put on their own)."""
+    top = root / "wiistation"
+    out = []
+    for d in sorted([top] + [p for p in top.rglob("*") if p.is_dir()]):
+        rel = d.relative_to(top).as_posix()
+        if rel.split("/")[0] in ("controllers", "fonts", "lang"):
+            continue
+        files = sorted(f.name for f in d.iterdir() if f.is_file()
+                       and f.name not in ("example_settings.ini", "cacert.pem"))
+        out.append(("" if rel == "." else rel, files))
+    return out
 
 
 def main():
@@ -138,7 +157,8 @@ def main():
                          "queue it with --wii lrwii")
     ap.add_argument("--setup-folders", action="store_true",
                     help="with --production, on request: also WiiStation's shipped folders "
-                         "(controllers, fonts, lang, example_settings.ini) and isos/ and bios/ if missing; "
+                         "(controllers, fonts, lang, example_settings.ini), and the rest of release/sd/wiistation "
+                         "(isos/, bios/, saves/, ...) where a folder or file is missing; "
                          "never settings.ini, saves or cards, never a delete")
     o = ap.parse_args()
     if o.production and o.lrwii:
@@ -146,7 +166,7 @@ def main():
     if o.setup_folders and not o.production:
         ap.error("--setup-folders is for --production (the bench install always syncs them)")
     prod_wii = PRODUCTION_WII if o.production else None
-    dol = o.dol or REPO / ("build/WiiSXRX_play.dol" if o.play_build else "build/WiiSXRX_Release.dol")
+    dol = o.dol or ws_paths.dol("play" if o.play_build else "release")
     if not dol.is_file():
         sys.exit(f"{dol}: no such file (scripts/wsx.sh build {'debug play' if o.play_build else 'release'})")
     if prod_wii and os.environ.get("WII_BENCH_JOB_START"):
@@ -206,19 +226,25 @@ def main():
             r = hbc_run("put", str(BUNDLE), "sd:/wiistation/achievements/" + BUNDLE.name, timeout=300)
             if r.returncode:
                 sys.exit(f"upload of {BUNDLE.name} failed (exit {r.returncode})")
-    if prod_wii and o.setup_folders and not o.dry_run:
-        # the folders a player fills, made only when missing (hbc.py put makes the folder);
+    if prod_wii and o.setup_folders:
+        # the rest of release/sd/wiistation (isos/ and bios/ with their README.txt, saves/,
+        # savestates/, ...): a folder is made only when missing, a file put only when missing;
         # nothing that is there is read, replaced or listed beyond its name
-        top = card_ls(wii, "sd:/wiistation") is not None
-        for d, note in (("isos", "Put your PlayStation games here, one folder per game."),
-                        ("bios", "Put a PlayStation BIOS here (scph*.bin) to boot through it.")):
-            if top and card_ls(wii, f"sd:/wiistation/{d}") is not None:
-                print(f"sd:/wiistation/{d}/ is there", flush=True)
-                continue
-            readme = STAGE / f"README_{d}.txt"
-            readme.write_text(note + "\r\n")
-            r = hbc(wii, "put", readme, f"sd:/wiistation/{d}/README.txt", timeout=120)
-            print(f"sd:/wiistation/{d}/ made ({'ok' if r.rc == 0 else 'failed: ' + r.text[-100:]})", flush=True)
+        for rel, files in skeleton(STAGE):
+            remote = "sd:/wiistation" + (f"/{rel}" if rel else "")
+            have = None if o.dry_run else card_ls(wii, remote)
+            if have is None and not o.dry_run:
+                r = hbc(wii, "mkdir", remote, timeout=120)
+                print(f"{remote}/ made ({'ok' if r.rc == 0 else 'failed: ' + r.text[-100:]})", flush=True)
+                have = {}
+            for f in files:
+                if o.dry_run:
+                    print(f"{rel}/{f} -> {remote}/{f} (if missing)", flush=True)
+                elif f in have:
+                    print(f"{remote}/{f} is there", flush=True)
+                else:
+                    r = hbc(wii, "put", STAGE / "wiistation" / rel / f, f"{remote}/{f}", timeout=120)
+                    print(f"{remote}/{f} put ({'ok' if r.rc == 0 else 'failed: ' + r.text[-100:]})", flush=True)
     verb = "would install (dry-run: nothing was written)" if o.dry_run else "installed"
     print(f"{verb} {dol.name} ({dol.stat().st_size} bytes) as sd:/apps/{folder}/boot.dol")
 
