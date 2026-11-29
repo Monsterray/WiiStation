@@ -230,6 +230,13 @@ if [ -n "${pyt:-}" ]; then
 	PYTHONUTF8=0 "$pyt" "$root/tests/disc_serial_py_test.py" > "$scratch/py_utf8_0.txt" || { cat "$scratch/py_utf8_0.txt"; rc=$((rc + 1)); }
 	PYTHONUTF8=1 "$pyt" "$root/tests/disc_serial_py_test.py" > "$scratch/py_utf8_1.txt" || { cat "$scratch/py_utf8_1.txt"; rc=$((rc + 1)); }
 	"$pyt" "$root/tests/disc_serial_test.py" >/dev/null 2>&1 || { echo "FAIL: tests/disc_serial_test.py"; rc=$((rc + 1)); }
+	# release/sd has every folder the sources name under sd:/wiistation/ (a folder added without a .keep fails here),
+	# no file the Wii writes, and no .keep that would reach a card
+	if "$pyt" -I "$root/tests/release_skeleton_test.py" > "$scratch/skeleton.txt" 2>&1; then
+		echo "release_skeleton: 0 failed"
+	else
+		cat "$scratch/skeleton.txt"; echo "FAIL: tests/release_skeleton_test.py"; rc=$((rc + 1))
+	fi
 	# The explorer's PBP/CBN readers (disc_serial.c) against the emulator's (cdriso.c, copied out by cdriso_extract.py)
 	# on the same images: small generated ones, and the library's real .pbp/.cbn when it is on this PC.
 	# Not $LIB: the Windows linker reads that variable.
