@@ -10,9 +10,12 @@ phys="$src"; command -v cygpath > /dev/null && phys="$(cygpath -m "$src")"
 if [[ "$src" == *" "* ]]; then root="/tmp/wiistation-build-$(printf '%s' "$phys" | md5sum | cut -c1-10)"; else root="$src"; fi
 [ -d "$root" ] || { echo "depbundle: no build root $root" >&2; exit 1; }
 rootm="$root"; command -v cygpath > /dev/null && rootm="$(cygpath -m "$root")"
+# A checkout after the 2026-11-29 layout move (src/wii/Makefile_Wii) builds in build/; a Gamecube/ in its build root
+# holds only untracked output of a build from before the move, whose .d files would name files that are gone.
+old=(); [ ! -f "$src/src/wii/Makefile_Wii" ] || old=(-not -path './Gamecube/*')
 {
 	echo "#ROOT $rootm"
-	( cd "$root" && find . -name '*.d' -not -path './deps/ext/*' | sort ) | while IFS= read -r f; do
+	( cd "$root" && find . -name '*.d' -not -path './deps/ext/*' ${old[@]+"${old[@]}"} | sort ) | while IFS= read -r f; do
 		f="${f#./}"
 		echo "#D $f"
 		# Only whole phony lines ("hdr.h:") are dropped. A line is NEVER dropped for holding a toolchain path: gcc packs several
