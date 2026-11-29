@@ -15,28 +15,93 @@ SD = REPO / "release" / "sd"
 CARD = SD / "wiistation"
 # folders only scripted test runs use: never in a release
 DEV_ONLY = {"states"}
-# folders the code builds from pieces, so no literal names them under /wiistation/ (buttonfiles.c
-# "buttons/games/%s.cfg", achievements_official.c mkdir(ACH_ACCOUNT_DIR "boards"))
-EXTRA = {"buttons/games", "achievements/boards"}
+# folders the code builds at run time, so no literal or path macro names them under /wiistation/
+# (buttonfiles.c snprintf "buttons/games/%s.cfg", then puts "<dev>:/wiistation/" in front of it)
+EXTRA = {"buttons/games"}
 # files the Wii writes (settings, players, logs, account, autoboot and lab files): never shipped
 GENERATED = re.compile(r"^(settings\.ini|players\.ini|recent\.ini|ra_account\.ini|tls_seed\.bin|autoboot\.txt"
                        r"|autoinput(_rec)?\.txt|lab_settings\.ini|test_fault\.txt|.*\.log|.*\.mcd|.*\.cfg)$", re.I)
 LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+IDENT = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\b")
+# a one-line #define whose body is string literals and macro names only (ACH_ACCOUNT_DIR "ra_account.ini")
+DEFINE = re.compile(r'^\s*#\s*define\s+([A-Za-z_]\w*)\s+((?:"(?:[^"\\\n]|\\.)*"\s*|[A-Za-z_]\w*\b\s*)+)$')
+COMMENT = re.compile(r"/\*.*?\*/|//.*$")
+
+
+def _sources():
+    for p in sorted((REPO / "src").rglob("*")):
+        if p.suffix in (".c", ".cpp", ".h", ".inc"):
+            yield p, p.read_text(encoding="latin-1").splitlines()
+
+
+def _concat(text, macros):
+    """Every value `text` (literals and macro names) can take, with each macro's values put in."""
+    vals = [""]
+    for tok in re.findall(r'"(?:[^"\\\n]|\\.)*"|[A-Za-z_]\w*', text):
+        if tok.startswith('"'):
+            vals = [v + tok[1:-1] for v in vals]
+        elif tok in macros:
+            vals = [v + w for v in vals for w in macros[tok]]
+        else:
+            return None
+    return vals
+
+
+def path_macros(files):
+    """{macro: [values]} for every #define whose value is a string under /wiistation/, with macros
+    inside it resolved (ACH_ACCOUNT_DIR, PERF_DIR: two values, one per #if branch)."""
+    bodies = {}
+    for _, lines in files:
+        for line in lines:
+            m = DEFINE.match(COMMENT.sub("", line).rstrip())
+            if m:
+                bodies.setdefault(m.group(1), []).append(m.group(2))
+    macros = {}
+    for _ in range(4):   # macros defined from macros: one level per pass
+        for name, bs in bodies.items():
+            vals = [v for b in bs for v in (_concat(b, macros) or [])]
+            if vals and all("/wiistation/" in v for v in vals):
+                macros[name] = sorted(set(vals))
+    return macros
+
+
+def _expand(line, macros):
+    """The line's string literals, with adjacent literals and path macros joined into one string:
+    `ACH_ACCOUNT_DIR "ra_local"` gives "sd:/wiistation/achievements/ra_local"."""
+    m = DEFINE.match(COMMENT.sub("", line).rstrip())
+    if m:
+        line = m.group(2)   # the body only: the macro's own name is not a use of it
+    used = sorted({t for t in IDENT.findall(line) if t in macros})
+    out = [line]
+    for name in used:
+        out = [re.sub(rf"\b{name}\b", lambda _: '"' + v + '"', o) for o in out for v in macros[name]]
+    for o in out:
+        run, end = None, -1
+        for lit in LITERAL.finditer(o):
+            if run is not None and o[end:lit.start()].strip() == "":
+                run += lit.group(1)
+            else:
+                if run is not None:
+                    yield run
+                run = lit.group(1)
+            end = lit.end()
+        if run is not None:
+            yield run
 
 
 def code_folders():
-    """{folder: first source line} for every folder a C/C++ string literal names under /wiistation/:
-    each path part followed by '/', and a last part that is a plain name (no '.', no '%')."""
+    """{folder: first source line} for every folder a C/C++ string names under /wiistation/: a literal,
+    or a path macro joined with literals (`ACH_ACCOUNT_DIR "ra_local"`). Each path part followed by '/'
+    is a folder, and so is a last part that is a plain name (no '.', no '%')."""
     found = {}
-    for p in sorted((REPO / "src").rglob("*")):
-        if p.suffix not in (".c", ".cpp", ".h", ".inc"):
-            continue
-        for n, line in enumerate(p.read_text(encoding="latin-1").splitlines(), 1):
+    files = list(_sources())
+    macros = path_macros(files)
+    for p, lines in files:
+        for n, line in enumerate(lines, 1):
             if line.lstrip().startswith(("//", "/*", "*")):
                 continue
-            for m in LITERAL.finditer(line):
-                v = m.group(1)
+            for v in _expand(line, macros):
                 i = v.find("/wiistation/")
                 if i < 0:
                     continue
@@ -53,8 +118,18 @@ def code_folders():
 
 class Skeleton(unittest.TestCase):
     def test_code_finds_folders(self):
-        # the scan itself works: a few folders it must see
-        self.assertTrue({"isos", "saves", "savestates", "achievements/shots", "states"} <= set(code_folders()))
+        # the scan itself works: a few folders it must see, literal ones and ones a path macro builds
+        self.assertTrue({"isos", "saves", "savestates", "achievements/shots", "states", "achievements/ra_local",
+                         "achievements/boards", "achievements/ra"} <= set(code_folders()))
+
+    def test_path_macros_resolve(self):
+        files = list(_sources())
+        m = path_macros(files)
+        self.assertEqual(m.get("ACH_ACCOUNT_DIR"), ["sd:/wiistation/achievements/"])
+        self.assertEqual(m.get("ACH_ACCOUNT_WII"), ["sd:/wiistation/achievements/ra_account.ini"])
+        self.assertEqual(m.get("PERF_DIR"), ["sd:/wiistation/", "sd:/wiistation/debuglogs/"])
+        self.assertEqual(list(_expand('\tmkdir(ACH_ACCOUNT_DIR "ra_local", 0777);', m)),
+                         ["sd:/wiistation/achievements/ra_local"])
 
     def test_every_folder_is_in_the_skeleton(self):
         missing = [f"{d} ({where})" for d, where in sorted(code_folders().items())
