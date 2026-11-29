@@ -18,25 +18,25 @@
  ***************************************************************************/
 
 #include <gccore.h>
-#include "../Gamecube/ogc_compat.h"   /* WS_WGPIPE */
+#include "../../../wii/ogc_compat.h"   /* WS_WGPIPE */
 #include <malloc.h>
 #include <time.h>
 #include <ogc/lwp_watchdog.h>
 #include <ogc/machine/processor.h>
 #include <wiiuse/wpad.h>
-#include "../coredebug.h"
-#include "../Gamecube/perf_prof.h"
-#include "../gpulib/stdafx.h"
+#include "../../../core/coredebug.h"
+#include "../../../wii/perf_prof.h"
+#include "../lib/stdafx.h"
 //#define _IN_DRAW
 #include "externals.h"
 #include "gpu.h"
 #include "draw.h"
-#include "../Gamecube/libgui/IPLFontC.h"
-#include "../Gamecube/DEBUG.h"
-#include "../Gamecube/wiiSXconfig.h"
-#include "../Gamecube/gc_input/controller.h"
-#include "../psxcounters.h"
-#include "../gpulib/plugin_lib.h"
+#include "../../../ui/libgui/IPLFontC.h"
+#include "../../../wii/DEBUG.h"
+#include "../../../wii/wiiSXconfig.h"
+#include "../../../wii/gc_input/controller.h"
+#include "../../../core/psxcounters.h"
+#include "../lib/plugin_lib.h"
 
 ////////////////////////////////////////////////////////////////////////////////////
 // misc globals

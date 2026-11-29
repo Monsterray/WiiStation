@@ -17,10 +17,10 @@ LIBOGC ?= 3
 ifeq ($(LIBOGC),3)
 include $(DEVKITPPC)/wii_rules
 OGC_SUFFIX		:=
-DEPS_FROM_GC	:= ../build_ogc3/deps
+DEPS_FROM_GC	:= ../../build_ogc3/deps
 DEPS_FROM_BUILD	:= ../../build_ogc3/deps
 BUNDLED_ROOT	:= ../build_ogc3/deps
-EXTRA_INCLUDES	:= ../deps/ext/include ../deps/wiidrc/include
+EXTRA_INCLUDES	:= ../../deps/ext/include ../../deps/wiidrc/include
 EXTRA_LIBPATHS	:= -L../../deps/ext/lib -L../../deps/wiidrc/lib
 CSTD		:= -std=gnu17
 CXXSTD		:= -std=gnu++17
@@ -37,7 +37,7 @@ endef
 else
 include $(DEVKITPRO)/libogc2/wii_rules
 OGC_SUFFIX		:= _ogc2
-DEPS_FROM_GC	:= ../deps
+DEPS_FROM_GC	:= ../../deps
 DEPS_FROM_BUILD	:= ../../deps
 BUNDLED_ROOT	:= ../../deps
 EXTRA_INCLUDES	:=
@@ -59,23 +59,27 @@ GPU = Soft
 # INCLUDES is a list of directories containing extra header files
 #---------------------------------------------------------------------------------
 TARGET		:=	WiiSXRX_Release$(OGC_SUFFIX)
-BUILD		:=	build_release$(OGC_SUFFIX)
-SOURCES		:=	../lang ../fonts \
-                ../HidController/ . ./gc_input/ ./libgui/ ./menu/ ./fileBrowser/ .. \
-                ../GlesGpu/ ../gpulib/ ../SoftGPU/ \
-				./libgui/gui2 ../dfsound/ ./vm ../ppc
+BUILD		:=	release$(OGC_SUFFIX)
+# Relative to this folder (src/wii); Docs/SOURCE_LAYOUT.md says what lives where. The card's
+# lang/ and fonts/ folders (release/sd) are here for the files built into the DOL: every .lang,
+# and En.dat only (FONTFILES below).
+SOURCES		:=	../../release/sd/wiistation/lang ../../release/sd/wiistation/fonts \
+                ./HidController/ . ./gc_input/ ../ui/libgui/ ../ui/menu/ ./fileBrowser/ \
+                ../core ../features/achievements ../features/disc ../features/players ../features/cover_art \
+                ../plugins/gpu/gles/ ../plugins/gpu/lib/ ../plugins/gpu/soft/ \
+				../ui/libgui/gui2 ../plugins/dfsound/ ./vm ../core/ppc
 
 # Pinned rcheevos: the runtime for the local engine; the client, its API and the PS1 hash for
 # Official mode (achievements_official.c; the HTTPS transport is Gamecube/ra_transport.c).
-SOURCES += ../deps/rcheevos/src/runtime ../deps/rcheevos/src/util
-SOURCES += ../deps/rcheevos/src/client ../deps/rcheevos/src/api ../deps/rcheevos/src/hash
+SOURCES += ../../deps/rcheevos/src/runtime ../../deps/rcheevos/src/util
+SOURCES += ../../deps/rcheevos/src/client ../../deps/rcheevos/src/api ../../deps/rcheevos/src/hash
 # hbc-reborn's Mii SDK (public domain, HBC 1.12.1 bdf44d2): the Miis as players (Gamecube/players.c)
-SOURCES += ../deps/mii
+SOURCES += ../../deps/mii
 
 DATA		:=	data
 
 INCLUDES	:=	$(DEPS_FROM_GC)/libsmb2/include $(EXTRA_INCLUDES)   # libsmb2: its headers include <smb2/...>
-INCLUDES += ../deps/rcheevos/include
+INCLUDES += ../../deps/rcheevos/include
 
 #---------------------------------------------------------------------------------
 # options for code generation
@@ -97,7 +101,8 @@ CFLAGS	= -flto -Ofast $(CWARNFLAGS) -Wno-stringop-truncation -Wno-strict-aliasin
 # -Wno-register is C++-only -- see Makefile_Wii's copy of this comment.
 CXXFLAGS	=	$(CFLAGS) $(CXXSTD) -Wno-register
 
-ASFLAGS := -DHW_RVL
+# -Wa,-I: the .incbin paths of the menu's pictures are relative to src/ui (WS_SRC, set below)
+ASFLAGS = -DHW_RVL -Wa,-I$(WS_SRC)/ui
 
 # libwupc hooks the Wiimote pairing call: wiiuse_register in libogc2, wiiuse_accept in v3
 ifeq ($(LIBOGC),3)
@@ -129,7 +134,7 @@ LDFLAGS	=	-g $(MACHDEP) -Wl,-Map,$(notdir $@).map,-wrap,$(WRAP_WIIUSE),-wrap,c_d
 # build_ogc3/deps/ra_https, and Gamecube/ra_transport.c is built with RA_HTTPS; without it the
 # transport fails every request and the game runs on. Exported: the inner make runs elsewhere.
 ifeq ($(LIBOGC),3)
-RA_HTTPS_DIR ?= $(CURDIR)/../build_ogc3/deps/ra_https
+RA_HTTPS_DIR ?= $(CURDIR)/../../build_ogc3/deps/ra_https
 export RA_HTTPS_DIR
 endif
 ifeq ($(wildcard $(RA_HTTPS_DIR)/lib/libcurl.a),)
@@ -163,18 +168,23 @@ endif
 ifneq ($(BUILD),$(notdir $(CURDIR)))
 #---------------------------------------------------------------------------------
 
-export OUTPUT	:=	$(CURDIR)/$(TARGET)
+# The objects (WS_BUILD/BUILD) and the DOL go to build/ at the top of the repository, which
+# scripts/ws_paths.sh and ws_paths.py name for the scripts. Absolute and exported: the inner make
+# runs in the object folder.
+export WS_SRC	:=	$(abspath $(CURDIR)/..)
+export WS_BUILD	:=	$(abspath $(CURDIR)/../../build)
+export OUTPUT	:=	$(WS_BUILD)/$(TARGET)
 
 export VPATH	:=	$(foreach dir,$(SOURCES),$(CURDIR)/$(dir)) \
 					$(foreach dir,$(DATA),$(CURDIR)/$(dir))
 
-export DEPSDIR	:=	$(CURDIR)/$(BUILD)
+export DEPSDIR	:=	$(WS_BUILD)/$(BUILD)
 
 #---------------------------------------------------------------------------------
 # automatically build a list of object files for our project
 #---------------------------------------------------------------------------------
 LANGFILES	:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.lang)))
-FONTFILES	:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.dat)))
+FONTFILES	:=	En.dat   # the built-in menu font; the other fonts beside it are card files
 CFILES		:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c)))
 ifneq ($(LIBOGC),3)
 CFILES		:=	$(filter-out ogc_compat.c wpad_leds.c,$(CFILES))   # the libogc v3 shims: v3 only
@@ -208,7 +218,7 @@ export OFILES	:=	$(addsuffix .o,$(BINFILES)) \
 #---------------------------------------------------------------------------------
 export INCLUDE	:=	$(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) \
 					$(foreach dir,$(LIBDIRS),-I$(dir)/include) \
-					-I$(CURDIR)/$(BUILD) \
+					-I$(WS_BUILD)/$(BUILD) \
 					-I$(LIBOGC_INC)
 
 #---------------------------------------------------------------------------------
@@ -231,20 +241,19 @@ export LIBPATHS	:=	$(RA_HTTPS_PATH) $(if $(filter 3,$(LIBOGC)),-L$(DEPS_FROM_BUI
 					-L$(DEPS_FROM_BUILD)/libsmb2/lib/wii \
 					-L$(DEPS_FROM_BUILD)/opengx/lib $(EXTRA_LIBPATHS)
 
-export OUTPUT	:=	$(CURDIR)/$(TARGET)
 .PHONY: $(BUILD) clean
 
 #---------------------------------------------------------------------------------
 $(BUILD):
-	@[ -d $@ ] || mkdir -p $@
-	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile_Wii_Release -j4
+	@[ -d $(WS_BUILD)/$@ ] || mkdir -p $(WS_BUILD)/$@
+	@$(MAKE) --no-print-directory -C $(WS_BUILD)/$(BUILD) -f $(CURDIR)/Makefile_Wii_Release -j4
 	@echo creating ... $(notdir $(OUTPUT)).dol
 	@$(DEVKITPRO)/tools/bin/elf2dol $(OUTPUT).elf $(OUTPUT).dol
 
 #---------------------------------------------------------------------------------
 clean:
 	@echo clean ...
-	@rm -fr $(BUILD) $(OUTPUT).elf $(OUTPUT).dol
+	@rm -fr $(WS_BUILD)/$(BUILD) $(OUTPUT).elf $(OUTPUT).dol
 
 #---------------------------------------------------------------------------------
 else

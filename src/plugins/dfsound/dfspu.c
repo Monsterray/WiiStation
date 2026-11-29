@@ -28,13 +28,13 @@
 #include "out.h"
 #include "resample.h"
 #include "spu_config.h"
-#include "../coredebug.h"
-#include "../psxcommon.h"
-#include "../Gamecube/MEM2.h"
-#include "../mem2_manager.h"
+#include "../../core/coredebug.h"
+#include "../../core/psxcommon.h"
+#include "../../wii/MEM2.h"
+#include "../../wii/mem2_manager.h"
 #include <malloc.h>
-#include "../Gamecube/lc.h"
-#include "../Gamecube/perf_prof.h"
+#include "../../wii/lc.h"
+#include "../../wii/perf_prof.h"
 
 #ifdef __arm__
 #include "arm_features.h"

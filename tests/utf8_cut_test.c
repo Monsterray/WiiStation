@@ -1,7 +1,7 @@
 /* Host test of utf8_drop_last (Gamecube/utf8_cut.h), the step the "..." cutters of the achievements page (clip)
  * and the achievement cards (ach_toast.c fit) shorten a title by: with accented, CJK and 4-byte titles, every step
  * leaves valid UTF-8, a prefix of the title, one character shorter.   utf8_cut_test   exit status = failed checks */
-#include "../Gamecube/utf8_cut.h"
+#include "../src/ui/utf8_cut.h"
 
 #include <stdio.h>
 #include <string.h>

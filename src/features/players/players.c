@@ -11,10 +11,10 @@
 #include <unistd.h>
 #include "players.h"
 #include "players_recent.h"
-#include "../deps/mii/mii.h"
-#include "../deps/mii/miidraw.h"
-#include "../achievements.h"
-#include "../mem2_manager.h"
+#include "../../../deps/mii/mii.h"
+#include "../../../deps/mii/miidraw.h"
+#include "../achievements/achievements.h"
+#include "../../wii/mem2_manager.h"
 #include "../wiiSXconfig.h"
 #include "../gc_input/controller.h"
 

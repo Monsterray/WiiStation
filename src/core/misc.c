@@ -29,15 +29,15 @@
 #include "mdec.h"
 #include "ppf.h"
 #include "gpu.h"
-#include "Gamecube/wiiSXconfig.h"
-#include "achievements.h"
-#include "Gamecube/fileBrowser/fileBrowser-libfat.h"
+#include "../wii/wiiSXconfig.h"
+#include "../features/achievements/achievements.h"
+#include "../wii/fileBrowser/fileBrowser-libfat.h"
 
-#include "dfsound/externals.h"
-#include "database.h"
-#include "Gamecube/perf_prof.h"
-#include "mem2_manager.h"   /* save-state buffers */
-#include "cd_boot.h"        /* the one SYSTEM.CNF reader and serial rule */
+#include "../plugins/dfsound/externals.h"
+#include "../features/disc/database.h"
+#include "../wii/perf_prof.h"
+#include "../wii/mem2_manager.h"   /* save-state buffers */
+#include "../features/disc/cd_boot.h"        /* the one SYSTEM.CNF reader and serial rule */
 
 int Log = 0;
 

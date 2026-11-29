@@ -1,7 +1,7 @@
 /* ws_file_test.c -- Gamecube/ws_file.c (the atomic replace of settings.ini and players.ini) on the PC.
  *   clang tests/ws_file_test.c Gamecube/ws_file.c -o .runs/ws_file_test.exe && .runs/ws_file_test.exe .runs
  * The argument is a scratch folder; exit status = failed checks. */
-#include "../Gamecube/ws_file.h"
+#include "../src/wii/ws_file.h"
 
 #include <stdio.h>
 #include <string.h>

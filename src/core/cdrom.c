@@ -28,8 +28,8 @@
 #include "psxdma.h"
 #include "cdriso.h"
 #include <ogc/lwp_watchdog.h>
-#include "Gamecube/DEBUG.h"
-#include "Gamecube/perf_prof.h"
+#include "../wii/DEBUG.h"
+#include "../wii/perf_prof.h"
 /* logging */
 #if 0
 #define CDR_LOG SysPrintf

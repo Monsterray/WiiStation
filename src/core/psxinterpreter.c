@@ -29,8 +29,8 @@
 #include <stddef.h>
 #include <assert.h>
 
-#include "Gamecube/DEBUG.h"
-#include "Gamecube/perf_prof.h"
+#include "../wii/DEBUG.h"
+#include "../wii/perf_prof.h"
 
 int branch = 0;
 int branch2 = 0;

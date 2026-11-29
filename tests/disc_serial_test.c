@@ -19,10 +19,10 @@
 #define MKDIR(p) mkdir((p), 0777)
 #endif
 
-#include "../Gamecube/fileBrowser/disc_serial.h"
-#include "../cd_boot.h"
-#include "../cdimg_util.h"
-#include "../Gamecube/fileBrowser/m3u.h"
+#include "../src/wii/fileBrowser/disc_serial.h"
+#include "../src/features/disc/cd_boot.h"
+#include "../src/features/disc/cdimg_util.h"
+#include "../src/wii/fileBrowser/m3u.h"
 
 static int failures, checks;
 

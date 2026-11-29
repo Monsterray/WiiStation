@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../deps/hbc_agent/sdk/hbc_agent.h"
-#include "../achievements.h"
+#include "../src/features/achievements/achievements.h"
 
 int achievements_test_main(int argc, char **argv);
 extern unsigned char *psxM;

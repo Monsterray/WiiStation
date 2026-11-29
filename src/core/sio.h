@@ -30,7 +30,7 @@ extern "C" {
 #include "psxmem.h"
 #include "plugins.h"
 #include "psemu_plugin_defs.h"
-#include "Gamecube/fileBrowser/fileBrowser.h"
+#include "../wii/fileBrowser/fileBrowser.h"
 
 #define MCD_SIZE	(1024 * 8 * 16)
 
@@ -62,7 +62,7 @@ extern unsigned short BaudReg;
 extern char McdDisable[2];
 
 #ifdef HW_RVL
-#include "Gamecube/MEM2.h"
+#include "../wii/MEM2.h"
 extern char *Mcd1Data;
 extern char *Mcd2Data;
 #else

@@ -19,8 +19,8 @@
  ***************************************************************************/
 
 #include "mdec.h"
-#include "Gamecube/perf_prof.h"
-#include "Gamecube/wiiSXconfig.h"   /* mdecChroma */
+#include "../wii/perf_prof.h"
+#include "../wii/wiiSXconfig.h"   /* mdecChroma */
 
 /* memory speed is 1 byte per MDEC_BIAS psx clock
  * That mean (PSXCLK / MDEC_BIAS) B/s

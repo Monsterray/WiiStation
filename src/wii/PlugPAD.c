@@ -35,11 +35,11 @@
 #include <string.h>
 #include <sys/types.h>
 #include <ogc/pad.h>
-#include "../plugins.h"
-#include "../psxcommon.h"
-#include "../psemu_plugin_defs.h"
+#include "../core/plugins.h"
+#include "../core/psxcommon.h"
+#include "../core/psemu_plugin_defs.h"
 #include "gc_input/controller.h"
-#include "libgui/FocusMarks.h"
+#include "../ui/libgui/FocusMarks.h"
 #include "wiiSXconfig.h"
 #include "PadSSSPSX.h"
 

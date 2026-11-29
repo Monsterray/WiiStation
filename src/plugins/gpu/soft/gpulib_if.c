@@ -15,9 +15,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../gpulib/gpu.h"
-#include "../compiler_features.h"
-#include "../Gamecube/perf_prof.h"   /* PERF_GPU_CMD */
+#include "../lib/gpu.h"
+#include "../../../core/compiler_features.h"
+#include "../../../wii/perf_prof.h"   /* PERF_GPU_CMD */
 #include "externals.h"
 
 
@@ -279,7 +279,7 @@ void renderer_notify_scanout_change(int x, int y)
 {
 }
 
-#include "../gpulib/gpu_timing.h"
+#include "../lib/gpu_timing.h"
 extern const unsigned char cmd_lengths[256];
 
 int do_cmd_list(uint32_t *list, int list_len,
@@ -456,7 +456,7 @@ void renderer_notify_update_lace(int updated)
 {
 }
 
-#include "../gpulib/plugin_lib.h"
+#include "../lib/plugin_lib.h"
 
 void renderer_set_config(const struct rearmed_cbs *cbs)
 {

@@ -23,18 +23,18 @@
 #include <ogc/lwp_heap.h>
 
 #include "IPLFont.h"
-#include "../MEM2.h"
+#include "../../wii/MEM2.h"
 extern "C" {
-#include "../../mem2_manager.h"
+#include "../../wii/mem2_manager.h"
 }
-#include "../perf_prof.h"
+#include "../../wii/perf_prof.h"
 
 #include "gui2/gettext.h"
-#include "../wiiSXconfig.h"
+#include "../../wii/wiiSXconfig.h"
 extern "C" {
-#include "../fileBrowser/fileBrowser.h"
-#include "../fileBrowser/fileBrowser-libfat.h"
-#include "../../gpu.h"
+#include "../../wii/fileBrowser/fileBrowser.h"
+#include "../../wii/fileBrowser/fileBrowser-libfat.h"
+#include "../../core/gpu.h"
 }
 
 extern GXTexRegion texCacheRegionS[8];

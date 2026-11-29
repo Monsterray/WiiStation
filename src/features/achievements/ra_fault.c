@@ -25,9 +25,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include "ra_fault.h"
-#include "ra_transport.h"
+#include "../../wii/ra_transport.h"
 #include "ach_ra_cache.h"   /* ach_req_param */
-#include "../mem2_manager.h"
+#include "../../wii/mem2_manager.h"
 
 extern void SysPrintf(const char *fmt, ...);
 

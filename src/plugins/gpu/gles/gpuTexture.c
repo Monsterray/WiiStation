@@ -70,7 +70,7 @@
 
 #define _IN_TEXTURE
 
-#include "../gpulib/stdafx.h"
+#include "../lib/stdafx.h"
 
 #include "gpuDraw.h"
 //#include "plugins.h"
@@ -81,9 +81,9 @@
 #include "gpuPlugin.h"
 #include "gpuPrim.h"
 
-#include "../Gamecube/DEBUG.h"
-#include "../Gamecube/wiiSXconfig.h"   /* fmvColour */
-#include "../gpulib/gpu.h"
+#include "../../../wii/DEBUG.h"
+#include "../../../wii/wiiSXconfig.h"   /* fmvColour */
+#include "../lib/gpu.h"
 
 ////////////////////////////////////////////////////////////////////////
 // texture conversion buffer ..

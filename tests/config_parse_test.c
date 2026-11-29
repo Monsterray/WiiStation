@@ -16,7 +16,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "../Gamecube/config_parse.h"
+#include "../src/wii/config_parse.h"
 
 /* The test frame matches the production line buffer by construction, and the
  * assert below breaks the build if the two ever drift apart again. */

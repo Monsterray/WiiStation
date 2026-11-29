@@ -32,7 +32,7 @@
 #include <stdlib.h>
 #include <string.h>
 extern "C" {
-#include "../../mem2_manager.h"
+#include "../../wii/mem2_manager.h"
 }
 extern "C" void SysPrintf(const char *fmt, ...);
 extern GXTexRegion texCacheRegionS[8];	/* GraphicsGX.cpp: the menu's texture cache region */

@@ -5,9 +5,9 @@
 #include <fat.h>
 
 #include "../MessageBox.h"
-#include "../../wiiSXconfig.h"
-#include "../../DEBUG.h"
-#include "../../../psxcommon.h"
+#include "../../../wii/wiiSXconfig.h"
+#include "../../../wii/DEBUG.h"
+#include "../../../core/psxcommon.h"
 
 char biosFileName[16];
 static char tstLine[150];

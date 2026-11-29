@@ -21,12 +21,12 @@
 #include "MenuEngine.h"	/* before the libgui headers: Button.h's include guard is BUTTON_H, a name the engine uses */
 #include "MenuContext.h"
 #include "MenuLayout.h"
-#include "../perf_prof.h"
-#include "../hb_probe.h"
+#include "../../wii/perf_prof.h"
+#include "../../wii/hb_probe.h"
 #include "../libgui/FocusManager.h"
 #include "../libgui/CursorManager.h"
 #include "../libgui/InputManager.h"
-#include "../gc_input/controller.h"
+#include "../../wii/gc_input/controller.h"
 
 extern bool AutobootBios;      /* GamecubeMain.cpp: autoboot.txt said "BIOS" */
 extern bool AutobootSmbBench;  /* GamecubeMain.cpp: the chain line said SmbBench=1 */
@@ -36,22 +36,22 @@ void Func_LoadFromDVD();       /* ExplorerSources.cpp */
 void ExitToLoaderNow();       /* MainFrame.cpp: Quit, answered Yes */
 void Func_LoadFromSamba();     /* ExplorerSources.cpp */
 extern "C" {
-#include "../fileBrowser/fileBrowser-SMB.h"   /* fileBrowser_waitForShare */
-#include "../fileBrowser/smb2dev.h"   /* smb2dev_bench (SmbBench=1 chain lines, PERF_PROF) */
+#include "../../wii/fileBrowser/fileBrowser-SMB.h"   /* fileBrowser_waitForShare */
+#include "../../wii/fileBrowser/smb2dev.h"   /* smb2dev_bench (SmbBench=1 chain lines, PERF_PROF) */
 }
 extern "C" void glResetCacheRegion(void);
 extern int backFromMenu;
 extern char originalMode;
-#include "../hbc_home.h"
-#include "../lab_net.h"
+#include "../../wii/hbc_home.h"
+#include "../../wii/lab_net.h"
 void lab_menu_exit(const char *report);   /* GamecubeMain.cpp: menu.log, results, back to HBC */
 const char *fileBrowserFrame_LabFolder(void);   /* FileBrowserFrame.cpp: the folder the browser showed last */
 void lab_game_exit(void);   /* GamecubeMain.cpp: a single run's report, then the end of a chain's last game */
 extern "C" unsigned autoinput_labend_vblank;   /* PadWiiSX.c */
 extern "C" int statetool_labend_hit(void);   /* statetool.cpp: the script's "labend" vblank stopped the game */
 extern "C" int perf_chain_index(void);   /* GamecubeMain.cpp: 0 = no chain with games */
-#include "../../achievements.h"
-#include "../ach_toast.h"
+#include "../../features/achievements/achievements.h"
+#include "../../features/achievements/ach_toast.h"
 #include "AchievementsFrame.h"
 extern BOOL hasLoadedISO;      /* GamecubeMain.cpp */
 extern volatile char ws_shutdown;          /* GamecubeMain.cpp: 2 = back to the loader, through Gui.cpp's fade */

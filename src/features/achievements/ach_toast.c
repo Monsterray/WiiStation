@@ -16,15 +16,15 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
-#include "../psxcommon.h"
-#include "wiiSXconfig.h"
-#include "libgui/IPLFontC.h"
+#include "../../core/psxcommon.h"
+#include "../../wii/wiiSXconfig.h"
+#include "../../ui/libgui/IPLFontC.h"
 #include "ach_toast.h"
 #include "ach_icons.h"
 #include "ach_shot.h"
-#include "perf_prof.h"
-#include "players.h"
-#include "utf8_cut.h"
+#include "../../wii/perf_prof.h"
+#include "../players/players.h"
+#include "../../ui/utf8_cut.h"
 #ifdef HW_RVL
 #include "ach_badge.h"   /* RetroAchievements badge pictures (Official mode) */
 #endif

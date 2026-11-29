@@ -23,10 +23,10 @@
 #include "InputManager.h"
 #include "FocusManager.h"
 #include "CursorManager.h"
-#include "../gc_input/controller.h"
-#include "../DEBUG.h"
+#include "../../wii/gc_input/controller.h"
+#include "../../wii/DEBUG.h"
 
-#include "../../HidController/KernelHID.h"
+#include "../../wii/HidController/KernelHID.h"
 bool isWiiVC = false;
 
 void ShutdownWii();

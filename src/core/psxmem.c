@@ -46,15 +46,15 @@
 #include "psxmem.h"
 #include "r3000a.h"
 #include "psxhw.h"
-#include "Gamecube/fileBrowser/fileBrowser.h"
-#include "Gamecube/fileBrowser/fileBrowser-libfat.h"
-#include "Gamecube/fileBrowser/fileBrowser-CARD.h"
-#include "Gamecube/fileBrowser/fileBrowser-DVD.h"
-#include "Gamecube/wiiSXconfig.h"
-#include "Gamecube/DEBUG.h"
-#include "Gamecube/perf_prof.h"
+#include "../wii/fileBrowser/fileBrowser.h"
+#include "../wii/fileBrowser/fileBrowser-libfat.h"
+#include "../wii/fileBrowser/fileBrowser-CARD.h"
+#include "../wii/fileBrowser/fileBrowser-DVD.h"
+#include "../wii/wiiSXconfig.h"
+#include "../wii/DEBUG.h"
+#include "../wii/perf_prof.h"
 
-#include "Gamecube/vm/vm.h"
+#include "../wii/vm/vm.h"
 
 bool lightrec_mmap_inited = false;
 

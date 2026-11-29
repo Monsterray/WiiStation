@@ -22,10 +22,10 @@
  * one earn rc_client's set into the same kind of journal. achievements_official.c hands over the
  * set's entries (achievements_ra_*); the player table, the bits and the journal are Local mode's. */
 #include "achievements.h"
-#include "cd_formats.h"
-#include "Gamecube/perf_prof.h"
-#include "Gamecube/ach_progress.h"
-#include "Gamecube/ach_boards.h"
+#include "../disc/cd_formats.h"
+#include "../../wii/perf_prof.h"
+#include "ach_progress.h"
+#include "ach_boards.h"
 #include "deps/rcheevos/include/rc_runtime.h"
 #include "deps/rcheevos/include/rc_runtime_types.h"   /* rc_format_value */
 #include "deps/rcheevos/src/util/md5.h"

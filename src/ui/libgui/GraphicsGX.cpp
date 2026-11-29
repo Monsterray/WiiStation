@@ -23,11 +23,11 @@
 #include <string.h>
 #include "GraphicsGX.h"
 extern "C" {
-#include "../../mem2_manager.h"
+#include "../../wii/mem2_manager.h"
 }
-#include "../wiiSXconfig.h"
+#include "../../wii/wiiSXconfig.h"
 extern "C" {
-    #include "../../gpu.h"
+    #include "../../core/gpu.h"
 }
 
 
@@ -65,7 +65,7 @@ GXRModeObj TVMODE_240p =
 extern "C" unsigned int usleep(unsigned int us);
 void video_mode_init(GXRModeObj *rmode, u32 *fb1, u32 *fb2, u32 *fb3);
 extern "C" {
-#include "../vi_encoder.h"
+#include "../../wii/vi_encoder.h"
 }
 
 /* The VI gamma the Gamma setting names. One I2C write; the callers run it when the setting

@@ -13,7 +13,7 @@
 
 #include "../libgui/Frame.h"
 #include "MenuTypes.h"
-#include "../disc_change.h"
+#include "../../wii/disc_change.h"
 
 class DiscChangeFrame : public menu::Frame
 {

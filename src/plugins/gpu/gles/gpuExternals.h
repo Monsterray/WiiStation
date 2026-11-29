@@ -33,9 +33,9 @@
 extern "C" {
 #endif
 
-#include "../deps/opengx/GL/gl.h"
-#include "../deps/opengx/GL/glext.h"
-#include "../gpulib/stdafx.h"
+#include "../../../../deps/opengx/GL/gl.h"
+#include "../../../../deps/opengx/GL/glext.h"
+#include "../lib/stdafx.h"
 
 #ifndef GL_BGRA_EXT
 #define GL_BGRA_EXT GL_RGBA // ??

@@ -36,8 +36,8 @@
 #include "MenuPageView.h"
 #include "pages/FreePages.h"
 extern "C" {
-#include "../gc_input/controller.h"
-#include "../wiiSXconfig.h"
+#include "../../wii/gc_input/controller.h"
+#include "../../wii/wiiSXconfig.h"
 }
 
 extern MenuContext *pMenuContext;

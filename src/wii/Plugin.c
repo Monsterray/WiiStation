@@ -20,14 +20,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include <zlib.h>
-#include "../psxcommon.h"
+#include "../core/psxcommon.h"
 #include "fileBrowser/fileBrowser.h"
 
-#include "../plugins.h"
-#include "../spu.h"
-#include "../gpu.h"
+#include "../core/plugins.h"
+#include "../core/spu.h"
+#include "../core/gpu.h"
 #ifndef __GX__
-#include "NoPic.h"
+#include "src/core/nopic.h"
 #endif //!__GX__
 
 void OnFile_Exit(){}

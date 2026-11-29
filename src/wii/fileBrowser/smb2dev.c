@@ -71,8 +71,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../../deps/libsmb2/include/smb2/smb2.h"
-#include "../../deps/libsmb2/include/smb2/libsmb2.h"
+#include "../../../deps/libsmb2/include/smb2/smb2.h"
+#include "../../../deps/libsmb2/include/smb2/libsmb2.h"
 #include <network.h>
 #include <poll.h>   /* POLLOUT, the bits smb2_which_events() and smb2_service() speak */
 #include <time.h>

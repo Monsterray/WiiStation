@@ -9,7 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "../Gamecube/buttonfiles.h"
+#include "../src/wii/buttonfiles.h"
 
 /* The files that exist, as full paths. */
 static char fake[64][256];

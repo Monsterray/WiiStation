@@ -30,9 +30,9 @@
 #include <string.h>
 #include "resample.h"
 #include "out.h"
-#include "../psxcommon.h"                 /* PS_SPU_FREQ, WII_SPU_FREQ, SINC */
-#include "../Gamecube/wiiSXconfig.h"      /* soundResampler and its values */
-#include "../Gamecube/perf_prof.h"        /* out_ticks: the cost of this stage, debug builds */
+#include "../../core/psxcommon.h"                 /* PS_SPU_FREQ, WII_SPU_FREQ, SINC */
+#include "../../wii/wiiSXconfig.h"      /* soundResampler and its values */
+#include "../../wii/perf_prof.h"        /* out_ticks: the cost of this stage, debug builds */
 
 /* The last four input frames, oldest first. An output sample lies between hist[1] and
  * hist[2]; hist[0] and hist[3] are the outer points the cubic needs. phase is the position

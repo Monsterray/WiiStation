@@ -44,7 +44,7 @@ extern char mcd2Written;
 
 #include "psxcommon.h"
 #include "psxbios.h"
-#include "Gamecube/perf_prof.h"   /* PERF_PROF_BIOS: count each call */
+#include "../wii/perf_prof.h"   /* PERF_PROF_BIOS: count each call */
 #include "psxhw.h"
 #include "gpu.h"
 #include "sio.h"

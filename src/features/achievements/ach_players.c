@@ -8,9 +8,9 @@
 #include <gccore.h>
 #include <string.h>
 #include "ach_players.h"
-#include "gc_input/controller.h"
-#include "wiiSXconfig.h"
-#include "players.h"
+#include "../../wii/gc_input/controller.h"
+#include "../../wii/wiiSXconfig.h"
+#include "../players/players.h"
 
 extern void SysPrintf(const char *fmt, ...);
 

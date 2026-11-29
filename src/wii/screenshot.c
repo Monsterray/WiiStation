@@ -22,8 +22,8 @@
 #include <gccore.h>
 #include <ogc/lwp_watchdog.h>
 #include <zlib.h>
-#include "../gpulib/gpu.h"
-#include "../mem2_manager.h"
+#include "../plugins/gpu/lib/gpu.h"
+#include "mem2_manager.h"
 #include "wiiSXconfig.h"   /* OPEN_GX */
 #include "screenshot.h"
 #include "perf_prof.h"   /* perf_log_open: perf.log, or the play build's play.log */

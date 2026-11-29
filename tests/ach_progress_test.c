@@ -4,8 +4,8 @@
  * scripts/test-achievements.sh builds and runs it. */
 #define HOSTCHECK_MAIN
 #include "host/hostcheck.h"
-#include "../Gamecube/ach_progress.h"
-#include "../Gamecube/ach_shot.h"
+#include "../src/features/achievements/ach_progress.h"
+#include "../src/features/achievements/ach_shot.h"
 
 static void test_steps_of_a_percent(void)
 {

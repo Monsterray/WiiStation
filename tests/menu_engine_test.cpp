@@ -25,7 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../Gamecube/menu/MenuEngine.h"
+#include "../src/ui/menu/MenuEngine.h"
 
 using namespace menu::engine;
 

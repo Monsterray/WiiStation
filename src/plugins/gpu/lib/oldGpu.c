@@ -114,18 +114,18 @@
 
 #include "stdafx.h"
 #include <stdbool.h>
-#include "../Gamecube/DEBUG.h"
-#include "../Gamecube/wiiSXconfig.h"
+#include "../../../wii/DEBUG.h"
+#include "../../../wii/wiiSXconfig.h"
 
 #define _IN_GPU
 
-#include "../SoftGPU/externals.h"
-#include "../SoftGPU/oldGpuFps.h"
-#include "../SoftGPU/draw.h"
+#include "../soft/externals.h"
+#include "../soft/oldGpuFps.h"
+#include "../soft/draw.h"
 #include "gpu.h"
-#include "../gpu.h"
-#include "../database.h"
-#include "../Gamecube/perf_prof.h"   /* PERF_GPU_CMD */
+#include "../../../core/gpu.h"
+#include "../../../features/disc/database.h"
+#include "../../../wii/perf_prof.h"   /* PERF_GPU_CMD */
 
 void CALLBACK GPUsetframelimit(unsigned long option); // defined below; used earlier in this file
 int gc_vout_open(void); // SoftGPU/drawGX.c

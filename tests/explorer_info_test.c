@@ -12,7 +12,7 @@
 #include <string.h>
 #include <stdlib.h>
 
-#include "../Gamecube/fileBrowser/explorer_info.h"
+#include "../src/wii/fileBrowser/explorer_info.h"
 
 static int failures, checks;
 

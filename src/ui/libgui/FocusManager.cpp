@@ -28,9 +28,9 @@
 #include "FocusMarks.h"
 extern "C" void SysPrintf(const char *fmt, ...);
 
-#include "../../HidController/KernelHID.h"
+#include "../../wii/HidController/KernelHID.h"
 #include "../menu/ListRepeat.h"
-#include "../gc_input/controller.h"
+#include "../../wii/gc_input/controller.h"
 /* Time base ticks per millisecond (not lwp_watchdog.h: its inline gettime clashes with ogc_compat.c) */
 #ifdef HW_RVL
 #define TB_TIMER_CLOCK 60750

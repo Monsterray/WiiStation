@@ -11,7 +11,7 @@
 #include <string.h>
 #include <stdlib.h>
 
-#include "../Gamecube/cover_art.h"
+#include "../src/features/cover_art/cover_art.h"
 
 static int failures, checks;
 

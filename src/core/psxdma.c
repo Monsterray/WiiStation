@@ -21,11 +21,11 @@
 * Handles PSX DMA functions.
 */
 #include <stdbool.h>
-#include "Gamecube/DEBUG.h"
+#include "../wii/DEBUG.h"
 #include "psxdma.h"
-#include "Gamecube/wiiSXconfig.h"
+#include "../wii/wiiSXconfig.h"
 #include "gpu.h"
-#include "Gamecube/perf_prof.h"   /* perf_ram_write: "ramwatch" */
+#include "../wii/perf_prof.h"   /* perf_ram_write: "ramwatch" */
 
 extern u32 acc_take_ticks(void);   /* SoftGPU/acc.c: GPU ticks drawn (SoftGpuMode Accurate / Hi-Fi) */
 

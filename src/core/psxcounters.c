@@ -24,12 +24,12 @@
 #include "psxcounters.h"
 #include "cdrom.h"
 #include "gpu.h"
-#include "Gamecube/DEBUG.h"
-#include "Gamecube/wiiSXconfig.h"
-#include "achievements.h"
+#include "../wii/DEBUG.h"
+#include "../wii/wiiSXconfig.h"
+#include "../features/achievements/achievements.h"
 #include "psxcommon.h"
-#include "Gamecube/perf_prof.h"
-#include "Gamecube/ws_crash.h"
+#include "../wii/perf_prof.h"
+#include "../wii/ws_crash.h"
 
 /* Scripted save states (Gamecube/statetool.cpp): stops the CPU when one is due. */
 void statetool_vblank(void);

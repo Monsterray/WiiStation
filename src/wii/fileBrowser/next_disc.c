@@ -1,6 +1,6 @@
 /* Finds the other discs of the game that is playing. See next_disc.h. */
 #include "next_disc.h"
-#include "../../cd_formats.h"
+#include "../../features/disc/cd_formats.h"
 
 #include <stdio.h>
 #include <string.h>

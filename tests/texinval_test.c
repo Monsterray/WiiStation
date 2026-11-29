@@ -7,7 +7,7 @@
  * lives in a written halfword. Also counts how often the old formula (the last texel
  * taken as the first texel of the last halfword) keeps an entry it must drop. */
 #include <stdio.h>
-#include "../GlesGpu/texInval.h"
+#include "../src/plugins/gpu/gles/texInval.h"
 
 /* the texel range [e0, e1] of the page at px (depth k) lives in a halfword of [x0, x1] */
 static int brute(int px, int k, int x0, int x1, int e0, int e1)

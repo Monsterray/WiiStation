@@ -25,11 +25,11 @@
 #include "screenshot.h"   /* screenshot_sync_vram */
 #include "lc.h"
 #include "gc_input/controller.h"   /* the ports report below */
-#include "../mem2_manager.h"
+#include "mem2_manager.h"
 #include "fileBrowser/smb2dev.h"   /* the smb: line */
-#include "../psxcommon.h"
-#include "../cdriso.h"      /* cdrIsoImageInfo: the image: line */
-#include "../r3000a.h"      /* psxRegs, for perf_state_log */
+#include "../core/psxcommon.h"
+#include "../core/cdriso.h"      /* cdrIsoImageInfo: the image: line */
+#include "../core/r3000a.h"      /* psxRegs, for perf_state_log */
 #include "MEM2.h"   /* NEW_MEM2_LO, LIGHTREC_CODE_SIZE: the mem2map: line */
 
 /* Diagnostic-only; declared here rather than in mem2_manager.h so the

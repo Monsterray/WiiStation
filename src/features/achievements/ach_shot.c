@@ -27,10 +27,10 @@
 #include <ogc/semaphore.h>
 #include <zlib.h>
 #include "ach_shot.h"
-#include "screenshot.h"
-#include "perf_prof.h"
-#include "../achievements.h"
-#include "../mem2_manager.h"
+#include "../../wii/screenshot.h"
+#include "../../wii/perf_prof.h"
+#include "achievements.h"
+#include "../../wii/mem2_manager.h"
 
 extern void SysPrintf(const char *fmt, ...);
 

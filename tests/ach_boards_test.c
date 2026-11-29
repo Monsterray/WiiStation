@@ -4,7 +4,7 @@
  * scripts/test-achievements.sh builds it with a scratch directory as its argument. */
 #define HOSTCHECK_MAIN
 #include "host/hostcheck.h"
-#include "../Gamecube/ach_boards.h"
+#include "../src/features/achievements/ach_boards.h"
 #include <time.h>
 
 static const char *dir;

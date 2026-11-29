@@ -45,11 +45,11 @@
 #include "../libgui/IPLFont.h"
 #include "../libgui/FocusManager.h"
 #include "../libgui/CursorManager.h"
-#include "../version.h"
+#include "../../wii/version.h"
 extern "C" {
-#include "../gc_input/controller.h"
+#include "../../wii/gc_input/controller.h"
 }
-#include "../../HidController/KernelHID.h"
+#include "../../wii/HidController/KernelHID.h"
 
 extern MenuContext *pMenuContext;
 

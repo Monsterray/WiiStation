@@ -26,13 +26,13 @@
 #include <string.h>
 #include <unistd.h>
 
-#include "../psxcommon.h"
-#include "../psemu_plugin_defs.h"
+#include "../core/psxcommon.h"
+#include "../core/psemu_plugin_defs.h"
 #include "gc_input/controller.h"
 #include "wiiSXconfig.h"
-#include "../psxcounters.h"
+#include "../core/psxcounters.h"
 #include "perf_prof.h"
-#include "../mem2_manager.h"
+#include "mem2_manager.h"
 
 /* Scripted input for unattended runs: sd:/wiistation/autoinput.txt holds lines
  * "<vblank> <hex button mask>"; from that emulated vblank on, the listed

@@ -28,9 +28,9 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include "version.h"
-#include "../mem2_manager.h"
+#include "mem2_manager.h"
 #define HBC_AGENT_LAYOUT_ONLY
-#include "../deps/hbc_agent/sdk/hbc_agent.h"
+#include "../../deps/hbc_agent/sdk/hbc_agent.h"
 
 #define PLAY_DIR        "sd:/wiistation/debuglogs"
 #define TEXT_CAP        (4u << 20)

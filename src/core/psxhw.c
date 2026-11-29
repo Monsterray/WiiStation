@@ -25,8 +25,8 @@
 #include "mdec.h"
 #include "cdrom.h"
 #include "gpu.h"
-#include "Gamecube/DEBUG.h"
-#include "Gamecube/wiiSXconfig.h"   /* gpuTiming */
+#include "../wii/DEBUG.h"
+#include "../wii/wiiSXconfig.h"   /* gpuTiming */
 
 extern u32 acc_take_ticks(void);   /* SoftGPU/acc.c: GPU ticks drawn (SoftGpuMode Accurate / Hi-Fi) */
 

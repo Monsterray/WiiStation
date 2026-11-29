@@ -33,7 +33,7 @@
 #include "MenuPageView.h"
 
 extern "C" {
-#include "../gc_input/controller.h"
+#include "../../wii/gc_input/controller.h"
 }
 
 void Func_ReturnFromConfigureInputFrame();

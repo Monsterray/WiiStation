@@ -9,8 +9,8 @@
 #include <unistd.h>
 #include "hb_probe.h"
 #include "perf_prof.h"   /* PERF_PLAY, perf_datetime */
-#include "../psxcommon.h"
-#include "../r3000a.h"
+#include "../core/psxcommon.h"
+#include "../core/r3000a.h"
 
 #define HB_PERIOD_MS   2000
 #define HB_SLOW_MS     500     /* an IOS call in flight longer than this is reported */

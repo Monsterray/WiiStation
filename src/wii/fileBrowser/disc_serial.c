@@ -1,9 +1,9 @@
 /* See disc_serial.h. */
 #include "disc_serial.h"
 #include "m3u.h"
-#include "../../cdimg_util.h"
-#include "../../cd_boot.h"
-#include "../../cd_formats.h"
+#include "../../features/disc/cdimg_util.h"
+#include "../../features/disc/cd_boot.h"
+#include "../../features/disc/cd_formats.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,7 +21,7 @@
 #endif
 #include <stdbool.h>
 #include <stdint.h>
-#include "../../mem2_manager.h"
+#include "../mem2_manager.h"
 #define DS_ALLOC(n) _mem2_malloc((uint32_t)(n))
 #define DS_FREE(p)  _mem2_free(p)
 #else
@@ -492,7 +492,7 @@ static int ciso_serial(const char *path, char out[DS_SERIAL_MAX])
 /* ---- CHD (the Wii build links libchdr) ---- */
 
 #ifdef USE_LIBCHDR
-#include "../../deps/libchdr/include/libchdr/chd.h"
+#include "../../../deps/libchdr/include/libchdr/chd.h"
 struct Chd { chd_file *c; unsigned fps, base; unsigned char *hunk; long cur; };
 
 static int chd_frame(void *ctx, unsigned long lba, unsigned char *frame)

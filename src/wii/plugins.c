@@ -28,8 +28,8 @@
 static signed long long cdOpenCaseTime = 0;
 
 #define EXT
-#include "../psxcommon.h"
-#include "../cdriso.h"
+#include "../core/psxcommon.h"
+#include "../core/cdriso.h"
 #include "GamecubePlugins.h"
 #define CheckErr(func) \
     err = SysLibError(); \

@@ -23,9 +23,9 @@
 #include "../libgui/FocusManager.h"
 #include "../libgui/CursorManager.h"
 extern "C" {
-#include "../gc_input/controller.h"
-#include "../wiiSXconfig.h"
-#include "../players.h"
+#include "../../wii/gc_input/controller.h"
+#include "../../wii/wiiSXconfig.h"
+#include "../../features/players/players.h"
 #ifdef PERF_PROF
 extern "C" void SysPrintf(const char *fmt, ...);
 #endif

@@ -13,7 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../sub_cache.h"
+#include "../src/features/disc/sub_cache.h"
 
 static int failures, checks;
 

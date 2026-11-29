@@ -5,8 +5,8 @@
  * boards. rc_client is not here: the test stands in for achievements_official.c's board list. */
 #define HOSTCHECK_MAIN
 #include "host/hostcheck.h"
-#include "../achievements.h"
-#include "../Gamecube/ach_boards.h"
+#include "../src/features/achievements/achievements.h"
+#include "../src/features/achievements/ach_boards.h"
 #include "../deps/rcheevos/include/rc_runtime.h"
 #include "../deps/rcheevos/include/rc_runtime_types.h"
 #include <stdarg.h>

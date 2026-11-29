@@ -29,7 +29,7 @@
 #include <ogc/lwp_threads.h>
 #endif
 #include "perf_prof.h"
-#include "../mem2_manager.h"
+#include "mem2_manager.h"
 #include "MEM2.h"   /* LIGHTREC_CODE_SIZE */
 
 /* "hprof <from> <to>" input lines (PadWiiSX.c): sample only inside those vblank windows,

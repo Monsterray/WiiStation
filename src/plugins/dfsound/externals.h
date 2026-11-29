@@ -19,7 +19,7 @@
 #define __P_SOUND_EXTERNALS_H__
 
 #include <stdint.h>
-#include "../psxcommon.h"
+#include "../../core/psxcommon.h"
 
 /////////////////////////////////////////////////////////
 // generic defines

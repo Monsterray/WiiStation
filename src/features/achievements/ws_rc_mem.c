@@ -17,7 +17,7 @@
 #ifdef HW_RVL
 #include <stdbool.h>
 #include <stdint.h>
-#include "../mem2_manager.h"
+#include "../../wii/mem2_manager.h"
 
 #define RC_MEM1_MAX (1u << 20)
 static unsigned rc_mem1;   /* bytes rcheevos holds in MEM1 */

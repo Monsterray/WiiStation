@@ -13,7 +13,7 @@
  */
 #include <stdio.h>
 
-#include "../Gamecube/gc_input/psx_trigger.h"
+#include "../src/wii/gc_input/psx_trigger.h"
 
 static int failures;
 

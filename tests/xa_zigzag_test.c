@@ -11,7 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "../dfsound/xa_zigzag.h"
+#include "../src/plugins/dfsound/xa_zigzag.h"
 
 /* the old code, from dfsound/xa.c before 2026-10-01 */
 static short ref_ring[2][32];

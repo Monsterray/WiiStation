@@ -53,14 +53,14 @@
 #include "../libgui/CursorManager.h"
 #include "../libgui/Image.h"
 #include "../libgui/InputManager.h"
-#include "../gc_input/controller.h"
-#include "../players.h"
-#include "../ach_shot.h"
-#include "../ach_picture.h"
+#include "../../wii/gc_input/controller.h"
+#include "../../features/players/players.h"
+#include "../../features/achievements/ach_shot.h"
+#include "../../features/achievements/ach_picture.h"
 #include "../utf8_cut.h"
-#include "../../achievements.h"
+#include "../../features/achievements/achievements.h"
 #ifdef HW_RVL
-#include "../ach_badge.h"
+#include "../../features/achievements/ach_badge.h"
 #endif
 
 extern MenuContext *pMenuContext;

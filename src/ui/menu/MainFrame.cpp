@@ -20,7 +20,7 @@
 
 #include "MenuContext.h"
 #include "MenuEngine.h"	/* before Button.h: its include guard is BUTTON_H, a name the engine uses */
-#include "../version.h"
+#include "../../wii/version.h"
 #include "MainFrame.h"
 #include "MenuPageView.h"
 #include "SettingsFrame.h"
@@ -32,9 +32,9 @@
 #include "../libgui/FocusManager.h"
 #include "../libgui/CursorManager.h"
 #include "../libgui/MessageBox.h"
-#include "../../achievements.h"
-#include "../players.h"
-#include "../disc_change.h"
+#include "../../features/achievements/achievements.h"
+#include "../../features/players/players.h"
+#include "../../wii/disc_change.h"
 #include "DiscChangeFrame.h"
 #include <ogc/lwp_watchdog.h>
 #include "MenuGlue.h"
@@ -42,20 +42,20 @@
 # include <debug.h>
 #endif
 #ifdef SHOW_DEBUG
-#include "../DEBUG.h"
+#include "../../wii/DEBUG.h"
 #endif // SHOW_DEBUG
 extern "C" {
 #ifdef WII
 #include <di/di.h>
 #endif
-#include "../fileBrowser/fileBrowser.h"
-#include "../fileBrowser/fileBrowser-libfat.h"
-#include "../fileBrowser/fileBrowser-CARD.h"
-#include "../fileBrowser/fileBrowser-SMB.h"
-#include "../../deps/opengx/GL/gl.h"
+#include "../../wii/fileBrowser/fileBrowser.h"
+#include "../../wii/fileBrowser/fileBrowser-libfat.h"
+#include "../../wii/fileBrowser/fileBrowser-CARD.h"
+#include "../../wii/fileBrowser/fileBrowser-SMB.h"
+#include "../../../deps/opengx/GL/gl.h"
 }
 #include <ogc/dvd.h>
-#include "../../HidController/KernelHID.h"
+#include "../../wii/HidController/KernelHID.h"
 
 static void Func_BackToGame();
 extern BOOL hasLoadedISO;

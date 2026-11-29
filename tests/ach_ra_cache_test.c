@@ -1,7 +1,7 @@
 /* ach_ra_cache_test.c -- Local mode's request rules and the card's copy of the set
  * (Gamecube/ach_ra_cache.h): which requests may leave the console, the file names, what is worth
  * keeping, when the copy is recent, the login that is made up. Plain C; no network, no file. */
-#include "../Gamecube/ach_ra_cache.h"
+#include "../src/features/achievements/ach_ra_cache.h"
 #include <stdlib.h>
 
 static int failures;

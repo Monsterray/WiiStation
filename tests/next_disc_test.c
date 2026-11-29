@@ -1,7 +1,7 @@
 /* Host test of the next-disc lookup (Gamecube/fileBrowser/next_disc.c) with the real folder names of
  * the library (C:/wiistation-lib/games) and the share's "<Game> (Disc N)" layout, on a fake file system.
  *   next_disc_test        exit status = failed checks */
-#include "../Gamecube/fileBrowser/next_disc.h"
+#include "../src/wii/fileBrowser/next_disc.h"
 
 #include <stdio.h>
 #include <string.h>

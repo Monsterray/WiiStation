@@ -30,9 +30,9 @@
 #include <png.h>
 #include "ach_badge.h"
 #include "ach_badge_conv.h"
-#include "ra_transport.h"
+#include "../../wii/ra_transport.h"
 #include <stdbool.h>
-#include "../mem2_manager.h"   /* the pool and the decode buffers: MEM2 (MEM1 is the emulator's) */
+#include "../../wii/mem2_manager.h"   /* the pool and the decode buffers: MEM2 (MEM1 is the emulator's) */
 
 extern void SysPrintf(const char *fmt, ...);
 

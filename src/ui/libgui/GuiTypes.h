@@ -22,7 +22,7 @@
 #define GUIDEFS_H
 
 #include <gccore.h>
-#include "../wiiSXconfig.h"
+#include "../../wii/wiiSXconfig.h"
 #ifdef HW_RVL
 #include <wiiuse/wpad.h>
 #include <wupc/wupc.h>

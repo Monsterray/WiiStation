@@ -6,8 +6,8 @@
 
 #include "gettext.h"
 #include "filelist.h"
-#include "../../wiiSXconfig.h"
-#include "../../MEM2.h"
+#include "../../../wii/wiiSXconfig.h"
+#include "../../../wii/MEM2.h"
 
 typedef struct _MSG
 {

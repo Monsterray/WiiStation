@@ -5,7 +5,7 @@
 #ifndef RA_TRANSPORT_H
 #define RA_TRANSPORT_H
 
-#include "../deps/rcheevos/include/rc_client.h"
+#include "../../deps/rcheevos/include/rc_client.h"
 
 #ifdef __cplusplus
 extern "C" {

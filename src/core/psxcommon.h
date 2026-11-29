@@ -42,7 +42,7 @@
 //#include <glib.h>
 
 /* libogc v3 differences (TRUE/FALSE/BOOL, POLL*, CARD_WORKAREA, ...): GEKKO builds only */
-#include "Gamecube/ogc_compat.h"
+#include "../wii/ogc_compat.h"
 
 /* Define types */
 /*typedef int8_t s8;

@@ -7,8 +7,8 @@
  * Run from the repository root; scripts/test-achievements.sh builds and runs it. */
 #define HOSTCHECK_MAIN
 #include "host/hostcheck.h"
-#include "../Gamecube/ach_cards.h"
-#include "../Gamecube/ra_why.h"
+#include "../src/features/achievements/ach_cards.h"
+#include "../src/features/achievements/ra_why.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

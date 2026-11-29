@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "../cd_formats.h"
+#include "../src/features/disc/cd_formats.h"
 
 static int checks, failures;
 

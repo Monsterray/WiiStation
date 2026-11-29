@@ -22,7 +22,7 @@
 #include "../libgui/CursorManager.h"
 
 extern "C" {
-#include "../players.h"
+#include "../../features/players/players.h"
 }
 
 namespace eng = menu::engine;

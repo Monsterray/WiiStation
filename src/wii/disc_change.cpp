@@ -10,8 +10,8 @@
 #include <string.h>
 
 extern "C" {
-#include "../cdrom.h"      /* cdrDiscChangeRequested, cdrDiscRequestDone */
-#include "../cdriso.h"     /* cdrIsoMultidiskCount / Select: the discs inside a PBP */
+#include "../core/cdrom.h"      /* cdrDiscChangeRequested, cdrDiscRequestDone */
+#include "../core/cdriso.h"     /* cdrIsoMultidiskCount / Select: the discs inside a PBP */
 #include "fileBrowser/fileBrowser.h"
 #include "fileBrowser/m3u.h"
 #include "fileBrowser/fileBrowser-SMB.h"   /* fileBrowser_waitForShare */

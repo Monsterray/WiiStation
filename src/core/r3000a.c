@@ -29,9 +29,9 @@
 #include "cdrom.h"
 #include "mdec.h"
 #include "psxinterpreter.h"
-#include "Gamecube/wiiSXconfig.h"
-#include "Gamecube/DEBUG.h"
-#include "achievements.h"
+#include "../wii/wiiSXconfig.h"
+#include "../wii/DEBUG.h"
+#include "../features/achievements/achievements.h"
 
 R3000Acpu *psxCpu;
 psxRegisters psxRegs;

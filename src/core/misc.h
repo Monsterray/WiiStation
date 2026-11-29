@@ -29,7 +29,7 @@ extern "C" {
 #include "plugins.h"
 #include "r3000a.h"
 #include "psxmem.h"
-#include "Gamecube/fileBrowser/fileBrowser.h"
+#include "../wii/fileBrowser/fileBrowser.h"
 
 #undef s_addr
 

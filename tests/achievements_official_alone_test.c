@@ -4,7 +4,7 @@
  * Wii's account. It said Guest. scripts/test-achievements.sh builds it with the rcheevos runtime. */
 #define HOSTCHECK_MAIN
 #include "host/hostcheck.h"
-#include "../achievements.h"
+#include "../src/features/achievements/achievements.h"
 #include <stdarg.h>
 #include <stdlib.h>
 

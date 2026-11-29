@@ -32,8 +32,8 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include "fileBrowser.h"
-#include "../../cd_formats.h"
-#include "../../cdimg_util.h"
+#include "../../features/disc/cd_formats.h"
+#include "../../features/disc/cdimg_util.h"
 #include <sdcard/gcsd.h>
 #include <ogc/lwp_watchdog.h>
 #include "../perf_prof.h"

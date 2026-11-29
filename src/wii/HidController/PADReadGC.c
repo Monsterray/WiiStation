@@ -24,9 +24,9 @@
 #include "global.h"
 #include "KernelHID.h"
 #include "wiidrc.h"
-#include "../Gamecube/DEBUG.h"
-#include "../Gamecube/fileBrowser/fileBrowser.h"
-#include "../Gamecube/fileBrowser/fileBrowser-libfat.h"
+#include "../DEBUG.h"
+#include "../fileBrowser/fileBrowser.h"
+#include "../fileBrowser/fileBrowser-libfat.h"
 
 #define PAD_CHAN0_BIT                0x80000000
 

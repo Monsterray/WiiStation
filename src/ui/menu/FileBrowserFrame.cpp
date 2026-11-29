@@ -24,13 +24,13 @@
 #include <sys/stat.h>   /* the RomDir folders */
 #include <time.h>        /* the Recent record's play time */
 #include <ctype.h>
-#include "../../achievements.h"   /* the set result stored in the Recent record */
+#include "../../features/achievements/achievements.h"   /* the set result stored in the Recent record */
 #ifdef EXPLORER_TIMING
 #include <stdarg.h>
 #include <ogc/lwp_watchdog.h>
 #endif
 #include <dirent.h>     /* the account files */
-#include "../config_parse.h"   /* config_list_next */
+#include "../../wii/config_parse.h"   /* config_list_next */
 #include "MenuGlue.h"
 #define CONFIG_ITEM_SIZE 256
 #include "MenuContext.h"
@@ -45,28 +45,28 @@
 #include "../libgui/FocusManager.h"
 #include "../libgui/CursorManager.h"
 
-#include "../../psxcommon.h"
-#include "../../cdriso.h"   /* cdrIsoLoadError: why an image would not open */
+#include "../../core/psxcommon.h"
+#include "../../core/cdriso.h"   /* cdrIsoLoadError: why an image would not open */
 
-#include "../../HidController/KernelHID.h"
+#include "../../wii/HidController/KernelHID.h"
 
 extern "C" {
-#include "../fileBrowser/fileBrowser.h"
-#include "../fileBrowser/fileBrowser-libfat.h"
-#include "../fileBrowser/fileBrowser-DVD.h"
-#include "../fileBrowser/fileBrowser-CARD.h"
-#include "../fileBrowser/fileBrowser-SMB.h"
-#include "../fileBrowser/m3u.h"
-#include "../disc_change.h"
-#include "../fileBrowser/smb2dev.h"
-#include "../fileBrowser/explorer_info.h"
-#include "../fileBrowser/recent_list.h"
-#include "../fileBrowser/cover_index.h"
-#include "../fileBrowser/disc_serial.h"
-#include "../cover_art.h"
-#include "../../database.h"
-#include "../players.h"
-#include "../ach_toast.h"   /* ach_toast_menu_note */
+#include "../../wii/fileBrowser/fileBrowser.h"
+#include "../../wii/fileBrowser/fileBrowser-libfat.h"
+#include "../../wii/fileBrowser/fileBrowser-DVD.h"
+#include "../../wii/fileBrowser/fileBrowser-CARD.h"
+#include "../../wii/fileBrowser/fileBrowser-SMB.h"
+#include "../../wii/fileBrowser/m3u.h"
+#include "../../wii/disc_change.h"
+#include "../../wii/fileBrowser/smb2dev.h"
+#include "../../wii/fileBrowser/explorer_info.h"
+#include "../../wii/fileBrowser/recent_list.h"
+#include "../../wii/fileBrowser/cover_index.h"
+#include "../../wii/fileBrowser/disc_serial.h"
+#include "../../features/cover_art/cover_art.h"
+#include "../../features/disc/database.h"
+#include "../../features/players/players.h"
+#include "../../features/achievements/ach_toast.h"   /* ach_toast_menu_note */
 extern long ISOgetTN(unsigned char *buffer);
 extern char debugInfo[256];
 }

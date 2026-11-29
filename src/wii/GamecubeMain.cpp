@@ -40,25 +40,25 @@
 #include "lab_net.h"
 #include "boot_guard.h"   /* start-up's watchdog, until the HBC agent's */
 #include "hbc_home.h"
-#include "players.h"       /* playerSeat: players.ini */
+#include "../features/players/players.h"       /* playerSeat: players.ini */
 #include "ws_file.h"       /* ws_atomic_open/_recover: settings.ini, players.ini */
-#include "ach_players.h"   /* who plays, for the achievements */
+#include "../features/achievements/ach_players.h"   /* who plays, for the achievements */
 #include <network.h>
 extern "C" void __exception_setreload(int t);
-#include "../psxcommon.h"
+#include "../core/psxcommon.h"
 #include "wiiSXconfig.h"
 #include "config_parse.h"   /* the two scans in the settings parser */
-#include "../achievements.h"
-#include "../cd_formats.h"
-#include "ach_toast.h"
-#include "ach_shot.h"
+#include "../features/achievements/achievements.h"
+#include "../features/disc/cd_formats.h"
+#include "../features/achievements/ach_toast.h"
+#include "../features/achievements/ach_shot.h"
 #include "screenshot.h"   /* screenshot_sync_vram */
 extern "C" char achievementUTCOffset[256];   /* ra_transport.c: Official mode's clock */
-#include "achievements_bench.h"   /* test-only; no-ops in product builds */
-#include "menu/MenuContext.h"
-#include "libgui/IPLFont.h"
-#include "libgui/MessageBox.h"
-#include "libgui/FocusManager.h"
+#include "../features/achievements/achievements_bench.h"   /* test-only; no-ops in product builds */
+#include "../ui/menu/MenuContext.h"
+#include "../ui/libgui/IPLFont.h"
+#include "../ui/libgui/MessageBox.h"
+#include "../ui/libgui/FocusManager.h"
 
 extern char * GetGameBios(char * biosPath, char * fileName, int isoFileNameLen);
 extern char* filenameFromAbsPath(char* absPath);
@@ -81,13 +81,13 @@ extern "C" {
 #include "buttonfiles.h"
 #include "vm/vm.h"
 #include "ws_crash.h"
-#include "../gpu.h"
-#include "../mem2_manager.h"
+#include "../core/gpu.h"
+#include "mem2_manager.h"
 }
 
-#include "libgui/gui2/gettext.h"
+#include "../ui/libgui/gui2/gettext.h"
 
-#include "../HidController/KernelHID.h"
+#include "HidController/KernelHID.h"
 
 #ifdef WII
 unsigned int MALLOC_MEM2 = 0;

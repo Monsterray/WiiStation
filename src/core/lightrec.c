@@ -7,7 +7,7 @@
 #include <sys/stat.h>
 
 #include "psxcommon.h"
-#include "Gamecube/ws_crash.h"
+#include "../wii/ws_crash.h"
 #include "cdrom.h"
 #include "gpu.h"
 #include "gte.h"
@@ -18,8 +18,8 @@
 #include "r3000a.h"
 #include "psxinterpreter.h"
 #include "psxhle.h"
-#include "Gamecube/MEM2.h"
-#include "mem2_manager.h"
+#include "../wii/MEM2.h"
+#include "../wii/mem2_manager.h"
 
 /* Lightrec's own memory (deps/lightrec/memmanager.c: the blocks, the IR, the MIPS copies, the
  * jitq jobs) and Lightning's compile state live in a pool of their own: LR_POOL bytes of MEM2,
@@ -133,9 +133,9 @@ static void lr_pool_init(void)
 		lr_pool = tlsf_create_with_pool(lr_pool_mem, LR_POOL);
 }
 extern void jit_set_memory_functions(void *(*)(size_t), void *(*)(void *, size_t), void (*)(void *));
-#include "Gamecube/PadSSSPSX.h"
-#include "Gamecube/perf_prof.h"
-#include "Gamecube/wiiSXconfig.h"
+#include "../wii/PadSSSPSX.h"
+#include "../wii/perf_prof.h"
+#include "../wii/wiiSXconfig.h"
 #include "deps/lightrec/lightrec.h"
 
 #define ARRAY_SIZE(x) (sizeof(x) ? sizeof(x) / sizeof((x)[0]) : 0)

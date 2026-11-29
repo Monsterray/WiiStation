@@ -27,7 +27,7 @@
 #include "IPLFont.h"
 #include <assert.h>
 #include <stdio.h>
-#include "../perf_prof.h"
+#include "../../wii/perf_prof.h"
 #include <debug.h>
 
 namespace menu {

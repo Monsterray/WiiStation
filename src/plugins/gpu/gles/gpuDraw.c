@@ -34,8 +34,8 @@
 #include "gpuDraw.h"
 //#include "gpuPrim.h"
 #include "gpuTexture.h"
-#include "../gpulib/stdafx.h"
-#include "../Gamecube/DEBUG.h"
+#include "../lib/stdafx.h"
+#include "../../../wii/DEBUG.h"
 
 extern void SetScanTrans(void); // gpuPrim.h -- declared locally rather than
                                  // including that header here (see the

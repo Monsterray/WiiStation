@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "../GlesGpu/gpuClutKey.h"
+#include "../src/plugins/gpu/gles/gpuClutKey.h"
 
 static int failures;
 

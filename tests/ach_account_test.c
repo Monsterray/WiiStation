@@ -3,7 +3,7 @@
  * 4c). Plain C, no file is opened. scripts/test-achievements.sh builds and runs it. */
 #define HOSTCHECK_MAIN
 #include "host/hostcheck.h"
-#include "../Gamecube/ach_account.h"
+#include "../src/features/achievements/ach_account.h"
 
 static void test_link_to_path(void)
 {

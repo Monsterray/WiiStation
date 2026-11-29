@@ -28,15 +28,15 @@
 #include "out.h"
 #include "ratectl.h"
 #include "resample.h"
-#include "../psxcommon.h"
+#include "../../core/psxcommon.h"
 
 #include <malloc.h>
 #include <string.h>
 #include <ogc/cache.h>
 #include <aesndlib.h>
 
-#include "../Gamecube/DEBUG.h"
-#include "../Gamecube/perf_prof.h"
+#include "../../wii/DEBUG.h"
+#include "../../wii/perf_prof.h"
 
 char audioEnabled;          /* the "Audio" setting; also read by the menu */
 unsigned int aesndAttenuation = 3;   /* see aesnd_set_volume() */

@@ -1,6 +1,6 @@
 /* Host test of the menu's per-controller marker table (Gamecube/libgui/FocusMarks.h): the player
  * number and label of a seat, and the colors.   focus_marks_test        exit status = failed checks */
-#include "../Gamecube/libgui/FocusMarks.h"
+#include "../src/ui/libgui/FocusMarks.h"
 
 #include <stdio.h>
 #include <string.h>

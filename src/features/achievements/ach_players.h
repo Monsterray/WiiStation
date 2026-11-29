@@ -8,7 +8,7 @@
 
 #include <ctype.h>
 #include <string.h>
-#include "../achievements.h"
+#include "achievements.h"
 
 #ifdef __cplusplus
 extern "C" {

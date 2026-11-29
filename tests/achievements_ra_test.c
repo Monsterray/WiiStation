@@ -6,8 +6,8 @@
  * and runs it with a scratch directory as its argument. */
 #define HOSTCHECK_MAIN
 #include "host/hostcheck.h"
-#include "../achievements.h"
-#include "../Gamecube/ach_account.h"
+#include "../src/features/achievements/achievements.h"
+#include "../src/features/achievements/ach_account.h"
 #include <stdarg.h>
 #include <stdlib.h>
 

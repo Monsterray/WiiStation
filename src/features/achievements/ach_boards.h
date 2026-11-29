@@ -21,7 +21,7 @@
 #include <string.h>
 #ifdef HW_RVL
 #include <stdbool.h>
-#include "../mem2_manager.h"
+#include "../../wii/mem2_manager.h"
 #define ACH_LB_ALLOC(n) _mem2_malloc(n)
 #define ACH_LB_REALLOC(p, n) _mem2_realloc(p, n)
 #define ACH_LB_FREE(p) _mem2_free(p)

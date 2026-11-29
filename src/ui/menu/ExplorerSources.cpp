@@ -27,12 +27,12 @@
 #include "../libgui/MessageBox.h"
 
 extern "C" {
-#include "../fileBrowser/fileBrowser.h"
-#include "../fileBrowser/fileBrowser-libfat.h"
-#include "../fileBrowser/fileBrowser-SMB.h"
-#include "../fileBrowser/smb2dev.h"
-#include "../fileBrowser/fileBrowser-DVD.h"
-#include "../fileBrowser/fileBrowser-CARD.h"
+#include "../../wii/fileBrowser/fileBrowser.h"
+#include "../../wii/fileBrowser/fileBrowser-libfat.h"
+#include "../../wii/fileBrowser/fileBrowser-SMB.h"
+#include "../../wii/fileBrowser/smb2dev.h"
+#include "../../wii/fileBrowser/fileBrowser-DVD.h"
+#include "../../wii/fileBrowser/fileBrowser-CARD.h"
 }
 
 /* The explorer's four device sources (FileBrowserFrame.cpp): its tabs, the autoboot and the test

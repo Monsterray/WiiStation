@@ -19,7 +19,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "../Gamecube/gc_input/psx_analog.h"
+#include "../src/wii/gc_input/psx_analog.h"
 
 /* Each driver's own raw-to-fraction conversion is in psx_analog.h, the file the drivers
  * include: the constants and functions named here are the ones the Wii runs, not copies.

@@ -30,16 +30,16 @@
 #include "../libgui/FocusManager.h"
 #include "../libgui/CursorManager.h"
 #include "../libgui/MessageBox.h"
-#include "../wiiSXconfig.h"
-#include "../../psxcommon.h"
-#include "../screenshot.h"
+#include "../../wii/wiiSXconfig.h"
+#include "../../core/psxcommon.h"
+#include "../../wii/screenshot.h"
 #include "MenuGlue.h"
-#include "../../achievements.h"
+#include "../../features/achievements/achievements.h"
 
 extern "C" {
-#include "../fileBrowser/fileBrowser.h"
-#include "../fileBrowser/fileBrowser-libfat.h"
-#include "../fileBrowser/fileBrowser-CARD.h"
+#include "../../wii/fileBrowser/fileBrowser.h"
+#include "../../wii/fileBrowser/fileBrowser-libfat.h"
+#include "../../wii/fileBrowser/fileBrowser-CARD.h"
 extern int LoadMcd(int mcd, fileBrowser_file *savepath);
 extern int SaveMcd(int mcd, fileBrowser_file *savepath);
 extern long ISOgetTN(unsigned char *buffer);

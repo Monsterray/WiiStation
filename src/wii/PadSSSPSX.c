@@ -37,9 +37,9 @@
 #include <ogc/pad.h>
 #include <wiiuse/wpad.h>
 #include "perf_prof.h"
-#include "../plugins.h"
-#include "../psxcommon.h"
-#include "../psemu_plugin_defs.h"
+#include "../core/plugins.h"
+#include "../core/psxcommon.h"
+#include "../core/psemu_plugin_defs.h"
 #include "gc_input/controller.h"
 #include "wiiSXconfig.h"
 #include "PadSSSPSX.h"

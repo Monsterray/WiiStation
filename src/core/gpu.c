@@ -12,7 +12,7 @@
 
 #include "gpu.h"
 #include "psxdma.h"
-#include "Gamecube/wiiSXconfig.h"   /* gpuTiming */
+#include "../wii/wiiSXconfig.h"   /* gpuTiming */
 
 extern int acc_active(void);   /* SoftGPU/acc.c */
 

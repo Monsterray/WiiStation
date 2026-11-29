@@ -11,7 +11,7 @@
 #include <string.h>
 #include <stdlib.h>
 
-#include "../Gamecube/fileBrowser/cover_index.h"
+#include "../src/wii/fileBrowser/cover_index.h"
 
 static int failures, checks;
 

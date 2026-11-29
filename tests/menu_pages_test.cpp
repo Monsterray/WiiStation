@@ -6,10 +6,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../Gamecube/menu/pages/OptionsPages.h"
-#include "../Gamecube/menu/pages/SettingsPages.h"
-#include "../Gamecube/menu/pages/ActionPages.h"
-#include "../Gamecube/menu/pages/FreePages.h"
+#include "../src/ui/menu/pages/OptionsPages.h"
+#include "../src/ui/menu/pages/SettingsPages.h"
+#include "../src/ui/menu/pages/ActionPages.h"
+#include "../src/ui/menu/pages/FreePages.h"
 
 #include "menu_engine/font_metrics.h"
 

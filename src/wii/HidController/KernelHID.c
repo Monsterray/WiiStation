@@ -26,7 +26,7 @@
 #include <ogc/cache.h>
 #include "KernelHID.h"
 #include "usb.h"
-#include "../Gamecube/DEBUG.h"
+#include "../DEBUG.h"
 
 #include <stdlib.h>
 

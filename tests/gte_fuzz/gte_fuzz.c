@@ -10,9 +10,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "psxcommon.h"
-#include "r3000a.h"
-#include "gte.h"
+#include "src/core/psxcommon.h"
+#include "src/core/r3000a.h"
+#include "src/core/gte.h"
 
 psxRegisters psxRegs;
 u32 psxMemRead32(u32 a) { (void)a; return 0; }

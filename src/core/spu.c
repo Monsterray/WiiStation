@@ -22,8 +22,8 @@
 */
 
 #include "spu.h"
-#include "dfsound/externals.h"
-#include "dfsound/spu_config.h"
+#include "../plugins/dfsound/externals.h"
+#include "../plugins/dfsound/spu_config.h"
 
 char s_chan[(MAXCHAN + 1) * sizeof(spu.s_chan[0])] __attribute__((aligned(32)));
 char rvb[sizeof(REVERBInfo)] __attribute__((aligned(32)));

@@ -28,15 +28,15 @@
 
 #define _IN_PRIMDRAW
 
-#include "../gpulib/stdafx.h"
+#include "../lib/stdafx.h"
 #include "gpuExternals.h"
 #include "gpuPlugin.h"
 #include "gpuDraw.h"
 #include "gpuTexture.h"
 #include "gpuPrim.h"
-#include "../gpulib/gpu.h"
-#include "../Gamecube/DEBUG.h"
-#include "../database.h"
+#include "../lib/gpu.h"
+#include "../../../wii/DEBUG.h"
+#include "../../../features/disc/database.h"
 
 /* A textured polygon's affine map gives texels per EFB pixel along x and y (rho, GX's
  * LOD = log2 rho): lx, ly are their squares. Texture coordinates are taken as 256-texel

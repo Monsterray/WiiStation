@@ -58,10 +58,10 @@ POSSIBILITY OF SUCH DAMAGE.
 #include <stdlib.h>
 #include <string.h>
 
-#include "../../mem2_manager.h"
-#include "../../Gamecube/wiiSXconfig.h"
-#include "../../Gamecube/perf_prof.h"
-#include "../../Gamecube/lc.h"
+#include "../../src/wii/mem2_manager.h"
+#include "../../src/wii/wiiSXconfig.h"
+#include "../../src/wii/perf_prof.h"
+#include "../../src/wii/lc.h"
 
 /* ---------------------------------------------------------------------------------------
  * GX state cache.

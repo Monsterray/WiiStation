@@ -43,20 +43,20 @@
 //#include "gpuTexture.h"
 //#include "gpuPrim.h"
 
-#include "../gpu.h" // meh
-#include "../gpulib/gpu.h"
-#include "../SoftGPU/oldGpuFps.h"
-#include "../mem2_manager.h"
-#include "../Gamecube/wiiSXconfig.h"
+#include "../../../core/gpu.h" // meh
+#include "../lib/gpu.h"
+#include "../soft/oldGpuFps.h"
+#include "../../../wii/mem2_manager.h"
+#include "../../../wii/wiiSXconfig.h"
 
 //#include "NoPic.h"
 
-#include "../gpulib/stdafx.h"
+#include "../lib/stdafx.h"
 
-#include "../database.h"
-#include "../Gamecube/DEBUG.h"
-#include "../Gamecube/MEM2.h"
-#include "../Gamecube/perf_prof.h"
+#include "../../../features/disc/database.h"
+#include "../../../wii/DEBUG.h"
+#include "../../../wii/MEM2.h"
+#include "../../../wii/perf_prof.h"
 
 extern int gx_vout_open(void); // SoftGPU/drawGX.c
 // _Bool, not bool: this file sees "#define bool unsigned short" (2 bytes,
@@ -2638,7 +2638,7 @@ return FALSE;
 // core gives a dma chain to gpu: same as the gpuwrite interface funcs
 ////////////////////////////////////////////////////////////////////////
 
-#include "../gpulib/gpu_timing.h"
+#include "../lib/gpu_timing.h"
 
 /* The GPU time of one DMA packet, with the costs gpulib gives its commands. The core keeps
  * the GPU busy for this time (psxdma.c: gpuIdleAfter) and ends the DMA after it. Used when
@@ -3243,7 +3243,7 @@ static void flipEGL(void)
     { extern unsigned int ws_presents; ws_presents++; }   /* the FPS counter (SoftGPU/oldGpuFps.c) */
 }
 
-#include "../Gamecube/wiiSXconfig.h"
+#include "../../../wii/wiiSXconfig.h"
 extern char screenMode;
 
 long GL_GPUopen()

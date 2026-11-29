@@ -1,6 +1,6 @@
 /* Run scripts/test-achievements.sh: exercise the real rcheevos integration on the host. */
-#include "../achievements.h"
-#include "../Gamecube/ach_progress.h"
+#include "../src/features/achievements/achievements.h"
+#include "../src/features/achievements/ach_progress.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>

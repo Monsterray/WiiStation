@@ -28,7 +28,7 @@
 #include "InputManager.h"
 #include "IPLFont.h"
 #include <stdio.h>
-#include "../hb_probe.h"
+#include "../../wii/hb_probe.h"
 
 extern GXTexRegion texCacheRegionS[8];              /* GraphicsGX.cpp: the font's texture region */
 extern "C" int perf_chain_index(void);             /* GamecubeMain.cpp: >0 during a chain */

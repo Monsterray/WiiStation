@@ -15,11 +15,11 @@
 
 #include "gpu.h"
 #include "gpu_timing.h"
-#include "../gpu.h" // meh
-#include "../compiler_features.h"
-#include "../SoftGPU/externals.h"
-#include "../Gamecube/wiiSXconfig.h"
-#include "../Gamecube/perf_prof.h"
+#include "../../../core/gpu.h" // meh
+#include "../../../core/compiler_features.h"
+#include "../soft/externals.h"
+#include "../../../wii/wiiSXconfig.h"
+#include "../../../wii/perf_prof.h"
 
 unsigned long  dwEmuFixes;
 

@@ -4,14 +4,14 @@
 #include <strings.h>
 #include "RomInfo.h"
 #include "MenuGlue.h"
-#include "../wiiSXconfig.h"
-#include "../../psxcommon.h"
-#include "../../achievements.h"
-#include "../../cd_formats.h"
+#include "../../wii/wiiSXconfig.h"
+#include "../../core/psxcommon.h"
+#include "../../features/achievements/achievements.h"
+#include "../../features/disc/cd_formats.h"
 
 extern "C" {
-#include "../fileBrowser/fileBrowser.h"   /* isoFile */
-#include "../fileBrowser/explorer_info.h" /* ei_format */
+#include "../../wii/fileBrowser/fileBrowser.h"   /* isoFile */
+#include "../../wii/fileBrowser/explorer_info.h" /* ei_format */
 extern long ISOgetTN(unsigned char *buffer);
 extern unsigned int cdrIsoMultidiskCount, cdrIsoMultidiskSelect;
 }

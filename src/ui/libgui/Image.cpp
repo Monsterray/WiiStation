@@ -20,7 +20,7 @@
 
 #include "Image.h"
 extern "C" {
-#include "../../gpu.h"
+#include "../../core/gpu.h"
 }
 extern GXTexRegion texCacheRegionS[8];
 

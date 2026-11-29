@@ -39,7 +39,7 @@
 //
 //*************************************************************************//
 
-#include "../gpulib/stdafx.h"
+#include "../lib/stdafx.h"
 
 #define _IN_FPS
 
@@ -48,9 +48,9 @@
 #include "gpu.h"
 
 #include <stdbool.h>
-#include "../Gamecube/DEBUG.h"
-#include "../Gamecube/wiiSXconfig.h"
-#include "../Gamecube/perf_prof.h"
+#include "../../../wii/DEBUG.h"
+#include "../../../wii/wiiSXconfig.h"
+#include "../../../wii/perf_prof.h"
 double psxGetFps(void);         /* psxcounters.c: the vblank rate the core actually emulates (its header pulls in gctypes.h, which collides with stdafx.h BOOL) */
 
 ////////////////////////////////////////////////////////////////////////

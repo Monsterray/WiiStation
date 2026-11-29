@@ -22,11 +22,11 @@
 #ifndef NULL
 #define NULL ((void*)0)
 #endif
-#include "../decode_xa.h"
-#include "../psemu_plugin_defs.h"
-#include "../plugins.h"
-#include "../gpulib/gpu.h"
-#include "../gpu.h"
+#include "../core/decode_xa.h"
+#include "../core/psemu_plugin_defs.h"
+#include "../core/plugins.h"
+#include "../plugins/gpu/lib/gpu.h"
+#include "../core/gpu.h"
 
 void SetCdOpenCaseTime(s64 time);
 void SetIsoFile(const char *filename);

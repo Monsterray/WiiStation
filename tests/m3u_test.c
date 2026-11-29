@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "../Gamecube/fileBrowser/m3u.h"
+#include "../src/wii/fileBrowser/m3u.h"
 
 static int failures, checks;
 

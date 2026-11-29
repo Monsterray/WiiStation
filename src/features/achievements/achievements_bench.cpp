@@ -7,11 +7,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../psxcommon.h"
-#include "../achievements.h"
-#include "fileBrowser/fileBrowser.h"
-#include "fileBrowser/fileBrowser-libfat.h"
-#include "wiiSXconfig.h"
+#include "../../core/psxcommon.h"
+#include "achievements.h"
+#include "../../wii/fileBrowser/fileBrowser.h"
+#include "../../wii/fileBrowser/fileBrowser-libfat.h"
+#include "../../wii/wiiSXconfig.h"
 
 char achievementBenchRoot[256];
 

@@ -15,7 +15,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "../Gamecube/fileBrowser/smb_cache.h"
+#include "../src/wii/fileBrowser/smb_cache.h"
 
 #define BLK    16384u
 #define NB     16

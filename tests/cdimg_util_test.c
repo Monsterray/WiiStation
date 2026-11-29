@@ -12,7 +12,7 @@
 #include <string.h>
 #include <sys/types.h>
 
-#include "../cdimg_util.h"
+#include "../src/features/disc/cdimg_util.h"
 
 #ifdef LEGACY
 /* be8486ce: .pbp was matched as exactly ".pbp" or ".PBP"; .cue exactly ".cue"; the FILE line by sscanf

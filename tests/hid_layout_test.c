@@ -14,7 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../HidController/hid_layout.h"
+#include "../src/wii/HidController/hid_layout.h"
 
 static int fails;
 #define CHECK(c, ...) do { if (!(c) && ++fails <= 20) { printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)

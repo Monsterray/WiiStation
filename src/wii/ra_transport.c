@@ -17,12 +17,12 @@
 #include <string.h>
 #include <strings.h>
 #include "ra_transport.h"
-#include "ra_why.h"
+#include "../features/achievements/ra_why.h"
 #ifdef PERF_PROF
-#include "ra_fault.h"
+#include "../features/achievements/ra_fault.h"
 #endif
 #include <stdbool.h>
-#include "../mem2_manager.h"   /* the requests, curl and Mbed TLS live in MEM2: MEM1 is the emulator's */
+#include "mem2_manager.h"   /* the requests, curl and Mbed TLS live in MEM2: MEM1 is the emulator's */
 
 extern void SysPrintf(const char *fmt, ...);
 char achievementUTCOffset[256];  /* the setting (CONFIG_STRING_SIZE): minutes to add to the Wii's clock for UTC, "+420" */
@@ -140,8 +140,8 @@ void ra_transport_set_backend(ra_backend_fn fn) { (void)fn; }
 
 /* The seed storage and the UTC clock proven on the bench Wii (tests/, 2026-10-11 and
  * 2026-10-23): one copy of the code, built into the product here. */
-#include "../tests/achievement_seed.c"
-#include "../tests/achievement_clock.c"
+#include "../../tests/achievement_seed.c"
+#include "../../tests/achievement_clock.c"
 
 #define ACH_DIR "sd:/wiistation/achievements/"
 #define SEED_FILE ACH_DIR "tls_seed.bin"

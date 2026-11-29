@@ -44,7 +44,7 @@
 
 #include <string.h>
 #include "ratectl.h"
-#include "../Gamecube/perf_prof.h"
+#include "../../wii/perf_prof.h"
 
 extern char soundRateControl;   /* the SoundRateControl setting (Gamecube/GamecubeMain.cpp) */
 

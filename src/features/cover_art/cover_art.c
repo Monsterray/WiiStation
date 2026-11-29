@@ -3,10 +3,10 @@
 #include <string.h>
 #include <stdlib.h>
 #include "cover_art.h"
-#include "ach_badge_conv.h"
+#include "../achievements/ach_badge_conv.h"
 
 #ifdef HW_RVL
-#include "../mem2_manager.h"
+#include "../../wii/mem2_manager.h"
 #define CA_MALLOC(n)		_mem2_malloc((uint32_t)(n))
 #define CA_REALLOC(p, n)	_mem2_realloc((p), (uint32_t)(n))
 #define CA_FREE(p)		_mem2_free(p)
@@ -32,7 +32,7 @@
 #pragma GCC diagnostic ignored "-Wunused-parameter"
 #pragma GCC diagnostic ignored "-Wsign-compare"
 #endif
-#include "../deps/stb/stb_image.h"
+#include "../../../deps/stb/stb_image.h"
 
 #define MAX_SIDE 4096
 #define MAX_OUT 512

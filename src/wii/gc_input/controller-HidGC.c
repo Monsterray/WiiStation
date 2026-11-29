@@ -27,8 +27,8 @@
 #include "controller.h"
 #include "../wiiSXconfig.h"
 #include "psx_trigger.h"
-#include "../../HidController/KernelHID.h"
-#include "../../HidController/global.h"
+#include "../HidController/KernelHID.h"
+#include "../HidController/global.h"
 #include "../DEBUG.h"
 
 enum {

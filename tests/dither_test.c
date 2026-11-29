@@ -3,7 +3,7 @@
  *     cc -O2 -o dither_test tests/dither_test.c && ./dither_test
  */
 #include <stdio.h>
-#include "../SoftGPU/dither5.h"
+#include "../src/plugins/gpu/soft/dither5.h"
 
 int main(void)
 {

@@ -79,17 +79,17 @@
 #include "../libgui/resources.h"
 #include "../libgui/FocusManager.h"
 #include "../libgui/CursorManager.h"
-#include "../wiiSXconfig.h"
-#include "../../psxcommon.h"   /* Config: the ISO Info page */
-#include "../MEM2.h"
-#include "../cover_art.h"
-#include "../fileBrowser/cover_index.h"
+#include "../../wii/wiiSXconfig.h"
+#include "../../core/psxcommon.h"   /* Config: the ISO Info page */
+#include "../../wii/MEM2.h"
+#include "../../features/cover_art/cover_art.h"
+#include "../../wii/fileBrowser/cover_index.h"
 #include "MenuLayout.h"
-#include "../../achievements.h"
+#include "../../features/achievements/achievements.h"
 
 extern "C" {
-#include "../../mem2_manager.h"
-#include "../lc.h"
+#include "../../wii/mem2_manager.h"
+#include "../../wii/lc.h"
 }
 
 extern MenuContext *pMenuContext;

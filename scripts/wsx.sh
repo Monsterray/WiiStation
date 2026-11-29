@@ -96,6 +96,7 @@ set -u
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 RUNS="${WSX_RUNS:-$REPO/.runs}"
 P="$REPO/scripts/runfiles"                # the autoboot, input and settings presets
+. "$REPO/scripts/ws_paths.sh"              # WS_BUILD_REL, ws_out: where a build puts its DOLs (build/)
 . "$REPO/scripts/tools_env.sh"             # ~/wii-tools.env: DEVKITPRO, PYTHON, GAME_LIBRARY (scripts/tools.py check)
 LIB="${GAME_LIBRARY:-}"                   # the game library; save states are in $LIB/states
 COV_LIB="${COV_LIB:-C:/wiistation-lib/cov}"   # durable coverage references <rev12>_cw_<chain>_<key>/cov.json (wsx.sh covbase); "cw" = windowed (audit 9); older unwindowed stores stay, unused
@@ -240,7 +241,7 @@ cov_ref_make_locked() {
 		if [ "$(git -C "$src" rev-parse HEAD)" != "$rev" ] || ! cov_tree_clean "$src" > /dev/null 2>&1; then
 			echo "cov reference: $src changed during the build (HEAD is not $r12, or the tree is not clean): no reference written"; return 2
 		fi
-		cp "$src/Gamecube/WiiSXRX_debug.dol" "$dol" && cp "$src/Gamecube/WiiSXRX_debug.elf" "$elf" || { echo "cov reference: the cov build left no DOL/ELF in $src/Gamecube"; return 1; }
+		cp "$(ws_out "$src" debug dol)" "$dol" && cp "$(ws_out "$src" debug elf)" "$elf" || { echo "cov reference: the cov build left no DOL/ELF in $(dirname "$(ws_out "$src" debug dol)")"; return 1; }
 		# the build's dependency set: the .d files of the build just made (the same sources as the gate DOLs, one configuration)
 		"$DKP_BASH" -lc "bash '$(cygpath -m "$REPO")/scripts/depbundle.sh' '$(cygpath -m "$src")' '$(cygpath -m "$bun")'" || { echo "cov reference: depbundle.sh failed (no dependency set)"; return 1; }
 		echo "$rev" > "$dol.rev"
@@ -308,8 +309,8 @@ build)
 	sfx=""; [ "${LIBOGC:-3}" = 2 ] && sfx="_ogc2"
 	log="$RUNS/build_$mode$sfx.log"
 	case "$mode" in
-		debug*)   out="Gamecube/WiiSXRX_$([ "$probes" = play ] && echo play || echo debug)$sfx.dol"; env="LIBOGC=${LIBOGC:-3} PROBES='$probes'" ;;   # quoted: a custom list of -D flags has spaces
-		release*) out="Gamecube/WiiSXRX_Release$sfx.dol"; env="LIBOGC=${LIBOGC:-3}" ;;
+		debug*)   out="$WS_BUILD_REL/WiiSXRX_$([ "$probes" = play ] && echo play || echo debug)$sfx.dol"; env="LIBOGC=${LIBOGC:-3} PROBES='$probes'" ;;   # quoted: a custom list of -D flags has spaces
+		release*) out="$WS_BUILD_REL/WiiSXRX_Release$sfx.dol"; env="LIBOGC=${LIBOGC:-3}" ;;
 		*) echo "build debug|release"; exit 2 ;;
 	esac
 	# The menu's host tests (engine layout, page tables, explorer, covers) run before every build; a failure stops it.
@@ -372,9 +373,7 @@ run)
 	done
 	[ -z "$setfile" ] || [ -f "$setfile" ] || { echo "no such settings file: $setfile"; exit 2; }
 	case "$dol" in
-		debug)   dolsrc="$REPO/Gamecube/WiiSXRX_debug.dol" ;;
-		play)    dolsrc="$REPO/Gamecube/WiiSXRX_play.dol" ;;
-		release) dolsrc="$REPO/Gamecube/WiiSXRX_Release.dol" ;;
+		debug|play|release) dolsrc="$(ws_out "$REPO" "$dol")" ;;
 		*)       dolsrc="$dol" ;;
 	esac
 	[ -f "$dolsrc" ] || { echo "no such dol: $dolsrc"; exit 2; }

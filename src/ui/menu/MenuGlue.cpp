@@ -23,7 +23,7 @@
 #include "../libgui/FocusManager.h"
 #include "../libgui/CursorManager.h"
 #include "../libgui/InputManager.h"
-#include "../../HidController/KernelHID.h"
+#include "../../wii/HidController/KernelHID.h"
 
 namespace menu {
 extern u16 menu_script_keys;   /* InputManager.cpp: an input script's "menukeys" */

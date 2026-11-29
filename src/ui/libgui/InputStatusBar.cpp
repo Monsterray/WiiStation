@@ -28,12 +28,12 @@
 #include <gccore.h>
 
 extern "C" {
-#include "../gc_input/controller.h"
+#include "../../wii/gc_input/controller.h"
 //#include "../main/rom.h"
 }
-#include "../../psxcommon.h"
+#include "../../core/psxcommon.h"
 
-#include "../../HidController/KernelHID.h"
+#include "../../wii/HidController/KernelHID.h"
 
 namespace menu {
 

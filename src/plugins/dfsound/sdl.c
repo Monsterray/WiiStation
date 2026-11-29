@@ -20,10 +20,10 @@
 #include <string.h>
 #include <SDL/SDL.h>
 #include "out.h"
-#include "../coredebug.h"
-#include "../Gamecube/DEBUG.h"
-#include "../psxcommon.h"
-#include "../Gamecube/perf_prof.h"
+#include "../../core/coredebug.h"
+#include "../../wii/DEBUG.h"
+#include "../../core/psxcommon.h"
+#include "../../wii/perf_prof.h"
 #include "ratectl.h"
 #include "resample.h"
 

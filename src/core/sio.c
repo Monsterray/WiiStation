@@ -22,15 +22,15 @@
 */
 
 #include "sio.h"
-#include "Gamecube/fileBrowser/fileBrowser.h"
-#include "Gamecube/fileBrowser/fileBrowser-libfat.h"
+#include "../wii/fileBrowser/fileBrowser.h"
+#include "../wii/fileBrowser/fileBrowser-libfat.h"
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <stdio.h>
 #include <string.h>
-#include "Gamecube/wiiSXconfig.h"
-#include "Gamecube/PadSSSPSX.h"
-#include "Gamecube/perf_prof.h"
+#include "../wii/wiiSXconfig.h"
+#include "../wii/PadSSSPSX.h"
+#include "../wii/perf_prof.h"
 
 void netError(void); // defined below; used earlier in this file
 
@@ -60,7 +60,7 @@ char mcd2Written = 0;
 PadDataS pad;
 
 #ifdef HW_RVL
-#include "Gamecube/MEM2.h"
+#include "../wii/MEM2.h"
 char *Mcd1Data = (char*)MCD1_LO;
 char *Mcd2Data = (char*)MCD2_LO;
 #else

@@ -1,8 +1,8 @@
-#include "psxcommon.h"
-#include "misc.h"
-#include "sio.h"
-#include "ppf.h"
-#include "Gamecube/wiiSXconfig.h"
+#include "../../core/psxcommon.h"
+#include "../../core/misc.h"
+#include "../../core/sio.h"
+#include "../../core/ppf.h"
+#include "../../wii/wiiSXconfig.h"
 #include "database.h"
 
 /* It's duplicated from emu_if.c */

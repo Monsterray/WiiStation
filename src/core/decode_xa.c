@@ -23,7 +23,7 @@
 
 #include "decode_xa.h"
 #include "psxcommon.h"
-#include "Gamecube/DEBUG.h"
+#include "../wii/DEBUG.h"
 
 #define NOT(_X_)                (!(_X_))
 #define XACLAMP(_X_,_MI_,_MA_)    {if(_X_<_MI_)_X_=_MI_;else if(_X_>_MA_)_X_=_MA_;}

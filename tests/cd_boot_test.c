@@ -11,7 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../cd_boot.h"
+#include "../src/features/disc/cd_boot.h"
 
 static int checks, failures;
 

@@ -24,7 +24,7 @@
 #include "plugins.h"
 #include "cdrom.h"
 #include "cdriso.h"
-#include "sub_cache.h"
+#include "../features/disc/sub_cache.h"
 #include "ppf.h"
 
 #include <errno.h>
@@ -42,16 +42,16 @@
 #include <sys/time.h>
 #include <unistd.h>
 
-#include "Gamecube/DEBUG.h"
-#include "Gamecube/perf_prof.h"
+#include "../wii/DEBUG.h"
+#include "../wii/perf_prof.h"
 #include <ogc/semaphore.h>
-#include "mem2_manager.h"
+#include "../wii/mem2_manager.h"
 #include <strings.h>   /* strncasecmp: no read-ahead for smb: */
-#include "Gamecube/wiiSXconfig.h"     /* cdBuffer, cdPrefetch, cdChdHunks */
-#include "Gamecube/fileBrowser/smb2dev.h"
+#include "../wii/wiiSXconfig.h"     /* cdBuffer, cdPrefetch, cdChdHunks */
+#include "../wii/fileBrowser/smb2dev.h"
 #include "cdriso.h"
-#include "cdimg_util.h"
-#include "cd_formats.h"
+#include "../features/disc/cdimg_util.h"
+#include "../features/disc/cd_formats.h"
 
 #define OFF_T_MSB ((off_t)1 << (sizeof(off_t) * 8 - 1))
 
@@ -2184,8 +2184,8 @@ const char *GetIsoFile(void) {
 	return &isoFile.name[0];
 }
 
-#include "Gamecube/fileBrowser/fileBrowser.h"
-#include "Gamecube/fileBrowser/fileBrowser-libfat.h"
+#include "../wii/fileBrowser/fileBrowser.h"
+#include "../wii/fileBrowser/fileBrowser-libfat.h"
 
 // This function is invoked by the front-end when opening an ISO
 // file for playback

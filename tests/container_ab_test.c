@@ -25,7 +25,7 @@
  * A missing list or a list without images is a failure; a library image that cannot be opened is a failure too
  * (the list names only files that exist). */
 #define DS_ZLIB
-#include "../Gamecube/fileBrowser/disc_serial.c"
+#include "../src/wii/fileBrowser/disc_serial.c"
 
 int cdriso_shim_open(const char *path);
 int cdriso_shim_read(unsigned long lba, unsigned char *frame);

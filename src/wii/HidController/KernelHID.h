@@ -8,7 +8,7 @@ extern "C" {
 #include "global.h"
 #include "PS3Controller.h"
 #include "hid_layout.h"
-#include "../Gamecube/MEM2.h"
+#include "../MEM2.h"
 
 #define C_NOT_SET	(0<<0)
 //#define HID_CTRL_ADDR                    0x93005000

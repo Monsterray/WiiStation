@@ -14,7 +14,7 @@
 #include <string.h>
 
 #include "PointerArt.h"
-#include "../Gamecube/libgui/FocusMarks.h"
+#include "../src/ui/libgui/FocusMarks.h"
 
 static int failures;
 

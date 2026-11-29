@@ -30,7 +30,7 @@
 #include <string.h>
 #include "../MenuEngine.h"
 #include "../MenuTypes.h"
-#include "../../wiiSXconfig.h"	/* the values of the choices */
+#include "../../../wii/wiiSXconfig.h"	/* the values of the choices */
 
 namespace eng = menu::engine;
 namespace menu { namespace glue { class PageView; } }

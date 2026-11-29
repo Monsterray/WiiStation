@@ -31,8 +31,8 @@
 
 #include "MenuContext.h"
 #include "MenuTypes.h"
-#include "../perf_prof.h"
-#include "../ws_file.h"	/* ws_atomic_open: settings.ini */
+#include "../../wii/perf_prof.h"
+#include "../../wii/ws_file.h"	/* ws_atomic_open: settings.ini */
 #include "SettingsFrame.h"
 #include "OptionsFrame.h"
 #include "MenuEngine.h"	/* before Button.h: its include guard is BUTTON_H, a name the engine uses */
@@ -46,20 +46,20 @@
 #include "../libgui/CursorManager.h"
 #include "../libgui/MessageBox.h"
 #include "../libgui/gui2/gettext.h"
-#include "../wiiSXconfig.h"
-#include "../../psxcommon.h"
-#include "../vm/vm.h"
+#include "../../wii/wiiSXconfig.h"
+#include "../../core/psxcommon.h"
+#include "../../wii/vm/vm.h"
 
 #ifdef SHOW_DEBUG
-#include "../DEBUG.h"
+#include "../../wii/DEBUG.h"
 #endif // SHOW_DEBUG
 extern "C" {
-#include "../gc_input/controller.h"
-#include "../fileBrowser/fileBrowser.h"
-#include "../fileBrowser/fileBrowser-libfat.h"
-#include "../fileBrowser/fileBrowser-CARD.h"
-#include "../../gpu.h"
-#include "../../deps/opengx/GL/gl.h"
+#include "../../wii/gc_input/controller.h"
+#include "../../wii/fileBrowser/fileBrowser.h"
+#include "../../wii/fileBrowser/fileBrowser-libfat.h"
+#include "../../wii/fileBrowser/fileBrowser-CARD.h"
+#include "../../core/gpu.h"
+#include "../../../deps/opengx/GL/gl.h"
 }
 
 extern void Func_SetPlayGame();

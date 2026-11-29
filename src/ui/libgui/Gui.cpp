@@ -22,9 +22,9 @@
 #include <stdio.h>
 #include <stdarg.h>
 #include <ogc/lwp_watchdog.h>
-#include "../version.h"
+#include "../../wii/version.h"
 #include "Gui.h"
-#include "../ws_crash.h"
+#include "../../wii/ws_crash.h"
 #include "IPLFont.h"
 #include "InputManager.h"
 #include "CursorManager.h"
@@ -33,14 +33,14 @@
 #include "LoadingBar.h"
 #include "GuiResources.h"
 #include "../menu/MenuLayout.h"   /* where the logo sits; shared with the frames */
-#include "../perf_prof.h"
-#include "../players.h"
-#include "../ach_toast.h"   /* the menu's notice card */
+#include "../../wii/perf_prof.h"
+#include "../../features/players/players.h"
+#include "../../features/achievements/ach_toast.h"   /* the menu's notice card */
 extern "C" void gxApplyEfbFormat(int game);
 extern "C" void applyCopyFilter(void);
 
 extern "C" {
-#include "../gc_input/controller.h"
+#include "../../wii/gc_input/controller.h"
 #ifdef WII
 #include <di/di.h>
 extern "C" void fileBrowser_DVD_shutdown(void);   /* fileBrowser-DVD.c */
@@ -48,7 +48,7 @@ extern "C" void smb_shutdown(void);               /* fileBrowser-SMB.c */
 #include <ogc/machine/processor.h>
 #endif
 }
-#include "../../HidController/KernelHID.h"
+#include "../../wii/HidController/KernelHID.h"
 
 extern volatile char ws_shutdown;
 

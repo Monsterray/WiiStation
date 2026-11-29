@@ -76,10 +76,12 @@ if [[ "$(cd "$REPO_ROOT" && pwd -P)" == *" "* ]]; then
 	fi
 	touch "$task_build/.started"
 	bash "$task_build/scripts/build.sh" "$@"
-	for artifact in "$task_build"/Gamecube/*.dol "$task_build"/Gamecube/*.elf; do
-		if [ "$artifact" -nt "$task_build/.started" ]; then cp -p "$artifact" "$REPO_ROOT/Gamecube/"; fi
+	. "$REPO_ROOT/scripts/ws_paths.sh"
+	mkdir -p "$REPO_ROOT/$WS_BUILD_REL"
+	for artifact in "$task_build/$WS_BUILD_REL"/*.dol "$task_build/$WS_BUILD_REL"/*.elf; do
+		if [ "$artifact" -nt "$task_build/.started" ]; then cp -p "$artifact" "$REPO_ROOT/$WS_BUILD_REL/"; fi
 	done
-	echo "Build outputs copied to $REPO_ROOT/Gamecube."
+	echo "Build outputs copied to $REPO_ROOT/$WS_BUILD_REL."
 	exit 0
 fi
 
@@ -123,6 +125,7 @@ if ! command -v make >/dev/null 2>&1; then
 fi
 
 cd "$REPO_ROOT"
+. scripts/ws_paths.sh   # WS_BUILD_REL: where the objects and the DOLs go (build/)
 
 # libogc v3 links two pad libraries that are not committed: libwupc (fetched at its pinned
 # commit and patched, deps/wupc.mk) and libwiidrc (source in deps/wiidrc). Build them once.
@@ -131,9 +134,9 @@ if [ "$LIBOGC" = 3 ]; then
 	[ -f deps/wiidrc/lib/libwiidrc.a ] || make -C deps/wiidrc
 fi
 
-# The version lives in Gamecube/version.h and in the HBC meta.xml; warn when they differ.
-v_h=$(sed -n 's/^#define WIISTATION_VERSION "\(.*\)"/\1/p' Gamecube/version.h)
-v_x=$(sed -n 's/.*<version>\(.*\)<\/version>.*/\1/p' Gamecube/release/apps/WiiStation/meta.xml)
+# The version lives in src/wii/version.h and in the HBC meta.xml; warn when they differ.
+v_h=$(sed -n 's/^#define WIISTATION_VERSION "\(.*\)"/\1/p' src/wii/version.h)
+v_x=$(sed -n 's/.*<version>\(.*\)<\/version>.*/\1/p' release/sd/apps/WiiStation/meta.xml)
 [ "$v_h" = "$v_x" ] || echo "warning: version.h says $v_h, meta.xml says $v_x" >&2
 
 # PROBES= selects which groups of debug probes the debug build compiles in. The
@@ -191,25 +194,25 @@ case "${PROBES:-all}" in
 	# play: a debug build to play with on a real console (Docs/DEBUG_PLAY.md). light without the
 	# per-vblank RAM hash (vsig), no on-screen debug text (the -U come after the Makefile's -D),
 	# and the logs in sd:/wiistation/debuglogs/, written by the heartbeat thread
-	# (Gamecube/play_log.c). Its own output and objects: WiiSXRX_play.dol, Gamecube/build_play/.
+	# (src/wii/play_log.c). Its own output and objects: build/WiiSXRX_play.dol, build/play/.
 	play)  PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_VSIG=0 -DPERF_PLAY=1 -UDISP_DEBUG -USHOW_DEBUG" ;;
 	*)     PROBE_DEFINES="$PROBES" ;;
 esac
 DEBUG_NAME=debug LIGHTREC=lightrecWithLog
 [ "${PROBES:-}" = play ] && DEBUG_NAME=play   # the debug Lightrec, with its asserts: a play session should find its bugs (user, 2026-10-19)
 # Makefile_Wii's names, overridden for the play build so it sits beside WiiSXRX_debug.dol
-DEBUG_DIRS="TARGET=WiiSXRX_${DEBUG_NAME}${OGC_SUFFIX} BUILD=build_${DEBUG_NAME}${OGC_SUFFIX} LIGHTREC_LIB=$LIGHTREC"
+DEBUG_DIRS="TARGET=WiiSXRX_${DEBUG_NAME}${OGC_SUFFIX} BUILD=${DEBUG_NAME}${OGC_SUFFIX} LIGHTREC_LIB=$LIGHTREC"
 [ -n "$PROBE_DEFINES" ] && echo "probe gates: $PROBE_DEFINES"
 
 # make compares timestamps, not compiler flags, so changing PROBES on its own rebuilds
 # nothing and you silently get the previous build back. Remember what the objects were
 # compiled with and clean when it changes.
-PROBE_STAMP="Gamecube/build_${DEBUG_NAME}${OGC_SUFFIX}/.probe_defines"
+PROBE_STAMP="$WS_BUILD_REL/${DEBUG_NAME}${OGC_SUFFIX}/.probe_defines"
 # Debug builds only: a release build does not use the gates, and cleaning the debug tree
 # from it threw away WiiSXRX_debug.dol whenever the last debug build had PROBES set.
-if [ "${1:-debug}" != "${1#debug}" ] && [ -d "Gamecube/build_${DEBUG_NAME}${OGC_SUFFIX}" ] && [ "$(cat "$PROBE_STAMP" 2>/dev/null)" != "$PROBE_DEFINES" ]; then
+if [ "${1:-debug}" != "${1#debug}" ] && [ -d "$WS_BUILD_REL/${DEBUG_NAME}${OGC_SUFFIX}" ] && [ "$(cat "$PROBE_STAMP" 2>/dev/null)" != "$PROBE_DEFINES" ]; then
 	echo "probe gates changed since the last build -- cleaning so the change takes effect"
-	make -C Gamecube -f Makefile_Wii $DEBUG_DIRS clean >/dev/null 2>&1 || true
+	make -C src/wii -f Makefile_Wii $DEBUG_DIRS clean >/dev/null 2>&1 || true
 fi
 # Objects are LTO bytecode, and a newer GCC of the same major version links an older one's without
 # a word but misreads its per-function target options: devkitPPC r51 (GCC 16.2) linking r50's
@@ -218,8 +221,8 @@ fi
 # change, drop the objects (rm, not make clean: the DOL stays until the relink replaces it).
 TOOL_ID="$("$DEVKITPPC/bin/powerpc-eabi-gcc" --version | head -n 1) $(grep -h '_V_STRING' "$DEVKITPRO/libogc/include/ogc/libversion.h" 2>/dev/null)"
 case "${1:-debug}" in
-	debug*) OBJ_DIR="Gamecube/build_${DEBUG_NAME}${OGC_SUFFIX}" ;;
-	release*) OBJ_DIR="Gamecube/build_release${OGC_SUFFIX}" ;;
+	debug*) OBJ_DIR="$WS_BUILD_REL/${DEBUG_NAME}${OGC_SUFFIX}" ;;
+	release*) OBJ_DIR="$WS_BUILD_REL/release${OGC_SUFFIX}" ;;
 	*) OBJ_DIR= ;;
 esac
 if [ -n "$OBJ_DIR" ] && [ -d "$OBJ_DIR" ] && [ "$(cat "$OBJ_DIR/.toolchain" 2>/dev/null)" != "$TOOL_ID" ]; then
@@ -234,12 +237,12 @@ if [ "${1:-debug}" != "${1#debug}" ] && [ "$(cat "$OGX_STAMP" 2>/dev/null)" != "
 fi
 
 # The five dependency archives (opengx, zstd, lzma, zlibstatic, chdr) build
-# to their own deps/*/lib directories; Gamecube/Makefile_Wii links against
+# to their own deps/*/lib directories; src/wii/Makefile_Wii links against
 # those paths directly via -L, so no "make install" step is needed here.
 # lightrec (deps/lightrec) and, since 2026-09-30, GNU Lightning (deps/lightning) are built here;
 # the prebuilt liblightning.a still in devkitPPC-r41-2/powerpc-eabi/lib is no longer linked
 # (deps/lightning/lib comes first in the -L list).
-# The Gamecube Makefiles make the .elf depend only on its own objects, not
+# The Wii Makefiles make the .elf depend only on its own objects, not
 # on the dependency archives, so an edit confined to e.g. deps/opengx rebuilds
 # libOpengx.a but never relinks -- and elf2dol then regenerates a fresh-looking
 # .dol from the stale .elf. Drop the .elf when any archive is newer than it.
@@ -262,28 +265,28 @@ case "${1:-debug}" in
 		# reads state the plugin never writes.
 		make opengx.a $LIGHTREC.a lightning.a zstd.a lzma.a zlibstatic.a chdrstatic.a hbcagent.a smb2.a PROBE_DEFINES="$PROBE_DEFINES"
 		printf '%s' "$PROBE_DEFINES" > "$OGX_STAMP"
-		relink_if_deps_newer Gamecube/WiiSXRX_${DEBUG_NAME}${OGC_SUFFIX}.elf
-		make -C Gamecube -f Makefile_Wii $DEBUG_DIRS EXTRA_CFLAGS="$PROBE_DEFINES" ${MAKE_EXTRA[@]+"${MAKE_EXTRA[@]}"}
-		mkdir -p Gamecube/build_${DEBUG_NAME}${OGC_SUFFIX} && printf '%s' "$PROBE_DEFINES" > "$PROBE_STAMP"
-		echo "Output: Gamecube/WiiSXRX_${DEBUG_NAME}${OGC_SUFFIX}.dol"
+		relink_if_deps_newer $WS_BUILD_REL/WiiSXRX_${DEBUG_NAME}${OGC_SUFFIX}.elf
+		make -C src/wii -f Makefile_Wii $DEBUG_DIRS EXTRA_CFLAGS="$PROBE_DEFINES" ${MAKE_EXTRA[@]+"${MAKE_EXTRA[@]}"}
+		mkdir -p $WS_BUILD_REL/${DEBUG_NAME}${OGC_SUFFIX} && printf '%s' "$PROBE_DEFINES" > "$PROBE_STAMP"
+		echo "Output: $WS_BUILD_REL/WiiSXRX_${DEBUG_NAME}${OGC_SUFFIX}.dol"
 		;;
 	debug-warn)
 		make opengx.a lightrecWithLog.a lightning.a zstd.a lzma.a zlibstatic.a chdrstatic.a hbcagent.a smb2.a
-		relink_if_deps_newer Gamecube/WiiSXRX_debug${OGC_SUFFIX}.elf
-		make -C Gamecube -f Makefile_Wii WARN=1
-		echo "Output: Gamecube/WiiSXRX_debug${OGC_SUFFIX}.dol"
+		relink_if_deps_newer $WS_BUILD_REL/WiiSXRX_debug${OGC_SUFFIX}.elf
+		make -C src/wii -f Makefile_Wii WARN=1
+		echo "Output: $WS_BUILD_REL/WiiSXRX_debug${OGC_SUFFIX}.dol"
 		;;
 	release)
 		make opengx.a lightrecNoLog.a lightning.a zstd.a lzma.a zlibstatic.a chdrstatic.a hbcagent.a smb2.a
-		relink_if_deps_newer Gamecube/WiiSXRX_Release${OGC_SUFFIX}.elf
-		make -C Gamecube -f Makefile_Wii_Release
-		echo "Output: Gamecube/WiiSXRX_Release${OGC_SUFFIX}.dol"
+		relink_if_deps_newer $WS_BUILD_REL/WiiSXRX_Release${OGC_SUFFIX}.elf
+		make -C src/wii -f Makefile_Wii_Release
+		echo "Output: $WS_BUILD_REL/WiiSXRX_Release${OGC_SUFFIX}.dol"
 		;;
 	release-warn)
 		make opengx.a lightrecNoLog.a lightning.a zstd.a lzma.a zlibstatic.a chdrstatic.a hbcagent.a smb2.a
-		relink_if_deps_newer Gamecube/WiiSXRX_Release${OGC_SUFFIX}.elf
-		make -C Gamecube -f Makefile_Wii_Release WARN=1
-		echo "Output: Gamecube/WiiSXRX_Release${OGC_SUFFIX}.dol"
+		relink_if_deps_newer $WS_BUILD_REL/WiiSXRX_Release${OGC_SUFFIX}.elf
+		make -C src/wii -f Makefile_Wii_Release WARN=1
+		echo "Output: $WS_BUILD_REL/WiiSXRX_Release${OGC_SUFFIX}.dol"
 		;;
 	clean)
 		make clean

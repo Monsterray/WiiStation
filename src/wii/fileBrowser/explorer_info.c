@@ -1,6 +1,6 @@
 /* See explorer_info.h. */
 #include "explorer_info.h"
-#include "../../cd_formats.h"
+#include "../../features/disc/cd_formats.h"
 #include <string.h>
 #if defined(_WIN32) && !defined(__MINGW32__)	/* the host test under clang for Windows has no strings.h */
 #define strcasecmp  _stricmp

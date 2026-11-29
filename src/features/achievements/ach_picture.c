@@ -10,7 +10,7 @@
 #include <png.h>
 #include "ach_picture.h"
 #include "ach_badge_conv.h"
-#include "../mem2_manager.h"
+#include "../../wii/mem2_manager.h"
 
 #define MAX_FILE (1024 * 1024)   /* a bigger file is not one of ours */
 #define MAX_SIDE 1024

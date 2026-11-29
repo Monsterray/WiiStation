@@ -23,7 +23,7 @@
 #include "../libgui/Button.h"
 #include "../libgui/TextBox.h"
 #include "../libgui/Gui.h"
-#include "../wiiSXconfig.h"
+#include "../../wii/wiiSXconfig.h"
 
 extern MenuContext *pMenuContext;
 extern "C" void SysPrintf(const char *fmt, ...);

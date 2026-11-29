@@ -13,7 +13,7 @@
 #include <stdbool.h>
 #include "DEBUG.h"
 #include "TEXT.h"
-#include "../mem2_manager.h"
+#include "mem2_manager.h"
 //#include "usb.h"
 
 char text[DEBUG_TEXT_HEIGHT][DEBUG_TEXT_WIDTH];

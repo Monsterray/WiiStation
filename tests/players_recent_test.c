@@ -1,7 +1,7 @@
 /* players_recent_test.c -- Gamecube/players_recent.h on the PC.
  *   clang tests/players_recent_test.c -o .runs/players_recent_test.exe && .runs/players_recent_test.exe */
 #include <assert.h>
-#include "../Gamecube/players_recent.h"
+#include "../src/features/players/players_recent.h"
 
 #define A "82625a00c2123456"
 #define B "82625dd1c2123456"

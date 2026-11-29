@@ -20,7 +20,7 @@
  */
 #include <stdio.h>
 
-#include "../gte_divider.c"
+#include "../src/core/gte_divider.c"
 
 static int failures;
 

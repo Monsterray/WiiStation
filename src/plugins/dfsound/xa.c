@@ -19,9 +19,9 @@
 #include "spu.h"
 #define _IN_XA
 #include <stdint.h>
-#include "../psxcommon.h"
-#include "../Gamecube/DEBUG.h"
-#include "../Gamecube/perf_prof.h"
+#include "../../core/psxcommon.h"
+#include "../../wii/DEBUG.h"
+#include "../../wii/perf_prof.h"
 extern char soundXaResampler;
 
 // will be included from spu.c

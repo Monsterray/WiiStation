@@ -26,15 +26,15 @@
 #include <sys/types.h>
 
 #include "../psxcommon.h"
-#include "../mem2_manager.h"
+#include "../../wii/mem2_manager.h"
 #include "ppc.h"
 #include "reguse.h"
 #include "pR3000A.h"
 #include "../gpu.h"
 #include "../r3000a.h"
 #include "../psxhle.h"
-#include "../Gamecube/DEBUG.h"
-#include "../Gamecube/MEM2.h"
+#include "../../wii/DEBUG.h"
+#include "../../wii/MEM2.h"
 #include <ogc/lwp_heap.h>
 
 //#define printFunctionLog() { \

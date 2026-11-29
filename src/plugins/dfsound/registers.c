@@ -23,7 +23,7 @@
 #include "registers.h"
 #include "spu_config.h"
 #include "spu.h"
-#include "../psxcommon.h"
+#include "../../core/psxcommon.h"
 
 static void SoundOn(int start,int end,unsigned short val);
 static void SoundOff(int start,int end,unsigned short val);

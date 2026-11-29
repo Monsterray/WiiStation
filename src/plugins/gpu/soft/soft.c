@@ -17,7 +17,7 @@
 
 #ifdef _IN_GPU
 
-#include "../database.h"
+#include "../../../features/disc/database.h"
 
 // switches for painting textured quads as 2 triangles (small glitches, but better shading!)
 // can be toggled by game fix 0x200 in version 1.17 anyway, so let the defines enabled!

@@ -33,8 +33,8 @@
 #include "reguse.h"
 #include "../r3000a.h"
 #include "../psxhle.h"
-#include "../Gamecube/DEBUG.h"
-#include "../Gamecube/MEM2.h"
+#include "../../wii/DEBUG.h"
+#include "../../wii/MEM2.h"
 
 /* defines */
 #ifdef HW_DOL

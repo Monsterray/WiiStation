@@ -26,16 +26,16 @@
 #include <stdlib.h>
 
 extern "C" {
-#include "../psxcommon.h"
-#include "../misc.h"
-#include "../psxmem.h"
-#include "../r3000a.h"
-#include "../achievements.h"   /* achdump */
+#include "../core/psxcommon.h"
+#include "../core/misc.h"
+#include "../core/psxmem.h"
+#include "../core/r3000a.h"
+#include "../features/achievements/achievements.h"   /* achdump */
 #ifdef HW_RVL
-#include "ach_badge.h"
+#include "../features/achievements/ach_badge.h"
 #endif
 #include "fileBrowser/fileBrowser.h"   /* isoFile: discswap */
-#include "../mem2_manager.h"
+#include "mem2_manager.h"
 #include "perf_prof.h"   /* perf_log_open */
 	extern volatile int stop;
 	extern u32 frame_counter;
