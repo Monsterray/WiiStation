@@ -31,7 +31,7 @@ profile path exactly (`.dolphin` does not match `.dolphin2`).
 | Dolphin log | `<profile>\Logs\dolphin.log`, timestamps are `MM:SS:mmm`, not hours |
 | Where the USER drops games (the library was copied from it; read only) | `<Dolphin install>\User\Load\WiiSDSync\wiistation\` |
 | Staged test files (autoboot, autoinput, settings presets) | `scripts\runfiles\` in the repo |
-| Builds | `Gamecube\WiiSXRX_debug.dol` (run this), `Gamecube\WiiSXRX_Release.dol` (never boot the release .elf under Dolphin: unzeroed BSS crashes) |
+| Builds | `build\WiiSXRX_debug.dol` (run this), `build\WiiSXRX_Release.dol` (scripts ask `scripts/ws_paths.py`; `Gamecube\` before the source move) (never boot the release .elf under Dolphin: unzeroed BSS crashes) |
 
 ## The short loop: `scripts/wsx.sh`
 

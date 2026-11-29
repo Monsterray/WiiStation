@@ -26,6 +26,9 @@ bash scripts/wsx.sh build debug [PRESET]   # build/WiiSXRX_debug.dol; speed for 
 
 `scripts/build.sh` pins the toolchain and rebuilds the dependencies in `build_ogc3/`.
 
+Where the code lives (`src/core`, `src/plugins`, `src/wii`, `src/ui`, `src/features`), the card
+tree a release ships (`release/sd`) and where the build writes: [Docs/SOURCE_LAYOUT.md](Docs/SOURCE_LAYOUT.md).
+
 ## Test
 
 | Check | Command | Needs |

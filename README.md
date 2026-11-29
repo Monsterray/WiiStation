@@ -109,7 +109,7 @@ The unattended test loop (scripted input, debug-build probes, frame and VRAM dum
 
 ## Backends
 
-The CPU cores, GPU renderers, sound, CD-ROM, pad and font backends, how each is selected and what a new one must provide, are described in [Docs/BACKENDS.md](Docs/BACKENDS.md).
+The CPU cores, GPU renderers, sound, CD-ROM, pad and font backends, how each is selected and what a new one must provide, are described in [Docs/BACKENDS.md](Docs/BACKENDS.md). Which folder holds what (the core, the plugins, the Wii platform code, the menus, the card tree a release ships) is in [Docs/SOURCE_LAYOUT.md](Docs/SOURCE_LAYOUT.md).
 
 ## Setting up
 

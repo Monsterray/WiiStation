@@ -11,11 +11,16 @@ Since 2026-11-29 (before that, the core was at the repository root and the Wii c
 | `src/plugins/dfsound/` | the SPU plugin (mixer, XA, reverb, rate control, output drivers `sdl.c` and `cube.c`) | |
 | `src/plugins/gpu/soft/`, `gles/`, `lib/` | the soft GPU (plugins 0 and 1), the OpenGX GPU, gpulib | was `SoftGPU/`, `GlesGpu/`, `gpulib/` |
 | `src/wii/` | the platform: `GamecubeMain.cpp`, pads (`gc_input/`, `HidController/`), `fileBrowser/`, network, `perf_prof`, `hprof`, crash reports, `plugins.c`, `version.h`, `mem2_manager`, `ra_transport.c`, the Makefiles | `plugins.c` stays here: it binds the plugin slots of `GamecubePlugins.h` |
+| `src/wii/vm/` | tueidj's MMU layer (2012): `VM_Init` sets up a page table, `lightrec_mmap` maps the PS1 RAM, BIOS and scratchpad at the guest addresses Lightrec uses, `dsihandler.s` hooks the DSI exception | was `Gamecube/vm/`; `src/wii/lc.c` explains why the scratchpad cannot go in the locked cache through it |
 | `src/ui/` | `menu/` (frames, the menu engine, `pages/*.h`) and `libgui/` (GX drawing, fonts, input) | `utf8_cut.h` is shared by both |
 | `src/features/` | `achievements/`, `players/`, `cover_art/`, `disc/` (disc ids and formats: `cd_boot`, `cd_formats`, `cdimg_util`, `sub_cache`, `database`) | `database.c` came from upstream libpcsxcore; it is keyed by disc id |
 | `release/sd/` | the SD card a release ships, exactly as the card holds it | see below |
 | `release/README.txt` | the README at the root of the release zip | |
 | `deps/`, `scripts/`, `tests/`, `Docs/`, `profiles/` | unchanged | |
+| `host_tests/` | `test_clut_key.c`, a host test of the OpenGX CLUT keys (`src/plugins/gpu/gles/gpuClutKey.h`); no script runs it | unchanged; the host tests the build runs are in `tests/` (`tests/menu_engine/run.sh`) |
+| `tools/` | PC tools that are not part of the build: `unecm/` (decodes `.ecm` disc images for the test library) and `fix_line_endings.py` (brings a checkout from before `.gitattributes` to LF) | unchanged |
+| `keys/` | Wii keys and console data, for local use only: everything in it but `.gitkeep` is ignored | unchanged; never commit what it holds |
+| `logo.png` | the project logo; README.md shows the copy in the upstream WiiSXRX_2022 repository (a URL), and no script or build uses this file | unchanged |
 | `build/` | build output (ignored) | see below |
 
 ## release/sd: the card
@@ -31,10 +36,18 @@ folder WiiStation uses, with a `.keep` where it is empty.
   `wii_install.copy_card`: `.keep` and `cacert.pem.source` (the CA bundle's pin,
   `scripts/ra_ca_bundle.py`) stay out, the language fonts (`fonts/*.zip`) are unpacked, empty
   folders stay (as directory entries in the zip). `wii_install.py --production --setup-folders`
-  makes a missing folder or file and never replaces one that is there.
+  does two things, as it did before the move:
+  - every time, it refreshes the shipped files: `controllers/`, `fonts/` and `lang/` are synced
+    (a file that is missing or differs in size or CRC-32 is sent, and replaces the card's copy),
+    and `example_settings.ini` and `achievements/cacert.pem` are put again;
+  - for the rest of the tree (`isos/`, `bios/`, `saves/`, ...) it makes a folder or puts a file
+    only where it is missing, and never replaces one that is there.
+
+  It never deletes, and never writes `settings.ini`, saves or cards.
 - A new folder under `sd:/wiistation/` goes in with a `.keep`: `tests/release_skeleton_test.py`
-  fails when the sources name a folder the tree lacks, when a generated file is in it, or when a
-  `.keep` would be copied.
+  fails when the sources name a folder the tree lacks (in a literal, or a path macro joined with
+  one, as in `ACH_ACCOUNT_DIR "ra_local"`), when a generated file is in it, or when a `.keep`
+  would be copied. Every build runs it with the host tests (`tests/menu_engine/run.sh`).
 - `savestates/` is the player's save states (the menu's slots, `src/core/misc.c`). `states/` is for
   scripted test runs only (`src/wii/statetool.cpp`, Docs/SAVE_STATES.md): it is not in the tree.
 - The fonts are flat on the card, so they are flat here: `fonts/menu/*.dat` is now `fonts/*.dat`.
