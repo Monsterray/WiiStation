@@ -448,7 +448,7 @@ extern "C" void switchToTVMode(short dWidth, short dHeight, bool retMenu){
 	 * first and wait a vsync or two showing the last copy, made for the old mode: on a Wii a
 	 * garbled frame, in Dolphin -- whose XFB cache has no copy of the size the VI then reads --
 	 * a solid purple one (MediEvil, each 320 <-> 512 switch around its loading screen). The old
-	 * soft GPU presents through its own PeopsSoftGPU/drawGX.c and is left as it was. */
+	 * soft GPU (plugin 0) presents through its own path in gpulib/oldGpu.c and is left as it was. */
 	if (!retMenu && gpuPlugin != OLD_SOFT)
 		gx_vout_mode_changed();
 

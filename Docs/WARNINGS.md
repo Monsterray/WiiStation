@@ -69,7 +69,7 @@ Fifty-three of the 87 `-Wincompatible-pointer-types` are a single family: `GETLE
 `PUTLE32`, whose definitions in `gpulib/gpu.h` take whatever they are handed and cast it. One
 of them, `PUTLE32`, is visibly broken as written (it assigns to a cast and ignores its second
 argument), which means either nothing uses that definition or its uses are getting a different
-one from `PeopsSoftGPU/swap.h`. Work out which definition is in force, give the pair honest
+one (the unbuilt `PeopsSoftGPU/swap.h` had one; that folder was deleted 2026-11-29). Work out which definition is in force, give the pair honest
 prototypes or inline functions with the right pointer types, and the count falls by about a
 tenth of the total. Do this one carefully and on its own: it touches byte-order handling on a
 big-endian target, so a Spyro run comparison before and after is not optional.

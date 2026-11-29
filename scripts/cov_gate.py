@@ -110,7 +110,7 @@ HOST_SIDE = {
     "Gamecube/boot_guard.c": None,                                         # start-up watchdog on the host clock
     # host clock: when a frame is waited for, skipped or dropped follows the wall clock, not the emulated one
     "Gamecube/framecap_wait.c": None,                                      # the sleeping limiter wait (timer alarm)
-    "SoftGPU/oldGpuFps.c": None, "PeopsSoftGPU/fps.c": None,               # frame limiter and frame skip (timeGetTime)
+    "SoftGPU/oldGpuFps.c": None,                                           # frame limiter and frame skip (timeGetTime)
     "SoftGPU/drawGX.c": {"timeGetTime", "SoftTimedFrameCap", "CalcFps"},   # Soft Timed's clock, limiter call, fps meter
     "GlesGpu/gpuPlugin.c": {"FrameSkipGx"},                                # skip decision from the limiter's lateness (FrameSkipBehind)
     "cdrom.c": {"cdrNetDefer"},                                            # deferral of a network read ends after NET_DEFER_MAX_MS of wall time

@@ -52,7 +52,7 @@ SUBSYSTEMS = [
     ("disc-change", r"disc_change|DiscChange|next_disc|m3u", None),
     ("spu", r"^dfsound/|^spu\.c|^Gamecube/(spu|aesnd|audio|ratectl|sdl)", None),
     ("gpu-opengx", r"^GlesGpu/|^deps/opengx/|PlugGPU", None),
-    ("gpu-soft", r"^(SoftGPU|PeopsSoftGPU|gpulib)/|^gpu\.c", None),
+    ("gpu-soft", r"^(SoftGPU|gpulib)/|^gpu\.c", None),
     ("mdec", r"^mdec\.c", None),
     ("gte", r"^gte", None),
     ("cpu-core", r"^(psxinterpreter|lightrec|r3000a|psxbios|psxmem|psxhw|psxcounters|psxdma|misc|coredebug)\.|^Gamecube/(lightrec|vm/)|^mem2_manager", None),
@@ -76,7 +76,7 @@ def norm(path):
     m = re.search(r"/(?:ws-test-method|[Ww]ii[Ss]tation[^/]*|ws-[a-z0-9_-]+)/(.*)$", p)
     if m:
         p = m.group(1)
-    p = re.sub(r"^.*?/(Gamecube|GlesGpu|SoftGPU|PeopsSoftGPU|dfsound|deps|HidController|gpulib|ppc)/", r"\1/", p) if "/" in p and not p.startswith(("Gamecube/", "GlesGpu/", "SoftGPU/", "dfsound/", "deps/")) else p
+    p = re.sub(r"^.*?/(Gamecube|GlesGpu|SoftGPU|dfsound|deps|HidController|gpulib|ppc)/", r"\1/", p) if "/" in p and not p.startswith(("Gamecube/", "GlesGpu/", "SoftGPU/", "dfsound/", "deps/")) else p
     return p
 
 

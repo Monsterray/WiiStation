@@ -470,12 +470,12 @@ them.
 The obvious call, `gpuPtr->getScreenPic(pMem)`, is commented out in `SaveState`. It has been
 commented out for a long time, and it would not compile if you uncommented it: `gpu_t` in
 `gpu.h` has no `getScreenPic` member. The only implementations anywhere in the tree are
-`GPU__getScreenPic` in `plugins.c`, which returns −1, and `GPUgetScreenPic` in PeopsSoftGPU,
-whose whole body is `// Unsupported`.
+`GPU__getScreenPic` in `plugins.c`, which returns −1. (The unbuilt PeopsSoftGPU, deleted
+2026-11-29, had a `GPUgetScreenPic` whose whole body was `// Unsupported`.)
 
 There is also no single place to read the picture from. Each of the three renderers keeps its
-own copy of the display geometry — `PSXDisplay` is declared separately in `SoftGPU/gpulib_if.c`
-and `PeopsSoftGPU/gpu.c`, and GlesGpu has its own. Without that struct you do not know where
+own copy of the display geometry — `PSXDisplay` is defined in `SoftGPU/gpulib_if.c`, and
+GlesGpu has its own. Without that struct you do not know where
 in the 1 MB of emulated VRAM the visible picture starts, or how big it is.
 
 ### The three pieces

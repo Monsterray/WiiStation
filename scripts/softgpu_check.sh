@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # softgpu_check.sh --save NAME | --compare NAME [--plugins "0 1"] [--dol debug|PATH] [--mode N]
 #
-# The accuracy check for the software GPU plugins (0 = old soft, PeopsSoftGPU; 1 = new
+# The accuracy check for the software GPU plugins (0 = old soft, gpulib/oldGpu.c; 1 = new
 # soft, SoftGPU). They draw into emulated VRAM and emulation is deterministic, so a VRAM
 # fingerprint (statefp) at fixed vblanks is the same on every run of the same build -- and
 # an optimization that changes no pixel leaves every fingerprint as it was. That is what

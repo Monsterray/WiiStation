@@ -336,7 +336,7 @@ hashes in UploadScreen, OpenGX texel checks). The pattern to grep for is a loop 
   change to the soft rasterizer that changes a pixel shows as DIFFERENT. Use it for every
   soft GPU optimization; `--save NAME` stores a new baseline in `baselines/softgpu/`.
 - Both soft plugins use one rasterizer, `SoftGPU/soft.c` (plugin 0 dispatches from
-  `gpulib/oldGpu.c`, plugin 1 from `SoftGPU/gpulib_if.c`). `PeopsSoftGPU/` is not built.
+  `gpulib/oldGpu.c`, plugin 1 from `SoftGPU/gpulib_if.c`). The unbuilt `PeopsSoftGPU/` was deleted on 2026-11-29.
 - A `PROBES=deep` debug build writes `gpucmd:` (time per GP0 command) for every GPU
   plugin; `scripts/gpucmd_table.sh [perf.log]` sums it per chained game.
 - `le16_store` (gpulib/gpu.h) has a memory clobber: every global is read again after each
