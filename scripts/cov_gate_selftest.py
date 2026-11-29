@@ -803,9 +803,9 @@ try:
     tcase("  ... a comment-only edit of a host-side file is still no change", {"src/wii/framecap_wait.c": H0}, {"src/wii/framecap_wait.c": H0.replace("g = 1;", "g = 1; /* x */")}, 4, "no measurable code change")
     HF0 = "int g;\nvoid other(void)\n{\n\tg = 1;\n\tg = 2;\n}\nvoid cdrNetDefer(void)\n{\n\tg = 4;\n\tg = 5;\n}\n"
     tcase("host-side function: a change in cdrNetDefer of cdrom.c: NOT PROVEN", {"src/core/cdrom.c": HF0}, {"src/core/cdrom.c": HF0.replace("g = 5;", "g = 6;")}, 3, HS)
-    tcase("  ... control: the same change in another function of cdrom.c: PROVEN", {"cdrom.c": HF0}, {"cdrom.c": HF0.replace("g = 2;", "g = 3;")}, 0, "every changed line with code ran", HS)
+    tcase("  ... control: the same change in another function of cdrom.c: PROVEN", {"src/core/cdrom.c": HF0}, {"src/core/cdrom.c": HF0.replace("g = 2;", "g = 3;")}, 0, "every changed line with code ran", HS)
     tcase("  ... the same function name in another file is no member", {"other.c": HF0}, {"other.c": HF0.replace("g = 5;", "g = 6;")}, 0, "every changed line with code ran", HS)
-    tcase("  ... both functions changed: the host one is reported", {"cdrom.c": HF0}, {"cdrom.c": HF0.replace("g = 5;", "g = 6;").replace("g = 2;", "g = 3;")}, 3, HS)
+    tcase("  ... both functions changed: the host one is reported", {"src/core/cdrom.c": HF0}, {"src/core/cdrom.c": HF0.replace("g = 5;", "g = 6;").replace("g = 2;", "g = 3;")}, 3, HS)
     # the list stays true to the tree: every member exists, every named function exists in its file
     hs_bad = []
     for p, fns in cov_gate.HOST_SIDE.items():
