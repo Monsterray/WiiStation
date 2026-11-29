@@ -94,3 +94,6 @@ baselines/*/run.log
 
 # deps/opengx archives: built by scripts/build.sh (in build_ogc3/ for the default build)
 deps/opengx/lib/*.a
+
+# build output of the old root Makefile, tracked by mistake until 2026-11-29
+/build.log
