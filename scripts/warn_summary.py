@@ -10,17 +10,40 @@ Default view is by warning kind, which is the one that says what kind of work is
 thousand -Wunused-parameter are one afternoon of nothing, while ten -Wreturn-type are ten
 latent bugs. --by dir shows which subsystem owns them, --kind lists every site of one flag."""
 import os
+import posixpath
 import re, sys, collections
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cliutil import flag, need, req_file, req_int  # noqa: E402
 
-# GCC on this toolchain prints lowercased absolute Windows paths, with or without a column:
-#   <dir>\wiistation\gamecube\libgui\Frame.h:49:42: warning: ... [-Wunused-parameter]
-#   <dir>\wiistation\gpulib\gpu.h:32: warning: "SWAP16" redefined
+# GCC on this toolchain prints lowercased absolute Windows paths, with or without a column, and
+# Makefile_Wii's VPATH puts src/wii/../../ in the middle of them:
+#   <checkout>\src\ui\libgui\Frame.h:49:42: warning: ... [-Wunused-parameter]
+#   <checkout>/src/wii/../../src/plugins/gpu/lib/gpu.h:32: warning: "SWAP16" redefined
 LINE = re.compile(r"^(?P<file>(?:[A-Za-z]:)?[^:]+):(?P<line>\d+):(?:(?P<col>\d+):)?\s+"
                   r"(?P<sev>warning|error|note):\s+(?P<text>.*?)\s*(?:\[(?P<flag>-W[^\]]+)\])?$")
 ROOT = re.compile(r"^.*?[/\\]wiistation[/\\]", re.I)
+TOP = ("src", "deps", "tests")   # the repository's top folders a warning can come from
+
+
+def relpath(path):
+    """The repository-relative path: from the first top folder (src/, deps/, tests/) on, else
+    after a folder named wiistation, else as printed."""
+    f = posixpath.normpath(path.replace("\\", "/"))
+    parts = f.split("/")
+    for i, p in enumerate(parts):
+        if p.lower() in TOP:
+            return "/".join(parts[i:])
+    return ROOT.sub("", f)
+
+
+def subsystem(f):
+    """--by dir: the first two parts under src/ and deps/ (src/core, src/wii, deps/lightrec), else the first."""
+    parts = f.split("/")
+    if len(parts) < 2:
+        return "(root)"
+    return "/".join(parts[:2]) if parts[0].lower() in ("src", "deps") and len(parts) > 2 else parts[0]
+
 
 def parse(path):
     out = []
@@ -28,7 +51,7 @@ def parse(path):
         m = LINE.match(raw.rstrip("\n"))
         if not m or m.group("sev") == "note":
             continue
-        f = ROOT.sub("", m.group("file").replace("\\", "/"))
+        f = relpath(m.group("file"))
         out.append({"file": f, "line": int(m.group("line")), "sev": m.group("sev"),
                     "flag": m.group("flag") or "(no flag)", "text": m.group("text")})
     return out
@@ -68,7 +91,7 @@ def main():
 
     key = {"kind": lambda w: w["flag"],
            "file": lambda w: w["file"],
-           "dir": lambda w: w["file"].split("/")[0] if "/" in w["file"] else "(root)"}[by]
+           "dir": lambda w: subsystem(w["file"])}[by]
     counts = collections.Counter(key(w) for w in ws)
     width = max((len(k) for k, _ in counts.most_common(top)), default=10)
     print(f"\nby {by}:")
