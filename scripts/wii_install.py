@@ -236,6 +236,8 @@ def main():
             if have is None and not o.dry_run:
                 r = hbc(wii, "mkdir", remote, timeout=120)
                 print(f"{remote}/ made ({'ok' if r.rc == 0 else 'failed: ' + r.text[-100:]})", flush=True)
+                if r.rc:   # the listing failed and so did mkdir: what the folder holds is unknown, put nothing
+                    continue
                 have = {}
             for f in files:
                 if o.dry_run:
