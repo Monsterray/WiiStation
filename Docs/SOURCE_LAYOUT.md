@@ -1,0 +1,65 @@
+# Source layout
+
+Since 2026-11-29 (before that, the core was at the repository root and the Wii code in `Gamecube/`).
+`git log --follow` and `git blame -C` follow every file across the move: the move commits are pure renames.
+
+## What lives where
+
+| Folder | What | Notes |
+|---|---|---|
+| `src/core/` | the PS1 emulator core: R3000A, GTE, CD-ROM, MDEC, SIO, BIOS HLE, memory, save states, `cdriso.c`, `ppf.c`, `lightrec.c` | `src/core/ppc/` is the old PowerPC dynarec |
+| `src/plugins/dfsound/` | the SPU plugin (mixer, XA, reverb, rate control, output drivers `sdl.c` and `cube.c`) | |
+| `src/plugins/gpu/soft/`, `gles/`, `lib/` | the soft GPU (plugins 0 and 1), the OpenGX GPU, gpulib | was `SoftGPU/`, `GlesGpu/`, `gpulib/` |
+| `src/wii/` | the platform: `GamecubeMain.cpp`, pads (`gc_input/`, `HidController/`), `fileBrowser/`, network, `perf_prof`, `hprof`, crash reports, `plugins.c`, `version.h`, `mem2_manager`, `ra_transport.c`, the Makefiles | `plugins.c` stays here: it binds the plugin slots of `GamecubePlugins.h` |
+| `src/ui/` | `menu/` (frames, the menu engine, `pages/*.h`) and `libgui/` (GX drawing, fonts, input) | `utf8_cut.h` is shared by both |
+| `src/features/` | `achievements/`, `players/`, `cover_art/`, `disc/` (disc ids and formats: `cd_boot`, `cd_formats`, `cdimg_util`, `sub_cache`, `database`) | `database.c` came from upstream libpcsxcore; it is keyed by disc id |
+| `release/sd/` | the SD card a release ships, exactly as the card holds it | see below |
+| `release/README.txt` | the README at the root of the release zip | |
+| `deps/`, `scripts/`, `tests/`, `Docs/`, `profiles/` | unchanged | |
+| `build/` | build output (ignored) | see below |
+
+## release/sd: the card
+
+`release/sd/` mirrors the card: `apps/WiiStation/` (meta.xml, icon.png; the DOL is added by the
+scripts as `boot.dol`) and `wiistation/` with the files a release ships (controllers, fonts, lang,
+`example_settings.ini`, `achievements/cacert.pem`, `isos/README.txt`, `bios/README.txt`) and every
+folder WiiStation uses, with a `.keep` where it is empty.
+
+- Nothing the Wii generates goes in: `settings.ini`, `players.ini`, `recent.ini`, logs,
+  `ra_account.ini`, `tls_seed.bin`, `autoboot.txt`, `autoinput.txt`, `lab_settings.ini`.
+- `scripts/make_release.py` and `scripts/wii_install.py` copy the tree with
+  `wii_install.copy_card`: `.keep` and `cacert.pem.source` (the CA bundle's pin,
+  `scripts/ra_ca_bundle.py`) stay out, the language fonts (`fonts/*.zip`) are unpacked, empty
+  folders stay (as directory entries in the zip). `wii_install.py --production --setup-folders`
+  makes a missing folder or file and never replaces one that is there.
+- A new folder under `sd:/wiistation/` goes in with a `.keep`: `tests/release_skeleton_test.py`
+  fails when the sources name a folder the tree lacks, when a generated file is in it, or when a
+  `.keep` would be copied.
+- `savestates/` is the player's save states (the menu's slots, `src/core/misc.c`). `states/` is for
+  scripted test runs only (`src/wii/statetool.cpp`, Docs/SAVE_STATES.md): it is not in the tree.
+- The fonts are flat on the card, so they are flat here: `fonts/menu/*.dat` is now `fonts/*.dat`.
+  `fonts/En.dat` and every `lang/*.lang` are also built into the DOL.
+
+## build/ and ws_paths
+
+`src/wii/Makefile_Wii` (and `_Release`) writes the objects to `build/debug`, `build/release` or
+`build/play` and the DOLs and ELFs to `build/` (`WiiSXRX_debug.dol`, `WiiSXRX_Release.dol`,
+`WiiSXRX_play.dol`). Scripts never name these paths: they ask `scripts/ws_paths.py`
+(`ws_paths.dol("release")`) or `scripts/ws_paths.sh` (`ws_out "$REPO" debug dol`). Both answer
+`Gamecube/` for a checkout from before the move, so an A/B against an old revision still works;
+`depset.py`, `benchdb.py` and `wsversion.py` keep the same fallback.
+
+## Decisions kept as they were
+
+- `src/wii/Makefile_GC` was moved, not fixed: it was unbuildable before the move (it names
+  `cdrmooby28/`, `franspu/` and `PeopsSoftGPU`).
+- `src/wii/utils/` (mload, usb2storage) is not compiled: it is not in `SOURCES`.
+- `BUNDLED_ROOT` in `Makefile_Wii` is a latent bug left as it is: fixing it adds the libraries
+  to `$^` and changes the link order.
+- `src/core/*.cpp` names in the DuckStation notes in Docs/ are DuckStation's files, not ours.
+- The link order changed with the move (the object list follows `SOURCES`, which now has one
+  folder per area). With LTO the order decides how functions are split into partitions, so the
+  DOL is not the one built before the move, though the objects are the same: linked in the old
+  order, the new release objects gave the old release DOL except one `__TIME__` string, and the
+  debug objects gave every function of the old debug ELF, same size and same instructions once
+  the data moved by the longer `__FILE__` string of `cdriso.c` is allowed for (2026-11-29).
