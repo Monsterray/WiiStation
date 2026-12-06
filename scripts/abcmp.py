@@ -50,6 +50,9 @@ import re
 import struct
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import chainfile  # noqa: E402
+
 # ---- THE BINARY LAYOUT of the record (the one place to adjust when src/wii/perf_prof.c changes; vsig_cmp.py imports it) ----
 # vsig_NN.bin: big-endian u32 magic, u32 n, then n rows of K u32 (one row per emulated vblank), K by magic:
 BASE = ["ram", "cycle", "pc", "cd", "cdn", "jitb", "cleans", "ramf", "vram", "spu", "out"]   # VSG1 has the first 3, VSG2 the first 7, VSG3 all 11
@@ -178,14 +181,7 @@ def chain_games(run):
     p = os.path.join(run, "chain.txt")
     if not os.path.exists(p):
         return None
-    lines = [l.rstrip("\r\n") for l in open(p, errors="replace") if l.strip() and not l.startswith("#")]
-    if lines and lines[0].strip() == "CHAIN":
-        lines = lines[1:]
-    lim = []
-    for i in range(0, len(lines) - 2, 3):
-        m = re.match(r"(\d+)", lines[i])
-        lim.append(int(m.group(1)) if m else None)
-    return lim
+    return [g.vblanks for g in chainfile.parse(p)]
 
 
 def frame_hashes(run):
@@ -201,9 +197,7 @@ def game_names(run):
     p = os.path.join(run, "chain.txt")
     if not os.path.exists(p):
         return {}
-    lines = [l.rstrip("\r\n") for l in open(p, errors="replace") if l.strip() and not l.startswith("#")][1:]
-    return {i // 3 + 1: os.path.basename(lines[i + 1].rstrip("/")) + "/" + lines[i + 2]
-            for i in range(0, len(lines) - 2, 3)}
+    return {g.n: g.name for g in chainfile.parse(p)}
 
 
 VSIG_NAME = {len(f): n for n, f in VSG_FORMATS.values()}

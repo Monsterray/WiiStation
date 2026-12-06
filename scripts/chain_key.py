@@ -3,16 +3,22 @@
 One process instead of a `cat` per input file (about 180 forks, 1 s at full speed and 5-7 s on a throttled PC). The bytes
 hashed are exactly those of the older shell function (the self-test holds a golden key):
   "== chain\n" + the chain file, then for each input file "== <path relative to REPO>\n" + the file's bytes (or "== missing\n").
-Input files: scripts/autoinput/<f> for every game line `<vblanks> sd:/wiistation/<f> ...` of the chain (sort -u of the names),
+Input files: scripts/autoinput/<f> for every game whose input script is sd:/wiistation/<f> (chainfile.py; sort -u of the names),
 then dolphin_run.sh, profile.sh, runfiles/autoinput_none.txt and every file under RUNFILES_DIR and profiles/template (a missing
 folder gives a "<dir>/MISSING" entry), sorted bytewise (LC_ALL=C) and unique.
 """
 import hashlib
 import os
-import re
 import sys
 
-LINE = re.compile(rb"^[0-9]+[ \t\n\v\f\r]+sd:/wiistation/([^ \t\n\v\f\r]+).*")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # python -I drops the script's folder from the path
+import chainfile  # noqa: E402
+
+
+def script_names(cdata):
+    """The input scripts (bytes, sorted, unique) the chain file's games name under sd:/wiistation/."""
+    games = chainfile.read_bytes(cdata, "surrogateescape").games
+    return sorted({g.script.encode("utf-8", "surrogateescape") for g in games if g.script})
 
 
 def key(repo, runfiles, chain):
@@ -20,12 +26,7 @@ def key(repo, runfiles, chain):
     runfiles = runfiles.replace("\\", "/").rstrip("/")
     with open(chain, "rb") as f:
         cdata = f.read()
-    names = set()
-    for line in cdata.replace(b"\r", b"").split(b"\n"):
-        m = LINE.match(line)
-        if m:
-            names.add(m.group(1))
-    ins = [repo.encode() + b"/scripts/autoinput/" + n for n in sorted(names)]
+    ins = [repo.encode() + b"/scripts/autoinput/" + n for n in script_names(cdata)]
     fixed = {repo.encode() + b"/scripts/dolphin_run.sh", repo.encode() + b"/scripts/profile.sh", runfiles.encode() + b"/autoinput_none.txt"}
     for d in (runfiles, repo + "/profiles/template"):
         if os.path.isdir(d):

@@ -19,6 +19,7 @@ import os
 import re
 import sys
 
+import chainfile
 import tools
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -77,12 +78,9 @@ def chain_keys():
     """The games the chain files name (sd:/wiistation/isos/<key>)."""
     keys = {}
     for cf in glob.glob(os.path.join(REPO, "scripts", "chains", "*.txt")):
-        for line in open(cf, "rb").read().decode("latin-1").splitlines():
-            m = re.match(r"^\d+\s+sd:/wiistation/isos/(.+?)\s*$", line.strip())
-            m2 = re.match(r"^sd:/wiistation/isos/(.+?)\s*$", line.strip())
-            k = (m or m2)
-            if k:
-                keys.setdefault(k.group(1), set()).add(os.path.basename(cf))
+        for g in chainfile.parse(cf):
+            if g.iso:
+                keys.setdefault(g.iso, set()).add(os.path.basename(cf))
     return keys
 
 

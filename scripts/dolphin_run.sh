@@ -93,7 +93,7 @@ P="$SP/runfiles"
 
 # The games this run puts on its card: the autoboot file's game folders, plus WSX_ISOS.
 want_isos() {
-  [ -n "$ABOOT" ] && tr -d '\r' < "$ABOOT" 2>/dev/null | sed -n 's|^sd:/wiistation/isos/||p'
+  [ -n "$ABOOT" ] && "$PYTHON" "$SP/chainfile.py" --isos "$ABOOT"
   case "${WSX_ISOS:-}" in
     "")    ;;
     all)   bash "$PROF" keys ;;

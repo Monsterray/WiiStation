@@ -198,18 +198,12 @@ def run_games(run):
 
 
 def chain_names(chain):
+    """game number -> '<folder name> | <input and settings>' (40 characters)."""
     if not chain or not os.path.exists(chain):
         return {}
-    names, n = {}, 0
-    lines = [l.rstrip("\n") for l in open(chain, errors="replace") if l.strip() and not l.startswith("#")]
-    lines = lines[1:]  # CHAIN
-    # lines: "<vblanks> [input] [settings]", folder, file
-    i = 0
-    while i + 2 < len(lines) + 0 and i + 2 <= len(lines):
-        n += 1
-        names[n] = os.path.basename(lines[i + 1].rstrip("/")) + " | " + lines[i].split(None, 1)[-1][:40]
-        i += 3
-    return names
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # python -I drops the script's folder from the path
+    import chainfile
+    return {g.n: os.path.basename(g.folder.rstrip("/")) + " | " + g.rest[:40] for g in chainfile.parse(chain)}
 
 
 def table(idx):

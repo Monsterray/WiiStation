@@ -36,6 +36,7 @@ from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import chainfile  # noqa: E402
 from chain_table import END, games, row  # noqa: E402
 from audio_silence import judge, silences  # noqa: E402
 from run_triage import read_rc, triggers  # noqa: E402
@@ -67,17 +68,7 @@ def chain_parts(d):
     cf, log = os.path.join(d, 'chain.txt'), os.path.join(d, 'perf.log')
     if not os.path.isfile(cf):
         return None
-    wants, pending, spec = [], [], 0
-    for ln in Path(cf).read_text(encoding='utf-8', errors='replace').splitlines()[1:]:
-        ln = ln.rstrip('\r')
-        m = re.match(r'#expect\s+(!?)(.*\S)', ln)
-        if m:
-            pending.append((m.group(1), m.group(2)))
-        elif ln and not ln.startswith('#'):
-            spec += 1   # a game is three such lines: its settings, its folder and its file
-            if spec % 3 == 1:
-                wants += [(spec // 3 + 1, neg, rx) for neg, rx in pending]
-                pending = []
+    wants = [(g.n, neg, rx) for g in chainfile.parse(cf) for neg, rx in g.expects]
     parts, cur = {}, []
     if os.path.isfile(log):
         for ln in Path(log).read_text(encoding='utf-8', errors='replace').splitlines():
@@ -141,12 +132,11 @@ def expected_load_failures(d):
 
 
 def chain_games(d):
-    """How many games the run's chain.txt names (a line that starts with a vblank count); 0 for a menu walk's."""
+    """How many games the run's chain.txt names; 0 for a menu walk's."""
     try:
-        text = open(os.path.join(d, 'chain.txt'), encoding='utf-8', errors='replace').read()
+        return len(chainfile.parse(os.path.join(d, 'chain.txt')))
     except OSError:
         return 0
-    return len(re.findall(r'^\d+(?:\s|$)', text, re.M))
 
 
 def menu_expectations(d, menu):

@@ -435,12 +435,11 @@ chain)
 	name="${1:-}"; cf="${2:-}"; shift 2 || { echo "chain NAME CHAINFILE [options]"; exit 2; }
 	[ -f "$cf" ] || cf="$REPO/scripts/chains/$cf"
 	[ -f "$cf" ] || { echo "no such chain file: $cf"; exit 2; }
-	# the same test as WiiStation's parser (GamecubeMain.cpp): the very first line, CR/LF cut, CHAIN in any case
-	head -1 "$cf" | tr -d '\r\n' | grep -qix 'CHAIN' || { echo "$cf: the first line is not CHAIN -- WiiStation would sit on a blocking message box (measured 2026-10-17)"; exit 2; }
-	# WiiStation reads a chain line into 256 bytes (CONFIG_LINE_MAX): a longer one stops the chain at load
-	awk 'length($0) > 254 { printf "%s:%d: %d characters; WiiStation reads at most 254 per line (CONFIG_LINE_MAX 256) and starts no chain from a longer one\n", FILENAME, NR, length($0); bad = 1 } END { exit bad }' "$cf" || exit 2
+	# chainfile.py --scripts: the input scripts; exit 2 with the reason for a file WiiStation would not start as a chain
+	# (first line not CHAIN: a blocking message box, measured 2026-10-17; a data line over 254 bytes: no chain at all)
+	scripts=$("$PYTHON" "$REPO/scripts/chainfile.py" --scripts "$cf") || { echo "$scripts"; exit 2; }
 	cardargs=()
-	for f in $(tr -d '\r' < "$cf" | sed -n -E 's|^[0-9]+[[:space:]]+sd:/wiistation/([^[:space:]]+).*|\1|p' | sort -u); do
+	for f in $scripts; do
 		[ -f "$REPO/scripts/autoinput/$f" ] || { echo "chain names sd:/wiistation/$f: no scripts/autoinput/$f"; exit 2; }
 		cardargs+=(--card "$REPO/scripts/autoinput/$f")
 	done

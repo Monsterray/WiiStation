@@ -20,16 +20,15 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import chainfile  # noqa: E402
 from chain_table import games  # noqa: E402
 
-DEVICE = re.compile(r'^(sd|smb|usb|dvd):/')
 HIST_MS = ('20-49', '50-99', '100-249', '250-999', '1000+')
 
 
 def chain_devices(chain_text):
-    """The device of each game of a chain file, in order: the first line of each game's pair that
-    starts with sd:/ smb:/ usb:/ dvd:/."""
-    return [m.group(1) for l in chain_text.splitlines() if (m := DEVICE.match(l.strip()))]
+    """The device of each game of a chain file, in order: sd, smb, usb or dvd from its folder line."""
+    return [g.device for g in chainfile.read_bytes(chain_text.encode('utf-8')).games]
 
 
 def silences(run_dir):

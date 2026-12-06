@@ -168,7 +168,7 @@ try:
     os.makedirs(repo + "/scripts/runfiles")
     os.makedirs(repo + "/profiles/template/Config")
     os.makedirs(repo + "/Docs")
-    for f in ("wsx.sh", "tools_env.sh", "chain_key.py", "srctree.py", "abcmp.py", "cov_gate.py", "cov_report.py", "depset.py", "depbundle.sh"):
+    for f in ("wsx.sh", "tools_env.sh", "chain_key.py", "chainfile.py", "srctree.py", "abcmp.py", "cov_gate.py", "cov_report.py", "depset.py", "depbundle.sh"):
         shutil.copy(os.path.join(HERE, f), repo + "/scripts/" + f)
     shutil.copy(os.path.join(HERE, "runfiles", "autoinput_none.txt"), repo + "/scripts/runfiles/")
     open(repo + "/scripts/runfiles/settingsRX2022.cfg", "w", newline="\n").write("VideoPlugin = OpenGX\n")
@@ -778,15 +778,16 @@ try:
                any(l.strip() == "#quick" for l in open(os.path.join(HERE, "chains", "quick_gate.txt"), errors="replace")) and
                not any(l.strip() == "#quick" for l in open(os.path.join(HERE, "chains", "ref_gate2.txt"), errors="replace")))
     # chain_key.py against a golden key: a synthetic repo of fixed files (the key is 16 hex digits over the chain and its inputs, relative paths only);
-    # 5b58c33d9ff79523 is what the shell function this one replaced printed for the same files (2026-11-27)
+    # 247310767ded7489 is what the regex chain_key.py (2026-11-27, itself checked against the shell function it replaced) printed for the
+    # same files; the chain is whole games now, since chainfile.py reads it as WiiStation does (an input script named only by a game's line)
     gk = tmp + "/gk"
     for p_, c_ in (("scripts/dolphin_run.sh", "#!/bin/bash\n# gk\n"), ("scripts/profile.sh", "exit 1\n"), ("scripts/runfiles/autoinput_none.txt", "# idle\n"),
                    ("scripts/runfiles/settings.cfg", "a=1\n"), ("profiles/template/Config/pad.ini", "[x]\n"), ("scripts/autoinput/in1.txt", "10 A\n"),
-                   ("scripts/chains/g.txt", "CHAIN\n100 sd:/wiistation/isos/G\n50 sd:/wiistation/in1.txt x\n")):
+                   ("scripts/chains/g.txt", "CHAIN\n100 sd:/wiistation/in1.txt x=1\nsd:/wiistation/isos/G\nG.cue\n50 sd:/wiistation/isos/G\nsd:/wiistation/isos/G\nG.cue\n")):
         os.makedirs(os.path.dirname(gk + "/" + p_), exist_ok=True)
         open(gk + "/" + p_, "w", newline="\n").write(c_)
     check_true("chain key: chain_key.py on a synthetic repo = the golden key", skipped() or
-               subprocess.run([sys.executable, "-I", HERE + "/chain_key.py", gk, gk + "/scripts/runfiles", gk + "/scripts/chains/g.txt"], capture_output=True, text=True).stdout.strip() == "5b58c33d9ff79523")
+               subprocess.run([sys.executable, "-I", HERE + "/chain_key.py", gk, gk + "/scripts/runfiles", gk + "/scripts/chains/g.txt"], capture_output=True, text=True).stdout.strip() == "247310767ded7489")
     case("usage error (one DOL)", 2, "abcheck [--quick] BASE_DOL NEW_DOL", args=["abcheck", tmp + "/nonexistent.dol"])
     # ---- ABC_PARALLEL (BASE and NEW chain runs at the same time): the stand-in run driver logs when each run starts and ends
     section("parallel")

@@ -37,6 +37,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import chainfile  # noqa: E402
 import tools  # noqa: E402
 import ws_paths  # noqa: E402
 from wii_targets import (bench_wii, existing_file, hbc, hbc_ready, card_ls, local_ip_towards,  # noqa: E402
@@ -209,28 +210,19 @@ def recv_exact(c, n, out):
 
 
 def chain_files(chain):
-    """(input scripts, game folders, number of games) named by a chain file."""
-    scripts, folders, games = [], [], 0
-    lines = [l.strip() for l in chain.read_text().splitlines()]
-    for l in lines:
-        if re.match(r"(sd|usb|smb|dvd):/", l):   # a game's folder line, on any device
-            games += 1
-        if l.startswith("sd:/wiistation/isos/"):
-            folders.append(l[len("sd:/wiistation/isos/"):])
-        for w in l.split():
-            if w.startswith("sd:/wiistation/") and w.endswith(".txt") and "/isos/" not in w:
-                scripts.append(w[len("sd:/wiistation/"):])
-    return scripts, folders, games
+    """(input scripts, game folders, number of games) named by a chain file (or a single game's autoboot)."""
+    games = chainfile.parse(chain)
+    scripts = sorted({g.script for g in games if g.script})
+    return scripts, [g.iso for g in games if g.iso], len(games)
 
 
 def chain_header(chain):
-    """The chain file's first line as WiiStation's autoboot parser reads it (GamecubeMain.cpp:
-    the very first line, CR/LF cut, no other trimming; it compares it with CHAIN in any case;
-    the file goes to the Wii unchanged). Without CHAIN there the first comment line becomes
-    the content it fails on, and the menu pops a blocking "OK" message box whose text is that
-    line (measured 2026-10-17: a queue job hung 17 minutes on it and a person had to press OK
-    on the TV)."""
-    return chain.read_bytes().split(b"\n", 1)[0].rstrip(b"\r").decode("utf-8", "replace")
+    """The chain file's first line as WiiStation's autoboot parser reads it (chainfile.py: the very first
+    line, CR/LF cut, no other trimming; CHAIN in any case; the file goes to the Wii unchanged). Without
+    CHAIN there the first comment line becomes the content it fails on, and the menu pops a blocking "OK"
+    message box whose text is that line (measured 2026-10-17: a queue job hung 17 minutes on it and a
+    person had to press OK on the TV)."""
+    return chainfile.read(chain).header
 
 
 def main():

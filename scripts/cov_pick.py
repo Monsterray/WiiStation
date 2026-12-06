@@ -23,23 +23,13 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import chainfile  # noqa: E402
 import cov_report  # noqa: E402
 
 
 def chain_entries(chain):
-    lines = [l.rstrip("\r\n") for l in open(chain, errors="replace") if l.strip()]
-    out, pend = [], []
-    body = [l for l in lines if not l.startswith("#") or l.startswith("#expect")]
-    if body and body[0].strip() == "CHAIN":
-        body = body[1:]
-    i = 0
-    while i + 2 < len(body) + 0:
-        pend = []
-        while body[i].startswith("#expect"):
-            pend.append(body[i]); i += 1
-        out.append((pend, body[i], body[i + 1], body[i + 2]))
-        i += 3
-    return out
+    """[(its #expect lines, first line, folder, file)] per game, as written (cov_pick writes them out again)."""
+    return [(g.expect_lines, g.line, g.folder, g.file) for g in chainfile.parse(chain)]
 
 
 def main():
