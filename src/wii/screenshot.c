@@ -27,6 +27,7 @@
 #include "wiiSXconfig.h"   /* OPEN_GX */
 #include "screenshot.h"
 #include "ws_paths.h"   /* WS_SCREENSHOTS */
+#include "ws_file.h"    /* ws_mkdirs */
 #include "perf_prof.h"   /* perf_log_open: perf.log, or the play build's play.log */
 
 #define SHOT_DIR WS_SCREENSHOTS
@@ -276,8 +277,7 @@ int screenshot_save(char *name, unsigned size)
 
 	/* The lowest free number for this game, so no file is overwritten */
 	id = CdromId[0] ? CdromId : "noid";
-	mkdir(WS_SD, 0777);
-	mkdir(SHOT_DIR, 0777);
+	ws_mkdirs(SHOT_DIR "/");
 	for (n = 1; n < 10000; n++) {
 		FILE *probe;
 

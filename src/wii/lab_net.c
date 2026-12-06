@@ -37,6 +37,7 @@
 #include "ogc_compat.h"   /* POLL*, ws_if_config() on libogc v3 */
 #include "boot_guard.h"
 #include "ws_paths.h"   /* WS_ROOT */
+#include "ws_file.h"    /* ws_mkdirs */
 
 #define LAB_ROOT WS_ROOT
 
@@ -271,19 +272,6 @@ static int lab_path_ok(const char *p)
 	return p[0] && p[0] != '/' && !strstr(p, "..") && !strchr(p, ':');
 }
 
-/* the directories a path needs, under the root */
-static void lab_mkdirs(const char *full)
-{
-	char d[256];
-	char *c;
-	snprintf(d, sizeof d, "%s", full);
-	for (c = d + strlen(LAB_ROOT); (c = strchr(c, '/')); c++) {
-		*c = 0;
-		mkdir(d, 0777);
-		*c = '/';
-	}
-}
-
 static void lab_stop_listen_start(void);
 
 int lab_fetch(void)
@@ -294,10 +282,10 @@ int lab_fetch(void)
 
 	if (!lab_active())
 		return -1;
-	/* lab_mkdirs makes what is below LAB_ROOT, not LAB_ROOT itself: a card that never had
-	 * WiiStation's folder (5.6.0 moved it to sd:/wiistation) took no file, said OK, and sat
-	 * in the menu with no chain, out of reach (lab mode has no network for hbc.py) */
-	mkdir(WS_SD, 0777);
+	/* LAB_ROOT itself first: a card that never had WiiStation's folder (5.6.0 moved it to
+	 * sd:/wiistation) once took no file, said OK, and sat in the menu with no chain, out of
+	 * reach (lab mode has no network for hbc.py). lab.log goes there before any PUT. */
+	ws_mkdirs(LAB_ROOT);
 	remove(LAB_ROOT "lab.log");
 	remove(WS_DEBUG_DIR "crumb.log");   /* perf_prof.c's breadcrumb: one run's lines only */
 #if PERF_PLAY
@@ -331,7 +319,7 @@ int lab_fetch(void)
 			FILE *f = NULL;
 			if (path && lab_path_ok(path + 1)) {
 				snprintf(full, sizeof full, LAB_ROOT "%s", path + 1);
-				lab_mkdirs(full);
+				ws_mkdirs(full);   /* the folders it needs */
 				f = fopen(full, "wb");
 			}
 			if (!f)

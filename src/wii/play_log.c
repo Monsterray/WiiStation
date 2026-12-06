@@ -30,6 +30,7 @@
 #include "version.h"
 #include "mem2_manager.h"
 #include "ws_paths.h"   /* WS_DEBUGLOGS */
+#include "ws_file.h"    /* ws_mkdirs */
 #define HBC_AGENT_LAYOUT_ONLY
 #include "../../deps/hbc_agent/sdk/hbc_agent.h"
 
@@ -262,7 +263,7 @@ void play_boot(void)
 {
 	char when[32], line[96];
 
-	mkdir(PLAY_DIR, 0777);
+	ws_mkdirs(PLAY_DIR "/");   /* and sd:/wiistation, on a card that has none yet */
 	text_q.buf = (char *)_mem2_malloc(QSIZE);
 	vtl_q.buf = (char *)_mem2_malloc(QSIZE);
 	scratch = (char *)_mem2_malloc(SCRATCH);
