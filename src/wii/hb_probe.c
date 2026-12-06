@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include "hb_probe.h"
 #include "perf_prof.h"   /* PERF_PLAY, perf_datetime */
+#include "ws_paths.h"    /* WS_DEBUG_DIR */
 #include "../core/psxcommon.h"
 #include "../core/r3000a.h"
 
@@ -202,13 +203,9 @@ static void flush(FILE *f)
 	fputc('\n', f);
 }
 
-/* The play build keeps its logs apart, in debuglogs/ (play_log.c), and appends: the heartbeat
- * of a hang must survive the next boot. */
-#if PERF_PLAY
-#define HB_LOG "sd:/wiistation/debuglogs/hb.log"
-#else
-#define HB_LOG "sd:/wiistation/hb.log"
-#endif
+/* The play build keeps its logs apart, in debuglogs/ (play_log.c; WS_DEBUG_DIR), and appends:
+ * the heartbeat of a hang must survive the next boot. */
+#define HB_LOG WS_DEBUG_DIR "hb.log"
 
 static void *hb_main(void *arg)
 {

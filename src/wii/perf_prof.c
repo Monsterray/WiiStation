@@ -151,7 +151,7 @@ void perf_log_begin(void)
 {
 	static int fresh = PERF_PLAY;   /* the play build appends to play.log instead */
 	if (!fresh) {
-		FILE *f = fopen("sd:/wiistation/perf.log", "w");
+		FILE *f = fopen(WS_DEBUG_DIR "perf.log", "w");
 		if (f) {
 			char when[32];
 			perf_datetime(when, sizeof when);
@@ -234,13 +234,13 @@ static void perf_vram_dump(const char *tag)
 	char path[48];
 	FILE *f;
 	screenshot_sync_vram();
-	snprintf(path, sizeof path, "sd:/wiistation/vram%s.bin", tag);
+	ws_pathf(path, sizeof path, WS_DEBUG_DIR "vram%s.bin", tag);
 	f = fopen(path, "wb");
 	if (f) {
 		if (psxVuw) n = fwrite(psxVuw, 1, 1024u * 512u * 2u, f);
 		fclose(f);
 	}
-	snprintf(path, sizeof path, "sd:/wiistation/xfb%s.bin", tag);
+	ws_pathf(path, sizeof path, WS_DEBUG_DIR "xfb%s.bin", tag);
 	perf_xfb_write(path);
 	f = perf_log_open();
 	if (f) {
@@ -293,7 +293,7 @@ extern unsigned autoinput_atrace_vbl;         /* PadWiiSX.c: 'atrace <vblank>' l
 static void perf_audio_flush(void)
 {
 	unsigned k;
-	FILE *f = fopen("sd:/wiistation/atrace.log", "w");
+	FILE *f = fopen(WS_DEBUG_DIR "atrace.log", "w");
 	if (!f) return;
 	fprintf(f, "--- audio trace events=%lu flushed_at_present=%lu vblank=%lu ---\n",
 		(unsigned long)g_perf.aev_n, (unsigned long)g_perf.present_frames, (unsigned long)g_perf.vblanks);
@@ -445,7 +445,7 @@ static void perf_trace_flush(void)
 {
 	/* own file, rewritten per episode: a 2600-line flush appended to perf.log
 	 * left a broken FAT chain when Dolphin was killed mid-write */
-	FILE *f = fopen("sd:/wiistation/ptrace.log", "w");
+	FILE *f = fopen(WS_DEBUG_DIR "ptrace.log", "w");
 	if (!f) return;
 	fprintf(f, "--- trace episode (flushed at present %lu) ---\n", (unsigned long)g_perf.present_frames);
 	perf_trace_lines(f);
@@ -525,7 +525,7 @@ static void perf_tty_flush(void)
 {
 	FILE *f;
 	if (!tty_n) return;
-	f = fopen("sd:/wiistation/tty.log", "w");
+	f = fopen(WS_DEBUG_DIR "tty.log", "w");
 	if (!f) return;
 	fwrite(tty_buf, 1, tty_n, f);
 	fclose(f);
@@ -536,7 +536,7 @@ static void perf_vram_flush(void)
 	unsigned k;
 	FILE *f;
 	if (!vio_n) return;
-	f = fopen("sd:/wiistation/vramio.log", "w");
+	f = fopen(WS_DEBUG_DIR "vramio.log", "w");
 	if (!f) return;
 	fprintf(f, "# vblank[-last] xN kind x,y wxh a b   (C0 CPU read; A0 image load; 80 move: a,b = source;"
 		" C1 EFB sync of a read (src/plugins/gpu/gles/efbSync.inc): a = tiles GX drew, b = tiles no snapshot could fill;"
@@ -573,7 +573,7 @@ static void perf_pad_flush(void)
 	unsigned k;
 	FILE *f;
 	if (!g_perf.pev_n) return;
-	f = fopen("sd:/wiistation/padtrace.csv", "w");
+	f = fopen(WS_DEBUG_DIR "padtrace.csv", "w");
 	if (!f) return;
 	fprintf(f, "vbl,pad,type,drv_btns,drv_lx,drv_ly,drv_rx,drv_ry,out_btns,out_lx,out_ly,out_rx,out_ry\n");
 	for (k = 0; k < g_perf.pev_n; k++)
@@ -1027,7 +1027,7 @@ static void cov_flush(int game)
 	char path[40];
 	FILE *f;
 	unsigned hdr[3] = { 0x434f5632, (unsigned)__init, COV_WORDS };   /* "COV2": windowed */
-	snprintf(path, sizeof path, "sd:/wiistation/cov_%02d.bin", game);
+	ws_pathf(path, sizeof path, WS_DEBUG_DIR "cov_%02d.bin", game);
 	if ((f = fopen(path, "wb"))) {
 		fwrite(hdr, sizeof hdr, 1, f);
 		fwrite(cov_bits, sizeof cov_bits, 1, f);
@@ -1058,13 +1058,13 @@ void perf_vtl_flush(int game)
 	}
 	if (!vtl)
 		return;
-	snprintf(path, sizeof path, "sd:/wiistation/vtl_%02d.bin", game);
+	ws_pathf(path, sizeof path, WS_DEBUG_DIR "vtl_%02d.bin", game);
 	if ((f = fopen(path, "wb"))) {
 		fwrite(hdr, sizeof hdr, 1, f);
 		fwrite(vtl, sizeof(vtl_t), vtl_n, f);
 		fclose(f);
 	}
-	snprintf(path, sizeof path, "sd:/wiistation/vsig_%02d.bin", game);
+	ws_pathf(path, sizeof path, WS_DEBUG_DIR "vsig_%02d.bin", game);
 	if (vsig && (f = fopen(path, "wb"))) {
 		unsigned vh[2] = { PERF_PROF_GATE ? 0x56534735 : 0x56534732, vtl_n };   /* "VSG5" (13 fields, format in the FRM1 comment above) or "VSG2", then a vsig_t per vblank */
 		fwrite(vh, sizeof vh, 1, f);
@@ -1074,7 +1074,7 @@ void perf_vtl_flush(int game)
 #if PERF_PROF_GATE
 	/* the presents of this game: frm_NN.bin, "FRM2" (layout above vsig_t's use); always written, so a
 	 * missing file means the run did not finish this game */
-	snprintf(path, sizeof path, "sd:/wiistation/frm_%02d.bin", game);
+	ws_pathf(path, sizeof path, WS_DEBUG_DIR "frm_%02d.bin", game);
 	if ((f = fopen(path, "wb"))) {
 		unsigned stored = frm_n < FRM_MAX ? frm_n : FRM_MAX;
 		unsigned fh[3] = { 0x46524d32, frm_buf ? stored : 0, frm_n };   /* "FRM2": stored n, issued total */
@@ -1085,7 +1085,7 @@ void perf_vtl_flush(int game)
 	}
 	frm_n = 0;
 #endif
-	snprintf(path, sizeof path, "sd:/wiistation/aq_%02d.bin", game);
+	ws_pathf(path, sizeof path, WS_DEBUG_DIR "aq_%02d.bin", game);
 	if (aq && (f = fopen(path, "wb"))) {
 		unsigned ah[2] = { 0x41513032, aq_n };   /* "AQ02", then an aq_t per request */
 		fwrite(ah, sizeof ah, 1, f);
@@ -1356,7 +1356,7 @@ void perf_vblank_tick(void)
 	extern int autoinput_crumbs;
 	if (autoinput_crumbs && (frame_counter % 60) == 0) {
 		extern int perf_chain_index(void);
-		FILE *cf = fopen("sd:/wiistation/crumb.log", "a");
+		FILE *cf = fopen(WS_DEBUG_DIR "crumb.log", "a");
 		if (cf) {
 			fprintf(cf, "g%d v%u pc%08x p%lu cd%lu\n", perf_chain_index(), frame_counter, crumb_pc,
 				(unsigned long)g_perf.present_frames, (unsigned long)g_perf.cd_reads);
@@ -1416,7 +1416,7 @@ void perf_vblank_tick(void)
 		while (autoinput_xfb_next < autoinput_xfb_n && frame_counter >= autoinput_xfb_vbl[autoinput_xfb_next]) {
 			char path[48];
 			autoinput_xfb_next++;
-			sprintf(path, "sd:/wiistation/xfb_%02d.bin", ++xfb_file);
+			ws_pathf(path, sizeof path, WS_DEBUG_DIR "xfb_%02d.bin", ++xfb_file);
 			perf_xfb_write(path);
 		}
 	}

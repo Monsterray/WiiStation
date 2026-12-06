@@ -29,10 +29,11 @@
 #include <sys/stat.h>
 #include "version.h"
 #include "mem2_manager.h"
+#include "ws_paths.h"   /* WS_DEBUGLOGS */
 #define HBC_AGENT_LAYOUT_ONLY
 #include "../../deps/hbc_agent/sdk/hbc_agent.h"
 
-#define PLAY_DIR        "sd:/wiistation/debuglogs"
+#define PLAY_DIR        WS_DEBUGLOGS
 #define TEXT_CAP        (4u << 20)
 #define HB_CAP          (1u << 20)
 #define VTL_SESSION_CAP (16u << 20)
@@ -168,13 +169,12 @@ static void prune_vtl(void)
 	closedir(d);
 	qsort(names, n, sizeof names[0], by_name);
 	for (i = 0; i < n; i++) {
-		snprintf(path, sizeof path, PLAY_DIR "/%s", names[i]);
-		sizes[i] = stat(path, &st) ? 0 : (unsigned)st.st_size;
+		sizes[i] = ws_pathf(path, sizeof path, PLAY_DIR "/%s", names[i]) && !stat(path, &st) ? (unsigned)st.st_size : 0;
 		total += sizes[i];
 	}
 	for (i = 0; i < n && total > VTL_TOTAL_CAP; i++) {
-		snprintf(path, sizeof path, PLAY_DIR "/%s", names[i]);
-		remove(path);
+		if (ws_pathf(path, sizeof path, PLAY_DIR "/%s", names[i]))
+			remove(path);
 		total -= sizes[i];
 	}
 }
@@ -223,7 +223,7 @@ void play_session_begin(const char *game_id, const char *file)
 	session[k] = 0;
 	prune_vtl();
 	LWP_MutexLock(drain_mx);
-	snprintf(vtl_path, sizeof vtl_path, PLAY_DIR "/vtl_%s.bin", session);
+	ws_pathf(vtl_path, sizeof vtl_path, PLAY_DIR "/vtl_%s.bin", session);   /* "" (no file) if it did not fit */
 	vtl_fresh = 1;
 	vtl_bytes = 0;
 	text_q.drops = vtl_q.drops = 0;

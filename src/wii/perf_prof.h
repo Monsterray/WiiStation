@@ -31,10 +31,12 @@ void perf_datetime(char *buf, int size);
  * build for long sessions on a real console. No on-screen debug text, and no SD write from
  * the emulator thread: perf.log lines go to a RAM queue that the heartbeat thread appends to
  * sd:/wiistation/debuglogs/play.log (src/wii/play_log.c). Every other build writes perf.log
- * directly, as before. */
+ * directly, as before. The other debug files go to WS_DEBUG_DIR (ws_paths.h): debuglogs/ in
+ * the play build, the root of sd:/wiistation/ in every other. */
 #ifndef PERF_PLAY
 #define PERF_PLAY 0
 #endif
+#include "ws_paths.h"   /* WS_DEBUG_DIR */
 #if PERF_PLAY
 #include <stdio.h>
 FILE *perf_log_open(void);        /* a memory stream; NULL while another is open */
@@ -44,10 +46,8 @@ void play_drain(void);            /* write what is queued (heartbeat thread, saf
 void play_boot(void);             /* hb_start(): the folder, the boot line, a kept crash report */
 void play_session_begin(const char *game_id, const char *file);   /* loadISO() */
 void play_session_end(const char *why);   /* SysClose(), the chain's end */
-#define PERF_DIR "sd:/wiistation/debuglogs/"   /* the other debug files it can write */
 #else
-#define PERF_DIR "sd:/wiistation/"
-#define perf_log_open() fopen("sd:/wiistation/perf.log", "a")
+#define perf_log_open() fopen(WS_DEBUG_DIR "perf.log", "a")
 #define perf_log_close(f) fclose(f)
 #define play_session_begin(id, file) ((void)0)
 #define play_session_end(why) ((void)0)

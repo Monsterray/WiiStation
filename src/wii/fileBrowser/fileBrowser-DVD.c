@@ -41,7 +41,7 @@
 #include "fileBrowser-libfat.h"
 #include "fileBrowser-DVD.h"
 #include "../hb_probe.h"
-#include "../perf_prof.h"   /* PERF_DIR */
+#include "../perf_prof.h"   /* WS_DEBUG_DIR (ws_paths.h) */
 
 extern void SysPrintf(const char *fmt, ...);
 
@@ -62,7 +62,7 @@ static void dvd_note(const char *fmt, ...)
 	SysPrintf("%s", line);
 #ifdef PERF_PROF
 	{
-		FILE *f = fopen(PERF_DIR "dvd.log", "a");
+		FILE *f = fopen(WS_DEBUG_DIR "dvd.log", "a");
 		if (f) {
 			fputs(line, f);
 			fclose(f);
