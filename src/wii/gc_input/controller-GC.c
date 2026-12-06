@@ -324,6 +324,7 @@ static void refreshAvailable(void);
 
 controller_t controller_GC =
 	{ 'G',
+	  PADTYPE_GAMECUBE,
 	  _GetKeys,
 	  assign,
 	  pause,

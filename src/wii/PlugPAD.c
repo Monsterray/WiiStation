@@ -442,18 +442,7 @@ void auto_assign_controllers(void)
 			if(w == 4) continue;
 
 			assign_controller(v, type, w);
-			if (type == &controller_GC)
-			{
-				padType[v] = PADTYPE_GAMECUBE;
-			}
-			else if (type == &controller_HidGC)
-			{
-				padType[v] = PADTYPE_HID;
-			}
-			else
-			{
-				padType[v] = PADTYPE_WII;
-			}
+			padType[v] = type->padtype;
 			padAssign[v] = w;
 
 			// Don't assign the same controller twice

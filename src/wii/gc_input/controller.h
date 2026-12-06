@@ -162,6 +162,8 @@ typedef struct HidController
 typedef struct {
 	// Identifier used in configuration file names
 	char identifier;
+	// The family a port it drives gets in padType[] (PADTYPE_GAMECUBE, _WII or _HID, wiiSXconfig.h)
+	int padtype;
 	// Call GetKeys to read in BUTTONS for a controller of this type
 	// You should pass in controller num for this type
 	//   Not for the player number assigned
@@ -322,6 +324,8 @@ controller_t *assign_port_as(int wv, int type, int w);   /* PlugPAD.c */
 /* PlugPAD.c: the seat shown by the menu marker of a physical controller (kind: MARK_* in
  * libgui/FocusMarks.h): player number 1..8 and label, or 0 and "-" for no seat */
 int pad_menu_seat(int kind, int chan, char label[4]);
+/* PlugPAD.c: the Wii Remote channel that is the light gun or mouse of seat wv (0..9), or -1 */
+int pad_gun_chan(int wv);
 
 // List of all the defined controller_t's
 #if defined(WII) && !defined(NO_BT)

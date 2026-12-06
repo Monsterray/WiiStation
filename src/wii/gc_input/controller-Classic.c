@@ -217,6 +217,7 @@ static void refreshAvailable(void);
 
 controller_t controller_Classic =
 	{ 'C',
+	  PADTYPE_WII,
 	  _GetKeys,
 	  assign,
 	  pause,

@@ -234,6 +234,7 @@ static void assign(int p, int v){
 
 controller_t controller_HidGC =
     { 'H',
+      PADTYPE_HID,
       _GetKeys,
       assign,
       pause,

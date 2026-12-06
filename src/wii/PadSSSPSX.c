@@ -475,76 +475,68 @@ static void UpdateState (const int pad) //Note: pad = 0 or 1
 		}
 	}
 
-	if (lightGun && padLightgun[pad]){
-		if (virtualControllers[Control].control == &controller_Wiimote ||
-			virtualControllers[Control].control == &controller_WiimoteNunchuk){
-				if (lightGun == LIGHTGUN_GUNCON){
-					global.padID[pad] = 0x63;
-					/* This channel's data. It used to say WPAD_Data(0) and then index the
-					 * result, which happens to work because WPAD_Data returns a pointer
-					 * into libogc's array -- but it reads like a mistake. */
-					const struct ir_t *ir = pad_ir(virtualControllers[Control].number);
-					if(screenMode == 2)	cursorX = ((ir->x*848/640 - 104)/1.72) + 75;
-					else cursorX = (ir->x/1.72) + 75;
+	const int gun = pad_gun_chan(pad);   /* the Wii Remote that is this seat's gun or mouse, or -1 */
+	if (gun >= 0){
+		if (lightGun == LIGHTGUN_GUNCON){
+			global.padID[pad] = 0x63;
+			/* This channel's data. It used to say WPAD_Data(0) and then index the
+			 * result, which happens to work because WPAD_Data returns a pointer
+			 * into libogc's array -- but it reads like a mistake. */
+			const struct ir_t *ir = pad_ir(gun);
+			if(screenMode == 2)	cursorX = ((ir->x*848/640 - 104)/1.72) + 75;
+			else cursorX = (ir->x/1.72) + 75;
 
-					cursorY = (ir->y/2) + (Config.PsxType ? 48 : 25);
+			cursorY = (ir->y/2) + (Config.PsxType ? 48 : 25);
 
-					if (!ir->valid){
-						cursorX = 0x1;
-						cursorY = 0xA;
-					}
-				}
-				else if (lightGun == LIGHTGUN_MOUSE){
-					curMouse = virtualControllers[Control].number;
-					global.padID[pad] = 0x12;
-					/* gMouse: this remote was read in this vblank (pad_vblank clears it), so a
-					 * second poll in the same frame gets the same movement */
-					if (!gMouse[curMouse]){
-						const struct ir_t *ir = pad_ir(curMouse);
-
-						if(screenMode == 2)	cursorX = ir->x*848/640 - 104;
-						else cursorX = ir->x;
-						tempcursorX[curMouse] = cursorX;
-						sensitivity = virtualControllers[Control].config->sensitivity;
-						if (sensitivity < 0.1) sensitivity = 1.0;
-						cursorX = (cursorX - oldcursorX[curMouse]) * sensitivity;
-						if (cursorX > 127) cursorX = 127;
-						if (cursorX < -128) cursorX = -128;
-
-						cursorY = ir->y;
-						tempcursorY[curMouse] = cursorY;
-						cursorY = (cursorY - oldcursorY[curMouse]) * sensitivity;
-						if (cursorY > 127) cursorY = 127;
-						if (cursorY < -128) cursorY = -128;
-
-						cursorX = (cursorX & 0xFF) | (cursorY<<8);
-
-						oldcursorX[curMouse] = tempcursorX[curMouse];
-						oldcursorY[curMouse] = tempcursorY[curMouse];
-
-						if (!ir->valid){
-							cursorX = 0;
-						}
-						tempcursorX[curMouse] = cursorX;   /* the second poll's: no movement either */
-						gMouse[curMouse] = 1;
-					}
-					else{
-						cursorX = tempcursorX[curMouse];
-					}
-				}
-
-				else
-					global.padID[pad] = 0x31;
+			if (!ir->valid){
+				cursorX = 0x1;
+				cursorY = 0xA;
 			}
-		else{
-			if ((global.padID[pad] == 0x31) || (global.padID[pad] == 0x63) || (global.padID[pad] == 0x12))
-			PADsetMode( pad, power_on_mode());   /* back from a light gun: a pad again, as at power-on */
 		}
+		else if (lightGun == LIGHTGUN_MOUSE){
+			curMouse = gun;
+			global.padID[pad] = 0x12;
+			/* gMouse: this remote was read in this vblank (pad_vblank clears it), so a
+			 * second poll in the same frame gets the same movement */
+			if (!gMouse[curMouse]){
+				const struct ir_t *ir = pad_ir(curMouse);
+
+				if(screenMode == 2)	cursorX = ir->x*848/640 - 104;
+				else cursorX = ir->x;
+				tempcursorX[curMouse] = cursorX;
+				sensitivity = virtualControllers[Control].config->sensitivity;
+				if (sensitivity < 0.1) sensitivity = 1.0;
+				cursorX = (cursorX - oldcursorX[curMouse]) * sensitivity;
+				if (cursorX > 127) cursorX = 127;
+				if (cursorX < -128) cursorX = -128;
+
+				cursorY = ir->y;
+				tempcursorY[curMouse] = cursorY;
+				cursorY = (cursorY - oldcursorY[curMouse]) * sensitivity;
+				if (cursorY > 127) cursorY = 127;
+				if (cursorY < -128) cursorY = -128;
+
+				cursorX = (cursorX & 0xFF) | (cursorY<<8);
+
+				oldcursorX[curMouse] = tempcursorX[curMouse];
+				oldcursorY[curMouse] = tempcursorY[curMouse];
+
+				if (!ir->valid){
+					cursorX = 0;
+				}
+				tempcursorX[curMouse] = cursorX;   /* the second poll's: no movement either */
+				gMouse[curMouse] = 1;
+			}
+			else{
+				cursorX = tempcursorX[curMouse];
+			}
+		}
+
+		else
+			global.padID[pad] = 0x31;
 	}
-	else{
-		if ((global.padID[pad] == 0x31) || (global.padID[pad] == 0x63) || (global.padID[pad] == 0x12))
-		PADsetMode( pad, power_on_mode());
-	}
+	else if ((global.padID[pad] == 0x31) || (global.padID[pad] == 0x63) || (global.padID[pad] == 0x12))
+		PADsetMode( pad, power_on_mode());   /* back from a light gun: a pad again, as at power-on */
 #endif
 
 	/* ControllerType Analog is a DualShock: digital at power-on (SSS_PADopen), and the game
@@ -581,11 +573,10 @@ static void UpdateState (const int pad) //Note: pad = 0 or 1
 		 * nobody can reach while aiming. With the plain remote the mapping gives A and B
 		 * no PlayStation button at all, so a light gun had no trigger and no fire.
 		 * The fields are active low: 0 is pressed. */
-		if (lightGun == LIGHTGUN_GUNCON && padLightgun[pad] &&
-		    (virtualControllers[Control].control == &controller_Wiimote ||
-		     virtualControllers[Control].control == &controller_WiimoteNunchuk))
+		const int gun_chan = pad_gun_chan(pad);
+		if (lightGun == LIGHTGUN_GUNCON && gun_chan >= 0)
 		{
-			u32 held = WPAD_ButtonsHeld(virtualControllers[Control].number);
+			u32 held = WPAD_ButtonsHeld(gun_chan);
 
 			PAD_Data.btns.CIRCLE_BUTTON = (held & WPAD_BUTTON_B) ? 0 : 1;   /* trigger */
 			PAD_Data.btns.START_BUTTON  = (held & WPAD_BUTTON_A) ? 0 : 1;   /* gun A */

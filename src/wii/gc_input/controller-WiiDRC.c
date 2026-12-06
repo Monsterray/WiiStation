@@ -154,6 +154,7 @@ static void refreshAvailable(void);
 controller_t controller_WiiUGamepad =
 { 
 	'D', //for DRC I guess
+	PADTYPE_WII,
 	_GetKeys,
 	assign,
 	pause,

@@ -155,6 +155,7 @@ static void refreshAvailable(void);
 controller_t controller_WiiUPro =
 { 
 	'P',
+	PADTYPE_WII,
 	_GetKeys,
 	assign,
 	pause,

@@ -314,6 +314,7 @@ static void refreshAvailableWMN(void);
 
 controller_t controller_Wiimote =
 	{ 'W',
+	  PADTYPE_WII,
 	  GetKeysWM,
 	  assign,
 	  pause,
@@ -357,6 +358,7 @@ controller_t controller_Wiimote =
 
 controller_t controller_WiimoteNunchuk =
 	{ 'N',
+	  PADTYPE_WII,
 	  GetKeysWMN,
 	  assign,
 	  pause,
