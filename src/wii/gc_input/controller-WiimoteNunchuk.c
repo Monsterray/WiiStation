@@ -104,21 +104,16 @@ static button_t menu_combos[] = {
 	{ 2, WPAD_BUTTON_HOME, "Home" },
 };
 
-/* Screenshot combinations, entry 0 is Off. Start is in none of them, so the game does not pause.
- * Entry 1 is the default. No menu combination may lie inside one of these (Configure Buttons
- * refuses it). */
+/* Screenshot and ANALOG button combinations: controller.h (controller_t) has the rules. The Wii
+ * Remote alone and with the Nunchuk share these lists. */
 static button_t screenshot_combos[] = {
-	{ 0, 0,                                                  "Off" },
+	COMBO_OFF,
 	{ 1, WPAD_BUTTON_A|WPAD_BUTTON_B|WPAD_BUTTON_1, "A+B+1" },
 	{ 2, WPAD_BUTTON_A|WPAD_BUTTON_B,                "A+B" },
 };
 
-/* ANALOG button combinations (PadSSSPSX.c analog_button), entry 0 is Off, entry 1 the default:
- * the screenshot's pair with another button. While one is held the game sees no buttons, so
- * its Start does not pause. Configure Buttons keeps it apart from the menu, fast-forward and
- * screenshot combinations. */
 static button_t analog_combos[] = {
-	{ 0, 0, "Off" },
+	COMBO_OFF,
 	{ 1, WPAD_BUTTON_A|WPAD_BUTTON_B|WPAD_BUTTON_2, "A+B+2" },
 };
 
@@ -158,49 +153,13 @@ static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config,
 {
 	wpad_scan_if_needed();
 	WPADData* wpad = WPAD_Data(Control);
-	BUTTONS* c = Keys;
-	memset(c, 0, sizeof(BUTTONS));
-	//Reset buttons & sticks
-	c->btns.All = 0xFFFF;
-	c->leftStickX = c->leftStickY = c->rightStickX = c->rightStickY = 128;
+	controller_keys_rest(Keys);
 
 	// Only use a connected nunchuck controller
 	if(!available(Control))
 		return 0;
 
-	unsigned int b = getButtons(wpad);
-	inline int isHeld(button_tp button){
-		return (b & button->mask) == button->mask ? 0 : 1;
-	}
-	
-	c->btns.SQUARE_BUTTON    = isHeld(config->SQU);
-	c->btns.CROSS_BUTTON     = isHeld(config->CRO);
-	c->btns.CIRCLE_BUTTON    = isHeld(config->CIR);
-	c->btns.TRIANGLE_BUTTON  = isHeld(config->TRI);
-
-	c->btns.R1_BUTTON    = isHeld(config->R1);
-	c->btns.L1_BUTTON    = isHeld(config->L1);
-	c->btns.R2_BUTTON    = isHeld(config->R2);
-	c->btns.L2_BUTTON    = isHeld(config->L2);
-
-	c->btns.L_DPAD       = isHeld(config->DL);
-	c->btns.R_DPAD       = isHeld(config->DR);
-	c->btns.U_DPAD       = isHeld(config->DU);
-	c->btns.D_DPAD       = isHeld(config->DD);
-
-	c->btns.START_BUTTON  = isHeld(config->START);
-	c->btns.R3_BUTTON    = isHeld(config->R3);
-	c->btns.L3_BUTTON    = isHeld(config->L3);
-	c->btns.SELECT_BUTTON = isHeld(config->SELECT);
-
-	controller_sticks(c, Control, config, read_stick);
-
-	// Return 1 if exit, 2 if fastforward
-	if (!isHeld(config->exit)) return 1;
-	if (!isHeld(config->fastf)) return 2;
-	screenshot_poll(Control, config->screenshot && config->screenshot->mask && !isHeld(config->screenshot));
-	analog_poll(config->analog && config->analog->mask && !isHeld(config->analog));
-	return 0;
+	return controller_map_keys(Keys, Control, config, getButtons(wpad), controller_mask_held, read_stick);
 }
 
 static int checkType(int Control, int type){
@@ -362,16 +321,12 @@ controller_t controller_Wiimote =
 	  rumble,
 	  refreshAvailableWM,
 	  {0, 0, 0, 0},
-	  NUM_WIIMOTE_BUTTONS,
+	  NUM_WIIMOTE_BUTTONS,   /* the remote's own: the Nunchuk's C, Z and stick come after them */
 	  buttons,
-	  sizeof(analog_sources_wm)/sizeof(analog_sources_wm[0]),
-	  analog_sources_wm,
-	  sizeof(menu_combos)/sizeof(menu_combos[0]),
-	  menu_combos,
-	  sizeof(screenshot_combos)/sizeof(screenshot_combos[0]),
-	  screenshot_combos,
-	  sizeof(analog_combos)/sizeof(analog_combos[0]),
-	  analog_combos,
+	  CONTROLLER_LIST(analog_sources_wm),
+	  CONTROLLER_LIST(menu_combos),
+	  CONTROLLER_LIST(screenshot_combos),
+	  CONTROLLER_LIST(analog_combos),
 	  { .SQU        = &buttons[0],  // None
 	    .CRO        = &buttons[10], // 1
 	    .CIR        = &buttons[11], // 2
@@ -409,16 +364,11 @@ controller_t controller_WiimoteNunchuk =
 	  rumble,
 	  refreshAvailableWMN,
 	  {0, 0, 0, 0},
-	  sizeof(buttons)/sizeof(buttons[0]),
-	  buttons,
-	  sizeof(analog_sources_wmn)/sizeof(analog_sources_wmn[0]),
-	  analog_sources_wmn,
-	  sizeof(menu_combos)/sizeof(menu_combos[0]),
-	  menu_combos,
-	  sizeof(screenshot_combos)/sizeof(screenshot_combos[0]),
-	  screenshot_combos,
-	  sizeof(analog_combos)/sizeof(analog_combos[0]),
-	  analog_combos,
+	  CONTROLLER_LIST(buttons),
+	  CONTROLLER_LIST(analog_sources_wmn),
+	  CONTROLLER_LIST(menu_combos),
+	  CONTROLLER_LIST(screenshot_combos),
+	  CONTROLLER_LIST(analog_combos),
 	  { .SQU        = &buttons[2], // D Left
 	    .CRO        = &buttons[4], // D Down
 	    .CIR        = &buttons[3], // D Right

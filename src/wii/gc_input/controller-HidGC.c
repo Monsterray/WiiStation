@@ -104,22 +104,17 @@ static button_t menu_combos[] = {
     RAW_ALL(3)   /* one HID input alone: a Home button, a 13th button */
 };
 
-/* Screenshot combinations, entry 0 is Off. Start is in none of them, so the game does not pause.
- * Entry 1 is the default. No menu combination may lie inside one of these (Configure Buttons
- * refuses it). */
+/* Screenshot and ANALOG button combinations: controller.h (controller_t) has the rules. This pad's
+ * lists also take any one HID input alone (RAW_ALL). */
 static button_t screenshot_combos[] = {
-    { 0, 0,                                              "Off" },
+    COMBO_OFF,
     { 1, PAD_TRIGGER_L|PAD_TRIGGER_R|PAD_BUTTON_SELECT, "L2+R2+Sel" },
     { 2, PAD_TRIGGER_L|PAD_TRIGGER_R,                    "L2+R2" },
     RAW_ALL(3)
 };
 
-/* ANALOG button combinations (PadSSSPSX.c analog_button), entry 0 is Off, entry 1 the default:
- * the screenshot's pair with another button. While one is held the game sees no buttons, so
- * its Start does not pause. Configure Buttons keeps it apart from the menu, fast-forward and
- * screenshot combinations. */
 static button_t analog_combos[] = {
-    { 0, 0, "Off" },
+    COMBO_OFF,
     { 1, PAD_TRIGGER_L|PAD_TRIGGER_R|PAD_BUTTON_START, "L2+R2+Start" },
     RAW_ALL(2)
 };
@@ -206,11 +201,7 @@ static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config)
 {
     refreshAvailable();
 
-    BUTTONS* c = Keys;
-    memset(c, 0, sizeof(BUTTONS));
-    //Reset buttons & sticks
-    c->btns.All = 0xFFFF;
-    c->leftStickX = c->leftStickY = c->rightStickX = c->rightStickY = 128;
+    controller_keys_rest(Keys);
 
     if (!controller_HidGC.available[Control]) return 0;
 
@@ -221,45 +212,8 @@ static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config)
     /* Instant Trigger: the pad's analog triggers (PADStatus triggerL and triggerR, 0..255; both layouts fill them) */
     if (trigger_pressed(&trigger_latch[0], b & PAD_TRIGGER_L, Pad[0].triggerL, instantTrigger)) b |= PAD_TRIGGER_L;
     if (trigger_pressed(&trigger_latch[1], b & PAD_TRIGGER_R, Pad[0].triggerR, instantTrigger)) b |= PAD_TRIGGER_R;
-    inline int isHeld(button_tp button){
-        return hidgc_held(button, b) ? 0 : 1;
-    }
-
-    c->btns.SQUARE_BUTTON    = isHeld(config->SQU);
-    c->btns.CROSS_BUTTON     = isHeld(config->CRO);
-    c->btns.CIRCLE_BUTTON    = isHeld(config->CIR);
-    c->btns.TRIANGLE_BUTTON  = isHeld(config->TRI);
-
-    c->btns.R1_BUTTON    = isHeld(config->R1);
-    c->btns.L1_BUTTON    = isHeld(config->L1);
-    c->btns.R2_BUTTON    = isHeld(config->R2);
-    c->btns.L2_BUTTON    = isHeld(config->L2);
-
-    c->btns.L_DPAD       = isHeld(config->DL);
-    c->btns.R_DPAD       = isHeld(config->DR);
-    c->btns.U_DPAD       = isHeld(config->DU);
-    c->btns.D_DPAD       = isHeld(config->DD);
-
-    c->btns.START_BUTTON  = isHeld(config->START);
-    c->btns.R3_BUTTON    = isHeld(config->R3);
-    c->btns.L3_BUTTON    = isHeld(config->L3);
-    c->btns.SELECT_BUTTON = isHeld(config->SELECT);
-
-    controller_sticks(c, Control, config, read_stick);
-
-    // Return 1 if exit, 2 if fastforward
-    if (!isHeld(config->exit))
-    {
-        return 1;
-    }
-    if (!isHeld(config->fastf))
-    {
-        return 2;
-    }
-    screenshot_poll(Control, config->screenshot && config->screenshot->mask && !isHeld(config->screenshot));
-    analog_poll(config->analog && config->analog->mask && !isHeld(config->analog));
-
-    return 0;
+    /* hidgc_held: an entry may name a HID input by number (Btn 13, Hat Up ...) */
+    return controller_map_keys(Keys, Control, config, b, hidgc_held, read_stick);
 }
 
 static u32* MotorCommand = (u32*)(HID_MEM2_MOTOR_CMD);
@@ -287,16 +241,11 @@ controller_t controller_HidGC =
       rumble,
       refreshAvailable,
       {0, 0, 0, 0},
-      sizeof(buttons)/sizeof(buttons[0]),
-      buttons,
-      sizeof(analog_sources)/sizeof(analog_sources[0]),
-      analog_sources,
-      sizeof(menu_combos)/sizeof(menu_combos[0]),
-      menu_combos,
-      sizeof(screenshot_combos)/sizeof(screenshot_combos[0]),
-      screenshot_combos,
-      sizeof(analog_combos)/sizeof(analog_combos[0]),
-      analog_combos,
+      CONTROLLER_LIST(buttons),
+      CONTROLLER_LIST(analog_sources),
+      CONTROLLER_LIST(menu_combos),
+      CONTROLLER_LIST(screenshot_combos),
+      CONTROLLER_LIST(analog_combos),
       { .SQU        = &buttons[9],  // A
         .CRO        = &buttons[10], // B
         .CIR        = &buttons[11], // X

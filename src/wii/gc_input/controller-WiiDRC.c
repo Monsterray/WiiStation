@@ -62,21 +62,16 @@ static button_t menu_combos[] = {
 		{ 2, WIIDRC_BUTTON_HOME, "Home" },
 };
 
-/* Screenshot combinations, entry 0 is Off. Start is in none of them, so the game does not pause.
- * Entry 1 is the default. No menu combination may lie inside one of these (Configure Buttons
- * refuses it). */
+/* Screenshot and ANALOG button combinations: controller.h (controller_t) has the rules. This pad
+ * has stick buttons, so its ANALOG list adds LS+RS. */
 static button_t screenshot_combos[] = {
-	{ 0, 0,                                              "Off" },
+	COMBO_OFF,
 	{ 1, WIIDRC_BUTTON_L|WIIDRC_BUTTON_R|WIIDRC_BUTTON_ZL, "L+R+ZL" },
 	{ 2, WIIDRC_BUTTON_L|WIIDRC_BUTTON_R,                   "L+R" },
 };
 
-/* ANALOG button combinations (PadSSSPSX.c analog_button), entry 0 is Off, entry 1 the default:
- * the screenshot's pair with another button. While one is held the game sees no buttons, so
- * its Start does not pause. Configure Buttons keeps it apart from the menu, fast-forward and
- * screenshot combinations. */
 static button_t analog_combos[] = {
-	{ 0, 0, "Off" },
+	COMBO_OFF,
 	{ 1, WIIDRC_BUTTON_L|WIIDRC_BUTTON_R|WIIDRC_BUTTON_ZR, "L+R+ZR" },
 	{ 2, (WIIDRC_EXTRA_BUTTON_L3|WIIDRC_EXTRA_BUTTON_R3)<<24, "LS+RS" },
 };
@@ -146,48 +141,12 @@ static int read_stick(int Control, const button_t *source, float *x, float *y)
 static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config)
 {
 	wpad_scan_if_needed();
-	BUTTONS* c = Keys;
-	memset(c, 0, sizeof(BUTTONS));
-	//Reset buttons & sticks
-	c->btns.All = 0xFFFF;
-	c->leftStickX = c->leftStickY = c->rightStickX = c->rightStickY = 128;
+	controller_keys_rest(Keys);
 
 	if (available(Control) == 0)
 		return 0;
 
-	unsigned int b = getButtons(Control);
-	inline int isHeld(button_tp button){
-		return (b & button->mask) == button->mask ? 0 : 1;
-	}
-
-	c->btns.SQUARE_BUTTON = isHeld(config->SQU);
-	c->btns.CROSS_BUTTON = isHeld(config->CRO);
-	c->btns.CIRCLE_BUTTON = isHeld(config->CIR);
-	c->btns.TRIANGLE_BUTTON = isHeld(config->TRI);
-
-	c->btns.R1_BUTTON = isHeld(config->R1);
-	c->btns.L1_BUTTON = isHeld(config->L1);
-	c->btns.R2_BUTTON = isHeld(config->R2);
-	c->btns.L2_BUTTON = isHeld(config->L2);
-
-	c->btns.L_DPAD = isHeld(config->DL);
-	c->btns.R_DPAD = isHeld(config->DR);
-	c->btns.U_DPAD = isHeld(config->DU);
-	c->btns.D_DPAD = isHeld(config->DD);
-
-	c->btns.START_BUTTON = isHeld(config->START);
-	c->btns.R3_BUTTON = isHeld(config->R3);
-	c->btns.L3_BUTTON = isHeld(config->L3);
-	c->btns.SELECT_BUTTON = isHeld(config->SELECT);
-
-	controller_sticks(c, Control, config, read_stick);
-
-	// Return 1 if exit, 2 if fastforward
-	if (!isHeld(config->exit)) return 1;
-	if (!isHeld(config->fastf)) return 2;
-	screenshot_poll(Control, config->screenshot && config->screenshot->mask && !isHeld(config->screenshot));
-	analog_poll(config->analog && config->analog->mask && !isHeld(config->analog));
-	return 0;
+	return controller_map_keys(Keys, Control, config, getButtons(Control), controller_mask_held, read_stick);
 }
 
 static void refreshAvailable(void);
@@ -202,16 +161,11 @@ controller_t controller_WiiUGamepad =
 	rumble,
 	refreshAvailable,
 	{ 0, 0, 0, 0 },
-	sizeof(buttons) / sizeof(buttons[0]),
-	buttons,
-	sizeof(analog_sources) / sizeof(analog_sources[0]),
-	analog_sources,
-	sizeof(menu_combos) / sizeof(menu_combos[0]),
-	menu_combos,
-	sizeof(screenshot_combos)/sizeof(screenshot_combos[0]),
-	screenshot_combos,
-	sizeof(analog_combos)/sizeof(analog_combos[0]),
-	analog_combos,
+	CONTROLLER_LIST(buttons),
+	CONTROLLER_LIST(analog_sources),
+	CONTROLLER_LIST(menu_combos),
+	CONTROLLER_LIST(screenshot_combos),
+	CONTROLLER_LIST(analog_combos),
 	{ 
 		.SQU = &buttons[12], // Y
 		.CRO = &buttons[10], // B

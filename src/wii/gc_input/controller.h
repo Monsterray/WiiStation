@@ -29,6 +29,7 @@
 #define CONTROLLER_H
 
 #include <stdio.h>
+#include <string.h>
 
 #include "../ogc_compat.h"  /* TRUE/FALSE/BOOL on libogc v3 */
 #include "psx_analog.h"     /* psx_analog(), apply_sensitivity() -- the stick path */
@@ -189,12 +190,17 @@ typedef struct {
 	button_t* analog_sources;
 	// Number of menu combos available for this controller type
 	int num_menu_combos;
-	// Pointer to analog sources for this controller type
+	// The menu combinations (the menu and fast-forward entries of a mapping pick from them)
 	button_t* menu_combos;
-	// Number of screenshot combinations (entry 0 is Off) and the list itself
+	// Screenshot combinations: entry 0 is Off (COMBO_OFF), entry 1 the default. Start is in none
+	// of them, so the game does not pause. No menu combination may lie inside one of these
+	// (Configure Buttons refuses it).
 	int num_screenshot_combos;
 	button_t* screenshot_combos;
-	// Number of ANALOG button combinations (entry 0 is Off) and the list itself
+	// ANALOG button combinations (PadSSSPSX.c analog_button): entry 0 is Off, entry 1 the default,
+	// the screenshot's pair with another button. While one is held the game sees no buttons, so
+	// its Start does not pause. Configure Buttons keeps it apart from the menu, fast-forward and
+	// screenshot combinations.
 	int num_analog_combos;
 	button_t* analog_combos;
 	// Default controller mapping
@@ -207,6 +213,11 @@ typedef struct {
 	// config_default until Save on Default overwrites it)
 	controller_config_t config_slot[6];
 } controller_t;
+
+/* A list and its length, in the order controller_t takes them */
+#define CONTROLLER_LIST(list) (int)(sizeof(list) / sizeof((list)[0])), (list)
+/* Entry 0 of the screenshot and ANALOG combination lists */
+#define COMBO_OFF { 0, 0, "Off" }
 
 typedef struct _virtualControllers_t {
 	BOOL          inUse;   // This virtual controller is being controlled
@@ -239,6 +250,61 @@ extern int pad_probing;
 /* PadSSSPSX.c: a driver reports whether the ANALOG combination is held each time it reads a
  * pad; the PlayStation pad being read presses its ANALOG button when it goes down. */
 void analog_poll(int held);
+
+/* ---- The end of every driver's GetKeys ----
+ *
+ * A driver reads its hardware into one bit mask b (its buttons, its stick directions, anything
+ * else its button_t entries name), then calls controller_map_keys with a held() test for one
+ * entry. Every driver but the USB pad uses controller_mask_held; the USB pad's entries may name a
+ * HID input by number, so it passes hidgc_held. */
+typedef int (*held_fn)(const button_t *bt, u32 b);
+
+/* Every bit of the entry is in b. "None" (mask ~0) never is; an Off combination (mask 0) always
+ * is, which is why the screenshot and ANALOG tests below check the mask first. */
+static inline int controller_mask_held(const button_t *bt, u32 b) { return (b & bt->mask) == bt->mask; }
+
+/* The PlayStation pad at rest: no button pressed (the bits are active low), the sticks centred */
+static inline void controller_keys_rest(BUTTONS *c)
+{
+	memset(c, 0, sizeof(BUTTONS));
+	c->btns.All = 0xFFFF;
+	c->leftStickX = c->leftStickY = c->rightStickX = c->rightStickY = 128;
+}
+
+/* The 16 PlayStation buttons from the mapping, both sticks, then the combinations. Returns 1 when
+ * the menu combination is held, 2 for fast-forward; else reports the screenshot and ANALOG
+ * combinations (screenshot_poll, analog_poll) and returns 0. */
+static inline int controller_map_keys(BUTTONS *c, int chan, const controller_config_t *config,
+                                      u32 b, held_fn held, stick_read_fn read)
+{
+#define MAP_KEY(field, entry) c->btns.field = held(config->entry, b) ? 0 : 1
+	MAP_KEY(SQUARE_BUTTON, SQU);
+	MAP_KEY(CROSS_BUTTON, CRO);
+	MAP_KEY(CIRCLE_BUTTON, CIR);
+	MAP_KEY(TRIANGLE_BUTTON, TRI);
+	MAP_KEY(R1_BUTTON, R1);
+	MAP_KEY(L1_BUTTON, L1);
+	MAP_KEY(R2_BUTTON, R2);
+	MAP_KEY(L2_BUTTON, L2);
+	MAP_KEY(L_DPAD, DL);
+	MAP_KEY(R_DPAD, DR);
+	MAP_KEY(U_DPAD, DU);
+	MAP_KEY(D_DPAD, DD);
+	MAP_KEY(START_BUTTON, START);
+	MAP_KEY(R3_BUTTON, R3);
+	MAP_KEY(L3_BUTTON, L3);
+	MAP_KEY(SELECT_BUTTON, SELECT);
+#undef MAP_KEY
+
+	controller_sticks(c, chan, config, read);
+
+	if (held(config->exit, b)) return 1;
+	if (held(config->fastf, b)) return 2;
+	screenshot_poll(chan, config->screenshot && config->screenshot->mask && held(config->screenshot, b));
+	analog_poll(config->analog && config->analog->mask && held(config->analog, b));
+	return 0;
+}
+
 extern const char *coop_layout_names[];
 #define COOP_STICK_L 1
 #define COOP_STICK_R 2
