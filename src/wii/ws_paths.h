@@ -5,11 +5,12 @@
  * compile time:
  *
  *   fopen(WS_ROOT "menu.log", "w")            "sd:/wiistation/menu.log"
- *   mkdir(WS_ACH_BADGES, 0777)                "sd:/wiistation/achievements/badges"
+ *   ws_mkdirs(WS_ACH_BADGES_DIR)              "sd:/wiistation/achievements/badges/" and its parents
  *   WS_USB_ROOT WS_SUB_SETTINGS_INI           "usb:/wiistation/settings.ini"
  *
- * A folder macro has no '/' at the end (mkdir, opendir); its _DIR form has one (paths of files
- * in it). WS_SUB_* name a folder or file under the root on any device, for ws_path().
+ * A folder macro has no '/' at the end (opendir, stat); its _DIR form has one (paths of files
+ * in it, and ws_mkdirs, ws_file.h, which makes a folder only when the path ends in '/').
+ * WS_SUB_* name a folder or file under the root on any device, for ws_path().
  *
  * A path built at run time goes through ws_path() / ws_pathf(): they never cut a path short.
  * When the result does not fit, they return 0 and leave out empty, so a caller opens nothing
