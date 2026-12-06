@@ -213,8 +213,10 @@ protected:
 };
 
 /* The drawing helpers the boards share (with fill(), MenuGlue.h): text from its top left (scaled down to fit maxw when
- * given), the width of a string, text centered on x, and the hint line (white on a dark band over the bottom). */
+ * given), the same in bold, the width of a string, text centered on x, and the hint line (white on a dark band over the
+ * bottom). */
 void text(int x, int y, const char *s, float scale, GXColor c, int maxw = 0);
+void textBold(int x, int y, const char *s, float scale, GXColor c);
 int width(const char *s, float scale);
 void textCenter(int x, int y, const char *s, float scale, GXColor c);
 void hintLine(Graphics &gfx, const char *hint);

@@ -37,6 +37,7 @@ static int textHeight(const char *s, float scale, void *)
 }
 
 const engine::Metrics METRICS = { textWidth, textHeight, NULL };
+const tf_font TEXT_FONT = { textWidth, NULL };
 
 Pool::Pool(Frame *owner, int capacity) : frame(owner), e(new Entry[capacity]), n(0), cap(capacity)
 {

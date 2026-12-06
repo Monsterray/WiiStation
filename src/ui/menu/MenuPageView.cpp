@@ -512,13 +512,16 @@ void text(int x, int y, const char *s, float scale, GXColor c, int maxw)
 {
 	IplFont &font = IplFont::getInstance();
 	if (maxw > 0)
-	{
-		int w = font.getStringWidth((char *)s, scale);
-		if (w > maxw)
-			scale = scale * maxw / w;
-	}
+		scale = tf_fit_scale(&TEXT_FONT, s, scale, 0.0f, maxw);
 	font.drawInit(c);
 	font.drawString(x, y, (char *)s, scale, false);
+}
+
+void textBold(int x, int y, const char *s, float scale, GXColor c)
+{
+	IplFont &font = IplFont::getInstance();
+	font.drawInit(c);
+	font.drawStringBold(x, y, (char *)s, scale, false);
 }
 
 int width(const char *s, float scale) { return IplFont::getInstance().getStringWidth((char *)s, scale); }

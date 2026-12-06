@@ -317,8 +317,7 @@ extern "C" void filterTourDraw(void)
 			         t.gpu ? ", GPU Accurate" : "");
 	}
 	IplFont_drawInit((GXColor){ 255, 255, 120, 255 });
-	IplFont_drawString(10, 60, tourText, 1.0, false);
-	IplFont_drawString(11, 60, tourText, 1.0, false);	/* bold: TextBox draws it the same way */
+	IplFont_drawStringBold(10, 60, tourText, 1.0, false);
 }
 
 enum {

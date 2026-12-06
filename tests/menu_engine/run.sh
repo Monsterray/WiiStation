@@ -39,22 +39,32 @@ bin19=$(mktemp "${TMPDIR:-/tmp}/ws_file_test.XXXXXX") || exit 2
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/recent_list_dir.XXXXXX") || exit 2
 trap 'rm -f "$bin" "$bin2" "$bin3" "$bin4" "$bin5" "$bin6" "$bin7" "$bin8" "$bin9" "$bin10" "$bin11" "$bin12" "$bin13" "$bin14" "$bin15" "$bin16" "$bin17" "$bin18" "$bin19"; rm -rf "$scratch"' EXIT
 
+case "$cxx" in *clang*) cc=clang ;; *) cc=gcc ;; esac
+
+# The menu's text cut / fit / wrap (src/ui/libgui/text_fit.c, plain C): the engine links it, and its own test
+# checks it against the copies it replaced (ASCII) and on UTF-8 texts.
+"$cc" -std=c11 -Wall -Wextra -O0 -D_CRT_SECURE_NO_WARNINGS -c -o "$scratch/text_fit.o" \
+	"$root/src/ui/libgui/text_fit.c" || exit 2
+"$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$scratch/text_fit_test" \
+	"$root/tests/text_fit_test.c" "$scratch/text_fit.o" || exit 2
+"$scratch/text_fit_test" "$root/release/sd/wiistation/fonts/En.dat"
+rc=$?
+
 "$cxx" -std=c++11 -Wall -Wextra -Wno-unused-parameter -O0 \
 	-o "$bin" \
 	"$root/tests/menu_engine_test.cpp" \
-	"$root/src/ui/menu/MenuEngine.cpp" || exit 2
+	"$root/src/ui/menu/MenuEngine.cpp" "$scratch/text_fit.o" || exit 2
 
 "$bin" "$root/release/sd/wiistation/fonts/En.dat"
-rc=$?
+rc=$((rc + $?))
 
 # The shared page tables (src/ui/menu/pages/*.h), as the Wii build compiles them, with empty hooks.
 "$cxx" -std=c++11 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -O0 -o "$bin6" \
-	"$root/tests/menu_pages_test.cpp" "$root/src/ui/menu/MenuEngine.cpp" || exit 2
+	"$root/tests/menu_pages_test.cpp" "$root/src/ui/menu/MenuEngine.cpp" "$scratch/text_fit.o" || exit 2
 "$bin6" "$root" "$root/release/sd/wiistation/fonts/En.dat"
 rc=$((rc + $?))
 
 # The explorer's format/region/disc-count classifiers (plain C, the code the Wii runs).
-case "$cxx" in *clang*) cc=clang ;; *) cc=gcc ;; esac
 "$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$bin2" \
 	"$root/tests/explorer_info_test.c" \
 	"$root/src/wii/fileBrowser/explorer_info.c" \
@@ -242,10 +252,6 @@ rc=$((rc + $?))
 "$bin16"
 rc=$((rc + $?))
 
-# The achievement title cutters' step (src/ui/utf8_cut.h): accented, CJK and 4-byte titles never cut inside a character.
-"$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$scratch/utf8_cut_test" "$root/tests/utf8_cut_test.c" || exit 2
-"$scratch/utf8_cut_test"
-rc=$((rc + $?))
 
 # The .sub read cache (sub_cache.c) against direct reads of every sector, window reads, a failed window.
 "$cc" -std=c11 -Wall -Wextra -O2 -o "$bin13" \

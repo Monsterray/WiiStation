@@ -946,6 +946,12 @@ int IplFont::getStringHeight(char *string, float scale)
     return (int)(CH_FONT_HEIGHT * scale);
 }
 
+void IplFont::drawStringBold(int x, int y, char *string, float scale, bool centered)
+{
+    drawString(x, y, string, scale, centered);
+    drawString(x + 1, y, string, scale, centered);
+}
+
 } //namespace menu
 
 extern "C" {
@@ -957,6 +963,11 @@ void IplFont_drawInit(GXColor fontColor)
 void IplFont_drawString(int x, int y, char *string, float scale, bool centered)
 {
     menu::IplFont::getInstance().drawString(x, y, string, scale, centered);
+}
+
+void IplFont_drawStringBold(int x, int y, char *string, float scale, bool centered)
+{
+    menu::IplFont::getInstance().drawStringBold(x, y, string, scale, centered);
 }
 
 int IplFont_getStringWidth(char *string, float scale)

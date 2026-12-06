@@ -27,6 +27,7 @@
 #include "FocusManager.h"
 #include "InputManager.h"
 #include "IPLFont.h"
+#include "text_fit.h"
 #include <stdio.h>
 #include "../../wii/hb_probe.h"
 
@@ -73,59 +74,18 @@ static char FRAME_STRINGS[2][7] =
 #define MESSAGEBOX_TEXT_WIDTH 512
 char messageBoxText[MESSAGEBOX_TEXT_WIDTH];
 
+static int fontWidth(const char *s, float scale, void *)
+{
+	return IplFont::getInstance().getStringWidth((char *)s, scale);
+}
+static const tf_font FONT = { fontWidth, NULL };
+
 /* Wrap messageBoxText to the box: each line is cut by its measured width in the menu font (the
  * box is 560 wide). A line breaks at the last space that fits, else after the last '/', else
- * inside the word (a long path, never in the middle of a UTF-8 character). */
+ * inside the word (a long path, never in the middle of a UTF-8 character): text_fit.h tf_line. */
 static void wrapInto(const char *src, char *out, int cap, int maxW, float scale = 1.0f)
 {
-	char tmp[MESSAGEBOX_TEXT_WIDTH];
-	int o = 0;
-	const char *p = src;
-
-	while (1)
-	{
-		const char *e = strchr(p, '\n');
-		int len = e ? (int)(e - p) : (int)strlen(p);
-		while (len > 0)
-		{
-			int n = 0, sp = -1, sl = -1;
-			memcpy(tmp, p, len); tmp[len] = '\0';
-			if (IplFont::getInstance().getStringWidth(tmp, scale) <= maxW)
-				n = len;
-			else
-			{
-				for (int i = 1; i <= len; i++)
-				{
-					tmp[i] = '\0';
-					if ((p[i] & 0xC0) == 0x80) { tmp[i] = p[i]; continue; }
-					if (IplFont::getInstance().getStringWidth(tmp, scale) > maxW) break;
-					n = i;
-					tmp[i] = p[i];
-				}
-				if (n < 1) n = 1;
-				for (int i = 0; i < n; i++)
-				{
-					if (p[i] == ' ') sp = i;
-					if (p[i] == '/') sl = i + 1;
-				}
-				if (p[n] == ' ') sp = n;
-				if (sp > 0) n = sp;
-				else if (sl > 0) n = sl;
-			}
-			if (o + n + 2 >= cap) { n = 0; len = 0; break; }
-			memcpy(out + o, p, n); o += n;
-			p += n; len -= n;
-			if (len > 0)
-			{
-				out[o++] = '\n';
-				if (*p == ' ') { p++; len--; }
-			}
-		}
-		if (!e || o + 2 >= cap) break;
-		out[o++] = '\n';
-		p = e + 1;
-	}
-	out[o] = '\0';
+	tf_wrap_text(&FONT, src, scale, maxW, out, (size_t)cap);
 }
 
 static void wrapMessage()
@@ -153,13 +113,6 @@ static int infoCount, infoValueX;
 struct InfoLine { char text[128]; char key[24]; unsigned char kind; };
 static InfoLine infoLines[INFO_MAX_LINES];
 enum { INFO_ROW_FIRST, INFO_ROW_MORE, INFO_NOTE_FIRST, INFO_NOTE };
-
-/* Bold: the menu font has one weight, so bold is the string drawn a pixel to the right (TextBox does the same) */
-static void drawBold(int x, int y, char *s, float scale, bool centered)
-{
-	IplFont::getInstance().drawString(x, y, s, scale, centered);
-	IplFont::getInstance().drawString(x + 1, y, s, scale, centered);
-}
 
 static void infoAdd(unsigned char kind, const char *key, const char *text)
 {
@@ -513,7 +466,7 @@ void MessageBox::drawMessageBox(Graphics& gfx)
 		}
 		char title[] = "Game Loaded";
 		IplFont::getInstance().drawInit(tmpTextColor);
-		drawBold((int)(x + width/2), 46, title, INFO_TITLE_SCALE, true);
+		IplFont::getInstance().drawStringBold((int)(x + width/2), 46, title, INFO_TITLE_SCALE, true);
 		int ly = INFO_Y;
 		for (int i = 0; i < infoCount; i++)
 		{
@@ -531,7 +484,7 @@ void MessageBox::drawMessageBox(Graphics& gfx)
 			else
 			{
 				if (l.kind == INFO_ROW_FIRST)
-					drawBold(INFO_X, ly, l.key, INFO_SCALE, false);
+					IplFont::getInstance().drawStringBold(INFO_X, ly, l.key, INFO_SCALE, false);
 				IplFont::getInstance().drawString(infoValueX, ly, l.text, INFO_SCALE, false);
 			}
 			ly += INFO_LINE;

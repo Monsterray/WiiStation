@@ -25,6 +25,7 @@
 #include <string.h>
 
 #include "MenuEngine.h"
+#include "../libgui/text_fit.h"
 
 namespace menu {
 namespace engine {
@@ -299,35 +300,11 @@ static int addButton(Layout &out, CtrlRole role, int row, int slot,
 	return i;
 }
 
-/* `text` cut to at most `room` px with "..." at the end, written to buf; the text itself when it fits.
- * Cut at a character boundary (not inside a UTF-8 sequence). */
-static const char *cutText(const Metrics &m, const char *text, float scale, int room, char *buf, int bufSize)
+/* The page's font for the text cutters (libgui/text_fit.c) */
+static tf_font tfFont(const Metrics &m)
 {
-	int lo = 0, hi, len;
-	char probe[STD_CUT_LEN];
-
-	if (measure(m, text, scale) <= room)
-		return text;
-	len = (int)strlen(text);
-	hi = len < bufSize - 4 ? len : bufSize - 4;	/* the prefix, before the three dots and the NUL */
-	/* the longest prefix whose width with "..." is within the room (the width only grows with it) */
-	while (lo < hi) {
-		const int mid = (lo + hi + 1) / 2;
-		int n = mid;
-		while (n > 0 && ((unsigned char)text[n] & 0xC0) == 0x80)
-			n--;
-		memcpy(probe, text, n);
-		strcpy(probe + n, "...");
-		if (measure(m, probe, scale) <= room)
-			lo = mid;
-		else
-			hi = mid - 1;
-	}
-	while (lo > 0 && ((unsigned char)text[lo] & 0xC0) == 0x80)
-		lo--;
-	memcpy(buf, text, lo);
-	strcpy(buf + lo, "...");
-	return buf;
+	const tf_font f = { m.width, m.ctx };
+	return f;
 }
 
 /* The explorer's list (DENSITY_EXPLORER): the page arrows at the two ends of the scroll column, then
@@ -389,7 +366,7 @@ static void layoutListStd(Layout &out, const Metrics &m, const ListSpec &L, int 
 			}
 			room = (int)(rightEdge - textX);
 			out.c[c].full = it.text;
-			out.c[c].text = cutText(m, it.text, TEXT_SCALE, room, out.cut[k], STD_CUT_LEN);
+			out.c[c].text = fitText(m, it.text, TEXT_SCALE, room, out.cut[k], STD_CUT_LEN);
 			out.c[c].textX = textX;
 			out.c[c].textR = rightEdge;
 
@@ -1447,33 +1424,14 @@ void factsLayout(FactsBox &out)
 
 const char *fitText(const Metrics &m, const char *text, float scale, int room, char *buf, int bufSize)
 {
-	return cutText(m, text, scale, room, buf, bufSize);
+	const tf_font f = tfFont(m);
+	return tf_fit(&f, text, scale, room, 0, buf, (size_t)bufSize);
 }
 
 void cutTextLeft(const Metrics &m, const char *text, float scale, int room, char *out, int size)
 {
-	int lo = 1, hi = (int)strlen(text);
-	snprintf(out, size, "%s", text);
-	if (hi == 0 || measure(m, out, scale) <= room)
-		return;
-	while (lo < hi && ((unsigned char)text[lo] & 0xC0) == 0x80)	/* at least one character goes */
-		lo++;
-	/* the smallest character boundary whose tail, with "..." in front, fits (the width only shrinks with it);
-	 * lo and hi are always boundaries, and when nothing fits the result is "..." alone */
-	while (lo < hi) {
-		int mid = (lo + hi) / 2;
-		while (mid > lo && ((unsigned char)text[mid] & 0xC0) == 0x80)
-			mid--;
-		snprintf(out, size, "...%s", text + mid);
-		if (measure(m, out, scale) <= room)
-			hi = mid;
-		else {
-			lo = mid + 1;
-			while (lo < hi && ((unsigned char)text[lo] & 0xC0) == 0x80)
-				lo++;
-		}
-	}
-	snprintf(out, size, "...%s", text + lo);
+	const tf_font f = tfFont(m);
+	tf_fit_left(&f, text, scale, room, out, (size_t)size);
 }
 
 void countText(const Metrics &m, float scale, int room, int folders, int games, int hint, int filterCell,
@@ -1502,7 +1460,7 @@ void countText(const Metrics &m, float scale, int room, int folders, int games, 
 	if (m.width(out, scale, m.ctx) > room) {
 		char buf[80];
 		snprintf(buf, sizeof buf, "%s", out);
-		cutText(m, buf, scale, room, out, size);
+		fitText(m, buf, scale, room, out, size);	/* it does not fit: the cut is in out */
 	}
 }
 

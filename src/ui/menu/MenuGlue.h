@@ -24,6 +24,7 @@
 #include <stddef.h>
 
 #include "MenuEngine.h"
+#include "../libgui/text_fit.h"
 #include "../libgui/Button.h"
 #include "../libgui/Frame.h"
 #include "../libgui/FocusManager.h"
@@ -33,6 +34,8 @@ namespace glue {
 
 /* The text measures of IplFont, for every page's engine Metrics. */
 extern const engine::Metrics METRICS;
+/* The same width for the text cutters (libgui/text_fit.h) */
+extern const tf_font TEXT_FONT;
 
 /* The engine's four focus links on the buttons: for each control of lay that has a button
  * (of(control) is the button, or NULL), and is a focus target or inactiveToo, the buttons its

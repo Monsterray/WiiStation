@@ -34,6 +34,8 @@ public:
 	void setColor(GXColor fontColor);
 	void setColor(GXColor* fontColorPtr);
 	void drawString(int x, int y, char *string, float scale, bool centered);
+	/* Bold: the font has one weight, so bold is the string drawn twice, a pixel apart */
+	void drawStringBold(int x, int y, char *string, float scale, bool centered);
 	int drawStringWrap(int x, int y, char *string, float scale, bool centered, int maxWidth, int lineSpacing);
 	void drawStringAtOrigin(char *string, float scale);
 	int getStringWidth(char *string, float scale);

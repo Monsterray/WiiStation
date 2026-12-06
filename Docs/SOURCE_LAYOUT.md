@@ -12,7 +12,7 @@ Since 2026-11-29 (before that, the core was at the repository root and the Wii c
 | `src/plugins/gpu/soft/`, `gles/`, `lib/` | the soft GPU (plugins 0 and 1), the OpenGX GPU, gpulib | was `SoftGPU/`, `GlesGpu/`, `gpulib/` |
 | `src/wii/` | the platform: `GamecubeMain.cpp`, pads (`gc_input/`, `HidController/`), `fileBrowser/`, network, `perf_prof`, `hprof`, crash reports, `plugins.c`, `version.h`, `mem2_manager`, `ra_transport.c`, the Makefiles | `plugins.c` stays here: it binds the plugin slots of `GamecubePlugins.h` |
 | `src/wii/vm/` | tueidj's MMU layer (2012): `VM_Init` sets up a page table, `lightrec_mmap` maps the PS1 RAM, BIOS and scratchpad at the guest addresses Lightrec uses, `dsihandler.s` hooks the DSI exception | was `Gamecube/vm/`; `src/wii/lc.c` explains why the scratchpad cannot go in the locked cache through it |
-| `src/ui/` | `menu/` (frames, the menu engine, `pages/*.h`) and `libgui/` (GX drawing, fonts, input) | `utf8_cut.h` is shared by both |
+| `src/ui/` | `menu/` (frames, the menu engine, `pages/*.h`) and `libgui/` (GX drawing, fonts, input) | `libgui/text_fit.c` (cut, fit, wrap; UTF-8 safe) is shared by both and by the achievement cards |
 | `src/features/` | `achievements/`, `players/`, `cover_art/`, `disc/` (disc ids and formats: `cd_boot`, `cd_formats`, `cdimg_util`, `sub_cache`, `database`) | `database.c` came from upstream libpcsxcore; it is keyed by disc id |
 | `release/sd/` | the SD card a release ships, exactly as the card holds it | see below |
 | `release/README.txt` | the README at the root of the release zip | |

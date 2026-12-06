@@ -25,7 +25,7 @@
 #include "../../wii/perf_prof.h"
 #include "../../wii/ws_paths.h"   /* WS_ROOT */
 #include "../players/players.h"
-#include "../../ui/utf8_cut.h"
+#include "../../ui/libgui/text_fit.h"
 #ifdef HW_RVL
 #include "ach_badge.h"   /* RetroAchievements badge pictures (Official mode) */
 #endif
@@ -36,7 +36,6 @@ extern GXRModeObj *vmode, *g_tv_mode;
 /* src/ui/libgui/GraphicsGX.cpp: IPLFont's TMEM region. The overlay already loads the font
  * there during a present (OpenGX forgets region 0's tag after it: flipEGL's font_drew). */
 extern GXTexRegion texCacheRegionS[8];
-int IplFont_getStringWidth(char *string, float scale);
 
 /* ---- the queue: a second unlock waits until the first has gone ---- */
 
@@ -516,41 +515,25 @@ static int draw_badge(const char *badge, float x, float y, float size)
 
 static void text(int x, int y, const char *s, float scale, u32 c, u32 shadow, int bold)
 {
-	char buf[128];
+	void (*draw)(int, int, char *, float, bool) = bold ? IplFont_drawStringBold : IplFont_drawString;
 	if (!s[0]) return;
-	snprintf(buf, sizeof buf, "%s", s);
 	if (shadow & 0xff) {
 		IplFont_drawInit((GXColor){ shadow >> 24, shadow >> 16, shadow >> 8, shadow });
-		IplFont_drawString(x + 1, y + 1, buf, scale, false);
-		if (bold) IplFont_drawString(x + 2, y + 1, buf, scale, false);
+		draw(x + 1, y + 1, (char *)s, scale, false);	/* IplFont only reads the string */
 	}
 	IplFont_drawInit((GXColor){ c >> 24, c >> 16, c >> 8, c });
-	IplFont_drawString(x, y, buf, scale, false);
-	if (bold) IplFont_drawString(x + 1, y, buf, scale, false);
+	draw(x, y, (char *)s, scale, false);
 }
 
-static int text_w(const char *s, float scale)
-{
-	char buf[128];
-	if (!s[0]) return 0;
-	snprintf(buf, sizeof buf, "%s", s);
-	return IplFont_getStringWidth(buf, scale);
-}
+static int font_w(const char *s, float scale, void *ctx) { (void)ctx; return IplFont_getStringWidth((char *)s, scale); }
+static const tf_font FONT = { font_w, NULL };
 
-/* cut s to `width` pixels, with "..." when it is cut */
+static int text_w(const char *s, float scale) { return tf_width(&FONT, s, scale); }
+
+/* cut s to `width` pixels, with "..." when it is cut (the spaces before the dots go) */
 static void fit(char *s, size_t size, float scale, int width)
 {
-	char cut[128];
-	size_t len = strlen(s);
-	if (text_w(s, scale) <= width) return;
-	snprintf(cut, sizeof cut, "%s", s);
-	len = strlen(cut);
-	while (len > 0) {
-		len = utf8_drop_last(cut, len);   /* a whole character: never a part of a UTF-8 sequence */
-		while (len > 0 && cut[len - 1] == ' ') cut[--len] = 0;
-		snprintf(s, size, "%s...", cut);
-		if (text_w(s, scale) <= width) return;
-	}
+	tf_fit(&FONT, s, scale, width, TF_TRIM, s, size);
 }
 
 static const char *const CHIP_TEXT[4] = { "", "MISSABLE", "PROGRESS", "WIN" };

@@ -57,7 +57,7 @@
 #include "../../features/players/players.h"
 #include "../../features/achievements/ach_shot.h"
 #include "../../features/achievements/ach_picture.h"
-#include "../utf8_cut.h"
+#include "../libgui/text_fit.h"
 #include "../../features/achievements/achievements.h"
 #ifdef HW_RVL
 #include "../../features/achievements/ach_badge.h"
@@ -122,74 +122,22 @@ void textRight(int x, int y, const char *s, float scale, GXColor c)
 	text(x - width(s, scale), y, s, scale, c);
 }
 
-/* s cut so that it ends in "..." within maxw pixels at scale; unless always, a string that fits is left */
-void clip(char *s, float scale, int maxw, bool always = false)
-{
-	if (!always && width(s, scale) <= maxw)
-		return;
-	size_t n = strlen(s);
-	while (n > 0 && width(s, scale) + width("...", scale) > maxw)
-		n = utf8_drop_last(s, n);   /* a whole character: never a part of a UTF-8 sequence */
-	strcat(s, "...");
-}
+/* This page's cuts measure the text and the "..." apart (libgui/text_fit.h, TF_DOTS_APART) */
+const tf_font *const FONT = &menu::glue::TEXT_FONT;
 
-/* The scale at which s fits maxw: scale itself, shrunk but never below minScale (a name that
- * still does not fit is cut with clip()) */
-float fitScale(const char *s, float scale, float minScale, int maxw)
-{
-	int w = width(s, scale);
-	if (w <= maxw)
-		return scale;
-	float f = scale * maxw / w;
-	return f < minScale ? minScale : f;
-}
-
-/* Text that shrinks to fit maxw (down to minScale), then is cut */
+/* Text that shrinks to fit maxw (down to minScale), then is cut with "..." */
 void textFit(int x, int y, const char *s, float scale, float minScale, int maxw, GXColor c)
 {
 	char buf[160];
-	snprintf(buf, sizeof buf, "%s", s);
-	scale = fitScale(buf, scale, minScale, maxw);
-	clip(buf, scale, maxw);
-	text(x, y, buf, scale, c);
+	scale = tf_fit_scale(FONT, s, scale, minScale, maxw);
+	text(x, y, tf_fit(FONT, s, scale, maxw, TF_DOTS_APART, buf, sizeof buf), scale, c);
 }
 
 /* s in lines of at most maxw pixels at scale, split at spaces; when the text does not fit
  * maxLines the last line ends in "...". Returns the line count. */
 int wrap(const char *s, float scale, int maxw, Line *lines, int maxLines)
 {
-	int n = 0;
-	const char *p = s;
-	while (*p == ' ')
-		p++;
-	while (*p && n < maxLines)
-	{
-		char cur[96] = "";
-		while (*p)
-		{
-			const char *e = p;
-			while (*e && *e != ' ')
-				e++;
-			char test[200];
-			snprintf(test, sizeof test, "%s%s%.*s", cur, cur[0] ? " " : "", (int)(e - p), p);
-			if (cur[0] && width(test, scale) > maxw)
-				break;
-			snprintf(cur, sizeof cur, "%s", test);
-			for (p = e; *p == ' '; )
-				p++;
-		}
-		snprintf(lines[n++], sizeof(Line), "%s", cur);
-	}
-	if (*p && n > 0)	/* more text than lines: the last one is cut */
-	{
-		char last[sizeof(Line) + 4];
-		snprintf(last, sizeof last, "%s", lines[n - 1]);
-		clip(last, scale, maxw, true);
-		snprintf(lines[n - 1], sizeof(Line), "%s", last);
-	}
-	for (int i = 0; i < n; i++)
-		clip(lines[i], scale, maxw);
-	return n;
+	return tf_wrap_lines(FONT, s, scale, maxw, TF_WORDS | TF_DOTS_APART, lines[0], sizeof(Line), maxLines);
 }
 
 /* "12/50" as "12 / 50" */
@@ -724,16 +672,13 @@ void AchievementsBoard::drawTabs(menu::Graphics &gfx)
 				snprintf(c.line, sizeof c.line, "%s (%d)", TAB_NAMES[t], n);
 			else
 				snprintf(c.line, sizeof c.line, "%s", TAB_NAMES[t]);
-			c.scale = fitScale(c.line, 0.6f, 0.5f, r.w - 16);
-			clip(c.line, c.scale, r.w - 16);
+			c.scale = tf_fit_scale(FONT, c.line, 0.6f, 0.5f, r.w - 16);
+			tf_fit(FONT, c.line, c.scale, r.w - 16, TF_DOTS_APART, c.line, sizeof c.line);
 			c.count = n;
 		}
 		int tx = (x0 + x1 - width(c.line, c.scale)) / 2, ty = (y0 + EDGE + yb) / 2 - 11;
 		if (on)
-		{
-			text(tx, ty, c.line, c.scale, (GXColor){45, 45, 50, 255});
-			text(tx + 1, ty, c.line, c.scale, (GXColor){45, 45, 50, 255});	/* bold */
-		}
+			menu::glue::textBold(tx, ty, c.line, c.scale, (GXColor){45, 45, 50, 255});
 		else
 			text(tx, ty, c.line, c.scale, (GXColor){95, 95, 100, 255});
 	}
@@ -772,9 +717,7 @@ void AchievementsBoard::drawRow(menu::Graphics &gfx, int v, int idx)
 	if (e.progress[0] && !e.earned)
 	{
 		/* a measured one: one line of description, then the bar and its count */
-		snprintf(line, sizeof line, "%s", e.desc);
-		clip(line, 0.5f, TEXT_W);
-		text(TEXT_X, y + 26, line, 0.5f, MID);
+		text(TEXT_X, y + 26, tf_fit(FONT, e.desc, 0.5f, TEXT_W, TF_DOTS_APART, line, sizeof line), 0.5f, MID);
 		spaced(count, sizeof count, e.progress);
 		int cw = width(count, 0.5f);
 		drawBar(gfx, TEXT_X, y + 44, TEXT_W - cw - 12, 8, e.percent, BLUE);

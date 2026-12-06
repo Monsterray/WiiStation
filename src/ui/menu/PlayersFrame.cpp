@@ -66,9 +66,8 @@ void ring(menu::Graphics &gfx, int x, int y, int inner, int outer, GXColor c)
 void textMid(int x, int y, const char *s, float scale, GXColor c, int maxw = 0)
 {
 	menu::IplFont &font = menu::IplFont::getInstance();
-	int w = font.getStringWidth((char *)s, scale);
-	if (maxw > 0 && w > maxw)
-		scale = scale * maxw / w;
+	if (maxw > 0)
+		scale = tf_fit_scale(&menu::glue::TEXT_FONT, s, scale, 0.0f, maxw);
 	font.drawInit(c);
 	font.drawString(x, y + (int)(6 * scale), (char *)s, scale, true);
 }

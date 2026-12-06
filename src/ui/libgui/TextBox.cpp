@@ -80,10 +80,10 @@ void TextBox::drawComponent(Graphics& gfx)
 		left -= IplFont::getInstance().getStringWidth(*textBoxText, scale);
 
 	IplFont::getInstance().drawInit(labelColor);
-	IplFont::getInstance().drawString(left, (int) y, *textBoxText, scale, centered);
-	/* One weight in the font file, so bold is the same string drawn a pixel to the right. */
 	if (bold)
-		IplFont::getInstance().drawString(left + 1, (int) y, *textBoxText, scale, centered);
+		IplFont::getInstance().drawStringBold(left, (int) y, *textBoxText, scale, centered);
+	else
+		IplFont::getInstance().drawString(left, (int) y, *textBoxText, scale, centered);
 }
 
 } //namespace menu 
