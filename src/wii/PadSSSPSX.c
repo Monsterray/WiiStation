@@ -422,8 +422,13 @@ static int slot_present(int pad)
 	return sp >= 0 && autoinput_active(sp);
 }
 
-static void UpdateState (const int pad) //Note: pad = 0 or 1
+static void UpdateState (const int pad) //Note: pad = a port 0..1 or a multitap slot 2..9
 {
+	/* Never a Co-Op seat (pad_byte gets ports and slots only). The test also tells GCC the range:
+	 * seats.h's Co-Op case in script_port gave it a path with pad >= 10, and the release
+	 * build warned about analog_was_held[pad] (-Wstringop-overflow). */
+	if ((unsigned)pad >= SEAT_FIRST_COOP)
+		return;
 	PERF_INC(pad_update);
 	/* PadMirror: this pad hands the PlayStation exactly what port 1 (multitap slot A) got at its
 	 * last read -- in a multitap transfer, this same transfer, as slot A is read first. Reading
