@@ -33,6 +33,7 @@
 #include "../core/psxcounters.h"
 #include "perf_prof.h"
 #include "mem2_manager.h"
+#include "ws_paths.h"   /* WS_ROOT */
 
 /* Scripted input for unattended runs: sd:/wiistation/autoinput.txt holds lines
  * "<vblank> <hex button mask>"; from that emulated vblank on, the listed
@@ -118,7 +119,7 @@ static unsigned autoin_stk_fc[2];
 static unsigned char autoin_stk_now[2][4];
 static int autoin_stk_on[2];
 static FILE *autoin_rec;            /* "record": the recording, or NULL */
-static char autoin_path[128] = "sd:/wiistation/autoinput.txt";
+static char autoin_path[128] = WS_ROOT "autoinput.txt";
 /* "trace <vblank>" lines: the debug build's primitive trace arms at these
  * vblanks (perf_prof.c reads the table), so a capture can be scheduled
  * right after a scripted press instead of guessing the overlay's shape. */
@@ -320,7 +321,7 @@ void autoinput_load(void)
 			unsigned v, k;
 			if (!strncmp(line, "record", 6)) {
 				if (!autoin_rec)
-					autoin_rec = fopen("sd:/wiistation/autoinput_rec.txt", "w");
+					autoin_rec = fopen(WS_ROOT "autoinput_rec.txt", "w");
 				continue;
 			}
 			if (sscanf(line, "dump %u", &v) == 1) { sched_add(autoinput_dump_vbl, &autoinput_dump_n, AUTOIN_DUMPS, v, "dump"); continue; }

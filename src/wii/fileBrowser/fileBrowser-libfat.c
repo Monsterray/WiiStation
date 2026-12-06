@@ -37,6 +37,7 @@
 #include <sdcard/gcsd.h>
 #include <ogc/lwp_watchdog.h>
 #include "../perf_prof.h"
+#include "../ws_paths.h"   /* the default folders */
 
 extern BOOL hasLoadedROM;
 extern volatile int stop;
@@ -114,7 +115,7 @@ static volatile char usbMounted = 0;   /* set and polled by the menu and removal
 static char usbNeedsUnmount = 0;
 
 fileBrowser_file topLevel_libfat_Default =
-	{ "sd:/wiistation/isos", // file name
+	{ WS_ROOT WS_SUB_ISOS, // file name
 	  0, // sector
 	  0, // offset
 	  0, // size
@@ -122,7 +123,7 @@ fileBrowser_file topLevel_libfat_Default =
 	 };
 
 fileBrowser_file topLevel_libfat_USB =
-	{ "usb:/wiistation/isos", // file name
+	{ WS_USB_ROOT WS_SUB_ISOS, // file name
 	  0, // sector
 	  0, // offset
 	  0, // size
@@ -130,7 +131,7 @@ fileBrowser_file topLevel_libfat_USB =
 	 };
 
 fileBrowser_file saveDir_libfat_Default =
-	{ "sd:/wiistation/saves",
+	{ WS_ROOT WS_SUB_SAVES,
 	  0,
 	  0,
 	  0,
@@ -138,7 +139,7 @@ fileBrowser_file saveDir_libfat_Default =
 	 };
 
 fileBrowser_file saveDir_libfat_USB =
-	{ "usb:/wiistation/saves",
+	{ WS_USB_ROOT WS_SUB_SAVES,
 	  0,
 	  0,
 	  0,
@@ -146,7 +147,7 @@ fileBrowser_file saveDir_libfat_USB =
 	 };
 
 fileBrowser_file biosDir_libfat_Default =
-	{ "sd:/wiistation/bios",
+	{ WS_ROOT WS_SUB_BIOS,
 	  0,
 	  0,
 	  0,
@@ -154,7 +155,7 @@ fileBrowser_file biosDir_libfat_Default =
 	 };
 
 fileBrowser_file biosDir_libfat_USB =
-	{ "usb:/wiistation/bios",
+	{ WS_USB_ROOT WS_SUB_BIOS,
 	  0,
 	  0,
 	  0,

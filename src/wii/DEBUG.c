@@ -14,6 +14,7 @@
 #include "DEBUG.h"
 #include "TEXT.h"
 #include "mem2_manager.h"
+#include "ws_paths.h"   /* WS_ROOT */
 //#include "usb.h"
 
 char text[DEBUG_TEXT_HEIGHT][DEBUG_TEXT_WIDTH];
@@ -62,7 +63,7 @@ char *dump_filename = "/PSXISOS/debug.txt";
 FILE* fdebug = NULL;
 
 static FILE* fdebugLog = NULL;
-static char *debugLogFile = "sd:/wiistation/debugLog.txt";
+static char *debugLogFile = WS_ROOT "debugLog.txt";
 bool canWriteLog = false;
 
 void openLogFile() {

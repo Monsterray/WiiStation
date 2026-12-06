@@ -1,11 +1,12 @@
 /* buttonfiles.c - names and paths of the button mapping files, and the read-device choice.
  *
- * Plain C, no Wii calls. tests/button_files_test.c builds it on the host.
+ * Plain C, no Wii calls. tests/button_files_test.c builds it (with ws_paths.c) on the host.
  */
 #include <stdio.h>
 #include <string.h>
 
 #include "buttonfiles.h"
+#include "ws_paths.h"
 
 /* One row per controller type. id is the letter in each driver's controller_t. */
 static const struct {
@@ -22,33 +23,25 @@ static const struct {
 	{ 'D', "wiiu-gamepad.cfg",    "controlD.cfg" },   /* Wii U GamePad */
 };
 
-/* Writes "<dev>:/wiistation/<rest>" into out. */
-static int put(char *out, size_t size, const char *dev, const char *rest)
-{
-	return snprintf(out, size, "%s:/wiistation/%s", dev, rest) < (int)size;
-}
-
+/* The paths are "<dev>:/wiistation/<rest>" (ws_paths.c): 0 and an empty out when one does not fit. */
 int button_slot_path(char *out, size_t size, const char *dev, char id, int old)
 {
-	char rest[64];
 	size_t i;
 	for (i = 0; i < sizeof TYPES / sizeof TYPES[0]; i++) {
 		if (TYPES[i].id != id)
 			continue;
-		snprintf(rest, sizeof rest, "%s%s", old ? "" : "buttons/", old ? TYPES[i].old : TYPES[i].name);
-		return put(out, size, dev, rest);
+		if (old)
+			return ws_dev_pathf(out, size, dev, "%s", TYPES[i].old);
+		return ws_dev_pathf(out, size, dev, WS_SUB_BUTTONS "/%s", TYPES[i].name);
 	}
 	return 0;
 }
 
 int button_game_path(char *out, size_t size, const char *dev, const char *cdrom_id, int old)
 {
-	char rest[96];
 	if (old)
-		snprintf(rest, sizeof rest, "%s.btn", cdrom_id);
-	else
-		snprintf(rest, sizeof rest, "buttons/games/%s.cfg", cdrom_id);
-	return put(out, size, dev, rest);
+		return ws_dev_pathf(out, size, dev, "%s.btn", cdrom_id);
+	return ws_dev_pathf(out, size, dev, WS_SUB_BUTTONS "/games/%s.cfg", cdrom_id);
 }
 
 int button_slot_read(char *out, size_t size, const char *dev, char id, int (*file_exists)(const char *path))

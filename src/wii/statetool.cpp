@@ -36,6 +36,7 @@ extern "C" {
 #endif
 #include "fileBrowser/fileBrowser.h"   /* isoFile: discswap */
 #include "mem2_manager.h"
+#include "ws_paths.h"   /* WS_STATES_DIR, WS_ROOT */
 #include "perf_prof.h"   /* perf_log_open */
 	extern volatile int stop;
 	extern u32 frame_counter;
@@ -57,7 +58,7 @@ void writeConfigCopy(FILE *f);   /* GamecubeMain.cpp: a copy for a state, not a 
 
 enum { ST_SAVE = 1, ST_LOAD, ST_CHECK, ST_FP, ST_SWAP };
 #define ST_MAX 8
-#define ST_DIR "sd:/wiistation/states/"
+#define ST_DIR WS_STATES_DIR
 #define ST_CHECK_FILE ST_DIR "_statecheck.st"
 
 static struct {
@@ -406,7 +407,7 @@ int statetool_service(void)
 		if (req[i].n) {   /* "statefp V dump": RAM to sd:/wiistation/fpram_<k>.bin, for two boots to diff */
 			static int k;
 			FILE *f;
-			snprintf(path, sizeof path, "sd:/wiistation/fpram_%d.bin", ++k);
+			ws_pathf(path, sizeof path, WS_ROOT "fpram_%d.bin", ++k);
 			if ((f = fopen(path, "wb"))) { fwrite(psxM, 1, 0x200000, f); fclose(f); }
 		}
 		log_line("statefp: vblank %u: ram %08x vram %08x hw %08x cpu %08x spu %08x cycle %u\n",

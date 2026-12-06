@@ -36,8 +36,9 @@
 #include "ws_crash.h"
 #include "ogc_compat.h"   /* POLL*, ws_if_config() on libogc v3 */
 #include "boot_guard.h"
+#include "ws_paths.h"   /* WS_ROOT */
 
-#define LAB_ROOT "sd:/wiistation/"
+#define LAB_ROOT WS_ROOT
 
 static char lab_host[64];
 static int lab_port;
@@ -296,7 +297,7 @@ int lab_fetch(void)
 	/* lab_mkdirs makes what is below LAB_ROOT, not LAB_ROOT itself: a card that never had
 	 * WiiStation's folder (5.6.0 moved it to sd:/wiistation) took no file, said OK, and sat
 	 * in the menu with no chain, out of reach (lab mode has no network for hbc.py) */
-	mkdir("sd:/wiistation", 0777);
+	mkdir(WS_SD, 0777);
 	remove(LAB_ROOT "lab.log");
 	remove(LAB_ROOT "crumb.log");   /* perf_prof.c's breadcrumb: one run's lines only */
 	lab_console_up();

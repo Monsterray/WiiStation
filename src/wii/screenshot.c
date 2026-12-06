@@ -26,9 +26,10 @@
 #include "mem2_manager.h"
 #include "wiiSXconfig.h"   /* OPEN_GX */
 #include "screenshot.h"
+#include "ws_paths.h"   /* WS_SCREENSHOTS */
 #include "perf_prof.h"   /* perf_log_open: perf.log, or the play build's play.log */
 
-#define SHOT_DIR "sd:/wiistation/screenshots"
+#define SHOT_DIR WS_SCREENSHOTS
 
 /* The display width for each GPUSTAT horizontal resolution (src/plugins/gpu/lib/gpulib.c update_width) */
 static const unsigned short SHOT_HRES[8] = { 256, 368, 320, 368, 512, 368, 640, 368 };
@@ -275,13 +276,14 @@ int screenshot_save(char *name, unsigned size)
 
 	/* The lowest free number for this game, so no file is overwritten */
 	id = CdromId[0] ? CdromId : "noid";
-	mkdir("sd:/wiistation", 0777);
+	mkdir(WS_SD, 0777);
 	mkdir(SHOT_DIR, 0777);
 	for (n = 1; n < 10000; n++) {
 		FILE *probe;
 
 		sprintf(file, "%s_%u.png", id, n);
-		sprintf(path, SHOT_DIR "/%s", file);
+		if (!ws_pathf(path, sizeof path, SHOT_DIR "/%s", file))
+			break;
 		probe = fopen(path, "rb");
 		if (!probe)
 			break;

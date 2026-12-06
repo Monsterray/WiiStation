@@ -143,10 +143,10 @@ void ra_transport_set_backend(ra_backend_fn fn) { (void)fn; }
 #include "../../tests/achievement_seed.c"
 #include "../../tests/achievement_clock.c"
 
-#define ACH_DIR "sd:/wiistation/achievements/"
-#define SEED_FILE ACH_DIR "tls_seed.bin"
-#define CA_FILE ACH_DIR "cacert.pem"
-#define ZONE_FILE ACH_DIR "utc_offset.txt"   /* the learned correction: this Wii's clock to UTC */
+#include "ws_paths.h"   /* WS_ACH_DIR, WS_ACH_TLS_SEED */
+#define SEED_FILE WS_ACH_TLS_SEED
+#define CA_FILE WS_ACH_DIR "cacert.pem"
+#define ZONE_FILE WS_ACH_DIR "utc_offset.txt"   /* the learned correction: this Wii's clock to UTC */
 #define MAX_BODY (2 * 1024 * 1024)
 
 static lwp_t worker = LWP_THREAD_NULL;

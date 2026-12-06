@@ -30,6 +30,7 @@
 #include "ppf.h"
 #include "gpu.h"
 #include "../wii/wiiSXconfig.h"
+#include "../wii/ws_paths.h"   /* statespath */
 #include "../features/achievements/achievements.h"
 #include "../wii/fileBrowser/fileBrowser-libfat.h"
 
@@ -555,7 +556,7 @@ int state_quiet;
  * upstream PCSX builds that still use the older header. Memory cards are a separate
  * format and are not affected. */
 const char PcsxHeader[32] = "STv5 PCSX 3.0";
-char* statespath = "/wiistation/savestates/";
+char* statespath = WS_REL WS_SUB_SAVESTATES "/";
 static unsigned int savestates_slot = 0;
 extern unsigned char  *psxVub;
 

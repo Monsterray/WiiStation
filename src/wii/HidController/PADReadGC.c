@@ -27,6 +27,7 @@
 #include "../DEBUG.h"
 #include "../fileBrowser/fileBrowser.h"
 #include "../fileBrowser/fileBrowser-libfat.h"
+#include "../ws_paths.h"   /* controllers/ */
 
 #define PAD_CHAN0_BIT                0x80000000
 
@@ -107,8 +108,8 @@ void HIDUpdateControllerIni()
     /* I hope this covers all possible ini files */
     char file_sd[64];
     char file_usb[64];
-    snprintf(file_sd, sizeof(file_sd), "sd:/wiistation/controllers/%04X_%04X.ini", DeviceVID, DevicePID);
-    snprintf(file_usb, sizeof(file_usb), "usb:/wiistation/controllers/%04X_%04X.ini", DeviceVID, DevicePID);
+    ws_pathf(file_sd, sizeof(file_sd), WS_ROOT WS_SUB_CONTROLLERS "/%04X_%04X.ini", DeviceVID, DevicePID);
+    ws_pathf(file_usb, sizeof(file_usb), WS_USB_ROOT WS_SUB_CONTROLLERS "/%04X_%04X.ini", DeviceVID, DevicePID);
 
     const char *const filenames[2] =
     {

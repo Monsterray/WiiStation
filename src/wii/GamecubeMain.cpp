@@ -42,6 +42,7 @@
 #include "hbc_home.h"
 #include "../features/players/players.h"       /* playerSeat: players.ini */
 #include "ws_file.h"       /* ws_atomic_open/_recover: settings.ini, players.ini */
+#include "ws_paths.h"      /* every path under <dev>:/wiistation/ */
 #include "../features/achievements/ach_players.h"   /* who plays, for the achievements */
 #include <network.h>
 extern "C" void __exception_setreload(int t);
@@ -659,7 +660,7 @@ static bool seatsIgnored;   /* readPlayers is reading players.ini, or a player's
 static void readSettingsIni(FILE* f)
 {
 	struct stat s;
-	seatsIgnored = !(lab_active() || !stat("sd:/wiistation/autoinput.txt", &s));
+	seatsIgnored = !(lab_active() || !stat(WS_ROOT "autoinput.txt", &s));
 	readConfig(f);
 	seatsIgnored = false;
 }
@@ -679,7 +680,7 @@ static void settingsPut(const SettingValues* v)
 /* A lab run (scripts/wii_lab.py, on any Wii) brings its settings as lab_settings.ini: then
  * that file over the defaults is all there is, and the card's settings.ini and the games' own
  * files are not read (nor written: the lab never saves settings). */
-#define LAB_SETTINGS "sd:/wiistation/lab_settings.ini"
+#define LAB_SETTINGS WS_ROOT "lab_settings.ini"
 static bool labSettings(void)
 {
 	struct stat s;
@@ -708,8 +709,8 @@ static void labShareFromCard(void)
 	if (smbIpAddr[0])
 		return;
 	readingShareOnly = true;
-	if (!loadSeparatelySettingItem("usb:/wiistation/settings.ini"))   /* USB before SD, as loadGlobalSettings */
-		loadSeparatelySettingItem("sd:/wiistation/settings.ini");
+	if (!loadSeparatelySettingItem(WS_USB_ROOT WS_SUB_SETTINGS_INI))   /* USB before SD, as loadGlobalSettings */
+		loadSeparatelySettingItem(WS_ROOT WS_SUB_SETTINGS_INI);
 	readingShareOnly = false;
 }
 
@@ -721,8 +722,8 @@ static void loadGlobalSettings(void)
 	if (labSettings()) {
 		loadSeparatelySettingItem(LAB_SETTINGS);
 		labShareFromCard();
-	} else if (!loadSeparatelySettingItem("usb:/wiistation/settings.ini"))
-		loadSeparatelySettingItem("sd:/wiistation/settings.ini");
+	} else if (!loadSeparatelySettingItem(WS_USB_ROOT WS_SUB_SETTINGS_INI))
+		loadSeparatelySettingItem(WS_ROOT WS_SUB_SETTINGS_INI);
 	readPlayers();
 }
 
@@ -733,8 +734,8 @@ extern "C" { extern char CdromId[10]; }   /* libpcsxcore: the disc serial, set w
 static const char* gameSettingsFile(void)
 {
 	static const char* const where[] = {
-		"usb:/wiistation/settings/%s.ini", "usb:/wiistation/settings/%s.cfg",
-		"sd:/wiistation/settings/%s.ini", "sd:/wiistation/settings/%s.cfg" };
+		WS_USB_ROOT WS_SUB_SETTINGS "/%s.ini", WS_USB_ROOT WS_SUB_SETTINGS "/%s.cfg",
+		WS_ROOT WS_SUB_SETTINGS "/%s.ini", WS_ROOT WS_SUB_SETTINGS "/%s.cfg" };
 	static char path[64];
 	struct stat s;
 	if (labSettings())
@@ -908,8 +909,8 @@ void loadSettings(int argc, char *argv[])
 	fileSortMode	 = FILESORT_DIRS_FIRST;
 	padAutoAssign	 = PADAUTOASSIGN_AUTOMATIC;
 	menuFont[0]		 = 0;              // built-in font
-	strcpy(romDirSD, "/wiistation/isos");
-	strcpy(romDirUSB, "/wiistation/isos");
+	strcpy(romDirSD, WS_REL WS_SUB_ISOS);
+	strcpy(romDirUSB, WS_REL WS_SUB_ISOS);
 	romDirSMB[0] = 0;   /* the top of the share */
 	for (int i = 0; i < 10; i++){
 		padType[i]		 = PADTYPE_NONE;
@@ -979,9 +980,9 @@ void loadSettings(int argc, char *argv[])
 	if(argc && argv[0][0] == 'u') {  //assume USB
 		if(configFile_init(configFile_file)) {                //only if device initialized ok
             memset(Config.PatchesDir, '\0', sizeof(Config.PatchesDir));
-            strcpy(Config.PatchesDir, "usb:/wiistation/ppf/");
-			recover_save("usb:/wiistation/settings.ini");
-			FILE* f = fopen( "usb:/wiistation/settings.ini", "r" );  //attempt to open file
+            strcpy(Config.PatchesDir, WS_USB_ROOT WS_SUB_PPF "/");
+			recover_save(WS_USB_ROOT WS_SUB_SETTINGS_INI);
+			FILE* f = fopen( WS_USB_ROOT WS_SUB_SETTINGS_INI, "r" );  //attempt to open file
 			if(f) {        //open ok, read it
 				readSettingsIni(f);
 				fclose(f);
@@ -999,10 +1000,10 @@ void loadSettings(int argc, char *argv[])
 		if(configFile_init(configFile_file)) {                //only if device initialized ok
             // add xjsxjs197 start
             memset(Config.PatchesDir, '\0', sizeof(Config.PatchesDir));
-            strcpy(Config.PatchesDir, "sd:/wiistation/ppf/");
+            strcpy(Config.PatchesDir, WS_ROOT WS_SUB_PPF "/");
             // add xjsxjs197 end
-			recover_save("sd:/wiistation/settings.ini");
-			FILE* f = fopen( "sd:/wiistation/settings.ini", "r" );  //attempt to open file
+			recover_save(WS_ROOT WS_SUB_SETTINGS_INI);
+			FILE* f = fopen( WS_ROOT WS_SUB_SETTINGS_INI, "r" );  //attempt to open file
 			if(f) {        //open ok, read it
 				readSettingsIni(f);
 				fclose(f);
@@ -1185,7 +1186,7 @@ static void chain_vram_dump(void)
 	if (!chainN || !psxVuw || chainVramDumped)
 		return;
 	screenshot_sync_vram();
-	snprintf(vp, sizeof vp, "sd:/wiistation/vram_%02d.bin", chainI + 1);
+	ws_pathf(vp, sizeof vp, WS_ROOT "vram_%02d.bin", chainI + 1);
 	if ((f = fopen(vp, "wb"))) {
 		fwrite(psxVuw, 2, 1024 * 512, f);
 		fclose(f);
@@ -1289,7 +1290,7 @@ static int chainLoad(FILE *f)
 	}
 	/* The log belongs to this chain from here. perf_reset() empties it again at the first
 	 * go() in a debug build, before anything is written; a release build never does. */
-	if (chainN && !PERF_PLAY) { FILE *p = fopen("sd:/wiistation/perf.log", "w"); if (p) fclose(p); }
+	if (chainN && !PERF_PLAY) { FILE *p = fopen(WS_ROOT "perf.log", "w"); if (p) fclose(p); }
 	return chainN;
 }
 
@@ -1395,7 +1396,7 @@ static void gameEndReport(int n)
 	/* What the game had in VRAM at the end: scripts/chain_table.py turns it into a
 	 * picture, which is how a table row says what the numbers were measured on. */
 	char vp[40];
-	snprintf(vp, sizeof vp, "sd:/wiistation/vram_%02d.bin", n);
+	ws_pathf(vp, sizeof vp, WS_ROOT "vram_%02d.bin", n);
 	if (!chainVramDumped && psxVuw && (f = fopen(vp, "wb"))) {
 		screenshot_sync_vram();
 		fwrite(psxVuw, 2, 1024 * 512, f);
@@ -1478,7 +1479,7 @@ static bool chainNext(void)
  * the end of a chain does. Called by MenuContext::isRunning(); does not return. */
 void lab_menu_exit(const char *report)
 {
-	FILE *f = fopen("sd:/wiistation/menu.log", "w");
+	FILE *f = fopen(WS_ROOT "menu.log", "w");
 	if (f) {
 		fprintf(f, "%s\n", report);
 		fclose(f);
@@ -1598,7 +1599,7 @@ int main(int argc, char *argv[])
 	 * Read here rather than in main()'s argv block because the SD card is
 	 * only mounted once loadSettings() has run. */
 	if (!Autoboot) {
-		FILE *ab = fopen("sd:/wiistation/autoboot.txt", "r");
+		FILE *ab = fopen(WS_ROOT "autoboot.txt", "r");
 		if (ab) {
 			if (fgets(AutobootPath, sizeof(AutobootPath), ab)) {
 				AutobootPath[strcspn(AutobootPath, "\r\n")] = 0;
@@ -1618,14 +1619,14 @@ int main(int argc, char *argv[])
 					 * never looked again, so a single game's script (presses, dump,
 					 * trace, ramwatch) was silently ignored (a chain resets per game). */
 					if (Autoboot)
-						autoinput_reset("sd:/wiistation/autoinput.txt");
+						autoinput_reset(WS_ROOT "autoinput.txt");
 				}
 			}
 			fclose(ab);
 			/* wii_lab.py sends autoboot.txt with every run; left on the card, the next
 			 * start from the Homebrew Channel ran the lab's chain instead of the menu */
 			if (lab_active())
-				remove("sd:/wiistation/autoboot.txt");
+				remove(WS_ROOT "autoboot.txt");
 		}
 	}
 
@@ -2204,7 +2205,8 @@ static bool isPlayersRow(int i)
 static void readPlayers(void)
 {
 	char path[40];
-	snprintf(path, sizeof path, "%s:/wiistation/players.ini", playersDev);
+	if (!ws_path(path, sizeof path, playersDev, WS_SUB_PLAYERS_INI))
+		return;
 	recover_save(path);
 	FILE* f = fopen(path, "r");
 	if (!f)
@@ -2241,7 +2243,8 @@ bool writePlayers(void)
 		changed |= isPlayersRow(i) && settingUnsaved(i);
 	if (!changed)
 		return true;
-	snprintf(path, sizeof path, "%s:/wiistation/players.ini", playersDev);
+	if (!ws_path(path, sizeof path, playersDev, WS_SUB_PLAYERS_INI))
+		return false;
 	FILE* f = ws_atomic_open(path, tmp, sizeof tmp);   /* a power cut keeps the old file */
 	if (!f)
 		return false;
@@ -2356,8 +2359,7 @@ bool loadSettingsNow(const char *dev)
 			loadGameSettings(game);
 		}
 	} else {
-		snprintf(path, sizeof path, "%s:/wiistation/settings.ini", dev);
-		ok = loadSeparatelySettingItem(path);
+		ok = ws_path(path, sizeof path, dev, WS_SUB_SETTINGS_INI) && loadSeparatelySettingItem(path);
 	}
 	if (!ok)
 		return false;
@@ -2493,7 +2495,7 @@ void go(void) {
 int SysInit() {
 #if defined (CPU_LOG) || defined(DMA_LOG) || defined(CDR_LOG) || defined(HW_LOG) || \
 	defined(PSXBIOS_LOG) || defined(GTE_LOG) || defined(PAD_LOG)
-	emuLog = fopen("sd:/wiistation/emu.log", "w");
+	emuLog = fopen(WS_ROOT "emu.log", "w");
 #endif
 	Config.Cpu = dynacore;  //cpu may have changed
 	psxInit();
