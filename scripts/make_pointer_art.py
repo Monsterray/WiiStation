@@ -18,7 +18,7 @@ import numpy as np
 from PIL import Image
 
 SRC = sys.argv[1] if len(sys.argv) > 1 else "C:/projects/hbc-reborn/.runs/hand_recolor"
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Gamecube", "libgui", "resources", "Hand.bin")
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "ui", "libgui", "resources", "Hand.bin")
 X0, X1, Y0, Y1 = 36, 76, 40, 96      # the crop of the 96x96 art: 40x56, the old cursor's size
 SCALE = 1.04                         # the hand is 50 px tall in the art; 52 on the menu, like the Wii Menu's
 # pointing positions in the 96x96 art: the fingertip, the middle of the open hand, the middle of the fist

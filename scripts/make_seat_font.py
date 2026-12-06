@@ -20,7 +20,7 @@ import sys
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 TTF = sys.argv[1] if len(sys.argv) > 1 else "C:/projects/WiiStation/.runs/fonts_src/sel/selawkb.ttf"
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Gamecube", "libgui", "resources", "SeatFont.bin")
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "ui", "libgui", "resources", "SeatFont.bin")
 CHARS = "12345678ABCD-"
 SEAT_H = 34         # glyph height in the stored 2x grid
 SS = 4              # supersample

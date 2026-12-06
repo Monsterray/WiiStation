@@ -39,7 +39,7 @@ from cliutil import FPS_OVERLAY, parse_opts  # noqa: E402
 from PIL import Image, ImageChops, ImageDraw  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LAYOUT = os.path.join(REPO, 'Gamecube', 'menu', 'MenuLayout.h')
+LAYOUT = os.path.join(REPO, 'src', 'ui', 'menu', 'MenuLayout.h')
 PAD = 12                     # dump pixels of margin around each logo box
 STILL = 3                    # frames that must stay unchanged to count as a still picture
 MOVE_PX = 200                # a change above this is a menu movement. Flicker is under 20 px. A focus
