@@ -54,6 +54,7 @@ int cover_art_decode(const uint8_t *file, size_t n, uint16_t *out, unsigned ow, 
 }
 
 #ifdef HW_RVL
+#include "../../wii/ws_file.h"	/* ws_file_read */
 #define MAX_FILE (4 * 1024 * 1024)	/* a bigger file is not a cover of ours */
 
 static uint8_t *tex;
@@ -66,23 +67,13 @@ void cover_art_free(void)
 
 int cover_art_load_buf(const char *path, GXTexObj *out, unsigned ow, unsigned oh, void **buf)
 {
-	FILE *f;
-	long n;
-	uint8_t *file = NULL, *t;
+	size_t n;
+	uint8_t *file, *t;
 	int ok;
 	*buf = NULL;
-	if (!(f = fopen(path, "rb"))) return 0;
-	if (fseek(f, 0, SEEK_END) == 0 && (n = ftell(f)) > 16 && n <= MAX_FILE && fseek(f, 0, SEEK_SET) == 0 &&
-	    (file = _mem2_malloc((uint32_t)n))) {
-		if (fread(file, 1, (size_t)n, f) != (size_t)n) {
-			_mem2_free(file);
-			file = NULL;
-		}
-	}
-	fclose(f);
-	if (!file) return 0;
+	if (!(file = ws_file_read(path, 17, MAX_FILE, &n, WS_FILE_MEM2))) return 0;
 	t = _mem2_memalign(32, ow * oh * 2);
-	ok = t && cover_art_decode(file, (size_t)n, (uint16_t *)t, ow, oh);
+	ok = t && cover_art_decode(file, n, (uint16_t *)t, ow, oh);
 	_mem2_free(file);
 	if (!ok) {
 		if (t) _mem2_free(t);
