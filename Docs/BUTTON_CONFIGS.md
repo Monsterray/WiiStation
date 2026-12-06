@@ -162,7 +162,7 @@ Each problem names the cause it had. "Fixed" means the change removed that cause
 
 Host test of the names, the migration and the device choice:
 
-    cc -O2 -o button_files_test tests/button_files_test.c src/wii/buttonfiles.c && ./button_files_test
+    cc -O2 -o button_files_test tests/button_files_test.c src/wii/buttonfiles.c src/wii/ws_paths.c && ./button_files_test
 
 The Wii's file calls (GamecubeMain.cpp) are not covered. They need the hardware check in section 5.
 

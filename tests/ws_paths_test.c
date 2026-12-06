@@ -52,7 +52,10 @@ int main(void)
 	/* overflow by far */
 	memset(tiny, 'x', sizeof tiny);
 	CHECK(ws_path(tiny, sizeof tiny, "usb", "settings.ini") == 0 && tiny[0] == 0);
-	CHECK(ws_path(tiny, 0, "sd", "a") == 0 && tiny[0] == 0);     /* size 0: nothing touched */
+	memset(tiny, 'x', sizeof tiny);
+	CHECK(ws_path(tiny, 0, "sd", "a") == 0 && tiny[0] == 'x');   /* size 0: nothing touched */
+	CHECK(ws_pathf(tiny, 0, "%s", "a") == 0 && tiny[0] == 'x');
+	CHECK(ws_dev_pathf(tiny, 0, "sd", "%s", "a") == 0 && tiny[0] == 'x');
 	CHECK(ws_path(NULL, 10, "sd", "a") == 0);
 
 	/* ws_pathf: a fixed root and a format */

@@ -41,7 +41,9 @@ def _sources():
 
 
 def _code_literals(text):
-    """(line, value) of every string literal in C source text, comments skipped."""
+    """(line, value) of every string literal in C source text, comments skipped. Adjacent literals
+    (only whitespace or line breaks between them) are one string, as the compiler joins them:
+    "sd:/wii" "station/y" is "sd:/wiistation/y", on the line of its first part."""
     out, i, n, line = [], 0, len(text), 1
     while i < n:
         c = text[i]
@@ -58,11 +60,24 @@ def _code_literals(text):
             i = n if j < 0 else j
             continue
         elif c in "\"'":
-            j = i + 1
-            while j < n and text[j] != c and text[j] != "\n":
-                j += 2 if text[j] == "\\" else 1
+            first, value = line, ""
+            while True:
+                j = i + 1
+                while j < n and text[j] != c and text[j] != "\n":
+                    j += 2 if text[j] == "\\" else 1
+                if c != '"':
+                    break
+                value += text[i + 1:j]
+                k = j + 1
+                while k < n and text[k] in " \t\r\n":
+                    k += 1
+                if j < n and text[j] == '"' and k < n and text[k] == '"':   # the next part of the same string
+                    line += text.count("\n", j + 1, k)
+                    i = k
+                    continue
+                break
             if c == '"':
-                out.append((line, text[i + 1:j]))
+                out.append((first, value))
             i = j + 1
             continue
         i += 1
@@ -178,6 +193,11 @@ class Skeleton(unittest.TestCase):
         self.assertEqual(list(_expand('\tmkdir(WS_USB_ROOT WS_SUB_PPF, 0777);', m)), ["usb:/wiistation/ppf"])
         self.assertEqual(list(_expand('\tok = ws_path(buf, sizeof(buf), dev, WS_SUB_LANG "/de.lang");', m)),
                          ["/wiistation/lang/de.lang"])
+
+    def test_split_literal_is_one_string(self):
+        # the guard below sees a path split into adjacent literals, as the compiler joins them
+        self.assertEqual(_code_literals('f("sd:/wii" "station/y");\nx = "a"\n\t"b" /* "c" */ "d";\nc = \'"\'; s = "e";'),
+                         [(1, "sd:/wiistation/y"), (2, "ab"), (3, "d"), (4, "e")])
 
     def test_root_named_only_in_ws_paths_h(self):
         # every card path is built from src/wii/ws_paths.h: a "sd:/wiistation/..." literal anywhere else
