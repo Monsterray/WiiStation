@@ -69,7 +69,8 @@ rc=$((rc + $?))
 "$bin3" "$scratch"
 rc=$((rc + $?))
 
-# The atomic replace of settings.ini and players.ini (src/wii/ws_file.c): new, replace, failed write, long name, recovery.
+# The card file helpers (src/wii/ws_file.c): the atomic replace (new, replace, failed write, failed rename, long name,
+# recovery), the whole-file read's bounds and NUL, and mkdir -p.
 "$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$bin19" \
 	"$root/tests/ws_file_test.c" \
 	"$root/src/wii/ws_file.c" || exit 2
