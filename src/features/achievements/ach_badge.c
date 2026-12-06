@@ -35,6 +35,7 @@
 #include "../../wii/mem2_manager.h"   /* the pool and the decode buffers: MEM2 (MEM1 is the emulator's) */
 #include "../../wii/ws_paths.h"       /* WS_ACH_BADGES_DIR, ws_pathf */
 #include "../../wii/ws_file.h"        /* ws_file_read, ws_file_write_atomic, ws_mkdirs */
+#include "../../wii/lab_net.h"        /* lab_active */
 
 extern void SysPrintf(const char *fmt, ...);
 
@@ -190,10 +191,11 @@ static int decode_into(const Key *k, const u8 *png_data, size_t len, Entry **mad
 }
 
 /* the file on the card; NULL if there is none (or it is not the size of a badge). A write cut
- * off before its rename is finished first (one more stat, only when the file is missing). */
+ * off before its rename is finished first (one more stat, only when the file is missing), but
+ * never in a lab run: lab runs do not change the Wii's own files (GamecubeMain.cpp recover_save) */
 static u8 *read_file(const char *path, size_t *len)
 {
-	return ws_file_read(path, 1, MAX_PNG, len, WS_FILE_MEM2 | WS_FILE_RECOVER);
+	return ws_file_read(path, 1, MAX_PNG, len, WS_FILE_MEM2 | (lab_active() ? 0 : WS_FILE_RECOVER));
 }
 
 /* the temp file + rename way (ws_file.h): a power cut leaves no half file under the real name */

@@ -126,7 +126,7 @@ static void setKey(recent_entry *e, const char *key, char *v)
 	                                              !strcmp(v, "none") ? RECENT_SET_NONE : RECENT_SET_UNKNOWN;
 }
 
-int recent_load(recent_list *l, const char *file)
+int recent_load(recent_list *l, const char *file, int recover)
 {
 	FILE *f;
 	recent_entry cur;
@@ -134,7 +134,8 @@ int recent_load(recent_list *l, const char *file)
 	int open = 0;
 
 	recent_clear(l);
-	ws_atomic_recover(file);	/* a save cut off between its remove and rename left only <file>.tmp */
+	if (recover)
+		ws_atomic_recover(file);	/* a save cut off between its remove and rename left only <file>.tmp */
 	f = fopen(file, "rb");
 	if (!f)
 		return 0;

@@ -82,18 +82,26 @@ int main(int argc, char **argv)
 	e.set = RECENT_SET_FOUND;  snprintf(e.hash, sizeof e.hash, "fedcba9876543210fedcba9876543210");
 	recent_add(&l, &e);
 	CHECK(recent_save(&l, file) == 0);
-	CHECK(recent_load(&r, file) == 2);
+	CHECK(recent_load(&r, file, 1) == 2);
 	CHECK(!memcmp(&r.e[0], &l.e[0], sizeof r.e[0]) && !memcmp(&r.e[1], &l.e[1], sizeof r.e[1]));
 	CHECK(r.e[0].disc == 0 && !strcmp(r.e[0].src, "smb") && r.e[1].set == RECENT_SET_NONE && r.e[1].disc == 3);
 	/* a second save over the first (the rename replaces the file) */
-	CHECK(recent_save(&l, file) == 0 && recent_load(&r, file) == 2);
+	CHECK(recent_save(&l, file) == 0 && recent_load(&r, file, 1) == 2);
 	/* a power cut between the save's remove and rename: only <file>.tmp. The load takes it. */
 	{
 		char tmp[310];
 		snprintf(tmp, sizeof tmp, "%s.tmp", file);
 		remove(tmp);
 		CHECK(rename(file, tmp) == 0);
-		CHECK(recent_load(&r, file) == 2 && !strcmp(r.e[0].path, l.e[0].path));
+		/* a lab run (recover 0) reads no list and leaves both names as they are */
+		CHECK(recent_load(&r, file, 0) == 0 && r.n == 0);
+		{
+			FILE *t = fopen(tmp, "rb"), *g = fopen(file, "rb");
+			CHECK(t && !g);
+			if (t) fclose(t);
+			if (g) fclose(g);
+		}
+		CHECK(recent_load(&r, file, 1) == 2 && !strcmp(r.e[0].path, l.e[0].path));
 		{
 			FILE *t = fopen(tmp, "rb"), *g = fopen(file, "rb");
 			CHECK(!t && g);   /* the file is back under its name, no tmp left */
@@ -104,17 +112,17 @@ int main(int argc, char **argv)
 
 	/* a missing file and an unwritable place */
 	snprintf(buf, sizeof buf, "%s/no_such_file.ini", dir);
-	CHECK(recent_load(&r, buf) == 0 && r.n == 0);
+	CHECK(recent_load(&r, buf, 1) == 0 && r.n == 0);
 	CHECK(recent_save(&l, "/no/such/folder/recent.ini") == -1);
 
 	/* corrupt files start empty or keep the whole entries only */
 	writeFile(file, "");
-	CHECK(recent_load(&r, file) == 0);
+	CHECK(recent_load(&r, file, 1) == 0);
 	writeFile(file, "this is not an ini file\n\x01\x02\xff garbage = = =\n[Game\nPath\n");
-	CHECK(recent_load(&r, file) == 0);
+	CHECK(recent_load(&r, file, 1) == 0);
 	writeFile(file, "[Game]\nSource = sd\nTime = 5\n[Game]\nPath = \"sd:/ok.cue\"\nTime = abc\nSet = banana\nHash = short\n"
 	                "[Other]\nPath = \"sd:/not_a_game.cue\"\n[Game]\nPath = \"sd:/ctl\x01.cue\"\n");
-	CHECK(recent_load(&r, file) == 1);	/* no path, wrong section and a control character: dropped */
+	CHECK(recent_load(&r, file, 1) == 1);	/* no path, wrong section and a control character: dropped */
 	CHECK(!strcmp(r.e[0].path, "sd:/ok.cue") && r.e[0].time == 0 && r.e[0].set == RECENT_SET_UNKNOWN && !r.e[0].hash[0]);
 	/* a very long path is cut, not overrun; a last line without a newline still counts */
 	{
@@ -125,7 +133,7 @@ int main(int argc, char **argv)
 		memset(big + strlen(big), 'y', 1500);
 		strcpy(big + 19 + 1500, ".cue\"\n[Game]\nPath = \"sd:/last.cue\"");
 		writeFile(file, big);
-		CHECK(recent_load(&r, file) == 2 && strlen(r.e[0].path) < RECENT_PATH && !strcmp(r.e[1].path, "sd:/last.cue"));
+		CHECK(recent_load(&r, file, 1) == 2 && strlen(r.e[0].path) < RECENT_PATH && !strcmp(r.e[1].path, "sd:/last.cue"));
 	}
 	/* more than 20 entries in a file: the first 20 (newest) */
 	{
@@ -133,7 +141,7 @@ int main(int argc, char **argv)
 		for (i = 0; i < 30; i++)
 			fprintf(f, "[Game]\nPath = \"sd:/n%02d.cue\"\n", i);
 		fclose(f);
-		CHECK(recent_load(&r, file) == RECENT_MAX && !strcmp(r.e[0].path, "sd:/n00.cue"));
+		CHECK(recent_load(&r, file, 1) == RECENT_MAX && !strcmp(r.e[0].path, "sd:/n00.cue"));
 	}
 	remove(file);
 
@@ -141,7 +149,7 @@ int main(int argc, char **argv)
 	recent_clear(&l);
 	e = mk("usb:/gone/Game.chd", 50, "SLES00001");
 	recent_add(&l, &e);
-	CHECK(recent_save(&l, file) == 0 && recent_load(&r, file) == 1 && !strcmp(r.e[0].src, "usb"));
+	CHECK(recent_save(&l, file) == 0 && recent_load(&r, file, 1) == 1 && !strcmp(r.e[0].src, "usb"));
 	remove(file);
 
 	/* recent_when: today, yesterday, a date; the console's clock set back */

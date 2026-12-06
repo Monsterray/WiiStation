@@ -35,8 +35,10 @@ typedef struct {
 void recent_clear(recent_list *l);
 
 /* Reads the file into l (cleared first). A missing file gives 0; a damaged one keeps the entries
- * that are whole and drops the rest. Returns the entries read. */
-int recent_load(recent_list *l, const char *file);
+ * that are whole and drops the rest. Returns the entries read. recover: first put back a save cut
+ * off between its remove and rename (ws_atomic_recover); 0 in a lab run, which does not change the
+ * Wii's own files. */
+int recent_load(recent_list *l, const char *file, int recover);
 
 /* Writes the list (temp file, then rename). 0 on success, -1 when the card cannot be written. */
 int recent_save(const recent_list *l, const char *file);

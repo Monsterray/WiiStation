@@ -33,6 +33,7 @@
 #include "../../wii/config_parse.h"   /* config_list_next */
 #include "../../wii/ws_paths.h"       /* WS_ROOT, the covers folders */
 #include "../../wii/ws_file.h"        /* ws_mkdirs: recent.ini's folder */
+#include "../../wii/lab_net.h"        /* lab_active: no recovery of recent.ini in a lab run */
 #include "MenuGlue.h"
 #define CONFIG_ITEM_SIZE 256
 #include "MenuContext.h"
@@ -156,7 +157,7 @@ static int fbRecentFilter = -1;		/* the Recent tab's letter filter: a strip cell
 static unsigned fbGen;
 static void fbRecentLoad(void)
 {
-	recent_load(&fbRecent, RECENT_FILE);
+	recent_load(&fbRecent, RECENT_FILE, !lab_active());	/* no recovery in a lab run (GamecubeMain.cpp recover_save) */
 	fbRecentLoaded = true;
 	fbGen++;
 }
