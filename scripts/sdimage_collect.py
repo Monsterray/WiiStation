@@ -9,6 +9,8 @@ nine-game chain, 7 to 24 s). Same files, same names, same rules as that step:
   folders        achievements/shots -> shots/, screenshots -> screenshots/  (flattened as <subdir>_<name>)
   numbered       vtl_NN vsig_NN frm_NN aq_NN vram_NN (NN = 01..64), cov_NN (three missing in a row end it), xfb_NN
                  (01..99), hprof_NN (01..16); each series ends at its first missing number, like the shell loops
+  each file is read from wiistation/, or from wiistation/debuglogs/ when it is not there (the play build's
+  debug files)
 Prints one line per thing it wrote (its path relative to OUTDIR), and nothing else: dolphin_run.sh reads that list.
 A file the guest did not write is simply not in the list. A chain's files that Python cannot read (a damaged chain)
 end the series, never the run."""
@@ -43,9 +45,15 @@ def main():
         if top is None or not top[0] & 0x10:
             return
         ws = listing(top[1])
+        # the play build (PERF_PLAY) writes perf_prof's files in debuglogs/ (WS_DEBUG_DIR, src/wii/ws_paths.h):
+        # a file not at the root is looked for there, under the same name
+        dl = ws.get("debuglogs")
+        dbg = listing(dl[1]) if dl is not None and dl[0] & 0x10 else {}
 
         def file_(name, dest=None):
             e = ws.get(name.lower())
+            if e is None or e[0] & 0x10:
+                e = dbg.get(name.lower())
             if e is None or e[0] & 0x10:
                 return False
             attr, first, size = e

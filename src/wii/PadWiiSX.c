@@ -166,7 +166,7 @@ static int autoin_padtype_n, autoin_padtype_i;
 static struct { unsigned vbl, seat, right, source; } autoin_padanalog[AUTOIN_PADANALOGS];
 static int autoin_padanalog_n, autoin_padanalog_i;
 unsigned autoinput_hang_vbl = 0;  /* "hangtest <vblank>": debug build spins for good then (ws_crash.c watchdog) */
-int autoinput_crumbs = 0;          /* "crumbs": debug build writes sd:/wiistation/crumb.log once a second (crash hunts) */
+int autoinput_crumbs = 0;          /* "crumbs": debug build writes crumb.log in WS_DEBUG_DIR (sd:/wiistation/, the play build's debuglogs/) once a second (crash hunts) */
 /* "irfake <vblank> <x> <y>": from that vblank, a Wii Remote that reports no pointer points at
  * x, y (640x480 TV pixels) in debug builds -- for the light gun, the mouse and the reticle.
  * Dolphin's emulated remote with no device bound sees no sensor bar, so a scripted run has

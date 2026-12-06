@@ -50,6 +50,13 @@ RESULTS = ["perf.log", "menu.log", "menu_crumb.log", "vramio.log", "ptrace.log",
            "xfb.bin", "vram.bin"]   # a "dump <vblank>": the TV picture and VRAM then
 
 
+# The play build (PERF_PLAY) writes these in debuglogs/ (WS_DEBUG_DIR, src/wii/ws_paths.h), not at the root;
+# hb.log and dvd.log it keeps there across boots, so a run does not empty them
+PLAY_DEBUG_FILE = re.compile(r"(vramio\.log|ptrace\.log|atrace\.log|tty\.log|dvd\.log|hb\.log|padtrace\.csv"
+                             r"|xfb.*\.bin|vram\.bin|vram_[gd].*\.bin|vtl_\d\d\.bin|vsig_\d\d\.bin)")
+PLAY_KEPT = ("debuglogs/hb.log", "debuglogs/dvd.log")
+
+
 AFTER_FAILURE = ["hb.log", "dvd.log", "lab.log", "tty.log", "perf.log", "menu_crumb.log"]   # small files worth having
 AFTER_FAILURE_LIMIT = 4 * 1024 * 1024   # HBC 1.10 sent a 1.5 MB hb.log fine; old HBCs crashed on large gets
 
@@ -83,11 +90,19 @@ def collect_after_failure(wii, run, wait_s=300):
         (run / f"hbc_{cmd}.txt").write_text(r.text, encoding="utf-8")
         print(f"--- hbc.py {cmd}\n{r.text[-3000:]}")
     sizes = card_ls(wii, "sd:/wiistation") or {}
+    dbg = None   # the play build's debuglogs/ (PLAY_DEBUG_FILE), listed only when a file is not at the root
     for name in AFTER_FAILURE:
+        where = "sd:/wiistation"
+        if not sizes.get(name) and PLAY_DEBUG_FILE.fullmatch(name):
+            if dbg is None:
+                dbg = card_ls(wii, "sd:/wiistation/debuglogs") or {}
+            if dbg.get(name):
+                where = "sd:/wiistation/debuglogs"
+                sizes[name] = dbg[name]
         if name not in sizes or sizes[name] > AFTER_FAILURE_LIMIT:
             print(f"not fetched: {name} ({sizes.get(name, 'absent')})")
             continue
-        r = hbc(wii, "get", f"sd:/wiistation/{name}", run / name, timeout=120)
+        r = hbc(wii, "get", f"{where}/{name}", run / name, timeout=120)
         print(f"fetched {name} ({sizes[name]} bytes)" if r.rc == 0 else f"failed: {name} ({r.text[-200:]})")
     for name in ("hb.log", "dvd.log", "lab.log"):
         f = run / name
@@ -261,6 +276,7 @@ def main():
     a.wii = bench_wii("wii_lab.py", a.wii)   # a bench Wii (devwii or the LRWii); the production Wii is refused
     if a.port is None:
         a.port = 4301 if _same(a.wii, LRWII) else 4300   # a separate port per Wii: both can run at once
+    play = b"debuglogs/xfb_%02d.bin" in dol.read_bytes()   # a play build (PLAY_DEBUG_FILE)
     if b"lab_settings.ini" not in dol.read_bytes():   # on every Wii: an older DOL would read the card's settings.ini
         sys.exit(f"{dol.name} is older than lab_settings.ini (2026-11-02): it would read the card's settings.ini")
 
@@ -304,6 +320,8 @@ def main():
         for k in range(1, lines("dump") + 1):
             tag = f"_g{g:02d}" + (f"_d{k:02d}" if k > 1 else "")
             wants += [f"vram{tag}.bin", f"xfb{tag}.bin"]
+    if play:   # each comes back under its own name, as from the root
+        wants = [f"debuglogs/{w}" if PLAY_DEBUG_FILE.fullmatch(w) else w for w in wants]
     for spec in a.put:   # --put: fixture files (an achievement set the chain's settings name)
         local, _, path = spec.partition("=")
         if not path or ".." in path.split("/") or path.startswith("/") or ":" in path:
@@ -312,7 +330,7 @@ def main():
         if not lp.is_file() or lp.stat().st_size > (1 << 20):
             sys.exit(f"--put {spec}: {local} is not a file under 1 MB")
         puts.append((path, lp.read_bytes()))
-    puts += [(w, b"") for w in wants if w != "lab.log"]   # no stale result from an earlier run (lab.log: WiiStation restarts it, and is writing it now)
+    puts += [(w, b"") for w in wants if w != "lab.log" and w not in PLAY_KEPT]   # no stale result from an earlier run (lab.log: WiiStation restarts it, and is writing it now)
     isos = []
     if a.send_isos:
         for d in folders:
@@ -399,7 +417,7 @@ def main():
                 _, n, path = l.split(" ", 2)
                 with open(run / pathlib.Path(path).name, "wb") as f:
                     recv_exact(c, int(n), f)
-                if int(n) == 0 and path.startswith(("hprof_", "xfb_")):   # not an hprof build / no picture that far
+                if int(n) == 0 and pathlib.Path(path).name.startswith(("hprof_", "xfb_")):   # not an hprof build / no picture that far
                     (run / pathlib.Path(path).name).unlink()
                     continue
                 got.append(path)

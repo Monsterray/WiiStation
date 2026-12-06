@@ -299,7 +299,10 @@ int lab_fetch(void)
 	 * in the menu with no chain, out of reach (lab mode has no network for hbc.py) */
 	mkdir(WS_SD, 0777);
 	remove(LAB_ROOT "lab.log");
-	remove(LAB_ROOT "crumb.log");   /* perf_prof.c's breadcrumb: one run's lines only */
+	remove(WS_DEBUG_DIR "crumb.log");   /* perf_prof.c's breadcrumb: one run's lines only */
+#if PERF_PLAY
+	remove(LAB_ROOT "crumb.log");       /* where a play build before WS_DEBUG_DIR wrote it */
+#endif
 	lab_console_up();
 	lab_log(lab_host, lab_port);
 	lab_buttons(1);

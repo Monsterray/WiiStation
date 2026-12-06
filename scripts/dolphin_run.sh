@@ -236,8 +236,12 @@ stage_card_files() {
   mkdir -p "$S/saves"
   if [ "${CARDS:-0}" = 1 ]; then cp -ru "$SHARED/saves/." "$S/saves/" 2>/dev/null || true; else rm -f "$S/saves/"*.mcd; fi
   # the logs a run leaves: an earlier run's must not pass for this one's (a run cut off before
-  # its trace fired read the previous run's ptrace.log)
-  rm -f "$S/perf.log" "$S/usbpad.log" "$S/tty.log" "$S/ptrace.log" "$S/vramio.log" "$S/atrace.log" "$S/lab.log" "$S/pcring.log" "$S/xfb.bin" "$S/"xfb_*.bin "$S/"vram_*.bin "$S/"vtl_*.bin "$S/"hprof_*.bin "$S/"vsig_*.bin "$S/"frm_*.bin "$S/"cov_*.bin "$S/"aq_*.bin
+  # its trace fired read the previous run's ptrace.log). The play build writes them in debuglogs/
+  # (WS_DEBUG_DIR, src/wii/ws_paths.h), where its own vtl_<session>.bin and play.log stay.
+  local d
+  for d in "$S" "$S/debuglogs"; do
+    rm -f "$d/perf.log" "$d/usbpad.log" "$d/tty.log" "$d/ptrace.log" "$d/vramio.log" "$d/atrace.log" "$d/lab.log" "$d/pcring.log" "$d/padtrace.csv" "$d/xfb.bin" "$d/vram.bin" "$d/"xfb_*.bin "$d/"vram_*.bin "$d/"vtl_[0-9][0-9].bin "$d/"hprof_*.bin "$d/"vsig_*.bin "$d/"frm_*.bin "$d/"cov_*.bin "$d/"aq_*.bin
+  done
   cp "${AIN:-$P/autoinput.txt}" "$S/autoinput.txt"; cp "${SET:-$P/settingsRX2022.cfg}" "$S/settings.ini"
   # SMB_FROM=<settings.ini>: the share settings (smb* and RomDirSMB lines) of the user's own
   # file, appended unread and unprinted -- the password stays out of logs and run folders; the
@@ -429,6 +433,11 @@ fi
 # with our own cluster-chain reader instead.
 CARD="$PROFILE/Load/WiiSD.raw"
 [ -f "$CARD" ] || echo "no card image at $CARD -- did the folder sync run?"
+# sdget NAME DEST: wiistation/NAME, or wiistation/debuglogs/NAME when it is not there (the play build's
+# debug files: WS_DEBUG_DIR, src/wii/ws_paths.h)
+sdget() {
+  "$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/$1" "$2" || "$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/debuglogs/$1" "$2"
+}
 # Everything is read in one process (scripts/sdimage_collect.py); WSX_SD_FULL=1 keeps one process per file.
 if [ -z "${WSX_SD_FULL:-}" ]; then
   COLLECTED=$("$PYTHON" "$SP/sdimage_collect.py" "$(wp "$CARD")" "$(wp "$OUT")" 2>/dev/null)
@@ -451,48 +460,48 @@ else
   else echo "SEVENZIP is not set: vram.bin not extracted (python scripts/tools.py setup, SETUP.md, extras)"; fi
   "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/perf.log "$OUT/perf.log" 2>&1 | tail -1
   # 7-Zip handed back a stale ptrace.log after a rewrite; our own FAT reader does not
-  "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/ptrace.log "$OUT/ptrace.log" >/dev/null 2>&1
+  sdget ptrace.log "$OUT/ptrace.log" >/dev/null 2>&1
   # the seats the Players menu wrote when it closed (5.18.2)
   "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/players.ini "$OUT/players.ini" >/dev/null 2>&1
   # VRAM transfers of the whole run (C0 reads, A0 loads, 80 moves, readback outcomes), repeats merged
-  "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/vramio.log "$OUT/vramio.log" >/dev/null 2>&1 && [ -s "$OUT/vramio.log" ] && echo "vramio: $(sed -n 2p "$OUT/vramio.log" | sed 's/^# //'), $(grep -vc '^#' "$OUT/vramio.log") lines"
+  sdget vramio.log "$OUT/vramio.log" >/dev/null 2>&1 && [ -s "$OUT/vramio.log" ] && echo "vramio: $(sed -n 2p "$OUT/vramio.log" | sed 's/^# //'), $(grep -vc '^#' "$OUT/vramio.log") lines"
   # the USB Pad Test page's log (Settings > Input > Test USB Pad; scripts/usbpad_read.py)
   "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/usbpad.log "$OUT/usbpad.log" >/dev/null 2>&1 && [ -s "$OUT/usbpad.log" ] && echo "usbpad: $(wc -l < "$OUT/usbpad.log") lines"
   # what each port handed the PlayStation, one line per change (debug builds; scripts/padtest.py)
-  "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/padtrace.csv "$OUT/padtrace.csv" >/dev/null 2>&1
+  sdget padtrace.csv "$OUT/padtrace.csv" >/dev/null 2>&1
   # the run's console text (SysPrintf: a PS1 program's printf under the HLE BIOS), debug builds
-  "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/tty.log "$OUT/tty.log" >/dev/null 2>&1 && [ -s "$OUT/tty.log" ] && echo "tty: $(wc -l < "$OUT/tty.log") lines"
+  sdget tty.log "$OUT/tty.log" >/dev/null 2>&1 && [ -s "$OUT/tty.log" ] && echo "tty: $(wc -l < "$OUT/tty.log") lines"
   # the unlock pictures the run's achievements took (src/features/achievements/ach_shot.c): PNGs in files/shots/, <set id>_<achievement id>.png
   "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/achievements/shots "$OUT/shots" >/dev/null 2>&1 && echo "shots: $(ls "$OUT/shots" | wc -l) picture(s)"
   # the screenshots the run took (src/wii/screenshot.c, the Shot combination): PNGs in screenshots/, <CdromId>_<n>.png
   "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/screenshots "$OUT/screenshots" >/dev/null 2>&1 && echo "screenshots: $(ls "$OUT/screenshots" | wc -l) picture(s)"
   # the per-vblank timelines of a chain (debug builds; scripts/vtl_view.py)
   for i in $(seq -w 1 64); do
-    "$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/vtl_$i.bin" "$OUT/vtl_$i.bin" >/dev/null 2>&1 || break
+    sdget "vtl_$i.bin" "$OUT/vtl_$i.bin" >/dev/null 2>&1 || break
   done
   ls "$OUT"/vtl_*.bin >/dev/null 2>&1 && echo "vtl: $(ls "$OUT"/vtl_*.bin | wc -l) timeline(s)"
   # the per-vblank guest signatures (debug builds; scripts/vsig_cmp.py)
   for i in $(seq -w 1 64); do
-    "$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/vsig_$i.bin" "$OUT/vsig_$i.bin" >/dev/null 2>&1 || break
+    sdget "vsig_$i.bin" "$OUT/vsig_$i.bin" >/dev/null 2>&1 || break
   done
   # the presented frames per chained game (gate and cov builds, "FRM2": src/wii/perf_prof.c; scripts/abcmp.py)
   for i in $(seq -w 1 64); do
-    "$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/frm_$i.bin" "$OUT/frm_$i.bin" >/dev/null 2>&1 || break
+    sdget "frm_$i.bin" "$OUT/frm_$i.bin" >/dev/null 2>&1 || break
   done
   # block coverage per chained game (PROBES=cov builds; scripts/cov_report.py)
   # (a game that failed to load leaves a gap: stop after three misses in a row, not the first)
   miss=0
   for i in $(seq -w 1 64); do
-    if "$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/cov_$i.bin" "$OUT/cov_$i.bin" >/dev/null 2>&1; then miss=0
+    if sdget "cov_$i.bin" "$OUT/cov_$i.bin" >/dev/null 2>&1; then miss=0
     else miss=$((miss + 1)); [ $miss -ge 3 ] && break; fi
   done
   # the output driver's requests per chained game (debug builds; scripts/aq_cmp.py)
   for i in $(seq -w 1 64); do
-    "$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/aq_$i.bin" "$OUT/aq_$i.bin" >/dev/null 2>&1 || break
+    sdget "aq_$i.bin" "$OUT/aq_$i.bin" >/dev/null 2>&1 || break
   done
   # the TV pictures of "xfb <vblank>" lines (debug builds; scripts/xfb2png.py)
   for i in $(seq -w 1 99); do
-    "$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/xfb_$i.bin" "$OUT/xfb_$i.bin" >/dev/null 2>&1 || break
+    sdget "xfb_$i.bin" "$OUT/xfb_$i.bin" >/dev/null 2>&1 || break
   done
   ls "$OUT"/xfb_*.bin >/dev/null 2>&1 && echo "xfb: $(ls "$OUT"/xfb_*.bin | wc -l) picture(s)"
   # the sampling profiles (PROBES=hprof builds; scripts/hprof_view.py)
@@ -508,20 +517,12 @@ else
   done
   ls "$OUT"/vram_[0-9]*.bin >/dev/null 2>&1 && echo "vram-snaps: $(ls "$OUT"/vram_[0-9]*.bin | wc -l) snapshot(s)"
   # audio timeline (debug build, 'atrace <vblank>' in autoinput.txt); absent in most runs
-  "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/atrace.log "$OUT/atrace.log" >/dev/null 2>&1 && [ -s "$OUT/atrace.log" ] && echo "atrace: $(wc -l < "$OUT/atrace.log") lines"
+  sdget atrace.log "$OUT/atrace.log" >/dev/null 2>&1 && [ -s "$OUT/atrace.log" ] && echo "atrace: $(wc -l < "$OUT/atrace.log") lines"
   # the front XFB a scheduled `dump` wrote (scripts/xfb2png.py; XFB_RAM=1 for the real TV image)
-  "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/xfb.bin "$OUT/xfb.bin" >/dev/null 2>&1 && [ -s "$OUT/xfb.bin" ] && echo "xfb: $(wc -c < "$OUT/xfb.bin") bytes"
+  sdget xfb.bin "$OUT/xfb.bin" >/dev/null 2>&1 && [ -s "$OUT/xfb.bin" ] && echo "xfb: $(wc -c < "$OUT/xfb.bin") bytes"
 fi
-# the other dumps of "dump <vblank>" lines, one per game and line (vram_gNN.bin, vram_gNN_dKK.bin,
-# vram_dKK.bin and the xfb files with the same tag): perf.log's "vramdump:" lines name them
-for v in $(grep -o 'file=vram[^ ]*\.bin' "$OUT/perf.log" 2>/dev/null | sed 's/^file=//' | sort -u); do
-	for f in "$v" "xfb${v#vram}"; do
-		[ -s "$OUT/$f" ] || "$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/$f" "$OUT/$f" >/dev/null 2>&1
-	done
-done
-grep -c "^vramdump:" "$OUT/perf.log" 2>/dev/null | grep -qv "^0$" && echo "dumps: $(grep -c "^vramdump:" "$OUT/perf.log") (vram[_gNN][_dNN].bin and xfb with the same tag)"
 # the interpreter's PC ring (psxinterpreter.c), written once if the PC leaves code
-[ -n "${WSX_SD_FULL:-}" ] && "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/pcring.log "$OUT/pcring.log" >/dev/null 2>&1 && [ -s "$OUT/pcring.log" ] && echo "pcring: $(head -1 "$OUT/pcring.log")"
+[ -n "${WSX_SD_FULL:-}" ] && sdget pcring.log "$OUT/pcring.log" >/dev/null 2>&1 && [ -s "$OUT/pcring.log" ] && echo "pcring: $(head -1 "$OUT/pcring.log")"
 # the play build's folder (src/wii/play_log.c): .runs/NAME/debuglogs/, read with scripts/play_logs.py
 mkdir -p "$OUT/debuglogs"
 if ! "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/debuglogs/play.log "$OUT/debuglogs/play.log" >/dev/null 2>&1; then
@@ -533,6 +534,16 @@ else
 	done
 	echo "debuglogs: $(ls "$OUT/debuglogs" | wc -l) file(s) (python scripts/play_logs.py $OUT/debuglogs)"
 fi
+# the other dumps of "dump <vblank>" lines, one per game and line (vram_gNN.bin, vram_gNN_dKK.bin,
+# vram_dKK.bin and the xfb files with the same tag): the "vramdump:" lines of perf.log (the play
+# build: debuglogs/play.log) name them
+DUMPS=$(cat "$OUT/perf.log" "$OUT/debuglogs/play.log" 2>/dev/null | grep "^vramdump:")
+for v in $(printf '%s\n' "$DUMPS" | grep -o 'file=vram[^ ]*\.bin' | sed 's/^file=//' | sort -u); do
+	for f in "$v" "xfb${v#vram}"; do
+		[ -s "$OUT/$f" ] || sdget "$f" "$OUT/$f" >/dev/null 2>&1
+	done
+done
+[ -n "$DUMPS" ] && echo "dumps: $(printf '%s\n' "$DUMPS" | wc -l) (vram[_gNN][_dNN].bin and xfb with the same tag)"
 # 0 bytes is normal for a short run: the guest writes a perf report every N presents, and a run
 # that ends before the first one has nothing to read.
 echo "run done $(date +%T)"
