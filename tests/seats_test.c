@@ -9,17 +9,26 @@
  * a multitap (M) or Co-Op (C): every seat is checked under all nine combinations.
  *
  * Where the numbers come from:
- * - the real functions, cut out of the sources by tests/menu_engine/run.sh into seats_extract.c:
- *   script_port (src/wii/PadSSSPSX.c), pad_gun_chan and pad_menu_seat (src/wii/PlugPAD.c);
- * - src/wii/gc_input/seats.h, which the sources now use for every other seat number;
- * - the expressions seats.h replaced, COPIED VERBATIM below (copy_*) from revision 957716b6, each
- *   with the place it was copied from (led_player was a function of PlugPAD.c).
- * The table is made twice, once from the old expressions and once from seats.h, and both must
- * match the golden table, which was recorded from 957716b6 with --dump. A change to the seat
- * arithmetic that changes any line here changes what a controller does on some seat: say so, do
- * not re-record. */
+ * - the shipped code, cut out of the sources by tests/menu_engine/run.sh into seats_extract.c
+ *   (whole functions, and real_* wrappers around single lines of functions too big to run here):
+ *   src/wii/PadSSSPSX.c pad_note_show, script_port, script_has, mirror_src, the fast-forward seat
+ *   of UpdateState (real_fastf), the multitap base of SSS_PortStart/SSS_PortByte (real_base_*);
+ *   src/wii/PlugPAD.c manual_assign_controllers, set_port_type, pad_gun_chan, assign_controller,
+ *   pad_menu_seat, and the slot, GameCube pad and script port lines of auto_assign_controllers
+ *   (real_auto_slot, real_decode, real_auto_sp); src/features/players/players.c
+ *   players_official; src/ui/menu/ConfigureButtonsFrame.cpp padList, padPort;
+ *   src/ui/menu/PlayersFrame.cpp seatPort. They run against the stubs below;
+ * - the expressions src/wii/gc_input/seats.h replaced, COPIED VERBATIM below (copy_*) from
+ *   revision 957716b6, each with the place it was copied from (led_player was a function of
+ *   PlugPAD.c).
+ * The table is made twice, once from the old expressions and once from the shipped code, and both
+ * must match the golden table, which was recorded from 957716b6 with --dump. run.sh also changes
+ * one call site at a time in a copy of the sources (mutants) and checks that the table catches it.
+ * A change to the seat arithmetic that changes any line here changes what a controller does on
+ * some seat: say so, do not re-record. */
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 typedef uint8_t u8;
@@ -32,14 +41,39 @@ typedef int BOOL;
 #include "../src/wii/wiiSXconfig.h"
 #include "../src/wii/gc_input/controller.h"
 #include "../src/ui/libgui/FocusMarks.h"
+#include "../src/features/players/players.h"
 
-char padType[10], padLightgun[10], lightGun;
+char padType[10], padLightgun[10], lightGun, padMirror, padAssign[10], coopPlayers[2];
 virtualControllers_t virtualControllers[NUM_VIRTUAL_CONTROLLERS];
 controller_t controller_GC, controller_Classic, controller_WiiUPro, controller_WiiUGamepad,
              controller_WiimoteNunchuk, controller_Wiimote, controller_HidGC;
 
+/* ---- Stubs for what the cut-out functions call: each records what the test reads back ---- */
+
+u32 frame_counter;
+static struct { int padMode1[10]; } global;   /* PadSSSPSX.c's: pad_note_show reads padMode1 */
+static char pad_note_text[48];                /* PadSSSPSX.c: the note pad_note_show writes */
+static u32 pad_note_vbl;
+static int pad_note_red;
+static int IsDualShock(const int pad) { (void)pad; return 0; }
+static int IsPlainAnalog(const int pad) { (void)pad; return 0; }
+int autoinput_active(int port) { (void)port; return 0; }   /* no script plays any port */
+
+static int touched[NUM_VIRTUAL_CONTROLLERS];   /* manual_assign_controllers did something with the seat */
+static int assigned[16], nassigned;            /* the seats manual_assign_port was asked for, in order */
+static int led_lit;                            /* the LED assign_controller lit */
+controller_t *manual_assign_port(int i) { if (nassigned < 16) assigned[nassigned++] = i; touched[i] = 1; return &controller_GC; }
+void unassign_controller(int wv) { touched[wv] = 1; }
+void coop_assign_port(int port) { touched[port] = 1; }
+void coop_unassign_port(int port) { (void)port; }
+static void led_stub(int chan, int led) { (void)chan; led_lit = led; }
+
+char playerSeat[PLAYERS_SEATS][256], playersOfficial[256];
+const char *players_account(const char *key) { return key; }   /* every seat's Mii has an account */
+int players_seat_active(int s) { (void)s; return 0; }
+
 int pad_gun_chan(int wv);
-#include "seats_extract.c"   /* the real functions (run.sh) */
+#include "seats_extract.c"   /* the shipped code (run.sh) */
 
 /* ---- Copied verbatim (the expression; the function around it is what the test needs) ---- */
 
@@ -105,40 +139,111 @@ static int copy_led_player(int wv)
 	return (wv - 10) % 4;
 }
 
-/* ---- The same numbers from seats.h, as the sources now get them ---- */
+/* ---- The same numbers from the shipped code: drive each cut-out function, read back the seat ---- */
 
-static int seats_tap_on(int wv) { return padType[seat_port(wv)] == PADTYPE_MULTITAP; }
-static int seats_auto_sp(int i) { return seat_script_port(i, seats_tap_on(i)); }
-static int seats_skip(int i) { return seat_is_tap(i) && !seats_tap_on(i); }
-static void seats_note(char *t, size_t size, int pad)
+static void set_ports(int k0, int k1);
+
+/* The note pad_note_show puts on screen, up to its ':' */
+static void real_note(char *t, size_t size, int pad)
 {
-	if (pad < 2)
-		snprintf(t, size, "Port %d", pad + 1);
-	else
-		snprintf(t, size, "Port %d%c", seat_port(pad) + 1, 'A' + seat_slot(pad));
+	char *c;
+	pad_note_show(pad, "", 1);
+	(void)pad_note_vbl, (void)pad_note_red;   /* its other outputs */
+	snprintf(t, size, "%s", pad_note_text);
+	if ((c = strchr(t, ':')))
+		*c = 0;
 }
-static int seats_framelimit(int Control) { return Control == 0 || Control == seat_base(0); }
-static int seats_first(int p, int s) { return seat_base(p) + s; }
 
-static int use_seats;   /* 0: the copied expressions, 1: seats.h */
-
-static int f_auto_sp(int i)     { return use_seats ? seats_auto_sp(i) : copy_auto_sp(i); }
-static int f_decode(int v)      { return use_seats ? seat_slot(v) : copy_slot_decode(v); }
-static int f_skip(int i)        { return use_seats ? seats_skip(i) : copy_manual_skip(i); }
-static int f_led(int wv)        { return use_seats ? seat_led(wv) : copy_led_player(wv); }
-static int f_cb_port(int wv)    { return use_seats ? seat_port(wv) : copy_cb_port(wv); }
-static int f_pl_port(int wv)    { return use_seats ? seat_port(wv) : copy_players_port(wv); }
-static int f_fastf(int wv)      { return use_seats ? seats_framelimit(wv) : copy_framelimit(wv); }
-static int f_base(int p)        { return use_seats ? seat_base(p) : copy_base(p); }
-static int f_slot(int p, int s) { return use_seats ? seats_first(p, s) : copy_auto_slot(p, s); }
-static int f_padlist(int p, int s) { return use_seats ? seats_first(p, s) : copy_padlist_slot(p, s); }
-static int f_mirror(void)       { return use_seats ? (padType[0] == PADTYPE_MULTITAP ? seat_base(0) : 0) : copy_mirror_src(); }
-static int f_first(void)
+/* manual_assign_controllers with every seat in use: a seat 0..9 it does nothing with is skipped */
+static int real_skips[10];
+static void real_manual(void)
 {
-	return use_seats ? (padType[0] == PADTYPE_MULTITAP ? seat_base(0) : padType[0] == PADTYPE_COOP ? COOP_VC(0, 0) : 0)
-	                 : copy_first_seat();
+	int i;
+	memset(touched, 0, sizeof touched);
+	for (i = 0; i < NUM_VIRTUAL_CONTROLLERS; i++)
+		virtualControllers[i].inUse = 1;
+	manual_assign_controllers();
+	for (i = 0; i < 10; i++)
+		real_skips[i] = !touched[i];
 }
-static void f_note(char *t, size_t size, int pad) { if (use_seats) seats_note(t, size, pad); else copy_note(t, size, pad); }
+
+/* The LED assign_controller lights for a controller on seat wv */
+static int real_led(int wv)
+{
+	controller_GC.assign = led_stub;
+	led_lit = -99;
+	assign_controller(wv, &controller_GC, 0);
+	return led_lit;
+}
+
+/* Multitap slot A of a port, where SSS_PortStart, SSS_PortByte and set_port_type all agree, else -1.
+ * set_port_type makes a port with four empty slots a multitap: it fills the slots with GameCube pads
+ * 1..4 and assigns them, slot A first. */
+static int real_base(int p)
+{
+	char saved[10];
+	int b = real_base_start(p), ok, j;
+	memcpy(saved, padType, sizeof saved);
+	for (j = 0; j < 10; j++)
+		padType[j] = j < 2 ? PADTYPE_GAMECUBE : PADTYPE_NONE;
+	nassigned = 0;
+	set_port_type(p, PADTYPE_MULTITAP);
+	ok = real_base_byte(p) == b && nassigned == 4;
+	for (j = 0; ok && j < 4; j++)
+		ok = assigned[j] == b + j && padType[b + j] == PADTYPE_GAMECUBE && padAssign[b + j] == j;
+	memcpy(padType, saved, sizeof saved);
+	return ok ? b : -1;
+}
+
+/* Configure Buttons' Next Pad list with a multitap on both ports: slot s of port p */
+static int real_padlist(int p, int s)
+{
+	char saved[10];
+	int list[NUM_VIRTUAL_CONTROLLERS], n;
+	memcpy(saved, padType, sizeof saved);
+	set_ports(1, 1);
+	n = padList(list);
+	memcpy(padType, saved, sizeof saved);
+	return n == 8 ? list[p * 4 + s] : -1;
+}
+
+/* The pad PadMirror copies: mirror_src of slot 1D with no controller, every other seat in use */
+static int real_mirror(void)
+{
+	int i, r;
+	for (i = 0; i < NUM_VIRTUAL_CONTROLLERS; i++)
+		virtualControllers[i].inUse = i != 5;
+	padMirror = 1;
+	r = mirror_src(5);
+	padMirror = 0;
+	return r;
+}
+
+/* Port 1's first seat: players_official with no official player gives the Mii seated there */
+static int real_first(void)
+{
+	int s;
+	playersOfficial[0] = 0;
+	for (s = 0; s < PLAYERS_SEATS; s++)
+		snprintf(playerSeat[s], sizeof playerSeat[s], "%d", s);
+	return atoi(players_official());
+}
+
+static int use_real;   /* 0: the copied expressions, 1: the shipped code */
+
+static int f_auto_sp(int i)     { return use_real ? real_auto_sp(i) : copy_auto_sp(i); }
+static int f_decode(int v)      { return use_real ? real_decode(v) : copy_slot_decode(v); }
+static int f_skip(int i)        { return use_real ? real_skips[i] : copy_manual_skip(i); }
+static int f_led(int wv)        { return use_real ? real_led(wv) : copy_led_player(wv); }
+static int f_cb_port(int wv)    { return use_real ? padPort(wv) : copy_cb_port(wv); }
+static int f_pl_port(int wv)    { return use_real ? seatPort(wv) : copy_players_port(wv); }
+static int f_fastf(int wv)      { return use_real ? real_fastf(wv) : copy_framelimit(wv); }
+static int f_base(int p)        { return use_real ? real_base(p) : copy_base(p); }
+static int f_slot(int p, int s) { return use_real ? real_auto_slot(p, s) : copy_auto_slot(p, s); }
+static int f_padlist(int p, int s) { return use_real ? real_padlist(p, s) : copy_padlist_slot(p, s); }
+static int f_mirror(void)       { return use_real ? real_mirror() : copy_mirror_src(); }
+static int f_first(void)        { return use_real ? real_first() : copy_first_seat(); }
+static void f_note(char *t, size_t size, int pad) { if (use_real) real_note(t, size, pad); else copy_note(t, size, pad); }
 
 /* ---- The table ---- */
 
@@ -180,8 +285,10 @@ static void table(line_fn out)
 	for (k0 = 0; k0 < 3; k0++)
 		for (k1 = 0; k1 < 3; k1++) {
 			set_ports(k0, k1);
+			if (use_real)
+				real_manual();
 			for (wv = 0; wv < NUM_VIRTUAL_CONTROLLERS; wv++) {
-				int player;
+				int player, led = f_led(wv);   /* before only_seat: real_led assigns the seat */
 				only_seat(wv, &controller_GC, 0);
 				player = pad_menu_seat(MARK_GC, 0, lab);
 				note[0] = 0;
@@ -195,7 +302,7 @@ static void table(line_fn out)
 				         wv >= 2 && wv < 10 ? f_auto_sp(wv) : -99,
 				         wv >= 2 && wv < 10 ? f_decode(wv) : -99,
 				         wv < 10 ? f_skip(wv) : -99,
-				         f_led(wv), player, lab,
+				         led, player, lab,
 				         f_cb_port(wv), f_pl_port(wv),
 				         wv < 10 ? note : "-",
 				         wv < 10 ? f_fastf(wv) : -99);
@@ -273,7 +380,7 @@ int main(int argc, char **argv)
 		table(print_line);
 		return 0;
 	}
-	for (use_seats = 0; use_seats < 2; use_seats++) {
+	for (use_real = 0; use_real < 2; use_real++) {
 		if (argc < 2 || !(golden = fopen(argv[1], "r"))) {
 			printf("seats: usage: seats_test GOLDEN.txt | --dump\n");
 			return 1;
@@ -285,7 +392,7 @@ int main(int argc, char **argv)
 			printf("FAIL: the golden table has more lines than the %d checked\n", lines);
 		}
 		fclose(golden);
-		printf("seats (%s): %d lines\n", use_seats ? "seats.h" : "copies of the old expressions", lines);
+		printf("seats (%s): %d lines\n", use_real ? "the shipped code" : "copies of the old expressions", lines);
 	}
 	printf("seats: %d failed\n", failed);
 	return failed;

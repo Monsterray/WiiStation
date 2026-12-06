@@ -124,15 +124,64 @@ rc=$((rc + $?))
 rc=$((rc + $?))
 
 # The seat arithmetic (virtual controllers 0..25 under every port type): script ports, multitap slots, LEDs, menu
-# markers, the light gun's channel, against tests/seats_golden.txt: from src/wii/gc_input/seats.h and from the
-# expressions it replaced. The real functions that still hold seat logic are cut out of the sources here.
-{ sed -n '/^static int script_port(int pad)$/,/^}$/p' "$root/src/wii/PadSSSPSX.c"
-  sed -n -e '/^int pad_gun_chan(int wv)$/,/^}$/p' \
-         -e '/^int pad_menu_seat(int kind, int chan, char label\[4\])$/,/^}$/p' "$root/src/wii/PlugPAD.c"; } > "$scratch/seats_extract.c"
-"$cc" -std=c11 -Wall -Wextra -Werror=implicit-function-declaration -O2 -D_CRT_SECURE_NO_WARNINGS -I"$scratch" \
-	-o "$scratch/seats_test" "$root/tests/seats_test.c" || exit 2
+# markers, the light gun's channel, against tests/seats_golden.txt: from the shipped code and from the expressions
+# seats.h replaced. Every function that holds a seat number is cut out of the sources here, whole; from a function
+# too big to run on the PC, the one line, as a real_* function. A line that is no longer found fails the build.
+seats_src() { if [ "$1" = "${seats_mut:-}" ]; then echo "$scratch/seats_mut_src"; else echo "$root/$1"; fi; }
+seats_build() {
+	{ f=$(seats_src src/wii/PadSSSPSX.c)
+	  sed -n -e '/^static void pad_note_show(const int pad, const char \*what, const int on_screen)$/,/^}$/p' \
+	         -e '/^static int script_port(int pad)$/,/^}$/p' -e '/^static int script_has(int pad)$/,/^}$/p' \
+	         -e '/^static int mirror_src(int pad)$/,/^}$/p' "$f"
+	  sed -n -e '/^static void UpdateState (const int pad)/,/^}$/s|^[[:space:]]*else if (\([^/]*\))[[:space:]]*/\* port 1, or its multitap.s slot A \*/$|static int real_fastf(int Control) { return \1; }|p' \
+	         -e '/^unsigned char SSS_PortStart (/,/^}$/s/^[[:space:]]*const int base = \(.*\);$/static int real_base_start(int port) { return \1; }/p' \
+	         -e '/^unsigned char SSS_PortByte (/,/^}$/s/^[[:space:]]*const int base = \(.*\);$/static int real_base_byte(int port) { return \1; }/p' "$f"
+	  f=$(seats_src src/wii/PlugPAD.c)
+	  sed -n -e '/^void manual_assign_controllers(void)$/,/^}$/p' -e '/^unsigned char pad_unplug\[2\];$/p' \
+	         -e '/^#define PAD_UNPLUG_VBLANKS /p' -e '/^void set_port_type(int port, int type)$/,/^}$/p' \
+	         -e '/^int pad_gun_chan(int wv)$/,/^}$/p' -e '/^void assign_controller(int wv, controller_t\* type, int wp){$/,/^}$/p' \
+	         -e '/^int pad_menu_seat(int kind, int chan, char label\[4\])$/,/^}$/p' "$f"
+	  sed -n -e '/^void auto_assign_controllers(void)$/,/^}$/{
+/if(padType\[i\] == PADTYPE_MULTITAP){[[:space:]]*$/,/} else[[:space:]]*$/s/^[[:space:]]*slots\[nslots++\] = \(.*\);$/static int real_auto_slot(int i, int s) { return \1; }/p
+s/^[[:space:]]*int v = slots\[i\], s = \(.*\);$/static int real_decode(int v) { return \1; }/p
+s/^[[:space:]]*int sp = \(.*\);$/static int real_auto_sp(int i) { return \1; }/p
+}' "$f"
+	  sed -n '/^const char \*players_official(void)$/,/^}$/p' "$(seats_src src/features/players/players.c)"
+	  sed -n -e '/^static int padList(int \*list)$/,/^}$/p' -e '/^static int padPort(int vc)$/,/^}$/p' \
+	         "$(seats_src src/ui/menu/ConfigureButtonsFrame.cpp)"
+	  sed -n '/^int seatPort(int seat) {.*}$/p' "$(seats_src src/ui/menu/PlayersFrame.cpp)"
+	} > "$scratch/seats_extract.c"
+	"$cc" -std=c11 -Wall -Wextra -Werror=implicit-function-declaration -O2 -D_CRT_SECURE_NO_WARNINGS -I"$scratch" \
+		${seats_mut:+-w} -o "$scratch/seats_test" "$root/tests/seats_test.c"
+}
+seats_mut=; seats_build || exit 2
 "$scratch/seats_test" "$root/tests/seats_golden.txt"
 rc=$((rc + $?))
+# Each call site changed in a copy of its file: the table has to differ (the first one is the 2026-12 audit's).
+n=0 caught=0
+for m in 'src/wii/PadSSSPSX.c|/^static int mirror_src/,/^}$/s/seat_base(0)/seat_base(1)/' \
+         'src/wii/PadSSSPSX.c|/^static void pad_note_show/,/^}$/s/seat_slot(pad)/seat_port(pad)/' \
+         'src/wii/PadSSSPSX.c|/^static void UpdateState/,/^}$/s/Control == seat_base(0)/Control == seat_base(1)/' \
+         'src/wii/PadSSSPSX.c|/^unsigned char SSS_PortStart/,/^}$/s/seat_base(port)/seat_base(0)/' \
+         'src/wii/PadSSSPSX.c|/^unsigned char SSS_PortByte/,/^}$/s/seat_base(port)/seat_base(1)/' \
+         'src/wii/PlugPAD.c|/^void manual_assign_controllers/,/^}$/s/seat_is_tap(i) &&/seat_is_coop(i) \&\&/' \
+         'src/wii/PlugPAD.c|/^void set_port_type/,/^}$/s/seat_base(port)/seat_base(0)/' \
+         'src/wii/PlugPAD.c|/^void assign_controller/,/^}$/s/seat_led(wv)/seat_slot(wv)/' \
+         'src/wii/PlugPAD.c|/^void auto_assign_controllers/,/^}$/s/seat_base(i) + s/seat_base(0) + s/' \
+         'src/wii/PlugPAD.c|/^void auto_assign_controllers/,/^}$/s/s = seat_slot(v)/s = seat_port(v)/' \
+         'src/wii/PlugPAD.c|/^void auto_assign_controllers/,/^}$/s/padType\[seat_port(i)\]/padType[0]/' \
+         'src/features/players/players.c|/^const char \*players_official/,/^}$/s/seat_base(0)/seat_base(1)/' \
+         'src/ui/menu/ConfigureButtonsFrame.cpp|/^static int padList/,/^}$/s/seat_base(p) + k/seat_base(0) + k/' \
+         'src/ui/menu/ConfigureButtonsFrame.cpp|/^static int padPort/,/^}$/s/seat_port(vc)/seat_slot(vc)/' \
+         'src/ui/menu/PlayersFrame.cpp|s/return seat_port(seat);/return seat_slot(seat);/'; do
+	n=$((n + 1)); seats_mut=${m%%|*}
+	sed "${m#*|}" "$root/$seats_mut" > "$scratch/seats_mut_src"
+	if cmp -s "$root/$seats_mut" "$scratch/seats_mut_src"; then echo "seats mutant $n ($m) changes nothing: update run.sh"; rc=$((rc + 1)); continue; fi
+	if ! seats_build; then echo "seats mutant $n ($m) does not build: update run.sh"; rc=$((rc + 1)); continue; fi
+	if "$scratch/seats_test" "$root/tests/seats_golden.txt" > "$scratch/mut.txt"; then echo "FAIL: seats_test does not catch mutant $n: $m"; rc=$((rc + 1)); else caught=$((caught + 1)); fi
+done
+echo "seats mutants: $caught of $n caught"
+seats_mut=
 
 # The pointer hands: the built-in ones, and the Wii Menu's from its local cursor.ash (SKIPs when it is not on
 # this PC; that file is Nintendo's and is never in the repository). Contact sheets go to .runs/pointers/.
