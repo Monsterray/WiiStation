@@ -144,6 +144,7 @@ void ra_transport_set_backend(ra_backend_fn fn) { (void)fn; }
 #include "../../tests/achievement_clock.c"
 
 #include "ws_paths.h"   /* WS_ACH_DIR, WS_ACH_TLS_SEED */
+#include "ws_file.h"    /* ws_atomic_open/commit: the learned time zone */
 #define SEED_FILE WS_ACH_TLS_SEED
 #define CA_FILE WS_ACH_DIR "cacert.pem"
 #define ZONE_FILE WS_ACH_DIR "utc_offset.txt"   /* the learned correction: this Wii's clock to UTC */
@@ -247,7 +248,7 @@ static void zone_load(void)
  * moves the clock by at most that, never a certificate's validity by years. */
 static void learn_zone(int64_t server_utc)
 {
-	char got[8];
+	char got[8], tmp[sizeof ZONE_FILE + 8];
 	FILE *f;
 	if (zone_fixed || server_utc < 0) return;
 	if (achievement_clock_learn(server_utc, (int64_t)time(NULL), got) != 0) {
@@ -258,11 +259,9 @@ static void learn_zone(int64_t server_utc)
 	if (achievement_clock_start(got, (int64_t)time(NULL), system_ms()) != 0) return;
 	SysPrintf("Achievements: the Wii's clock is UTC%s minutes (learned from the server)\n", got);
 	snprintf(zone, sizeof zone, "%s", got);
-	if ((f = fopen(ZONE_FILE ".new", "w"))) {
-		int ok = fprintf(f, "%s\n", zone) > 0;
-		ok = fclose(f) == 0 && ok;
-		remove(ok ? ZONE_FILE : ZONE_FILE ".new");
-		if (ok) rename(ZONE_FILE ".new", ZONE_FILE);
+	if ((f = ws_atomic_open(ZONE_FILE, tmp, sizeof tmp))) {   /* <file>.tmp, then a rename */
+		fprintf(f, "%s\n", zone);
+		ws_atomic_commit(f, tmp, ZONE_FILE);   /* a failed save is learned again at the next start */
 	}
 }
 
