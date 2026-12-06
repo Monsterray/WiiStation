@@ -43,7 +43,8 @@
 #include "ach_ra_cache.h"
 #include "../players/players.h"
 #include "../../wii/mem2_manager.h"
-#include "../../wii/ws_file.h"   /* ws_atomic_commit, ws_file_read, ws_file_write_atomic, ws_mkdirs */
+#include "../../wii/ws_file.h"   /* ws_atomic_commit, ws_atomic_recover, ws_file_read, ws_file_write_atomic, ws_mkdirs */
+#include "../../wii/lab_net.h"   /* lab_active */
 #include <dirent.h>
 #include <time.h>
 #include <sys/stat.h>
@@ -527,11 +528,22 @@ static uint32_t read_memory(uint32_t address, uint8_t *buffer, uint32_t size, rc
 
 typedef struct { rc_client_server_callback_t done; void *data; int kind; char file[ACH_CACHE_PATH]; } local_call_t;
 
+/* A save cut off between its remove and rename (cache_write) left only <path>.tmp: put it back
+ * before anything looks for path (local_pick, local_cached, cache_read). Never in a lab run: lab
+ * runs do not change the Wii's own files (GamecubeMain.cpp recover_save; the next normal boot
+ * recovers it). */
+static void cache_recover(const char *path)
+{
+	if (!lab_active())
+		ws_atomic_recover(path);
+}
+
 /* The whole file, in MEM2 (a set can be hundreds of KB), with a NUL after it; NULL when it is
- * not there. A save cut off before its rename (cache_write) is finished first. */
+ * not there. */
 static char *cache_read(const char *path, size_t *len)
 {
-	return ws_file_read(path, 1, ACH_CACHE_MAX, len, WS_FILE_MEM2 | WS_FILE_NUL | WS_FILE_RECOVER);
+	cache_recover(path);
+	return ws_file_read(path, 1, ACH_CACHE_MAX, len, WS_FILE_MEM2 | WS_FILE_NUL);
 }
 
 /* Through a temp file and a rename (ws_file.h): a power cut leaves the old copy or the new */
@@ -543,7 +555,7 @@ static void cache_write(const char *path, const char *body, size_t len)
 	if (r == -1)
 		SysPrintf("Achievements: Local: cannot save the set on the card\n");
 	else if (r)
-		SysPrintf("Achievements: Local: the saved set is %s.tmp until it is read again\n", path);
+		SysPrintf("Achievements: Local: the saved set is %s.tmp until the next game load puts it back\n", path);
 	else
 		SysPrintf("Achievements: Local: the set is saved on the card (%u bytes)\n", (unsigned)len);
 }
@@ -552,7 +564,10 @@ static int local_cached(const char *hash)
 {
 	char file[ACH_CACHE_PATH];
 	struct stat st;
-	return ach_cache_hash_path(ACH_REQ_SETS, hash, file, sizeof file) && !stat(file, &st);
+	if (!ach_cache_hash_path(ACH_REQ_SETS, hash, file, sizeof file))
+		return 0;
+	cache_recover(file);
+	return !stat(file, &st);
 }
 
 /* The server's answer to a download: kept on the card when it is worth keeping; a request that
@@ -881,8 +896,10 @@ static void local_pick(void)
 	want_key[0] = 0;
 	local_account(want_path, sizeof want_path);
 	snprintf(local_hash, sizeof local_hash, "%s", game_hash);
-	if (ach_cache_hash_path(ACH_REQ_SETS, game_hash, file, sizeof file) && !stat(file, &st) &&
-	    ach_cache_fresh(st.st_mtime, time(NULL))) {
+	if (!ach_cache_hash_path(ACH_REQ_SETS, game_hash, file, sizeof file))
+		return;
+	cache_recover(file);
+	if (!stat(file, &st) && ach_cache_fresh(st.st_mtime, time(NULL))) {
 		offline = 1;
 		snprintf(want_path, sizeof want_path, "%s", ACH_OFFLINE_LINK);
 		SysPrintf("Achievements: Local: the saved set is used, no network\n");
