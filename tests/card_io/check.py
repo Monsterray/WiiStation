@@ -28,6 +28,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 
 sys.path.insert(0, os.path.join(REPO, 'scripts'))
 import tools  # noqa: E402  (~/wii-tools.env: GAME_LIBRARY)
+from chain_table import sections  # noqa: E402
 
 RAM_OFFSET = 36897   # RAM in a decompressed save state (misc.c SaveState)
 TABLE = 0x1E0000     # card_io.c TABLE_ADDR
@@ -51,8 +52,7 @@ def read_table(path):
 
 def chain_blocks(perf_log):
     """The perf.log text of each chained game: what comes before its '=== chain n/m end' line."""
-    text = open(perf_log, encoding='utf-8', errors='replace').read()
-    return [b for b in re.split(r'^=== chain \d+/\d+ end .*$', text, flags=re.M)[:-1]]
+    return [b for _, b in sections(open(perf_log, encoding='utf-8', errors='replace').read())]
 
 
 def counters(block):

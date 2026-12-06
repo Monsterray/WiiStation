@@ -19,6 +19,7 @@ import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from chain_table import END  # noqa: E402
 from cliutil import parse_opts  # noqa: E402
 import tools  # noqa: E402
 
@@ -32,15 +33,14 @@ BOX = {"transparency": (0, 0, 320, 240)}
 # (x + 32, y + 32)) fades to whatever was on the PS1's stack. (x, y, length) per diagonal.
 DIAG = {"lines": [(150, 140, 33), (210, 140, 33)]}
 W, H = 1024, 512
-END = re.compile(r"=== chain (\d+)/\d+ end vblanks=\d+(?: set=(\S+))? at=\S+ rom=(\S+) ===")
 
 
 def entries(run):
     out = []
     for line in open(os.path.join(run, "perf.log"), errors="replace"):
-        m = END.search(line)
+        m = END.match(line.rstrip("\r\n"))
         if m:
-            out.append((int(m.group(1)), m.group(2) or "-", m.group(3).removesuffix(".exe")))
+            out.append((int(m["n"]), m["set"] or "-", m["rom"].removesuffix(".exe")))
     return out
 
 

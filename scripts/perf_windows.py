@@ -10,8 +10,12 @@ whose per-vblank rate differs most between the slow windows and the rest, which 
 question "what does the game do more of when it is slow".
 """
 import argparse
+import os
 import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from chain_table import END_PREFIX  # noqa: E402
 
 NUM = re.compile(r"([A-Za-z_][\w\[\]]*)=(-?\d+(?:\.\d+)?)")
 
@@ -20,7 +24,7 @@ def reports(path, game):
     """[(vblanks, {prefix.key: value})] for one game's reports, in order."""
     out, cur, g = [], None, 1
     for line in open(path, encoding="utf-8", errors="replace"):
-        if line.startswith("=== chain "):   # "=== chain 1/2 end ..." closes a game's reports
+        if line.startswith(END_PREFIX):   # "=== chain 1/2 end ..." closes a game's reports
             g += 1
             cur = None
             continue

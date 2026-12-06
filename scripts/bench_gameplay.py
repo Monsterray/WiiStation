@@ -43,7 +43,7 @@ def summarize(folder, start, stop, enabled, definitions, serial):
     rows = re.findall(r'achievement-bench: game=(\w+) frames=(\d+) count=(\d+) earned=(\d+) enabled=(\d+)', log)
     if rows != [(serial, str(stop), str(definitions if enabled else 0), '0', str(enabled))]:
         raise RuntimeError('Wrong game/completion or unexpected unlock: ' + str(rows))
-    if not re.search(rf'=== chain 1/1 end vblanks={stop}\b', log):
+    if not any((m['n'], m['total'], m['vblanks']) == ('1', '1', str(stop)) for m in chain_table.ends(log)):
         raise RuntimeError('Missing complete chain marker')
     games = chain_table.games(folder / 'perf.log')
     # HLE boot completes guest frame 1 before go() resets profiler counters.

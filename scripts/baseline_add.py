@@ -34,6 +34,7 @@ Compare later with:
 """
 import sys, os, re, csv, glob, shutil, subprocess, datetime
 import tools
+from chain_table import END_PREFIX
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -98,7 +99,7 @@ def main(argv):
     if not os.path.exists(perf):
         sys.exit("no perf.log in %s" % run_dir)
     with open(perf, encoding="utf-8", errors="replace") as f:
-        if any(ln.startswith("=== chain") for ln in f):
+        if any(ln.startswith(END_PREFIX) for ln in f):
             sys.exit(f"{perf}: chained run -- baselines are single-game (last block would "
                      "be whichever game ran last, silently mislabelled)")
 

@@ -25,7 +25,8 @@ class ResultTests(unittest.TestCase):
                 core = index - 10
                 lines += [f"achievement-bench-reset: core={core} earned=3 expected=3 count=3",
                           f"achievement-bench-swap: core={core} result=0 count=0 earned=0"]
-            lines.append(f"=== chain {index}/13 end vblanks={case.get("frames", 240)} ===")
+            # the real end line (GamecubeMain.cpp): at= and rom= always follow vblanks=
+            lines.append(f"=== chain {index}/13 end vblanks={case.get("frames", 240)} at=2026-12-06T12:00:00 rom=fixture.cue ===")
         (output / "perf.log").write_text("\n".join(lines) + "\n")
         for core in range(3):
             for name, bits in ((f"before{core}.st", 3), (f"after{core}.st", 7)):

@@ -18,6 +18,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from chain_table import END_PREFIX  # noqa: E402
 from cliutil import flag, need, req_file, req_int  # noqa: E402
 
 # guest-side fields: name -> regex on the report's lines
@@ -43,7 +44,7 @@ def reports(path, game):
         cur.clear()
 
     for line in open(path, errors='replace'):
-        if line.startswith('=== chain'):
+        if line.startswith(END_PREFIX):
             close()
             g += 1
             continue

@@ -12,20 +12,28 @@ import time
 import uuid
 
 import bench_smoke
+import chain_table
 from wii_targets import bench_wii
+
+RESTART_ENDS = [(c, 3, 5) for c in range(1, 4)]   # the restart chain: 3 games of 5 vblanks
+
+
+def end_triples(log):
+    """(n, total, vblanks) of every game-end line of a perf.log (str or bytes)."""
+    return [(int(m["n"]), int(m["total"]), int(m["vblanks"])) for m in chain_table.ends(log)]
 
 
 def judge(output, cases):
     log = (output / "perf.log").read_text(errors="replace")
     rows = re.findall(r"achievement-bench: game=(\w+) frames=(\d+) count=(\d+) earned=(\d+) enabled=(\d+)", log)
-    ends = re.findall(r"=== chain (\d+)/(\d+) end vblanks=(\d+)", log)
+    ends = end_triples(log)
     if len(rows) != len(cases) or len(ends) != len(cases):
         raise RuntimeError("Missing or incomplete chain results")
     for i, (row, end, case) in enumerate(zip(rows, ends, cases), 1):
         game, frames, count, earned, enabled = row
         if (game != case["serial"] or int(frames) != case.get("frames", 240) or int(count) != case["enabled"] * 3
                 or int(earned) != case["enabled"] * 3 or int(enabled) != case["enabled"]
-                or end != (str(i), str(len(cases)), str(case.get("frames", 240)))):
+                or end != (i, len(cases), case.get("frames", 240))):
             raise RuntimeError(f"Case {i} failed: {row}, {end}")
     if "FAILED" in log:
         raise RuntimeError("A scripted state operation failed")
@@ -44,7 +52,7 @@ def judge(output, cases):
             if len(records) != 3 or {line.split()[1] for line in records} != {"1", "2", "3"}:
                 raise RuntimeError(f"Duplicate or missing journal records for fixture {suffix}")
     # Last complete wall sample in each game section, from the existing profiler.
-    sections = re.split(r"=== chain \d+/\d+ end[^\n]*\n", log)
+    sections = [text for _, text in chain_table.sections(log)]
     for section in sections[:len(cases)]:
         samples = re.findall(r"wall: wall_us=(\d+) vblanks=(\d+)", section)
         if not samples or int(samples[-1][1]) != 240:
@@ -129,8 +137,7 @@ def run(client, wii, bundle):
                     # A five-frame chain can return before the first poll sees
                     # its agent. Accept only changed, complete restart evidence.
                     log = client.get_file(wii, "sd:/wiistation/perf.log")
-                    ends = re.findall(rb"=== chain (\d+)/(\d+) end vblanks=(\d+)", log)
-                    if log != old_log and ends == [(str(c).encode(), b"3", b"5") for c in range(1, 4)]:
+                    if log != old_log and end_triples(log) == RESTART_ENDS:
                         if state.get("crash") and state["crash"] != before.get("crash"):
                             raise RuntimeError("New restart crash")
                         return state
@@ -273,10 +280,11 @@ def main():
     args = parser.parse_args()
     if args.command == "prepare":
         bench_smoke.prepare(args.dol, args.client, args.bundle)
-        for source in (Path(__file__), args.fixture / "fixture.bin", args.fixture / "fixture.cue"):
+        for source in (Path(__file__), Path(__file__).with_name("chain_table.py"), args.fixture / "fixture.bin",
+                       args.fixture / "fixture.cue"):
             shutil.copy2(source, args.bundle / source.name)
         manifest = json.loads((args.bundle / "manifest.json").read_text())
-        for name in ("bench_achievement_games.py", "fixture.bin", "fixture.cue"):
+        for name in ("bench_achievement_games.py", "chain_table.py", "fixture.bin", "fixture.cue"):
             manifest["inputs"][name] = {"sha256": bench_smoke.digest(args.bundle / name)}
         (args.bundle / "manifest.json").write_text(json.dumps(manifest, indent=2))
         return
@@ -345,8 +353,7 @@ def recover_run(client, wii, previous, verify_restart=False):
         result = judge(output, json.loads((output / "cases.json").read_text()))
         restart_log = (output / "recovery-perf.log").read_bytes()
         rows = re.findall(rb"achievement-bench: game=(\w+) frames=(\d+) count=(\d+) earned=(\d+) enabled=(\d+)", restart_log)
-        ends = re.findall(rb"=== chain (\d+)/(\d+) end vblanks=(\d+)", restart_log)
-        if rows != [(f"ACHV0000{c + 1}".encode(), b"5", b"3", b"3", b"1") for c in range(3)] or ends != [(str(c).encode(), b"3", b"5") for c in range(1, 4)]:
+        if rows != [(f"ACHV0000{c + 1}".encode(), b"5", b"3", b"3", b"1") for c in range(3)] or end_triples(restart_log) != RESTART_ENDS:
             raise RuntimeError("Recovered restart evidence incomplete")
         for c in range(1, 4):
             name = f"unlocks{c}.txt"

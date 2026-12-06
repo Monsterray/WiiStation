@@ -20,6 +20,9 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "scripts"))
+from chain_table import END  # noqa: E402
+
 PHASE = 40
 SKIP = 12            # frames of a phase not judged: the previous phase's last picture may still show
 EDGE_JITTER = 2      # frames the second colour edge may sit off the 3-phase grid
@@ -28,7 +31,6 @@ START_STEP = 15      # a picture is another colour when a channel moves this far
 NAMES = ["RED", "BLUE", "FILLB", "MOVE", "HALF", "ALL", "ONCE"]
 N = len(NAMES)
 XC = re.compile(r"xfbcol: vbl=(\d+) y=(\d+) cb=(\d+) cr=(\d+)")
-END = re.compile(r"=== chain (\d+)/\d+ end vblanks=\d+(?: set=(\S+))?")
 
 
 def games(perf):
@@ -39,9 +41,9 @@ def games(perf):
         if m:
             cur.append(tuple(int(v) for v in m.groups()[1:]))
             continue
-        m = END.search(line)
+        m = END.match(line.rstrip("\r\n"))
         if m:
-            out.append((m.group(2) or "-", cur))
+            out.append((m["set"] or "-", cur))
             cur = []
     return out
 

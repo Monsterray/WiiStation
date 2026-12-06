@@ -45,7 +45,11 @@ from cliutil import flag, need  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
-END = re.compile(r'^=== chain (\d+)/(\d+) end vblanks=(\d+)(?: set=(\S+))?(?: at=\S+)? rom=(.*) ===')
+# The end line of a chained game (src/wii/GamecubeMain.cpp, chain end); every script reads it through END, ends(), sections() or games().
+# Groups: n, total, vblanks, set (K=V,K=V; optional), at (optional: older builds lack it), rom (may be empty).
+END_PREFIX = '=== chain '   # gpucmd_table.sh, softgpu_check.sh and wsx.sh wait find the line by this prefix
+END = re.compile(r'^=== chain (?P<n>\d+)/(?P<total>\d+) end vblanks=(?P<vblanks>\d+)(?: set=(?P<set>\S+))?'
+                 r'(?: at=(?P<at>\S+))? rom=(?P<rom>.*) ===')
 PAIR = re.compile(r'(\w+)=(-?\d+(?:/\d+)*)')   # a number, or a/b/c... (a tuple)
 
 
@@ -74,14 +78,40 @@ def games(path):
             continue
         m = END.match(ln)
         if m:
-            rom = m.group(5) + (' {%s}' % m.group(4) if m.group(4) else '')
-            res.append((int(m.group(1)), rom, int(m.group(3)),
+            rom = m['rom'] + (' {%s}' % m['set'] if m['set'] else '')
+            res.append((int(m['n']), rom, int(m['vblanks']),
                         parse_block(blocks[-1]) if blocks else {}))
             blocks, cur = [], None
             continue
         if cur is not None:
             cur.append(ln)
     return res
+
+
+def end_sets(m):
+    """{KEY: VALUE} of an END match's set= field ({} without one)."""
+    return dict(kv.split('=', 1) for kv in (m['set'] or '').split(',') if '=' in kv)
+
+
+def sections(text):
+    """[(END match, the game's text before its end line)] of a perf.log's text (str or bytes); a game cut off
+    before its end line is not in it."""
+    if isinstance(text, bytes):
+        text = text.decode('utf-8', 'replace')
+    out, cur = [], []
+    for ln in text.splitlines(True):
+        m = END.match(ln.rstrip('\r\n'))
+        if m:
+            out.append((m, ''.join(cur)))
+            cur = []
+        else:
+            cur.append(ln)
+    return out
+
+
+def ends(text):
+    """[END match] of every end line of a perf.log's text (str or bytes)."""
+    return [m for m, _ in sections(text)]
 
 
 def row(b, vbl):

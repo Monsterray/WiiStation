@@ -26,7 +26,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from chain_table import games, row  # noqa: E402
+from chain_table import END_PREFIX, ends, games, row  # noqa: E402
 from run_summary import read_wav  # noqa: E402
 
 LLM = [sys.executable, os.path.join(HERE, "llm.py")]
@@ -116,10 +116,10 @@ def triggers(d, rc):
         out.append("no perf.log")
     else:
         text = open(perf, encoding="utf-8", errors="replace").read()
-        if "=== chain" in text:
+        if END_PREFIX in text:
             gs = games(perf)
-            totals = re.findall(r"=== chain \d+/(\d+) end", text)
-            total = int(totals[-1]) if totals else len(gs)
+            last = ends(text)[-1:]
+            total = int(last[0]["total"]) if last else len(gs)
             if len(gs) < total:
                 out.append(f"chain: {len(gs)} of {total} games have an end line")
             for n, rom, vbl, b in gs:

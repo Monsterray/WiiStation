@@ -21,6 +21,9 @@ import sys
 import time
 from datetime import datetime
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from chain_table import END  # noqa: E402
+
 RATE = 192000.0   # bytes per emulated second of the dtk dump (48 kHz, 16 bit, stereo)
 
 
@@ -52,10 +55,10 @@ def table(pollf, run, outf):
     base = datetime.strptime("%s %s:%s:%s" % m.groups(), "%Y-%m-%d %H:%M:%S")
     ends = []
     for line in open(os.path.join(run, "perf.log"), errors="replace"):
-        g = re.match(r"=== chain (\d+)/(\d+) end vblanks=(\d+) .*?at=(\S+) rom=(.*?) ===", line)
-        if g:
-            at = datetime.strptime(g.group(4), "%Y-%m-%dT%H:%M:%S")
-            ends.append((int(g.group(1)), int(g.group(3)), (at - base).total_seconds(), g.group(5)))
+        g = END.match(line.rstrip("\r\n"))
+        if g and g["at"]:   # a game's end time is its at= (older builds lack it: no row)
+            at = datetime.strptime(g["at"], "%Y-%m-%dT%H:%M:%S")
+            ends.append((int(g["n"]), int(g["vblanks"]), (at - base).total_seconds(), g["rom"]))
 
     def host_at(bytes_):   # host epoch at which the dump held `bytes_` bytes (linear between polls)
         for (t1, b1), (t2, b2) in zip(env, env[1:]):

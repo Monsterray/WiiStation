@@ -16,15 +16,13 @@ both = green, ref-only = red, ogx-only = cyan. Chain lines: scripts/chains/bit15
 Exit 1 when any OpenGX entry has a bit-15 difference.
 """
 import os
-import re
 import sys
 
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from chain_table import END, end_sets  # noqa: E402
 from cliutil import parse_opts  # noqa: E402
-
-END = re.compile(r"=== chain (\d+)/\d+ end vblanks=(\d+)(?: set=(\S+))? at=\S+ rom=(.+?) ===")
 
 
 def vram(run, n):
@@ -56,10 +54,9 @@ def main():
     x0, y0, x1, y1 = (int(v) for v in opts.get("--box", "0,0,1024,512").split(","))
     games = {}
     for line in open(os.path.join(run, "perf.log"), errors="replace"):
-        m = END.search(line)
+        m = END.match(line.rstrip("\r\n"))
         if m:
-            sets = dict(kv.split("=", 1) for kv in (m.group(3) or "").split(",") if "=" in kv)
-            games.setdefault((m.group(4), m.group(2)), []).append((int(m.group(1)), sets))
+            games.setdefault((m["rom"], m["vblanks"]), []).append((int(m["n"]), end_sets(m)))
     png = opts.get("--png")
     if png:
         os.makedirs(png, exist_ok=True)

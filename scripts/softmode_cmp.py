@@ -8,14 +8,12 @@ and how many of them have bit 15 changed. The cost of each mode is in the chain'
 (`wsx.sh table NAME`: the load and gpu columns; run nothing else beside it).
 """
 import os
-import re
 import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from chain_table import END, end_sets  # noqa: E402
 from cliutil import need  # noqa: E402
-
-END = re.compile(r"=== chain (\d+)/\d+ end vblanks=\d+(?: set=(\S+))? at=\S+ rom=(.+?) ===")
 
 
 def main():
@@ -23,11 +21,10 @@ def main():
     run = sys.argv[1]
     games = {}
     for line in open(os.path.join(run, "perf.log"), errors="replace"):
-        m = END.search(line)
+        m = END.match(line.rstrip("\r\n"))
         if m:
-            sets = dict(kv.split("=", 1) for kv in (m.group(2) or "").split(",") if "=" in kv)
-            mode = int(sets.get("SoftGpuMode", 0))
-            games.setdefault(m.group(3), {})[mode] = int(m.group(1))
+            mode = int(end_sets(m).get("SoftGpuMode", 0))
+            games.setdefault(m["rom"], {})[mode] = int(m["n"])
     names = {0: "Accurate", 1: "Hi-Fi", 2: "Fast"}
     print(f"{'game':<44} {'mode':<8} {'differ':>8} {'<=1 step':>9} {'max':>4} {'bit15':>6}")
     for rom, modes in games.items():
