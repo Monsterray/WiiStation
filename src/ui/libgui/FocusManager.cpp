@@ -102,7 +102,7 @@ bool Focus::srcStick(int s, bool right, float *x, float *y)
 		return true;
 	}
 	if (s < SRC_HID)
-	{
+	{	/* No connection test: libwupc's stick reads return 0 for a channel with no pad */
 		*x = (right ? WUPC_rStickX(i) : WUPC_lStickX(i)) / PSX_WUPC_FULL;
 		*y = (right ? WUPC_rStickY(i) : WUPC_lStickY(i)) / PSX_WUPC_FULL;
 		return true;
@@ -117,7 +117,10 @@ bool Focus::srcStick(int s, bool right, float *x, float *y)
 		return true;
 	}
 	if (s == SRC_DRC)
-	{
+	{	/* WiiDRC_ScanPads copies the I2C buffer whether or not the GamePad is connected, so
+		 * its sticks can hold stale values (the game driver, controller-WiiDRC.c, tests the same) */
+		if (!WiiDRC_Inited() || !WiiDRC_Connected())
+			return false;
 		*x = (right ? WiiDRC_rStickX() : WiiDRC_lStickX()) / PSX_DRC_FULL;
 		*y = (right ? WiiDRC_rStickY() : WiiDRC_lStickY()) / PSX_DRC_FULL;
 		return true;
