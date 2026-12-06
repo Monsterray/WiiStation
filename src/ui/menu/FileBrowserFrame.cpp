@@ -32,6 +32,7 @@
 #include <dirent.h>     /* the account files */
 #include "../../wii/config_parse.h"   /* config_list_next */
 #include "../../wii/ws_paths.h"       /* WS_ROOT, the covers folders */
+#include "../../wii/ws_file.h"        /* ws_mkdirs: recent.ini's folder */
 #include "MenuGlue.h"
 #define CONFIG_ITEM_SIZE 256
 #include "MenuContext.h"
@@ -200,7 +201,7 @@ static void fbRecordLoad(const char *path)
 	recent_keep_known(&e, &fbRecent);
 	if (recent_add(&fbRecent, &e) == 0)
 	{
-		mkdir(WS_SD, 0777);		/* exists in practice; an error here is no matter */
+		ws_mkdirs(RECENT_FILE);		/* sd:/wiistation: exists in practice; an error here is no matter */
 		recent_save(&fbRecent, RECENT_FILE);
 	}
 	fbSavesReset();

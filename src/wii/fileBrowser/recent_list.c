@@ -1,5 +1,6 @@
-/* The Recent tab's record (recent_list.h). Plain C: the host test builds it alone. */
+/* The Recent tab's record (recent_list.h). Plain C: the host test builds it with ../ws_file.c. */
 #include "recent_list.h"
+#include "../ws_file.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -62,8 +63,7 @@ int recent_save(const recent_list *l, const char *file)
 	FILE *f;
 	int i;
 
-	snprintf(tmp, sizeof tmp, "%s.tmp", file);
-	f = fopen(tmp, "wb");
+	f = ws_atomic_open(file, tmp, sizeof tmp);	/* <file>.tmp, then a rename: a power cut keeps the old list */
 	if (!f)
 		return -1;
 	fprintf(f, "; WiiStation: the last %d games loaded, newest first. The explorer's Recent tab writes this file.\n"
@@ -73,16 +73,7 @@ int recent_save(const recent_list *l, const char *file)
 		fprintf(f, "\n[Game]\nPath = \"%s\"\nSource = %s\nDisc = %d\nTime = %lld\nSerial = %s\nHash = %s\nSet = %s\n",
 		        e->path, e->src, e->disc, e->time, e->serial, e->hash, setName(e->set));
 	}
-	if (fclose(f) != 0) {
-		remove(tmp);
-		return -1;
-	}
-	remove(file);
-	if (rename(tmp, file) != 0) {
-		remove(tmp);
-		return -1;
-	}
-	return 0;
+	return ws_atomic_commit(f, tmp, file) ? -1 : 0;	/* a failed rename keeps the tmp: recent_load takes it */
 }
 
 /* A line, at most size - 1 characters; the rest of a longer line is dropped. 0 at the end of the file. */
@@ -137,12 +128,14 @@ static void setKey(recent_entry *e, const char *key, char *v)
 
 int recent_load(recent_list *l, const char *file)
 {
-	FILE *f = fopen(file, "rb");
+	FILE *f;
 	recent_entry cur;
 	char line[RECENT_PATH + 64];
 	int open = 0;
 
 	recent_clear(l);
+	ws_atomic_recover(file);	/* a save cut off between its remove and rename left only <file>.tmp */
+	f = fopen(file, "rb");
 	if (!f)
 		return 0;
 	memset(&cur, 0, sizeof cur);

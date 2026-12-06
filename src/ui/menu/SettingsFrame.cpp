@@ -32,7 +32,7 @@
 #include "MenuContext.h"
 #include "MenuTypes.h"
 #include "../../wii/perf_prof.h"
-#include "../../wii/ws_file.h"	/* ws_atomic_open: settings.ini */
+#include "../../wii/ws_file.h"	/* ws_atomic_open: settings.ini; ws_mkdirs */
 #include "../../wii/ws_paths.h"	/* WS_ROOT, WS_SUB_SETTINGS_INI, ws_dev_pathf */
 #include "SettingsFrame.h"
 #include "OptionsFrame.h"
@@ -448,7 +448,7 @@ void Func_SaveSettingsSD()
 	int (*configFile_init)(fileBrowser_file*) = fileBrowser_libfat_init;
 	configFile_file = &saveDir_libfat_Default;
 	struct stat s;
-	mkdir(WS_SD, 0777);   /* a new card has no folder yet: make it */
+	ws_mkdirs(WS_ROOT);   /* a new card has no folder yet: make it */
 	if (stat(WS_ROOT, &s)) {
 		menu::MessageBox::getInstance().setMessage("Error opening directory " WS_SD);
 		return;
@@ -474,7 +474,7 @@ void Func_SaveSettingsUSB()
 	int (*configFile_init)(fileBrowser_file*) = fileBrowser_libfat_init;
 	configFile_file = &saveDir_libfat_USB;
 	struct stat s;
-	mkdir(WS_USB, 0777);   /* a new card has no folder yet: make it */
+	ws_mkdirs(WS_USB_ROOT);   /* a new card has no folder yet: make it */
 	if (stat(WS_USB_ROOT, &s)) {
 		menu::MessageBox::getInstance().setMessage("Error opening directory " WS_USB);
 		return;
@@ -497,7 +497,7 @@ void Func_SaveSettingsUSB()
 /* Save the settings for the game that is loaded, to <device>:/wiistation/settings/<CdromId>.ini:
  * only the settings that differ from settings.ini (writeGameConfig, GamecubeMain.cpp). The game
  * reads settings.ini, then this file on top, each time it starts. USB is used when it has the
- * settings folder, otherwise SD; makeParentDirs creates the folder. */
+ * settings folder, otherwise SD; ws_mkdirs creates the folder. */
 extern int writeGameConfig(FILE* f);
 
 void Func_SaveSettingsSeparately()
@@ -514,7 +514,7 @@ void Func_SaveSettingsSeparately()
 	if (ws_dev_pathf(settingPathBuf, sizeof settingPathBuf, usb ? "usb" : "sd", WS_SUB_SETTINGS "/%s.ini", CdromId) &&
 	    fileBrowser_libfat_init(usb ? &saveDir_libfat_USB : &saveDir_libfat_Default)) {   //only if device initialized ok
 		char tmp[72];
-		makeParentDirs(settingPathBuf);
+		ws_mkdirs(settingPathBuf);
 		FILE* f = ws_atomic_open(settingPathBuf, tmp, sizeof tmp);   /* a power cut keeps the old file */
 		if (f) {
 			int n = writeGameConfig(f);

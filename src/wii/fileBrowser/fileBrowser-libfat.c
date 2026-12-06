@@ -38,6 +38,7 @@
 #include <ogc/lwp_watchdog.h>
 #include "../perf_prof.h"
 #include "../ws_paths.h"   /* the default folders */
+#include "../ws_file.h"    /* ws_file_write_atomic, ws_atomic_recover, ws_mkdirs */
 
 extern BOOL hasLoadedROM;
 extern volatile int stop;
@@ -435,16 +436,10 @@ int fileBrowser_libfat_seekFile(fileBrowser_file* file, unsigned int where, unsi
 	return 0;
 }
 
-static int fileBrowser_libfat_exists(const char* name);
-
 int fileBrowser_libfat_readFile(fileBrowser_file* file, void* buffer, unsigned int length){
 	/* A swap that was interrupted between the remove and the rename leaves the whole new
 	 * file under its temporary name and nothing under the real one. Take it. */
-	if(!fileBrowser_libfat_exists(file->name)) {
-		char tmpName[FILE_BROWSER_MAX_PATH_LEN];
-		snprintf(tmpName, sizeof(tmpName), "%s%s", file->name, FILE_BROWSER_TMP_SUFFIX);
-		if(fileBrowser_libfat_exists(tmpName)) rename(tmpName, file->name);
-	}
+	ws_atomic_recover(file->name);
   pauseRemovalThread();
 	FILE* f = fopen( file->name, "rb" );
 	if(!f) { continueRemovalThread(); return FILE_BROWSER_ERROR; }
@@ -458,44 +453,14 @@ int fileBrowser_libfat_readFile(fileBrowser_file* file, void* buffer, unsigned i
 	return bytes_read;
 }
 
-/* fopen(..., "wb") fails outright if the parent directory does not exist, and
+/* Write to a second file, then put it in the place of the first (ws_file_write_atomic).
+ *
+ * fopen(..., "wb") fails outright if the parent directory does not exist, and
  * nothing else in the tree ever creates sd:/wiistation/saves. On a card that only
  * has wiistation/isos (the usual hand-made layout), every memory-card write
  * therefore failed and the only symptom was "Failed to save game" when leaving
- * a game -- a whole session's progress lost to a missing folder. Create the
- * chain on demand so saving works on a fresh card with no setup step.
- *
- * Only the directories are created, never the file itself: the loop acts on
- * each '/' in turn and the last path component (the filename) has no trailing
- * slash to trigger on. An existing directory just returns EEXIST, which is the
- * normal case and is deliberately ignored. */
-/* Is there a file of this name? Used to find a write that was interrupted. */
-static int fileBrowser_libfat_exists(const char* name) {
-	struct stat st;
-	return stat(name, &st) == 0;
-}
-
-void makeParentDirs(const char* path) {
-	char dir[FILE_BROWSER_MAX_PATH_LEN];
-	char* p;
-
-	strncpy(dir, path, sizeof(dir) - 1);
-	dir[sizeof(dir) - 1] = '\0';
-
-	/* Skip the "sd:/" / "usb:/" mount prefix -- mkdir on a mount point is
-	 * meaningless and would only fail. */
-	p = strchr(dir, '/');
-	if(!p) return;
-
-	for(p = p + 1; *p; ++p) {
-		if(*p != '/') continue;
-		*p = '\0';
-		mkdir(dir, 0777);
-		*p = '/';
-	}
-}
-
-/* Write to a second file, then put it in the place of the first.
+ * a game -- a whole session's progress lost to a missing folder. ws_mkdirs makes
+ * the chain on demand so saving works on a fresh card with no setup step.
  *
  * fopen(name, "wb") empties the file before it writes a byte. A memory card is 128 KB and
  * a state is megabytes, so the card holds an empty or half-written file for as long as the
@@ -509,12 +474,11 @@ void makeParentDirs(const char* path) {
  * A write at an offset (the +64 and +3904 memory-card containers) still has to keep what
  * is already there, so those go straight to the file as before. */
 int fileBrowser_libfat_writeFile(fileBrowser_file* file, void* buffer, unsigned int length){
-	char tmpName[FILE_BROWSER_MAX_PATH_LEN];
 	FILE* f;
 	int bytes_written;
 
 	pauseRemovalThread();
-	makeParentDirs(file->name);
+	ws_mkdirs(file->name);
 
 	if(file->offset != 0) {
 		f = fopen( file->name, "r+" );
@@ -528,26 +492,14 @@ int fileBrowser_libfat_writeFile(fileBrowser_file* file, void* buffer, unsigned 
 		return bytes_written;
 	}
 
-	snprintf(tmpName, sizeof(tmpName), "%s%s", file->name, FILE_BROWSER_TMP_SUFFIX);
-	f = fopen( tmpName, "wb" );
-	if(!f) { continueRemovalThread(); return FILE_BROWSER_ERROR; }
-
-	bytes_written = fwrite(buffer, 1, length, f);
-	fclose(f);
-
-	if(bytes_written != (int)length) {
-		remove(tmpName);                  /* leave the old file alone */
+	/* -1: the old file is left alone. -2: the new file is whole but still under its own
+	 * name; readFile finds it there. */
+	if(ws_file_write_atomic(file->name, buffer, length) != 0) {
 		continueRemovalThread();
 		return FILE_BROWSER_ERROR;
 	}
 
-	remove(file->name);
-	if(rename(tmpName, file->name) != 0) {
-		/* The new file is whole but still under its own name; readFile finds it there. */
-		continueRemovalThread();
-		return FILE_BROWSER_ERROR;
-	}
-
+	bytes_written = (int)length;
 	file->offset += bytes_written;
 	continueRemovalThread();
 	return bytes_written;

@@ -65,7 +65,8 @@ rc=$((rc + $?))
 # The Recent record (recent.ini): add, move to front, cap, damaged and missing files.
 "$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$bin3" \
 	"$root/tests/recent_list_test.c" \
-	"$root/src/wii/fileBrowser/recent_list.c" || exit 2
+	"$root/src/wii/fileBrowser/recent_list.c" \
+	"$root/src/wii/ws_file.c" || exit 2
 "$bin3" "$scratch"
 rc=$((rc + $?))
 

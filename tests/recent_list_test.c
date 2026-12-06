@@ -1,4 +1,4 @@
-/* Host test of the Recent record (src/wii/fileBrowser/recent_list.c).
+/* Host test of the Recent record (src/wii/fileBrowser/recent_list.c, with src/wii/ws_file.c).
  *   recent_list_test <scratch dir>        exit status = failed checks */
 #include "../src/wii/fileBrowser/recent_list.h"
 
@@ -87,6 +87,20 @@ int main(int argc, char **argv)
 	CHECK(r.e[0].disc == 0 && !strcmp(r.e[0].src, "smb") && r.e[1].set == RECENT_SET_NONE && r.e[1].disc == 3);
 	/* a second save over the first (the rename replaces the file) */
 	CHECK(recent_save(&l, file) == 0 && recent_load(&r, file) == 2);
+	/* a power cut between the save's remove and rename: only <file>.tmp. The load takes it. */
+	{
+		char tmp[310];
+		snprintf(tmp, sizeof tmp, "%s.tmp", file);
+		remove(tmp);
+		CHECK(rename(file, tmp) == 0);
+		CHECK(recent_load(&r, file) == 2 && !strcmp(r.e[0].path, l.e[0].path));
+		{
+			FILE *t = fopen(tmp, "rb"), *g = fopen(file, "rb");
+			CHECK(!t && g);   /* the file is back under its name, no tmp left */
+			if (t) fclose(t);
+			if (g) fclose(g);
+		}
+	}
 
 	/* a missing file and an unwritable place */
 	snprintf(buf, sizeof buf, "%s/no_such_file.ini", dir);

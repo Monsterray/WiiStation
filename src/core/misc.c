@@ -574,8 +574,8 @@ void savestates_select_slot(unsigned int s)
 
 /* sd:/wiistation/savestates/ does not exist on a new card, and gzopen("wb") fails outright
  * when the folder is missing -- the only symptom was "Error Saving State". The memory-card
- * writer already creates its own folders; save states now do the same. */
-void makeParentDirs(const char* path);
+ * writer already creates its own folders; save states now do the same (ws_mkdirs). */
+#include "../wii/ws_file.h"
 
 /* The path of one slot's state file. It was built with sprintf into a 1 KB malloc on every
  * save and load; a bounded copy on the stack does the same job and cannot overflow. */
@@ -759,7 +759,7 @@ static int saveStateBody(const char *filename) {
 	misc->frame_counter = frame_counter;
 	//misc->CdromFrontendId = CdromFrontendId;
 
-	makeParentDirs(filename);
+	ws_mkdirs(filename);
 
 	/* The default level, 6. Level 1 writes a Crash 3 state in 0.72 s instead of 1.12 s, but
 	 * the file is larger, and a save that takes about a second is fast enough. Space on the

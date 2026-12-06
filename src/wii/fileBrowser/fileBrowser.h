@@ -54,9 +54,7 @@ typedef struct {
 extern fileBrowser_file* isoFile_topLevel;
 
 // Set this to directory for memory cards & save states
-/* What a half-finished write is called while it happens. See
- * fileBrowser_libfat_writeFile. */
-#define FILE_BROWSER_TMP_SUFFIX ".tmp"
+/* (A half-finished write is <name>.tmp while it happens: ws_atomic_open, src/wii/ws_file.h.) */
 
 extern fileBrowser_file* saveFile_dir;
 

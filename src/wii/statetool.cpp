@@ -50,8 +50,8 @@ extern "C" {
 	int statetool_service(void);
 	void statetool_reset(void);
 	void statetool_request(int op, const char *name, unsigned vbl, unsigned n);
-	void makeParentDirs(const char *path);
 }
+#include "ws_file.h"   /* ws_mkdirs */
 extern char AutobootROM[1024];
 extern char AutobootPath[1024];
 void writeConfigCopy(FILE *f);   /* GamecubeMain.cpp: a copy for a state, not a save */
@@ -341,7 +341,7 @@ static int save_errno;
 static int save_quiet(const char *path)
 {
 	int r;
-	makeParentDirs(path);
+	ws_mkdirs(path);
 	state_quiet = 1;
 	errno = 0;
 	r = SaveStateFile(path);

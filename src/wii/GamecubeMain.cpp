@@ -41,7 +41,7 @@
 #include "boot_guard.h"   /* start-up's watchdog, until the HBC agent's */
 #include "hbc_home.h"
 #include "../features/players/players.h"       /* playerSeat: players.ini */
-#include "ws_file.h"       /* ws_atomic_open/_recover: settings.ini, players.ini */
+#include "ws_file.h"       /* ws_atomic_open/_recover: settings.ini, players.ini; ws_mkdirs */
 #include "ws_paths.h"      /* every path under <dev>:/wiistation/ */
 #include "../features/achievements/ach_players.h"   /* who plays, for the achievements */
 #include <network.h>
@@ -729,9 +729,11 @@ static void loadGlobalSettings(void)
 
 /* This game's own file (Save Settings > This Game), USB before SD. Save -> This Game wrote
  * <CD-ROM ID>.cfg from 5.6.1 to 5.13.1 while the reader took .ini, so a game with no .ini takes
- * its .cfg. NULL for none; a PS-X EXE has no ID and so no file of its own. */
+ * its .cfg. NULL for none; a PS-X EXE has no ID and so no file of its own. recover: before the
+ * game's settings are read (not for a page that only shows the name), finish a This Game save
+ * cut off before its rename (only <id>.ini.tmp is there). */
 extern "C" { extern char CdromId[10]; }   /* libpcsxcore: the disc serial, set when the disc opens */
-static const char* gameSettingsFile(void)
+static const char* gameSettingsFile(bool recover = false)
 {
 	static const char* const where[] = {
 		WS_USB_ROOT WS_SUB_SETTINGS "/%s.ini", WS_USB_ROOT WS_SUB_SETTINGS "/%s.cfg",
@@ -742,6 +744,8 @@ static const char* gameSettingsFile(void)
 		return NULL;
 	for (unsigned i = 0; CdromId[0] && i < sizeof where / sizeof *where; i++) {
 		snprintf(path, sizeof path, where[i], CdromId);
+		if (recover)
+			recover_save(path);
 		if (!stat(path, &s))
 			return path;
 	}
@@ -1771,7 +1775,7 @@ static bool writeGameButtons(const char* dev)
 	FILE* f;
 	if (!CdromId[0] || !button_game_path(path, sizeof path, dev, CdromId, 0))
 		return false;
-	makeParentDirs(path);
+	ws_mkdirs(path);
 	f = fopen(path, "wb");
 	if (!f)
 		return false;
@@ -1794,7 +1798,7 @@ int saveButtonConfigs(const char* dev)
 		controller_t* c = controller_ts[i];
 		FILE* f = NULL;
 		if (button_slot_path(path, sizeof path, dev, c->identifier, 0)) {
-			makeParentDirs(path);
+			ws_mkdirs(path);
 			f = fopen(path, "wb");
 		}
 		if (!f) {
@@ -1894,7 +1898,7 @@ static void loadSeparatelySetting()
     // it holds only what differs, so a change to settings.ini reaches every game.
     loadGlobalSettings();
     loadGameDefaults();
-    loadGameSettings(gameSettingsFile());
+    loadGameSettings(gameSettingsFile(true));
     rememberFileSettings();
     chainReapply();   /* a chained game's own settings win over the file */
 
@@ -2349,7 +2353,7 @@ bool loadSettingsNow(const char *dev)
 	char path[40];
 	bool ok;
 	if (!dev) {
-		const char* game = gameSettingsFile();
+		const char* game = gameSettingsFile(true);
 		ok = game != NULL;
 		if (ok) {
 			loadGlobalSettings();
