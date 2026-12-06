@@ -90,6 +90,7 @@
 extern "C" {
 #include "../../wii/mem2_manager.h"
 #include "../../wii/lc.h"
+#include "../../wii/ws_paths.h"   /* WS_ACH_*, the covers folders */
 }
 
 extern MenuContext *pMenuContext;
@@ -233,9 +234,9 @@ static bool achFile(const char *path)
 
 void infoAchOnline(char *buf, int len)
 {
-	bool account = achFile("sd:/wiistation/achievements/ra_account.ini");
+	bool account = achFile(WS_ACH_ACCOUNT_INI);
 	if (!account)
-		if (DIR *d = opendir("sd:/wiistation/achievements/ra")) {
+		if (DIR *d = opendir(WS_ACH_RA)) {
 			while (struct dirent *e = readdir(d)) {
 				size_t n = strlen(e->d_name);
 				if (n > 4 && !strcasecmp(e->d_name + n - 4, ".ini"))
@@ -243,7 +244,7 @@ void infoAchOnline(char *buf, int len)
 			}
 			closedir(d);
 		}
-	bool seed = achFile("sd:/wiistation/achievements/tls_seed.bin");
+	bool seed = achFile(WS_ACH_TLS_SEED);
 	snprintf(buf, len, "%s", account && seed ? "Ready" : account ? "No TLS seed" : seed ? "No account" : "No account, no seed");
 }
 
@@ -283,7 +284,7 @@ static char				bandName[96], bandDisc[48], bandImage[48];
 /* The loaded game's disc picture into *tex (also used by the Game Loaded box); the caller frees it with cover_art_free */
 bool isoDiscPictureLoad(GXTexObj *tex)
 {
-	static const char *const dirs[] = { "sd:/wiistation/covers", "usb:/wiistation/covers" };
+	static const char *const dirs[] = { WS_ROOT WS_SUB_COVERS, WS_USB_ROOT WS_SUB_COVERS };
 	const char *serial = romInfoSerial();
 	if (!serial[0])
 		return false;

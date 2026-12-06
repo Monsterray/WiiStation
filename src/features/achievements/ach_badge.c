@@ -33,11 +33,11 @@
 #include "../../wii/ra_transport.h"
 #include <stdbool.h>
 #include "../../wii/mem2_manager.h"   /* the pool and the decode buffers: MEM2 (MEM1 is the emulator's) */
+#include "../../wii/ws_paths.h"       /* WS_ACH_BADGES_DIR, ws_pathf */
 
 extern void SysPrintf(const char *fmt, ...);
 
 #define BADGE_URL "https://media.retroachievements.org/Badge/"
-#define BADGE_DIR "sd:/wiistation/achievements/badges/"
 #define CACHE_N 32          /* textures in memory: 256 KB */
 #define QUEUE_N 64          /* names waiting for a download slot */
 #define FAILED_N 128        /* failed names kept (a ring: the oldest is forgotten when full) */
@@ -74,9 +74,10 @@ static u32 now_ms(void) { return (u32)ticks_to_millisecs(SYS_Time()); }
 
 static int key_eq(const Key *a, const Key *b) { return a->locked == b->locked && !strcmp(a->name, b->name); }
 
-static void key_path(const Key *k, const char *ext, char *out, size_t n)
+/* 0 when the path does not fit: out is then "", which opens and removes nothing */
+static int key_path(const Key *k, const char *ext, char *out, size_t n)
 {
-	snprintf(out, n, BADGE_DIR "%s%s.png%s", k->name, k->locked ? "_lock" : "", ext);
+	return ws_pathf(out, n, WS_ACH_BADGES_DIR "%s%s.png%s", k->name, k->locked ? "_lock" : "", ext);
 }
 
 static int is_failed(const Key *k)
@@ -214,13 +215,15 @@ static void write_file(const Key *k, const u8 *d, size_t len)
 	char path[160], tmp[168];
 	FILE *f;
 	if (!dirs) {
-		mkdir("sd:/wiistation", 0777);
-		mkdir("sd:/wiistation/achievements", 0777);
-		mkdir("sd:/wiistation/achievements/badges", 0777);
+		mkdir(WS_SD, 0777);
+		mkdir(WS_ACH, 0777);
+		mkdir(WS_ACH_BADGES, 0777);
 		dirs = 1;
 	}
-	key_path(k, "", path, sizeof path);
-	key_path(k, ".tmp", tmp, sizeof tmp);
+	if (!key_path(k, "", path, sizeof path) || !key_path(k, ".tmp", tmp, sizeof tmp)) {
+		SysPrintf("Achievements: badge cache: name too long: %s\n", k->name);
+		return;
+	}
 	f = fopen(tmp, "wb");
 	if (!f) { SysPrintf("Achievements: badge cache: cannot write %s\n", tmp); return; }
 	if (fwrite(d, 1, len, f) != len) {

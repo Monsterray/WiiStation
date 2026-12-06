@@ -11,7 +11,7 @@ static void test_link_to_path(void)
 	CHECK(ach_account_path("", path, sizeof path) == ACH_ACCOUNT_THIS_WII, "no link: this Wii's");
 	CHECK(!strcmp(path, "sd:/wiistation/achievements/ra_account.ini"), "path: %s", path);
 	CHECK(ach_account_path("*", path, sizeof path) == ACH_ACCOUNT_THIS_WII, "* is this Wii's");
-	CHECK(!strcmp(path, ACH_ACCOUNT_WII), "path: %s", path);
+	CHECK(!strcmp(path, WS_ACH_ACCOUNT_INI), "path: %s", path);
 	CHECK(ach_account_path(NULL, path, sizeof path) == ACH_ACCOUNT_THIS_WII, "NULL is no link");
 	CHECK(ach_account_path("dev", path, sizeof path) == ACH_ACCOUNT_NAMED, "a name");
 	CHECK(!strcmp(path, "sd:/wiistation/achievements/ra/dev.ini"), "path: %s", path);

@@ -25,6 +25,7 @@
 #include "../../wii/version.h"
 #include "Gui.h"
 #include "../../wii/ws_crash.h"
+#include "../../wii/ws_paths.h"   /* WS_ROOT */
 #include "IPLFont.h"
 #include "InputManager.h"
 #include "CursorManager.h"
@@ -63,7 +64,7 @@ extern "C" void quit_crumb(const char *fmt, ...)
 {
 	if (!quit_log_on)
 		return;
-	FILE *f = fopen("sd:/wiistation/quit.log", "a");
+	FILE *f = fopen(WS_ROOT "quit.log", "a");
 	if (!f)
 		return;
 	va_list ap;
@@ -79,7 +80,7 @@ static void quit_crumb_atexit(void) { quit_crumb("atexit: the first handler (the
 
 extern "C" void quit_log_begin(const char *how)
 {
-	FILE *f = fopen("sd:/wiistation/quit.log", "w");
+	FILE *f = fopen(WS_ROOT "quit.log", "w");
 	if (f) {
 		fprintf(f, "WiiStation %s: %s\n", WIISTATION_VERSION, how);
 		fclose(f);

@@ -31,6 +31,7 @@
 #endif
 #include <dirent.h>     /* the account files */
 #include "../../wii/config_parse.h"   /* config_list_next */
+#include "../../wii/ws_paths.h"       /* WS_ROOT, the covers folders */
 #include "MenuGlue.h"
 #define CONFIG_ITEM_SIZE 256
 #include "MenuContext.h"
@@ -142,7 +143,7 @@ static void normPath(char *p);			/* defined with showFolder */
  * opens (and the file again after a game is recorded); the facts strip looks the focused row up in
  * it. A file that is missing or damaged is an empty list. The saves count (stat of the game's
  * .st0-.st9) is kept for the row it was made for, so it is not redone every frame. */
-#define RECENT_FILE "sd:/wiistation/recent.ini"
+#define RECENT_FILE WS_ROOT "recent.ini"
 extern "C" char *statespath;
 extern "C" unsigned int cdrIsoMultidiskCount, cdrIsoMultidiskSelect;
 extern char CdromId[10];
@@ -199,7 +200,7 @@ static void fbRecordLoad(const char *path)
 	recent_keep_known(&e, &fbRecent);
 	if (recent_add(&fbRecent, &e) == 0)
 	{
-		mkdir("sd:/wiistation", 0777);		/* exists in practice; an error here is no matter */
+		mkdir(WS_SD, 0777);		/* exists in practice; an error here is no matter */
 		recent_save(&fbRecent, RECENT_FILE);
 	}
 	fbSavesReset();
@@ -669,7 +670,7 @@ static CovSlot *covFind(const char *key, bool make)
 static bool fbCoverLoad(CovSlot *s)
 {
 #ifdef HW_RVL
-	static const char *const dirs[] = { "sd:/wiistation/covers", "usb:/wiistation/covers" };
+	static const char *const dirs[] = { WS_ROOT WS_SUB_COVERS, WS_USB_ROOT WS_SUB_COVERS };
 	for (unsigned d = 0; d < sizeof dirs / sizeof dirs[0]; d++)
 	{
 		char idx[48], path[112];
@@ -916,7 +917,7 @@ static void drawFactsStrip(menu::Graphics &gfx)
 static void explorerLog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 static void explorerLog(const char *fmt, ...)
 {
-	FILE *f = fopen("sd:/wiistation/explorer_time.log", "ab");
+	FILE *f = fopen(WS_ROOT "explorer_time.log", "ab");
 	if (!f) return;
 	va_list ap; va_start(ap, fmt); vfprintf(f, fmt, ap); va_end(ap);
 	fclose(f);

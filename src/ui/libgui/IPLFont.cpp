@@ -26,6 +26,7 @@
 #include "../../wii/MEM2.h"
 extern "C" {
 #include "../../wii/mem2_manager.h"
+#include "../../wii/ws_paths.h"   /* ws_path: <dev>:/wiistation/fonts/ */
 }
 #include "../../wii/perf_prof.h"
 
@@ -280,66 +281,69 @@ FILE* IplFont::getFontFile(char* sdUsb)
         const char* now = !strcmp(menuFont, "Segoe") ? "Sans" :
                           !strcmp(menuFont, "CalibriBold") ? "SansBold" :
                           !strcmp(menuFont, "Times") ? "Serif" : menuFont;
-        snprintf(fontPathBuf, sizeof(fontPathBuf), "%s:/wiistation/fonts/%s.dat", sdUsb, now);
+        ws_dev_pathf(fontPathBuf, sizeof(fontPathBuf), sdUsb, WS_SUB_FONTS "/%s.dat", now);
         f = fopen(fontPathBuf, "rb");
         if (f) return f;
         if (now != menuFont)
         {
-            snprintf(fontPathBuf, sizeof(fontPathBuf), "%s:/wiistation/fonts/%s.dat", sdUsb, menuFont);
+            ws_dev_pathf(fontPathBuf, sizeof(fontPathBuf), sdUsb, WS_SUB_FONTS "/%s.dat", menuFont);
             f = fopen(fontPathBuf, "rb");
             if (f) return f;
         }
     }
+    const char *name;
     switch(lang)
     {
         case SIMP_CHINESE:
         case TRAD_CHINESE:
-            sprintf(fontPathBuf, "%s%s", sdUsb, ":/wiistation/fonts/Chs.dat");
+            name = WS_SUB_FONTS "/Chs.dat";
             break;
 
         case KOREAN:
-            sprintf(fontPathBuf, "%s%s", sdUsb, ":/wiistation/fonts/Kr.dat");
+            name = WS_SUB_FONTS "/Kr.dat";
             break;
 
         case SPANISH:
-            sprintf(fontPathBuf, "%s%s", sdUsb, ":/wiistation/fonts/Es.dat");
+            name = WS_SUB_FONTS "/Es.dat";
             break;
 
         case PORTUGUESE:
-            sprintf(fontPathBuf, "%s%s", sdUsb, ":/wiistation/fonts/Pt.dat");
+            name = WS_SUB_FONTS "/Pt.dat";
             break;
 
         case ITALIAN:
-            sprintf(fontPathBuf, "%s%s", sdUsb, ":/wiistation/fonts/It.dat");
+            name = WS_SUB_FONTS "/It.dat";
             break;
 
         case GERMAN:
-            sprintf(fontPathBuf, "%s%s", sdUsb, ":/wiistation/fonts/De.dat");
+            name = WS_SUB_FONTS "/De.dat";
             break;
 
         case JAPANESE:
-            sprintf(fontPathBuf, "%s%s", sdUsb, ":/wiistation/fonts/Ja.dat");
+            name = WS_SUB_FONTS "/Ja.dat";
             break;
 
         case FRENCH:
-            sprintf(fontPathBuf, "%s%s", sdUsb, ":/wiistation/fonts/Fr.dat");
+            name = WS_SUB_FONTS "/Fr.dat";
             break;
 
         case BRAZILIAN_PORTUGUESE:
-            sprintf(fontPathBuf, "%s%s", sdUsb, ":/wiistation/fonts/Br.dat");
+            name = WS_SUB_FONTS "/Br.dat";
             break;
 
         case CATALAN:
-            sprintf(fontPathBuf, "%s%s", sdUsb, ":/wiistation/fonts/Ca.dat");
+            name = WS_SUB_FONTS "/Ca.dat";
             break;
 
         case TURKISH:
-            sprintf(fontPathBuf, "%s%s", sdUsb, ":/wiistation/fonts/Tu.dat");
+            name = WS_SUB_FONTS "/Tu.dat";
             break;
 
         default:
             return NULL;
     }
+    if (!ws_path(fontPathBuf, sizeof(fontPathBuf), sdUsb, name))
+        return NULL;
     return fopen(fontPathBuf, "rb");
 }
 

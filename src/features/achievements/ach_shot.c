@@ -115,10 +115,10 @@ static void write_file(Job *j)
 	u64 t0 = gettime();
 	j->result = R_FAILED;
 	if (!ach_shot_path(j->set, j->id, path, sizeof path)) return;
-	mkdir("sd:/wiistation", 0777);
-	mkdir("sd:/wiistation/achievements", 0777);
-	mkdir("sd:/wiistation/achievements/shots", 0777);
-	snprintf(dir, sizeof dir, ACH_SHOT_DIR "%s", j->set);
+	mkdir(WS_SD, 0777);
+	mkdir(WS_ACH, 0777);
+	mkdir(WS_ACH_SHOTS, 0777);
+	if (!ws_pathf(dir, sizeof dir, WS_ACH_SHOTS_DIR "%s", j->set)) return;
 	mkdir(dir, 0777);
 	if ((f = fopen(path, "rb"))) {   /* the first picture stays */
 		fclose(f);

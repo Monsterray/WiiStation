@@ -33,11 +33,11 @@ static void test_file_names(void)
 {
 	char path[ACH_CACHE_PATH];
 	CHECK(ach_cache_path(ACH_REQ_SETS, "r=achievementsets&u=Kat&t=tok&m=" HASH "&v=2", path, sizeof path) &&
-	      !strcmp(path, ACH_CACHE_DIR "sets-0123456789abcdef0123456789abcdef.json"), "sets by hash, lower case: %s", path);
+	      !strcmp(path, WS_ACH_RA_CACHE_DIR "sets-0123456789abcdef0123456789abcdef.json"), "sets by hash, lower case: %s", path);
 	CHECK(ach_cache_path(ACH_REQ_GAMEID, "r=gameid&m=" HASH, path, sizeof path) &&
-	      !strcmp(path, ACH_CACHE_DIR "gameid-0123456789abcdef0123456789abcdef.json"), "gameid: %s", path);
+	      !strcmp(path, WS_ACH_RA_CACHE_DIR "gameid-0123456789abcdef0123456789abcdef.json"), "gameid: %s", path);
 	CHECK(ach_cache_path(ACH_REQ_SETS, "r=achievementsets&u=Kat&t=tok&g=4242&v=2", path, sizeof path) &&
-	      !strcmp(path, ACH_CACHE_DIR "sets-g4242.json"), "sets by id: %s", path);
+	      !strcmp(path, WS_ACH_RA_CACHE_DIR "sets-g4242.json"), "sets by id: %s", path);
 	CHECK(!ach_cache_path(ACH_REQ_SETS, "r=achievementsets&m=../../../x", path, sizeof path), "a hash that is a path: no file");
 	CHECK(!ach_cache_path(ACH_REQ_SETS, "r=achievementsets&m=" HASH "0", path, sizeof path), "33 characters: no file");
 	CHECK(!ach_cache_path(ACH_REQ_SETS, "r=achievementsets&g=12ab", path, sizeof path), "an id with letters: no file");
@@ -49,7 +49,7 @@ static void test_file_names(void)
 	size_t need = strlen(path) + 1;
 	CHECK(!ach_cache_path(ACH_REQ_SETS, "r=achievementsets&m=" HASH, path, need - 1), "a path too long for its buffer: no file");
 	CHECK(ach_cache_path(ACH_REQ_SETS, "r=achievementsets&m=" HASH, path, need), "the exact size fits");
-	CHECK(!strstr(ACH_CACHE_DIR, "ra_local"), "the cache is not the journal's folder");
+	CHECK(!strstr(WS_ACH_RA_CACHE_DIR, "ra_local"), "the cache is not the journal's folder");
 }
 
 static void test_what_is_kept(void)

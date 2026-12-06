@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define ACH_SHOT_DIR "sd:/wiistation/achievements/shots/"
+#include "../../wii/ws_paths.h"   /* WS_ACH_SHOTS_DIR */
 
 /* A set id names a folder: 1-23 characters of 0-9 a-f (a game's decimal id, or a digest's hex) */
 static inline int ach_shot_set_ok(const char *set)
@@ -30,7 +30,7 @@ static inline int ach_shot_path(const char *set, unsigned id, char *path, size_t
 		path[0] = 0;
 	if (!ach_shot_set_ok(set))
 		return 0;
-	n = snprintf(path, size, ACH_SHOT_DIR "%s/%u.png", set, id);
+	n = snprintf(path, size, WS_ACH_SHOTS_DIR "%s/%u.png", set, id);
 	if (n <= 0 || (size_t)n >= size) {
 		if (size)
 			path[0] = 0;

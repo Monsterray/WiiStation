@@ -23,6 +23,7 @@
 
 extern "C" {
 #include "../../features/players/players.h"
+#include "../../wii/ws_paths.h"   /* WS_ACH_RA, WS_ACH_ACCOUNT_INI */
 }
 
 namespace eng = menu::engine;
@@ -68,7 +69,7 @@ void accountFrame_Open(const char *key, const char *mii)
 	numAccounts = 0;
 	snprintf(accounts[numAccounts].name, sizeof accounts[0].name, "None: earn Local");
 	accounts[numAccounts++].kind = ACCOUNT_NONE;
-	if (DIR *d = opendir("sd:/wiistation/achievements/ra")) {
+	if (DIR *d = opendir(WS_ACH_RA)) {
 		while (struct dirent *e = readdir(d)) {
 			size_t n = strlen(e->d_name);
 			if (numAccounts <= MAX_ACCOUNTS && n > 4 && n - 4 < PLAYERS_ACCOUNT && !strcasecmp(e->d_name + n - 4, ".ini")) {
@@ -79,7 +80,7 @@ void accountFrame_Open(const char *key, const char *mii)
 		closedir(d);
 	}
 	qsort(accounts + 1, numAccounts - 1, sizeof(AccountItem), accountCompare);
-	if (!stat("sd:/wiistation/achievements/ra_account.ini", &st)) {
+	if (!stat(WS_ACH_ACCOUNT_INI, &st)) {
 		snprintf(accounts[numAccounts].name, sizeof accounts[0].name, "This Wii's account");
 		accounts[numAccounts++].kind = ACCOUNT_WII;
 	}

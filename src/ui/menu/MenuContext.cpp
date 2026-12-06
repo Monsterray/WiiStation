@@ -23,6 +23,7 @@
 #include "MenuLayout.h"
 #include "../../wii/perf_prof.h"
 #include "../../wii/hb_probe.h"
+#include "../../wii/ws_paths.h"   /* WS_ROOT */
 #include "../libgui/FocusManager.h"
 #include "../libgui/CursorManager.h"
 #include "../libgui/InputManager.h"
@@ -250,7 +251,7 @@ bool MenuContext::isRunning()
 			perf_stack_log("menu frame 30");
 			/* read the script anew: a read before the SD card was mounted (the controller
 			 * assignment at power-on asks for scripted ports) found nothing, and kept that */
-			autoinput_reset("sd:/wiistation/autoinput.txt");
+			autoinput_reset(WS_ROOT "autoinput.txt");
 			autoinput_load();
 			page = autoinput_menupage;
 			const unsigned tourGap = autoinput_menutourgap ? autoinput_menutourgap : 60;

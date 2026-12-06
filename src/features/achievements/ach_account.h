@@ -7,9 +7,9 @@
 #include <stdio.h>
 #include <string.h>
 
-#define ACH_ACCOUNT_DIR "sd:/wiistation/achievements/"
-#define ACH_ACCOUNT_WII ACH_ACCOUNT_DIR "ra_account.ini"   /* This Wii's account */
-#define ACH_ACCOUNT_NAME_MAX 32                            /* with the NUL: players.h PLAYERS_ACCOUNT */
+#include "../../wii/ws_paths.h"   /* WS_ACH_ACCOUNT_INI (This Wii's account), WS_ACH_RA_DIR, ... */
+
+#define ACH_ACCOUNT_NAME_MAX 32                           /* with the NUL: players.h PLAYERS_ACCOUNT */
 
 enum { ACH_ACCOUNT_THIS_WII = 0, ACH_ACCOUNT_NAMED = 1, ACH_ACCOUNT_BAD = -1 };
 
@@ -33,11 +33,11 @@ static inline int ach_account_path(const char *link, char *path, size_t size)
 {
 	int n;
 	if (!link || !*link || !strcmp(link, "*")) {
-		n = snprintf(path, size, "%s", ACH_ACCOUNT_WII);
+		n = snprintf(path, size, "%s", WS_ACH_ACCOUNT_INI);
 		return n > 0 && (size_t)n < size ? ACH_ACCOUNT_THIS_WII : ACH_ACCOUNT_BAD;
 	}
 	if (ach_account_name_ok(link)) {
-		n = snprintf(path, size, ACH_ACCOUNT_DIR "ra/%s.ini", link);
+		n = snprintf(path, size, WS_ACH_RA_DIR "%s.ini", link);
 		if (n > 0 && (size_t)n < size)
 			return ACH_ACCOUNT_NAMED;
 	}
@@ -58,14 +58,14 @@ static inline void ach_ra_digest(unsigned game_id, char out[33])
  * far below the journal's 1 MiB cap, whatever the other games earned) */
 static inline int ach_ra_journal_path(unsigned game_id, char *path, size_t size)
 {
-	int n = snprintf(path, size, ACH_ACCOUNT_DIR "ra_local/%u.unlocks", game_id);
+	int n = snprintf(path, size, WS_ACH_RA_LOCAL_DIR "%u.unlocks", game_id);
 	return n > 0 && (size_t)n < size;
 }
 
 /* One leaderboard file per game: achievements/boards/<game id>.lb (src/features/achievements/ach_boards.h) */
 static inline int ach_boards_path(unsigned game_id, char *path, size_t size)
 {
-	int n = snprintf(path, size, ACH_ACCOUNT_DIR "boards/%u.lb", game_id);
+	int n = snprintf(path, size, WS_ACH_BOARDS_DIR "%u.lb", game_id);
 	return n > 0 && (size_t)n < size;
 }
 

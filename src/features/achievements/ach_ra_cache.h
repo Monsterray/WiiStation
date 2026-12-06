@@ -15,7 +15,8 @@
 #include <string.h>
 #include <time.h>
 
-#define ACH_CACHE_DIR "sd:/wiistation/achievements/ra_cache/"
+#include "../../wii/ws_paths.h"   /* WS_ACH_RA_CACHE_DIR: the card's copies */
+
 #define ACH_CACHE_PATH 96
 #define ACH_CACHE_MAX (1024 * 1024)       /* a response bigger than this is not kept */
 #define ACH_CACHE_REFRESH_DAYS 30         /* older than this, Local asks the server first (the card's copy is the fallback) */
@@ -85,7 +86,7 @@ static inline int ach_cache_hash_path(int kind, const char *hash, char *path, si
 	if (!hash || !ach_hex_ok(hash, 32) || (kind != ACH_REQ_GAMEID && kind != ACH_REQ_SETS)) return 0;
 	for (i = 0; i < 32; i++) h[i] = (char)(hash[i] >= 'A' && hash[i] <= 'F' ? hash[i] + 32 : hash[i]);
 	h[32] = 0;
-	n = snprintf(path, size, ACH_CACHE_DIR "%s-%s.json", kind == ACH_REQ_GAMEID ? "gameid" : "sets", h);
+	n = snprintf(path, size, WS_ACH_RA_CACHE_DIR "%s-%s.json", kind == ACH_REQ_GAMEID ? "gameid" : "sets", h);
 	return n > 0 && (size_t)n < size;
 }
 
@@ -94,7 +95,7 @@ static inline int ach_cache_id_path(const char *id, char *path, size_t size)
 {
 	int n;
 	if (!id || !ach_digits_ok(id)) return 0;
-	n = snprintf(path, size, ACH_CACHE_DIR "sets-g%s.json", id);
+	n = snprintf(path, size, WS_ACH_RA_CACHE_DIR "sets-g%s.json", id);
 	return n > 0 && (size_t)n < size;
 }
 

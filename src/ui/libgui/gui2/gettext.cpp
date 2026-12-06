@@ -8,6 +8,7 @@
 #include "filelist.h"
 #include "../../../wii/wiiSXconfig.h"
 #include "../../../wii/MEM2.h"
+#include "../../../wii/ws_paths.h"   /* ws_path: <dev>:/wiistation/lang/ */
 
 typedef struct _MSG
 {
@@ -219,56 +220,59 @@ static char * memfgets(char * dst, int maxlen, char * src)
 static FILE* getLangFile(char* sdUsb)
 {
     char langPathBuf[256];
+    const char *name;
     switch(lang)
     {
         case SIMP_CHINESE:
         case TRAD_CHINESE:
-            sprintf(langPathBuf, "%s%s", sdUsb, ":/wiistation/lang/zh.lang");
+            name = WS_SUB_LANG "/zh.lang";
             break;
 
         case KOREAN:
-            sprintf(langPathBuf, "%s%s", sdUsb, ":/wiistation/lang/Kr.lang");
+            name = WS_SUB_LANG "/Kr.lang";
             break;
 
         case SPANISH:
-            sprintf(langPathBuf, "%s%s", sdUsb, ":/wiistation/lang/es.lang");
+            name = WS_SUB_LANG "/es.lang";
             break;
 
         case PORTUGUESE:
-            sprintf(langPathBuf, "%s%s", sdUsb, ":/wiistation/lang/pt.lang");
+            name = WS_SUB_LANG "/pt.lang";
             break;
 
         case ITALIAN:
-            sprintf(langPathBuf, "%s%s", sdUsb, ":/wiistation/lang/it.lang");
+            name = WS_SUB_LANG "/it.lang";
             break;
 
         case GERMAN:
-            sprintf(langPathBuf, "%s%s", sdUsb, ":/wiistation/lang/de.lang");
+            name = WS_SUB_LANG "/de.lang";
             break;
 
         case JAPANESE:
-            sprintf(langPathBuf, "%s%s", sdUsb, ":/wiistation/lang/jp.lang");
+            name = WS_SUB_LANG "/jp.lang";
             break;
 
         case FRENCH:
-            sprintf(langPathBuf, "%s%s", sdUsb, ":/wiistation/lang/fr.lang");
+            name = WS_SUB_LANG "/fr.lang";
             break;
 
         case BRAZILIAN_PORTUGUESE:
-            sprintf(langPathBuf, "%s%s", sdUsb, ":/wiistation/lang/br.lang");
+            name = WS_SUB_LANG "/br.lang";
             break;
 
         case CATALAN:
-            sprintf(langPathBuf, "%s%s", sdUsb, ":/wiistation/lang/ca.lang");
+            name = WS_SUB_LANG "/ca.lang";
             break;
 
         case TURKISH:
-            sprintf(langPathBuf, "%s%s", sdUsb, ":/wiistation/lang/tu.lang");
+            name = WS_SUB_LANG "/tu.lang";
             break;
 
         default:
             return NULL;
     }
+    if (!ws_path(langPathBuf, sizeof langPathBuf, sdUsb, name))
+        return NULL;
     return fopen(langPathBuf, "rb");
 }
 

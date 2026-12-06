@@ -555,7 +555,7 @@ static void cache_write(const char *path, const char *body, size_t len)
 	char temp[ACH_CACHE_PATH + 8];
 	FILE *f;
 	int ok;
-	mkdir(ACH_ACCOUNT_DIR "ra_cache", 0777);
+	mkdir(WS_ACH_RA_CACHE, 0777);
 	if (!temp_path(path, temp, sizeof temp) || !(f = fopen(temp, "wb"))) {
 		SysPrintf("Achievements: Local: cannot save the set on the card\n");
 		return;
@@ -876,11 +876,11 @@ static void local_account(char *out, size_t size)
 		snprintf(out, size, "%s", path);
 		return;
 	}
-	if (!stat(ACH_ACCOUNT_WII, &st)) {
-		snprintf(out, size, "%s", ACH_ACCOUNT_WII);
+	if (!stat(WS_ACH_ACCOUNT_INI, &st)) {
+		snprintf(out, size, "%s", WS_ACH_ACCOUNT_INI);
 		return;
 	}
-	if ((d = opendir(ACH_ACCOUNT_DIR "ra"))) {
+	if ((d = opendir(WS_ACH_RA))) {
 		while ((e = readdir(d))) {
 			size_t n = strlen(e->d_name);
 			char name[ACH_ACCOUNT_NAME_MAX + 8];
@@ -895,7 +895,7 @@ static void local_account(char *out, size_t size)
 	if (best[0] && ach_account_path(best, path, sizeof path) == ACH_ACCOUNT_NAMED)
 		snprintf(out, size, "%s", path);
 	else
-		snprintf(out, size, "%s", ACH_ACCOUNT_WII);
+		snprintf(out, size, "%s", WS_ACH_ACCOUNT_INI);
 }
 
 /* Local mode, a game load: the card's copy of the set when there is a recent one (no account, no
@@ -1021,10 +1021,10 @@ static void account_failed(ach_failure f)
 	}
 	SysPrintf("Achievements: the Official account did not work: %s\n", ACH_CARDS_OFFICIAL[f.kind].state);
 	if (want_key[0] && !demoted && game_hash[0] && ra_transport_available() && want_path[0] &&
-	    strcmp(want_path, ACH_ACCOUNT_WII) && !stat(ACH_ACCOUNT_WII, &st)) {
+	    strcmp(want_path, WS_ACH_ACCOUNT_INI) && !stat(WS_ACH_ACCOUNT_INI, &st)) {
 		demoted = 1;
 		snprintf(demote_reason, sizeof demote_reason, "%s: earns Local", ACH_CARDS_OFFICIAL[f.kind].state);
-		snprintf(want_path, sizeof want_path, "%s", ACH_ACCOUNT_WII);
+		snprintf(want_path, sizeof want_path, "%s", WS_ACH_ACCOUNT_INI);
 		rc_client_set_spectator_mode_enabled(client, 1);
 		local_planned = achievements_ra_plan("");   /* every seated Mii earns Local, that one too */
 		SysPrintf("Achievements: this Wii's account loads the set, spectating; the Mii %.8s earns Local\n", want_key);
@@ -1058,7 +1058,7 @@ static void local_begin(const rc_client_game_t *g)
 	uint32_t b, i;
 	if (!local_planned || !g || !ach_ra_journal_path(g->id, journal, sizeof journal)) return;
 	ach_ra_digest(g->id, digest);
-	mkdir(ACH_ACCOUNT_DIR "ra_local", 0777);
+	mkdir(WS_ACH_RA_LOCAL, 0777);
 	if (!achievements_ra_begin(digest, journal, !demoted && !local_mode, NULL, demoted ? want_key : "", demoted ? demote_reason : ""))
 		return;
 	l = rc_client_create_achievement_list(client,
@@ -1119,7 +1119,7 @@ static void game_loaded_cb(int result, const char *error, rc_client_t *c, void *
 	          rc_client_get_unpromoted_enabled(client) ? ", Unofficial" : "");
 	list_stale = 1;
 	had_build();
-	mkdir(ACH_ACCOUNT_DIR "boards", 0777);
+	mkdir(WS_ACH_BOARDS, 0777);
 	{
 		char path[96];
 		if (g && ach_boards_path(g->id, path, sizeof path)) achievements_boards_open(path);

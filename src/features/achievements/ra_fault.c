@@ -28,10 +28,11 @@
 #include "../../wii/ra_transport.h"
 #include "ach_ra_cache.h"   /* ach_req_param */
 #include "../../wii/mem2_manager.h"
+#include "../../wii/ws_paths.h"   /* WS_ACH_DIR */
 
 extern void SysPrintf(const char *fmt, ...);
 
-#define FAULT_FILE "sd:/wiistation/achievements/test_fault.txt"
+#define FAULT_FILE WS_ACH_DIR "test_fault.txt"
 #define CURL_COULDNT_CONNECT 7   /* curl's code for a request no rule answers (curl.h is not needed here) */
 
 static int loads;   /* game loads so far this boot: the load a request belongs to */

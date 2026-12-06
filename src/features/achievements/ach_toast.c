@@ -23,6 +23,7 @@
 #include "ach_icons.h"
 #include "ach_shot.h"
 #include "../../wii/perf_prof.h"
+#include "../../wii/ws_paths.h"   /* WS_ROOT */
 #include "../players/players.h"
 #include "../../ui/utf8_cut.h"
 #ifdef HW_RVL
@@ -1074,7 +1075,7 @@ void menu_crumb(const char *fmt, ...)
 	vsnprintf(line, sizeof line, fmt, ap);
 	va_end(ap);
 	SysPrintf("MC %s\n", line);   /* tty.log: Dolphin's run collects it */
-	f = fopen("sd:/wiistation/menu_crumb.log", "a");
+	f = fopen(WS_ROOT "menu_crumb.log", "a");
 	if (!f) return;
 	fprintf(f, "%8llu ms  %s\n", (unsigned long long)ticks_to_millisecs(gettime()), line);
 	fclose(f);

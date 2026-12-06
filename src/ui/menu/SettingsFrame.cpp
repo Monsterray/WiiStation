@@ -33,6 +33,7 @@
 #include "MenuTypes.h"
 #include "../../wii/perf_prof.h"
 #include "../../wii/ws_file.h"	/* ws_atomic_open: settings.ini */
+#include "../../wii/ws_paths.h"	/* WS_ROOT, WS_SUB_SETTINGS_INI, ws_dev_pathf */
 #include "SettingsFrame.h"
 #include "OptionsFrame.h"
 #include "MenuEngine.h"	/* before Button.h: its include guard is BUTTON_H, a name the engine uses */
@@ -447,17 +448,17 @@ void Func_SaveSettingsSD()
 	int (*configFile_init)(fileBrowser_file*) = fileBrowser_libfat_init;
 	configFile_file = &saveDir_libfat_Default;
 	struct stat s;
-	mkdir("sd:/wiistation", 0777);   /* a new card has no folder yet: make it */
-	if (stat("sd:/wiistation/", &s)) {
-		menu::MessageBox::getInstance().setMessage("Error opening directory sd:/wiistation");
+	mkdir(WS_SD, 0777);   /* a new card has no folder yet: make it */
+	if (stat(WS_ROOT, &s)) {
+		menu::MessageBox::getInstance().setMessage("Error opening directory " WS_SD);
 		return;
 	}
 	if(configFile_init(configFile_file)) {                //only if device initialized ok
 		char tmp[48];
-		FILE* f = ws_atomic_open("sd:/wiistation/settings.ini", tmp, sizeof tmp);   /* a power cut keeps the old file */
+		FILE* f = ws_atomic_open(WS_ROOT WS_SUB_SETTINGS_INI, tmp, sizeof tmp);   /* a power cut keeps the old file */
 		if(f) {
 			writeConfig(f);                                   //write out the config
-			if (!ws_atomic_commit(f, tmp, "sd:/wiistation/settings.ini")) {
+			if (!ws_atomic_commit(f, tmp, WS_ROOT WS_SUB_SETTINGS_INI)) {
 				settingsSaved();   /* only now: a failed save leaves the changes unsaved */
 				menu::MessageBox::getInstance().setMessage("Saved settings to SD");
 				return;
@@ -473,17 +474,17 @@ void Func_SaveSettingsUSB()
 	int (*configFile_init)(fileBrowser_file*) = fileBrowser_libfat_init;
 	configFile_file = &saveDir_libfat_USB;
 	struct stat s;
-	mkdir("usb:/wiistation", 0777);   /* a new card has no folder yet: make it */
-	if (stat("usb:/wiistation/", &s)) {
-		menu::MessageBox::getInstance().setMessage("Error opening directory usb:/wiistation");
+	mkdir(WS_USB, 0777);   /* a new card has no folder yet: make it */
+	if (stat(WS_USB_ROOT, &s)) {
+		menu::MessageBox::getInstance().setMessage("Error opening directory " WS_USB);
 		return;
 	}
 	if(configFile_init(configFile_file)) {                //only if device initialized ok
 		char tmp[48];
-		FILE* f = ws_atomic_open("usb:/wiistation/settings.ini", tmp, sizeof tmp);   /* a power cut keeps the old file */
+		FILE* f = ws_atomic_open(WS_USB_ROOT WS_SUB_SETTINGS_INI, tmp, sizeof tmp);   /* a power cut keeps the old file */
 		if(f) {
 			writeConfig(f);                                   //write out the config
-			if (!ws_atomic_commit(f, tmp, "usb:/wiistation/settings.ini")) {
+			if (!ws_atomic_commit(f, tmp, WS_USB_ROOT WS_SUB_SETTINGS_INI)) {
 				settingsSaved();   /* only now: a failed save leaves the changes unsaved */
 				menu::MessageBox::getInstance().setMessage("Saved settings to USB");
 				return;
@@ -508,10 +509,10 @@ void Func_SaveSettingsSeparately()
 		menu::MessageBox::getInstance().setMessage("This game has no ID: save to SD or USB");
 		return;
 	}
-	bool usb = !stat("usb:/wiistation/settings/", &s);
+	bool usb = !stat(WS_USB_ROOT WS_SUB_SETTINGS "/", &s);
 	const char* dev = usb ? "USB" : "SD";
-	snprintf(settingPathBuf, sizeof settingPathBuf, "%s:/wiistation/settings/%s.ini", usb ? "usb" : "sd", CdromId);
-	if (fileBrowser_libfat_init(usb ? &saveDir_libfat_USB : &saveDir_libfat_Default)) {   //only if device initialized ok
+	if (ws_dev_pathf(settingPathBuf, sizeof settingPathBuf, usb ? "usb" : "sd", WS_SUB_SETTINGS "/%s.ini", CdromId) &&
+	    fileBrowser_libfat_init(usb ? &saveDir_libfat_USB : &saveDir_libfat_Default)) {   //only if device initialized ok
 		char tmp[72];
 		makeParentDirs(settingPathBuf);
 		FILE* f = ws_atomic_open(settingPathBuf, tmp, sizeof tmp);   /* a power cut keeps the old file */

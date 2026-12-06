@@ -12,6 +12,7 @@
 #include "../../wii/fileBrowser/fileBrowser.h"
 #include "../../wii/fileBrowser/fileBrowser-libfat.h"
 #include "../../wii/wiiSXconfig.h"
+#include "../../wii/ws_paths.h"   /* WS_ROOT */
 
 char achievementBenchRoot[256];
 
@@ -26,7 +27,7 @@ extern char CdromId[10];           /* the game's serial, set at load */
 void achievements_bench_isolate_cards(void)
 {
 	if (!achievementBenchRoot[0]) return;
-	if (strncmp(achievementBenchRoot, "sd:/wiistation/bench-", 21) ||
+	if (strncmp(achievementBenchRoot, WS_ROOT "bench-", sizeof(WS_ROOT "bench-") - 1) ||
 	    strlen(achievementBenchRoot) > 100 || strstr(achievementBenchRoot, ".."))
 		exit(1);
 	nativeSaveDevice = NATIVESAVEDEVICE_SD;

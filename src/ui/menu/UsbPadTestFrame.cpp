@@ -46,6 +46,7 @@
 #include "../libgui/FocusManager.h"
 #include "../libgui/CursorManager.h"
 #include "../../wii/version.h"
+#include "../../wii/ws_paths.h"   /* usbpad.log, controllers/ */
 extern "C" {
 #include "../../wii/gc_input/controller.h"
 }
@@ -217,7 +218,7 @@ static void hidSeen(const u8 *r, int stickStep, char *out, int size)
 
 static void openLog(void)
 {
-	static const char *paths[] = { "sd:/wiistation/usbpad.log", "usb:/wiistation/usbpad.log" };
+	static const char *paths[] = { WS_ROOT WS_SUB_USBPAD_LOG, WS_USB_ROOT WS_SUB_USBPAD_LOG };
 	if (logFile) fclose(logFile);
 	logFile = NULL;
 	for (int i = 0; i < 2 && !logFile; i++)
@@ -257,7 +258,7 @@ static void logHeader(void)
 	for (int d = 0; d < 2; d++)
 	{
 		char ini[64];
-		snprintf(ini, sizeof(ini), "%s:/wiistation/controllers/%04X_%04X.ini", d ? "usb" : "sd",
+		ws_dev_pathf(ini, sizeof(ini), d ? "usb" : "sd", WS_SUB_CONTROLLERS "/%04X_%04X.ini",
 			hidProbe.vid, hidProbe.pid);
 		logf_("ini: %s %s\n", ini, access(ini, F_OK) == 0 ? "found" : "missing");
 	}
