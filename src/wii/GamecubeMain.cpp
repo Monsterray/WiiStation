@@ -1186,8 +1186,7 @@ static void chain_vram_dump(void)
 	if (!chainN || !psxVuw || chainVramDumped)
 		return;
 	screenshot_sync_vram();
-	ws_pathf(vp, sizeof vp, WS_ROOT "vram_%02d.bin", chainI + 1);
-	if ((f = fopen(vp, "wb"))) {
+	if (ws_pathf(vp, sizeof vp, WS_ROOT "vram_%02d.bin", chainI + 1) && (f = fopen(vp, "wb"))) {
 		fwrite(psxVuw, 2, 1024 * 512, f);
 		fclose(f);
 	}
@@ -1396,8 +1395,7 @@ static void gameEndReport(int n)
 	/* What the game had in VRAM at the end: scripts/chain_table.py turns it into a
 	 * picture, which is how a table row says what the numbers were measured on. */
 	char vp[40];
-	ws_pathf(vp, sizeof vp, WS_ROOT "vram_%02d.bin", n);
-	if (!chainVramDumped && psxVuw && (f = fopen(vp, "wb"))) {
+	if (!chainVramDumped && psxVuw && ws_pathf(vp, sizeof vp, WS_ROOT "vram_%02d.bin", n) && (f = fopen(vp, "wb"))) {
 		screenshot_sync_vram();
 		fwrite(psxVuw, 2, 1024 * 512, f);
 		fclose(f);

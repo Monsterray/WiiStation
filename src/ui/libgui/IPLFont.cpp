@@ -281,13 +281,14 @@ FILE* IplFont::getFontFile(char* sdUsb)
         const char* now = !strcmp(menuFont, "Segoe") ? "Sans" :
                           !strcmp(menuFont, "CalibriBold") ? "SansBold" :
                           !strcmp(menuFont, "Times") ? "Serif" : menuFont;
-        ws_dev_pathf(fontPathBuf, sizeof(fontPathBuf), sdUsb, WS_SUB_FONTS "/%s.dat", now);
-        f = fopen(fontPathBuf, "rb");
+        /* a name too long for the path: no file, the language's font below */
+        f = ws_dev_pathf(fontPathBuf, sizeof(fontPathBuf), sdUsb, WS_SUB_FONTS "/%s.dat", now) ?
+            fopen(fontPathBuf, "rb") : NULL;
         if (f) return f;
         if (now != menuFont)
         {
-            ws_dev_pathf(fontPathBuf, sizeof(fontPathBuf), sdUsb, WS_SUB_FONTS "/%s.dat", menuFont);
-            f = fopen(fontPathBuf, "rb");
+            f = ws_dev_pathf(fontPathBuf, sizeof(fontPathBuf), sdUsb, WS_SUB_FONTS "/%s.dat", menuFont) ?
+                fopen(fontPathBuf, "rb") : NULL;
             if (f) return f;
         }
     }

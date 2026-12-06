@@ -407,8 +407,7 @@ int statetool_service(void)
 		if (req[i].n) {   /* "statefp V dump": RAM to sd:/wiistation/fpram_<k>.bin, for two boots to diff */
 			static int k;
 			FILE *f;
-			ws_pathf(path, sizeof path, WS_ROOT "fpram_%d.bin", ++k);
-			if ((f = fopen(path, "wb"))) { fwrite(psxM, 1, 0x200000, f); fclose(f); }
+			if (ws_pathf(path, sizeof path, WS_ROOT "fpram_%d.bin", ++k) && (f = fopen(path, "wb"))) { fwrite(psxM, 1, 0x200000, f); fclose(f); }
 		}
 		log_line("statefp: vblank %u: ram %08x vram %08x hw %08x cpu %08x spu %08x cycle %u\n",
 			(unsigned)frame_counter, fp[0], fp[1], fp[2], fp[3], fp[4], fp[5]);

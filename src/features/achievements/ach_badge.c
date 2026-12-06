@@ -290,8 +290,8 @@ static void on_done(const rc_api_server_response_t *resp, void *data)
 			write_file(&k, body, len);
 			if (!decode_into(&k, body, len, &made)) {
 				char path[160];
-				key_path(&k, "", path, sizeof path);
-				remove(path);
+				if (key_path(&k, "", path, sizeof path))
+					remove(path);
 				mark_failed(&k, "cannot decode the PNG");
 			}
 			/* decodable but no slot free: its file is on the card, the next get() reads it */
@@ -325,8 +325,7 @@ int ach_badge_get(const char *badge_name, int locked, GXTexObj *out)
 	if (loaded_once && now_ms() - last_load_ms < LOAD_GAP_MS) return 0;
 	loaded_once = 1;
 	last_load_ms = now_ms();
-	key_path(&k, "", path, sizeof path);
-	file = read_file(path, &len);
+	file = key_path(&k, "", path, sizeof path) ? read_file(path, &len) : NULL;
 	if (file) {
 		int ok = png_ok(file, len);
 		Entry *made = NULL;

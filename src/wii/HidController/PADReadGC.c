@@ -108,8 +108,11 @@ void HIDUpdateControllerIni()
     /* I hope this covers all possible ini files */
     char file_sd[64];
     char file_usb[64];
-    ws_pathf(file_sd, sizeof(file_sd), WS_ROOT WS_SUB_CONTROLLERS "/%04X_%04X.ini", DeviceVID, DevicePID);
-    ws_pathf(file_usb, sizeof(file_usb), WS_USB_ROOT WS_SUB_CONTROLLERS "/%04X_%04X.ini", DeviceVID, DevicePID);
+    const int fits[2] =   /* 0: no such path, nothing to open */
+    {
+        ws_pathf(file_sd, sizeof(file_sd), WS_ROOT WS_SUB_CONTROLLERS "/%04X_%04X.ini", DeviceVID, DevicePID),
+        ws_pathf(file_usb, sizeof(file_usb), WS_USB_ROOT WS_SUB_CONTROLLERS "/%04X_%04X.ini", DeviceVID, DevicePID)
+    };
 
     const char *const filenames[2] =
     {
@@ -121,6 +124,8 @@ void HIDUpdateControllerIni()
     int (*configFile_init)(fileBrowser_file*) = fileBrowser_libfat_init;
     for (i = 0; i < 2; i++)
     {
+        if (!fits[i])
+            continue;
         fileBrowser_file* configFile_file = (i == 0 ? &saveDir_libfat_Default : &saveDir_libfat_USB);
         configFile_init(configFile_file);
         #ifdef DISP_DEBUG

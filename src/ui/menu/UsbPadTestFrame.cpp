@@ -258,8 +258,9 @@ static void logHeader(void)
 	for (int d = 0; d < 2; d++)
 	{
 		char ini[64];
-		ws_dev_pathf(ini, sizeof(ini), d ? "usb" : "sd", WS_SUB_CONTROLLERS "/%04X_%04X.ini",
-			hidProbe.vid, hidProbe.pid);
+		if (!ws_dev_pathf(ini, sizeof(ini), d ? "usb" : "sd", WS_SUB_CONTROLLERS "/%04X_%04X.ini",
+			hidProbe.vid, hidProbe.pid))
+			continue;
 		logf_("ini: %s %s\n", ini, access(ini, F_OK) == 0 ? "found" : "missing");
 	}
 	logf_("mode: %s\n", !hidProbe.reading ? "not-read" : hidProbe.raw ? "raw" : "mapped");

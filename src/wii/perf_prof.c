@@ -224,7 +224,7 @@ static void perf_xfb_write(const char *path)
 	}
 }
 
-/* VRAM and the TV picture into sd:/wiistation/vram<tag>.bin and xfb<tag>.bin. OpenGX's newest
+/* VRAM and the TV picture into WS_DEBUG_DIR vram<tag>.bin and xfb<tag>.bin. OpenGX's newest
  * pixels are still in the EFB, so they are copied into psxVuw first (the chain-end dump does the
  * same). The log line names the file, which is how a run collects dumps whose names depend on
  * the game and the line (dolphin_run.sh, wii_lab.py). */
@@ -234,14 +234,13 @@ static void perf_vram_dump(const char *tag)
 	char path[48];
 	FILE *f;
 	screenshot_sync_vram();
-	ws_pathf(path, sizeof path, WS_DEBUG_DIR "vram%s.bin", tag);
-	f = fopen(path, "wb");
+	f = ws_pathf(path, sizeof path, WS_DEBUG_DIR "vram%s.bin", tag) ? fopen(path, "wb") : NULL;
 	if (f) {
 		if (psxVuw) n = fwrite(psxVuw, 1, 1024u * 512u * 2u, f);
 		fclose(f);
 	}
-	ws_pathf(path, sizeof path, WS_DEBUG_DIR "xfb%s.bin", tag);
-	perf_xfb_write(path);
+	if (ws_pathf(path, sizeof path, WS_DEBUG_DIR "xfb%s.bin", tag))
+		perf_xfb_write(path);
 	f = perf_log_open();
 	if (f) {
 		fprintf(f, "vramdump: frames=%lu vblanks=%lu bytes=%lu file=vram%s.bin\n",
@@ -1027,8 +1026,7 @@ static void cov_flush(int game)
 	char path[40];
 	FILE *f;
 	unsigned hdr[3] = { 0x434f5632, (unsigned)__init, COV_WORDS };   /* "COV2": windowed */
-	ws_pathf(path, sizeof path, WS_DEBUG_DIR "cov_%02d.bin", game);
-	if ((f = fopen(path, "wb"))) {
+	if (ws_pathf(path, sizeof path, WS_DEBUG_DIR "cov_%02d.bin", game) && (f = fopen(path, "wb"))) {
 		fwrite(hdr, sizeof hdr, 1, f);
 		fwrite(cov_bits, sizeof cov_bits, 1, f);
 		fclose(f);
@@ -1058,14 +1056,12 @@ void perf_vtl_flush(int game)
 	}
 	if (!vtl)
 		return;
-	ws_pathf(path, sizeof path, WS_DEBUG_DIR "vtl_%02d.bin", game);
-	if ((f = fopen(path, "wb"))) {
+	if (ws_pathf(path, sizeof path, WS_DEBUG_DIR "vtl_%02d.bin", game) && (f = fopen(path, "wb"))) {
 		fwrite(hdr, sizeof hdr, 1, f);
 		fwrite(vtl, sizeof(vtl_t), vtl_n, f);
 		fclose(f);
 	}
-	ws_pathf(path, sizeof path, WS_DEBUG_DIR "vsig_%02d.bin", game);
-	if (vsig && (f = fopen(path, "wb"))) {
+	if (vsig && ws_pathf(path, sizeof path, WS_DEBUG_DIR "vsig_%02d.bin", game) && (f = fopen(path, "wb"))) {
 		unsigned vh[2] = { PERF_PROF_GATE ? 0x56534735 : 0x56534732, vtl_n };   /* "VSG5" (13 fields, format in the FRM1 comment above) or "VSG2", then a vsig_t per vblank */
 		fwrite(vh, sizeof vh, 1, f);
 		fwrite(vsig, sizeof(vsig_t), vtl_n, f);
@@ -1074,8 +1070,7 @@ void perf_vtl_flush(int game)
 #if PERF_PROF_GATE
 	/* the presents of this game: frm_NN.bin, "FRM2" (layout above vsig_t's use); always written, so a
 	 * missing file means the run did not finish this game */
-	ws_pathf(path, sizeof path, WS_DEBUG_DIR "frm_%02d.bin", game);
-	if ((f = fopen(path, "wb"))) {
+	if (ws_pathf(path, sizeof path, WS_DEBUG_DIR "frm_%02d.bin", game) && (f = fopen(path, "wb"))) {
 		unsigned stored = frm_n < FRM_MAX ? frm_n : FRM_MAX;
 		unsigned fh[3] = { 0x46524d32, frm_buf ? stored : 0, frm_n };   /* "FRM2": stored n, issued total */
 		fwrite(fh, sizeof fh, 1, f);
@@ -1085,8 +1080,7 @@ void perf_vtl_flush(int game)
 	}
 	frm_n = 0;
 #endif
-	ws_pathf(path, sizeof path, WS_DEBUG_DIR "aq_%02d.bin", game);
-	if (aq && (f = fopen(path, "wb"))) {
+	if (aq && ws_pathf(path, sizeof path, WS_DEBUG_DIR "aq_%02d.bin", game) && (f = fopen(path, "wb"))) {
 		unsigned ah[2] = { 0x41513032, aq_n };   /* "AQ02", then an aq_t per request */
 		fwrite(ah, sizeof ah, 1, f);
 		fwrite(aq, sizeof(aq_t), aq_n, f);
@@ -1416,8 +1410,8 @@ void perf_vblank_tick(void)
 		while (autoinput_xfb_next < autoinput_xfb_n && frame_counter >= autoinput_xfb_vbl[autoinput_xfb_next]) {
 			char path[48];
 			autoinput_xfb_next++;
-			ws_pathf(path, sizeof path, WS_DEBUG_DIR "xfb_%02d.bin", ++xfb_file);
-			perf_xfb_write(path);
+			if (ws_pathf(path, sizeof path, WS_DEBUG_DIR "xfb_%02d.bin", ++xfb_file))
+				perf_xfb_write(path);
 		}
 	}
 	/* "xfbcol <from> <to>": the mean Y, Cb, Cr of the picture on the TV at every vblank of the
