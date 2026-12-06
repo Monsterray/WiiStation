@@ -2104,31 +2104,9 @@ int loadISO(fileBrowser_file* picked)
 	achievements_load(CdromId); /* after settings and boot; a wrong/absent game ID rejects the set */
 	achievements_bench_isolate_cards();
 
-	if(autoSave==AUTOSAVE_ENABLE) {
-		setSaveDevice();   /* fileBrowser.c: point saveFile_* at nativeSaveDevice */
-		// Try loading everything
-		int result = 0;
-		saveFile_init(saveFile_dir);
-		result += LoadMcd(1,saveFile_dir);
-		result += LoadMcd(2,saveFile_dir);
-		saveFile_deinit(saveFile_dir);
-
-		switch (nativeSaveDevice)
-		{
-		case NATIVESAVEDEVICE_SD:
-			if (result) autoSaveLoaded = NATIVESAVEDEVICE_SD;
-			break;
-		case NATIVESAVEDEVICE_USB:
-			if (result) autoSaveLoaded = NATIVESAVEDEVICE_USB;
-			break;
-		case NATIVESAVEDEVICE_CARDA:
-			if (result) autoSaveLoaded = NATIVESAVEDEVICE_CARDA;
-			break;
-		case NATIVESAVEDEVICE_CARDB:
-			if (result) autoSaveLoaded = NATIVESAVEDEVICE_CARDB;
-			break;
-		}
-	}
+	/* both cards from nativeSaveDevice (fileBrowser.c); the Game Loaded box names the device */
+	if (autoSave == AUTOSAVE_ENABLE && mcd_load_all() && mcd_message(MCD_MSG_FOUND, nativeSaveDevice))
+		autoSaveLoaded = nativeSaveDevice;
 
 	return 0;
 }

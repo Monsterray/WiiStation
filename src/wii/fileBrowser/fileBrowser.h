@@ -62,6 +62,17 @@ extern fileBrowser_file* saveFile_dir;
  * Call this before saveFile_init(). */
 void setSaveDevice(void);
 
+/* Both memory card slots from or to that device (setSaveDevice, init, slot 1 and 2, deinit).
+ * mcd_load_all returns how many cards were read (0 = no save found). mcd_save_all returns 1
+ * when every card written since the last save was saved, and then clears mcd1/2Written. */
+int mcd_load_all(void);
+int mcd_save_all(void);
+
+/* The card messages, one per outcome, each naming the device (a NATIVESAVEDEVICE_* value);
+ * NULL for a value that is no save device. */
+enum { MCD_MSG_LOADED, MCD_MSG_NOT_FOUND, MCD_MSG_SAVED, MCD_MSG_AUTOSAVED, MCD_MSG_FOUND, MCD_MSG_COUNT };
+const char *mcd_message(int msg, int dev);
+
 // Set this to directory for the bios file(s)
 extern fileBrowser_file* biosFile_dir;
 

@@ -118,16 +118,18 @@ void Func_LoadROM()
 	explorerOpen(FileBrowserFrame::FILEBROWSER_LOADISO);   /* the explorer, on the last source used */
 }
 
-extern BOOL hasLoadedISO;
+bool requireLoadedIso()
+{
+	if (hasLoadedISO)
+		return true;
+	menu::MessageBox::getInstance().setMessage("Please load an ISO first");
+	return false;
+}
 
 void Func_CurrentROM()
 {
-	if(!hasLoadedISO)
-	{
-		menu::MessageBox::getInstance().setMessage("Please load an ISO first");
+	if (!requireLoadedIso())
 		return;
-	}
-
 	pMenuContext->setActiveFrame(MenuContext::FRAME_CURRENTROM);
 }
 
@@ -219,7 +221,6 @@ void cpu_deinit();
 }
 
 extern "C" {
-extern int SaveMcd(int mcd, fileBrowser_file *savepath);
 void pauseAudio(void);  void pauseInput(void);
 void resumeAudio(void); void resumeInput(void);
 void go(void);
@@ -312,11 +313,8 @@ static bool answerDiscRequest()
 
 void Func_PlayGame()
 {
-	if(!hasLoadedISO)
-	{
-		menu::MessageBox::getInstance().setMessage("Please load an ISO first");
+	if (!requireLoadedIso())
 		return;
-	}
 
 	waitForARelease();   /* before play/resume game */
 	discChange_clear();
@@ -341,40 +339,13 @@ void Func_PlayGame()
 	} while (answerDiscRequest());
 
 
-  if(autoSave==AUTOSAVE_ENABLE) {
-    if(mcd1Written || mcd2Written) {  //something needs saving
-      setSaveDevice();   /* fileBrowser.c: point saveFile_* at nativeSaveDevice */
-      // Try saving everything
-    	int amountSaves = mcd1Written + mcd2Written;
-    	int result = 0;
-      saveFile_init(saveFile_dir);
-      result += SaveMcd(1,saveFile_dir);
-      result += SaveMcd(2,saveFile_dir);
-      saveFile_deinit(saveFile_dir);
-    	if (result>=amountSaves) {  //saved all of them ok
-    		switch (nativeSaveDevice)
-    		{
-    			case NATIVESAVEDEVICE_SD:
-    				menu::MessageBox::getInstance().fadeMessage("Automatically saved to SD card");
-    				break;
-    			case NATIVESAVEDEVICE_USB:
-    				menu::MessageBox::getInstance().fadeMessage("Automatically saved to USB device");
-    				break;
-    			case NATIVESAVEDEVICE_CARDA:
-    				menu::MessageBox::getInstance().fadeMessage("Automatically saved to memcard in slot A");
-    				break;
-    			case NATIVESAVEDEVICE_CARDB:
-    				menu::MessageBox::getInstance().fadeMessage("Automatically saved to memcard in slot B");
-    				break;
-    		}
-    		mcd1Written = mcd2Written = 0;  //nothing new written since save
-  		}
-  	  else		{
-  	    menu::MessageBox::getInstance().setMessage("Failed to save game"); //one or more failed to save
-	    }
-
-    }
-  }
+	/* Auto save: a short fading note when it worked, a message to dismiss when a card failed */
+	if (autoSave == AUTOSAVE_ENABLE && (mcd1Written || mcd2Written)) {
+		if (!mcd_save_all())
+			menu::MessageBox::getInstance().setMessage("Failed to save game");
+		else if (const char *text = mcd_message(MCD_MSG_AUTOSAVED, nativeSaveDevice))
+			menu::MessageBox::getInstance().fadeMessage(text);
+	}
 #ifdef HW_RVL
   continueRemovalThread();
   resume_netinit_thread();

@@ -40,8 +40,6 @@ extern "C" {
 #include "../../wii/fileBrowser/fileBrowser.h"
 #include "../../wii/fileBrowser/fileBrowser-libfat.h"
 #include "../../wii/fileBrowser/fileBrowser-CARD.h"
-extern int LoadMcd(int mcd, fileBrowser_file *savepath);
-extern int SaveMcd(int mcd, fileBrowser_file *savepath);
 extern long ISOgetTN(unsigned char *buffer);
 void SysPrintf(const char *fmt, ...);	/* the debug layout log (PERF_PROF) */
 }
@@ -120,42 +118,18 @@ static unsigned int which_slot = 0;
  * file once to see. Without it the label would cost a file open on every frame. */
 static bool slotLabelStale = true;
 
+/* The card message for this outcome on nativeSaveDevice (fileBrowser.c's table) */
+static void cardMessage(int msg)
+{
+	if (const char *text = mcd_message(msg, nativeSaveDevice))
+		menu::MessageBox::getInstance().setMessage(text);
+}
+
 void Func_LoadSave()
 {
-	if(!hasLoadedISO)
-	{
-		menu::MessageBox::getInstance().setMessage("Please load an ISO first");
+	if (!requireLoadedIso())
 		return;
-	}
-
-	setSaveDevice();   /* fileBrowser.c: point saveFile_* at nativeSaveDevice */
-
-  // Try loading everything
-  int result = 0;
-  saveFile_init(saveFile_dir);
-  result += LoadMcd(1,saveFile_dir);
-  result += LoadMcd(2,saveFile_dir);
-  saveFile_deinit(saveFile_dir);
-
-	switch (nativeSaveDevice)
-	{
-		case NATIVESAVEDEVICE_SD:
-			if (result) menu::MessageBox::getInstance().setMessage("Loaded save from SD card");
-			else		menu::MessageBox::getInstance().setMessage("No saves found on SD card");
-			break;
-		case NATIVESAVEDEVICE_USB:
-			if (result) menu::MessageBox::getInstance().setMessage("Loaded save from USB device");
-			else		menu::MessageBox::getInstance().setMessage("No saves found on USB device");
-			break;
-		case NATIVESAVEDEVICE_CARDA:
-			if (result) menu::MessageBox::getInstance().setMessage("Loaded save from memcard in slot A");
-			else		menu::MessageBox::getInstance().setMessage("No saves found on memcard in slot A");
-			break;
-		case NATIVESAVEDEVICE_CARDB:
-			if (result) menu::MessageBox::getInstance().setMessage("Loaded save from memcard in slot B");
-			else		menu::MessageBox::getInstance().setMessage("No saves found on memcard in slot B");
-			break;
-	}
+	cardMessage(mcd_load_all() ? MCD_MSG_LOADED : MCD_MSG_NOT_FOUND);
 	mcd1Written = mcd2Written = false;
 }
 
@@ -165,36 +139,10 @@ void Func_SaveGame()
     menu::MessageBox::getInstance().setMessage("Nothing to save");
     return;
   }
-	setSaveDevice();   /* fileBrowser.c: point saveFile_* at nativeSaveDevice */
-
-	// Try saving everything
-	int amountSaves = mcd1Written + mcd2Written;
-	int result = 0;
-  saveFile_init(saveFile_dir);
-  result += SaveMcd(1,saveFile_dir);
-  result += SaveMcd(2,saveFile_dir);
-  saveFile_deinit(saveFile_dir);
-
-	if (result>=amountSaves) {
-		switch (nativeSaveDevice)
-		{
-			case NATIVESAVEDEVICE_SD:
-				menu::MessageBox::getInstance().setMessage("Saved game to SD card");
-				break;
-			case NATIVESAVEDEVICE_USB:
-				menu::MessageBox::getInstance().setMessage("Saved game to USB device");
-				break;
-			case NATIVESAVEDEVICE_CARDA:
-				menu::MessageBox::getInstance().setMessage("Saved game to memcard in slot A");
-				break;
-			case NATIVESAVEDEVICE_CARDB:
-				menu::MessageBox::getInstance().setMessage("Saved game to memcard in slot B");
-				break;
-		}
-		mcd1Written = mcd2Written = false;
-	}
-	else		menu::MessageBox::getInstance().setMessage("Failed to Save");
-
+	if (mcd_save_all())
+		cardMessage(MCD_MSG_SAVED);
+	else
+		menu::MessageBox::getInstance().setMessage("Failed to save game");
 }
 
 void Func_LoadState()

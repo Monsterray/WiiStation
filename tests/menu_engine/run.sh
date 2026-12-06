@@ -78,6 +78,13 @@ rc=$((rc + $?))
 "$bin19" "$scratch"
 rc=$((rc + $?))
 
+# The memory card load/save sequence per save device and its message table (src/wii/fileBrowser/fileBrowser.c).
+"$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$scratch/mcd_io_test" \
+	"$root/tests/mcd_io_test.c" \
+	"$root/src/wii/fileBrowser/fileBrowser.c" || exit 2
+"$scratch/mcd_io_test"
+rc=$((rc + $?))
+
 # Card paths built at run time (src/wii/ws_paths.c): device prefixes, an exact fit, and an overflow that fails with no partial path.
 "$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -o "$scratch/ws_paths_test" \
 	"$root/tests/ws_paths_test.c" \

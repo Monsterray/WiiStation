@@ -27,7 +27,9 @@
 #include "fileBrowser-CARD.h"
 #include "../wiiSXconfig.h"
 
+#ifndef NULL   /* the host test's C library has one */
 #define NULL 0
+#endif
 
 fileBrowser_file* isoFile_topLevel;
 fileBrowser_file* saveFile_dir;
@@ -73,6 +75,54 @@ void setSaveDevice(void)
 		saveFile_deinit    = fileBrowser_libfat_deinit;
 		break;
 	}
+}
+
+extern int LoadMcd(int mcd, fileBrowser_file *savepath);   /* sio.c */
+extern int SaveMcd(int mcd, fileBrowser_file *savepath);
+extern char mcd1Written, mcd2Written;
+
+int mcd_load_all(void)
+{
+	int result = 0;
+	setSaveDevice();
+	saveFile_init(saveFile_dir);
+	result += LoadMcd(1, saveFile_dir);
+	result += LoadMcd(2, saveFile_dir);
+	saveFile_deinit(saveFile_dir);
+	return result;
+}
+
+int mcd_save_all(void)
+{
+	int amountSaves = mcd1Written + mcd2Written;
+	int result = 0;
+	setSaveDevice();
+	saveFile_init(saveFile_dir);
+	result += SaveMcd(1, saveFile_dir);
+	result += SaveMcd(2, saveFile_dir);
+	saveFile_deinit(saveFile_dir);
+	if (result < amountSaves)
+		return 0;
+	mcd1Written = mcd2Written = 0;   /* nothing new written since the save */
+	return 1;
+}
+
+/* One row per save device. The strings stay whole literals: the .lang files translate each
+ * message as a whole (msgid "Loaded save from SD card"). */
+#define MCD_ROW(dev) { "Loaded save from " dev, "No saves found on " dev, "Saved game to " dev, \
+                       "Automatically saved to " dev, "Found & loaded save from " dev "\n" }
+static const char *const mcd_text[][MCD_MSG_COUNT] = {
+	MCD_ROW("SD card"),             /* NATIVESAVEDEVICE_SD */
+	MCD_ROW("USB device"),          /* NATIVESAVEDEVICE_USB */
+	MCD_ROW("memcard in slot A"),   /* NATIVESAVEDEVICE_CARDA */
+	MCD_ROW("memcard in slot B"),   /* NATIVESAVEDEVICE_CARDB */
+};
+
+const char *mcd_message(int msg, int dev)
+{
+	if (dev < NATIVESAVEDEVICE_SD || dev > NATIVESAVEDEVICE_CARDB || msg < 0 || msg >= MCD_MSG_COUNT)
+		return NULL;
+	return mcd_text[dev - NATIVESAVEDEVICE_SD][msg];
 }
 
 int (*biosFile_init)(fileBrowser_file*) = NULL;

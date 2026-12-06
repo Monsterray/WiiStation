@@ -1812,23 +1812,8 @@ void fileBrowserFrame_LoadFile(int i)
 			if (check_unsatisfied_libcrypt())
 				menu::glue::appendBounded(RomInfo, sizeof(RomInfo), "Warning: LibCrypt protected game with missing SBI\n");
 
-			switch (autoSaveLoaded)
-			{
-			case NATIVESAVEDEVICE_NONE:
-				break;
-			case NATIVESAVEDEVICE_SD:
-				menu::glue::appendBounded(RomInfo, sizeof(RomInfo), "Found & loaded save from SD card\n");
-				break;
-			case NATIVESAVEDEVICE_USB:
-				menu::glue::appendBounded(RomInfo, sizeof(RomInfo), "Found & loaded save from USB device\n");
-				break;
-			case NATIVESAVEDEVICE_CARDA:
-				menu::glue::appendBounded(RomInfo, sizeof(RomInfo), "Found & loaded save from memcard in slot A\n");
-				break;
-			case NATIVESAVEDEVICE_CARDB:
-				menu::glue::appendBounded(RomInfo, sizeof(RomInfo), "Found & loaded save from memcard in slot B\n");
-				break;
-			}
+			if (const char *found = mcd_message(MCD_MSG_FOUND, autoSaveLoaded))   /* NULL for NATIVESAVEDEVICE_NONE */
+				menu::glue::appendBounded(RomInfo, sizeof(RomInfo), found);
 			autoSaveLoaded = NATIVESAVEDEVICE_NONE;
 
 			GXTexObj discPicture;

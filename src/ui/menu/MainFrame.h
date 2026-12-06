@@ -40,4 +40,7 @@ private:
 	menu::glue::ActionMenu *actions;
 };
 
+/* True when a game is loaded; otherwise says "Please load an ISO first" and returns false. */
+bool requireLoadedIso();
+
 #endif
