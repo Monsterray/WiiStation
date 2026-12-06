@@ -61,7 +61,8 @@ folder WiiStation uses, with a `.keep` where it is empty.
 
 ## build/ and ws_paths
 
-`src/wii/Makefile_Wii` (and `_Release`) writes the objects to `build/debug`, `build/release` or
+`src/wii/Makefile_Wii` (and `_Release`; both are a few variables over the shared
+`Makefile_Wii_common.mk`) writes the objects to `build/debug`, `build/release` or
 `build/play` and the DOLs and ELFs to `build/` (`WiiSXRX_debug.dol`, `WiiSXRX_Release.dol`,
 `WiiSXRX_play.dol`). Scripts never name these paths: they ask `scripts/ws_paths.py`
 (`ws_paths.dol("release")`) or `scripts/ws_paths.sh` (`ws_out "$REPO" debug dol`). Both answer
@@ -73,7 +74,7 @@ folder WiiStation uses, with a `.keep` where it is empty.
 - `src/wii/Makefile_GC` was moved, not fixed: it was unbuildable before the move (it names
   `cdrmooby28/`, `franspu/` and `PeopsSoftGPU`).
 - `src/wii/utils/` (mload, usb2storage) is not compiled: it is not in `SOURCES`.
-- `BUNDLED_ROOT` in `Makefile_Wii` is a latent bug left as it is: fixing it adds the libraries
+- `BUNDLED_ROOT` in `Makefile_Wii_common.mk` is a latent bug left as it is: fixing it adds the libraries
   to `$^` and changes the link order.
 - `src/core/*.cpp` names in the DuckStation notes in Docs/ are DuckStation's files, not ours.
 - The link order changed with the move (the object list follows `SOURCES`, which now has one

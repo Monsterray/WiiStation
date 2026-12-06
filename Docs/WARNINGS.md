@@ -83,8 +83,8 @@ adapter (22), `src/plugins/gpu/soft/gpulib_if.c` (10), `src/wii/plugins.c` (9), 
 `(void)x;` is churn that changes no behaviour and risks typos in code that is otherwise
 correct.
 
-Add `-Wno-unused-parameter` to the `WARN=1` flags in `src/wii/Makefile_Wii` and
-`Makefile_Wii_Release` instead, with a comment saying why. That alone takes the count from 560
+Add `-Wno-unused-parameter` to the `WARN=1` flags in `src/wii/Makefile_Wii_common.mk` (shared by
+the debug and release builds) instead, with a comment saying why. That alone takes the count from 560
 to under 400 and makes the rest readable.
 
 ## Group D: mechanical sweeps, about 250 warnings
