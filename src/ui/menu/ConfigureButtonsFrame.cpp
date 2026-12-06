@@ -51,30 +51,10 @@ void saveAllButtonConfigs(const char* dev, bool fade);   /* below: the one Save,
 void Func_LoadConfig();
 void Func_SaveConfig();
 
-void Func_ToggleButtonExit();
-void Func_ToggleButtonFastF();
-void Func_ToggleButtonScreenshot();
-void Func_ToggleButtonAnalog();
-void Func_ToggleButtonL1();
-void Func_ToggleButtonL2();
-void Func_ToggleButtonSelect();
-void Func_ToggleButtonStart();
-void Func_ToggleButtonR1();
-void Func_ToggleButtonR2();
-void Func_ToggleButtonDup();
-void Func_ToggleButtonDleft();
-void Func_ToggleButtonDright();
-void Func_ToggleButtonDdown();
-void Func_ToggleButtonTri();
-void Func_ToggleButtonSqu();
-void Func_ToggleButtonCir();
-void Func_ToggleButtonCro();
-void Func_ToggleAnalogL();
-void Func_ToggleAnalogR();
+static void cycleMapping(int id);   /* below: a mapping button (no clickedFunc) cycles its entry */
+static void mappingLabels(const controller_config_t *cfg);   /* below: every mapping button's label */
 void Func_ToggleInvertYL();
 void Func_ToggleInvertYR();
-void Func_ToggleButtonL3();
-void Func_ToggleButtonR3();
 void Func_SensMinus();
 void Func_SensPlus();
 void Func_ToggleGunMouse();
@@ -148,37 +128,37 @@ struct ConfigButtonInfo
 	{	NULL,	BTN_STD,	FRAME_STRINGS[3],	Func_LoadConfig  }, // Load Config
 	{	NULL,	BTN_STD,	FRAME_STRINGS[4],	Func_SaveConfig  }, // Save Config
 
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[5],	Func_ToggleButtonExit  }, // Toggle Button Exit
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[5],	NULL  }, // Menu combination (CB_MAP)
 
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[6],	Func_ToggleButtonL1  }, // Toggle Button L1
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[7],	Func_ToggleButtonL2  }, // Toggle Button L2
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[8],	Func_ToggleButtonSelect  }, // Toggle Button Select
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[9],	Func_ToggleButtonStart  }, // Toggle Button Start
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[10],	Func_ToggleButtonR1  }, // Toggle Button R1
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[11],	Func_ToggleButtonR2  }, // Toggle Button R2
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[6],	NULL  }, // L1 (CB_MAP, as every NULL handler below)
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[7],	NULL  }, // L2
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[8],	NULL  }, // Select
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[9],	NULL  }, // Start
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[10],	NULL  }, // R1
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[11],	NULL  }, // R2
 
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[12],	Func_ToggleButtonDup  }, // Toggle Button D-up
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[13],	Func_ToggleButtonDleft  }, // Toggle Button D-left
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[14],	Func_ToggleButtonDright  }, // Toggle Button D-right
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[15],	Func_ToggleButtonDdown  }, // Toggle Button D-down
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[12],	NULL  }, // D-up
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[13],	NULL  }, // D-left
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[14],	NULL  }, // D-right
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[15],	NULL  }, // D-down
 
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[16],	Func_ToggleButtonTri  }, // Toggle Button Triangle
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[17],	Func_ToggleButtonSqu  }, // Toggle Button Square
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[18],	Func_ToggleButtonCir  }, // Toggle Button Circle
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[19],	Func_ToggleButtonCro  }, // Toggle Button Cross
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[16],	NULL  }, // Triangle
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[17],	NULL  }, // Square
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[18],	NULL  }, // Circle
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[19],	NULL  }, // Cross
 
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[20],	Func_ToggleAnalogL  }, // Toggle Analog Stick L
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[21],	Func_ToggleAnalogR  }, // Toggle Analog Stick R
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[20],	NULL  }, // Analog Stick L
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[21],	NULL  }, // Analog Stick R
 	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[22],	Func_ToggleInvertYL  }, // Toggle Analog Invert Y L
 	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[23],	Func_ToggleInvertYR  }, // Toggle Analog Invert Y R
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[24],	Func_ToggleButtonL3  }, // Toggle Button L3
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[25],	Func_ToggleButtonR3  }, // Toggle Button R3
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[24],	NULL  }, // L3
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[25],	NULL  }, // R3
 	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[31],	Func_SensPlus  }, // Stick Sensitivity +
 	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[28],	Func_SensMinus  }, // Stick Sensitivity -
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[32],	Func_ToggleButtonFastF  }, // Toggle Button FastForward
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[32],	NULL  }, // Fast-forward combination
 	{	NULL,	BTN_STD,	FRAME_STRINGS[35],	Func_ToggleGunMouse  }, // Light Gun Off | On, a Cycle (Wiimote only)
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[36],	Func_ToggleButtonScreenshot  }, // Toggle Button Screenshot
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[38],	Func_ToggleButtonAnalog  }, // Toggle Button ANALOG
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[36],	NULL  }, // Screenshot combination
+	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[38],	NULL  }, // ANALOG button combination
 };
 
 struct TextBoxInfo
@@ -253,7 +233,10 @@ static menu::glue::Editor *cbEd;	/* the buttons and labels: layout, focus, click
 /* A press of button id: the table's handler */
 static void cbClick(void *, int id)
 {
-	FRAME_BUTTONS[id].clickedFunc();
+	if (FRAME_BUTTONS[id].clickedFunc)
+		FRAME_BUTTONS[id].clickedFunc();
+	else
+		cycleMapping(id);
 }
 
 ConfigureButtonsFrame::ConfigureButtonsFrame()
@@ -547,38 +530,11 @@ void ConfigureButtonsFrame::activateSubmenu(int submenu)
 		}
 
 		//Assign text to each button
-		strcpy(FRAME_STRINGS[5], currentConfig->exit->name);
-		strcpy(FRAME_STRINGS[6], currentConfig->L1->name);
-		strcpy(FRAME_STRINGS[7], currentConfig->L2->name);
-		strcpy(FRAME_STRINGS[8], currentConfig->SELECT->name);
-		strcpy(FRAME_STRINGS[9], currentConfig->START->name);
-		strcpy(FRAME_STRINGS[10], currentConfig->R1->name);
-		strcpy(FRAME_STRINGS[11], currentConfig->R2->name);
-		strcpy(FRAME_STRINGS[12], currentConfig->DU->name);
-		strcpy(FRAME_STRINGS[13], currentConfig->DL->name);
-		strcpy(FRAME_STRINGS[14], currentConfig->DR->name);
-		strcpy(FRAME_STRINGS[15], currentConfig->DD->name);
-		strcpy(FRAME_STRINGS[16], currentConfig->TRI->name);
-		strcpy(FRAME_STRINGS[17], currentConfig->SQU->name);
-		strcpy(FRAME_STRINGS[18], currentConfig->CIR->name);
-		strcpy(FRAME_STRINGS[19], currentConfig->CRO->name);
-		strcpy(FRAME_STRINGS[20], currentConfig->analogL->name);
-		strcpy(FRAME_STRINGS[21], currentConfig->analogR->name);
-		if (currentConfig->invertedYL)
-			strcpy(FRAME_STRINGS[22], "Inverted Y");
-		else
-			strcpy(FRAME_STRINGS[22], "Normal Y");
-		if (currentConfig->invertedYR)
-			strcpy(FRAME_STRINGS[23], "Inverted Y");
-		else
-			strcpy(FRAME_STRINGS[23], "Normal Y");
-		strcpy(FRAME_STRINGS[24], currentConfig->L3->name);
-		strcpy(FRAME_STRINGS[25], currentConfig->R3->name);
+		mappingLabels(currentConfig);
+		strcpy(FRAME_STRINGS[22], currentConfig->invertedYL ? "Inverted Y" : "Normal Y");
+		strcpy(FRAME_STRINGS[23], currentConfig->invertedYR ? "Inverted Y" : "Normal Y");
 		if (currentConfig->sensitivity < 0.1) currentConfig->sensitivity = 1.0;
 		sprintf(FRAME_STRINGS[29], "x%.1f", currentConfig->sensitivity);
-		strcpy(FRAME_STRINGS[32], currentConfig->fastf->name);
-		strcpy(FRAME_STRINGS[36], currentConfig->screenshot->name);
-		strcpy(FRAME_STRINGS[38], currentConfig->analog->name);
 	}
 	cbRelink();
 }
@@ -831,231 +787,87 @@ static bool usable(const button_t *b)
 #endif
 }
 
-/* The next entry of the active pad's buttons, after cur */
-static int nextButton(int cur)
-{
-	controller_t *c = virtualControllers[activePad].control;
-	for (int n = 0; n < c->num_buttons; n++) {
-		cur = (cur + 1) % c->num_buttons;
-		if (usable(&c->buttons[cur]))
-			break;
-	}
-	return cur;
-}
-
 /* Screenshot and ANALOG: either one inside the other would press both */
 static bool combosClash(const button_t *a, const button_t *b)
 {
 	return comboInside(a, b) || (b && comboInside(b, a));
 }
 
-void Func_ToggleButtonExit()
+/* The rules an entry must pass to be the next one a mapping button shows */
+typedef bool (*CbRule)(const controller_config_t *cfg, const button_t *e);
+/* A stick takes any analog source */
+static bool anySource(const controller_config_t *, const button_t *) { return true; }
+/* A PlayStation button takes any entry the pad can press */
+static bool pressable(const controller_config_t *, const button_t *e) { return usable(e); }
+/* The menu and fast-forward combinations: never inside the screenshot or ANALOG one */
+static bool menuComboOk(const controller_config_t *cfg, const button_t *e)
 {
-	controller_config_t* currentConfig = virtualControllers[activePad].config;
-	controller_t* control = virtualControllers[activePad].control;
-	int currentButton = currentConfig->exit->index;
-	for (int n = 0; n < control->num_menu_combos; n++) {
-		currentButton = (currentButton+1) % control->num_menu_combos;
-		if (usable(&control->menu_combos[currentButton]) &&
-		    !comboInside(&control->menu_combos[currentButton], currentConfig->screenshot) &&
-		    !comboInside(&control->menu_combos[currentButton], currentConfig->analog))
-			break;
-	}
-	currentConfig->exit = &control->menu_combos[currentButton];
-	strcpy(FRAME_STRINGS[5], currentConfig->exit->name);
+	return usable(e) && !comboInside(e, cfg->screenshot) && !comboInside(e, cfg->analog);
 }
-
-void Func_ToggleButtonFastF()
+/* The screenshot combination: no menu combination inside it, and kept apart from ANALOG */
+static bool shotComboOk(const controller_config_t *cfg, const button_t *e)
 {
-	controller_config_t* currentConfig = virtualControllers[activePad].config;
-	controller_t* control = virtualControllers[activePad].control;
-	int currentButton = currentConfig->fastf->index;
-	for (int n = 0; n < control->num_menu_combos; n++) {
-		currentButton = (currentButton+1) % control->num_menu_combos;
-		if (usable(&control->menu_combos[currentButton]) &&
-		    !comboInside(&control->menu_combos[currentButton], currentConfig->screenshot) &&
-		    !comboInside(&control->menu_combos[currentButton], currentConfig->analog))
-			break;
-	}
-	currentConfig->fastf = &control->menu_combos[currentButton];
-	strcpy(FRAME_STRINGS[32], currentConfig->fastf->name);
+	return usable(e) && !comboInside(cfg->exit, e) && !comboInside(cfg->fastf, e) && !combosClash(e, cfg->analog);
 }
-
-void Func_ToggleButtonScreenshot()
-{
-	controller_config_t* currentConfig = virtualControllers[activePad].config;
-	controller_t* control = virtualControllers[activePad].control;
-	int currentButton = currentConfig->screenshot->index;
-	for (int n = 0; n < control->num_screenshot_combos; n++) {
-		currentButton = (currentButton+1) % control->num_screenshot_combos;
-		const button_t *s = &control->screenshot_combos[currentButton];
-		if (usable(s) && !comboInside(currentConfig->exit, s) && !comboInside(currentConfig->fastf, s) &&
-		    !combosClash(s, currentConfig->analog))
-			break;
-	}
-	currentConfig->screenshot = &control->screenshot_combos[currentButton];
-	strcpy(FRAME_STRINGS[36], currentConfig->screenshot->name);
-}
-
 /* The DualShock's ANALOG button: as the screenshot combination, kept apart from it too */
-void Func_ToggleButtonAnalog()
+static bool analogComboOk(const controller_config_t *cfg, const button_t *e)
 {
-	controller_config_t* currentConfig = virtualControllers[activePad].config;
-	controller_t* control = virtualControllers[activePad].control;
-	int currentButton = currentConfig->analog->index;
-	for (int n = 0; n < control->num_analog_combos; n++) {
-		currentButton = (currentButton+1) % control->num_analog_combos;
-		const button_t *s = &control->analog_combos[currentButton];
-		if (usable(s) && !comboInside(currentConfig->exit, s) && !comboInside(currentConfig->fastf, s) &&
-		    !combosClash(s, currentConfig->screenshot))
-			break;
+	return usable(e) && !comboInside(cfg->exit, e) && !comboInside(cfg->fastf, e) && !combosClash(e, cfg->screenshot);
+}
+
+/* The buttons that show a mapping: the button, its label in FRAME_STRINGS, the field of the
+ * mapping it sets, the controller's list it picks from and the rule the pick must pass */
+struct CbMap
+{
+	int id, str;
+	button_tp controller_config_t::*field;
+	button_t *controller_t::*list;
+	int controller_t::*count;
+	CbRule ok;
+};
+#define CB_BTN(id, f)  { id, id, &controller_config_t::f, &controller_t::buttons, &controller_t::num_buttons, pressable }
+#define CB_STICK(id, f) { id, id, &controller_config_t::f, &controller_t::analog_sources, &controller_t::num_analog_sources, anySource }
+static const CbMap CB_MAP[] =
+{
+	{ 5, 5, &controller_config_t::exit, &controller_t::menu_combos, &controller_t::num_menu_combos, menuComboOk },
+	CB_BTN(6, L1), CB_BTN(7, L2), CB_BTN(8, SELECT), CB_BTN(9, START), CB_BTN(10, R1), CB_BTN(11, R2),
+	CB_BTN(12, DU), CB_BTN(13, DL), CB_BTN(14, DR), CB_BTN(15, DD),
+	CB_BTN(16, TRI), CB_BTN(17, SQU), CB_BTN(18, CIR), CB_BTN(19, CRO),
+	CB_STICK(20, analogL), CB_STICK(21, analogR),
+	CB_BTN(24, L3), CB_BTN(25, R3),
+	{ 28, 32, &controller_config_t::fastf, &controller_t::menu_combos, &controller_t::num_menu_combos, menuComboOk },
+	{ 30, 36, &controller_config_t::screenshot, &controller_t::screenshot_combos, &controller_t::num_screenshot_combos, shotComboOk },
+	{ 31, 38, &controller_config_t::analog, &controller_t::analog_combos, &controller_t::num_analog_combos, analogComboOk },
+};
+#undef CB_BTN
+#undef CB_STICK
+
+static void mappingLabels(const controller_config_t *cfg)
+{
+	for (const CbMap &m : CB_MAP)
+		strcpy(FRAME_STRINGS[m.str], (cfg->*m.field)->name);
+}
+
+/* A press of mapping button id: the next entry of its list, after the one it shows, that passes its rule
+ * (the one it shows if none does) */
+static void cycleMapping(int id)
+{
+	controller_config_t *cfg = virtualControllers[activePad].config;
+	controller_t *c = virtualControllers[activePad].control;
+	for (const CbMap &m : CB_MAP)
+	{
+		if (m.id != id) continue;
+		button_t *list = c->*m.list;
+		int count = c->*m.count, cur = (cfg->*m.field)->index;
+		for (int n = 0; n < count; n++) {
+			cur = (cur + 1) % count;
+			if (m.ok(cfg, &list[cur]))
+				break;
+		}
+		cfg->*m.field = &list[cur];
+		strcpy(FRAME_STRINGS[m.str], (cfg->*m.field)->name);
+		return;
 	}
-	currentConfig->analog = &control->analog_combos[currentButton];
-	strcpy(FRAME_STRINGS[38], currentConfig->analog->name);
-}
-
-void Func_ToggleButtonL1()
-{
-	controller_config_t* currentConfig = virtualControllers[activePad].config;
-	int currentButton = currentConfig->L1->index;
-	currentButton = nextButton(currentButton);
-	currentConfig->L1 = &virtualControllers[activePad].control->buttons[currentButton];
-	strcpy(FRAME_STRINGS[6], currentConfig->L1->name);
-}
-
-void Func_ToggleButtonL2()
-{
-	controller_config_t* currentConfig = virtualControllers[activePad].config;
-	int currentButton = currentConfig->L2->index;
-	currentButton = nextButton(currentButton);
-	currentConfig->L2 = &virtualControllers[activePad].control->buttons[currentButton];
-	strcpy(FRAME_STRINGS[7], currentConfig->L2->name);
-}
-
-void Func_ToggleButtonSelect()
-{
-	controller_config_t* currentConfig = virtualControllers[activePad].config;
-	int currentButton = currentConfig->SELECT->index;
-	currentButton = nextButton(currentButton);
-	currentConfig->SELECT = &virtualControllers[activePad].control->buttons[currentButton];
-	strcpy(FRAME_STRINGS[8], currentConfig->SELECT->name);
-}
-
-void Func_ToggleButtonStart()
-{
-	controller_config_t* currentConfig = virtualControllers[activePad].config;
-	int currentButton = currentConfig->START->index;
-	currentButton = nextButton(currentButton);
-	currentConfig->START = &virtualControllers[activePad].control->buttons[currentButton];
-	strcpy(FRAME_STRINGS[9], currentConfig->START->name);
-}
-
-void Func_ToggleButtonR1()
-{
-	controller_config_t* currentConfig = virtualControllers[activePad].config;
-	int currentButton = currentConfig->R1->index;
-	currentButton = nextButton(currentButton);
-	currentConfig->R1 = &virtualControllers[activePad].control->buttons[currentButton];
-	strcpy(FRAME_STRINGS[10], currentConfig->R1->name);
-}
-
-void Func_ToggleButtonR2()
-{
-	controller_config_t* currentConfig = virtualControllers[activePad].config;
-	int currentButton = currentConfig->R2->index;
-	currentButton = nextButton(currentButton);
-	currentConfig->R2 = &virtualControllers[activePad].control->buttons[currentButton];
-	strcpy(FRAME_STRINGS[11], currentConfig->R2->name);
-}
-
-void Func_ToggleButtonDup()
-{
-	controller_config_t* currentConfig = virtualControllers[activePad].config;
-	int currentButton = currentConfig->DU->index;
-	currentButton = nextButton(currentButton);
-	currentConfig->DU = &virtualControllers[activePad].control->buttons[currentButton];
-	strcpy(FRAME_STRINGS[12], currentConfig->DU->name);
-}
-
-void Func_ToggleButtonDleft()
-{
-	controller_config_t* currentConfig = virtualControllers[activePad].config;
-	int currentButton = currentConfig->DL->index;
-	currentButton = nextButton(currentButton);
-	currentConfig->DL = &virtualControllers[activePad].control->buttons[currentButton];
-	strcpy(FRAME_STRINGS[13], currentConfig->DL->name);
-}
-
-void Func_ToggleButtonDright()
-{
-	controller_config_t* currentConfig = virtualControllers[activePad].config;
-	int currentButton = currentConfig->DR->index;
-	currentButton = nextButton(currentButton);
-	currentConfig->DR = &virtualControllers[activePad].control->buttons[currentButton];
-	strcpy(FRAME_STRINGS[14], currentConfig->DR->name);
-}
-
-void Func_ToggleButtonDdown()
-{
-	controller_config_t* currentConfig = virtualControllers[activePad].config;
-	int currentButton = currentConfig->DD->index;
-	currentButton = nextButton(currentButton);
-	currentConfig->DD = &virtualControllers[activePad].control->buttons[currentButton];
-	strcpy(FRAME_STRINGS[15], currentConfig->DD->name);
-}
-
-void Func_ToggleButtonTri()
-{
-	controller_config_t* currentConfig = virtualControllers[activePad].config;
-	int currentButton = currentConfig->TRI->index;
-	currentButton = nextButton(currentButton);
-	currentConfig->TRI = &virtualControllers[activePad].control->buttons[currentButton];
-	strcpy(FRAME_STRINGS[16], currentConfig->TRI->name);
-}
-
-void Func_ToggleButtonSqu()
-{
-	controller_config_t* currentConfig = virtualControllers[activePad].config;
-	int currentButton = currentConfig->SQU->index;
-	currentButton = nextButton(currentButton);
-	currentConfig->SQU = &virtualControllers[activePad].control->buttons[currentButton];
-	strcpy(FRAME_STRINGS[17], currentConfig->SQU->name);
-}
-
-void Func_ToggleButtonCir()
-{
-	controller_config_t* currentConfig = virtualControllers[activePad].config;
-	int currentButton = currentConfig->CIR->index;
-	currentButton = nextButton(currentButton);
-	currentConfig->CIR = &virtualControllers[activePad].control->buttons[currentButton];
-	strcpy(FRAME_STRINGS[18], currentConfig->CIR->name);
-}
-
-void Func_ToggleButtonCro()
-{
-	controller_config_t* currentConfig = virtualControllers[activePad].config;
-	int currentButton = currentConfig->CRO->index;
-	currentButton = nextButton(currentButton);
-	currentConfig->CRO = &virtualControllers[activePad].control->buttons[currentButton];
-	strcpy(FRAME_STRINGS[19], currentConfig->CRO->name);
-}
-
-void Func_ToggleAnalogL()
-{
-	controller_config_t* currentConfig = virtualControllers[activePad].config;
-	int currentButton = currentConfig->analogL->index;
-	currentButton = (currentButton+1) %virtualControllers[activePad].control->num_analog_sources;
-	currentConfig->analogL = &virtualControllers[activePad].control->analog_sources[currentButton];
-	strcpy(FRAME_STRINGS[20], currentConfig->analogL->name);
-}
-
-void Func_ToggleAnalogR()
-{
-	controller_config_t* currentConfig = virtualControllers[activePad].config;
-	int currentButton = currentConfig->analogR->index;
-	currentButton = (currentButton+1) %virtualControllers[activePad].control->num_analog_sources;
-	currentConfig->analogR = &virtualControllers[activePad].control->analog_sources[currentButton];
-	strcpy(FRAME_STRINGS[21], currentConfig->analogR->name);
 }
 
 void Func_ToggleInvertYL()
@@ -1106,24 +918,6 @@ void Func_SensMinus()
 		virtualControllers[activePad].config->sensitivity -= 0.1;
 		sprintf(FRAME_STRINGS[29], "x%.1f", virtualControllers[activePad].config->sensitivity);
 	}
-}
-
-void Func_ToggleButtonL3()
-{
-	controller_config_t* currentConfig = virtualControllers[activePad].config;
-	int currentButton = currentConfig->L3->index;
-	currentButton = nextButton(currentButton);
-	currentConfig->L3 = &virtualControllers[activePad].control->buttons[currentButton];
-	strcpy(FRAME_STRINGS[24], currentConfig->L3->name);
-}
-
-void Func_ToggleButtonR3()
-{
-	controller_config_t* currentConfig = virtualControllers[activePad].config;
-	int currentButton = currentConfig->R3->index;
-	currentButton = nextButton(currentButton);
-	currentConfig->R3 = &virtualControllers[activePad].control->buttons[currentButton];
-	strcpy(FRAME_STRINGS[25], currentConfig->R3->name);
 }
 
 void Func_ToggleGunMouse()
