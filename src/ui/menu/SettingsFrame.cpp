@@ -442,57 +442,34 @@ void Func_SelectLanguage()
 extern void writeConfig(FILE* f);
 extern void settingsSaved(void);   /* GamecubeMain.cpp: after a committed writeConfig */
 
-void Func_SaveSettingsSD()
+/* settings.ini on SD or USB. The messages stay whole literals: the .lang files translate them as a whole. */
+static void saveSettingsTo(bool usb)
 {
-	fileBrowser_file* configFile_file;
-	int (*configFile_init)(fileBrowser_file*) = fileBrowser_libfat_init;
-	configFile_file = &saveDir_libfat_Default;
+	const char *root = usb ? WS_USB_ROOT : WS_ROOT;
+	const char *ini  = usb ? WS_USB_ROOT WS_SUB_SETTINGS_INI : WS_ROOT WS_SUB_SETTINGS_INI;
 	struct stat s;
-	ws_mkdirs(WS_ROOT);   /* a new card has no folder yet: make it */
-	if (stat(WS_ROOT, &s)) {
-		menu::MessageBox::getInstance().setMessage("Error opening directory " WS_SD);
+	ws_mkdirs(root);   /* a new card has no folder yet: make it */
+	if (stat(root, &s)) {
+		menu::MessageBox::getInstance().setMessage(usb ? "Error opening directory " WS_USB : "Error opening directory " WS_SD);
 		return;
 	}
-	if(configFile_init(configFile_file)) {                //only if device initialized ok
+	if (fileBrowser_libfat_init(usb ? &saveDir_libfat_USB : &saveDir_libfat_Default)) {   //only if device initialized ok
 		char tmp[48];
-		FILE* f = ws_atomic_open(WS_ROOT WS_SUB_SETTINGS_INI, tmp, sizeof tmp);   /* a power cut keeps the old file */
+		FILE* f = ws_atomic_open(ini, tmp, sizeof tmp);   /* a power cut keeps the old file */
 		if(f) {
 			writeConfig(f);                                   //write out the config
-			if (!ws_atomic_commit(f, tmp, WS_ROOT WS_SUB_SETTINGS_INI)) {
+			if (!ws_atomic_commit(f, tmp, ini)) {
 				settingsSaved();   /* only now: a failed save leaves the changes unsaved */
-				menu::MessageBox::getInstance().setMessage("Saved settings to SD");
+				menu::MessageBox::getInstance().setMessage(usb ? "Saved settings to USB" : "Saved settings to SD");
 				return;
 			}
 		}
 	}
-	menu::MessageBox::getInstance().setMessage("Error saving settings to SD");
+	menu::MessageBox::getInstance().setMessage(usb ? "Error saving settings to USB" : "Error saving settings to SD");
 }
 
-void Func_SaveSettingsUSB()
-{
-	fileBrowser_file* configFile_file;
-	int (*configFile_init)(fileBrowser_file*) = fileBrowser_libfat_init;
-	configFile_file = &saveDir_libfat_USB;
-	struct stat s;
-	ws_mkdirs(WS_USB_ROOT);   /* a new card has no folder yet: make it */
-	if (stat(WS_USB_ROOT, &s)) {
-		menu::MessageBox::getInstance().setMessage("Error opening directory " WS_USB);
-		return;
-	}
-	if(configFile_init(configFile_file)) {                //only if device initialized ok
-		char tmp[48];
-		FILE* f = ws_atomic_open(WS_USB_ROOT WS_SUB_SETTINGS_INI, tmp, sizeof tmp);   /* a power cut keeps the old file */
-		if(f) {
-			writeConfig(f);                                   //write out the config
-			if (!ws_atomic_commit(f, tmp, WS_USB_ROOT WS_SUB_SETTINGS_INI)) {
-				settingsSaved();   /* only now: a failed save leaves the changes unsaved */
-				menu::MessageBox::getInstance().setMessage("Saved settings to USB");
-				return;
-			}
-		}
-	}
-	menu::MessageBox::getInstance().setMessage("Error saving settings to USB");
-}
+void Func_SaveSettingsSD()  { saveSettingsTo(false); }
+void Func_SaveSettingsUSB() { saveSettingsTo(true); }
 
 /* Save the settings for the game that is loaded, to <device>:/wiistation/settings/<CdromId>.ini:
  * only the settings that differ from settings.ini (writeGameConfig, GamecubeMain.cpp). The game
