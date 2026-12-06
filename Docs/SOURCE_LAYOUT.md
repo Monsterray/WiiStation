@@ -44,10 +44,16 @@ folder WiiStation uses, with a `.keep` where it is empty.
     only where it is missing, and never replaces one that is there.
 
   It never deletes, and never writes `settings.ini`, saves or cards.
+- Every path under `<device>:/wiistation/` is built from `src/wii/ws_paths.h`: the root (`WS_ROOT`,
+  `WS_USB_ROOT`), the folders (`WS_ACH_DIR`, `WS_SUB_SETTINGS`, ...), the debug folder (`WS_DEBUG_DIR`:
+  `debuglogs/` in the play build, the root in every other), and `ws_path()` / `ws_dev_pathf()` /
+  `ws_pathf()` for a path made at run time, which fail rather than cut a path short.
+  `tests/release_skeleton_test.py` fails on a `"/wiistation"` literal in any other source file.
 - A new folder under `sd:/wiistation/` goes in with a `.keep`: `tests/release_skeleton_test.py`
-  fails when the sources name a folder the tree lacks (in a literal, or a path macro joined with
-  one, as in `ACH_ACCOUNT_DIR "ra_local"`), when a generated file is in it, or when a `.keep`
-  would be copied. Every build runs it with the host tests (`tests/menu_engine/run.sh`).
+  fails when the sources name a folder the tree lacks (a path macro joined with a literal, as in
+  `WS_ACH_DIR "ra_local"`, a `ws_path()` call, or a `WS_SUB_*` folder of `ws_paths.h`), when a
+  generated file is in it, or when a `.keep` would be copied. Every build runs it with the host
+  tests (`tests/menu_engine/run.sh`).
 - `savestates/` is the player's save states (the menu's slots, `src/core/misc.c`). `states/` is for
   scripted test runs only (`src/wii/statetool.cpp`, Docs/SAVE_STATES.md): it is not in the tree.
 - The fonts are flat on the card, so they are flat here: `fonts/menu/*.dat` is now `fonts/*.dat`.

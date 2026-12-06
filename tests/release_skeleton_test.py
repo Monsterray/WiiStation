@@ -179,6 +179,13 @@ class Skeleton(unittest.TestCase):
         self.assertEqual(list(_expand('\tok = ws_path(buf, sizeof(buf), dev, WS_SUB_LANG "/de.lang");', m)),
                          ["/wiistation/lang/de.lang"])
 
+    def test_root_named_only_in_ws_paths_h(self):
+        # every card path is built from src/wii/ws_paths.h: a "sd:/wiistation/..." literal anywhere else
+        # (comments do not count) is a second place that names the root
+        bad = [f"{p.relative_to(REPO).as_posix()}:{n}: \"{lit}\"" for p, lines in _sources() if p != WS_PATHS_H
+               for n, lit in _code_literals("\n".join(lines)) if "/wiistation" in lit]
+        self.assertEqual(bad, [], "build these paths from the macros in src/wii/ws_paths.h")
+
     def test_every_folder_is_in_the_skeleton(self):
         missing = [f"{d} ({where})" for d, where in sorted(code_folders().items())
                    if d not in DEV_ONLY and not (CARD / d).is_dir()]
