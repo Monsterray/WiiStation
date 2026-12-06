@@ -1,0 +1,352 @@
+seat ports=GG wv=0 script=0 autosp=-99 decode=-99 skip=0 led=0 menu=1/1 cbport=0 plport=0 note=Port 1 fastf=1
+seat ports=GG wv=1 script=1 autosp=-99 decode=-99 skip=0 led=1 menu=2/2 cbport=1 plport=1 note=Port 2 fastf=0
+seat ports=GG wv=2 script=-1 autosp=-1 decode=0 skip=1 led=0 menu=1/1A cbport=0 plport=0 note=Port 1A fastf=1
+seat ports=GG wv=3 script=-1 autosp=-1 decode=1 skip=1 led=1 menu=2/1B cbport=0 plport=0 note=Port 1B fastf=0
+seat ports=GG wv=4 script=-1 autosp=-1 decode=2 skip=1 led=2 menu=3/1C cbport=0 plport=0 note=Port 1C fastf=0
+seat ports=GG wv=5 script=-1 autosp=-1 decode=3 skip=1 led=3 menu=4/1D cbport=0 plport=0 note=Port 1D fastf=0
+seat ports=GG wv=6 script=-1 autosp=-1 decode=0 skip=1 led=0 menu=2/2A cbport=1 plport=1 note=Port 2A fastf=0
+seat ports=GG wv=7 script=-1 autosp=-1 decode=1 skip=1 led=1 menu=3/2B cbport=1 plport=1 note=Port 2B fastf=0
+seat ports=GG wv=8 script=-1 autosp=-1 decode=2 skip=1 led=2 menu=4/2C cbport=1 plport=1 note=Port 2C fastf=0
+seat ports=GG wv=9 script=-1 autosp=-1 decode=3 skip=1 led=3 menu=5/2D cbport=1 plport=1 note=Port 2D fastf=0
+seat ports=GG wv=10 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=GG wv=11 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=GG wv=12 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=GG wv=13 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=GG wv=14 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=GG wv=15 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=GG wv=16 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=GG wv=17 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=GG wv=18 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=GG wv=19 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=GG wv=20 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=GG wv=21 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=GG wv=22 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=GG wv=23 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=GG wv=24 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=GG wv=25 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+ports=GG mirror_src=0 first_seat=0
+seat ports=GM wv=0 script=0 autosp=-99 decode=-99 skip=0 led=0 menu=1/1 cbport=0 plport=0 note=Port 1 fastf=1
+seat ports=GM wv=1 script=1 autosp=-99 decode=-99 skip=0 led=1 menu=2/2 cbport=1 plport=1 note=Port 2 fastf=0
+seat ports=GM wv=2 script=-1 autosp=-1 decode=0 skip=1 led=0 menu=1/1A cbport=0 plport=0 note=Port 1A fastf=1
+seat ports=GM wv=3 script=-1 autosp=-1 decode=1 skip=1 led=1 menu=2/1B cbport=0 plport=0 note=Port 1B fastf=0
+seat ports=GM wv=4 script=-1 autosp=-1 decode=2 skip=1 led=2 menu=3/1C cbport=0 plport=0 note=Port 1C fastf=0
+seat ports=GM wv=5 script=-1 autosp=-1 decode=3 skip=1 led=3 menu=4/1D cbport=0 plport=0 note=Port 1D fastf=0
+seat ports=GM wv=6 script=1 autosp=1 decode=0 skip=0 led=0 menu=2/2A cbport=1 plport=1 note=Port 2A fastf=0
+seat ports=GM wv=7 script=5 autosp=5 decode=1 skip=0 led=1 menu=3/2B cbport=1 plport=1 note=Port 2B fastf=0
+seat ports=GM wv=8 script=6 autosp=6 decode=2 skip=0 led=2 menu=4/2C cbport=1 plport=1 note=Port 2C fastf=0
+seat ports=GM wv=9 script=7 autosp=7 decode=3 skip=0 led=3 menu=5/2D cbport=1 plport=1 note=Port 2D fastf=0
+seat ports=GM wv=10 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=GM wv=11 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=GM wv=12 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=GM wv=13 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=GM wv=14 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=GM wv=15 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=GM wv=16 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=GM wv=17 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=GM wv=18 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=GM wv=19 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=GM wv=20 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=GM wv=21 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=GM wv=22 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=GM wv=23 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=GM wv=24 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=GM wv=25 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+ports=GM mirror_src=0 first_seat=0
+seat ports=GC wv=0 script=0 autosp=-99 decode=-99 skip=0 led=0 menu=1/1 cbport=0 plport=0 note=Port 1 fastf=1
+seat ports=GC wv=1 script=1 autosp=-99 decode=-99 skip=0 led=1 menu=2/2 cbport=1 plport=1 note=Port 2 fastf=0
+seat ports=GC wv=2 script=-1 autosp=-1 decode=0 skip=1 led=0 menu=1/1A cbport=0 plport=0 note=Port 1A fastf=1
+seat ports=GC wv=3 script=-1 autosp=-1 decode=1 skip=1 led=1 menu=2/1B cbport=0 plport=0 note=Port 1B fastf=0
+seat ports=GC wv=4 script=-1 autosp=-1 decode=2 skip=1 led=2 menu=3/1C cbport=0 plport=0 note=Port 1C fastf=0
+seat ports=GC wv=5 script=-1 autosp=-1 decode=3 skip=1 led=3 menu=4/1D cbport=0 plport=0 note=Port 1D fastf=0
+seat ports=GC wv=6 script=-1 autosp=-1 decode=0 skip=1 led=0 menu=2/2A cbport=1 plport=1 note=Port 2A fastf=0
+seat ports=GC wv=7 script=-1 autosp=-1 decode=1 skip=1 led=1 menu=3/2B cbport=1 plport=1 note=Port 2B fastf=0
+seat ports=GC wv=8 script=-1 autosp=-1 decode=2 skip=1 led=2 menu=4/2C cbport=1 plport=1 note=Port 2C fastf=0
+seat ports=GC wv=9 script=-1 autosp=-1 decode=3 skip=1 led=3 menu=5/2D cbport=1 plport=1 note=Port 2D fastf=0
+seat ports=GC wv=10 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=GC wv=11 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=GC wv=12 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=GC wv=13 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=GC wv=14 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=GC wv=15 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=GC wv=16 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=GC wv=17 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=GC wv=18 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=GC wv=19 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=GC wv=20 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=GC wv=21 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=GC wv=22 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=GC wv=23 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=GC wv=24 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=GC wv=25 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+ports=GC mirror_src=0 first_seat=0
+seat ports=MG wv=0 script=0 autosp=-99 decode=-99 skip=0 led=0 menu=1/1 cbport=0 plport=0 note=Port 1 fastf=1
+seat ports=MG wv=1 script=1 autosp=-99 decode=-99 skip=0 led=1 menu=5/2 cbport=1 plport=1 note=Port 2 fastf=0
+seat ports=MG wv=2 script=0 autosp=0 decode=0 skip=0 led=0 menu=1/1A cbport=0 plport=0 note=Port 1A fastf=1
+seat ports=MG wv=3 script=2 autosp=2 decode=1 skip=0 led=1 menu=2/1B cbport=0 plport=0 note=Port 1B fastf=0
+seat ports=MG wv=4 script=3 autosp=3 decode=2 skip=0 led=2 menu=3/1C cbport=0 plport=0 note=Port 1C fastf=0
+seat ports=MG wv=5 script=4 autosp=4 decode=3 skip=0 led=3 menu=4/1D cbport=0 plport=0 note=Port 1D fastf=0
+seat ports=MG wv=6 script=-1 autosp=-1 decode=0 skip=1 led=0 menu=5/2A cbport=1 plport=1 note=Port 2A fastf=0
+seat ports=MG wv=7 script=-1 autosp=-1 decode=1 skip=1 led=1 menu=6/2B cbport=1 plport=1 note=Port 2B fastf=0
+seat ports=MG wv=8 script=-1 autosp=-1 decode=2 skip=1 led=2 menu=7/2C cbport=1 plport=1 note=Port 2C fastf=0
+seat ports=MG wv=9 script=-1 autosp=-1 decode=3 skip=1 led=3 menu=8/2D cbport=1 plport=1 note=Port 2D fastf=0
+seat ports=MG wv=10 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=MG wv=11 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=MG wv=12 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=MG wv=13 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=MG wv=14 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=MG wv=15 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=MG wv=16 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=MG wv=17 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=MG wv=18 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=5/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=MG wv=19 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=5/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=MG wv=20 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=5/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=MG wv=21 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=5/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=MG wv=22 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=5/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=MG wv=23 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=5/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=MG wv=24 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=5/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=MG wv=25 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=5/2 cbport=1 plport=1 note=- fastf=-99
+ports=MG mirror_src=2 first_seat=2
+seat ports=MM wv=0 script=0 autosp=-99 decode=-99 skip=0 led=0 menu=1/1 cbport=0 plport=0 note=Port 1 fastf=1
+seat ports=MM wv=1 script=1 autosp=-99 decode=-99 skip=0 led=1 menu=5/2 cbport=1 plport=1 note=Port 2 fastf=0
+seat ports=MM wv=2 script=0 autosp=0 decode=0 skip=0 led=0 menu=1/1A cbport=0 plport=0 note=Port 1A fastf=1
+seat ports=MM wv=3 script=2 autosp=2 decode=1 skip=0 led=1 menu=2/1B cbport=0 plport=0 note=Port 1B fastf=0
+seat ports=MM wv=4 script=3 autosp=3 decode=2 skip=0 led=2 menu=3/1C cbport=0 plport=0 note=Port 1C fastf=0
+seat ports=MM wv=5 script=4 autosp=4 decode=3 skip=0 led=3 menu=4/1D cbport=0 plport=0 note=Port 1D fastf=0
+seat ports=MM wv=6 script=1 autosp=1 decode=0 skip=0 led=0 menu=5/2A cbport=1 plport=1 note=Port 2A fastf=0
+seat ports=MM wv=7 script=5 autosp=5 decode=1 skip=0 led=1 menu=6/2B cbport=1 plport=1 note=Port 2B fastf=0
+seat ports=MM wv=8 script=6 autosp=6 decode=2 skip=0 led=2 menu=7/2C cbport=1 plport=1 note=Port 2C fastf=0
+seat ports=MM wv=9 script=7 autosp=7 decode=3 skip=0 led=3 menu=8/2D cbport=1 plport=1 note=Port 2D fastf=0
+seat ports=MM wv=10 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=MM wv=11 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=MM wv=12 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=MM wv=13 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=MM wv=14 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=MM wv=15 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=MM wv=16 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=MM wv=17 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=MM wv=18 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=5/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=MM wv=19 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=5/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=MM wv=20 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=5/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=MM wv=21 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=5/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=MM wv=22 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=5/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=MM wv=23 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=5/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=MM wv=24 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=5/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=MM wv=25 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=5/2 cbport=1 plport=1 note=- fastf=-99
+ports=MM mirror_src=2 first_seat=2
+seat ports=MC wv=0 script=0 autosp=-99 decode=-99 skip=0 led=0 menu=1/1 cbport=0 plport=0 note=Port 1 fastf=1
+seat ports=MC wv=1 script=1 autosp=-99 decode=-99 skip=0 led=1 menu=5/2 cbport=1 plport=1 note=Port 2 fastf=0
+seat ports=MC wv=2 script=0 autosp=0 decode=0 skip=0 led=0 menu=1/1A cbport=0 plport=0 note=Port 1A fastf=1
+seat ports=MC wv=3 script=2 autosp=2 decode=1 skip=0 led=1 menu=2/1B cbport=0 plport=0 note=Port 1B fastf=0
+seat ports=MC wv=4 script=3 autosp=3 decode=2 skip=0 led=2 menu=3/1C cbport=0 plport=0 note=Port 1C fastf=0
+seat ports=MC wv=5 script=4 autosp=4 decode=3 skip=0 led=3 menu=4/1D cbport=0 plport=0 note=Port 1D fastf=0
+seat ports=MC wv=6 script=-1 autosp=-1 decode=0 skip=1 led=0 menu=5/2A cbport=1 plport=1 note=Port 2A fastf=0
+seat ports=MC wv=7 script=-1 autosp=-1 decode=1 skip=1 led=1 menu=6/2B cbport=1 plport=1 note=Port 2B fastf=0
+seat ports=MC wv=8 script=-1 autosp=-1 decode=2 skip=1 led=2 menu=7/2C cbport=1 plport=1 note=Port 2C fastf=0
+seat ports=MC wv=9 script=-1 autosp=-1 decode=3 skip=1 led=3 menu=8/2D cbport=1 plport=1 note=Port 2D fastf=0
+seat ports=MC wv=10 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=MC wv=11 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=MC wv=12 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=MC wv=13 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=MC wv=14 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=MC wv=15 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=MC wv=16 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=MC wv=17 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=MC wv=18 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=5/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=MC wv=19 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=5/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=MC wv=20 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=5/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=MC wv=21 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=5/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=MC wv=22 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=5/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=MC wv=23 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=5/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=MC wv=24 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=5/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=MC wv=25 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=5/2 cbport=1 plport=1 note=- fastf=-99
+ports=MC mirror_src=2 first_seat=2
+seat ports=CG wv=0 script=0 autosp=-99 decode=-99 skip=0 led=0 menu=1/1 cbport=0 plport=0 note=Port 1 fastf=1
+seat ports=CG wv=1 script=1 autosp=-99 decode=-99 skip=0 led=1 menu=2/2 cbport=1 plport=1 note=Port 2 fastf=0
+seat ports=CG wv=2 script=-1 autosp=-1 decode=0 skip=1 led=0 menu=1/1A cbport=0 plport=0 note=Port 1A fastf=1
+seat ports=CG wv=3 script=-1 autosp=-1 decode=1 skip=1 led=1 menu=2/1B cbport=0 plport=0 note=Port 1B fastf=0
+seat ports=CG wv=4 script=-1 autosp=-1 decode=2 skip=1 led=2 menu=3/1C cbport=0 plport=0 note=Port 1C fastf=0
+seat ports=CG wv=5 script=-1 autosp=-1 decode=3 skip=1 led=3 menu=4/1D cbport=0 plport=0 note=Port 1D fastf=0
+seat ports=CG wv=6 script=-1 autosp=-1 decode=0 skip=1 led=0 menu=2/2A cbport=1 plport=1 note=Port 2A fastf=0
+seat ports=CG wv=7 script=-1 autosp=-1 decode=1 skip=1 led=1 menu=3/2B cbport=1 plport=1 note=Port 2B fastf=0
+seat ports=CG wv=8 script=-1 autosp=-1 decode=2 skip=1 led=2 menu=4/2C cbport=1 plport=1 note=Port 2C fastf=0
+seat ports=CG wv=9 script=-1 autosp=-1 decode=3 skip=1 led=3 menu=5/2D cbport=1 plport=1 note=Port 2D fastf=0
+seat ports=CG wv=10 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=CG wv=11 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=CG wv=12 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=CG wv=13 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=CG wv=14 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=CG wv=15 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=CG wv=16 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=CG wv=17 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=CG wv=18 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=CG wv=19 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=CG wv=20 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=CG wv=21 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=CG wv=22 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=CG wv=23 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=CG wv=24 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=CG wv=25 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+ports=CG mirror_src=0 first_seat=10
+seat ports=CM wv=0 script=0 autosp=-99 decode=-99 skip=0 led=0 menu=1/1 cbport=0 plport=0 note=Port 1 fastf=1
+seat ports=CM wv=1 script=1 autosp=-99 decode=-99 skip=0 led=1 menu=2/2 cbport=1 plport=1 note=Port 2 fastf=0
+seat ports=CM wv=2 script=-1 autosp=-1 decode=0 skip=1 led=0 menu=1/1A cbport=0 plport=0 note=Port 1A fastf=1
+seat ports=CM wv=3 script=-1 autosp=-1 decode=1 skip=1 led=1 menu=2/1B cbport=0 plport=0 note=Port 1B fastf=0
+seat ports=CM wv=4 script=-1 autosp=-1 decode=2 skip=1 led=2 menu=3/1C cbport=0 plport=0 note=Port 1C fastf=0
+seat ports=CM wv=5 script=-1 autosp=-1 decode=3 skip=1 led=3 menu=4/1D cbport=0 plport=0 note=Port 1D fastf=0
+seat ports=CM wv=6 script=1 autosp=1 decode=0 skip=0 led=0 menu=2/2A cbport=1 plport=1 note=Port 2A fastf=0
+seat ports=CM wv=7 script=5 autosp=5 decode=1 skip=0 led=1 menu=3/2B cbport=1 plport=1 note=Port 2B fastf=0
+seat ports=CM wv=8 script=6 autosp=6 decode=2 skip=0 led=2 menu=4/2C cbport=1 plport=1 note=Port 2C fastf=0
+seat ports=CM wv=9 script=7 autosp=7 decode=3 skip=0 led=3 menu=5/2D cbport=1 plport=1 note=Port 2D fastf=0
+seat ports=CM wv=10 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=CM wv=11 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=CM wv=12 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=CM wv=13 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=CM wv=14 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=CM wv=15 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=CM wv=16 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=CM wv=17 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=CM wv=18 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=CM wv=19 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=CM wv=20 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=CM wv=21 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=CM wv=22 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=CM wv=23 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=CM wv=24 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=CM wv=25 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+ports=CM mirror_src=0 first_seat=10
+seat ports=CC wv=0 script=0 autosp=-99 decode=-99 skip=0 led=0 menu=1/1 cbport=0 plport=0 note=Port 1 fastf=1
+seat ports=CC wv=1 script=1 autosp=-99 decode=-99 skip=0 led=1 menu=2/2 cbport=1 plport=1 note=Port 2 fastf=0
+seat ports=CC wv=2 script=-1 autosp=-1 decode=0 skip=1 led=0 menu=1/1A cbport=0 plport=0 note=Port 1A fastf=1
+seat ports=CC wv=3 script=-1 autosp=-1 decode=1 skip=1 led=1 menu=2/1B cbport=0 plport=0 note=Port 1B fastf=0
+seat ports=CC wv=4 script=-1 autosp=-1 decode=2 skip=1 led=2 menu=3/1C cbport=0 plport=0 note=Port 1C fastf=0
+seat ports=CC wv=5 script=-1 autosp=-1 decode=3 skip=1 led=3 menu=4/1D cbport=0 plport=0 note=Port 1D fastf=0
+seat ports=CC wv=6 script=-1 autosp=-1 decode=0 skip=1 led=0 menu=2/2A cbport=1 plport=1 note=Port 2A fastf=0
+seat ports=CC wv=7 script=-1 autosp=-1 decode=1 skip=1 led=1 menu=3/2B cbport=1 plport=1 note=Port 2B fastf=0
+seat ports=CC wv=8 script=-1 autosp=-1 decode=2 skip=1 led=2 menu=4/2C cbport=1 plport=1 note=Port 2C fastf=0
+seat ports=CC wv=9 script=-1 autosp=-1 decode=3 skip=1 led=3 menu=5/2D cbport=1 plport=1 note=Port 2D fastf=0
+seat ports=CC wv=10 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=CC wv=11 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=CC wv=12 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=CC wv=13 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=CC wv=14 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=CC wv=15 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=CC wv=16 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=CC wv=17 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=1/1 cbport=0 plport=0 note=- fastf=-99
+seat ports=CC wv=18 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=CC wv=19 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=CC wv=20 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=CC wv=21 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=CC wv=22 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=CC wv=23 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=CC wv=24 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+seat ports=CC wv=25 script=-99 autosp=-99 decode=-99 skip=-99 led=3 menu=2/2 cbport=1 plport=1 note=- fastf=-99
+ports=CC mirror_src=0 first_seat=10
+port=0 base=2 slots=2,3,4,5 padlist=2,3,4,5
+coop port=0 player=0 vc=10
+coop port=0 player=1 vc=11
+coop port=0 player=2 vc=12
+coop port=0 player=3 vc=13
+coop port=0 player=4 vc=14
+coop port=0 player=5 vc=15
+coop port=0 player=6 vc=16
+coop port=0 player=7 vc=17
+port=1 base=6 slots=6,7,8,9 padlist=6,7,8,9
+coop port=1 player=0 vc=18
+coop port=1 player=1 vc=19
+coop port=1 player=2 vc=20
+coop port=1 player=3 vc=21
+coop port=1 player=4 vc=22
+coop port=1 player=5 vc=23
+coop port=1 player=6 vc=24
+coop port=1 player=7 vc=25
+marker kind=0 control=GC player=1
+marker kind=0 control=Classic player=0
+marker kind=0 control=WiiUPro player=0
+marker kind=0 control=WiiUGamepad player=0
+marker kind=0 control=Nunchuk player=0
+marker kind=0 control=Wiimote player=0
+marker kind=0 control=HidGC player=0
+marker kind=1 control=GC player=0
+marker kind=1 control=Classic player=1
+marker kind=1 control=WiiUPro player=0
+marker kind=1 control=WiiUGamepad player=0
+marker kind=1 control=Nunchuk player=1
+marker kind=1 control=Wiimote player=1
+marker kind=1 control=HidGC player=0
+marker kind=2 control=GC player=0
+marker kind=2 control=Classic player=0
+marker kind=2 control=WiiUPro player=1
+marker kind=2 control=WiiUGamepad player=0
+marker kind=2 control=Nunchuk player=0
+marker kind=2 control=Wiimote player=0
+marker kind=2 control=HidGC player=0
+marker kind=3 control=GC player=0
+marker kind=3 control=Classic player=0
+marker kind=3 control=WiiUPro player=0
+marker kind=3 control=WiiUGamepad player=0
+marker kind=3 control=Nunchuk player=0
+marker kind=3 control=Wiimote player=0
+marker kind=3 control=HidGC player=1
+marker kind=4 control=GC player=0
+marker kind=4 control=Classic player=0
+marker kind=4 control=WiiUPro player=0
+marker kind=4 control=WiiUGamepad player=1
+marker kind=4 control=Nunchuk player=0
+marker kind=4 control=Wiimote player=0
+marker kind=4 control=HidGC player=0
+gun control=GC lightgun=0 enabled=0 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=GC lightgun=1 enabled=0 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=GC lightgun=0 enabled=1 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=GC lightgun=1 enabled=1 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=GC lightgun=0 enabled=0 inuse=1 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=GC lightgun=1 enabled=0 inuse=1 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=GC lightgun=0 enabled=1 inuse=1 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=GC lightgun=1 enabled=1 inuse=1 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=Classic lightgun=0 enabled=0 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=Classic lightgun=1 enabled=0 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=Classic lightgun=0 enabled=1 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=Classic lightgun=1 enabled=1 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=Classic lightgun=0 enabled=0 inuse=1 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=Classic lightgun=1 enabled=0 inuse=1 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=Classic lightgun=0 enabled=1 inuse=1 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=Classic lightgun=1 enabled=1 inuse=1 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=WiiUPro lightgun=0 enabled=0 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=WiiUPro lightgun=1 enabled=0 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=WiiUPro lightgun=0 enabled=1 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=WiiUPro lightgun=1 enabled=1 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=WiiUPro lightgun=0 enabled=0 inuse=1 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=WiiUPro lightgun=1 enabled=0 inuse=1 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=WiiUPro lightgun=0 enabled=1 inuse=1 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=WiiUPro lightgun=1 enabled=1 inuse=1 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=WiiUGamepad lightgun=0 enabled=0 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=WiiUGamepad lightgun=1 enabled=0 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=WiiUGamepad lightgun=0 enabled=1 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=WiiUGamepad lightgun=1 enabled=1 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=WiiUGamepad lightgun=0 enabled=0 inuse=1 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=WiiUGamepad lightgun=1 enabled=0 inuse=1 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=WiiUGamepad lightgun=0 enabled=1 inuse=1 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=WiiUGamepad lightgun=1 enabled=1 inuse=1 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=Nunchuk lightgun=0 enabled=0 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=Nunchuk lightgun=1 enabled=0 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=Nunchuk lightgun=0 enabled=1 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=Nunchuk lightgun=1 enabled=1 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=Nunchuk lightgun=0 enabled=0 inuse=1 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=Nunchuk lightgun=1 enabled=0 inuse=1 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=Nunchuk lightgun=0 enabled=1 inuse=1 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=Nunchuk lightgun=1 enabled=1 inuse=1 chan=0,1,2,3,0,1,2,3,0,1
+gun control=Wiimote lightgun=0 enabled=0 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=Wiimote lightgun=1 enabled=0 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=Wiimote lightgun=0 enabled=1 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=Wiimote lightgun=1 enabled=1 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=Wiimote lightgun=0 enabled=0 inuse=1 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=Wiimote lightgun=1 enabled=0 inuse=1 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=Wiimote lightgun=0 enabled=1 inuse=1 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=Wiimote lightgun=1 enabled=1 inuse=1 chan=0,1,2,3,0,1,2,3,0,1
+gun control=HidGC lightgun=0 enabled=0 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=HidGC lightgun=1 enabled=0 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=HidGC lightgun=0 enabled=1 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=HidGC lightgun=1 enabled=1 inuse=0 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=HidGC lightgun=0 enabled=0 inuse=1 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=HidGC lightgun=1 enabled=0 inuse=1 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=HidGC lightgun=0 enabled=1 inuse=1 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+gun control=HidGC lightgun=1 enabled=1 inuse=1 chan=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1

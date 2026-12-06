@@ -123,6 +123,16 @@ rc=$((rc + $?))
 "$bin8"
 rc=$((rc + $?))
 
+# The seat arithmetic (virtual controllers 0..25 under every port type): script ports, multitap slots, LEDs, menu
+# markers, the light gun's channel, against tests/seats_golden.txt. The real functions are cut out of the sources here.
+{ sed -n '/^static int script_port(int pad)$/,/^}$/p' "$root/src/wii/PadSSSPSX.c"
+  sed -n -e '/^static int led_player(int wv)$/,/^}$/p' -e '/^int pad_gun_chan(int wv)$/,/^}$/p' \
+         -e '/^int pad_menu_seat(int kind, int chan, char label\[4\])$/,/^}$/p' "$root/src/wii/PlugPAD.c"; } > "$scratch/seats_extract.c"
+"$cc" -std=c11 -Wall -Wextra -Werror=implicit-function-declaration -O2 -D_CRT_SECURE_NO_WARNINGS -I"$scratch" \
+	-o "$scratch/seats_test" "$root/tests/seats_test.c" || exit 2
+"$scratch/seats_test" "$root/tests/seats_golden.txt"
+rc=$((rc + $?))
+
 # The pointer hands: the built-in ones, and the Wii Menu's from its local cursor.ash (SKIPs when it is not on
 # this PC; that file is Nintendo's and is never in the repository). Contact sheets go to .runs/pointers/.
 "$cc" -std=c11 -Wall -Wextra -O2 -D_CRT_SECURE_NO_WARNINGS -I "$root/src/ui/libgui" -o "$bin9" \

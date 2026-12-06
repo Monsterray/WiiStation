@@ -1,0 +1,242 @@
+/* Host test of the seat arithmetic: which PlayStation seat a virtual controller is, and every number
+ * derived from it (script port, multitap slot, LED, menu marker, light gun channel).
+ *
+ *     seats_test tests/seats_golden.txt      exit status = lines that differ from the golden table
+ *     seats_test --dump                       print the table (how seats_golden.txt was made)
+ *
+ * Virtual controllers (controller.h): 0, 1 = ports 1 and 2; 2..5 and 6..9 = multitap 1 and 2 slots
+ * A..D; 10..17 and 18..25 = Co-Op players 1..8 of port 1 and of port 2. Each port is a plain pad (G),
+ * a multitap (M) or Co-Op (C): every seat is checked under all nine combinations.
+ *
+ * Where the numbers come from:
+ * - the real functions, cut out of the sources by tests/menu_engine/run.sh into seats_extract.c:
+ *   script_port (src/wii/PadSSSPSX.c), led_player, pad_gun_chan and pad_menu_seat (src/wii/PlugPAD.c);
+ * - the expressions written inline inside larger functions, which cannot be compiled on the host,
+ *   are COPIED VERBATIM below (copy_*), each with the place it was copied from (revision 957716b6).
+ * The golden table was recorded from that revision with --dump. A change to the seat arithmetic
+ * that changes any line here changes what a controller does on some seat: say so, do not re-record. */
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef uint8_t u8;
+typedef uint16_t u16;
+typedef uint32_t u32;
+typedef int32_t s32;
+typedef int BOOL;
+
+#define WII 1   /* every controller family, as the Wii build has them */
+#include "../src/wii/wiiSXconfig.h"
+#include "../src/wii/gc_input/controller.h"
+#include "../src/ui/libgui/FocusMarks.h"
+
+char padType[10], padLightgun[10], lightGun;
+virtualControllers_t virtualControllers[NUM_VIRTUAL_CONTROLLERS];
+controller_t controller_GC, controller_Classic, controller_WiiUPro, controller_WiiUGamepad,
+             controller_WiimoteNunchuk, controller_Wiimote, controller_HidGC;
+
+int pad_gun_chan(int wv);
+#include "seats_extract.c"   /* the real functions (run.sh) */
+
+/* ---- Copied verbatim (the expression; the function around it is what the test needs) ---- */
+
+/* src/wii/PlugPAD.c auto_assign_controllers: the script port of a multitap slot i (2..9), -1 where
+ * the loop skips it (its port is no multitap) */
+static int copy_auto_sp(int i)
+{
+	int sp = i == 2 ? 0 : i == 6 ? 1 : i < 6 ? i - 1 : i - 2;
+	if(padType[i < 6 ? 0 : 1] != PADTYPE_MULTITAP)
+		return -1;
+	return sp;
+}
+
+/* src/wii/PlugPAD.c auto_assign_controllers: a multitap slot's GameCube pad */
+static int copy_slot_decode(int v) { return v >= 6 ? v - 6 : v - 2; }
+
+/* src/wii/PlugPAD.c auto_assign_controllers: the four slots of port i */
+static int copy_auto_slot(int i, int s) { return 2 + i * 4 + s; }
+
+/* src/ui/menu/ConfigureButtonsFrame.cpp padList: the same */
+static int copy_padlist_slot(int p, int k) { return 2 + p * 4 + k; }
+
+/* src/wii/PlugPAD.c manual_assign_controllers: 1 = the seat is skipped */
+static int copy_manual_skip(int i)
+{
+	if (i >= 2 && i < 6 && padType[0] != PADTYPE_MULTITAP) return 1;
+	if (i >= 6 && padType[1] != PADTYPE_MULTITAP) return 1;
+	return 0;
+}
+
+/* src/wii/PlugPAD.c set_port_type `first`, src/wii/PadSSSPSX.c SSS_PortStart and SSS_PortByte `base` */
+static int copy_base(int port) { return port ? 6 : 2; }
+
+/* src/ui/menu/ConfigureButtonsFrame.cpp padPort */
+static int copy_cb_port(int vc) { return vc < 2 ? vc : vc < 10 ? (vc - 2) / 4 : (vc - 10) / COOP_MAX; }
+
+/* src/ui/menu/PlayersFrame.cpp seatPort */
+static int copy_players_port(int seat) { return seat < 2 ? seat : seat < 10 ? (seat - 2) / 4 : (seat - 10) / COOP_MAX; }
+
+/* src/wii/PadSSSPSX.c pad_note_show: the seat in the note */
+static void copy_note(char *t, size_t size, int pad)
+{
+	if (pad < 2)
+		snprintf(t, size, "Port %d", pad + 1);
+	else
+		snprintf(t, size, "Port %d%c", (pad - 2) / 4 + 1, 'A' + (pad - 2) % 4);
+}
+
+/* src/wii/PadSSSPSX.c UpdateState: the seat whose menu combination sets fast-forward */
+static int copy_framelimit(int Control) { return Control == 0 || Control == 2; }
+
+/* src/wii/PadSSSPSX.c mirror_src: the seat PadMirror copies */
+static int copy_mirror_src(void) { return padType[0] == PADTYPE_MULTITAP ? 2 : 0; }
+
+/* src/features/players/players.c players_official: port 1's first seat */
+static int copy_first_seat(void) { return padType[0] == PADTYPE_MULTITAP ? 2 : padType[0] == PADTYPE_COOP ? COOP_VC(0, 0) : 0; }
+
+/* ---- The table ---- */
+
+static const char PORT_KIND[3] = { 'G', 'M', 'C' };
+static const char PORT_TYPE[3] = { PADTYPE_GAMECUBE, PADTYPE_MULTITAP, PADTYPE_COOP };
+
+static controller_t *const CONTROLS[7] = { &controller_GC, &controller_Classic, &controller_WiiUPro,
+	&controller_WiiUGamepad, &controller_WiimoteNunchuk, &controller_Wiimote, &controller_HidGC };
+static const char *const CONTROL_NAMES[7] = { "GC", "Classic", "WiiUPro", "WiiUGamepad", "Nunchuk", "Wiimote", "HidGC" };
+
+static void set_ports(int k0, int k1)
+{
+	int i;
+	for (i = 0; i < 10; i++)
+		padType[i] = PADTYPE_GAMECUBE;
+	padType[0] = PORT_TYPE[k0];
+	padType[1] = PORT_TYPE[k1];
+}
+
+static void only_seat(int wv, controller_t *c, int number)
+{
+	memset(virtualControllers, 0, sizeof virtualControllers);
+	for (int i = 0; i < NUM_VIRTUAL_CONTROLLERS; i++)
+		virtualControllers[i].number = -1;
+	if (wv >= 0) {
+		virtualControllers[wv].inUse = 1;
+		virtualControllers[wv].control = c;
+		virtualControllers[wv].number = number;
+	}
+}
+
+typedef void (*line_fn)(const char *line);
+
+static void table(line_fn out)
+{
+	char l[256], lab[4], note[16];
+	int k0, k1, wv, p, s, k, c;
+
+	for (k0 = 0; k0 < 3; k0++)
+		for (k1 = 0; k1 < 3; k1++) {
+			set_ports(k0, k1);
+			for (wv = 0; wv < NUM_VIRTUAL_CONTROLLERS; wv++) {
+				int player;
+				only_seat(wv, &controller_GC, 0);
+				player = pad_menu_seat(MARK_GC, 0, lab);
+				note[0] = 0;
+				if (wv < 10)
+					copy_note(note, sizeof note, wv);
+				snprintf(l, sizeof l,
+				         "seat ports=%c%c wv=%d script=%d autosp=%d decode=%d skip=%d led=%d menu=%d/%s"
+				         " cbport=%d plport=%d note=%s fastf=%d",
+				         PORT_KIND[k0], PORT_KIND[k1], wv,
+				         wv < 10 ? script_port(wv) : -99,
+				         wv >= 2 && wv < 10 ? copy_auto_sp(wv) : -99,
+				         wv >= 2 && wv < 10 ? copy_slot_decode(wv) : -99,
+				         wv < 10 ? copy_manual_skip(wv) : -99,
+				         led_player(wv), player, lab,
+				         copy_cb_port(wv), copy_players_port(wv),
+				         wv < 10 ? note : "-",
+				         wv < 10 ? copy_framelimit(wv) : -99);
+				out(l);
+			}
+			snprintf(l, sizeof l, "ports=%c%c mirror_src=%d first_seat=%d",
+			         PORT_KIND[k0], PORT_KIND[k1], copy_mirror_src(), copy_first_seat());
+			out(l);
+		}
+
+	for (p = 0; p < 2; p++) {
+		snprintf(l, sizeof l, "port=%d base=%d slots=%d,%d,%d,%d padlist=%d,%d,%d,%d", p, copy_base(p),
+		         copy_auto_slot(p, 0), copy_auto_slot(p, 1), copy_auto_slot(p, 2), copy_auto_slot(p, 3),
+		         copy_padlist_slot(p, 0), copy_padlist_slot(p, 1), copy_padlist_slot(p, 2), copy_padlist_slot(p, 3));
+		out(l);
+		for (k = 0; k < 8; k++) {
+			snprintf(l, sizeof l, "coop port=%d player=%d vc=%d", p, k, COOP_VC(p, k));
+			out(l);
+		}
+	}
+
+	/* The menu marker: which controller family each kind of menu input finds (seat 0, channel 2) */
+	set_ports(0, 0);
+	for (k = MARK_GC; k <= MARK_DRC; k++)
+		for (c = 0; c < 7; c++) {
+			only_seat(0, CONTROLS[c], 2);
+			snprintf(l, sizeof l, "marker kind=%d control=%s player=%d", k, CONTROL_NAMES[c], pad_menu_seat(k, 2, lab));
+			out(l);
+		}
+
+	/* The light gun's Wii Remote channel: every family, every switch, seats 0..9 (channel = seat % 4) */
+	for (c = 0; c < 7; c++)
+		for (s = 0; s < 8; s++) {
+			char chans[64];
+			int n = 0;
+			lightGun = (s & 1) ? LIGHTGUN_GUNCON : LIGHTGUN_DISABLE;
+			for (wv = 0; wv < 10; wv++) {
+				only_seat((s & 4) ? wv : -1, CONTROLS[c], wv % 4);
+				memset(padLightgun, (s & 2) ? PADLIGHTGUN_ENABLE : PADLIGHTGUN_DISABLE, sizeof padLightgun);
+				n += snprintf(chans + n, sizeof chans - n, "%s%d", wv ? "," : "", pad_gun_chan(wv));
+			}
+			snprintf(l, sizeof l, "gun control=%s lightgun=%d enabled=%d inuse=%d chan=%s", CONTROL_NAMES[c],
+			         s & 1, (s >> 1) & 1, (s >> 2) & 1, chans);
+			out(l);
+		}
+}
+
+static void print_line(const char *line) { printf("%s\n", line); }
+
+static FILE *golden;
+static int lines, failed;
+
+static void check_line(const char *line)
+{
+	char want[256];
+	size_t n;
+	lines++;
+	if (!fgets(want, sizeof want, golden))
+		want[0] = 0;
+	n = strlen(want);
+	while (n && (want[n - 1] == '\n' || want[n - 1] == '\r'))
+		want[--n] = 0;
+	if (strcmp(want, line)) {
+		failed++;
+		if (failed <= 20)
+			printf("FAIL line %d\n  want: %s\n  got:  %s\n", lines, want, line);
+	}
+}
+
+int main(int argc, char **argv)
+{
+	char extra[8];
+
+	if (argc > 1 && !strcmp(argv[1], "--dump")) {
+		table(print_line);
+		return 0;
+	}
+	if (argc < 2 || !(golden = fopen(argv[1], "r"))) {
+		printf("seats: usage: seats_test GOLDEN.txt | --dump\n");
+		return 1;
+	}
+	table(check_line);
+	if (fgets(extra, sizeof extra, golden)) {
+		failed++;
+		printf("FAIL: the golden table has more lines than the %d checked\n", lines);
+	}
+	fclose(golden);
+	printf("seats: %d lines, %d failed\n", lines, failed);
+	return failed;
+}
