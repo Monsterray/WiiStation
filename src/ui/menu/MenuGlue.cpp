@@ -22,12 +22,8 @@
 #include "../libgui/GraphicsGX.h"
 #include "../libgui/FocusManager.h"
 #include "../libgui/CursorManager.h"
-#include "../libgui/InputManager.h"
-#include "../../wii/HidController/KernelHID.h"
 
 namespace menu {
-extern u16 menu_script_keys;   /* InputManager.cpp: an input script's "menukeys" */
-
 namespace glue {
 
 static int textWidth(const char *s, float scale, void *)
@@ -98,39 +94,15 @@ void placeButton(Button *b, const engine::Control &c, bool engineState)
 enum { KEY_PREV = 1, KEY_NEXT = 2, KEY_SORT = 4 };
 static int pageKeys(void)
 {
-	enum { SOURCES = 5 };
-	static int last[4][SOURCES];   /* what each controller held last frame */
+	static int last[Focus::NUM_SRC];   /* what each controller held last frame */
 	int press = 0;
 
-	for (int i = 0; i < 4; i++)
-	{
-		int held[SOURCES] = { 0 };
-		u16 gc = PAD_ButtonsHeld(i) | (i == 0 ? menu_script_keys : 0);
-		held[0] = (gc & PAD_TRIGGER_L ? KEY_PREV : 0) | (gc & PAD_TRIGGER_R ? KEY_NEXT : 0) | (gc & PAD_TRIGGER_Z ? KEY_SORT : 0);
-#ifdef HW_RVL
-		{
-			u32 w = Input::getInstance().getWpad()[i].btns_h;
-			u32 u = WUPC_ButtonsHeld(i);
-			u16 h = hidControllerConnected ? ((PADStatus*)HID_MEM2_PAD_BUFF)[i].button : 0;
-			held[1] = (w & (WPAD_BUTTON_MINUS | WPAD_CLASSIC_BUTTON_FULL_L) ? KEY_PREV : 0) |
-			          (w & (WPAD_BUTTON_PLUS | WPAD_CLASSIC_BUTTON_FULL_R) ? KEY_NEXT : 0) |
-			          (w & (WPAD_BUTTON_1 | WPAD_CLASSIC_BUTTON_ZR) ? KEY_SORT : 0);
-			held[2] = (u & WPAD_CLASSIC_BUTTON_FULL_L ? KEY_PREV : 0) | (u & WPAD_CLASSIC_BUTTON_FULL_R ? KEY_NEXT : 0) |
-			          (u & WPAD_CLASSIC_BUTTON_ZR ? KEY_SORT : 0);
-			held[3] = (h & PAD_TRIGGER_L ? KEY_PREV : 0) | (h & PAD_TRIGGER_R ? KEY_NEXT : 0) | (h & PAD_TRIGGER_R1 ? KEY_SORT : 0);
-			if (i == 0)
-			{
-				u16 d = WiiDRC_ButtonsHeld();
-				held[4] = (d & WIIDRC_BUTTON_ZL ? KEY_PREV : 0) | (d & WIIDRC_BUTTON_ZR ? KEY_NEXT : 0);
-			}
-		}
-#endif
-		for (int s = 0; s < SOURCES; s++)
-		{
-			press |= held[s] & ~last[i][s];
-			last[i][s] = held[s];
-		}
-	}
+	Focus::forEachSource([&](int s, const Focus::SrcKeys &k) {
+		const int held = (k.cur & k.prev ? KEY_PREV : 0) | (k.cur & k.next ? KEY_NEXT : 0) |
+		                 (k.cur & k.sort ? KEY_SORT : 0);
+		press |= held & ~last[s];
+		last[s] = held;
+	});
 	return press;
 }
 

@@ -236,8 +236,9 @@ extern "C" unsigned int usleep(unsigned int us);
 extern "C" void switchToTVMode(short dWidth, short dHeight, bool retMenu);
 extern "C" void gxApplyEfbFormat(int game);
 
-/* Waits until 'A' is released on every pad: the press that started the game (or answered the disc change page)
- * must not reach it. */
+/* Waits until 'A' is released on every controller the menu reads (and a scripted A has ended): the press that
+ * started the game (or answered the disc change page) must not reach it. Gui::draw reads the pads and formats
+ * the USB pads' buffer first. */
 static void waitForARelease()
 {
 	menu::Cursor::getInstance().setFreezeAction(true);
@@ -247,26 +248,9 @@ static void waitForARelease()
 	{
 		buttonHeld = 0;
 		menu::Gui::getInstance().draw();
-		for (int i=0; i<4; i++)
-		{
-			if(PAD_ButtonsHeld(i) & PAD_BUTTON_A) buttonHeld++;
-#ifdef HW_RVL
-			WPADData* wiiPad = WPAD_Data(i);
-			if(wiiPad->err == WPAD_ERR_NONE && wiiPad->btns_h & (WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A)) buttonHeld++;
-
-			WUPCData* data = WUPC_Data(i);
-			if (data != NULL && data->button & WPAD_CLASSIC_BUTTON_A) buttonHeld++;
-
-			/* USB pad: Gui::draw's Focus::updateFocus formats the HID buffer each frame (as FocusManager and MenuGlue read it) */
-			if (hidControllerConnected && ((PADStatus*)HID_MEM2_PAD_BUFF)[i].button & PAD_BUTTON_A) buttonHeld++;
-
-			if(i == 0)
-			{
-				const WiiDRCData* data = WiiDRC_Data();
-				if (data != NULL && data->button & WIIDRC_BUTTON_A) buttonHeld++;
-			}
-#endif
-		}
+		menu::Focus::forEachSource([&](int, const menu::Focus::SrcKeys &k) {
+			if (k.cur & k.a) buttonHeld++;
+		});
 	}
 	menu::Cursor::getInstance().setFreezeAction(false);
 	menu::Focus::getInstance().setFreezeAction(false);

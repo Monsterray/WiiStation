@@ -52,6 +52,31 @@ public:
 	/* Every controller has its own focus (a "source": one device on one channel), except while a
 	 * list is on screen or on a frame with setSharedFocus: then there is one focus all drive. */
 	enum { SRC_GC = 0, SRC_WII = 4, SRC_WUPC = 8, SRC_HID = 12, SRC_DRC = 16, NUM_SRC = 17 };
+	/* One source as the menu reads it now: its held keys (cur) with the left stick folded into the
+	 * D-pad, where its D-pad (mask, left..up), A and B sit in them, and its page keys: the previous
+	 * and next tab and the sort key (0 when the family has none). Every menu reader of the
+	 * controllers goes through srcHeld, srcStick and forEachSource; nothing else lists the families. */
+	struct SrcKeys
+	{
+		u32 cur, mask, left, right, down, up, a, b, prev, next, sort;
+	};
+	/* false: no such source in this build (the GameCube build has only the GameCube pads). A
+	 * GameCube pad's keys include an input script's menukeys/menukeysp; a Wii Remote with an error
+	 * and a USB pad while none is connected hold nothing. */
+	static bool srcHeld(int source, SrcKeys &k);
+	/* A source's left stick, or its right (C) stick: x right +, y up +, each -1..1 of full travel.
+	 * false when the source has no such stick now (a Wii Remote without a Classic Controller has no
+	 * right stick, with neither Nunchuk nor Classic no stick at all). */
+	static bool srcStick(int source, bool right, float *x, float *y);
+	/* How far (of full travel) the right stick goes before it steps the file list's letter strip */
+	static float srcStripPush(int source);
+	/* f(source, keys) for every source this build has */
+	template <class F> static void forEachSource(F f)
+	{
+		SrcKeys k;
+		for (int s = 0; s < NUM_SRC; s++)
+			if (srcHeld(s, k)) f(s, k);
+	}
 	bool sharedNow() const;
 	/* A Wii Remote's pointer moved onto a button: that remote's focus goes there. False when it
 	 * cannot (a page change is pending). */

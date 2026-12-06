@@ -73,90 +73,107 @@ static u32 stickBits(int dir, u32 up, u32 down, u32 left, u32 right)
 	       (dir & STICK_LEFT ? left : 0) | (dir & STICK_RIGHT ? right : 0);
 }
 
-#define GC_STICK_FULL 96.0f
-
-static u16 stickGC(int i)
-{
-	static int held[4];
-	int d = stickDirection(PAD_StickX(i) / GC_STICK_FULL, PAD_StickY(i) / GC_STICK_FULL, &held[i]);
-	return (u16)stickBits(d, PAD_BUTTON_UP, PAD_BUTTON_DOWN, PAD_BUTTON_LEFT, PAD_BUTTON_RIGHT);
-}
-
-#ifdef HW_RVL
-/* A Wii joystick reports angle (degrees, 0 = up, clockwise) and magnitude (0..1) */
-static int stickJoy(const joystick_t *j, int *held)
-{
-	float a = j->ang * 3.14159265f / 180.0f;
-	return stickDirection(j->mag * sinf(a), j->mag * cosf(a), held);
-}
-
-/* The Classic Controller's left stick in Classic D-pad bits; the Nunchuk's in the Wiimote's */
-static u32 stickWii(const WPADData *w, int i)
-{
-	static int held[4];
-	if (w->exp.type == WPAD_EXP_CLASSIC)
-		return stickBits(stickJoy(&w->exp.classic.ljs, &held[i]), WPAD_CLASSIC_BUTTON_UP,
-			WPAD_CLASSIC_BUTTON_DOWN, WPAD_CLASSIC_BUTTON_LEFT, WPAD_CLASSIC_BUTTON_RIGHT);
-	if (w->exp.type == WPAD_EXP_NUNCHUK)
-		return stickBits(stickJoy(&w->exp.nunchuk.js, &held[i]), WPAD_BUTTON_UP,
-			WPAD_BUTTON_DOWN, WPAD_BUTTON_LEFT, WPAD_BUTTON_RIGHT);
-	held[i] = 0;
-	return 0;
-}
-
-static u32 stickWiiUPro(int i)
-{
-	static int held[4];
-	int d = stickDirection(WUPC_lStickX(i) / 1024.0f, WUPC_lStickY(i) / 1024.0f, &held[i]);
-	return stickBits(d, WPAD_CLASSIC_BUTTON_UP, WPAD_CLASSIC_BUTTON_DOWN,
-		WPAD_CLASSIC_BUTTON_LEFT, WPAD_CLASSIC_BUTTON_RIGHT);
-}
-
-static u16 stickWiiUGamepad(void)
-{
-	static int held;
-	int d = stickDirection(WiiDRC_lStickX() / 75.0f, WiiDRC_lStickY() / 75.0f, &held);
-	return (u16)stickBits(d, WIIDRC_BUTTON_UP, WIIDRC_BUTTON_DOWN, WIIDRC_BUTTON_LEFT, WIIDRC_BUTTON_RIGHT);
-}
-
-static u16 stickGCHid(const PADStatus *p, int i)
-{
-	static int held[4];
-	int d = stickDirection(p->stickX / GC_STICK_FULL, p->stickY / GC_STICK_FULL, &held[i]);
-	return (u16)stickBits(d, PAD_BUTTON_UP, PAD_BUTTON_DOWN, PAD_BUTTON_LEFT, PAD_BUTTON_RIGHT);
-}
-#endif
-
-/* One controller (a "source": Focus::SRC_*) as the menu reads it now: its held keys with the
- * stick folded into the D-pad, and where its D-pad and A and B sit in them. */
-struct SrcKeys
-{
-	u32 cur, mask, left, right, down, up, a, b;
-};
-
-#ifdef HW_RVL
-static bool srcKeys(int s, SrcKeys &k, WPADData *wiiPad, PADStatus *hidGcPad)
-#else
-static bool srcKeys(int s, SrcKeys &k)
-#endif
+bool Focus::srcStick(int s, bool right, float *x, float *y)
 {
 	const int i = s & 3;
 
-	if (s < Focus::SRC_WII)
+	if (s < SRC_WII)
 	{
-		k.cur = PAD_ButtonsHeld(i) | stickGC(i) | (i == 0 ? menu_script_keys : menu_script_keys_pad[i]);
-		k.mask = 0xf;
-		k.left = PAD_BUTTON_LEFT; k.right = PAD_BUTTON_RIGHT; k.down = PAD_BUTTON_DOWN; k.up = PAD_BUTTON_UP;
-		k.a = PAD_BUTTON_A; k.b = PAD_BUTTON_B;
+		*x = right ? PAD_SubStickX(i) / GC_CSTICK_FULL : PAD_StickX(i) / GC_MAIN_FULL;
+		*y = right ? PAD_SubStickY(i) / GC_CSTICK_FULL : PAD_StickY(i) / GC_MAIN_FULL;
 		return true;
 	}
 #ifdef HW_RVL
-	if (s < Focus::SRC_WUPC)
+	if (s < SRC_WUPC)
+	{	/* A Wii joystick reports angle (degrees, 0 = up, clockwise) and magnitude (0..1) */
+		const WPADData *w = &Input::getInstance().getWpad()[i];
+		const joystick_t *j = NULL;
+		if (w->err != WPAD_ERR_NONE)
+			return false;
+		if (w->exp.type == WPAD_EXP_CLASSIC)
+			j = right ? &w->exp.classic.rjs : &w->exp.classic.ljs;
+		else if (w->exp.type == WPAD_EXP_NUNCHUK && !right)
+			j = &w->exp.nunchuk.js;
+		if (!j)
+			return false;
+		const float a = j->ang * 3.14159265f / 180.0f;
+		*x = j->mag * sinf(a);
+		*y = j->mag * cosf(a);
+		return true;
+	}
+	if (s < SRC_HID)
 	{
-		k.cur = wiiPad[i].btns_h | stickWii(&wiiPad[i], i);
+		*x = (right ? WUPC_rStickX(i) : WUPC_lStickX(i)) / PSX_WUPC_FULL;
+		*y = (right ? WUPC_rStickY(i) : WUPC_lStickY(i)) / PSX_WUPC_FULL;
+		return true;
+	}
+	if (s < SRC_DRC)
+	{
+		if (!hidControllerConnected)
+			return false;
+		const PADStatus *p = &((const PADStatus*)HID_MEM2_PAD_BUFF)[i];
+		*x = right ? p->substickX / GC_CSTICK_FULL : p->stickX / GC_MAIN_FULL;
+		*y = right ? p->substickY / GC_CSTICK_FULL : p->stickY / GC_MAIN_FULL;
+		return true;
+	}
+	if (s == SRC_DRC)
+	{
+		*x = (right ? WiiDRC_rStickX() : WiiDRC_lStickX()) / PSX_DRC_FULL;
+		*y = (right ? WiiDRC_rStickY() : WiiDRC_lStickY()) / PSX_DRC_FULL;
+		return true;
+	}
+#endif
+	return false;
+}
+
+/* Each family's letter-strip push, as each had it before the families shared one reader: the
+ * GameCube C stick 48 and the USB pad's 43 raw steps (half a step below, as the test is "more
+ * than"), the Classic Controller 0.45. The Wii U Pro Controller and the GamePad had no letter strip
+ * stick: half travel. Indexed by family (source / 4). */
+static const float STRIP_PUSH[] = {
+	47.5f / GC_CSTICK_FULL,   /* SRC_GC */
+	0.45f,                    /* SRC_WII: the Classic Controller's right stick */
+	0.5f,                     /* SRC_WUPC */
+	42.5f / GC_CSTICK_FULL,   /* SRC_HID */
+	0.5f,                     /* SRC_DRC */
+};
+
+float Focus::srcStripPush(int s)
+{
+	return STRIP_PUSH[(s < 0 ? 0 : s >= NUM_SRC ? NUM_SRC - 1 : s) / 4];
+}
+
+/* The left stick as a D-pad direction (STICK_*), with each source's own hysteresis */
+static int stickDpad(int s)
+{
+	static int held[Focus::NUM_SRC];
+	float x, y;
+	if (!Focus::srcStick(s, false, &x, &y))
+		return held[s] = 0;
+	return stickDirection(x, y, &held[s]);
+}
+
+bool Focus::srcHeld(int s, SrcKeys &k)
+{
+	const int i = s & 3;
+
+	k.prev = k.next = k.sort = 0;
+	if (s < SRC_WII)
+	{
+		k.cur = PAD_ButtonsHeld(i) | (i == 0 ? menu_script_keys : menu_script_keys_pad[i]);
+		k.mask = 0xf;
+		k.left = PAD_BUTTON_LEFT; k.right = PAD_BUTTON_RIGHT; k.down = PAD_BUTTON_DOWN; k.up = PAD_BUTTON_UP;
+		k.a = PAD_BUTTON_A; k.b = PAD_BUTTON_B;
+		k.prev = PAD_TRIGGER_L; k.next = PAD_TRIGGER_R; k.sort = PAD_TRIGGER_Z;
+	}
+#ifdef HW_RVL
+	else if (s < SRC_WUPC)
+	{
+		const WPADData *w = &Input::getInstance().getWpad()[i];
+		k.cur = w->err == WPAD_ERR_NONE ? w->btns_h : 0;
 		k.a = WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A;
 		k.b = WPAD_BUTTON_B | WPAD_CLASSIC_BUTTON_B;
-		if (wiiPad[i].exp.type == WPAD_EXP_CLASSIC)
+		if (w->exp.type == WPAD_EXP_CLASSIC)
 		{
 			k.mask = 0xc0030000;
 			k.left = WPAD_CLASSIC_BUTTON_LEFT; k.right = WPAD_CLASSIC_BUTTON_RIGHT;
@@ -168,33 +185,41 @@ static bool srcKeys(int s, SrcKeys &k)
 			k.left = WPAD_BUTTON_LEFT; k.right = WPAD_BUTTON_RIGHT;
 			k.down = WPAD_BUTTON_DOWN; k.up = WPAD_BUTTON_UP;
 		}
-		return true;
+		k.prev = WPAD_BUTTON_MINUS | WPAD_CLASSIC_BUTTON_FULL_L;
+		k.next = WPAD_BUTTON_PLUS | WPAD_CLASSIC_BUTTON_FULL_R;
+		k.sort = WPAD_BUTTON_1 | WPAD_CLASSIC_BUTTON_ZR;
 	}
-	if (s < Focus::SRC_HID)
+	else if (s < SRC_HID)
 	{
-		k.cur = WUPC_ButtonsHeld(i) | stickWiiUPro(i);
+		k.cur = WUPC_ButtonsHeld(i);
 		k.mask = 0xc0030000;
 		k.left = WPAD_CLASSIC_BUTTON_LEFT; k.right = WPAD_CLASSIC_BUTTON_RIGHT;
 		k.down = WPAD_CLASSIC_BUTTON_DOWN; k.up = WPAD_CLASSIC_BUTTON_UP;
 		k.a = WPAD_CLASSIC_BUTTON_A; k.b = WPAD_CLASSIC_BUTTON_B;
-		return true;
+		k.prev = WPAD_CLASSIC_BUTTON_FULL_L; k.next = WPAD_CLASSIC_BUTTON_FULL_R; k.sort = WPAD_CLASSIC_BUTTON_ZR;
 	}
-	if (s < Focus::SRC_DRC)
+	else if (s < SRC_DRC)
 	{
-		k.cur = hidGcPad[i].button | stickGCHid(&hidGcPad[i], i);
+		k.cur = hidControllerConnected ? ((const PADStatus*)HID_MEM2_PAD_BUFF)[i].button : 0;
 		k.mask = 0x0F;
 		k.left = PAD_BUTTON_LEFT; k.right = PAD_BUTTON_RIGHT; k.down = PAD_BUTTON_DOWN; k.up = PAD_BUTTON_UP;
 		k.a = PAD_BUTTON_A; k.b = PAD_BUTTON_B;
-		return true;
+		k.prev = PAD_TRIGGER_L; k.next = PAD_TRIGGER_R; k.sort = PAD_TRIGGER_R1;
 	}
-	k.cur = WiiDRC_ButtonsHeld() | stickWiiUGamepad();
-	k.mask = 0x0F00;
-	k.left = WIIDRC_BUTTON_LEFT; k.right = WIIDRC_BUTTON_RIGHT; k.down = WIIDRC_BUTTON_DOWN; k.up = WIIDRC_BUTTON_UP;
-	k.a = WIIDRC_BUTTON_A; k.b = WIIDRC_BUTTON_B;
-	return true;
-#else
-	return false;
+	else if (s == SRC_DRC)
+	{
+		k.cur = WiiDRC_ButtonsHeld();
+		k.mask = 0x0F00;
+		k.left = WIIDRC_BUTTON_LEFT; k.right = WIIDRC_BUTTON_RIGHT; k.down = WIIDRC_BUTTON_DOWN; k.up = WIIDRC_BUTTON_UP;
+		k.a = WIIDRC_BUTTON_A; k.b = WIIDRC_BUTTON_B;
+		k.prev = WIIDRC_BUTTON_ZL; k.next = WIIDRC_BUTTON_ZR;
+	}
 #endif
+	else
+		return false;
+	/* The stick in this family's D-pad bits (a Nunchuk's in the Wii Remote's, a Classic's in its own) */
+	k.cur |= stickBits(stickDpad(s), k.up, k.down, k.left, k.right);
+	return true;
 }
 
 Focus::Focus()
@@ -272,8 +297,6 @@ bool Focus::pointAt(int source, Component* button)
 void Focus::updateFocus()
 {
 #ifdef HW_RVL
-	WPADData* wiiPad = Input::getInstance().getWpad();
-	PADStatus* hidGcPad = (PADStatus*)(HID_MEM2_PAD_BUFF); //PadBuff
 	if (hidControllerConnected)
 	{
 		HidFormatData();
@@ -344,17 +367,9 @@ void Focus::updateFocus()
 		}
 	}
 
-	SrcKeys k;
 	if(clearInput)
 	{
-		for (int s=0; s<NUM_SRC; s++)
-		{
-#ifdef HW_RVL
-			if (srcKeys(s, k, wiiPad, hidGcPad)) prevKeys[s] = k.cur;
-#else
-			if (srcKeys(s, k)) prevKeys[s] = k.cur;
-#endif
-		}
+		forEachSource([this](int s, const SrcKeys &k) { prevKeys[s] = k.cur; });
 		clearInput = false;
 	}
 
@@ -362,13 +377,10 @@ void Focus::updateFocus()
 
 	int repHeld = 0;
 	bool changed = false;
+	SrcKeys k;
 	for (int s=0; s<NUM_SRC; s++)
 	{
-#ifdef HW_RVL
-		if (!srcKeys(s, k, wiiPad, hidGcPad)) continue;
-#else
-		if (!srcKeys(s, k)) continue;
-#endif
+		if (!srcHeld(s, k)) continue;
 		if (!repHeld)
 		{	/* Up or Down held on this controller */
 			const u32 g = k.cur & k.mask;

@@ -51,8 +51,6 @@
 #include "../../core/psxcommon.h"
 #include "../../core/cdriso.h"   /* cdrIsoLoadError: why an image would not open */
 
-#include "../../wii/HidController/KernelHID.h"
-
 extern "C" {
 #include "../../wii/fileBrowser/fileBrowser.h"
 #include "../../wii/fileBrowser/fileBrowser-libfat.h"
@@ -480,31 +478,19 @@ static void fbStripStep(int dir)
 		fbRecentSetFilter(-1);		/* Recent: stepping back past the first letter clears the filter */
 }
 
-/* The C stick, edge-triggered with a repeat while held (20 frames, then every 6). */
+/* The right (C) stick of any controller, edge-triggered with a repeat while held (20 frames, then every 6).
+ * Each family's push is its own (Focus::srcStripPush). */
 static void fbPollCStick(void)
 {
 	int dir = 0;
-	for (int i = 0; i < 4 && !dir; i++)
+	for (int s = 0; s < menu::Focus::NUM_SRC && !dir; s++)
 	{
-		const int x = PAD_SubStickX(i);
-		if (x >= 48) dir = 1; else if (x <= -48) dir = -1;
-	}
-#ifdef HW_RVL
-	WPADData *w = menu::Input::getInstance().getWpad();
-	for (int i = 0; i < 4 && !dir; i++)
-	{
-		if (w[i].err != WPAD_ERR_NONE || w[i].exp.type != WPAD_EXP_CLASSIC)
+		float x, y;
+		if (!menu::Focus::srcStick(s, true, &x, &y))
 			continue;
-		const float x = w[i].exp.classic.rjs.mag * sinf(w[i].exp.classic.rjs.ang * 3.14159265f / 180.0f);
-		if (x > 0.45f) dir = 1; else if (x < -0.45f) dir = -1;
+		const float push = menu::Focus::srcStripPush(s);
+		if (x > push) dir = 1; else if (x < -push) dir = -1;
 	}
-	PADStatus *hid = (PADStatus*)(HID_MEM2_PAD_BUFF);
-	for (int i = 0; i < 4 && !dir && hidControllerConnected; i++)
-	{
-		const int x = hid[i].substickX;
-		if (x >= 43) dir = 1; else if (x <= -43) dir = -1;
-	}
-#endif
 	static int held, frames;
 	if (!dir) { held = 0; frames = 0; return; }
 	if (dir != held) { held = dir; frames = 0; fbStripStep(dir); return; }
