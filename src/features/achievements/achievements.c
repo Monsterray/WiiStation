@@ -24,6 +24,7 @@
 #include "achievements.h"
 #include "../disc/cd_formats.h"
 #include "../../wii/perf_prof.h"
+#include "../../wii/ws_file.h"   /* ws_file_read: the set file */
 #include "ach_progress.h"
 #include "ach_boards.h"
 #include "../../../deps/rcheevos/include/rc_runtime.h"
@@ -1098,26 +1099,17 @@ static char *trim(char *s)
  * digest/digest_text, and the journal path in log_path. NULL when any of that fails. */
 static char *read_set(void)
 {
-    FILE *f;
     char *data;
-    long size;
+    size_t size;
     md5_state_t md5;
     unsigned i;
     int n;
-    f = fopen(achievementFile, "rb");
-    if (!f) return NULL;
-    if (fseek(f, 0, SEEK_END) || (size = ftell(f)) <= 0 || size > MAX_SET_SIZE || fseek(f, 0, SEEK_SET) ||
-        !(data = malloc((size_t)size + 1))) {
-        fclose(f);
-        return NULL;
-    }
-    if (fread(data, 1, (size_t)size, f) != (size_t)size || memchr(data, 0, (size_t)size)) {
-        fclose(f);
+    data = ws_file_read(achievementFile, 1, MAX_SET_SIZE, &size, WS_FILE_NUL);
+    if (!data) return NULL;
+    if (memchr(data, 0, size)) {
         free(data);
         return NULL;
     }
-    fclose(f);
-    data[size] = 0;
     md5_init(&md5);
     md5_append(&md5, (const unsigned char *)data, (int)size);
     md5_finish(&md5, digest);

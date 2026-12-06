@@ -14,6 +14,8 @@
 #define WS_MKDIR(p) mkdir((p), 0777)
 #endif
 #ifdef HW_RVL
+#include <stdbool.h>   /* mem2_manager.h's own declarations need these */
+#include <stdint.h>
 #include "mem2_manager.h"
 #endif
 

@@ -34,6 +34,7 @@
 #include <stdbool.h>
 #include "../../wii/mem2_manager.h"   /* the pool and the decode buffers: MEM2 (MEM1 is the emulator's) */
 #include "../../wii/ws_paths.h"       /* WS_ACH_BADGES_DIR, ws_pathf */
+#include "../../wii/ws_file.h"        /* ws_file_read, ws_file_write_atomic, ws_mkdirs */
 
 extern void SysPrintf(const char *fmt, ...);
 
@@ -75,9 +76,9 @@ static u32 now_ms(void) { return (u32)ticks_to_millisecs(SYS_Time()); }
 static int key_eq(const Key *a, const Key *b) { return a->locked == b->locked && !strcmp(a->name, b->name); }
 
 /* 0 when the path does not fit: out is then "", which opens and removes nothing */
-static int key_path(const Key *k, const char *ext, char *out, size_t n)
+static int key_path(const Key *k, char *out, size_t n)
 {
-	return ws_pathf(out, n, WS_ACH_BADGES_DIR "%s%s.png%s", k->name, k->locked ? "_lock" : "", ext);
+	return ws_pathf(out, n, WS_ACH_BADGES_DIR "%s%s.png", k->name, k->locked ? "_lock" : "");
 }
 
 static int is_failed(const Key *k)
@@ -188,56 +189,29 @@ static int decode_into(const Key *k, const u8 *png_data, size_t len, Entry **mad
 	return 1;
 }
 
-/* the file on the card; NULL if there is none (or it is not the size of a badge) */
+/* the file on the card; NULL if there is none (or it is not the size of a badge). A write cut
+ * off before its rename is finished first (one more stat, only when the file is missing). */
 static u8 *read_file(const char *path, size_t *len)
 {
-	FILE *f = fopen(path, "rb");
-	long n;
-	u8 *buf = NULL;
-	if (!f) return NULL;
-	if (fseek(f, 0, SEEK_END) == 0 && (n = ftell(f)) > 0 && n <= MAX_PNG && fseek(f, 0, SEEK_SET) == 0 &&
-	    (buf = _mem2_malloc((size_t)n))) {
-		if (fread(buf, 1, (size_t)n, f) == (size_t)n) {
-			*len = (size_t)n;
-		} else {
-			_mem2_free(buf);
-			buf = NULL;
-		}
-	}
-	fclose(f);
-	return buf;
+	return ws_file_read(path, 1, MAX_PNG, len, WS_FILE_MEM2 | WS_FILE_RECOVER);
 }
 
-/* the temp file + rename way: a power cut leaves no half file under the real name */
+/* the temp file + rename way (ws_file.h): a power cut leaves no half file under the real name */
 static void write_file(const Key *k, const u8 *d, size_t len)
 {
 	static int dirs;
-	char path[160], tmp[168];
-	FILE *f;
+	char path[160];
+	int r;
 	if (!dirs) {
-		mkdir(WS_SD, 0777);
-		mkdir(WS_ACH, 0777);
-		mkdir(WS_ACH_BADGES, 0777);
+		ws_mkdirs(WS_ACH_BADGES_DIR);
 		dirs = 1;
 	}
-	if (!key_path(k, "", path, sizeof path) || !key_path(k, ".tmp", tmp, sizeof tmp)) {
+	if (!key_path(k, path, sizeof path)) {
 		SysPrintf("Achievements: badge cache: name too long: %s\n", k->name);
 		return;
 	}
-	f = fopen(tmp, "wb");
-	if (!f) { SysPrintf("Achievements: badge cache: cannot write %s\n", tmp); return; }
-	if (fwrite(d, 1, len, f) != len) {
-		fclose(f);
-		remove(tmp);
-		SysPrintf("Achievements: badge cache: short write %s\n", tmp);
-		return;
-	}
-	fclose(f);
-	remove(path);   /* FAT: rename does not replace */
-	if (rename(tmp, path) != 0) {
-		remove(tmp);
-		SysPrintf("Achievements: badge cache: cannot rename %s\n", tmp);
-	}
+	if ((r = ws_file_write_atomic(path, d, len)) != 0)
+		SysPrintf("Achievements: badge cache: cannot %s %s\n", r == -2 ? "rename the new file to" : "write", path);
 }
 
 static void on_done(const rc_api_server_response_t *resp, void *data);
@@ -290,7 +264,7 @@ static void on_done(const rc_api_server_response_t *resp, void *data)
 			write_file(&k, body, len);
 			if (!decode_into(&k, body, len, &made)) {
 				char path[160];
-				if (key_path(&k, "", path, sizeof path))
+				if (key_path(&k, path, sizeof path))
 					remove(path);
 				mark_failed(&k, "cannot decode the PNG");
 			}
@@ -325,7 +299,7 @@ int ach_badge_get(const char *badge_name, int locked, GXTexObj *out)
 	if (loaded_once && now_ms() - last_load_ms < LOAD_GAP_MS) return 0;
 	loaded_once = 1;
 	last_load_ms = now_ms();
-	file = key_path(&k, "", path, sizeof path) ? read_file(path, &len) : NULL;
+	file = key_path(&k, path, sizeof path) ? read_file(path, &len) : NULL;
 	if (file) {
 		int ok = png_ok(file, len);
 		Entry *made = NULL;

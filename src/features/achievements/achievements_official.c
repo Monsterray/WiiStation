@@ -43,6 +43,7 @@
 #include "ach_ra_cache.h"
 #include "../players/players.h"
 #include "../../wii/mem2_manager.h"
+#include "../../wii/ws_file.h"   /* ws_atomic_commit, ws_file_read, ws_file_write_atomic, ws_mkdirs */
 #include <dirent.h>
 #include <time.h>
 #include <sys/stat.h>
@@ -494,25 +495,23 @@ static int read_account(const char *path, char *user, size_t user_size, char *se
 }
 
 /* After a password login: User= and Token= only. Written to a new file first, so a power cut
- * leaves either the old file or the new one. */
+ * leaves either the old file or the new one (ws_atomic_commit; the temp is ".new", which
+ * read_account and scripts/ra_setup.py know, not ws_file's ".tmp"). */
 static void store_token(const char *path, const char *user, const char *token)
 {
 	char temp[ACCOUNT_PATH + 8];
 	FILE *f;
-	int ok;
-	if (!temp_path(path, temp, sizeof temp) || !(f = fopen(temp, "w"))) {
-		SysPrintf("Achievements: cannot write the account file; the password stays in it\n");
-		return;
+	int r = -1;
+	if (temp_path(path, temp, sizeof temp) && (f = fopen(temp, "w"))) {
+		if (fprintf(f, "User=%s\nToken=%s\n", user, token) <= 0) {
+			fclose(f);
+			remove(temp);
+		} else
+			r = ws_atomic_commit(f, temp, path);
 	}
-	ok = fprintf(f, "User=%s\nToken=%s\n", user, token) > 0;
-	ok = (fclose(f) == 0) && ok;
-	if (!ok) {
-		remove(temp);
+	if (r == -1)
 		SysPrintf("Achievements: cannot write the account file; the password stays in it\n");
-		return;
-	}
-	remove(path);
-	if (rename(temp, path) != 0)
+	else if (r)
 		SysPrintf("Achievements: the account file is %s until the next login\n", temp);
 }
 
@@ -528,48 +527,23 @@ static uint32_t read_memory(uint32_t address, uint8_t *buffer, uint32_t size, rc
 
 typedef struct { rc_client_server_callback_t done; void *data; int kind; char file[ACH_CACHE_PATH]; } local_call_t;
 
-/* The whole file, in MEM2 (a set can be hundreds of KB); NULL when it is not there */
+/* The whole file, in MEM2 (a set can be hundreds of KB), with a NUL after it; NULL when it is
+ * not there. A save cut off before its rename (cache_write) is finished first. */
 static char *cache_read(const char *path, size_t *len)
 {
-	FILE *f = fopen(path, "rb");
-	long size;
-	char *body = NULL;
-	if (!f) return NULL;
-	if (!fseek(f, 0, SEEK_END) && (size = ftell(f)) > 0 && size <= ACH_CACHE_MAX && !fseek(f, 0, SEEK_SET) &&
-	    (body = _mem2_malloc((uint32_t)size + 1))) {
-		if (fread(body, 1, (size_t)size, f) == (size_t)size) {
-			body[size] = 0;
-			*len = (size_t)size;
-		} else {
-			_mem2_free(body);
-			body = NULL;
-		}
-	}
-	fclose(f);
-	return body;
+	return ws_file_read(path, 1, ACH_CACHE_MAX, len, WS_FILE_MEM2 | WS_FILE_NUL | WS_FILE_RECOVER);
 }
 
-/* Through a temp file and a rename, as the account file: a power cut leaves the old copy or the new */
+/* Through a temp file and a rename (ws_file.h): a power cut leaves the old copy or the new */
 static void cache_write(const char *path, const char *body, size_t len)
 {
-	char temp[ACH_CACHE_PATH + 8];
-	FILE *f;
-	int ok;
-	mkdir(WS_ACH_RA_CACHE, 0777);
-	if (!temp_path(path, temp, sizeof temp) || !(f = fopen(temp, "wb"))) {
+	int r;
+	ws_mkdirs(WS_ACH_RA_CACHE_DIR);
+	r = ws_file_write_atomic(path, body, len);
+	if (r == -1)
 		SysPrintf("Achievements: Local: cannot save the set on the card\n");
-		return;
-	}
-	ok = fwrite(body, 1, len, f) == len;
-	ok = (fclose(f) == 0) && ok;
-	if (!ok) {
-		remove(temp);
-		SysPrintf("Achievements: Local: cannot save the set on the card\n");
-		return;
-	}
-	remove(path);
-	if (rename(temp, path) != 0)
-		SysPrintf("Achievements: Local: the saved set is %s until the next save\n", temp);
+	else if (r)
+		SysPrintf("Achievements: Local: the saved set is %s.tmp until it is read again\n", path);
 	else
 		SysPrintf("Achievements: Local: the set is saved on the card (%u bytes)\n", (unsigned)len);
 }
@@ -1058,7 +1032,7 @@ static void local_begin(const rc_client_game_t *g)
 	uint32_t b, i;
 	if (!local_planned || !g || !ach_ra_journal_path(g->id, journal, sizeof journal)) return;
 	ach_ra_digest(g->id, digest);
-	mkdir(WS_ACH_RA_LOCAL, 0777);
+	ws_mkdirs(WS_ACH_RA_LOCAL_DIR);
 	if (!achievements_ra_begin(digest, journal, !demoted && !local_mode, NULL, demoted ? want_key : "", demoted ? demote_reason : ""))
 		return;
 	l = rc_client_create_achievement_list(client,
@@ -1119,7 +1093,7 @@ static void game_loaded_cb(int result, const char *error, rc_client_t *c, void *
 	          rc_client_get_unpromoted_enabled(client) ? ", Unofficial" : "");
 	list_stale = 1;
 	had_build();
-	mkdir(WS_ACH_BOARDS, 0777);
+	ws_mkdirs(WS_ACH_BOARDS_DIR);
 	{
 		char path[96];
 		if (g && ach_boards_path(g->id, path, sizeof path)) achievements_boards_open(path);

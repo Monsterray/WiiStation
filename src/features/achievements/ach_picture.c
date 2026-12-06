@@ -11,6 +11,7 @@
 #include "ach_picture.h"
 #include "ach_badge_conv.h"
 #include "../../wii/mem2_manager.h"
+#include "../../wii/ws_file.h"   /* ws_file_read */
 
 #define MAX_FILE (1024 * 1024)   /* a bigger file is not one of ours */
 #define MAX_SIDE 1024
@@ -26,25 +27,16 @@ void ach_picture_free(void)
 int ach_picture_load(const char *path, GXTexObj *out)
 {
 	static const u8 sig[8] = { 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n' };
-	FILE *f;
-	long n;
-	u8 *file = NULL, *rgba;
+	size_t n;
+	u8 *file, *rgba;
 	png_image im;
 	ach_picture_free();
-	if (!(f = fopen(path, "rb"))) return 0;
-	if (fseek(f, 0, SEEK_END) == 0 && (n = ftell(f)) > 8 && n <= MAX_FILE && fseek(f, 0, SEEK_SET) == 0 &&
-	    (file = _mem2_malloc((size_t)n))) {
-		if (fread(file, 1, (size_t)n, f) != (size_t)n) {
-			_mem2_free(file);
-			file = NULL;
-		}
-	}
-	fclose(f);
-	if (!file) return 0;
+	/* no WS_FILE_RECOVER: ach_shot's worker may be writing this very file's tmp right now */
+	if (!(file = ws_file_read(path, 9, MAX_FILE, &n, WS_FILE_MEM2))) return 0;
 	if (memcmp(file, sig, sizeof sig)) { _mem2_free(file); return 0; }
 	memset(&im, 0, sizeof im);
 	im.version = PNG_IMAGE_VERSION;
-	if (!png_image_begin_read_from_memory(&im, file, (size_t)n) || !im.width || !im.height ||
+	if (!png_image_begin_read_from_memory(&im, file, n) || !im.width || !im.height ||
 	    im.width > MAX_SIDE || im.height > MAX_SIDE) {
 		png_image_free(&im);
 		_mem2_free(file);

@@ -31,6 +31,7 @@
 #include "../../wii/perf_prof.h"
 #include "achievements.h"
 #include "../../wii/mem2_manager.h"
+#include "../../wii/ws_file.h"   /* ws_file_write_atomic, ws_mkdirs */
 
 extern void SysPrintf(const char *fmt, ...);
 
@@ -110,32 +111,21 @@ static void z_free(void *opaque, void *p) { (void)opaque; (void)p; }
 
 static void write_file(Job *j)
 {
-	char dir[96], path[112], tmp[120];
+	char path[112];
 	FILE *f;
 	u64 t0 = gettime();
 	j->result = R_FAILED;
 	if (!ach_shot_path(j->set, j->id, path, sizeof path)) return;
-	mkdir(WS_SD, 0777);
-	mkdir(WS_ACH, 0777);
-	mkdir(WS_ACH_SHOTS, 0777);
-	if (!ws_pathf(dir, sizeof dir, WS_ACH_SHOTS_DIR "%s", j->set)) return;
-	mkdir(dir, 0777);
+	ws_mkdirs(path);   /* shots/ and shots/<set>/ */
 	if ((f = fopen(path, "rb"))) {   /* the first picture stays */
 		fclose(f);
 		j->result = R_EXISTS;
 		goto done;
 	}
-	snprintf(tmp, sizeof tmp, "%s.tmp", path);
-	if (!(f = fopen(tmp, "wb"))) goto done;
-	if (fwrite(j->out, 1, j->png_len, f) != j->png_len) {
-		fclose(f);
-		remove(tmp);
+	/* a temp file and a rename (ws_file.h): no half picture under the real name. A failed
+	 * rename keeps the tmp; the next unlock of this id writes it again. */
+	if (ws_file_write_atomic(path, j->out, j->png_len))
 		goto done;
-	}
-	if (fclose(f) != 0 || rename(tmp, path) != 0) {
-		remove(tmp);
-		goto done;
-	}
 	j->result = R_SAVED;
 done:
 	j->write_us = us_since(t0);
