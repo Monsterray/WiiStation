@@ -111,8 +111,9 @@ static void z_free(void *opaque, void *p) { (void)opaque; (void)p; }
 
 static void write_file(Job *j)
 {
-	char path[112];
+	char path[112], tmp[120];
 	FILE *f;
+	int r;
 	u64 t0 = gettime();
 	j->result = R_FAILED;
 	if (!ach_shot_path(j->set, j->id, path, sizeof path)) return;
@@ -123,9 +124,13 @@ static void write_file(Job *j)
 		goto done;
 	}
 	/* a temp file and a rename (ws_file.h): no half picture under the real name. A failed
-	 * rename keeps the tmp; the next unlock of this id writes it again. */
-	if (ws_file_write_atomic(path, j->out, j->png_len))
+	 * rename removes the tmp too: ach_picture_load never adopts it (this worker may be writing
+	 * it), so it would only be left behind; the next unlock of this id writes the picture again. */
+	if ((r = ws_file_write_atomic(path, j->out, j->png_len)) != 0) {
+		if (r == -2 && snprintf(tmp, sizeof tmp, "%s.tmp", path) < (int)sizeof tmp)
+			remove(tmp);
 		goto done;
+	}
 	j->result = R_SAVED;
 done:
 	j->write_us = us_since(t0);
