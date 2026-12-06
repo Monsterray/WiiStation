@@ -13,14 +13,15 @@ reads it, and the next run replaces it). Saves, button configs
 import fnmatch, os, pathlib, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from result_files import names, series  # noqa: E402
 from wii_targets import bench_wii, card_ls, hbc, parser, refuse_production  # noqa: E402
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
-LOGS = ["perf.log", "hb.log", "dvd.log", "tty.log", "lab.log", "atrace.log", "ptrace.log",
-        "vramio.log", "menu.log", "menu_crumb.log", "pcring.log", "emu.log", "smbtrace.log", "padtrace.csv", "quit.log"]
-DUMPS = ["vram.bin", "vram_*.bin", "vsig_*.bin", "vtl_*.bin", "hprof_*.bin", "aq_*.bin", "xfb.bin", "xfb_*.bin"]
-INPUTS = ["autoboot.txt", "autoboot.txt.disabled", "autoinput.txt", "crashtest.txt", "hangtest.txt"]
-STALE = ["settingsRX2022.cfg"]
+# what it deletes: the "clean" rows of scripts/result_files.py (logs, dumps, run inputs, stale files), and every
+# number of their series (vram_*.bin also takes the tagged dumps vram_gNN.bin, xfb_*.bin the xfb_gNN.bin)
+NAMES = set(names("clean"))
+LOGS = [n for n in names("clean") if n.endswith((".log", ".csv"))]   # the ones WiiStation writes itself (wii_lab.py)
+DUMPS =[f"{prefix}_*.bin" for prefix, _, _ in series("clean")]
 
 
 PENDING = pathlib.Path.home() / ".wiistation_pending_clean.json"   # {wii ip: [paths under sd:/wiistation]}
@@ -87,8 +88,7 @@ def doomed(files):
     scripts = {p.name for p in (REPO / "scripts/autoinput").glob("*.txt")}
     out = []
     for name, size in sorted(files.items()):
-        if (name in LOGS or name in INPUTS or name in STALE or name in scripts
-                or any(fnmatch.fnmatch(name, p) for p in DUMPS)):
+        if name in NAMES or name in scripts or any(fnmatch.fnmatch(name, p) for p in DUMPS):
             out.append(name)
     return out
 

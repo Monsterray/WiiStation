@@ -438,91 +438,23 @@ CARD="$PROFILE/Load/WiiSD.raw"
 sdget() {
   "$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/$1" "$2" || "$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/debuglogs/$1" "$2"
 }
-# Everything is read in one process (scripts/sdimage_collect.py); WSX_SD_FULL=1 keeps one process per file.
-if [ -z "${WSX_SD_FULL:-}" ]; then
-  COLLECTED=$("$PYTHON" "$SP/sdimage_collect.py" "$(wp "$CARD")" "$(wp "$OUT")" 2>/dev/null)
-  has() { case $'\n'"$COLLECTED"$'\n' in *$'\n'"$1"$'\n'*) return 0;; esac; return 1; }
-  has perf.log && echo "$OUT/perf.log: $(stat -c %s "$OUT/perf.log") bytes"
-  has vramio.log && [ -s "$OUT/vramio.log" ] && echo "vramio: $(sed -n 2p "$OUT/vramio.log" | sed 's/^# //'), $(grep -vc '^#' "$OUT/vramio.log") lines"
-  has usbpad.log && [ -s "$OUT/usbpad.log" ] && echo "usbpad: $(wc -l < "$OUT/usbpad.log") lines"
-  has tty.log && [ -s "$OUT/tty.log" ] && echo "tty: $(wc -l < "$OUT/tty.log") lines"
-  has shots && echo "shots: $(ls "$OUT/shots" | wc -l) picture(s)"
-  has screenshots && echo "screenshots: $(ls "$OUT/screenshots" | wc -l) picture(s)"
-  ls "$OUT"/vtl_*.bin >/dev/null 2>&1 && echo "vtl: $(ls "$OUT"/vtl_*.bin | wc -l) timeline(s)"
-  ls "$OUT"/xfb_*.bin >/dev/null 2>&1 && echo "xfb: $(ls "$OUT"/xfb_*.bin | wc -l) picture(s)"
-  ls "$OUT"/hprof_*.bin >/dev/null 2>&1 && echo "hprof: $(ls "$OUT"/hprof_*.bin | wc -l) profile(s)"
-  ls "$OUT"/vram_[0-9]*.bin >/dev/null 2>&1 && echo "vram-snaps: $(ls "$OUT"/vram_[0-9]*.bin | wc -l) snapshot(s)"
-  has atrace.log && [ -s "$OUT/atrace.log" ] && echo "atrace: $(wc -l < "$OUT/atrace.log") lines"
-  has xfb.bin && [ -s "$OUT/xfb.bin" ] && echo "xfb: $(wc -c < "$OUT/xfb.bin") bytes"
-  has pcring.log && [ -s "$OUT/pcring.log" ] && echo "pcring: $(head -1 "$OUT/pcring.log")"
-else
-  if [ -n "${SEVENZIP:-}" ]; then "$SEVENZIP" e -y -o"$OUT" "$CARD" 'wiistation/vram.bin' >/dev/null 2>&1 || echo "7z extract failed"
-  else echo "SEVENZIP is not set: vram.bin not extracted (python scripts/tools.py setup, SETUP.md, extras)"; fi
-  "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/perf.log "$OUT/perf.log" 2>&1 | tail -1
-  # 7-Zip handed back a stale ptrace.log after a rewrite; our own FAT reader does not
-  sdget ptrace.log "$OUT/ptrace.log" >/dev/null 2>&1
-  # the seats the Players menu wrote when it closed (5.18.2)
-  "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/players.ini "$OUT/players.ini" >/dev/null 2>&1
-  # VRAM transfers of the whole run (C0 reads, A0 loads, 80 moves, readback outcomes), repeats merged
-  sdget vramio.log "$OUT/vramio.log" >/dev/null 2>&1 && [ -s "$OUT/vramio.log" ] && echo "vramio: $(sed -n 2p "$OUT/vramio.log" | sed 's/^# //'), $(grep -vc '^#' "$OUT/vramio.log") lines"
-  # the USB Pad Test page's log (Settings > Input > Test USB Pad; scripts/usbpad_read.py)
-  "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/usbpad.log "$OUT/usbpad.log" >/dev/null 2>&1 && [ -s "$OUT/usbpad.log" ] && echo "usbpad: $(wc -l < "$OUT/usbpad.log") lines"
-  # what each port handed the PlayStation, one line per change (debug builds; scripts/padtest.py)
-  sdget padtrace.csv "$OUT/padtrace.csv" >/dev/null 2>&1
-  # the run's console text (SysPrintf: a PS1 program's printf under the HLE BIOS), debug builds
-  sdget tty.log "$OUT/tty.log" >/dev/null 2>&1 && [ -s "$OUT/tty.log" ] && echo "tty: $(wc -l < "$OUT/tty.log") lines"
-  # the unlock pictures the run's achievements took (src/features/achievements/ach_shot.c): PNGs in files/shots/, <set id>_<achievement id>.png
-  "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/achievements/shots "$OUT/shots" >/dev/null 2>&1 && echo "shots: $(ls "$OUT/shots" | wc -l) picture(s)"
-  # the screenshots the run took (src/wii/screenshot.c, the Shot combination): PNGs in screenshots/, <CdromId>_<n>.png
-  "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/screenshots "$OUT/screenshots" >/dev/null 2>&1 && echo "screenshots: $(ls "$OUT/screenshots" | wc -l) picture(s)"
-  # the per-vblank timelines of a chain (debug builds; scripts/vtl_view.py)
-  for i in $(seq -w 1 64); do
-    sdget "vtl_$i.bin" "$OUT/vtl_$i.bin" >/dev/null 2>&1 || break
-  done
-  ls "$OUT"/vtl_*.bin >/dev/null 2>&1 && echo "vtl: $(ls "$OUT"/vtl_*.bin | wc -l) timeline(s)"
-  # the per-vblank guest signatures (debug builds; scripts/vsig_cmp.py)
-  for i in $(seq -w 1 64); do
-    sdget "vsig_$i.bin" "$OUT/vsig_$i.bin" >/dev/null 2>&1 || break
-  done
-  # the presented frames per chained game (gate and cov builds, "FRM2": src/wii/perf_prof.c; scripts/abcmp.py)
-  for i in $(seq -w 1 64); do
-    sdget "frm_$i.bin" "$OUT/frm_$i.bin" >/dev/null 2>&1 || break
-  done
-  # block coverage per chained game (PROBES=cov builds; scripts/cov_report.py)
-  # (a game that failed to load leaves a gap: stop after three misses in a row, not the first)
-  miss=0
-  for i in $(seq -w 1 64); do
-    if sdget "cov_$i.bin" "$OUT/cov_$i.bin" >/dev/null 2>&1; then miss=0
-    else miss=$((miss + 1)); [ $miss -ge 3 ] && break; fi
-  done
-  # the output driver's requests per chained game (debug builds; scripts/aq_cmp.py)
-  for i in $(seq -w 1 64); do
-    sdget "aq_$i.bin" "$OUT/aq_$i.bin" >/dev/null 2>&1 || break
-  done
-  # the TV pictures of "xfb <vblank>" lines (debug builds; scripts/xfb2png.py)
-  for i in $(seq -w 1 99); do
-    sdget "xfb_$i.bin" "$OUT/xfb_$i.bin" >/dev/null 2>&1 || break
-  done
-  ls "$OUT"/xfb_*.bin >/dev/null 2>&1 && echo "xfb: $(ls "$OUT"/xfb_*.bin | wc -l) picture(s)"
-  # the sampling profiles (PROBES=hprof builds; scripts/hprof_view.py)
-  for i in $(seq -w 1 16); do
-    "$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/hprof_$i.bin" "$OUT/hprof_$i.bin" >/dev/null 2>&1 || break
-  done
-  ls "$OUT"/hprof_*.bin >/dev/null 2>&1 && echo "hprof: $(ls "$OUT"/hprof_*.bin | wc -l) profile(s)"
-  # per-game VRAM snapshots, up to CHAIN_MAX (64) (PadTest DX matrix writes wiistation/vram_NN.bin;
-  # scripts/padtest_dx.py judge reads them from the run dir). Without this loop
-  # the matrix always scores 0/12: nothing else collects them.
-  for i in $(seq -w 1 64); do
-    "$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/vram_$i.bin" "$OUT/vram_$i.bin" >/dev/null 2>&1 || break
-  done
-  ls "$OUT"/vram_[0-9]*.bin >/dev/null 2>&1 && echo "vram-snaps: $(ls "$OUT"/vram_[0-9]*.bin | wc -l) snapshot(s)"
-  # audio timeline (debug build, 'atrace <vblank>' in autoinput.txt); absent in most runs
-  sdget atrace.log "$OUT/atrace.log" >/dev/null 2>&1 && [ -s "$OUT/atrace.log" ] && echo "atrace: $(wc -l < "$OUT/atrace.log") lines"
-  # the front XFB a scheduled `dump` wrote (scripts/xfb2png.py; XFB_RAM=1 for the real TV image)
-  sdget xfb.bin "$OUT/xfb.bin" >/dev/null 2>&1 && [ -s "$OUT/xfb.bin" ] && echo "xfb: $(wc -c < "$OUT/xfb.bin") bytes"
-fi
-# the interpreter's PC ring (psxinterpreter.c), written once if the PC leaves code
-[ -n "${WSX_SD_FULL:-}" ] && sdget pcring.log "$OUT/pcring.log" >/dev/null 2>&1 && [ -s "$OUT/pcring.log" ] && echo "pcring: $(head -1 "$OUT/pcring.log")"
+# Everything is read in one process: scripts/sdimage_collect.py, which takes the "sd" rows of scripts/result_files.py
+# (it prints what it wrote). The same with WSX_SD_FULL=1: the old one-process-per-file copy of it is gone.
+COLLECTED=$("$PYTHON" "$SP/sdimage_collect.py" "$(wp "$CARD")" "$(wp "$OUT")" 2>/dev/null)
+has() { case $'\n'"$COLLECTED"$'\n' in *$'\n'"$1"$'\n'*) return 0;; esac; return 1; }
+has perf.log && echo "$OUT/perf.log: $(stat -c %s "$OUT/perf.log") bytes"
+has vramio.log && [ -s "$OUT/vramio.log" ] && echo "vramio: $(sed -n 2p "$OUT/vramio.log" | sed 's/^# //'), $(grep -vc '^#' "$OUT/vramio.log") lines"
+has usbpad.log && [ -s "$OUT/usbpad.log" ] && echo "usbpad: $(wc -l < "$OUT/usbpad.log") lines"
+has tty.log && [ -s "$OUT/tty.log" ] && echo "tty: $(wc -l < "$OUT/tty.log") lines"
+has shots && echo "shots: $(ls "$OUT/shots" | wc -l) picture(s)"
+has screenshots && echo "screenshots: $(ls "$OUT/screenshots" | wc -l) picture(s)"
+ls "$OUT"/vtl_*.bin >/dev/null 2>&1 && echo "vtl: $(ls "$OUT"/vtl_*.bin | wc -l) timeline(s)"
+ls "$OUT"/xfb_*.bin >/dev/null 2>&1 && echo "xfb: $(ls "$OUT"/xfb_*.bin | wc -l) picture(s)"
+ls "$OUT"/hprof_*.bin >/dev/null 2>&1 && echo "hprof: $(ls "$OUT"/hprof_*.bin | wc -l) profile(s)"
+ls "$OUT"/vram_[0-9]*.bin >/dev/null 2>&1 && echo "vram-snaps: $(ls "$OUT"/vram_[0-9]*.bin | wc -l) snapshot(s)"
+has atrace.log && [ -s "$OUT/atrace.log" ] && echo "atrace: $(wc -l < "$OUT/atrace.log") lines"
+has xfb.bin && [ -s "$OUT/xfb.bin" ] && echo "xfb: $(wc -c < "$OUT/xfb.bin") bytes"
+has pcring.log && [ -s "$OUT/pcring.log" ] && echo "pcring: $(head -1 "$OUT/pcring.log")"
 # the play build's folder (src/wii/play_log.c): .runs/NAME/debuglogs/, read with scripts/play_logs.py
 mkdir -p "$OUT/debuglogs"
 if ! "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/debuglogs/play.log "$OUT/debuglogs/play.log" >/dev/null 2>&1; then

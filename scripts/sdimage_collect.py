@@ -2,13 +2,13 @@
 """sdimage_collect.py IMAGE OUTDIR
 
 Everything dolphin_run.sh collects from a run's SD card image, in ONE process: the image is opened once and
-wiistation/ is listed once, where the old collect step started a Python process per file (about 70 of them for a
-nine-game chain, 7 to 24 s). Same files, same names, same rules as that step:
-  single files   perf.log ptrace.log players.ini vramio.log usbpad.log padtrace.csv tty.log atrace.log xfb.bin
-                 pcring.log vram.bin
+wiistation/ is listed once (a Python process per file took 7 to 24 s for a nine-game chain). What it takes is the
+"sd" rows of scripts/result_files.py:
+  single files   perf.log vramio.log ptrace.log atrace.log tty.log xfb.bin vram.bin players.ini usbpad.log
+                 padtrace.csv pcring.log
   folders        achievements/shots -> shots/, screenshots -> screenshots/  (flattened as <subdir>_<name>)
   numbered       vtl_NN vsig_NN frm_NN aq_NN vram_NN (NN = 01..64), cov_NN (three missing in a row end it), xfb_NN
-                 (01..99), hprof_NN (01..16); each series ends at its first missing number, like the shell loops
+                 (01..99), hprof_NN (01..16); each series ends at its first missing number
   each file is read from wiistation/, or from wiistation/debuglogs/ when it is not there (the play build's
   debug files)
 Prints one line per thing it wrote (its path relative to OUTDIR), and nothing else: dolphin_run.sh reads that list.
@@ -18,12 +18,11 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import result_files  # noqa: E402
 import sdimage_read as sdr  # noqa: E402
 
-SINGLE = ["perf.log", "ptrace.log", "players.ini", "vramio.log", "usbpad.log", "padtrace.csv", "tty.log",
-          "atrace.log", "xfb.bin", "pcring.log", "vram.bin"]
-SERIES = [("vtl", 64, 1), ("vsig", 64, 1), ("frm", 64, 1), ("cov", 64, 3), ("aq", 64, 1), ("xfb", 99, 1),
-          ("hprof", 16, 1), ("vram", 64, 1)]
+SINGLE = result_files.names("sd")
+SERIES = result_files.series("sd")
 
 
 def main():

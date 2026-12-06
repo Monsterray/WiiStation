@@ -12,6 +12,7 @@ import uuid
 import bench_smoke
 from wii_targets import bench_wii
 import chain_table
+from result_files import bench_names
 import vtl_view
 
 
@@ -96,8 +97,7 @@ def execute(client, wii, bundle, inventory=False):
     if 'usb' in before.get('inserted', []): raise RuntimeError('First pilot requires SD-only settings precedence')
     remote = 'sd:/wiistation/bench-' + uuid.uuid4().hex[:12]
     (output / 'remote.txt').write_text(remote)
-    names = ['autoboot.txt','perf.log','tty.log','emu.log','ptrace.log','atrace.log','vramio.log',
-             'padtrace.csv','crumb.log','hb.log','vram_01.bin','vtl_01.bin','vsig_01.bin']
+    names = bench_names(1)
     entries, cut = client.list_dir(wii, 'sd:/wiistation')
     if cut: raise RuntimeError('Incomplete preflight listing')
     existing = {n for _, _, n in entries}
@@ -208,7 +208,8 @@ def main():
     if a.command=='prepare':
         bench_smoke.prepare(a.dol,a.client,a.bundle)
         sources={'profile.json':a.profile,'play.txt':a.input,'disc.cue':a.cue,'bench_gameplay.py':Path(__file__),
-                 'chain_table.py':Path(__file__).with_name('chain_table.py'),'vtl_view.py':Path(__file__).with_name('vtl_view.py')}
+                 'chain_table.py':Path(__file__).with_name('chain_table.py'),'vtl_view.py':Path(__file__).with_name('vtl_view.py'),
+                 'result_files.py':Path(__file__).with_name('result_files.py')}
         m=json.loads((a.bundle/'manifest.json').read_text())
         for name,src in sources.items():
             shutil.copy2(src,a.bundle/name);m['inputs'][name]={'sha256':bench_smoke.digest(a.bundle/name)}

@@ -38,6 +38,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import chainfile  # noqa: E402
+import result_files  # noqa: E402
 import tools  # noqa: E402
 import ws_paths  # noqa: E402
 from wii_targets import (bench_wii, existing_file, hbc, hbc_ready, card_ls, local_ip_towards,  # noqa: E402
@@ -47,18 +48,13 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 # --send-isos sends game folders from the library (scripts/profile.sh, GAME_LIBRARY), as the Dolphin
 # runs stage them; it used to read the user's own Dolphin folder, which lacks the converted formats
 BASE_SETTINGS = "gpuPlugin = 2\nFPS = 1\nPadType1 = 1\nPadAutoAssign = 0\n"
-RESULTS = ["perf.log", "menu.log", "menu_crumb.log", "vramio.log", "ptrace.log", "atrace.log", "lab.log", "tty.log", "dvd.log", "hb.log",
-           "xfb.bin", "vram.bin"]   # a "dump <vblank>": the TV picture and VRAM then
-
-
-# The play build (PERF_PLAY) writes these in debuglogs/ (WS_DEBUG_DIR, src/wii/ws_paths.h), not at the root;
-# hb.log and dvd.log it keeps there across boots, so a run does not empty them
-PLAY_DEBUG_FILE = re.compile(r"(vramio\.log|ptrace\.log|atrace\.log|tty\.log|dvd\.log|hb\.log|padtrace\.csv"
-                             r"|xfb.*\.bin|vram\.bin|vram_[gd].*\.bin|vtl_\d\d\.bin|vsig_\d\d\.bin)")
-PLAY_KEPT = ("debuglogs/hb.log", "debuglogs/dvd.log")
-
-
-AFTER_FAILURE = ["hb.log", "dvd.log", "lab.log", "tty.log", "perf.log", "menu_crumb.log"]   # small files worth having
+# The result files (scripts/result_files.py): what a run asks for, which the play build writes in debuglogs/
+# (PLAY_DEBUG_FILE, use fullmatch) and keeps there across boots (PLAY_KEPT), and the small files worth having
+# after a failure
+RESULTS = result_files.names("lab")
+PLAY_DEBUG_FILE = result_files.PLAY_DEBUG_FILE
+PLAY_KEPT = result_files.PLAY_KEPT
+AFTER_FAILURE = result_files.names("fail")
 AFTER_FAILURE_LIMIT = 4 * 1024 * 1024   # HBC 1.10 sent a 1.5 MB hb.log fine; old HBCs crashed on large gets
 
 

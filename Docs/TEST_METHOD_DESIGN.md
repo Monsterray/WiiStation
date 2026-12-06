@@ -98,7 +98,7 @@ Code: `cov_lock_take`, `cov_lock_release`, `cov_ref_make` in `wsx.sh`; the lock 
 `wsx.sh abckey CHAIN` (`scripts/chain_key.py`): 16 hex digits of sha256 over `== chain` + the chain file, then `== <relative path>` + bytes (or `== missing`) of each input: the
 `scripts/autoinput/<f>` of every game line `<vblanks> sd:/wiistation/<f> ...`, `dolphin_run.sh`, `profile.sh`, `runfiles/autoinput_none.txt`, every file under `scripts/runfiles/` and
 `profiles/template/`. It names the stores and the cached runs (`.runs/abcache/<dolsha>_<chain>_<key>.run`). Not in the key: the game files, `wsx.sh`, the Dolphin install, `sdcache.py`,
-`sdimage_collect.py` (the card cache keys its own inputs): after changing those, `ABC_RERUN_BASE=1`. The run drivers stay in the key on purpose (they set the Dolphin flags and the card
+`sdimage_collect.py`, `result_files.py` (the card cache keys its own inputs): after changing those, `ABC_RERUN_BASE=1`. The run drivers stay in the key on purpose (they set the Dolphin flags and the card
 the guest sees); every edit of them orphans every store and cached run once (about 19 min per store). The self-test holds a golden key of a synthetic repo so the key can not change by accident.
 Open point: a run manifest checked by `--refcheck` could replace hashing the drivers.
 
@@ -106,9 +106,10 @@ Open point: a run manifest checked by `--refcheck` could replace hashing the dri
 
 `dolphin_run.sh` asks `sdcache.py` for a prebuilt card image keyed by the set of inputs: Dolphin.exe size and mtime, library BIOS, fonts, states and Mii, every game folder of the chain
 (files up to 8 MiB by content, bigger by size and mtime), the run files (`autoinput.txt`, `settings.ini`, `autoboot.txt`) by hash, the card files. Only save states the chain names
-(`State=NAME`) go on the card (`WSX_STATES_ONLY`). Each run gets a fresh copy with `EnableFolderSync=False`; results are read back in one process (`sdimage_collect.py`).
+(`State=NAME`) go on the card (`WSX_STATES_ONLY`). Each run gets a fresh copy with `EnableFolderSync=False`; results are read back in one process (`sdimage_collect.py`, which takes the "sd" rows of
+`result_files.py`), in every mode.
 Cache `.sdcache` (`WSX_SD_CACHE`), cap `WSX_SD_CACHE_GB` (24, least recently used first; an image over the cap is refused), originals read-only, a sidecar `KEY.json` with size and sha256
-(`WSX_SD_CHECK=1` verifies before each run). `WSX_SD_FULL=1`, `WSX_PROFILE`, `CARDS=1`, `SMB_FROM`, or `DOLPHIN_ARGS` naming WiiSD use the old path. The guest sees fewer files on the card, so
+(`WSX_SD_CHECK=1` verifies before each run). `WSX_SD_FULL=1`, `WSX_PROFILE`, `CARDS=1`, `SMB_FROM`, or `DOLPHIN_ARGS` naming WiiSD use the old path (staged folders, the slow exit check; the collect is the same). The guest sees fewer files on the card, so
 its heap line `pfmem: ... used=` in `tty.log` differs (1046 legacy, 1078 cached); no record differs.
 
 Proofs (A10_gate, 2026-11-23): quick and full records of cache hit and miss runs equal the legacy runs (`vsig`, `frm`, `vram`, `tty.log` byte-identical except the `pfmem` lines; files that

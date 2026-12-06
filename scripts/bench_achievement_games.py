@@ -13,6 +13,7 @@ import uuid
 
 import bench_smoke
 import chain_table
+from result_files import bench_names
 from wii_targets import bench_wii
 
 RESTART_ENDS = [(c, 3, 5) for c in range(1, 4)]   # the restart chain: 3 games of 5 vblanks
@@ -84,10 +85,7 @@ def run(client, wii, bundle):
     if truncated:
         raise RuntimeError("Incomplete preflight directory listing")
     existing = {name for _, _, name in entries}
-    names = ["autoboot.txt", "perf.log", "tty.log", "emu.log", "ptrace.log", "atrace.log",
-             "vramio.log", "padtrace.csv", "crumb.log"]
-    names.append("hb.log")
-    names += [f"{kind}_{i:02d}.bin" for kind in ("vram", "vtl", "vsig") for i in range(1, 14)]
+    names = bench_names(13)
     backups = {}
     for name in names:
         if name in existing:
@@ -280,11 +278,11 @@ def main():
     args = parser.parse_args()
     if args.command == "prepare":
         bench_smoke.prepare(args.dol, args.client, args.bundle)
-        for source in (Path(__file__), Path(__file__).with_name("chain_table.py"), args.fixture / "fixture.bin",
-                       args.fixture / "fixture.cue"):
+        for source in (Path(__file__), Path(__file__).with_name("chain_table.py"),
+                       Path(__file__).with_name("result_files.py"), args.fixture / "fixture.bin", args.fixture / "fixture.cue"):
             shutil.copy2(source, args.bundle / source.name)
         manifest = json.loads((args.bundle / "manifest.json").read_text())
-        for name in ("bench_achievement_games.py", "chain_table.py", "fixture.bin", "fixture.cue"):
+        for name in ("bench_achievement_games.py", "chain_table.py", "result_files.py", "fixture.bin", "fixture.cue"):
             manifest["inputs"][name] = {"sha256": bench_smoke.digest(args.bundle / name)}
         (args.bundle / "manifest.json").write_text(json.dumps(manifest, indent=2))
         return
@@ -315,9 +313,7 @@ def recover_run(client, wii, previous, verify_restart=False):
     kept = client.lastlog(wii)
     if kept:
         (output / "lastlog.txt").write_text(str(kept))
-    names = ["autoboot.txt", "perf.log", "tty.log", "emu.log", "ptrace.log", "atrace.log",
-             "vramio.log", "padtrace.csv", "crumb.log", "hb.log"]
-    names += [f"{kind}_{i:02d}.bin" for kind in ("vram", "vtl", "vsig") for i in range(1, 14)]
+    names = bench_names(13)
     entries, cut = client.list_dir(wii, "sd:/wiistation")
     if cut:
         raise RuntimeError("Incomplete recovery listing")
