@@ -15,8 +15,8 @@ SD = REPO / "release" / "sd"
 CARD = SD / "wiistation"
 # folders only scripted test runs use: never in a release
 DEV_ONLY = {"states"}
-# folders the code builds at run time, so no literal or path macro names them under /wiistation/
-# (buttonfiles.c snprintf "buttons/games/%s.cfg", then puts "<dev>:/wiistation/" in front of it)
+# folders the code builds at run time that the scan may not see (buttonfiles.c's "buttons/games/%s.cfg"
+# is seen now, through ws_dev_pathf; kept as a check that does not depend on the scan)
 EXTRA = {"buttons/games"}
 # files the Wii writes (settings, players, logs, account, autoboot and lab files): never shipped
 GENERATED = re.compile(r"^(settings\.ini|players\.ini|recent\.ini|ra_account\.ini|tls_seed\.bin|autoboot\.txt"
@@ -24,15 +24,49 @@ GENERATED = re.compile(r"^(settings\.ini|players\.ini|recent\.ini|ra_account\.in
 LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 IDENT = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\b")
-# a one-line #define whose body is string literals and macro names only (ACH_ACCOUNT_DIR "ra_account.ini")
+# a one-line #define whose body is string literals and macro names only (WS_ACH_DIR "ra_account.ini")
 DEFINE = re.compile(r'^\s*#\s*define\s+([A-Za-z_]\w*)\s+((?:"(?:[^"\\\n]|\\.)*"\s*|[A-Za-z_]\w*\b\s*)+)$')
 COMMENT = re.compile(r"/\*.*?\*/|//.*$")
+# the one file that names the card's root (Docs/SOURCE_LAYOUT.md); every other path is built from its macros
+WS_PATHS_H = REPO / "src" / "wii" / "ws_paths.h"
+# ws_path(out, size, dev, <rest>) and ws_dev_pathf(out, size, dev, <format>, ...) put "<dev>:/wiistation/" in
+# front of rest
+WS_PATH_CALL = re.compile(r"\bws_(?:path|dev_pathf)\s*\([^,;()]+,[^,;]+,[^,;]+,\s*")
 
 
 def _sources():
     for p in sorted((REPO / "src").rglob("*")):
         if p.suffix in (".c", ".cpp", ".h", ".inc"):
             yield p, p.read_text(encoding="latin-1").splitlines()
+
+
+def _code_literals(text):
+    """(line, value) of every string literal in C source text, comments skipped."""
+    out, i, n, line = [], 0, len(text), 1
+    while i < n:
+        c = text[i]
+        if c == "\n":
+            line += 1
+        elif text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            line += text.count("\n", i, j)
+            i = j
+            continue
+        elif text.startswith("//", i):
+            j = text.find("\n", i)
+            i = n if j < 0 else j
+            continue
+        elif c in "\"'":
+            j = i + 1
+            while j < n and text[j] != c and text[j] != "\n":
+                j += 2 if text[j] == "\\" else 1
+            if c == '"':
+                out.append((line, text[i + 1:j]))
+            i = j + 1
+            continue
+        i += 1
+    return out
 
 
 def _concat(text, macros):
@@ -50,28 +84,34 @@ def _concat(text, macros):
 
 def path_macros(files):
     """{macro: [values]} for every #define whose value is a string under /wiistation/, with macros
-    inside it resolved (ACH_ACCOUNT_DIR, PERF_DIR: two values, one per #if branch)."""
-    bodies = {}
-    for _, lines in files:
+    inside it resolved (WS_ACH_DIR, WS_DEBUG_DIR: two values, one per #if branch), and every string
+    macro of src/wii/ws_paths.h (WS_SUB_LANG "lang": a folder under the root, for ws_path)."""
+    bodies, own = {}, set()
+    for p, lines in files:
         for line in lines:
             m = DEFINE.match(COMMENT.sub("", line).rstrip())
             if m:
                 bodies.setdefault(m.group(1), []).append(m.group(2))
+                if p == WS_PATHS_H:
+                    own.add(m.group(1))
     macros = {}
-    for _ in range(4):   # macros defined from macros: one level per pass
+    while True:   # macros defined from macros: one level per pass, until nothing changes
+        before = dict(macros)
         for name, bs in bodies.items():
             vals = [v for b in bs for v in (_concat(b, macros) or [])]
-            if vals and all("/wiistation/" in v for v in vals):
+            if vals and (name in own or all("/wiistation/" in v for v in vals)):
                 macros[name] = sorted(set(vals))
-    return macros
+        if macros == before:
+            return macros
 
 
 def _expand(line, macros):
     """The line's string literals, with adjacent literals and path macros joined into one string:
-    `ACH_ACCOUNT_DIR "ra_local"` gives "sd:/wiistation/achievements/ra_local"."""
+    `WS_ACH_DIR "ra_local"` gives "sd:/wiistation/achievements/ra_local"."""
     m = DEFINE.match(COMMENT.sub("", line).rstrip())
     if m:
         line = m.group(2)   # the body only: the macro's own name is not a use of it
+    line = WS_PATH_CALL.sub('"/wiistation/" ', line)   # ws_path(out, size, dev, "lang/x"): under the root
     used = sorted({t for t in IDENT.findall(line) if t in macros})
     out = [line]
     for name in used:
@@ -92,8 +132,9 @@ def _expand(line, macros):
 
 def code_folders():
     """{folder: first source line} for every folder a C/C++ string names under /wiistation/: a literal,
-    or a path macro joined with literals (`ACH_ACCOUNT_DIR "ra_local"`). Each path part followed by '/'
-    is a folder, and so is a last part that is a plain name (no '.', no '%')."""
+    or a path macro joined with literals (`WS_ACH_DIR "ra_local"`), and every WS_SUB_* folder of
+    src/wii/ws_paths.h (the folders under the root on any device, some only used through a variable).
+    Each path part followed by '/' is a folder, and so is a last part that is a plain name (no '.', no '%')."""
     found = {}
     files = list(_sources())
     macros = path_macros(files)
@@ -101,7 +142,11 @@ def code_folders():
         for n, line in enumerate(lines, 1):
             if line.lstrip().startswith(("//", "/*", "*")):
                 continue
-            for v in _expand(line, macros):
+            vals = list(_expand(line, macros))
+            m = DEFINE.match(COMMENT.sub("", line).rstrip())
+            if p == WS_PATHS_H and m and m.group(1).startswith("WS_SUB_"):
+                vals += ["/wiistation/" + v for v in macros[m.group(1)]]
+            for v in vals:
                 i = v.find("/wiistation/")
                 if i < 0:
                     continue
@@ -125,11 +170,14 @@ class Skeleton(unittest.TestCase):
     def test_path_macros_resolve(self):
         files = list(_sources())
         m = path_macros(files)
-        self.assertEqual(m.get("ACH_ACCOUNT_DIR"), ["sd:/wiistation/achievements/"])
-        self.assertEqual(m.get("ACH_ACCOUNT_WII"), ["sd:/wiistation/achievements/ra_account.ini"])
-        self.assertEqual(m.get("PERF_DIR"), ["sd:/wiistation/", "sd:/wiistation/debuglogs/"])
-        self.assertEqual(list(_expand('\tmkdir(ACH_ACCOUNT_DIR "ra_local", 0777);', m)),
+        self.assertEqual(m.get("WS_ACH_DIR"), ["sd:/wiistation/achievements/"])
+        self.assertEqual(m.get("WS_ACH_ACCOUNT_INI"), ["sd:/wiistation/achievements/ra_account.ini"])
+        self.assertEqual(m.get("WS_DEBUG_DIR"), ["sd:/wiistation/", "sd:/wiistation/debuglogs/"])
+        self.assertEqual(list(_expand('\tmkdir(WS_ACH_DIR "ra_local", 0777);', m)),
                          ["sd:/wiistation/achievements/ra_local"])
+        self.assertEqual(list(_expand('\tmkdir(WS_USB_ROOT WS_SUB_PPF, 0777);', m)), ["usb:/wiistation/ppf"])
+        self.assertEqual(list(_expand('\tok = ws_path(buf, sizeof(buf), dev, WS_SUB_LANG "/de.lang");', m)),
+                         ["/wiistation/lang/de.lang"])
 
     def test_every_folder_is_in_the_skeleton(self):
         missing = [f"{d} ({where})" for d, where in sorted(code_folders().items())
