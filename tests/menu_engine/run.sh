@@ -133,7 +133,7 @@ seats_build() {
 	  sed -n -e '/^static void pad_note_show(const int pad, const char \*what, const int on_screen)$/,/^}$/p' \
 	         -e '/^static int script_port(int pad)$/,/^}$/p' -e '/^static int script_has(int pad)$/,/^}$/p' \
 	         -e '/^static int mirror_src(int pad)$/,/^}$/p' "$f"
-	  sed -n -e '/^static void UpdateState (const int pad)/,/^}$/s|^[[:space:]]*else if (\([^/]*\))[[:space:]]*/\* port 1, or its multitap.s slot A \*/$|static int real_fastf(int Control) { return \1; }|p' \
+	  sed -n -e '/^static void UpdateState (const int pad)/,/^}$/s|^[[:space:]]*else if (\(.*\))[[:space:]]*/\* port 1, or its multitap.s slot A \*/$|static int real_fastf(int Control) { return \1; }|p' \
 	         -e '/^unsigned char SSS_PortStart (/,/^}$/s/^[[:space:]]*const int base = \(.*\);$/static int real_base_start(int port) { return \1; }/p' \
 	         -e '/^unsigned char SSS_PortByte (/,/^}$/s/^[[:space:]]*const int base = \(.*\);$/static int real_base_byte(int port) { return \1; }/p' "$f"
 	  f=$(seats_src src/wii/PlugPAD.c)
