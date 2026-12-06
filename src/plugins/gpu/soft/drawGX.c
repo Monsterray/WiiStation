@@ -37,6 +37,7 @@
 #include "../../../wii/gc_input/controller.h"
 #include "../../../core/psxcounters.h"
 #include "../lib/plugin_lib.h"
+#include "../lib/gx_overlay.h"
 
 ////////////////////////////////////////////////////////////////////////////////////
 // misc globals
@@ -199,9 +200,7 @@ static void gc_vout_drawdone(void)
 
 void gc_vout_render(void)
 {
-	// reset swap table from GUI/DEBUG
-	GX_SetTevSwapModeTable(GX_TEV_SWAP0, GX_CH_BLUE, GX_CH_GREEN, GX_CH_RED ,GX_CH_ALPHA);
-	GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+	gx_ovl_bgr_swap();   // reset swap table from GUI/DEBUG
 
 #if PERF_PROF_GATE
 	{   /* VSG5: the copy goes to FB_BACK (gc_vout_drawdone, in the interrupt) and nothing moves BACK until
@@ -242,8 +241,7 @@ int gx_vout_render(short canSwapFrameBuf)
 	// reset swap table from GUI/DEBUG
 	// To improve efficiency, the original BGR pixel format of PS is directly used
 	// So the format of SwapModeTable is GX_CH_BLUE, GX_CH_GREEN, GX_CH_RED, GX_CH_ALPHA
-	GX_SetTevSwapModeTable(GX_TEV_SWAP0, GX_CH_BLUE, GX_CH_GREEN, GX_CH_RED, GX_CH_ALPHA);
-	GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+	gx_ovl_bgr_swap();
 
 #if PERF_PROF_GATE
 	u32 *frm_dst = xfb[FB_BACK];   /* VSG5: the copy's target; the copy-done rotation moves it */
@@ -556,40 +554,12 @@ int gunReticleWanted(void)
 void drawGunReticles(void)
 {
 	static const u8 colour[4][3] = { {0,255,0}, {255,0,0}, {0,96,255}, {255,255,0} };
-	Mtx44 proj;
-	Mtx mv;
 	int pad;
 
 	if (!gunReticleWanted())
 		return;
 
-	guOrtho(proj, 1, -1, -1, 1, 0, 1);   /* x, y as given: -1..1 */
-	GX_LoadProjectionMtx(proj, GX_ORTHOGRAPHIC);
-	guMtxIdentity(mv);
-	GX_LoadPosMtxImm(mv, GX_PNMTX0);
-	GX_SetCurrentMtx(GX_PNMTX0);
-	GX_InvVtxCache();
-	GX_ClearVtxDesc();
-	GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
-	GX_SetVtxDesc(GX_VA_CLR0, GX_DIRECT);
-	GX_SetVtxAttrFmt(GX_VTXFMT7, GX_VA_POS, GX_POS_XY, GX_F32, 0);
-	GX_SetVtxAttrFmt(GX_VTXFMT7, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
-	GX_SetNumChans(1);
-	GX_SetChanCtrl(GX_COLOR0A0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
-	GX_SetNumTexGens(0);
-	GX_SetNumIndStages(0);
-	GX_SetNumTevStages(1);
-	GX_SetTevDirect(GX_TEVSTAGE0);
-	GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
-	GX_SetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
-	/* RGB as written; gc_vout_render / gx_vout_render put the plugins' BGR table back */
-	GX_SetTevSwapModeTable(GX_TEV_SWAP0, GX_CH_RED, GX_CH_GREEN, GX_CH_BLUE, GX_CH_ALPHA);
-	GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
-	GX_SetBlendMode(GX_BM_NONE, GX_BL_ONE, GX_BL_ZERO, GX_LO_CLEAR);
-	GX_SetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);
-	GX_SetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
-	GX_SetColorUpdate(GX_TRUE);
-	GX_SetCullMode(GX_CULL_NONE);
+	gx_ovl_flat_begin(1, -1, -1, 1, 0);   /* x, y as given: -1..1; no blending */
 	GX_SetLineWidth(12, GX_TO_ZERO);
 
 	for (pad = 0; pad < 10; pad++)

@@ -45,6 +45,7 @@
 
 #include "../../../core/gpu.h" // meh
 #include "../lib/gpu.h"
+#include "../lib/gx_overlay.h"
 #include "../soft/oldGpuFps.h"
 #include "../../../wii/mem2_manager.h"
 #include "../../../wii/wiiSXconfig.h"
@@ -1839,8 +1840,7 @@ void RestoreDispCopyInfo(void)
     /* The mode on the TV now: in 240p that is switchToTVMode()'s, not the menu's vmode,
      * which put the display copy back to 480 lines after every EFB capture. The source goes
      * first, because GX_SetDispCopyYScale() reads its height. */
-    extern GXRModeObj *g_tv_mode;   /* src/ui/libgui/GraphicsGX.cpp */
-    GXRModeObj *m = g_tv_mode ? g_tv_mode : vmode;
+    GXRModeObj *m = gx_tv_mode();
     GX_SetDispCopySrc(0,0,m->fbWidth,m->efbHeight);
     float yscale = GX_GetYScaleFactor(m->efbHeight,m->xfbHeight);
     GX_SetDispCopyYScale(yscale);   /* its return value is wrong in libogc v3.1.0 (GraphicsGX.cpp switchToTVMode) */
@@ -2955,8 +2955,7 @@ static void *ovl_tmp;          /* OverlayToastIdle: the EFB as the game left it,
 /* the whole EFB into buf (ovl_w x ovl_h, RGBA8), by the GP */
 static void OverlayCopyEfb(void *buf)
 {
-    extern GXRModeObj *g_tv_mode;
-    GXRModeObj *m = g_tv_mode ? g_tv_mode : vmode;
+    GXRModeObj *m = gx_tv_mode();
 
     /* no vertical filter or deflicker: they would soften the frame each time it is kept */
     GX_SetCopyFilter(m->aa, m->aa ? m->sample_pattern : NULL, GX_FALSE, NULL);
@@ -2969,8 +2968,7 @@ static void OverlayCopyEfb(void *buf)
 
 static int OverlaySaveEfb(void)
 {
-    extern GXRModeObj *g_tv_mode;   /* src/ui/libgui/GraphicsGX.cpp: the mode on the TV */
-    GXRModeObj *m = g_tv_mode ? g_tv_mode : vmode;
+    GXRModeObj *m = gx_tv_mode();   /* the mode on the TV */
     int size = GX_GetTexBufferSize(m->fbWidth, m->efbHeight, GX_TF_RGBA8, 0, GX_FALSE);
 
     if (size > ovl_cap)
@@ -2996,10 +2994,17 @@ static int OverlaySaveEfb(void)
     return 1;
 }
 
+/* the plugin's viewport and clip, after an overlay drew with its own */
+static void OverlayPluginViewport(void)
+{
+    glViewport(rRatioRect.left, iResY - (rRatioRect.top + rRatioRect.bottom),
+               rRatioRect.right, rRatioRect.bottom);
+    bSetClip = TRUE;
+}
+
 static void OverlayRestoreEfb(void *buf)
 {
-    extern GXRModeObj *g_tv_mode;
-    GXRModeObj *m = g_tv_mode ? g_tv_mode : vmode;
+    GXRModeObj *m = gx_tv_mode();
     GXTexObj tex;
     Mtx44 proj;
     Mtx mv;
@@ -3022,38 +3027,14 @@ static void OverlayRestoreEfb(void *buf)
     GX_LoadPosMtxImm(mv, GX_PNMTX0);
     GX_SetCurrentMtx(GX_PNMTX0);
 
-    GX_ClearVtxDesc();
-    GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
-    GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
-    GX_SetVtxAttrFmt(GX_VTXFMT7, GX_VA_POS, GX_POS_XY, GX_F32, 0);
-    GX_SetVtxAttrFmt(GX_VTXFMT7, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
-    GX_SetNumChans(0);
-    GX_SetNumTexGens(1);
-    GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
-    GX_SetNumTevStages(1);
-    GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLORNULL);
-    GX_SetTevOp(GX_TEVSTAGE0, GX_REPLACE);
+    gx_ovl_tex_begin();
     /* the copy holds the EFB's own channel order: no swap on the way back */
-    GX_SetTevSwapModeTable(GX_TEV_SWAP0, GX_CH_RED, GX_CH_GREEN, GX_CH_BLUE, GX_CH_ALPHA);
-    GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
-    GX_SetBlendMode(GX_BM_NONE, GX_BL_ONE, GX_BL_ZERO, GX_LO_CLEAR);
-    GX_SetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);
-    GX_SetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
-    GX_SetColorUpdate(GX_TRUE);
-    GX_SetCullMode(GX_CULL_NONE);
-
-    GX_Begin(GX_QUADS, GX_VTXFMT7, 4);
-    GX_Position2f32(0, 0);                         GX_TexCoord2f32(0, 0);
-    GX_Position2f32((f32)ovl_w, 0);                GX_TexCoord2f32(1, 0);
-    GX_Position2f32((f32)ovl_w, (f32)ovl_h);       GX_TexCoord2f32(1, 1);
-    GX_Position2f32(0, (f32)ovl_h);                GX_TexCoord2f32(0, 1);
-    GX_End();
+    gx_ovl_rgb_state(0);
+    gx_ovl_tex_quad(0, 0, (f32)ovl_w, (f32)ovl_h, 0, 0, 1, 1);
 
     /* the plugin's state: the BGR swap table (gx_vout_render), its viewport, its clip */
-    GX_SetTevSwapModeTable(GX_TEV_SWAP0, GX_CH_BLUE, GX_CH_GREEN, GX_CH_RED, GX_CH_ALPHA);
-    glViewport(rRatioRect.left, iResY - (rRatioRect.top + rRatioRect.bottom),
-               rRatioRect.right, rRatioRect.bottom);
-    bSetClip = TRUE;
+    gx_ovl_bgr_swap();
+    OverlayPluginViewport();
 }
 
 /* The light gun reticle (src/plugins/gpu/soft/drawGX.c) over the whole picture, with the plugin's viewport
@@ -3063,17 +3044,11 @@ extern void drawGunReticles(void);
 extern const char *pad_note(int *red);   /* src/wii/PadSSSPSX.c: the ANALOG button's note */
 static void OverlayGunReticles(void)
 {
-    extern GXRModeObj *g_tv_mode;
-    GXRModeObj *m = g_tv_mode ? g_tv_mode : vmode;
-
     if (!gunReticleWanted())
         return;
-    GX_SetViewport(0, 0, m->fbWidth, m->efbHeight, 0.0f, 1.0f);
-    GX_SetScissor(0, 0, m->fbWidth, m->efbHeight);
+    gx_ovl_viewport_full();
     drawGunReticles();
-    glViewport(rRatioRect.left, iResY - (rRatioRect.top + rRatioRect.bottom),
-               rRatioRect.right, rRatioRect.bottom);
-    bSetClip = TRUE;
+    OverlayPluginViewport();
 }
 
 /* The achievement toast (src/features/achievements/ach_toast.c) over the whole picture: it sets its own
@@ -3089,9 +3064,7 @@ static void OverlayAchToast(void)
     GX_SetDither(GX_FALSE);
     gx_dither_on = -1;
     ach_toast_draw();
-    glViewport(rRatioRect.left, iResY - (rRatioRect.top + rRatioRect.bottom),
-               rRatioRect.right, rRatioRect.bottom);
-    bSetClip = TRUE;
+    OverlayPluginViewport();
 }
 
 /* A pop-up that is moving while the game does not present (loading: the console runs on, its
@@ -3105,8 +3078,7 @@ static void OverlayAchToast(void)
  * presents: the vblank path adds one compare. */
 static void OverlayToastIdle(void)
 {
-    extern GXRModeObj *g_tv_mode;
-    GXRModeObj *m = g_tv_mode ? g_tv_mode : vmode;
+    GXRModeObj *m = gx_tv_mode();
 
     if (!ovl_valid || m->fbWidth != ovl_w || m->efbHeight != ovl_h || gx_vout_busy())
         return;

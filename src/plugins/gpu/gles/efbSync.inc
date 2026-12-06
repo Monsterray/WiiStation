@@ -334,8 +334,7 @@ static int efb_capture_live(int wait)
 
     /* no deflicker or vertical filter: they would blur the pixels a game reads back */
     {   /* the mode on the TV: its EFB is multisampled with GxColor 2 (Docs/GX_QUALITY.md) */
-        extern GXRModeObj *g_tv_mode;
-        GXRModeObj *m = g_tv_mode ? g_tv_mode : vmode;
+        GXRModeObj *m = gx_tv_mode();
         GX_SetCopyFilter(m ? m->aa : GX_FALSE, (m && m->aa) ? m->sample_pattern : NULL, GX_FALSE, NULL);
     }
     GX_SetTexCopySrc(0, 0, iResX, iResY);
@@ -603,8 +602,7 @@ static int efb_capture_rect(int rx0, int ry0, int rx1, int ry1)
     g_perf.efb_mini_ticks[1] += mt1_ - mt0_;   /* waiting for a full copy in flight */
 #endif
     {
-        extern GXRModeObj *g_tv_mode;
-        GXRModeObj *m = g_tv_mode ? g_tv_mode : vmode;
+        GXRModeObj *m = gx_tv_mode();
         GX_SetCopyFilter(m ? m->aa : GX_FALSE, (m && m->aa) ? m->sample_pattern : NULL, GX_FALSE, NULL);
     }
     GX_SetTexCopySrc(ax0, ay0, cw, ch);

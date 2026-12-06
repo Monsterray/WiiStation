@@ -26,13 +26,13 @@
 #include "../../wii/ws_paths.h"   /* WS_ROOT */
 #include "../players/players.h"
 #include "../../ui/libgui/text_fit.h"
+#include "../../plugins/gpu/lib/gx_overlay.h"   /* raw GX set-up shared with the light gun reticle */
 #ifdef HW_RVL
 #include "ach_badge.h"   /* RetroAchievements badge pictures (Official mode) */
 #endif
 
 extern u32 frame_counter;          /* psxcounters.c: +1 per vblank */
 extern char menuActive;
-extern GXRModeObj *vmode, *g_tv_mode;
 /* src/ui/libgui/GraphicsGX.cpp: IPLFont's TMEM region. The overlay already loads the font
  * there during a present (OpenGX forgets region 0's tag after it: flipEGL's font_drew). */
 extern GXTexRegion texCacheRegionS[8];
@@ -354,35 +354,7 @@ static float right_x;         /* where the pop-ups end: EDGE short of the right 
 
 static void shapes_begin(void)
 {
-	Mtx44 proj;
-	Mtx mv;
-	guOrtho(proj, 0, 479, ortho_l, ortho_r, 0, 1);
-	GX_LoadProjectionMtx(proj, GX_ORTHOGRAPHIC);
-	guMtxIdentity(mv);
-	GX_LoadPosMtxImm(mv, GX_PNMTX0);
-	GX_SetCurrentMtx(GX_PNMTX0);
-	GX_InvVtxCache();
-	GX_ClearVtxDesc();
-	GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
-	GX_SetVtxDesc(GX_VA_CLR0, GX_DIRECT);
-	GX_SetVtxAttrFmt(GX_VTXFMT7, GX_VA_POS, GX_POS_XY, GX_F32, 0);
-	GX_SetVtxAttrFmt(GX_VTXFMT7, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
-	GX_SetNumChans(1);
-	GX_SetChanCtrl(GX_COLOR0A0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
-	GX_SetNumTexGens(0);
-	GX_SetNumIndStages(0);
-	GX_SetNumTevStages(1);
-	GX_SetTevDirect(GX_TEVSTAGE0);
-	GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
-	GX_SetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
-	/* RGB as written; gc_vout_render / gx_vout_render put the plugins' BGR table back */
-	GX_SetTevSwapModeTable(GX_TEV_SWAP0, GX_CH_RED, GX_CH_GREEN, GX_CH_BLUE, GX_CH_ALPHA);
-	GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
-	GX_SetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
-	GX_SetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);
-	GX_SetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
-	GX_SetColorUpdate(GX_TRUE);
-	GX_SetCullMode(GX_CULL_NONE);
+	gx_ovl_flat_begin(0, 479, ortho_l, ortho_r, 1);   /* alpha blended */
 }
 
 static inline void vtx(float x, float y, u32 c)
@@ -419,7 +391,7 @@ static void slant(float x0, float x1, float y0, float y1, float lean, u32 c0, u3
 /* the GX scissor around a rectangle of the picture: the light core and the sheen stay on the card */
 static void clip_to(float x0, float y0, float x1, float y1)
 {
-	GXRModeObj *m = g_tv_mode ? g_tv_mode : vmode;
+	GXRModeObj *m = gx_tv_mode();
 	float sx = m->fbWidth / (ortho_r - ortho_l), sy = m->efbHeight / 479.0f;
 	int l = (int)((x0 - ortho_l) * sx), t = (int)(y0 * sy);
 	int r = (int)((x1 - ortho_l) * sx + 0.5f), b = (int)(y1 * sy + 0.5f);
@@ -430,7 +402,7 @@ static void clip_to(float x0, float y0, float x1, float y1)
 
 static void clip_off(void)
 {
-	GXRModeObj *m = g_tv_mode ? g_tv_mode : vmode;
+	GXRModeObj *m = gx_tv_mode();
 	GX_SetScissor(0, 0, m->fbWidth, m->efbHeight);
 }
 
@@ -443,7 +415,7 @@ static GXTexObj dither_obj;
 static void draw_dither(float x0, float y0, float x1, float y1)
 {
 	static int ready;
-	GXRModeObj *m = g_tv_mode ? g_tv_mode : vmode;
+	GXRModeObj *m = gx_tv_mode();
 	float sx = m->fbWidth / (ortho_r - ortho_l) / 4, sy = m->efbHeight / 479.0f / 4;
 	float s0 = (x0 - ortho_l) * sx, s1 = (x1 - ortho_l) * sx, t0 = y0 * sy, t1 = y1 * sy;
 	if (!ready) {
@@ -459,22 +431,8 @@ static void draw_dither(float x0, float y0, float x1, float y1)
 	}
 	GX_InvalidateTexRegion(&texCacheRegionS[0]);
 	GX_LoadTexObjPreloaded(&dither_obj, &texCacheRegionS[0], GX_TEXMAP0);   /* outside Begin/End */
-	GX_ClearVtxDesc();
-	GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
-	GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
-	GX_SetVtxAttrFmt(GX_VTXFMT7, GX_VA_POS, GX_POS_XY, GX_F32, 0);
-	GX_SetVtxAttrFmt(GX_VTXFMT7, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
-	GX_SetNumChans(0);
-	GX_SetNumTexGens(1);
-	GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
-	GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLORNULL);
-	GX_SetTevOp(GX_TEVSTAGE0, GX_REPLACE);
-	GX_Begin(GX_QUADS, GX_VTXFMT7, 4);
-	GX_Position2f32(x0, y0); GX_TexCoord2f32(s0, t0);
-	GX_Position2f32(x1, y0); GX_TexCoord2f32(s1, t0);
-	GX_Position2f32(x1, y1); GX_TexCoord2f32(s1, t1);
-	GX_Position2f32(x0, y1); GX_TexCoord2f32(s0, t1);
-	GX_End();
+	gx_ovl_tex_begin();
+	gx_ovl_tex_quad(x0, y0, x1, y1, s0, t0, s1, t1);
 	shapes_begin();
 }
 
@@ -487,22 +445,8 @@ static int draw_badge(const char *badge, float x, float y, float size)
 	if (!badge[0] || ach_badge_get(badge, 0, &obj) != 1) return 0;
 	GX_InvalidateTexRegion(&texCacheRegionS[0]);   /* the dither's and the font's region: other texels */
 	GX_LoadTexObjPreloaded(&obj, &texCacheRegionS[0], GX_TEXMAP0);   /* outside Begin/End */
-	GX_ClearVtxDesc();
-	GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
-	GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
-	GX_SetVtxAttrFmt(GX_VTXFMT7, GX_VA_POS, GX_POS_XY, GX_F32, 0);
-	GX_SetVtxAttrFmt(GX_VTXFMT7, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
-	GX_SetNumChans(0);
-	GX_SetNumTexGens(1);
-	GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
-	GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLORNULL);
-	GX_SetTevOp(GX_TEVSTAGE0, GX_REPLACE);
-	GX_Begin(GX_QUADS, GX_VTXFMT7, 4);
-	GX_Position2f32(x, y);               GX_TexCoord2f32(0, 0);
-	GX_Position2f32(x + size, y);        GX_TexCoord2f32(1, 0);
-	GX_Position2f32(x + size, y + size); GX_TexCoord2f32(1, 1);
-	GX_Position2f32(x, y + size);        GX_TexCoord2f32(0, 1);
-	GX_End();
+	gx_ovl_tex_begin();
+	gx_ovl_tex_quad(x, y, x + size, y + size, 0, 0, 1, 1);
 	shapes_begin();
 	return 1;
 #else
@@ -1009,7 +953,6 @@ static void hud_frame(float rate, u32 dt)
 /* the whole picture, set up for the shapes */
 static void overlay_begin(void)
 {
-	GXRModeObj *m = g_tv_mode ? g_tv_mode : vmode;
 	/* the whole picture, in the same coordinates as IPLFont (16:9 pillarbox: 4:3 in the middle) */
 	ortho_l = screenMode == SCREENMODE_16x9_PILLARBOX ? -104 : 0;
 	ortho_r = screenMode == SCREENMODE_16x9_PILLARBOX ? 743 : 639;
@@ -1019,8 +962,7 @@ static void overlay_begin(void)
 	 * from the 4:3 picture's edge (640) it left OpenGX's Force 16:9 pop-ups 14 % of the screen
 	 * short of the edge (user, real Wii, 2026-10-29). */
 	right_x = ortho_r + 1 - EDGE * (ortho_r + 1 - ortho_l) / 640.0f;
-	GX_SetViewport(0, 0, m->fbWidth, m->efbHeight, 0.0f, 1.0f);
-	clip_off();
+	gx_ovl_viewport_full();
 	shapes_begin();
 }
 

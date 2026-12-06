@@ -39,8 +39,7 @@ extern "C" {
 }
 
 extern GXTexRegion texCacheRegionS[8];
-extern "C" GXRModeObj *g_tv_mode;   /* GraphicsGX.cpp: the video mode on the TV (NULL before the first mode switch) */
-extern GXRModeObj *vmode;           /* GamecubeMain.cpp: the menu's mode (the class's own vmode is never set) */
+#include "../../plugins/gpu/lib/gx_overlay.h"   /* gx_tv_mode: the mode on the TV (the class's own vmode is never set) */
 /* the ortho drawInit loaded: the picture's left and right edge in the menu's 640-wide units */
 static float pjL = 0, pjR = 639;
 
@@ -601,7 +600,7 @@ void IplFont::freeSmall(void)
  * caller draws as before. */
 bool IplFont::drawSmall(int x, int y, const wchar_t *txt, int n, float scale)
 {
-    GXRModeObj *m = g_tv_mode ? g_tv_mode : ::vmode;
+    GXRModeObj *m = gx_tv_mode();
     int pw, ph, k;
     float kx, ky;
     SmallAtlas *a;

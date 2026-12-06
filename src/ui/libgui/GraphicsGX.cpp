@@ -22,6 +22,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "GraphicsGX.h"
+#include "../../plugins/gpu/lib/gx_overlay.h"   /* gx_tv_mode */
 extern "C" {
 #include "../../wii/mem2_manager.h"
 }
@@ -127,7 +128,7 @@ extern "C" void gxApplyEfbFormat(int game)
  * sets the copy filter during a game. GlesGpu's RestoreDispCopyInfo calls it after a readback. */
 extern "C" void applyCopyFilter(void)
 {
-	GXRModeObj *m = g_tv_mode ? g_tv_mode : vmode;
+	GXRModeObj *m = gx_tv_mode();
 	if (m)
 		GX_SetCopyFilter(m->aa, m->sample_pattern, deflickerFilter ? GX_TRUE : GX_FALSE, videoCopyTaps(m->vfilter));
 }
