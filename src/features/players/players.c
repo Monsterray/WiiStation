@@ -360,7 +360,7 @@ const char *players_official(void)
 		for (s = 0; s < PLAYERS_SEATS; s++)
 			if (players_seat_active(s) && !strcmp(playerSeat[s], playersOfficial))
 				return playersOfficial;
-	s = padType[0] == PADTYPE_MULTITAP ? 2 : padType[0] == PADTYPE_COOP ? COOP_VC(0, 0) : 0;   /* port 1's first */
+	s = padType[0] == PADTYPE_MULTITAP ? seat_base(0) : padType[0] == PADTYPE_COOP ? COOP_VC(0, 0) : 0;   /* port 1's first */
 	return *players_account(playerSeat[s]) ? playerSeat[s] : "";
 }
 

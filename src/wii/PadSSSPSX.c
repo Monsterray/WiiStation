@@ -330,7 +330,7 @@ static void pad_note_show(const int pad, const char *what, const int on_screen)
 	if (pad < 2)
 		snprintf(t, sizeof t, "Port %d: %s", pad + 1, what);
 	else
-		snprintf(t, sizeof t, "Port %d%c: %s", (pad - 2) / 4 + 1, 'A' + (pad - 2) % 4, what);
+		snprintf(t, sizeof t, "Port %d%c: %s", seat_port(pad) + 1, 'A' + seat_slot(pad), what);
 	if (on_screen) {
 		memcpy(pad_note_text, t, sizeof t);
 		pad_note_red = global.padMode1[pad] == 1 && (IsDualShock(pad) || IsPlainAnalog(pad));
@@ -374,19 +374,10 @@ static void analog_button(const int pad, const int held)
 	pad_note_show(pad, what, 1);
 }
 
-/* Which autoinput.txt port drives this pad (PadWiiSX.c): 0 = "p1" (port 1, or multitap 1
- * slot A), 1 = "p2" (port 2, or multitap 2 slot A), 2..4 = "p1b".."p1d", 5..7 = "p2b".."p2d".
- * Slot A shares its port's lines, so a recording made with a pad plays a multitap game too.
- * -1: none. */
+/* Which autoinput.txt port drives this pad (seats.h seat_script_port), -1: none */
 static int script_port(int pad)
 {
-	if (pad < 2) return pad;
-	if (pad < 6) {
-		if (padType[0] != PADTYPE_MULTITAP) return -1;
-		return pad == 2 ? 0 : pad - 1;
-	}
-	if (padType[1] != PADTYPE_MULTITAP) return -1;
-	return pad == 6 ? 1 : pad - 2;
+	return seat_script_port(pad, padType[seat_port(pad)] == PADTYPE_MULTITAP);
 }
 
 extern int autoinput_active(int port);   /* PadWiiSX.c: a script has a pad on this port */
@@ -404,7 +395,7 @@ static int script_has(int pad)
  * input, a Co-Op port, nothing on port 1). */
 static int mirror_src(int pad)
 {
-	const int src = padType[0] == PADTYPE_MULTITAP ? 2 : 0;
+	const int src = padType[0] == PADTYPE_MULTITAP ? seat_base(0) : 0;
 	if (!padMirror || pad == src || virtualControllers[pad].inUse || script_has(pad) ||
 	    (pad < 2 && padType[pad] == PADTYPE_COOP))
 		return -1;
@@ -605,7 +596,7 @@ static void UpdateState (const int pad) //Note: pad = 0 or 1
 #endif
 		if (miscButton == 1)
 			stop = 1;
-		else if (Control == 0 || Control == 2)
+		else if (Control == 0 || Control == seat_base(0))   /* port 1, or its multitap's slot A */
 			frameLimit[0] = (miscButton == 0 ? frameLimit[1] : 0);
 	}
 	else
@@ -1178,7 +1169,7 @@ static int port_present (const int port)
 unsigned char SSS_PortStart (const int port, const unsigned char addr, int *ack)
 {
 	Mtap *t = &io.tap[port & 1];
-	const int base = port ? 6 : 2;
+	const int base = seat_base(port);
 	int s;
 
 	*ack = 0;
@@ -1250,7 +1241,7 @@ unsigned char SSS_PortStart (const int port, const unsigned char addr, int *ack)
 unsigned char SSS_PortByte (const int port, const unsigned char value, int *ack)
 {
 	Mtap *t = &io.tap[port & 1];
-	const int base = port ? 6 : 2;
+	const int base = seat_base(port);
 	int n, k, s, a;
 	unsigned char r;
 

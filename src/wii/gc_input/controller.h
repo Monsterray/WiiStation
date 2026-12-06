@@ -216,9 +216,11 @@ typedef struct _virtualControllers_t {
 } virtualControllers_t;
 
 /* 0, 1: PlayStation ports 1 and 2. 2..5, 6..9: multitap 1 and 2 slots A..D.
- * 10..17, 18..25: Co-Op players 1..8 of port 1 and of port 2 (COOP_VC, coop.c). */
+ * 10..17, 18..25: Co-Op players 1..8 of port 1 and of port 2 (COOP_VC, coop.c).
+ * seats.h has the arithmetic (seat_port, seat_slot, seat_base, ...). */
+#include "seats.h"
 #define NUM_VIRTUAL_CONTROLLERS 26
-#define COOP_VC(port, k) (10 + (port) * 8 + (k))
+#define COOP_VC(port, k) (SEAT_FIRST_COOP + (port) * SEAT_COOP_MAX + (k))
 extern virtualControllers_t virtualControllers[NUM_VIRTUAL_CONTROLLERS];
 
 /* coop.c */

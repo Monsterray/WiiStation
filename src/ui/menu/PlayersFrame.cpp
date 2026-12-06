@@ -112,7 +112,7 @@ void officialButton(menu::Graphics &gfx, const Rect &b, bool on, bool enabled, f
 	        on ? DARK : enabled ? (GXColor){214, 214, 214, 255} : (GXColor){146, 146, 146, 255});
 }
 
-int seatPort(int seat) { return seat < 2 ? seat : seat < 10 ? (seat - 2) / 4 : (seat - 10) / COOP_MAX; }
+int seatPort(int seat) { return seat_port(seat); }
 bool isGroup(int seat) { return seat < 2 && padType[seat] == PADTYPE_COOP; }
 int coopCount(int port) { int n = coopPlayers[port]; return n < 1 ? 1 : n > COOP_MAX ? COOP_MAX : n; }
 

@@ -124,9 +124,10 @@ rc=$((rc + $?))
 rc=$((rc + $?))
 
 # The seat arithmetic (virtual controllers 0..25 under every port type): script ports, multitap slots, LEDs, menu
-# markers, the light gun's channel, against tests/seats_golden.txt. The real functions are cut out of the sources here.
+# markers, the light gun's channel, against tests/seats_golden.txt: from src/wii/gc_input/seats.h and from the
+# expressions it replaced. The real functions that still hold seat logic are cut out of the sources here.
 { sed -n '/^static int script_port(int pad)$/,/^}$/p' "$root/src/wii/PadSSSPSX.c"
-  sed -n -e '/^static int led_player(int wv)$/,/^}$/p' -e '/^int pad_gun_chan(int wv)$/,/^}$/p' \
+  sed -n -e '/^int pad_gun_chan(int wv)$/,/^}$/p' \
          -e '/^int pad_menu_seat(int kind, int chan, char label\[4\])$/,/^}$/p' "$root/src/wii/PlugPAD.c"; } > "$scratch/seats_extract.c"
 "$cc" -std=c11 -Wall -Wextra -Werror=implicit-function-declaration -O2 -D_CRT_SECURE_NO_WARNINGS -I"$scratch" \
 	-o "$scratch/seats_test" "$root/tests/seats_test.c" || exit 2

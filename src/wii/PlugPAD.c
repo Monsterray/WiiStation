@@ -155,8 +155,7 @@ void manual_assign_controllers(void)
 {
 	int i;
 	for (i = 0; i < 10; i++) {
-		if (i >= 2 && i < 6 && padType[0] != PADTYPE_MULTITAP) continue;
-		if (i >= 6 && padType[1] != PADTYPE_MULTITAP) continue;
+		if (seat_is_tap(i) && padType[seat_port(i)] != PADTYPE_MULTITAP) continue;
 		if (padType[i] == PADTYPE_NONE || (i < 2 && (padType[i] == PADTYPE_MULTITAP || padType[i] == PADTYPE_COOP))) {
 			if (virtualControllers[i].inUse)
 				unassign_controller(i);
@@ -196,7 +195,7 @@ void set_port_analog(int seat, int right, int index)
 
 void set_port_type(int port, int type)
 {
-	int first = port ? 6 : 2, j;
+	int first = seat_base(port), j;
 
 	if (type != padType[port])
 		pad_unplug[port] = PAD_UNPLUG_VBLANKS;
@@ -295,16 +294,6 @@ void init_controller_ts(void){
 	}
 }
 
-/* The player number a controller shows on its LEDs (0..3 = LED 1..4): port 1 and 2, a
- * multitap slot A..D, a Co-Op player 1..4 (5..8 again 1..4). The drivers lit LED 1 << wv,
- * which past wv 3 is no LED at all: multitap slots 1C..2D and Co-Op players went dark. */
-static int led_player(int wv)
-{
-	if (wv < 2)  return wv;
-	if (wv < 10) return (wv - 2) % 4;
-	return (wv - 10) % 4;
-}
-
 /* The Wii Remote channel whose pointer is the light gun or mouse of port or multitap slot
  * wv (0..9), or -1: the test PadSSSPSX.c UpdateState makes (src/plugins/gpu/soft/drawGX.c's reticle) */
 int pad_gun_chan(int wv)
@@ -324,7 +313,9 @@ void assign_controller(int wv, controller_t* type, int wp){
 	virtualControllers[wv].number  = wp;
 	virtualControllers[wv].config  = &type->config[wp];
 
-	type->assign(wp, led_player(wv));
+	/* The player number its LEDs show (seats.h seat_led). The drivers lit LED 1 << wv, which past
+	 * wv 3 is no LED at all: multitap slots 1C..2D and Co-Op players went dark. */
+	type->assign(wp, seat_led(wv));
 }
 
 /* The PlayStation seat the menu's marker of a physical controller shows (libgui/FocusMarks.h):
@@ -356,16 +347,8 @@ int pad_menu_seat(int kind, int chan, char label[4])
 #endif
 		if (!hit)
 			continue;
-		if (wv < 2) {
-			mark_label(label, wv, 0, 0);
-			return mark_player(padType[0] == PADTYPE_MULTITAP, wv, 0);
-		}
-		if (wv < 10) {
-			mark_label(label, (wv - 2) / 4, (wv - 2) % 4, 1);
-			return mark_player(padType[0] == PADTYPE_MULTITAP, (wv - 2) / 4, (wv - 2) % 4);
-		}
-		mark_label(label, (wv - 10) / COOP_MAX, 0, 0);
-		return mark_player(padType[0] == PADTYPE_MULTITAP, (wv - 10) / COOP_MAX, 0);
+		mark_label(label, seat_port(wv), seat_slot(wv), seat_is_tap(wv));
+		return mark_player(padType[0] == PADTYPE_MULTITAP, seat_port(wv), seat_slot(wv));
 	}
 	label[0] = '-';
 	label[1] = 0;
@@ -419,7 +402,7 @@ void auto_assign_controllers(void)
 		if(padType[i] == PADTYPE_MULTITAP){
 			int s;
 			for(s=0; s<4; ++s)
-				slots[nslots++] = 2 + i * 4 + s;
+				slots[nslots++] = seat_base(i) + s;
 		} else
 			slots[nslots++] = i;
 	}
@@ -432,8 +415,8 @@ void auto_assign_controllers(void)
 	for(gct=0; gct<num_controller_t && controller_ts[gct] != &controller_GC; ++gct);
 	controller_GC.refreshAvailable();
 	for(i=0; i<nslots && gct<num_controller_t; ++i){
-		int v = slots[i], s = v >= 6 ? v - 6 : v - 2;
-		if(v < 2 || !controller_GC.available[s] || used[gct][s])
+		int v = slots[i], s = seat_slot(v);
+		if(!seat_is_tap(v) || !controller_GC.available[s] || used[gct][s])
 			continue;
 		assign_controller(v, &controller_GC, s);
 		padType[v] = PADTYPE_GAMECUBE;
@@ -500,11 +483,11 @@ void auto_assign_controllers(void)
 		padType[i] = PADTYPE_GAMECUBE;
 	}
 	/* The same for a multitap slot a script plays ("p1b" lines, or a "sweep"): script port
-	 * 0/1 for slot A, 2..4 for multitap 1's B..D, 5..7 for multitap 2's (PadSSSPSX.c). */
+	 * 0/1 for slot A, 2..4 for multitap 1's B..D, 5..7 for multitap 2's (seats.h). */
 	for(i=2; i<10; ++i){
 		extern int autoinput_active(int port);
-		int sp = i == 2 ? 0 : i == 6 ? 1 : i < 6 ? i - 1 : i - 2;
-		if(padType[i < 6 ? 0 : 1] != PADTYPE_MULTITAP || !autoinput_active(sp))
+		int sp = seat_script_port(i, padType[seat_port(i)] == PADTYPE_MULTITAP);
+		if(sp < 0 || !autoinput_active(sp))
 			continue;
 		if(virtualControllers[i].inUse && virtualControllers[i].control != &controller_GC)
 			unassign_controller(i);

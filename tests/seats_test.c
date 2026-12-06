@@ -10,11 +10,14 @@
  *
  * Where the numbers come from:
  * - the real functions, cut out of the sources by tests/menu_engine/run.sh into seats_extract.c:
- *   script_port (src/wii/PadSSSPSX.c), led_player, pad_gun_chan and pad_menu_seat (src/wii/PlugPAD.c);
- * - the expressions written inline inside larger functions, which cannot be compiled on the host,
- *   are COPIED VERBATIM below (copy_*), each with the place it was copied from (revision 957716b6).
- * The golden table was recorded from that revision with --dump. A change to the seat arithmetic
- * that changes any line here changes what a controller does on some seat: say so, do not re-record. */
+ *   script_port (src/wii/PadSSSPSX.c), pad_gun_chan and pad_menu_seat (src/wii/PlugPAD.c);
+ * - src/wii/gc_input/seats.h, which the sources now use for every other seat number;
+ * - the expressions seats.h replaced, COPIED VERBATIM below (copy_*) from revision 957716b6, each
+ *   with the place it was copied from (led_player was a function of PlugPAD.c).
+ * The table is made twice, once from the old expressions and once from seats.h, and both must
+ * match the golden table, which was recorded from 957716b6 with --dump. A change to the seat
+ * arithmetic that changes any line here changes what a controller does on some seat: say so, do
+ * not re-record. */
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -94,6 +97,49 @@ static int copy_mirror_src(void) { return padType[0] == PADTYPE_MULTITAP ? 2 : 0
 /* src/features/players/players.c players_official: port 1's first seat */
 static int copy_first_seat(void) { return padType[0] == PADTYPE_MULTITAP ? 2 : padType[0] == PADTYPE_COOP ? COOP_VC(0, 0) : 0; }
 
+/* src/wii/PlugPAD.c led_player */
+static int copy_led_player(int wv)
+{
+	if (wv < 2)  return wv;
+	if (wv < 10) return (wv - 2) % 4;
+	return (wv - 10) % 4;
+}
+
+/* ---- The same numbers from seats.h, as the sources now get them ---- */
+
+static int seats_tap_on(int wv) { return padType[seat_port(wv)] == PADTYPE_MULTITAP; }
+static int seats_auto_sp(int i) { return seat_script_port(i, seats_tap_on(i)); }
+static int seats_skip(int i) { return seat_is_tap(i) && !seats_tap_on(i); }
+static void seats_note(char *t, size_t size, int pad)
+{
+	if (pad < 2)
+		snprintf(t, size, "Port %d", pad + 1);
+	else
+		snprintf(t, size, "Port %d%c", seat_port(pad) + 1, 'A' + seat_slot(pad));
+}
+static int seats_framelimit(int Control) { return Control == 0 || Control == seat_base(0); }
+static int seats_first(int p, int s) { return seat_base(p) + s; }
+
+static int use_seats;   /* 0: the copied expressions, 1: seats.h */
+
+static int f_auto_sp(int i)     { return use_seats ? seats_auto_sp(i) : copy_auto_sp(i); }
+static int f_decode(int v)      { return use_seats ? seat_slot(v) : copy_slot_decode(v); }
+static int f_skip(int i)        { return use_seats ? seats_skip(i) : copy_manual_skip(i); }
+static int f_led(int wv)        { return use_seats ? seat_led(wv) : copy_led_player(wv); }
+static int f_cb_port(int wv)    { return use_seats ? seat_port(wv) : copy_cb_port(wv); }
+static int f_pl_port(int wv)    { return use_seats ? seat_port(wv) : copy_players_port(wv); }
+static int f_fastf(int wv)      { return use_seats ? seats_framelimit(wv) : copy_framelimit(wv); }
+static int f_base(int p)        { return use_seats ? seat_base(p) : copy_base(p); }
+static int f_slot(int p, int s) { return use_seats ? seats_first(p, s) : copy_auto_slot(p, s); }
+static int f_padlist(int p, int s) { return use_seats ? seats_first(p, s) : copy_padlist_slot(p, s); }
+static int f_mirror(void)       { return use_seats ? (padType[0] == PADTYPE_MULTITAP ? seat_base(0) : 0) : copy_mirror_src(); }
+static int f_first(void)
+{
+	return use_seats ? (padType[0] == PADTYPE_MULTITAP ? seat_base(0) : padType[0] == PADTYPE_COOP ? COOP_VC(0, 0) : 0)
+	                 : copy_first_seat();
+}
+static void f_note(char *t, size_t size, int pad) { if (use_seats) seats_note(t, size, pad); else copy_note(t, size, pad); }
+
 /* ---- The table ---- */
 
 static const char PORT_KIND[3] = { 'G', 'M', 'C' };
@@ -140,30 +186,30 @@ static void table(line_fn out)
 				player = pad_menu_seat(MARK_GC, 0, lab);
 				note[0] = 0;
 				if (wv < 10)
-					copy_note(note, sizeof note, wv);
+					f_note(note, sizeof note, wv);
 				snprintf(l, sizeof l,
 				         "seat ports=%c%c wv=%d script=%d autosp=%d decode=%d skip=%d led=%d menu=%d/%s"
 				         " cbport=%d plport=%d note=%s fastf=%d",
 				         PORT_KIND[k0], PORT_KIND[k1], wv,
 				         wv < 10 ? script_port(wv) : -99,
-				         wv >= 2 && wv < 10 ? copy_auto_sp(wv) : -99,
-				         wv >= 2 && wv < 10 ? copy_slot_decode(wv) : -99,
-				         wv < 10 ? copy_manual_skip(wv) : -99,
-				         led_player(wv), player, lab,
-				         copy_cb_port(wv), copy_players_port(wv),
+				         wv >= 2 && wv < 10 ? f_auto_sp(wv) : -99,
+				         wv >= 2 && wv < 10 ? f_decode(wv) : -99,
+				         wv < 10 ? f_skip(wv) : -99,
+				         f_led(wv), player, lab,
+				         f_cb_port(wv), f_pl_port(wv),
 				         wv < 10 ? note : "-",
-				         wv < 10 ? copy_framelimit(wv) : -99);
+				         wv < 10 ? f_fastf(wv) : -99);
 				out(l);
 			}
 			snprintf(l, sizeof l, "ports=%c%c mirror_src=%d first_seat=%d",
-			         PORT_KIND[k0], PORT_KIND[k1], copy_mirror_src(), copy_first_seat());
+			         PORT_KIND[k0], PORT_KIND[k1], f_mirror(), f_first());
 			out(l);
 		}
 
 	for (p = 0; p < 2; p++) {
-		snprintf(l, sizeof l, "port=%d base=%d slots=%d,%d,%d,%d padlist=%d,%d,%d,%d", p, copy_base(p),
-		         copy_auto_slot(p, 0), copy_auto_slot(p, 1), copy_auto_slot(p, 2), copy_auto_slot(p, 3),
-		         copy_padlist_slot(p, 0), copy_padlist_slot(p, 1), copy_padlist_slot(p, 2), copy_padlist_slot(p, 3));
+		snprintf(l, sizeof l, "port=%d base=%d slots=%d,%d,%d,%d padlist=%d,%d,%d,%d", p, f_base(p),
+		         f_slot(p, 0), f_slot(p, 1), f_slot(p, 2), f_slot(p, 3),
+		         f_padlist(p, 0), f_padlist(p, 1), f_padlist(p, 2), f_padlist(p, 3));
 		out(l);
 		for (k = 0; k < 8; k++) {
 			snprintf(l, sizeof l, "coop port=%d player=%d vc=%d", p, k, COOP_VC(p, k));
@@ -227,16 +273,20 @@ int main(int argc, char **argv)
 		table(print_line);
 		return 0;
 	}
-	if (argc < 2 || !(golden = fopen(argv[1], "r"))) {
-		printf("seats: usage: seats_test GOLDEN.txt | --dump\n");
-		return 1;
+	for (use_seats = 0; use_seats < 2; use_seats++) {
+		if (argc < 2 || !(golden = fopen(argv[1], "r"))) {
+			printf("seats: usage: seats_test GOLDEN.txt | --dump\n");
+			return 1;
+		}
+		lines = 0;
+		table(check_line);
+		if (fgets(extra, sizeof extra, golden)) {
+			failed++;
+			printf("FAIL: the golden table has more lines than the %d checked\n", lines);
+		}
+		fclose(golden);
+		printf("seats (%s): %d lines\n", use_seats ? "seats.h" : "copies of the old expressions", lines);
 	}
-	table(check_line);
-	if (fgets(extra, sizeof extra, golden)) {
-		failed++;
-		printf("FAIL: the golden table has more lines than the %d checked\n", lines);
-	}
-	fclose(golden);
-	printf("seats: %d lines, %d failed\n", lines, failed);
+	printf("seats: %d failed\n", failed);
 	return failed;
 }

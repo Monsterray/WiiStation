@@ -356,7 +356,7 @@ static int padList(int *list)
 	for (int p = 0; p < 2; p++)
 	{
 		if (padType[p] == PADTYPE_MULTITAP)
-			for (int k = 0; k < 4; k++) list[n++] = 2 + p * 4 + k;
+			for (int k = 0; k < SEAT_TAP_SLOTS; k++) list[n++] = seat_base(p) + k;
 		else if (padType[p] == PADTYPE_COOP)
 			for (int k = 0; k < coopPlayers[p] && k < COOP_MAX; k++) list[n++] = COOP_VC(p, k);
 		else
@@ -367,7 +367,7 @@ static int padList(int *list)
 
 static int padPort(int vc)
 {
-	return vc < 2 ? vc : vc < 10 ? (vc - 2) / 4 : (vc - 10) / COOP_MAX;
+	return seat_port(vc);
 }
 
 /* activePad if this page can still map it, else the first controller of the same port */
