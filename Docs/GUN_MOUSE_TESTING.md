@@ -7,8 +7,11 @@ is what a Dolphin run checks without a person; section 4 needs a person at a rea
 
 ## 1. How a port becomes a gun or a mouse
 
-A port (or multitap slot) is a pointer device when all three hold (`src/wii/PadSSSPSX.c`
-`UpdateState`, and `pad_gun_chan` in `src/wii/PlugPAD.c` for the reticle):
+A port (or multitap slot) is a pointer device when all three hold. One function makes the test,
+`pad_gun_chan` in `src/wii/PlugPAD.c`: it gives the Wii Remote channel of the port's gun or
+mouse, or -1. `UpdateState` (`src/wii/PadSSSPSX.c`: the pointer, and the GunCon's buttons) and
+the reticle (`src/plugins/gpu/soft/drawGX.c`) both call it, and `tests/seats_test.c` checks it for
+every controller family, switch and seat:
 
 - `LightGun` in `settings.ini` is 1 (GunCon), 2 (Justifier) or 3 (Mouse). Menu: Input, Light Gun.
 - `PadLightgunN` for that port is 1. The default is 1 for every port. Menu: Configure Buttons,

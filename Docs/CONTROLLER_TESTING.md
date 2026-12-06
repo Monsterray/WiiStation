@@ -51,6 +51,26 @@ Accel axis, `hid_map_trigger`, tested in `tests/hid_layout_test.c`). The Wii Rem
 and Wii U GamePad have digital L/R only. The GameCube pad's real click point was not measured: no Wii time
 was used, and Dolphin's pad model clicks at 90 %.
 
+`tests/seats_test.c` checks the seat arithmetic: which PlayStation seat each virtual controller is
+(ports 1 and 2, multitap slots 1A-2D, Co-Op players 1-8 of each port; `src/wii/gc_input/seats.h`)
+and every number taken from it, for each of the 26 seats with each port set to a pad, a multitap or
+Co-Op: the script port (`p1`, `p1b` ... lines), the auto-assign slot order and GameCube pad of each
+multitap slot, which seats the manual assignment skips, the player LED, the menu marker's number
+and label for each controller family, Configure Buttons' Next Pad list and port, the Players page's
+port, the analog note ("Port 1C"), the fast-forward seat, the seat PadMirror copies, port 1's first
+seat (Official achievements), and the light gun's Wii Remote channel. `sh tests/menu_engine/run.sh`
+runs it: run.sh cuts the functions that hold these numbers out of `PadSSSPSX.c`, `PlugPAD.c`,
+`players.c`, `ConfigureButtonsFrame.cpp` and `PlayersFrame.cpp` with `sed` (one line, wrapped as a
+`real_*` function, from `UpdateState`, `SSS_PortStart`/`SSS_PortByte` and
+`auto_assign_controllers`) and the test runs them against stubs. The table they make must match
+`tests/seats_golden.txt` (352 lines, recorded before the seats.h refactor), and so must a second
+table from the expressions seats.h replaced, copied into the test. run.sh then changes one call site
+at a time in a copy of its file (15 mutants) and each must make the table differ. A function or
+line that was renamed or reworded is no longer cut out, and the build stops on the undeclared
+name: update the `sed` lines in run.sh with it. A difference in the table means a controller plays
+another seat, lights another LED or answers a script it did not before: say so in the commit, do
+not re-record the table.
+
 ## 2. The live path, in a running game
 
 The maths being right does not prove a press arrives. There are two moving parts:
@@ -243,7 +263,9 @@ right.
   Bluetooth latency, how much travel a Classic Controller really has.
 - **Rumble**, which has no observable output in a trace.
 - **The menus.** Nothing here drives the menu, which reads the pads directly rather than
-  through these drivers. the host tests (`sh tests/menu_engine/run.sh`) check the Settings tabs' geometry
+  through these drivers: every menu read of a controller goes through `Focus::srcHeld`,
+  `Focus::srcStick` and `Focus::forEachSource` (`src/ui/libgui/FocusManager.cpp`), one entry per
+  controller family, and none of it is tested on the host. The host tests (`sh tests/menu_engine/run.sh`) check the Settings tabs' geometry
   against the 640-pixel screen instead, which is not the same as looking.
 
 ## 6. USB controllers (HID pads): the USB Pad Test page
