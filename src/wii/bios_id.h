@@ -4,8 +4,9 @@
  * A file is a candidate when it is exactly 512 KB. It is identified, in this order:
  *   1. the MD5 of the whole file in the table of known dumps (bios_id.c: model, version, region, priority);
  *   2. else the text "System ROM Version x.y MM/DD/YY R" in it (R: J Japan, A USA, E Europe): a dump that is not
- *      in the table (a bad dump, a patched BIOS), ranked after every known one;
- *   3. else unknown: used only when there is no other BIOS, with a warning in the log.
+ *      in the table (a bad dump, a patched BIOS): the version and region shown in ISO Info;
+ *   3. else unknown.
+ * Only a known dump (1) serves any game of its region; the others are only their own game's <game>.bin (bios_pick.h).
  * Bigger files (PS2 and PS3 images) and the PSP's image are not used: the emulator maps 512 KB and runs the BIOS
  * up to its shell (psxExecuteBios), which those never reach without a patch. Each is named in the log.
  *

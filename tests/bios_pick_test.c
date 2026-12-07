@@ -194,8 +194,7 @@ static void set_time(const char *name, long t)
 int main(int argc, char **argv)
 {
 	enum { J = BIOS_REGION_J, U = BIOS_REGION_U, E = BIOS_REGION_E };
-	enum { GAME = BIOS_PICK_GAME, OWN = BIOS_PICK_REGION, OTHER = BIOS_PICK_OTHER, UNKNOWN = BIOS_PICK_UNKNOWN,
-		MISSING = BIOS_PICK_MISSING };
+	enum { GAME = BIOS_PICK_GAME, OWN = BIOS_PICK_REGION, OTHER = BIOS_PICK_OTHER, MISSING = BIOS_PICK_MISSING };
 	const char *every = "SCPH1000.BIN SCPH5500.BIN SCPH1001.BIN SCPH5501.BIN SCPH1002.BIN SCPH5502.BIN";
 	if (argc < 2) { printf("usage: bios_pick_test DIR\n"); return 2; }
 	snprintf(dir, sizeof dir, "%s", argv[1]);
@@ -290,45 +289,68 @@ int main(int argc, char **argv)
 	expect("b.bin=SCPH-1001_2.2 a.bin=SCPH-1001_2.2", "", U, "a.bin", OWN, U);
 	expect("a.bin=SCPH-5000_2.2 b.bin=SCPH-5500_3.0", "", J, "b.bin", OWN, J);
 
-	/* The version text, for a dump the table does not know: after every known one of its region */
+	/* The version text, for a dump the table does not know: identified, but only its own game's BIOS */
 	{
 		bios_pick_t p;
 		const char *text = "System ROM Version 4.1 12/16/97 E";
 		wipe();
 		put_bytes("patched.bin", pattern("patched", text, 0x7FF32), BIOS_SIZE);
+		logged[0] = 0;
 		pick("", E, &p);
-		check(p.kind == OWN && p.bios_region == E && p.id.kind == BIOS_ID_STRING && !strcmp(p.id.version, "4.1"), "version text: E 4.1");
+		check(p.kind == MISSING, "version text: not for a region pick");
+		check(strstr(logged, "BIOS folder: patched.bin not used for a Europe disc: v4.1 (Europe), not a known dump, only its own game's BIOS") != NULL,
+			"the log names the skipped version-text file");
+		pick("patched.cue", E, &p);
+		check(p.kind == GAME && p.id.region == E && p.id.kind == BIOS_ID_STRING && !strcmp(p.id.version, "4.1"), "version text: E 4.1, the game's own");
 		char line[200];
 		bios_pick_reason(&p, line, sizeof line);
-		check(!strcmp(line, "BIOS: patched.bin, v4.1 (Europe), not a known dump, for a Europe disc"), line);
+		check(!strcmp(line, "BIOS: patched.bin, the game's own, v4.1 (Europe), not a known dump"), line);
 		put("SCPH1002.BIN", classic("SCPH1002.BIN"));
 		pick("", E, &p);
-		check(!strcmp(p.file, "SCPH1002.BIN"), "a known dump before a version text");
+		check(p.kind == OWN && !strcmp(p.file, "SCPH1002.BIN"), "a known dump, never a version text");
 		/* Across the end of a read chunk (8 KB) at every cut, and "A" is USA */
 		for (int cut = 1; cut < 34; cut++) {
 			char what[80];
 			wipe();
 			put_bytes("x.bin", pattern("x", "System ROM Version 3.0 11/18/96 A", 8192 - cut), BIOS_SIZE);
-			pick("", U, &p);
+			pick("x.chd", U, &p);
 			snprintf(what, sizeof what, "version text cut %d bytes before a chunk end", cut);
-			check(p.kind == OWN && p.bios_region == U && !strcmp(p.id.version, "3.0"), what);
+			check(p.kind == GAME && p.id.region == U && !strcmp(p.id.version, "3.0"), what);
 		}
 	}
 
-	/* Unknown files: the last resort, with a warning */
+	/* Unknown files: only their own game's BIOS, never another game's */
 	{
 		bios_pick_t p;
-		char line[200];
 		folder("odd.bin=nothing_known");
 		for (int r = J; r <= E; r++) {
+			logged[0] = 0;
 			pick("", r, &p);
-			check(p.kind == UNKNOWN && p.bios_region == -1 && !strcmp(p.file, "odd.bin"), "unknown file picked last");
+			check(p.kind == MISSING, "an unknown file is not used for a region pick");
+			check(strstr(logged, "BIOS folder: odd.bin not used for a ") != NULL && strstr(logged, "unknown BIOS, only its own game's BIOS") != NULL,
+				"the log names the skipped unknown file");
 		}
-		bios_pick_reason(&p, line, sizeof line);
-		check(strstr(line, "BIOS: odd.bin, unknown BIOS (MD5 ") == line && strstr(line, "WARNING") != NULL, line);
+		pick("odd.iso", U, &p);
+		check(p.kind == GAME && !strcmp(p.file, "odd.bin") && p.id.kind == BIOS_ID_UNKNOWN, "an unknown file is its own game's BIOS");
 		folder("odd.bin=nothing_known SCPH1000.BIN");
 		pick("", E, &p);
-		check(p.kind == OTHER && !strcmp(p.file, "SCPH1000.BIN"), "another region's known BIOS before an unknown file");
+		check(p.kind == OTHER && !strcmp(p.file, "SCPH1000.BIN"), "another region's known BIOS, never an unknown file");
+	}
+
+	/* A game's own BIOS that is patched never reaches another game; a known dump with a game's name does */
+	expect("Crash.bin", "Spyro.chd", U, "SCPH1001.BIN", MISSING, U);
+	expect("Crash.bin SCPH1002.BIN", "Spyro.chd", U, "SCPH1002.BIN", OTHER, E);
+	expect("Crash.bin", "Crash.chd", U, "Crash.bin", GAME, -1);
+	expect("Crash.bin=SCPH-5501_3.0", "Spyro.chd", U, "Crash.bin", OWN, U);
+	{
+		bios_pick_t p;
+		wipe();
+		put_bytes("Crash.bin", pattern("Crash", "System ROM Version 2.2 12/04/95 A", 0x7FF32), BIOS_SIZE);
+		put("SCPH1001.BIN", classic("SCPH1001.BIN"));
+		pick("Spyro.chd", U, &p);
+		check(!strcmp(p.file, "SCPH1001.BIN"), "a patched USA Crash.bin is not a USA disc's BIOS");
+		pick("Crash.chd", U, &p);
+		check(p.kind == GAME && !strcmp(p.file, "Crash.bin"), "but it is Crash's");
 	}
 
 	/* Files that are not used: other sizes (PS2 and PS3 images), the PSP's image */

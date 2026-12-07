@@ -26,6 +26,7 @@ QUICK USAGE:
     7001, 101; Europe SCPH-1002, 5502, 7002, 102 (v1.0 to v4.5). A game gets a
     BIOS of its own region (v3.0, SCPH-5500/5501/5502, first), else another
     region's; <game name>.bin is used first for that game. ISO Info shows which.
+    An unlisted or patched BIOS works only as one game's own <game>.bin.
     PS2, PS3 and PSP BIOS images are not used.
  * Cheats: put DuckStation .cht files in /wiistation/cheats and turn them on in Current ISO > Cheats
     (none run with Official achievements unless OfficialCheats = 1; see Docs/guide/CHEATS.md)

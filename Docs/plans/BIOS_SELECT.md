@@ -15,7 +15,7 @@ BIOS file when a game loads. This plan records it so it is not forgotten, and li
 with `bios_pick()` (`src/wii/bios_pick.c`); both are plain C, with the host test `tests/bios_pick_test.c` on a fake
 BIOS folder. `biosFileInit()` calls it at every game load, after `CheckCdrom()`, so the serial (`CdromId`) and
 `Config.PsxType` are the new disc's. `checkBiosExists()` (start-up, and the Select BIOS setting) uses the same scan:
-any usable BIOS file counts (before, only `SCPH1001.BIN` did).
+any known dump counts, whatever its name (before, only `SCPH1001.BIN` did).
 
 ### Naming and identification rule (Q79: any name works)
 
@@ -25,8 +25,14 @@ The file name does not matter. Every file of exactly 512 KB in the BIOS folder i
    `src/core/bios.cpp` and the LiquidSevens BIOS guide): model, version, region and priority. The MD5 code is
    rcheevos' `deps/rcheevos/src/util/md5.c`, already in the build.
 2. Else the text **`System ROM Version x.y MM/DD/YY R`** in the file (R: J Japan, A USA, E Europe): a bad or patched
-   dump of a known BIOS. Ranked after every known dump of its region.
-3. Else **unknown**: used only when the folder has nothing else, with a `WARNING` in the log line.
+   dump of a known BIOS. ISO Info shows its version and region.
+3. Else **unknown**.
+
+Only a known dump (1) is used for a region pick. A file of kind 2 or 3 (patched, a bad or unlisted dump) works only as
+its own game's `<game>.bin` (Monty, 2026-12-07: a patched per-game BIOS must never reach other games). A known dump
+named `<game>.bin` may serve other games of its region too: it is a real BIOS. Each skipped file gets a log line at
+every region pick: `BIOS folder: x.bin not used for a USA disc: v2.2 (USA), not a known dump, only its own game's
+BIOS`.
 
 Not used, each named once per scan in the log (`BIOS folder: <file> not used: ...`):
 
@@ -45,8 +51,6 @@ The table's priorities (lower first, DuckStation's ranking):
 | 20 | SCPH-102 v4.4, v4.5 (E): extra region checks |
 | 30 | DTL-H1100 v2.2 (development BIOS) |
 | 50 | SCPH-1000 v1.0 (J): known bugs |
-| 60 | not in the table, known by its version text |
-| 100 | unknown |
 
 Equal priority: the newer version, then the file name.
 
@@ -60,15 +64,15 @@ and hashed` when it read any.
 First match wins:
 
 1. The game's own BIOS: the game file's name without its last extension, plus `.bin` (`Crash.chd` -> `Crash.bin`,
-   `Game.m3u8` -> `Game.bin`). It is identified too (ISO Info shows its version when it is known).
+   `Game.m3u8` -> `Game.bin`). Any 512 KB file, known dump or not. It is identified too (ISO Info shows its version
+   when it is known).
 2. The disc's region, from the serial prefix (the table of `romInfoRegion`; Korea and Asia count as Japan; the odd
    PAL serials of `CheckPsxType` count as Europe). A serial with no known prefix (homebrew, a PS-X EXE, no disc)
    takes the PAL/NTSC answer: Europe for PAL, else USA. Force NTSC on: a Europe disc is treated as USA (kept after the Q80 test below).
-   The best file of that region by the priority table.
+   The best known dump of that region by the priority table.
 3. The other regions: a Japan disc tries USA then Europe; a USA disc Japan then Europe; a Europe disc USA then
    Japan (the two NTSC regions first for an NTSC disc).
-4. An unknown file (last resort, `WARNING` in the log).
-5. None: the region's classic name (`SCPH1000/1001/1002.BIN`), marked missing. The load then fails as it did before
+4. None: the region's classic name (`SCPH1000/1001/1002.BIN`), marked missing. The load then fails as it did before
    when the file is not there; HLE mode goes on without it.
 
 `biosFileName` (64 characters) holds the chosen file in every case, the game's own BIOS too.
@@ -90,11 +94,11 @@ Pick table (from the host test, the classic names holding the dumps they are nam
 
 The debug log (tty.log) gets one line per load: `BIOS: SCPH5501.BIN, SCPH-5501 v3.0 (USA), for a USA disc`,
 `BIOS: SCPH1001.BIN, SCPH-1001 v2.2 (USA), for a Japan disc: no Japan BIOS`, `BIOS: Crash.bin, the game's own,
-SCPH-1001 v2.2 (USA)`, `BIOS: x.bin, unknown BIOS (MD5 ...), for a USA disc: WARNING: no known BIOS, this one is the
-last resort`, `BIOS: SCPH1002.BIN missing: no BIOS file for a Europe disc`, with ` (NTSC forced)` when Force NTSC
-is on. ISO Info's System row names the dump when a BIOS file is used: `NTSC, 60 Hz, SCPH-5501 v3.0 (USA)`,
-`PAL, 50 Hz, BIOS v4.1 (Europe)` (a dump known only by its text), `NTSC, 60 Hz, unknown BIOS`, `PAL, 50 Hz, no BIOS
-file`; with HLE as before (`NTSC, 60 Hz, HLE BIOS`).
+SCPH-1001 v2.2 (USA)`, `BIOS: SCPH1002.BIN missing: no BIOS file for a Europe disc`, with ` (NTSC forced)` when
+Force NTSC is on. ISO Info's System row names the dump when a BIOS file is used, without the Hz (the row is too
+narrow for both): `NTSC, SCPH-5501 v3.0 (USA)`, `PAL, BIOS v4.1 (Europe)` (a game's own dump known only by its
+text), `NTSC, Crash.bin` (a game's own file that is not known), `PAL, no BIOS file`, `PAL as NTSC, SCPH-1001 v2.2
+(USA)` (Force NTSC on a PAL disc). HLE as before: `NTSC, 60 Hz, HLE BIOS`.
 
 The workstation's lab BIOS folder (`$GAME_LIBRARY/bios`) holds two files: `SCPH1001.BIN` is SCPH-1001 v2.2 (USA)
 (MD5 924e392e..., libretro's name for it) and `SCPH9002(7502).BIN` is SCPH-7002 v4.1 (Europe) (b9d9a028...). Before

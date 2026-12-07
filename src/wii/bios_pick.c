@@ -74,12 +74,12 @@ static int better(const bios_file_t *a, const bios_file_t *b)
 	return strcmp(a->file, b->file) < 0;
 }
 
-/* The best file of region r (-1: the unknown ones), or NULL */
+/* The best known dump of region r, or NULL. A file not in the table (patched, a bad dump) is only its game's own. */
 static const bios_file_t *best(const bios_file_t *files, int n, int r)
 {
 	const bios_file_t *b = NULL;
 	for (int i = 0; i < n; i++)
-		if (files[i].region == r && (!b || better(&files[i], b)))
+		if (files[i].kind == BIOS_ID_KNOWN && files[i].region == r && (!b || better(&files[i], b)))
 			b = &files[i];
 	return b;
 }
@@ -112,6 +112,17 @@ void bios_pick(const char *dir, const char *game_file, int region, int (*exists)
 		}
 	}
 
+	/* Files the table does not know: never for a region pick (a patched per-game BIOS must not reach other games) */
+	if (bios_log)
+		for (int i = 0; i < n; i++)
+			if (files[i].kind != BIOS_ID_KNOWN) {
+				char what[64], line[200];
+				bios_describe(&files[i], what, sizeof what);
+				snprintf(line, sizeof line, "BIOS folder: %s not used for a %s disc: %s, only its own game's BIOS",
+					files[i].file, bios_region_name(region), what);
+				bios_log(line);
+			}
+
 	/* 2-3. The disc's region, then the others */
 	for (int r = 0; r < BIOS_REGIONS; r++)
 		if ((f = best(files, n, region_order[region][r]))) {
@@ -119,13 +130,7 @@ void bios_pick(const char *dir, const char *game_file, int region, int (*exists)
 			return;
 		}
 
-	/* 4. An unknown file */
-	if ((f = best(files, n, -1))) {
-		pick_set(out, f->file, BIOS_PICK_UNKNOWN, -1, f);
-		return;
-	}
-
-	/* 5. None */
+	/* 4. None */
 	pick_set(out, region_files[region], BIOS_PICK_MISSING, region, NULL);
 }
 
@@ -143,10 +148,6 @@ void bios_pick_reason(const bios_pick_t *p, char *buf, int len)
 		break;
 	case BIOS_PICK_OTHER:
 		snprintf(buf, len, "BIOS: %s, %s, for a %s disc: no %s BIOS", p->file, what, disc, disc);
-		break;
-	case BIOS_PICK_UNKNOWN:
-		snprintf(buf, len, "BIOS: %s, %s (MD5 %s), for a %s disc: WARNING: no known BIOS, this one is the last resort",
-			p->file, what, p->id.md5, disc);
 		break;
 	default:
 		snprintf(buf, len, "BIOS: %s missing: no BIOS file for a %s disc", p->file, disc);

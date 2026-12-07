@@ -39,10 +39,14 @@ static int biosScan(const char *dir)
 	return n;
 }
 
-/* A usable BIOS in dir, whatever its name (SettingsFrame.cpp's checkBiosExists) */
+/* A known dump in dir, whatever its name: a BIOS any game of its region can use (SettingsFrame.cpp's checkBiosExists) */
 int biosFolderUsable(const char *dir)
 {
-	return biosScan(dir) > 0;
+	const int n = biosScan(dir);
+	for (int i = 0; i < n; i++)
+		if (biosFiles[i].kind == BIOS_ID_KNOWN)
+			return 1;
+	return 0;
 }
 
 /* "/<file>", to append to the BIOS folder's path */

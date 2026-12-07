@@ -117,8 +117,6 @@ void romInfoSystem(char *buf, int len)
 		snprintf(bios, sizeof bios, "%s v%s (%s)", id->model, id->version, bios_region_name(id->region));
 	else if (id->kind == BIOS_ID_STRING && id->region >= 0)         /* not a known dump: "BIOS v4.1 (Europe)" */
 		snprintf(bios, sizeof bios, "BIOS v%s (%s)", id->version, bios_region_name(id->region));
-	else if (biosPick.kind == BIOS_PICK_UNKNOWN)                    /* "unknown BIOS" */
-		snprintf(bios, sizeof bios, "unknown BIOS");
 	else                                                            /* the game's own, not identified */
 		snprintf(bios, sizeof bios, "%s", biosFileName);
 	if (forceNTSC == FORCENTSC_ENABLE && Config.PsxType)
