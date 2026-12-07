@@ -196,6 +196,8 @@ private:
 	void layout();
 	int coinAt(int x, int y) const;
 	int cardAt(int x, int y) const;
+	int cardOver(int k) const;
+	int coinUnder(int c) const;
 	int pages() const { int n = players_count(); return n > 0 ? (n + PER_PAGE - 1) / PER_PAGE : 1; }
 	int onPage() const { int n = players_count() - page * PER_PAGE; return n < 0 ? 0 : n < PER_PAGE ? n : PER_PAGE; }
 	void seatOn(int c, int mii);
@@ -279,6 +281,45 @@ int PlayersBoard::officialAt(int x, int y) const
 		if (linkedOn(c) && officialRect(c).in(x, y))
 			return c;
 	return -1;
+}
+
+/* The card nearest above coin k (of this page): in the lowest row of cards, the one that lies most over the coin,
+ * else the nearest sideways. */
+int PlayersBoard::cardOver(int k) const
+{
+	const int x0 = STRIP_X + (k % COLS) * STRIP_DX, x1 = x0 + COIN;
+	int low = 0, best = 0;
+	float bo = -1e9f, bd = 1e9f;
+
+	for (int j = 0; j < nSeats; j++)
+		if (cards[j].y > cards[low].y) low = j;
+	for (int j = 0; j < nSeats; j++) {
+		if (cards[j].y != cards[low].y) continue;
+		const float ov = (float)(x1 < cards[j].x + cards[j].w ? x1 : cards[j].x + cards[j].w) - (float)(x0 > cards[j].x ? x0 : cards[j].x);
+		const float d = ov >= 0 ? 0.0f : -ov;
+		if ((ov >= 0 ? 0 : 1) < (bo >= 0 ? 0 : 1) || ((ov >= 0 ? 0 : 1) == (bo >= 0 ? 0 : 1) && (d < bd || (d == bd && ov > bo)))) {
+			best = j; bo = ov; bd = d;
+		}
+	}
+	return best;
+}
+
+/* The coin of the page's top row nearest under card c (the one that lies most under it, else the nearest). */
+int PlayersBoard::coinUnder(int c) const
+{
+	const int n = onPage() < COLS ? onPage() : COLS;
+	int best = 0;
+	float bo = -1e9f, bd = 1e9f;
+
+	for (int k = 0; k < n; k++) {
+		const int x0 = STRIP_X + k * STRIP_DX, x1 = x0 + COIN;
+		const float ov = (float)(x1 < cards[c].x + cards[c].w ? x1 : cards[c].x + cards[c].w) - (float)(x0 > cards[c].x ? x0 : cards[c].x);
+		const float d = ov >= 0 ? 0.0f : -ov;
+		if ((ov >= 0 ? 0 : 1) < (bo >= 0 ? 0 : 1) || ((ov >= 0 ? 0 : 1) == (bo >= 0 ? 0 : 1) && (d < bd || (d == bd && ov > bo)))) {
+			best = k; bo = ov; bd = d;
+		}
+	}
+	return best;
 }
 
 int PlayersBoard::cardAt(int x, int y) const
@@ -716,9 +757,9 @@ menu::Component *PlayersBoard::updateFocus(int direction, int buttonsPressed)
 
 	if (!onCards) {
 		if (direction == menu::Focus::DIRECTION_RIGHT) { if (focus % COLS == COLS - 1 || focus == n - 1) onEdit = n > 0; else focus++; }
-		else if (direction == menu::Focus::DIRECTION_LEFT) { if (focus % COLS == 0) { if (page > 0) { turnPage(-1); focus = COLS - 1; } } else focus--; }
+		else if (direction == menu::Focus::DIRECTION_LEFT) { if (focus % COLS == 0) { if (page > 0) { const int row = focus / COLS; turnPage(-1); focus = row * COLS + COLS - 1; } } else focus--; }
 		else if (direction == menu::Focus::DIRECTION_DOWN) { if (focus + COLS < n) focus += COLS; }
-		else if (direction == menu::Focus::DIRECTION_UP) { if (focus >= COLS) focus -= COLS; else { onCards = true; card = 0; } }
+		else if (direction == menu::Focus::DIRECTION_UP) { if (focus >= COLS) focus -= COLS; else { onCards = true; card = cardOver(focus); } }
 		else if (a && n > 0) {
 			held = page * PER_PAGE + focus;
 			onCards = true;
@@ -739,7 +780,10 @@ menu::Component *PlayersBoard::updateFocus(int direction, int buttonsPressed)
 	if (direction == menu::Focus::DIRECTION_RIGHT) { if (card + 1 < nSeats) card++; }
 	else if (direction == menu::Focus::DIRECTION_LEFT) { if (card > 0) card--; }
 	else if (direction == menu::Focus::DIRECTION_UP) { if (card >= row) card -= row; }
-	else if (direction == menu::Focus::DIRECTION_DOWN) { if (card + row < nSeats && nSeats > 2) card += row; else { onCards = false; onEdit = held >= 0; } }
+	else if (direction == menu::Focus::DIRECTION_DOWN) {
+		if (nSeats > row && card < row) card = card + row < nSeats ? card + row : nSeats - 1;	/* the card under it, else the row's last */
+		else { onCards = false; onEdit = held >= 0; if (!onEdit && n > 0) focus = coinUnder(card); }
+	}
 	else if (a) {
 		if (group) openCoop(seats[card]);
 		else if (held >= 0) { seatOn(card, held); held = -1; onCards = false; }
