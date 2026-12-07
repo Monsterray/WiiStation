@@ -1919,6 +1919,79 @@ static void testStdDim(void)
 		printf("Dim: ok\n");
 }
 
+/* A list item with a picture box (ListItem::pic, a save state's picture): the box is STD_LIST_PIC_W x
+ * STD_LIST_PIC_H inside its row, the name starts STD_LIST_PIC_GAP after it, a group's indent moves both,
+ * and a row without one keeps its name where it was. */
+static const bool PIC_ROWS[4] = { true, false, true, true };
+static void picItemFn(void *, int index, ListItem &out)
+{
+	static const char *const names[4] = { "Slot 0", "Slot 1", "Slot 2", "Slot 3" };
+	out.text = names[index];
+	out.note = "today 14:05";
+	out.pic = PIC_ROWS[index];
+	out.depth = index == 3 ? 1 : 0;
+}
+
+static void testStdListPic(void)
+{
+	const int before = failures;
+	Row row;
+	Page page;
+	Layout lay;
+	ListState st;
+	ListSpec spec;
+
+	memset(&spec, 0, sizeof spec);
+	st.count = 4;
+	st.slots = STD_LIST_ROWS;
+	st.top = 0;
+	st.focus = -1;
+	spec.state = &st;
+	spec.mode = LIST_PAGED;
+	spec.item = picItemFn;
+	spec.prev.text = "^";
+	spec.next.text = "v";
+	memset(&row, 0, sizeof row);
+	row.kind = ROW_LIST;
+	row.list = &spec;
+	memset(&page, 0, sizeof page);
+	page.title = "Save States";
+	page.rows = &row;
+	page.nRows = 1;
+	page.logo = LOGO_SPOT_NONE;
+	page.focus = FOCUS_ROWS;
+	page.standard = DENSITY_EXPLORER;
+
+	if (layoutPage(page, kFont, lay) < 0) {
+		fail("ListPic", "the page does not lay out");
+		return;
+	}
+	for (int k = 0; k < st.slots; k++) {
+		const Control &c = lay.c[lay.listItem[k]];
+		const bool want = k < 4 && PIC_ROWS[k];
+		if (c.pic != want)
+			fail("ListPic", "a row's pic flag is not the item's (or an empty slot has one)");
+		if (k >= 4)
+			continue;
+		const float indent = k == 3 ? (float)STD_LIST_INDENT : 0.0f;
+		const float nameX = (float)STD_LIST_NAME_X + indent + (want ? (float)(STD_LIST_PIC_W + STD_LIST_PIC_GAP) : 0.0f);
+		if (c.textX != nameX)
+			fail("ListPic", "a row's name does not start after its picture box (or moved without one)");
+		if (!want)
+			continue;
+		int x, y, w, h;
+		listPicBox(c, &x, &y, &w, &h);
+		if (w != STD_LIST_PIC_W || h != STD_LIST_PIC_H || x + w + STD_LIST_PIC_GAP != (int)c.textX)
+			fail("ListPic", "the picture box is not its size, or not right before the name");
+		if (x < (int)c.rect.x || y < (int)c.rect.y || y + h > (int)(c.rect.y + c.rect.h))
+			fail("ListPic", "the picture box is not inside its row");
+		if (x != (int)(STD_LIST_NAME_X + indent))
+			fail("ListPic", "the picture box is not where a name would start (with its indent)");
+	}
+	if (failures == before)
+		printf("ListPic: ok\n");
+}
+
 /* The Range row (MENU_PLAN 1.3): "-", the value, "+", apart, on the label edge and the control column; the
  * field does not move with the value; the host's text wins over the number; focus and rangeStep. */
 static void testStdRange(void)
@@ -2570,6 +2643,7 @@ int main(int argc, char **argv)
 	testStdStrip();
 	testStdFacts();
 	testStdDim();
+	testStdListPic();
 	testStdRange();
 	testListGroups();
 	testCountText();

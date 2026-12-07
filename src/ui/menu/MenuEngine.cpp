@@ -336,6 +336,7 @@ static void layoutListStd(Layout &out, const Metrics &m, const ListSpec &L, int 
 		it.tag = it.note = NULL;
 		it.depth = 0;
 		it.value = NULL;
+		it.pic = false;
 		if (shown)
 			L.item(L.ctx, index, it);
 		if (!it.text)
@@ -348,6 +349,7 @@ static void layoutListStd(Layout &out, const Metrics &m, const ListSpec &L, int 
 		              "", false, shown);
 		out.c[c].folder = shown && it.folder;
 		out.c[c].dim = shown && it.dim;
+		out.c[c].pic = shown && it.pic;
 		out.listItem[k] = c;
 		if (!shown)
 			continue;
@@ -362,7 +364,8 @@ static void layoutListStd(Layout &out, const Metrics &m, const ListSpec &L, int 
 			float rightEdge = (float)STD_LIST_X0 + (float)STD_LIST_W - ((float)STD_LIST_NAME_X - (float)STD_LIST_X0);
 			const bool hasValue = it.value && *it.value;
 			const float textX = (it.folder ? (float)STD_LIST_FOLDER_X : (float)STD_LIST_NAME_X) +
-			                    (float)it.depth * (float)STD_LIST_INDENT;
+			                    (float)it.depth * (float)STD_LIST_INDENT +
+			                    (it.pic ? (float)(STD_LIST_PIC_W + STD_LIST_PIC_GAP) : 0.0f);
 			int room;
 
 			/* the name ends before the leftmost text on its right */
@@ -1628,6 +1631,14 @@ int scrollDragPage(const ListState &s, int y0, int y1, int thumbY)
 	if (d < 0) d = 0;
 	if (d > room) d = room;
 	return (d * (pages - 1) + room / 2) / room;
+}
+
+void listPicBox(const Control &item, int *x, int *y, int *w, int *h)
+{
+	*w = STD_LIST_PIC_W;
+	*h = STD_LIST_PIC_H;
+	*x = (int)item.textX - STD_LIST_PIC_GAP - STD_LIST_PIC_W;
+	*y = (int)item.rect.y + ((int)item.rect.h - STD_LIST_PIC_H) / 2;
 }
 
 void factsLayout(FactsBox &out, int columns)

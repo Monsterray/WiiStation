@@ -39,9 +39,6 @@ extern MenuContext *pMenuContext;
 extern GXTexRegion texCacheRegionS[8];	/* GraphicsGX.cpp: the menu's texture cache region */
 
 enum { SLOTS = 10, PIC_W = 128, PIC_H = 96, PIC_RGB = PIC_W * PIC_H * 3, PIC_TEX = PIC_W * PIC_H * 2 };
-/* The picture in a row (4:3, inside the 34 px row) and the room it takes: the name is pushed right by
- * two list indents (ListItem::depth), so it starts after the picture. */
-enum { ROW_PIC_X = 36, ROW_PIC_W = 40, ROW_PIC_H = 30, ROW_PIC_DEPTH = 2 };
 /* The focused slot's picture in the facts strip: the cover's place (STD_COVER_*), its full width, 4:3 */
 enum { FACTS_PIC_H = STD_COVER_W * 3 / 4 };
 
@@ -146,7 +143,16 @@ static void ssItem(void *, int index, eng::ListItem &out)
 	out.text = s.text;
 	out.note = s.note;
 	out.dim = !s.exists && !s.other;
-	out.depth = ROW_PIC_DEPTH;	/* the name after the picture */
+	out.pic = true;	/* every row: the names line up; an empty slot's box stays empty (ssRowPic) */
+}
+
+static void drawPic(menu::Graphics &gfx, StateSlot &s, int x, int y, int w, int h);
+
+/* A row's picture box (ListItem::pic): the slot's picture, nothing for an empty slot */
+static void ssRowPic(void *, int index, menu::Graphics &gfx, int x, int y, int w, int h)
+{
+	if (index >= 0 && index < SLOTS && slots[index].exists)
+		drawPic(gfx, slots[index], x, y, w, h);
 }
 
 static void ssBack()
@@ -167,6 +173,7 @@ SaveStatesFrame::SaveStatesFrame()
 {
 	memset(slots, 0, sizeof slots);
 	ssView = new menu::glue::ListView(this, statesTitle, ssItem, ssPick, NULL, ssBack);
+	ssView->setPicture(ssRowPic);
 }
 
 SaveStatesFrame::~SaveStatesFrame()
@@ -230,18 +237,7 @@ void SaveStatesFrame::drawChildren(menu::Graphics &gfx)
 			if (!slots[i].read) { slotReadPicture(i); break; }
 
 	Frame::drawChildren(gfx);
-	ssView->drawOverlay(gfx);
-
-	const eng::Layout &lay = ssView->laid();
-	for (int k = 0; k < menu::glue::ListView::SLOTS; k++)
-	{
-		const int i = ssView->top() + k;
-		if (lay.listItem[k] < 0 || i >= SLOTS || !slots[i].exists)
-			continue;
-		const eng::Control &c = lay.c[lay.listItem[k]];
-		drawPic(gfx, slots[i], ROW_PIC_X, (int)c.rect.y + ((int)c.rect.h - ROW_PIC_H) / 2, ROW_PIC_W, ROW_PIC_H);
-	}
-
+	ssView->drawOverlay(gfx);	/* the rows' pictures too (ssRowPic) */
 	drawFacts(gfx, focus);
 }
 

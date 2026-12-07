@@ -116,6 +116,9 @@ struct ListItem {
 	 * row with a value has no tag or note. 0 and NULL (the engine's defaults) for a plain list. */
 	int         depth;
 	const char *value;
+	/* A picture box (STD_LIST_PIC_*) before the name, which starts after it: a save state's picture, an
+	 * icon. The engine gives its place (listPicBox); the page draws it (glue::ListView::setPicture). */
+	bool        pic;
 };
 
 /* Called by the engine for each shown item, when the window is laid out. index is absolute. */
@@ -414,6 +417,7 @@ struct Control {
 	bool        selected;		/* lit: the current choice or the current tab */
 	bool        folder;			/* a list item that is a folder: drawn in the folder colour */
 	bool        dim;			/* a list item drawn dimmed (Recent: its device is not there) */
+	bool        pic;			/* a list item with a picture box (ListItem::pic): listPicBox */
 	/* A DENSITY_EXPLORER list item: text is the name cut to fit (the caller's own text when it fits),
 	 * full the whole name, textX and textR the x range the name is drawn in (a focused row scrolls
 	 * its full name inside it). Zero in every other control. */
@@ -504,6 +508,10 @@ struct Thumb { int y, h; bool live; };
 Thumb scrollThumb(const ListState &s, int y0, int y1);
 /* The page whose thumb is nearest to a thumb top at thumbY (a drag: pointer y minus where it grabbed). */
 int scrollDragPage(const ListState &s, int y0, int y1, int thumbY);
+
+/* The picture box of a list item with ListItem::pic: STD_LIST_PIC_W x STD_LIST_PIC_H, centred in the row's
+ * height, ending STD_LIST_PIC_GAP before the name (so a group's indent moves it with the name). */
+void listPicBox(const Control &item, int *x, int *y, int *w, int *h);
 
 /* The facts strip (STD_FACTS_*): the panel, the title line and six fact cells (0-2 the first column,
  * 3-5 the second). Every y is a text top; keyR is the key's right edge, valX the value's left edge,

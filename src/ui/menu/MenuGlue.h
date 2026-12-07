@@ -177,6 +177,9 @@ public:
 	void setTabs(const engine::Tab *tabs, int n, TabFn fn);
 	void setHooks(PrepareFn prepare, TurnFn turn);
 	void useState(engine::ListState *s);
+	/* The pictures of items with ListItem::pic: drawOverlay calls fn with each one's box (engine::listPicBox) */
+	typedef void (*PictureFn)(void *user, int index, Graphics &gfx, int x, int y, int w, int h);
+	void setPicture(PictureFn fn) { pictureFn = fn; }
 
 	/* New contents: n items, the window back at the top. Lays out and updates the buttons. */
 	void setCount(int n);
@@ -187,7 +190,7 @@ public:
 	/* Per drawn frame, before the components draw: the page turn and the focused row's full name.
 	 * Returns the input, so the frame can act on the keys the view does not (sort). */
 	PageInput update(void);
-	/* After the components: folder icons, arrows, scroll thumb, texts. */
+	/* After the components: folder icons, pictures, arrows, scroll thumb, texts. */
 	void drawOverlay(Graphics &gfx) const;
 
 	engine::ListState &list(void) { return *st; }
@@ -220,6 +223,7 @@ private:
 	TabFn tabFn;
 	PrepareFn prepareFn;
 	TurnFn turnFn;
+	PictureFn pictureFn;
 	void *user;
 	ButtonFunc backFn;
 	Button *button[BUTTONS];

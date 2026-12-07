@@ -156,7 +156,7 @@ static char emptyText[1] = "";
 
 ListView::ListView(Frame *owner, char *title, ItemFn item, PickFn pick, void *userData, ButtonFunc back)
 	: frame(owner), pool(owner, BUTTONS + MAX_TABS), st(&own), itemFn(item), pickFn(pick), tabFn(NULL),
-	  prepareFn(NULL), turnFn(NULL), user(userData), backFn(back), nTabs(0)
+	  prepareFn(NULL), turnFn(NULL), pictureFn(NULL), user(userData), backFn(back), nTabs(0)
 {
 	memset(&spec, 0, sizeof spec);
 	memset(&lay, 0, sizeof lay);		/* if the first layout fails, controls 0 are inert */
@@ -436,6 +436,12 @@ void ListView::drawOverlay(Graphics &gfx) const
 		if (lay.listItem[k] < 0)
 			continue;
 		const engine::Control &c = lay.c[lay.listItem[k]];
+		if (c.pic && pictureFn)
+		{
+			int x, y, w, h;
+			engine::listPicBox(c, &x, &y, &w, &h);
+			pictureFn(user, st->top + k, gfx, x, y, w, h);
+		}
 		if (!c.folder)
 			continue;
 		/* the icon keeps its place before the name: a group's indent (ListItem::depth) moves both */
