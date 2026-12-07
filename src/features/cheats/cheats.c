@@ -23,6 +23,21 @@ uint32_t cheat_pad_bits(uint16_t bs, int analog, uint8_t lx, uint8_t ly, uint8_t
 	return b;
 }
 
+int cheat_block(int officialMode, int hardcore, int officialCheats)
+{
+	if (hardcore)
+		return CHEAT_BLOCK_HARDCORE;
+	if (officialMode && !officialCheats)
+		return CHEAT_BLOCK_OFFICIAL;
+	return CHEAT_ALLOWED;
+}
+
+const char *cheat_block_text(int block)
+{
+	/* Hardcore is RetroAchievements', so the player sees one reason for both */
+	return block == CHEAT_ALLOWED ? NULL : "Cheats off: Official achievements";
+}
+
 static int hexval(char c)
 {
 	if (c >= '0' && c <= '9') return c - '0';

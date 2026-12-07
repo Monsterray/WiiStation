@@ -29,8 +29,16 @@ void cheats_disc_change(const char *cdromId);
 void cheats_vblank(void);
 #define CHEATS_VBLANK() do { if (cheats_running) cheats_vblank(); } while (0)
 
-/* 1 when a cheat is on: the status line says "Cheats on", a save state gets its CHT1 mark. */
+/* 1 when a cheat is on (and nothing blocks cheats): a save state gets its CHT1 mark. */
 int cheats_active(void);
+/* The status box's line: "Cheats on", "Cheats off: Official achievements" (a cheat would run but the
+ * achievements block it: cheat_block), or NULL for none. */
+const char *cheats_status(void);
+/* "Cheats off: Official achievements" while the achievements block cheats, else NULL (the Cheats page). */
+const char *cheats_block_text(void);
+/* The game resumes from the menu: the Achievements mode may have changed there, so the cheats follow the
+ * block (they stop, or the enabled list's and the script's come back). Nothing to do when it did not change. */
+void cheats_resume(void);
 
 /* The input script's line `cheat "Name" [value]` (PadWiiSX.c): turns that cheat on now when its game is loaded,
  * and at every game load until cheats_script_reset(). value fills the '?' digits (0x hex or decimal); without
@@ -41,7 +49,7 @@ void cheats_script_reset(void);
 
 /* The enabled list: <dev>:/wiistation/cheats/enabled/<SERIAL>.txt beside the .cht file, one "Name" or
  * "Name = value" line per cheat the player turned on (value: the option's value, in the '?' digits). It runs
- * only with the Cheats setting on. */
+ * only with the Cheats setting on and no achievements block. */
 
 /* The game's .cht file ("" for none), and a new handle on it (NULL for none; the caller closes it). */
 const char *cheats_file(void);
@@ -52,7 +60,8 @@ int cheats_enabled(const char *name, uint32_t *value, int *hasValue);
  * match (the setting on: the cheat runs; off or turned off: it stops, its A7/A8 restore done). 0, or -1 when
  * the list could not be written or the cheat cannot run. */
 int cheats_set(const char *name, int on, int hasValue, uint32_t value);
-/* The Cheats setting changed: on runs the list's cheats, off stops them (a script's stay). */
+/* The Cheats setting changed: on runs the list's cheats, off stops them (a script's stay). While the
+ * achievements block cheats, every cheat stops, a script's too. */
 void cheats_setting_changed(void);
 
 /* The Cheats page (src/ui/menu/CheatsFrame.cpp). cheats_index_open: every cheat of the game's file into ix (MEM2;

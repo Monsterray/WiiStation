@@ -57,6 +57,14 @@ enum {
  * 0x80 centred) -> CHEAT_BTN_* bits. A stick counts as a direction past a quarter of its travel. */
 uint32_t cheat_pad_bits(uint16_t buttonStatus, int analog, uint8_t lx, uint8_t ly, uint8_t rx, uint8_t ry);
 
+/* May cheats run with these achievements? (Monty, Q81.) Never while RetroAchievements Hardcore is on; in
+ * Official mode only when the settings file allows it (OfficialCheats = 1); in every other mode, yes. The
+ * block holds for every source: the enabled list and an input script's `cheat` lines. */
+enum { CHEAT_ALLOWED = 0, CHEAT_BLOCK_HARDCORE = 1, CHEAT_BLOCK_OFFICIAL = 2 };
+int cheat_block(int officialMode, int hardcore, int officialCheats);
+/* What the menus say when blocked ("Cheats off: Official achievements"); NULL for CHEAT_ALLOWED. */
+const char *cheat_block_text(int block);
+
 typedef struct cheat_line {
 	uint32_t code;		/* TTXXXXXX: the type in the top byte */
 	uint32_t value;

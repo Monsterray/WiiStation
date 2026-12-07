@@ -505,6 +505,7 @@ enum numMultitaps
 
 extern char tabWrap;   /* TabWrap: L/R past the last tab go to the first (menu::glue::tabShoulder) */
 extern char cheatsSetting;   /* Cheats: 0 = no game loads its cheats (src/features/cheats/cheats_wii.c) */
+extern char officialCheats;  /* OfficialCheats: 1 = cheats may run in Official achievements mode (settings file only) */
 
 extern char lang;
 enum lang

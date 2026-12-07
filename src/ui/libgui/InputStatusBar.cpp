@@ -30,7 +30,7 @@
 extern "C" {
 #include "../../wii/gc_input/controller.h"
 //#include "../main/rom.h"
-int cheats_active(void);   /* src/features/cheats/cheats_wii.c (libgui includes nothing from features/) */
+const char *cheats_status(void);   /* src/features/cheats/cheats_wii.c (libgui includes nothing from features/) */
 }
 #include "../../core/psxcommon.h"
 
@@ -126,11 +126,20 @@ void InputStatusBar::drawComponent(Graphics& gfx)
 			sprintf(buffer,"Game Needs Saving");
 		text_y += 25;
 		IplFont::getInstance().drawString((int) box_x + 15, (int) text_y, buffer, 0.7, false);
-		if (cheats_active())
+		if (const char *cheats = cheats_status())
 		{
-			sprintf(buffer,"Cheats on");
+			/* "Cheats on", or "Cheats off: Official achievements": too wide for the box, so it breaks after the colon */
+			const char *colon = strchr(cheats, ':');
+			snprintf(buffer, sizeof buffer, "%s", cheats);
+			if (colon && IplFont::getInstance().getStringWidth(buffer, 0.7) > width - 2*15)
+				buffer[colon - cheats + 1] = 0;
 			text_y += 25;
 			IplFont::getInstance().drawStringBold((int) box_x + 15, (int) text_y, buffer, 0.7, false);
+			if (colon && strcmp(buffer, cheats))
+			{
+				text_y += 20;
+				IplFont::getInstance().drawStringBold((int) box_x + 15, (int) text_y, (char*)(colon + 2), 0.7, false);
+			}
 		}
 	}
 	gfx.disableScissor();

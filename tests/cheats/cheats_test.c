@@ -462,6 +462,28 @@ static void t_chtdb(const char *list)
 	free(l);
 }
 
+/* Q81: never with Hardcore; Official only with OfficialCheats = 1; every other mode always */
+static void t_block(void)
+{
+	int official, hardcore, allow;
+	for (official = 0; official < 2; official++)
+		for (hardcore = 0; hardcore < 2; hardcore++)
+			for (allow = 0; allow < 2; allow++) {
+				const int b = cheat_block(official, hardcore, allow);
+				char what[96];
+				snprintf(what, sizeof what, "cheat_block official=%d hardcore=%d OfficialCheats=%d", official, hardcore, allow);
+				if (hardcore)
+					check(b == CHEAT_BLOCK_HARDCORE, what);
+				else if (official && !allow)
+					check(b == CHEAT_BLOCK_OFFICIAL, what);
+				else
+					check(b == CHEAT_ALLOWED, what);
+				check((b == CHEAT_ALLOWED) == (cheat_block_text(b) == NULL), "a block has its text, no block none");
+			}
+	check(!strcmp(cheat_block_text(CHEAT_BLOCK_OFFICIAL), "Cheats off: Official achievements"), "the Official block's words");
+	check(!strcmp(cheat_block_text(CHEAT_BLOCK_HARDCORE), "Cheats off: Official achievements"), "Hardcore says the same");
+}
+
 int main(int argc, char **argv)
 {
 	if (argc < 3) {
@@ -474,6 +496,7 @@ int main(int argc, char **argv)
 	t_special();
 	t_reader(argv[1]);
 	t_list(argv[2]);
+	t_block();
 	if (argc > 3 && argv[3][0])
 		t_chtdb(argv[3]);
 	else

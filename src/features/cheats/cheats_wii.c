@@ -7,7 +7,12 @@
  *
  * Two sources turn a cheat on: the card's enabled list, cheats/enabled/<SERIAL>.txt next to the .cht file
  * (the Cheats page writes it; it runs only with the Cheats setting on), and an input script's `cheat` lines
- * (tests; whatever the setting). */
+ * (tests; whatever the setting).
+ *
+ * Neither source runs while the achievements forbid it (cheat_block, Q81): never with Hardcore on, and in
+ * Official mode only with OfficialCheats = 1 in the settings file. The block is checked when a cheat would
+ * be turned on, every vblank a cheat runs (it drops them all), and as the game resumes from the menu
+ * (cheats_resume: the Achievements mode may have changed there). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,9 +27,11 @@
 #include "../../wii/ws_paths.h"
 #include "../../wii/ws_file.h"
 #include "../../wii/perf_prof.h"
+#include "../achievements/achievements.h"
 
 extern uint32_t pad_cheat_bits(void);   /* src/wii/PadSSSPSX.c: port 1 as the game last read it */
 extern char cheatsSetting;              /* GamecubeMain.cpp, the Cheats setting */
+extern char officialCheats;             /* GamecubeMain.cpp, OfficialCheats (settings file only) */
 
 #define SCAN_BUF (32 * 1024)   /* the .cht file's stdio buffer while it is scanned (MEM2) */
 #define BODY_MAX (256 * 1024)  /* a cheat body longer than this is refused */
@@ -53,6 +60,13 @@ static cheat_mem mem;
 static struct { char name[128]; uint32_t value; int hasValue; } script[SCRIPT_MAX];
 static int nScript;
 static unsigned refused;         /* cheats asked for that are not in the file or that the engine does not run */
+static int lastBlock;            /* block_now() as the last sync saw it (cheats_resume) */
+
+/* CHEAT_ALLOWED, or why no cheat may run now */
+static int block_now(void)
+{
+	return cheat_block(achievementsEnabled == ACH_OFFICIAL, achievements_hardcore(), officialCheats);
+}
 
 static void plog(const char *fmt, ...)
 {
@@ -143,6 +157,15 @@ static void drop_active(int i, int restore)
 	cheats_running = nAct;
 }
 
+/* A block came: every running cheat stops (its A7/A8 restore done), the script's too */
+static void drop_blocked(int why)
+{
+	if (nAct)
+		plog("cheats: blocked why=%d stopped=%d", why, nAct);
+	while (nAct)
+		drop_active(nAct - 1, 1);
+}
+
 /* Turns entry e (read from f) on with that value. 0, or -1 when it cannot run (logged). */
 static int enable_entry(FILE *f, const cheat_entry *e, const char *name, int hasValue, uint32_t value, int fromScript)
 {
@@ -223,6 +246,10 @@ static int enable_names(const char *const *names, const int *hasValue, const uin
 	u64 t0 = gettime();
 	if (n <= 0)
 		return 0;
+	if ((i = block_now()) != CHEAT_ALLOWED) {   /* not refused: they run when the block goes (cheats_resume) */
+		plog("cheats: blocked why=%d want=%d%s", i, n, fromScript ? " script" : "");
+		return 0;
+	}
 	if (!(f = cheats_open_file())) {
 		refused += (unsigned)n;
 		return n;
@@ -337,11 +364,12 @@ void cheats_game_load(const char *cdromId)
 		return;
 	}
 	read_list();
+	lastBlock = block_now();
 	if (cheatsSetting)
 		enable_list();
 	enable_script();
-	plog("cheats: id=%s file=%s enabled=%d setting=%d on=%d refused=%u mem1_free_kb=%u mem2_used_kb=%u", gameId,
-		chtPath, nEnabled, (int)cheatsSetting, nAct, refused, (unsigned)(SYS_GetArena1Size() >> 10),
+	plog("cheats: id=%s file=%s enabled=%d setting=%d block=%d on=%d refused=%u mem1_free_kb=%u mem2_used_kb=%u", gameId,
+		chtPath, nEnabled, (int)cheatsSetting, lastBlock, nAct, refused, (unsigned)(SYS_GetArena1Size() >> 10),
 		(unsigned)(gx_mem2_used() >> 10));
 }
 
@@ -376,6 +404,11 @@ void cheats_vblank(void)
 	int i;
 	if (!nAct || !set_mem())
 		return;
+	if ((i = block_now()) != CHEAT_ALLOWED) {   /* never a frame with a cheat while the block holds */
+		drop_blocked(i);
+		lastBlock = i;
+		return;
+	}
 	mem.pad = pad_cheat_bits();
 	for (i = 0; i < nAct; i++) {
 		active_cheat *a = &act[i];
@@ -390,7 +423,27 @@ void cheats_vblank(void)
 
 int cheats_active(void)
 {
-	return nAct > 0;
+	return nAct > 0 && block_now() == CHEAT_ALLOWED;
+}
+
+const char *cheats_status(void)
+{
+	const int b = block_now();
+	if (b == CHEAT_ALLOWED)
+		return nAct > 0 ? "Cheats on" : NULL;
+	/* blocked: said only when a cheat would run without the block */
+	return nAct > 0 || (chtPath[0] && ((cheatsSetting && nEnabled > 0) || nScript > 0)) ? cheat_block_text(b) : NULL;
+}
+
+const char *cheats_block_text(void)
+{
+	return cheat_block_text(block_now());
+}
+
+void cheats_resume(void)
+{
+	if (chtPath[0] && block_now() != lastBlock)
+		cheats_setting_changed();
 }
 
 void cheats_script(const char *name, int hasValue, uint32_t value)
@@ -436,6 +489,7 @@ int cheats_enabled(const char *name, uint32_t *value, int *hasValue)
 static int set_cheat(const cheat_entry *e, const char *name, int on, int hasValue, uint32_t value)
 {
 	int i, k = -1, r = 0;
+	const int run = cheatsSetting && block_now() == CHEAT_ALLOWED;
 	if (!chtPath[0])
 		return -1;
 	for (i = 0; i < nEnabled; i++)
@@ -463,10 +517,11 @@ static int set_cheat(const cheat_entry *e, const char *name, int on, int hasValu
 	}
 	if (write_list())
 		r = -1;
-	/* what runs: the old program goes (its A7/A8 restore), the new one comes when the setting is on */
-	if ((i = find_active(name)) >= 0 && (!on || act[i].value != value || !cheatsSetting))
+	/* what runs: the old program goes (its A7/A8 restore), the new one comes when the setting is on and
+	 * nothing blocks cheats */
+	if ((i = find_active(name)) >= 0 && (!on || act[i].value != value || !run))
 		drop_active(i, 1);
-	if (on && cheatsSetting && find_active(name) < 0) {
+	if (on && run && find_active(name) < 0) {
 		const char *names[1] = { name };
 		FILE *f = NULL;
 		if (!e) {
@@ -560,10 +615,15 @@ void cheats_setting_changed(void)
 	int i;
 	if (!chtPath[0])
 		return;
+	if ((lastBlock = block_now()) != CHEAT_ALLOWED) {
+		drop_blocked(lastBlock);
+		return;
+	}
 	if (cheatsSetting)
 		enable_list();
 	else
 		for (i = nAct - 1; i >= 0; i--)
 			if (!act[i].script)
 				drop_active(i, 1);
+	enable_script();   /* a script's cheats that a block kept off (the ones on are skipped) */
 }

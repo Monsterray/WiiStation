@@ -214,6 +214,7 @@ char fastLoad = 0;
 char discChange = DISCCHANGE_ASK;   /* what a game's request for another disc does (disc_change.h) */
 char tabWrap = 1;
 char cheatsSetting = 0;   /* Cheats: 0 = no game loads its cheats (src/features/cheats; the Cheats page's first row) */
+char officialCheats = 0;  /* OfficialCheats: 1 = cheats may run in Official achievements mode (settings file only; never in Hardcore) */
 char originalMode = 0;
 char displayModeChanged = 0;
 char bilinearFilter = 1;
@@ -293,6 +294,7 @@ static SettingOption OPTIONS[] =
   { "FileSortMode", &fileSortMode, FILESORT_DIRS_MIXED, FILESORT_DIRS_FIRST },
   { "TabWrap", &tabWrap, 0, 1 },
   { "Cheats", &cheatsSetting, 0, 1, NULL, "Cheats", OPT_OFF_ON, "Run the cheats turned on below. Off: no game runs any." },
+  { "OfficialCheats", &officialCheats, 0, 1 },   /* no menu row: a settings-file key (SETTINGS.md) */
   { "Core", &dynacore, DYNACORE_DYNAREC, DYNACORE_DYNAREC_OLD, NULL, "CPU Core", OPT_CORE, "Lightrec: fastest. Interpreter: exact but slow. Dynarec: old. Restarts the game." },
   { "fastLoad", &fastLoad, 0, 1, NULL, "Fast Load", OPT_OFF_ON, "Shorter CD drive waits, at once. Some games break with it on." },
   { "DiscChange", &discChange, DISCCHANGE_ASK, DISCCHANGE_AUTO, NULL, "Disc Change", OPT_DISC_CHANGE, "For a game that asks for another disc. Ask waits; Auto counts down, then swaps." },
@@ -606,7 +608,7 @@ static const char* const UNSTORED_KEYS[] = { "FilterTour" };
 /* What a lab run takes from the Wii's own settings.ini; every one is also global-only (settings_check.py checks). */
 static const char* const SHARE_KEYS[] = { "smbipaddr", "smbsharename", "smbusername", "smbpassword", "RomDirSMB" };
 static const char* const GLOBAL_ONLY_KEYS[] = {
-	"lang", "MenuFont", "FileSortMode", "TabWrap", "Cheats", "RomDirSD", "RomDirUSB", "ExplorerOpensOn",
+	"lang", "MenuFont", "FileSortMode", "TabWrap", "Cheats", "OfficialCheats", "RomDirSD", "RomDirUSB", "ExplorerOpensOn",
 	"NativeDevice", "StatesDevice", "AchievementFile", "AchievementLog", "AchievementUTCOffset", "AchievementBenchRoot",
 	"smbipaddr", "smbsharename", "smbusername", "smbpassword", "RomDirSMB",
 	"Player1", "Player2", "Player1A", "Player1B", "Player1C", "Player1D", "Player2A", "Player2B", "Player2C", "Player2D",
@@ -2437,6 +2439,7 @@ void go(void) {
 	/* The seats (the Players menu) or the pads may have changed since the set loaded: the
 	 * achievements go to the Miis on connected pads now */
 	achievements_players_changed();
+	cheats_resume();   /* the Achievements mode may have changed: cheats follow its block (Q81) */
 
 	if (gpuPtr == &newSoftGpu)
     {

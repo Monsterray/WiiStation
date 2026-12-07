@@ -57,6 +57,8 @@ static int rowFirst, rowShown;		/* rows[] holds the shown rows rowFirst .. rowFi
 static unsigned gen;				/* bumped by every change: the facts are made again */
 
 static const char *const ON = "On", *const OFF = "Off";
+/* The achievements block cheats (cheat_block, Q81): row 0 then reads "Cheats  Off: Official achievements" */
+static const char *const BLOCKED = "Off: Official achievements";
 
 /* The bodies of the cheats on screen (option names, descriptions): read once each, MEM2 */
 static struct { int entry; char *body; } cache[BODY_CACHE];
@@ -163,7 +165,7 @@ static void prepare(void *, eng::Page &)
 		if (index == 0)
 		{
 			snprintf(itemText[k], NAME_LEN, "Cheats");
-			it.value = cheatsSetting ? ON : OFF;
+			it.value = cheats_block_text() ? BLOCKED : cheatsSetting ? ON : OFF;
 			continue;
 		}
 		const int r = index - 1 - rowFirst;
@@ -251,6 +253,12 @@ static void listPick(void *, int index)
 {
 	if (index == 0)
 	{
+		if (cheats_block_text())
+		{	/* the setting is not what keeps them off: say what does */
+			menu::MessageBox::getInstance().setMessage("No cheat runs while Official achievements are on. "
+				"OfficialCheats = 1 in settings.ini allows them (never in Hardcore).");
+			return;
+		}
 		cheatsSetting = !cheatsSetting;
 		cheats_setting_changed();
 		gen++;
@@ -348,6 +356,13 @@ static void factsMake(int index)
 	memset(&facts.t, 0, sizeof facts.t);
 	if (index == 0)
 	{
+		if (const char *why = cheats_block_text())
+		{
+			factsTitle(why);
+			factsLines("No cheat runs while Official achievements are on; this list keeps what you turn on. "
+			           "OfficialCheats = 1 in settings.ini allows cheats in Official mode (never in Hardcore).", 0);
+			return;
+		}
 		factsTitle("Cheats");
 		factsLines(cheatsSetting ? "On: the cheats turned on in this list run while the game plays. A turns them all off."
 		                         : "Off: no cheat runs, whatever this list has on. A runs the cheats turned on here.", 0);
@@ -389,7 +404,8 @@ static void factsMake(int index)
 	if (ce.flags & CHEAT_F_UNSUPPORTED)
 		snprintf(text, sizeof text, "Can't run (type %02X)", ce.bad);
 	else
-		snprintf(text, sizeof text, "%s", !(ce.flags & CHEAT_F_ON) ? "Off" : cheatsSetting ? "On" : "On (Cheats Off)");
+		snprintf(text, sizeof text, "%s", !(ce.flags & CHEAT_F_ON) ? "Off" : cheats_block_text() ? "On (blocked)" :
+		         cheatsSetting ? "On" : "On (Cheats Off)");
 	factsVal(0, "State", text);
 	if (ce.flags & CHEAT_F_RANGE)
 		snprintf(text, sizeof text, "%d to %d", (int)ce.lo, (int)ce.hi);

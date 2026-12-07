@@ -71,6 +71,7 @@ const char *achievements_official_status(void) __attribute__((weak));
 const char *achievements_official_set_id(void) __attribute__((weak));
 const char *achievements_official_title(void) __attribute__((weak));
 const char *achievements_official_disc_hash(void) __attribute__((weak));
+int achievements_official_hardcore(void) __attribute__((weak));
 
 /* The RetroAchievements hash of the disc loaded last ("" none; Official and Local modes hash) */
 const char *achievements_disc_hash(void)
@@ -97,6 +98,12 @@ int achievements_official_board_info(unsigned i, unsigned *id, int *lower_is_bet
 #define RA(fn) (RA_MODE() && achievements_official_##fn)
 /* Official mode only (the account's own things: rich presence, leaderboards) */
 #define OFFICIAL(fn) (achievementsEnabled == ACH_OFFICIAL && achievements_official_##fn)
+
+/* rc_client's Hardcore is on (never today: client_up sets Casual). Cheats never run then (cheats_wii.c). */
+int achievements_hardcore(void)
+{
+    return RA(hardcore) && achievements_official_hardcore();
+}
 
 static rc_runtime_t runtime;
 typedef struct {

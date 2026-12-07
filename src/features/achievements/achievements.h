@@ -31,6 +31,7 @@ void achievements_frame(void);
 void achievements_flush(void); /* outside Execute(): pending unlocks to the journal */
 void achievements_idle(void);
 int achievements_loading(void);               /* Official: the set is still on its way */
+int achievements_hardcore(void);              /* RetroAchievements Hardcore is on (no cheats then) */
 void achievements_wait_loaded(unsigned ms);   /* poll until it is in, at most ms */  /* menu and pause, once per frame (Official mode) */
 void achievements_change_media(const char *image, const char *game_id);   /* a disc swap: the new disc open, its serial */
 const char *achievements_status(void);   /* one line for the menus: what achievements do for this game */

@@ -1241,6 +1241,12 @@ static int client_up(void)
  * start yet, or the 120-180 ms parse lands in its first seconds (bench Wii, 2026-10-24). */
 void achievements_official_idle(void);
 
+/* Hardcore (achievements_hardcore): cheats never run while it is on */
+int achievements_official_hardcore(void)
+{
+	return client && rc_client_get_hardcore_enabled(client);
+}
+
 int achievements_official_loading(void)
 {
 	return client && (login_busy || load_busy || local_retry);
