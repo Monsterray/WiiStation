@@ -446,7 +446,8 @@ been screenshotted in Dolphin and used on the bench Wii.
 
 ### Learned since the first draft (2026-10-10)
 - **Focus from geometry works.** Customize Co-Op now links every button to the nearest one in each
-  direction (centre distance along the direction + 2x the sideways offset). It reached all 24
+  direction (centre distance along the direction + 2x the sideways offset; since 2026-12-07 the gap
+  between the boxes instead of the centre distance, so a wide button right beside another wins). It reached all 24
   buttons with no hand-typed links; the engine's generated focus (section 5) uses the same rule
   for grids and free layouts, and row/column order for rows.
 - **Menus can be driven by script.** `menukeys <frame> <keys>` in an input script presses the GC pad

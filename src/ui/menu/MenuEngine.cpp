@@ -912,6 +912,20 @@ static void alongSide(int d, float dx, float dy, float &along, float &side)
 	}
 }
 
+/* The gap along direction d between a's edge that faces d and b's edge that faces back, 0 when the
+ * boxes overlap on that axis. A wide neighbour right beside a box is near, though its centre is far. */
+static float edgeGap(const Rect &a, const Rect &b, int d)
+{
+	float g;
+	switch (d) {
+	case DIR_LEFT:  g = a.x - (b.x + b.w); break;
+	case DIR_RIGHT: g = b.x - (a.x + a.w); break;
+	case DIR_UP:    g = a.y - (b.y + b.h); break;
+	default:        g = b.y - (a.y + a.h); break;
+	}
+	return g > 0.0f ? g : 0.0f;
+}
+
 /* Edge wrap: the farthest focusable control on the origin's row or column, on the side opposite d.
  * Returns -1 when there is none. */
 static int edgeWrap(const Layout &lay, const int cand[], int nc, int a, int d)
@@ -978,8 +992,10 @@ static int farWrap(const Layout &lay, const int cand[], int nc, int a, int d)
 }
 
 /* CustomizeCoopFrame's rule: from each focusable control, the nearest other one in each
- * direction, scored as along + 2 x the sideways offset, so a straight line wins. Controls
- * further than one pixel behind the origin are not candidates. With wrap, a direction that
+ * direction, scored as the gap between the two boxes along it + 2 x the sideways offset of the
+ * centres, so a straight line wins; the centres' distance along breaks a tie. (The gap, not the
+ * centres: a wide button right beside the origin on its line is near, though its centre is far.)
+ * Controls whose centre is not more than one pixel past the origin's are not candidates. With wrap, a direction that
  * finds none takes edgeWrap(), then farWrap(). So with wrap, a direction has a target whenever
  * another focusable control lies on the opposite side. */
 static void linkGeometry(Layout &lay, bool wrap)
@@ -1006,7 +1022,7 @@ static void linkGeometry(Layout &lay, bool wrap)
 				alongSide(d, dx, dy, along, side);
 				if (along <= 1.0f)
 					continue;
-				cost = along + 2.0f * fabsf(side);
+				cost = edgeGap(A.rect, B.rect, d) + 2.0f * fabsf(side) + 0.01f * along;	/* the centres only break a tie */
 				if (cost < bestCost) {
 					bestCost = cost;
 					best = cand[b];

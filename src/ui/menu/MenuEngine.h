@@ -17,7 +17,7 @@
  *
  * Focus is either FOCUS_ROWS (OptionsFrame's rule: Up/Down keep the column, the tab row is the
  * top of the loop) or FOCUS_GEOMETRY (CustomizeCoopFrame's rule: the nearest control in each
- * direction, scored along + 2 x sideways). Both use only controls that are shown.
+ * direction, scored by the gap between the boxes + 2 x sideways). Both use only controls that are shown.
  *
  * A page may also set some links by hand (Page::overrides, LinkOverride): applied after the rule,
  * each one only when both of its buttons are focus targets, so one never points at a hidden or

@@ -754,6 +754,19 @@ static void checkShippedPages(const char *root)
 			check(checkSymmetry(name, p, lay) == 0, "focus links are two-way", name);
 			checkFocusGraph(p, lay, name);
 			checkFocusSense(p, lay, name);
+			if (pg == 0) {	/* a wide button right beside another on its line is the near one (the gap, not the centres) */
+				int slot = -1, load = -1, save = -1, builtin = -1;
+				for (int i = 0; i < lay.n; i++) {
+					const char *t = lay.c[i].text ? lay.c[i].text : "";
+					if (!strcmp(t, "Slot")) slot = i;
+					if (!strcmp(t, "Load")) load = i;
+					if (!strcmp(t, "Save")) save = i;
+					if (!strcmp(t, "Built-in")) builtin = i;
+				}
+				check(slot >= 0 && load >= 0 && lay.c[slot].link[DIR_RIGHT] == load && lay.c[load].link[DIR_LEFT] == slot,
+				      "Slot Right is Load, Load Left is Slot", name);
+				check(save >= 0 && builtin >= 0 && lay.c[builtin].link[DIR_LEFT] == save, "Built-in Left is Save", name);
+			}
 		}
 	}
 	printf("shipped pages through the engine: %d checks\n", checks - before);
