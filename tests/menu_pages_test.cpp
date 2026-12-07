@@ -653,6 +653,12 @@ static void checkShippedPages(const char *root)
 			check(lay.c[slot].link[DIR_DOWN] == save && lay.c[swap].link[DIR_UP] != slot, "Slot Down is Save State (the nearest below), not a wrap to Swap CD", "Current ISO");
 			check(lay.c[swap].link[DIR_UP] == cheats && lay.c[cheats].link[DIR_DOWN] == swap, "Swap CD Up wraps to Cheats, Cheats Down to Swap CD", "Current ISO");
 			check(lay.c[save].link[DIR_LEFT] == slot && lay.c[save].link[DIR_RIGHT] == slot, "Save State Left and Right are Slot", "Current ISO");
+			{	/* the left column walked down from Restart Game, as the buttons press (columnStep): to Screenshot */
+				int at = lay.slot[0][0];
+				for (int k = 0; k < 5; k++)
+					at = columnStep(lay, at, DIR_DOWN);
+				check(at == lay.slot[5][0], "Down 5 times from Restart Game is Screenshot", "Current ISO");
+			}
 		}
 	}
 	/* Settings: every tab. Its seg texts name settings that must exist. */
