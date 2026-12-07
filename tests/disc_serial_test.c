@@ -632,5 +632,5 @@ int main(int argc, char **argv)
 	}
 
 	printf("disc_serial: %d checks, %d failed\n", checks, failures);
-	return failures;
+	return failures > 255 ? 255 : failures;   /* an exit status is taken mod 256: 256 failures would pass */
 }

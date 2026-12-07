@@ -218,5 +218,5 @@ int main(void)
 	check(new_lost == 0, "replay: no block the reader needs is fetched twice", new_lost, 0);
 	check(old_lost > 0, "replay: the old rule loses blocks (the replay can fail)", old_lost, 0);
 	printf("smb_cache: %d checks, %d failed (replay refetches: new rule %d, old rule %d)\n", checks, failures, new_lost, old_lost);
-	return failures;
+	return failures > 255 ? 255 : failures;   /* an exit status is taken mod 256: 256 failures would pass */
 }

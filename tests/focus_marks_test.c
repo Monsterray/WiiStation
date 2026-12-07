@@ -60,5 +60,5 @@ int main(void)
 	CHECK(mark_carry_source(-1, 0, 1) == -1);	/* a change nobody pressed for */
 
 	printf("focus_marks: %d checks, %d failed\n", checks, failed);
-	return failed;
+	return failed > 255 ? 255 : failed;   /* an exit status is taken mod 256: 256 failures would pass */
 }

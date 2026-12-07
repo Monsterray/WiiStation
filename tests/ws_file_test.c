@@ -287,5 +287,5 @@ int main(int argc, char **argv)
 
 	remove(path);
 	printf("%s: %d failed\n", __FILE__, failed);
-	return failed;
+	return failed > 255 ? 255 : failed;   /* an exit status is taken mod 256: 256 failures would pass */
 }

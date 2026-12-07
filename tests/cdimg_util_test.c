@@ -275,5 +275,5 @@ int main(int argc, char **argv)
 
 	(void)i;
 	printf("cdimg_util: %d checks, %d failed\n", checks, failures);
-	return failures;
+	return failures > 255 ? 255 : failures;   /* an exit status is taken mod 256: 256 failures would pass */
 }

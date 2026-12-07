@@ -248,5 +248,5 @@ int main(int argc, char **argv)
 	fclose(l);
 	check(images > 0, "no images in the list", argv[1]);
 	printf("container_ab: %d images, %d checks, %d failed\n", images, checks, failures);
-	return failures;
+	return failures > 255 ? 255 : failures;   /* an exit status is taken mod 256: 256 failures would pass */
 }

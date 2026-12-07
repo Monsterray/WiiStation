@@ -260,5 +260,5 @@ int main(int argc, char **argv)
 	}
 
 	printf("recent_list: %d checks, %d failed\n", checks, failed);
-	return failed;
+	return failed > 255 ? 255 : failed;   /* an exit status is taken mod 256: 256 failures would pass */
 }

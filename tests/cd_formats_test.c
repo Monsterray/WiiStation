@@ -199,5 +199,5 @@ int main(void)
 	unsupported_rows();
 	path_with_ext();
 	printf("cd_formats: %d checks, %d failed\n", checks, failures);
-	return failures;
+	return failures > 255 ? 255 : failures;   /* an exit status is taken mod 256: 256 failures would pass */
 }

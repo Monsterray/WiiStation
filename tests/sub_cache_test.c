@@ -148,5 +148,5 @@ int main(void)
 	failed_window();
 
 	printf("sub_cache: %d checks, %d failed\n", checks, failures);
-	return failures;
+	return failures > 255 ? 255 : failures;   /* an exit status is taken mod 256: 256 failures would pass */
 }

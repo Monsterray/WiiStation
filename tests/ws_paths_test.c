@@ -85,5 +85,5 @@ int main(void)
 	CHECK(ws_dev_pathf(buf, sizeof buf, NULL, "%s", "a") == 0 && buf[0] == 0);
 
 	printf("ws_paths: %d failed\n", failed);
-	return failed;
+	return failed > 255 ? 255 : failed;   /* an exit status is taken mod 256: 256 failures would pass */
 }

@@ -395,5 +395,5 @@ int main(int argc, char **argv)
 		printf("seats (%s): %d lines\n", use_real ? "the shipped code" : "copies of the old expressions", lines);
 	}
 	printf("seats: %d failed\n", failed);
-	return failed;
+	return failed > 255 ? 255 : failed;   /* an exit status is taken mod 256: 256 failures would pass */
 }
