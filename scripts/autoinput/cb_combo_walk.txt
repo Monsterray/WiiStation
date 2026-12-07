@@ -1,0 +1,7 @@
+# Configure Buttons (page 40, GameCube pad 1): A cycles the four combination buttons, four presses each.
+# Focus opens on the slot. RRR D = Fast Forward (button 28), D = ANALOG (31), L R = off the row and back,
+# UU U = up to the pad cycle, LL = the slot, then the Menu combination (5), D = Screenshot (30), R L = off the row and back.
+# Needs a controller (--pad), else the buttons are empty. Compare two DOLs with
+#   bash scripts/wsx.sh menu NAME --dol A.dol --dol2 B.dol --pad --secs 25 --input scripts/autoinput/cb_combo_walk.txt
+menupage 40
+menukeys 60 RRR.D.AAAA.D.AAAA.L.R.UU.U.LL.AAAA.D.AAAA.R.L
