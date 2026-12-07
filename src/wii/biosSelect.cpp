@@ -51,7 +51,8 @@ const char *GetGameBios(const char *biosPath, const char *fileName)
 	static char tail[sizeof biosPick.file + 1];
 	char line[200];
 	int region = bios_disc_region(CdromId, Config.PsxType == PSX_TYPE_PAL);
-	/* NTSC forced: a PAL disc runs as an NTSC one, with an NTSC BIOS (as before the region pick) */
+	/* NTSC forced: a PAL disc runs as an NTSC one, with an NTSC BIOS (as before the region pick). Three PAL games ran
+	 * the same with the USA and the PAL BIOS under Force NTSC (BIOS_SELECT.md, Q80), so this stays. */
 	if (region == BIOS_REGION_E && forceNTSC == FORCENTSC_ENABLE)
 		region = BIOS_REGION_U;
 	const int n = biosScan(biosPath);
