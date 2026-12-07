@@ -23,6 +23,25 @@ Since 2026-11-29 (before that, the core was at the repository root and the Wii c
 | `logo.png` | the project logo; README.md shows the copy in the upstream WiiSXRX_2022 repository (a URL), and no script or build uses this file | unchanged |
 | `build/` | build output (ignored) | see below |
 
+## One place for each job
+
+The tech-debt refactor of 2026-12 put each of these jobs in one place. Use the helper; do not
+write another copy.
+
+| Job | Helper | Host test |
+|---|---|---|
+| A path under `<device>:/wiistation/` | `src/wii/ws_paths.h` (`WS_*` macros, `ws_path`, `ws_pathf`, `ws_dev_pathf`) | `tests/ws_paths_test.c` |
+| Read a whole file, write a file safely on FAT (temp file, then rename), make folders | `src/wii/ws_file.h` (`ws_file_read`, `ws_file_write_atomic`, `ws_atomic_open/commit/recover`, `ws_mkdirs`) | `tests/ws_file_test.c` |
+| Which pad sits in which PS1 port, and the key map of a controller | `src/wii/gc_input/seats.h`, `controller_map_keys` (`controller.h`); menu input from every pad family goes through `menu::Focus::srcHeld/srcStick/forEachSource` | `tests/seats_test.c` (`seats_golden.txt`) |
+| Load or save both memory cards, and the message for each result | `mcd_load_all`, `mcd_save_all`, `mcd_message` (`src/wii/fileBrowser/fileBrowser.h`) | `tests/mcd_io_test.c` |
+| Configure Buttons rows | the `CB_MAP` table and `cycleMapping` in `src/ui/menu/ConfigureButtonsFrame.cpp` | `scripts/autoinput/cb_combo_walk.txt` (Dolphin walk) |
+| Cut, fit or wrap text (UTF-8 safe); bold text | `src/ui/libgui/text_fit.h`; `IplFont_drawStringBold` (`IPLFontC.h`) | `tests/text_fit_test.c` |
+| GX set-up for what is drawn over the game picture; the TV mode | `src/plugins/gpu/lib/gx_overlay.h` (`gx_ovl_*`, `gx_tv_mode`) | frame diffs only |
+| Read a chain file | `scripts/chainfile.py` (same rules as the C `chainLoad`) | `tests/chainfile_test.py` |
+| Find the end of each game in a chain log | `chain_table.END` / `END_PREFIX` in `scripts/chain_table.py` | |
+| Which result files a run collects, and in which order | `scripts/result_files.py` | `tests/result_files_test.py` |
+| The Wii Makefiles | `src/wii/Makefile_Wii_common.mk`; the debug and release Makefiles only set their options | the DOLs are byte-identical to before |
+
 ## release/sd: the card
 
 `release/sd/` mirrors the card: `apps/WiiStation/` (meta.xml, icon.png; the DOL is added by the
