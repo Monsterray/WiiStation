@@ -34,9 +34,8 @@ include(GNUInstallDirs)
 
 
 # lzma
-add_subdirectory(deps/lzma-24.05 EXCLUDE_FROM_ALL)
-  list(APPEND CHDR_LIBS lzma)
-  list(APPEND CHDR_INCLUDES lzma)
+# WiiStation builds libchdr with Makefile.wii and deps/lzma-19.00 (see the root Makefile);
+# upstream's lzma-24.05 CMake copy was removed, so this CMake file is not used.
 
 # zlib
 if (WITH_SYSTEM_ZLIB)
