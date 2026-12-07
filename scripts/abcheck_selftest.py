@@ -171,7 +171,7 @@ try:
     os.makedirs(repo + "/scripts/runfiles")
     os.makedirs(repo + "/profiles/template/Config")
     os.makedirs(repo + "/Docs")
-    for f in ("wsx.sh", "tools_env.sh", "chain_key.py", "chainfile.py", "srctree.py", "abcmp.py", "cov_gate.py", "cov_report.py", "depset.py", "depbundle.sh"):
+    for f in ("wsx.sh", "tools_env.sh", "chain_key.py", "chainfile.py", "srctree.py", "abcmp.py", "cov_gate.py", "cov_report.py", "tools.py", "depset.py", "depbundle.sh"):
         shutil.copy(os.path.join(HERE, f), repo + "/scripts/" + f)
     shutil.copy(os.path.join(HERE, "runfiles", "autoinput_none.txt"), repo + "/scripts/runfiles/")
     open(repo + "/scripts/runfiles/settingsRX2022.cfg", "w", newline="\n").write("VideoPlugin = OpenGX\n")

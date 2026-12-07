@@ -55,7 +55,8 @@ for s in "${suites[@]}"; do
 	[ "$took" -gt $slow ] && slow=$took slowest=$s
 	case $s in
 		py_*) what=$(grep -E '^Ran [0-9]+ test' "$out/$s.log" | sed 's/^Ran \([0-9]*\) tests*.*/\1 tests/')
-		      tests=$((tests + ${what% tests})) ;;
+		      [ -n "$what" ] || { what="no Ran line"; [ "$st" = 0 ] && st=1; }
+		      n=${what% tests}; case $n in *[!0-9]*|'') ;; *) tests=$((tests + n)) ;; esac ;;
 		c_host) what=$(grep '^host tests: ' "$out/$s.log" | sed 's/^host tests: //; s/ passed.*//') ;;
 		achievements) what=$(grep -E '^achievements: |^SKIP' "$out/$s.log" | tail -1 | sed 's/^achievements: //') ;;
 	esac

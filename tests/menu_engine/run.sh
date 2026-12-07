@@ -53,66 +53,66 @@ tfo="$scratch/text_fit.o"
 # 1 (a check failed) or 2 (its build failed).
 
 t_text_fit() {
-	"$cc" $CF -o "$d/t" "$root/tests/text_fit_test.c" "$tfo" || return 2
+	"$cc" $CF -o "$d/t" "$root/tests/text_fit_test.c" "$tfo" || nobuild
 	"$d/t" "$font"
 }
 
 t_menu_engine() {
 	"$cxx" -std=c++11 -Wall -Wextra -Wno-unused-parameter -O0 -o "$d/t" \
-		"$root/tests/menu_engine_test.cpp" "$root/src/ui/menu/MenuEngine.cpp" "$tfo" || return 2
+		"$root/tests/menu_engine_test.cpp" "$root/src/ui/menu/MenuEngine.cpp" "$tfo" || nobuild
 	"$d/t" "$font"
 }
 
 # The shared page tables (src/ui/menu/pages/*.h), as the Wii build compiles them, with empty hooks.
 t_menu_pages() {
 	"$cxx" -std=c++11 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -O0 -o "$d/t" \
-		"$root/tests/menu_pages_test.cpp" "$root/src/ui/menu/MenuEngine.cpp" "$tfo" || return 2
+		"$root/tests/menu_pages_test.cpp" "$root/src/ui/menu/MenuEngine.cpp" "$tfo" || nobuild
 	"$d/t" "$root" "$font"
 }
 
 # The explorer's format/region/disc-count classifiers (plain C, the code the Wii runs).
 t_explorer_info() {
 	"$cc" $CF -o "$d/t" "$root/tests/explorer_info_test.c" \
-		"$root/src/wii/fileBrowser/explorer_info.c" "$root/src/features/disc/cd_formats.c" || return 2
+		"$root/src/wii/fileBrowser/explorer_info.c" "$root/src/features/disc/cd_formats.c" || nobuild
 	"$d/t" "$root/tests/fixtures/explorer"
 }
 
 # The Recent record (recent.ini): add, move to front, cap, damaged and missing files.
 t_recent_list() {
 	"$cc" $CF -o "$d/t" "$root/tests/recent_list_test.c" \
-		"$root/src/wii/fileBrowser/recent_list.c" "$root/src/wii/ws_file.c" || return 2
+		"$root/src/wii/fileBrowser/recent_list.c" "$root/src/wii/ws_file.c" || nobuild
 	mkdir "$d/w" && "$d/t" "$d/w"
 }
 
 # The card file helpers (src/wii/ws_file.c): the atomic replace (new, replace, failed write, failed rename, long name,
 # recovery), the whole-file read's bounds and NUL, and mkdir -p.
 t_ws_file() {
-	"$cc" $CF -o "$d/t" "$root/tests/ws_file_test.c" "$root/src/wii/ws_file.c" || return 2
+	"$cc" $CF -o "$d/t" "$root/tests/ws_file_test.c" "$root/src/wii/ws_file.c" || nobuild
 	mkdir "$d/w" && "$d/t" "$d/w"
 }
 
 # The memory card load/save sequence per save device and its message table (src/wii/fileBrowser/fileBrowser.c).
 t_mcd_io() {
-	"$cc" $CF -o "$d/t" "$root/tests/mcd_io_test.c" "$root/src/wii/fileBrowser/fileBrowser.c" || return 2
+	"$cc" $CF -o "$d/t" "$root/tests/mcd_io_test.c" "$root/src/wii/fileBrowser/fileBrowser.c" || nobuild
 	"$d/t"
 }
 
 # Card paths built at run time (src/wii/ws_paths.c): device prefixes, an exact fit, and an overflow that fails with no
 # partial path.
 t_ws_paths() {
-	"$cc" $CF -o "$d/t" "$root/tests/ws_paths_test.c" "$root/src/wii/ws_paths.c" || return 2
+	"$cc" $CF -o "$d/t" "$root/tests/ws_paths_test.c" "$root/src/wii/ws_paths.c" || nobuild
 	"$d/t"
 }
 
 # The controller button files (src/wii/buttonfiles.c): names, saving and loading every slot.
 t_button_files() {
-	"$cc" $CF -o "$d/t" "$root/tests/button_files_test.c" "$root/src/wii/buttonfiles.c" "$root/src/wii/ws_paths.c" || return 2
+	"$cc" $CF -o "$d/t" "$root/tests/button_files_test.c" "$root/src/wii/buttonfiles.c" "$root/src/wii/ws_paths.c" || nobuild
 	(cd "$d" && ./t)
 }
 
 # The cover pack index lookup (binary search of index.txt); the real pack's index too when it is here.
 t_cover_index() {
-	"$cc" $CF -o "$d/t" "$root/tests/cover_index_test.c" "$root/src/wii/fileBrowser/cover_index.c" || return 2
+	"$cc" $CF -o "$d/t" "$root/tests/cover_index_test.c" "$root/src/wii/fileBrowser/cover_index.c" || nobuild
 	mkdir "$d/w"
 	if [ -f "$pack/index.txt" ]; then "$d/t" "$d/w" "$pack/index.txt"
 	else echo "SKIP cover_index on the real pack: no ${GAME_LIBRARY:+$pack/}index.txt${GAME_LIBRARY:- (GAME_LIBRARY not set)}"; "$d/t" "$d/w"; fi
@@ -120,7 +120,7 @@ t_cover_index() {
 
 # Decoding a cover (stb_image, JPEG and PNG) into the explorer's RGB5A3 slot; the real pack's covers when it is here.
 t_cover_art() {
-	"$cc" $CF -o "$d/t" "$root/tests/cover_art_test.c" "$root/src/features/cover_art/cover_art.c" || return 2
+	"$cc" $CF -o "$d/t" "$root/tests/cover_art_test.c" "$root/src/features/cover_art/cover_art.c" || nobuild
 	if [ -f "$pack/index.txt" ]; then "$d/t" "$pack"
 	else echo "SKIP cover_art on the real covers: no ${GAME_LIBRARY:+$pack/}index.txt${GAME_LIBRARY:- (GAME_LIBRARY not set)}"; "$d/t"; fi
 }
@@ -130,25 +130,25 @@ t_disc_serial() {
 	"$cc" $CF -o "$d/t" "$root/tests/disc_serial_test.c" \
 		"$root/src/wii/fileBrowser/disc_serial.c" "$root/src/wii/fileBrowser/m3u.c" \
 		"$root/src/features/disc/cdimg_util.c" "$root/src/features/disc/cd_formats.c" \
-		"$root/src/features/disc/cd_boot.c" || return 2
+		"$root/src/features/disc/cd_boot.c" || nobuild
 	mkdir "$d/w" && "$d/t" "$d/w" "$root/tests/disc_name_samples.tsv" "$root/tests/disc_path_cases.tsv"
 }
 
 # The SYSTEM.CNF boot line and the one serial rule of the emulator and the browser (cd_boot.c).
 t_cd_boot() {
-	"$cc" $CF -o "$d/t" "$root/tests/cd_boot_test.c" "$root/src/features/disc/cd_boot.c" || return 2
+	"$cc" $CF -o "$d/t" "$root/tests/cd_boot_test.c" "$root/src/features/disc/cd_boot.c" || nobuild
 	"$d/t" "$root/tests/cd_boot_samples.tsv" "$root/tests/game_id_samples.tsv"
 }
 
 # The disc format table (the old lists must still be in it, .cbin, short names) and cd_path_with_ext.
 t_cd_formats() {
-	"$cc" $CF -o "$d/t" "$root/tests/cd_formats_test.c" "$root/src/features/disc/cd_formats.c" || return 2
+	"$cc" $CF -o "$d/t" "$root/tests/cd_formats_test.c" "$root/src/features/disc/cd_formats.c" || nobuild
 	"$d/t"
 }
 
 # The per-controller menu markers: player number, label and color of each seat.
 t_focus_marks() {
-	"$cc" $CF -o "$d/t" "$root/tests/focus_marks_test.c" || return 2
+	"$cc" $CF -o "$d/t" "$root/tests/focus_marks_test.c" || nobuild
 	"$d/t"
 }
 
@@ -185,7 +185,7 @@ s/^[[:space:]]*int sp = \(.*\);$/static int real_auto_sp(int i) { return \1; }/p
 		${mf:+-w} -o "$sd/seats_test" "$root/tests/seats_test.c"
 }
 t_seats() {
-	seats_build "$d" || return 2
+	seats_build "$d" || nobuild
 	"$d/seats_test" "$root/tests/seats_golden.txt"; r=$?
 	# Each call site changed in a copy of its file: the table has to differ (the first one is the 2026-12 audit's).
 	# The mutants build and run at the same time, each in its own folder.
@@ -223,27 +223,27 @@ t_seats() {
 # The pointer hands: the built-in ones, and the Wii Menu's from its local cursor.ash (SKIPs when it is not on this
 # PC; that file is Nintendo's and is never in the repository). Contact sheets go to .runs/pointers/.
 t_pointer_art() {
-	"$cc" $CF -I "$root/src/ui/libgui" -o "$d/t" "$root/tests/pointer_art_test.c" "$root/src/ui/libgui/PointerArt.c" || return 2
+	"$cc" $CF -I "$root/src/ui/libgui" -o "$d/t" "$root/tests/pointer_art_test.c" "$root/src/ui/libgui/PointerArt.c" || nobuild
 	(cd "$root" && mkdir -p .runs/pointers/parts && GAME_LIBRARY="$GAME_LIBRARY" "$d/t")
 }
 
 # The next-disc lookup (the other discs of the playing game; real library names, the share's layout).
 t_next_disc() {
 	"$cc" $CF -o "$d/t" "$root/tests/next_disc_test.c" \
-		"$root/src/wii/fileBrowser/next_disc.c" "$root/src/features/disc/cd_formats.c" || return 2
+		"$root/src/wii/fileBrowser/next_disc.c" "$root/src/features/disc/cd_formats.c" || nobuild
 	"$d/t"
 }
 
 # The .m3u playlist parser (BOM, line ends, comments, slashes, device and relative paths, limits).
 t_m3u() {
-	"$cc" $CF -o "$d/t" "$root/tests/m3u_test.c" "$root/src/wii/fileBrowser/m3u.c" || return 2
+	"$cc" $CF -o "$d/t" "$root/tests/m3u_test.c" "$root/src/wii/fileBrowser/m3u.c" || nobuild
 	mkdir "$d/w" && "$d/t" "$d/w"
 }
 
 # cdriso.c's pure helpers: the case-blind extension check, the .cue FILE line and where its file is looked for,
 # a line reader that never splits a line, 64-bit sector offsets and file sizes (G1-G6 of ROM_TEST_PLAN.md).
 t_cdimg_util() {
-	"$cc" $CF -o "$d/t" "$root/tests/cdimg_util_test.c" "$root/src/features/disc/cdimg_util.c" || return 2
+	"$cc" $CF -o "$d/t" "$root/tests/cdimg_util_test.c" "$root/src/features/disc/cdimg_util.c" || nobuild
 	mkdir "$d/w" && "$d/t" "$d/w"
 }
 
@@ -264,56 +264,56 @@ t_cdimg_util_posix() {
 # The analog-stick maths and every controller driver's conversion (src/wii/gc_input/psx_analog.h, the code the Wii runs).
 t_psx_analog() {
 	lm=-lm; "$cc" -dumpmachine 2>/dev/null | grep -q msvc && lm=   # clang for Windows has math in its runtime
-	"$cc" $CF -o "$d/t" "$root/tests/psx_analog_test.c" $lm || return 2
+	"$cc" $CF -o "$d/t" "$root/tests/psx_analog_test.c" $lm || nobuild
 	"$d/t"
 }
 
 # Instant Trigger's latch (src/wii/gc_input/psx_trigger.h): off = the click alone, the threshold, the hysteresis band.
 t_psx_trigger() {
-	"$cc" $CF -o "$d/t" "$root/tests/psx_trigger_test.c" || return 2
+	"$cc" $CF -o "$d/t" "$root/tests/psx_trigger_test.c" || nobuild
 	"$d/t"
 }
 
 # USB HID pads (src/wii/HidController/hid_layout.c): descriptors, reports, the automatic layout, and every shipped
 # controller ini read the old way.
 t_hid_layout() {
-	"$cc" $CF -o "$d/t" "$root/tests/hid_layout_test.c" "$root/src/wii/HidController/hid_layout.c" || return 2
+	"$cc" $CF -o "$d/t" "$root/tests/hid_layout_test.c" "$root/src/wii/HidController/hid_layout.c" || nobuild
 	"$d/t" "$root"/release/sd/wiistation/controllers/[0-9A-F]*.ini
 }
 
 # The .sub read cache (sub_cache.c) against direct reads of every sector, window reads, a failed window.
 t_sub_cache() {
-	"$cc" $CF -o "$d/t" "$root/tests/sub_cache_test.c" "$root/src/features/disc/sub_cache.c" || return 2
+	"$cc" $CF -o "$d/t" "$root/tests/sub_cache_test.c" "$root/src/features/disc/sub_cache.c" || nobuild
 	"$d/t"
 }
 
 # Which block of the share cache to reuse (smb_cache.h): the order of the rule, and a replay that fails on the old rule.
 t_smb_cache() {
-	"$cc" $CF -o "$d/t" "$root/tests/smb_cache_test.c" || return 2
+	"$cc" $CF -o "$d/t" "$root/tests/smb_cache_test.c" || nobuild
 	"$d/t"
 }
 
 # The settings and chain file readers (config_parse.h): a line longer than the buffer, a comment as long as a chain wants.
 t_config_parse() {
-	"$cc" $CF -o "$d/t" "$root/tests/config_parse_test.c" || return 2
+	"$cc" $CF -o "$d/t" "$root/tests/config_parse_test.c" || nobuild
 	"$d/t"
 }
 
 # The Players page's recent list (src/features/players/players_recent.h).
 t_players_recent() {
-	"$cc" $CF -o "$d/t" "$root/tests/players_recent_test.c" || return 2
+	"$cc" $CF -o "$d/t" "$root/tests/players_recent_test.c" || nobuild
 	"$d/t"
 }
 
 # The soft GPU's dither table (src/plugins/gpu/soft/dither5.h) against the formula it replaced.
 t_dither() {
-	"$cc" $CF -o "$d/t" "$root/tests/dither_test.c" || return 2
+	"$cc" $CF -o "$d/t" "$root/tests/dither_test.c" || nobuild
 	"$d/t"
 }
 
 # The GTE's UNR divider (src/core/gte_divider.c).
 t_gte_divider() {
-	"$cc" $CF -o "$d/t" "$root/tests/gte_divider_test.c" || return 2
+	"$cc" $CF -o "$d/t" "$root/tests/gte_divider_test.c" || nobuild
 	"$d/t"
 }
 
@@ -323,9 +323,9 @@ t_gte_fuzz() {
 	if [ -z "$PS1_TESTS" ] || [ ! -f "$PS1_TESTS/tests.zip" ]; then
 		echo "SKIP gte_fuzz: no ps1-tests tests.zip${PS1_TESTS:+ in $PS1_TESTS}${PS1_TESTS:- (PS1_TESTS not set)}"; return 0
 	fi
-	unzip -o -q -j "$PS1_TESTS/tests.zip" gte-fuzz/gte_valid_0xc0ffee_50.log -d "$d" || return 2
+	unzip -o -q -j "$PS1_TESTS/tests.zip" gte-fuzz/gte_valid_0xc0ffee_50.log -d "$d" || nobuild
 	"$cc" -O1 -w -I"$root" -I"$root/tests/gte_ab/shim" -include "$root/tests/gte_ab/shim/gctypes.h" -o "$d/t" \
-		"$root/tests/gte_fuzz/gte_fuzz.c" "$root/src/core/gte.c" "$root/src/core/gte_divider.c" || return 2
+		"$root/tests/gte_fuzz/gte_fuzz.c" "$root/src/core/gte.c" "$root/src/core/gte_divider.c" || nobuild
 	"$d/t" "$d/gte_valid_0xc0ffee_50.log" i > "$d/i.txt"; ri=$?
 	"$d/t" "$d/gte_valid_0xc0ffee_50.log" l > "$d/l.txt"; rl=$?
 	if [ $ri -ne 0 ] || [ $rl -ne 0 ]; then cat "$d/i.txt" "$d/l.txt"; else tail -1 "$d/i.txt"; tail -1 "$d/l.txt"; fi
@@ -335,13 +335,13 @@ t_gte_fuzz() {
 
 # The texture invalidation rule (src/plugins/gpu/gles/texInval.h) against the old rule, every case.
 t_texinval() {
-	"$cc" $CF -o "$d/t" "$root/tests/texinval_test.c" || return 2
+	"$cc" $CF -o "$d/t" "$root/tests/texinval_test.c" || nobuild
 	"$d/t"
 }
 
 # The XA ADPCM zigzag filter (src/plugins/dfsound/xa_zigzag.h) against the reference.
 t_xa_zigzag() {
-	"$cc" $CF -o "$d/t" "$root/tests/xa_zigzag_test.c" || return 2
+	"$cc" $CF -o "$d/t" "$root/tests/xa_zigzag_test.c" || nobuild
 	"$d/t"
 }
 
@@ -353,7 +353,7 @@ t_clut_key() {
 	} > "$d/clut_types.h"
 	grep -q '} EXLong;' "$d/clut_types.h" && grep -q '} textureSubCacheEntryS;' "$d/clut_types.h" ||
 		{ echo "clut_key: EXLong or textureSubCacheEntryS not found in the sources: update run.sh"; return 2; }
-	"$cc" $CF -I"$d" -o "$d/t" "$root/tests/clut_key_test.c" || return 2
+	"$cc" $CF -I"$d" -o "$d/t" "$root/tests/clut_key_test.c" || nobuild
 	"$d/t"
 }
 
@@ -362,7 +362,7 @@ t_clut_key() {
 # any change there), so it must catch mutants of the lines that only matter at another ratio: each of these changes
 # one line and the test has to FAIL on it.
 t_resample() {
-	"$cc" -std=c11 -Wall -Wextra -O2 -o "$d/t" "$root/tests/resample_test.c" || return 2   # it sets _CRT_SECURE_NO_WARNINGS
+	"$cc" -std=c11 -Wall -Wextra -O2 -o "$d/t" "$root/tests/resample_test.c" || nobuild   # it sets _CRT_SECURE_NO_WARNINGS
 	"$d/t" "$root"; r=$?
 	n=0 bad=0
 	for m in 's/n < max_out/n < 560/' \
@@ -372,7 +372,7 @@ t_resample() {
 		n=$((n + 1)); md="$d/m$n"; mkdir "$md"
 		sed "$m" "$root/src/plugins/dfsound/resample.c" > "$md/resample_mut.c"
 		if cmp -s "$root/src/plugins/dfsound/resample.c" "$md/resample_mut.c"; then echo "resample mutant $n ($m) changes nothing: update run.sh"; bad=$((bad + 1)); continue; fi
-		"$cc" -std=c11 -w -O2 -I"$md" -I"$root/src/plugins/dfsound" -DRESAMPLE_SRC='"resample_mut.c"' -o "$md/t" "$root/tests/resample_test.c" || return 2
+		"$cc" -std=c11 -w -O2 -I"$md" -I"$root/src/plugins/dfsound" -DRESAMPLE_SRC='"resample_mut.c"' -o "$md/t" "$root/tests/resample_test.c" || nobuild
 		if "$md/t" "$root" > "$md/out.txt"; then echo "FAIL: resample_test does not catch mutant $n: $m"; bad=$((bad + 1)); else echo "resample mutant $n caught ($(tail -1 "$md/out.txt" | cut -d: -f1))"; fi
 	done
 	[ $r -eq 0 ] && [ $bad -eq 0 ]
@@ -431,7 +431,7 @@ t_container_ab() {
 		"$root/tests/container_ab_test.c" "$d/cdriso_containers.c" \
 		"$root/src/wii/fileBrowser/m3u.c" "$root/src/features/disc/cdimg_util.c" "$root/src/features/disc/cd_formats.c" \
 		"$root/src/features/disc/cd_boot.c" "$d"/zlib/inflate.o "$d"/zlib/inftrees.o "$d"/zlib/inffast.o \
-		"$d"/zlib/adler32.o "$d"/zlib/crc32.o "$d"/zlib/zutil.o || return 2
+		"$d"/zlib/adler32.o "$d"/zlib/crc32.o "$d"/zlib/zutil.o || nobuild
 	"$d/t" "$d/cab/list.tsv" > "$d/cab.txt"; crc=$?
 	grep -v "^same " "$d/cab.txt"
 	return $crc
@@ -444,9 +444,10 @@ clut_key cover_art resample menu_text_center disc_serial_py release_skeleton con
 [ $# -gt 0 ] && SUITES="$*"
 
 ms() { echo $(( $(date +%s%N) / 1000000 )); }
+nobuild() { : > "$scratch/$suite.nobuild"; exit 2; }   # in a suite (its own subshell): the build failed
 run_one() {   # run_one NAME: the suite in its folder; NAME.log gets the output, NAME.rc "status milliseconds"
 	d="$scratch/$1"; mkdir "$d"; t0=$(ms)
-	( "t_$1" ) > "$d.log" 2>&1
+	( suite=$1; "t_$1" ) > "$d.log" 2>&1
 	echo "$? $(( $(ms) - t0 ))" > "$d.rc"
 }
 start=$(ms)
@@ -464,8 +465,8 @@ for s in $SUITES; do
 	[ "$took" -gt $slow ] && slow=$took slowest=$s
 	case $st in
 		0) ;;
-		2) failed="$failed $s"; built=0; echo "BUILD FAILED: $s" ;;
-		*) failed="$failed $s"; echo "FAILED: $s (exit $st, ${took} ms)" ;;
+		*) if [ -f "$scratch/$s.nobuild" ]; then failed="$failed $s"; built=0; echo "BUILD FAILED: $s"; continue; fi
+		   failed="$failed $s"; echo "FAILED: $s (exit $st, ${took} ms)" ;;
 	esac
 done
 grep -h '^SKIP' "$scratch"/*.log | sort -u

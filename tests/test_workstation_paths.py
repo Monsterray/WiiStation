@@ -8,7 +8,8 @@ Tracked scripts (scripts/ and tests/, .py .sh .ps1 .bat) are held to more: no ab
 drive or MSYS path at all (C:/x, /c/x, Program Files), no ../sibling-repo path (a ../ name that
 is not a folder of this repository), no LAN address (192.168.x.y). Allowed there: the search
 locations in tools.py, the installer's default folder in setup-devkitpro-windows.sh, the
-addresses in wii_targets.py.
+addresses in wii_targets.py, and test fixtures whose data is such a path (SCRIPT_ALLOW lists each
+file and why).
 
 Allowed: the bench queue's standard folder on Windows (C:/tools/wii-bench, as
 devkitPro's is C:/devkitPro), and placeholders such as C:/projects/... or
