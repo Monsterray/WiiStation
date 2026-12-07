@@ -149,6 +149,14 @@ class Rules(unittest.TestCase):
         c = parse_text("CHAIN\n# " + "c" * 400 + "\n100 " + "s" * 251 + "\nsd:/x\nx.cue\n")
         self.assertEqual(len(c.errors), 1)   # the long comment is fine, the 255-byte game line is not
         self.assertEqual(parse_text("CHAIN\n100 " + "s" * 250 + "\nsd:/x\nx.cue\n").errors, [])
+        # config_chain_line measures before it cuts the CR: a long line that starts with '\r' refuses the chain too,
+        # and a 254-byte one (CR included) does not
+        self.assertEqual(len(parse_text("CHAIN\n\r" + "z" * 300 + "\n100\nsd:/x\nx.cue\n").errors), 1)
+        self.assertEqual(parse_text("CHAIN\n\r" + "z" * 253 + "\n100\nsd:/x\nx.cue\n").errors, [])
+        self.assertEqual(len(parse_text("CHAIN\n100 a\r" + "z" * 251 + "\nsd:/x\nx.cue\n").errors), 1)
+        # WiiStation stops reading after CHAIN_MAX games: a long line past them refuses nothing
+        self.assertEqual(parse_text("CHAIN\n" + "10\nsd:/x\nx.cue\n" * 64 + "1 " + "y" * 300 + "\n").errors, [])
+        self.assertEqual(len(parse_text("CHAIN\n" + "10\nsd:/x\nx.cue\n" * 63 + "1 " + "y" * 300 + "\n").errors), 1)
 
     def test_runs_and_max(self):
         c = parse_text("CHAIN\n" + "10\nsd:/x\nx.cue\n" * 65)

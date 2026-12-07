@@ -11,8 +11,8 @@ The rules are WiiStation's own (GamecubeMain.cpp chainLoad, config_parse.h confi
     skipped. State=, DiscPrompt= and SmbBench= are fields of their own; other K=V tokens are settings; a token
     without '=' is the input script (the last one wins). A game cut off by the end of the file is dropped.
   - WiiStation runs the first CHAIN_MAX games; parse() returns every game, `.runs` says if it would run.
-  - A data line longer than LINE_MAX - 2 bytes makes WiiStation refuse the whole chain ("chain: ERROR"):
-    Chain.errors names it.
+  - A line longer than LINE_MAX - 2 bytes (counted before the CR cut) that does not start with '#', read before
+    CHAIN_MAX games are complete, makes WiiStation refuse the whole chain ("chain: ERROR"): Chain.errors names it.
   - `#expect REGEX` / `#expect !REGEX` comment lines belong to the next game (tools only: run_verdict.py).
 
   python scripts/chainfile.py CHAINFILE            one line per game: n, vblanks, device, folder, file, input
@@ -152,10 +152,12 @@ def read_bytes(data, errors="replace"):
             if m:
                 pend.append((m.group(1), m.group(2)))
                 pend_raw.append(t)
+            # config_chain_line checks the length before it cuts the CR, so a long line that starts with '\r' is
+            # refused too; it stops reading after CHAIN_MAX games, so a long line past them refuses nothing
+            if len(r) > LINE_MAX - 2 and not r.startswith(b"#") and len(games) < CHAIN_MAX:
+                errors.append("line %d is longer than %d characters: WiiStation refuses the chain" % (n, LINE_MAX - 2))
             if t.startswith("#") or not t:
                 continue
-            if len(r) > LINE_MAX - 2:
-                errors.append("line %d is longer than %d characters: WiiStation refuses the chain" % (n, LINE_MAX - 2))
             return n, t
         return None, None
 
