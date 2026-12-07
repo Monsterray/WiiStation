@@ -304,11 +304,15 @@ int main(int argc, char **argv)
 		put("SCPH1002.BIN", classic("SCPH1002.BIN"));
 		pick("", E, &p);
 		check(!strcmp(p.file, "SCPH1002.BIN"), "a known dump before a version text");
-		/* Across the end of a read chunk (8 KB), and "A" is USA */
-		wipe();
-		put_bytes("x.bin", pattern("x", "System ROM Version 3.0 11/18/96 A", 8192 - 10), BIOS_SIZE);
-		pick("", U, &p);
-		check(p.kind == OWN && p.bios_region == U && !strcmp(p.id.version, "3.0"), "version text across a chunk end");
+		/* Across the end of a read chunk (8 KB) at every cut, and "A" is USA */
+		for (int cut = 1; cut < 34; cut++) {
+			char what[80];
+			wipe();
+			put_bytes("x.bin", pattern("x", "System ROM Version 3.0 11/18/96 A", 8192 - cut), BIOS_SIZE);
+			pick("", U, &p);
+			snprintf(what, sizeof what, "version text cut %d bytes before a chunk end", cut);
+			check(p.kind == OWN && p.bios_region == U && !strcmp(p.id.version, "3.0"), what);
+		}
 	}
 
 	/* Unknown files: the last resort, with a warning */

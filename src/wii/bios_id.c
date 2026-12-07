@@ -96,7 +96,11 @@ static void find_version(const unsigned char *p, unsigned long n, char ver[8], c
 		while (s < end && *s == ' ') s++;           /* the date */
 		while (s < end && *s != ' ' && *s > ' ') s++;
 		while (s < end && *s == ' ') s++;
-		*letter = s < end && (*s == 'J' || *s == 'A' || *s == 'E') ? (char)*s : 0;
+		if (s >= end) {                             /* cut by the end of a read chunk: the next one has it whole */
+			ver[0] = 0;
+			return;
+		}
+		*letter = *s == 'J' || *s == 'A' || *s == 'E' ? (char)*s : 0;
 		if (v)
 			return;
 	}
