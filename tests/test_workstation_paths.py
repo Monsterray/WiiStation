@@ -34,6 +34,7 @@ EXEMPT = (
     "scripts/runfiles/*",
     "SETUP.md",              # example install folders for a new person (C:/tools/Dolphin-x64, ...)
     "scripts/tools.py",      # the usual install places `tools.py setup` searches
+    "Docs/history/*",        # the record of earlier work: commands and folders as they were run
 )
 
 _FOLDER = r"(?:projects|tools|users|ai)[\\/]+(?!wii-bench\b)[\w-]"
@@ -53,6 +54,13 @@ SCRIPT_ALLOW = {
     "scripts/wii_targets.py": ("address",),                 # the Wiis and the protected-Wii guard
     "tests/bench_gameplay_test.py": ("sibling",),           # ../ in test data for path handling
     "tests/cover_pack_test.py": ("sibling",),
+    # depbundle/depset fixtures: .d files and bundles with toolchain paths (C:/devkitPro/...), a #ROOT drive
+    # path and a deps/ source that includes ../../uh.h: those paths are what the parsers under test take apart
+    "scripts/cov_gate_selftest.py": ("absolute", "sibling"),
+    "scripts/m3u_fixture.sh": ("sibling",),               # m3u fixture: a ../ playlist entry is one of the cases
+    "tests/disc_serial_py_test.py": ("absolute",),        # cue fixtures: FILE "C:\\Rips\\..." from the dumper's PC
+    # the guard test names the protected Wiis' real addresses itself, so a wrong address in wii_targets.py fails it
+    "tests/wii_guard_test.py": ("address",),
 }
 _SCRIPT_CHECKS = {
     "absolute": re.compile(r"(?<![\w/.~-])(?:[a-z]:[\\/]+(?=[\w.$])|/[a-z]/(?=[\w.$]))|Program Files", re.IGNORECASE),

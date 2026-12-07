@@ -97,6 +97,8 @@ which name and which part of this file.
 | `DOLPHIN_MOVIE` | dolphin-movie checkout | extra: movie recording |
 | `PADTEST` | PadTest DX checkout | extra: controller tests |
 | `PS1_TESTS` | ps1-tests folder | extra: accuracy tests |
+| `PSN00BSDK` | PSn00bSDK install folder (with `bin/` and `lib/libpsn00b`) | extra: the card_io and gpu_fill test programs |
+| `PSXPACKAGER` | `psxpackager.exe` (PSXPackager, built from source) | extra: the PSXPackager PBP loader fixtures |
 | `CHDMAN` | `chdman.exe` (MAME) | extra: disc conversion |
 | `FFMPEG` | `ffmpeg.exe` | extra: audio and video compares |
 | `SEVENZIP` | `7z.exe` | extra: archives |

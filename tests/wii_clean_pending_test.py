@@ -17,7 +17,7 @@ import wii_clean  # noqa: E402
 import wii_lab  # noqa: E402
 from wii_targets import Result  # noqa: E402
 
-WII = "192.168.8.213"
+WII = "192.0.2.13"   # RFC 5737 documentation addresses: the fake card never needs a real Wii's
 LOGIN = "smbPassword = secret"
 ROOT = "sd:/wiistation/"
 
@@ -83,7 +83,7 @@ class CleanTest(unittest.TestCase):
         self.assertEqual(len(self.card.files), 2)   # the Wii is down: still recorded
         self.assertEqual(len(wii_clean._pending_load()[WII]), 2)
         self.card.online = True
-        wii_clean.process_pending("192.168.8.99")   # another Wii: untouched
+        wii_clean.process_pending("192.0.2.99")   # another Wii: untouched
         self.assertEqual(len(self.card.files), 2)
         wii_clean.process_pending(WII)
         self.assertEqual(self.card.files, {})

@@ -10,7 +10,7 @@ file stays as it is. No value is ever printed (the password is one of them): onl
   4. The new file is sent and read back; the copies on the PC are overwritten and deleted.
 
   python -I scripts/smb_setup.py --production \\
-      --from "C:/tools/Dolphin-x64/User/Load/WiiSDSync/wiistation/settings.ini"
+      --from "<Dolphin folder>/User/Load/WiiSDSync/wiistation/settings.ini"
 
 Only on Monty's request. --production is the everyday Wii (PRODUCTION_WII in wii_targets.py),
 --lrwii the living-room Wii. --dry-run fetches and merges but sends nothing.

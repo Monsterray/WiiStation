@@ -31,6 +31,8 @@ NAMES = {
     "DOLPHIN_MOVIE": ("extra", []),
     "PADTEST": ("extra", []),
     "PS1_TESTS": ("extra", ["C:/tools/ps1-tests"]),
+    "PSN00BSDK": ("extra", ["C:/PSn00bSDK"]),
+    "PSXPACKAGER": ("extra", ["C:/tools/psxpackager*/bin/psxpackager.exe", "psxpackager"]),
     "CHDMAN": ("extra", ["C:/Program Files/*/chdman.exe", "chdman"]),
     "FFMPEG": ("extra", ["C:/Program Files*/ffmpeg/bin/ffmpeg.exe", "ffmpeg"]),
     "SEVENZIP": ("extra", ["C:/Program Files/7-Zip/7z.exe", "7z"]),

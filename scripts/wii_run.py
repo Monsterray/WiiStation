@@ -10,7 +10,7 @@
 Start it with the Bash tool's run_in_background and read the end of its output: the last lines are
     VERDICT NAME: OK|CHECK|NO-RESULTS|DIFFERS|WII-LOST | ...   (scripts/run_verdict.py, also .runs/NAME/verdict.txt)
 It queues scripts/wii_lab.py on the bench Wii through the wii-bench queue and lease server (--wii picks the bench Wii: devwii (default, the queue's $WII_BENCH_IP) or lrwii
-(192.168.8.243, WiiStation port 4301; both can run at once). The production Wii is never a target), waits for the job quietly (a progress line
+(address in scripts/wii_targets.py, WiiStation port 4301; both can run at once). The production Wii is never a target), waits for the job quietly (a progress line
 every 5 min), finds the run in .runs/NAME, and runs the verdict on it. wii_lab.py itself never touches the
 card's settings.ini (the run's settings are lab_settings.ini) and takes off the fixtures and outputs the run made (lab_settings.ini and sent games stay). Nothing to poll.
 

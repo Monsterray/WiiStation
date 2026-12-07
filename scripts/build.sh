@@ -32,7 +32,7 @@ if [[ "$(cd "$REPO_ROOT" && pwd -P)" == *" "* ]]; then
 	# file times, so make rebuilds only what changed (a one-file edit ~70 s instead of a full
 	# ~250 s rebuild every time: 2026-11-09 dev audit). Ignored saves, quarantine and build
 	# caches are not copied. Only the outputs of this build are copied back.
-	# keyed by the Windows path: MSYS shows the same checkout as /c/Users/..., /home/... or an 8.3
+	# keyed by the Windows path: MSYS shows the same checkout under its drive (/c), under /home or as an 8.3
 	# name depending on how it was reached; cygpath -m of the physical path is one spelling
 	physical_root="$(cd "$REPO_ROOT" && pwd -P)"
 	if command -v cygpath > /dev/null; then physical_root="$(cygpath -m "$physical_root")"; fi

@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # run.sh [RUN_NAME] (DOL=path boots another DOL than the debug build, to show a failure on older code): build tests/gpu_fill with PSn00bSDK, run it through WiiStation in Dolphin
 # (one boot, OpenGX and Soft Fast) and check the picture of every phase: check.py prints
-# PASS/FAIL per phase and renderer. Needs PSn00bSDK (C:\PSn00bSDK) and the debug DOL.
+# PASS/FAIL per phase and renderer. Needs PSn00bSDK ($PSN00BSDK, ~/wii-tools.env) and the debug DOL.
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 NAME="${1:-gpu_fill}"
-CMAKE="${CMAKE:-/c/Program Files/CMake/bin/cmake.exe}"
-export PSN00BSDK_LIBS="${PSN00BSDK_LIBS:-C:\PSn00bSDK\lib\libpsn00b}"
-export PATH="$PATH:/c/PSn00bSDK/bin"
+. "$ROOT/scripts/tools_env.sh"
+psn00bsdk_env
 # PSn00bSDK's link step runs through cmd.exe, which fails on a path with a space ("Access is
 # denied"): build in the 8.3 form of the temp folder.
 BUILD="$(cygpath -d "${TEMP:-/tmp}")/gpu_fill_build"

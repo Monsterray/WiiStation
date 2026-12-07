@@ -22,7 +22,7 @@ the old recompiler, which is linked and never run).
   --iso-s-per-gb S  host seconds a game folder costs per GiB, once per folder (default 0 = not counted). A run copies every folder of
                  its chain into the SD image and syncs it back at the end, so a chain with big discs is slow before and after its
                  games: measured 2026-11-23 about 16 s per GiB (a Spyro-only chain 13 s/GiB, the 10-game quick chain 16, the full chain 20)
-  --lib DIR      where the folders are (default $GAME_LIBRARY/games, C:/wiistation-lib/games)
+  --lib DIR      where the folders are (default $GAME_LIBRARY/games; GAME_LIBRARY from ~/wii-tools.env, scripts/tools.py)
   --budget S / --budget-pct P   the most seconds the pick may cost (P = percent of the whole chain's cost: games + folders)
 Search: greedy by new blocks per second, then moves (add, drop, swap) while (shortfall of the floors, blocks) improves and the budget
 holds. Prints each pick with its gain and cost, the share of the full chain's blocks and, per subsystem, the share the pick keeps.
@@ -40,6 +40,7 @@ sys.path.insert(0, HERE)
 import chain_table  # noqa: E402
 import cov_pick  # noqa: E402
 import cov_report  # noqa: E402
+import tools  # noqa: E402
 
 DEFAULT_MIN_SUBS = "gte,gpu-opengx,gpu-soft,spu,mdec,cdrom,cd-readers,cpu-core,pads-sio,memcard-state,disc-load"
 
@@ -75,7 +76,7 @@ def main():
     bins, idx, chain, src = a[:4]
     opt = {"--n": "10", "--budget": "", "--budget-pct": "", "--overhead": "", "--exclude": "vendor,ppc-old-dynarec", "--skip": "",
            "--out": "", "--min-sub": "0", "--min-subs": DEFAULT_MIN_SUBS, "--iso-s-per-gb": "0",
-           "--lib": os.path.join(os.environ.get("GAME_LIBRARY", "C:/wiistation-lib"), "games")}
+           "--lib": ""}
     for k in range(4, len(a), 2):
         if a[k] not in opt or k + 1 >= len(a):
             sys.exit("quick_pick: bad option %s\n%s" % (a[k], __doc__))
@@ -108,6 +109,7 @@ def main():
     iso_cost = {f: 0.0 for f in folder.values()}
     gbs = float(opt["--iso-s-per-gb"])
     if gbs > 0:
+        opt["--lib"] = opt["--lib"] or os.path.join(tools.get("GAME_LIBRARY"), "games")
         for f in iso_cost:
             nbytes = 0
             for r, _d, fs in os.walk(os.path.join(opt["--lib"], f)):

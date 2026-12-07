@@ -12,7 +12,7 @@
                        the covered sites of the union, for cov_gate.py. It records the git revision the cov build was made
                        from (required: the gate refuses a reference whose source it cannot place) and copies the index to
                        DIR/idx.json (named relative, so the folder can move). wsx.sh covbase writes
-                       C:/wiistation-lib/cov/<rev12>_<chain>_<key>/cov.json; abcheck uses only the store measured on exactly the revision it stands for (cov_gate.py --find).
+                       $GAME_LIBRARY/cov/<rev12>_<chain>_<key>/cov.json; abcheck uses only the store measured on exactly the revision it stands for (cov_gate.py --find).
                        --pick keeps only the games that cov_pick.py chose (its "game N + ..." lines)
   cov_report.py cmpcov A.json B.json [--max N]   blocks only in A / only in B, per subsystem and function
 
@@ -39,7 +39,14 @@ import struct
 import subprocess
 import sys
 
-BIN = "C:/devkitPro/devkitPPC/bin/"
+import tools
+
+
+def devkit_bin(name):
+    """A devkitPPC tool: $DEVKITPRO/devkitPPC/bin/NAME (DEVKITPRO from ~/wii-tools.env, scripts/tools.py)."""
+    return os.path.join(tools.get("DEVKITPRO"), "devkitPPC", "bin", name)
+
+
 # (name, regex on the repo-relative path, optional regex on the function name); first match wins.
 # The function rule lets sio.c and misc.c split (memory cards and save states live inside them).
 SUBSYSTEMS = [
@@ -81,7 +88,8 @@ def norm(path):
         p = m.group(1)
     top = ("src/core", "src/wii", "src/ui", "src/features", "src/plugins", "Gamecube", "GlesGpu", "SoftGPU", "dfsound", "deps", "HidController", "gpulib", "ppc")
     p = re.sub(r"^.*?/(%s)/" % "|".join(top), r"\1/", p) if "/" in p and not p.startswith(tuple(t + "/" for t in top)) else p
-    # the Makefile names sources through its own folder (src/wii/../core/cdriso.c; Gamecube/../cdriso.c before the move)
+    # the Makefile names sources through its own folder, with a .. step (from src/wii/.. to src/core/cdriso.c;
+    # from Gamecube/.. before the move): normpath folds it
     return posixpath.normpath(p) if "/" in p else p
 
 
@@ -99,7 +107,7 @@ def scan_elf(elf):
     first site belong to its first block). The line of an instruction comes from the ELF line table (the innermost
     location: an inlined header function counts as its own file and line), so a line in the middle of a block is
     attributed to that block, not only the block's first line."""
-    p = subprocess.Popen([BIN + "powerpc-eabi-objdump.exe", "-d", "-l", "--no-show-raw-insn", elf],
+    p = subprocess.Popen([devkit_bin("powerpc-eabi-objdump.exe"), "-d", "-l", "--no-show-raw-insn", elf],
                          stdout=subprocess.PIPE, text=True, errors="replace", bufsize=1 << 20)
     sites = []
     lines = {}
@@ -150,7 +158,7 @@ def index(elf, outp):
     sites, blines = scan_elf(elf)
     # the return address is the instruction after the bl
     ret = [a + 4 for a in sites]
-    p = subprocess.Popen([BIN + "powerpc-eabi-addr2line.exe", "-f", "-C", "-e", elf], stdin=subprocess.PIPE,
+    p = subprocess.Popen([devkit_bin("powerpc-eabi-addr2line.exe"), "-f", "-C", "-e", elf], stdin=subprocess.PIPE,
                          stdout=subprocess.PIPE, text=True)
     res = []
     inp = "\n".join("0x%x" % (a - 4) for a in ret) + "\n"   # the bl itself carries the line of its block
@@ -372,7 +380,7 @@ def main():
                         cov[ad] = cov.get(ad, 0) + 1
         else:
             cov = covered_union(runs)
-        # the index is copied next to the json and named relative to it: the folder can move (C:/wiistation-lib/cov/...)
+        # the index is copied next to the json and named relative to it: the folder can move ($GAME_LIBRARY/cov/...)
         outdir = os.path.dirname(os.path.abspath(opts["--out"]))
         os.makedirs(outdir, exist_ok=True)
         dst = os.path.join(outdir, "idx.json")

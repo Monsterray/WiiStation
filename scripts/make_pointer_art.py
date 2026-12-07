@@ -2,9 +2,9 @@
 """Builds src/ui/libgui/resources/Hand.bin, the built-in pointer hands, from the Homebrew Channel's
 recolor-ready hand art (GPL v2): <pose>_base.png, <pose>_mask.png, <pose>_shade_alpha.png.
 
-    python scripts/make_pointer_art.py [HAND_RECOLOR_DIR]
+    python scripts/make_pointer_art.py HAND_RECOLOR_DIR
 
-Default dir: C:/projects/hbc-reborn/.runs/hand_recolor. Needs PIL and numpy. Only that GPL art goes in;
+HAND_RECOLOR_DIR: .runs/hand_recolor in an hbc-reborn checkout. Needs PIL and numpy. Only that GPL art goes in;
 the Wii Menu's art is never put in this repository.
 
 Format (read by PointerArt.c pa_load_builtin): "HND1", draw scale x1000 (u32), then per pose in the order
@@ -17,7 +17,9 @@ import sys
 import numpy as np
 from PIL import Image
 
-SRC = sys.argv[1] if len(sys.argv) > 1 else "C:/projects/hbc-reborn/.runs/hand_recolor"
+if len(sys.argv) < 2:
+    sys.exit("usage: make_pointer_art.py HAND_RECOLOR_DIR (.runs/hand_recolor in an hbc-reborn checkout)")
+SRC = sys.argv[1]
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "ui", "libgui", "resources", "Hand.bin")
 X0, X1, Y0, Y1 = 36, 76, 40, 96      # the crop of the 96x96 art: 40x56, the old cursor's size
 SCALE = 1.04                         # the hand is 50 px tall in the art; 52 on the menu, like the Wii Menu's

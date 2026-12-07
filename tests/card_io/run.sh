@@ -6,9 +6,9 @@ set -e
 T=$(cd "$(dirname "$0")" && pwd); R=$(cd "$T/../.." && pwd)
 . "$R/scripts/tools_env.sh"                       # PYTHON, GAME_LIBRARY from ~/wii-tools.env
 NAME="${1:-card_io}"; [ "$#" -gt 0 ] && shift
-bash "$T/build.sh" >/dev/null
+EXE="$(bash "$T/build.sh")"; EXE="${EXE##*$'\n'}"   # build.sh's last line: the path of card_io.exe
 mkdir -p "$GAME_LIBRARY/games/Tests/card_io"
-cp "${CARD_IO_BUILD:-C:/psn00b-build/card_io}/card_io.exe" "$GAME_LIBRARY/games/Tests/card_io/"
+cp "$EXE" "$GAME_LIBRARY/games/Tests/card_io/"
 # A state saved again is not promoted to the library when the guest clock is behind the file's
 # date (dolphin_run.sh copies with cp -u): start from none, or the check reads the last run's.
 rm -f "$GAME_LIBRARY"/states/card_io_*

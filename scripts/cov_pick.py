@@ -10,12 +10,12 @@ the running total per subsystem at the end, and writes the chain file when --out
 How to get the inputs (the probe chain is generated, not kept in the repo):
   1. python scripts/make_cov_probe.py scripts/chains/cov_probe.txt   writes cov_probe1.txt ... (30 games each)
   2. for each part: bash scripts/wsx.sh covbase scripts/chains/cov_probeN.txt   (cov build + chain run, minutes;
-     keeps the store C:/wiistation-lib/cov/<rev12>_cw_cov_probeN_<key>/ with bins/ and idx.json)
+     keeps the store $GAME_LIBRARY/cov/<rev12>_cw_cov_probeN_<key>/ with bins/ and idx.json)
   3. python scripts/cov_pick.py STORE1/bins,STORE2/bins,... scripts/chains/cov_probe1.txt,... --must ... --out NEW.txt
      (a store's idx.json is found next to its bins/; pass --idx FILE to name another)
 
 --only a,b  count only those subsystems (cov_report.SUBSYSTEMS names) when judging gain
---idx FILE  the idx.json of the cov build (default: ../idx.json of the first RUN)
+--idx FILE  the idx.json of the cov build (default: the idx.json beside the first RUN folder)
 """
 import os
 import re

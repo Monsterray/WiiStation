@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Comparison sheet for the pointer-hand labels (a host aid, not shipped): the Wii Menu's own composed
 hands with their player numbers, over ours with our seat labels, at the same size. The Menu's pictures
-are read from the local C:/wiistation-lib/wii_menu_cursors/composed/ (Nintendo's; never in the repo);
+are read from the local $GAME_LIBRARY/wii_menu_cursors/composed/ (Nintendo's; never in the repo);
 ours come from tests/pointer_art_test.c (.runs/pointers/parts/). Run from the repo root; writes
 .runs/pointers/label_compare.png. Needs Pillow."""
 import os
 from PIL import Image, ImageDraw
 
-WII = "C:/wiistation-lib/wii_menu_cursors/composed"
+import tools
+
+WII = os.path.join(tools.get("GAME_LIBRARY"), "wii_menu_cursors", "composed")
 OURS = ".runs/pointers/parts"
 BG = (128, 128, 128, 255)
 POSES = ["point", "open", "grab"]

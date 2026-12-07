@@ -27,3 +27,15 @@ dolphin_dirs() {   # sets DOLPHIN_BASE (the folder of $DOLPHIN, with User/Load) 
 		[ -d "$DOLPHIN_DIR" ] || DOLPHIN_DIR="$DOLPHIN_BASE"
 	fi
 }
+psn00bsdk_env() {   # PSn00bSDK builds: exports PSN00BSDK_LIBS, puts $PSN00BSDK/bin on PATH, sets CMAKE
+	need PSN00BSDK "extras"
+	local sdk
+	sdk="$(cygpath -m "$PSN00BSDK" 2>/dev/null || echo "$PSN00BSDK")"
+	export PSN00BSDK_LIBS="${PSN00BSDK_LIBS:-$sdk/lib/libpsn00b}"
+	export PATH="$PATH:$(cygpath -u "$sdk" 2>/dev/null || echo "$sdk")/bin"
+	# the Windows CMake: devkitPro's MSYS cmake comes first on PATH there and cannot drive native Ninja
+	if [ -z "${CMAKE:-}" ]; then
+		CMAKE="$(cygpath -u "${PROGRAMFILES:-}" 2>/dev/null)/CMake/bin/cmake.exe"
+		[ -n "${PROGRAMFILES:-}" ] && [ -x "$CMAKE" ] || CMAKE=cmake
+	fi
+}

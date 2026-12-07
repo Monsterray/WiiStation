@@ -9,7 +9,7 @@ other sectors text (deflates well) or random bytes (does not: those blocks are s
 not a whole number of 16-sector PBP blocks. Each image is a few hundred KB at most and is written to OUTDIR only.
 
 OUTDIR/list.tsv gets one line per image: path, the serial both readers must give ('-': only that they agree).
-With LIBRARY (the game library, e.g. C:/wiistation-lib/games), every .pbp/.cbn/.cbin under LIBRARY/Formats is
+With LIBRARY (the game library's games folder, $GAME_LIBRARY/games), every .pbp/.cbn/.cbin under LIBRARY/Formats is
 added with '-'; those are big real images, read where they are and never copied.
 """
 import os

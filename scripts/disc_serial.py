@@ -455,7 +455,7 @@ def _cue_file_name(line):
 def _cue_paths(cue, name):
     """cd_cue_paths: where the loader looks for a cue's track file. The name beside the cue as written (slashes made
     forward ones, a leading "./" dropped), then, when the name carries a folder or a drive or starts with a slash
-    ("C:\\Rips\\a.bin", "/games/a.bin": where the dumper's PC kept it), its base name beside the cue; an absolute
+    ("<drive>:\\Rips\\a.bin", "/games/a.bin": where the dumper's PC kept it), its base name beside the cue; an absolute
     name has no other candidate."""
     cue = str(cue)
     folder = cue[:max(cue.rfind("/"), cue.rfind("\\")) + 1]

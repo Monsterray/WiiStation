@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """loader_fixtures.py [OUTROOT]   write the LF-* game folders that scripts/chains/loader_fixes.txt loads
 
-Default OUTROOT: C:/wiistation-lib/games/Tests/LoaderFixes (the library's Tests folder; a folder this script
+Default OUTROOT: $GAME_LIBRARY/games/Tests/LoaderFixes (the library's Tests folder; a folder this script
 owns, never one that holds anything else). Every game is PadTest (Tests/PadTest/padtest.cue, 660 KB) in a different
 dress, so a run is a few seconds. One folder per game: WSX_ISOS="Tests/LoaderFixes/LF-PBP-EMPTY,...". The cases are the
 loader-fix list G1-G8 (ROM_TEST_PLAN.md section 7):
@@ -31,9 +31,11 @@ import sys
 import tempfile
 
 import disc_convert as dc
+import tools
 
-SRC = "C:/wiistation-lib/games/Tests/PadTest/padtest.cue"
-DEFAULT_OUT = "C:/wiistation-lib/games/Tests/LoaderFixes"
+LIB = os.path.join(tools.get("GAME_LIBRARY"), "games")
+SRC = os.path.join(LIB, "Tests/PadTest/padtest.cue")
+DEFAULT_OUT = os.path.join(LIB, "Tests/LoaderFixes")
 PAD_CUE_SD = "sd:/wiistation/isos/Tests/PadTest/padtest.cue"   # the m3u entries: PadTest must be on the card too
 
 
@@ -44,7 +46,7 @@ def put(root, folder, name, data):
         f.write(data if isinstance(data, bytes) else data.encode("ascii"))
 
 
-PSXPACKAGER = os.environ.get("PSXPACKAGER", "C:/tools/psxpackager-src/bin/psxpackager.exe")
+PSXPACKAGER = tools.get("PSXPACKAGER", False) or ""   # psxpackager.exe (~/wii-tools.env); the LF-PBP-PSXP* cases need it
 
 
 def run(cmd):
@@ -104,10 +106,10 @@ def write_bin_2g(folder, padbin):
         f.write('FILE "padtest2g.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n')
 
 
-FROGGER_CBN = "C:/wiistation-lib/games/Formats/Frogger (USA) [CBN]"   # the library's compressed Frogger (170 MB)
+FROGGER_CBN = os.path.join(LIB, "Formats/Frogger (USA) [CBN]")   # the library's compressed Frogger (170 MB)
 
 
-FROGGER_PBP = "C:/wiistation-lib/games/Formats/Frogger (USA) [PBP]"
+FROGGER_PBP = os.path.join(LIB, "Formats/Frogger (USA) [PBP]")
 
 
 def link_or_copy(src, dst):
@@ -199,7 +201,7 @@ def main():
         assert data_start < cut < data_end
         put(out, "LF-PBP-PSXP-TRUNC", "game.pbp", psxp[:cut])
     else:
-        print("psxpackager not found (PSXPACKAGER env, or %s): LF-PBP-PSXP* not written" % PSXPACKAGER)
+        print("psxpackager not found (PSXPACKAGER, python scripts/tools.py setup; now %r): LF-PBP-PSXP* not written" % PSXPACKAGER)
     # a CHD that is valid but holds no CD tracks (chdman createraw: no CHT2 metadata)
     raw = os.path.join(tmp, "raw.chd")
     run([dc.CHDMAN, "createraw", "-i", binp, "-o", raw, "-hs", "4096", "-us", "16", "-f"])

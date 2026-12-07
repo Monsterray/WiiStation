@@ -85,7 +85,7 @@ def cmd_key(argv):
     add(VERSION)
     st = os.stat(dolphin)
     add("dolphin", st.st_size, st.st_mtime_ns)
-    # the same sources, in the same places, as profile.sh stage_into: sd:/bios, fonts, states, ../mii, isos/<game>
+    # the same sources, in the same places, as profile.sh stage_into: sd:/bios, fonts, states, sd:/mii, isos/<game>
     for x in ("bios", "fonts", "mii"):
         d = os.path.join(lib, x)
         add("dir", x, os.path.isdir(d))

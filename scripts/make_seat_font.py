@@ -4,7 +4,7 @@ hands ("1".."8", "A".."D", "-"), from Selawik Bold (SIL OFL 1.1, release/sd/wiis
 https://github.com/microsoft/Selawik). It is made to sit beside the Wii Menu's player numbers: heavy,
 rounded strokes. No Nintendo font or glyph is used; only the weight and size were compared.
 
-    python scripts/make_seat_font.py [selawkb.ttf]
+    python scripts/make_seat_font.py [selawkb.ttf]   (default: .runs/fonts_src/sel/selawkb.ttf in this checkout)
 
 Needs Pillow. The font file is not in the repository (the glyph atlas is a modified version of it, so the
 Reserved Font Name is not used for the .bin).
@@ -19,7 +19,7 @@ import sys
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-TTF = sys.argv[1] if len(sys.argv) > 1 else "C:/projects/WiiStation/.runs/fonts_src/sel/selawkb.ttf"
+TTF = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".runs", "fonts_src", "sel", "selawkb.ttf")
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "ui", "libgui", "resources", "SeatFont.bin")
 CHARS = "12345678ABCD-"
 SEAT_H = 34         # glyph height in the stored 2x grid

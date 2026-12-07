@@ -1,7 +1,8 @@
 # to_chd.ps1 -- turn every game folder in a ROM folder into a CHD in its CHD subfolder.
 #
-#   pwsh -File scripts\to_chd.ps1 "C:\Users\Monty Perrotti\Downloads\PS1 ROMs"
+#   pwsh -File scripts\to_chd.ps1 "<your downloads folder>\PS1 ROMs" [-Chdman PATH]
 #
+# chdman: -Chdman, else $env:CHDMAN, else CHDMAN in ~/wii-tools.env (scripts/tools.py), else chdman on PATH.
 # One game per subfolder (the CHD subfolder itself is skipped). The game's .cue is used; a folder
 # with no .cue and one .bin (a single data track, a multiple of 2352 bytes) gets a one-track cue
 # (to_chd_temp.cue, next to the .bin, deleted after). The CHD is named after the folder. A CHD that is already there is left alone,
@@ -10,9 +11,17 @@
 # Wii (Docs/testing/TEST_REGIMEN.md).
 param(
     [Parameter(Mandatory)] [string] $Folder,
-    [string] $Chdman = "C:\tools\chdman\chdman.exe"
+    [string] $Chdman = $env:CHDMAN
 )
 $ErrorActionPreference = "Stop"
+if (-not $Chdman) {
+    $envFile = if ($env:WII_TOOLS_ENV) { $env:WII_TOOLS_ENV } else { Join-Path $HOME "wii-tools.env" }
+    if (Test-Path -LiteralPath $envFile) {
+        $line = Get-Content -LiteralPath $envFile | Where-Object { $_ -match '^\s*CHDMAN\s*=' } | Select-Object -First 1
+        if ($line) { $Chdman = ($line -replace '^\s*CHDMAN\s*=\s*', '').Trim().Trim('"') }
+    }
+}
+if (-not $Chdman) { $Chdman = "chdman" }
 $out = Join-Path $Folder "CHD"
 New-Item -ItemType Directory -Force $out | Out-Null
 $made = 0; $skipped = 0; $failed = 0
