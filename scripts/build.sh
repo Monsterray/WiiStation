@@ -19,7 +19,7 @@
 # the default fully-quiet (-w) build -- use them when auditing the codebase
 # for real bugs; expect several hundred warnings that are legacy-C style
 # noise (unused parameters in plugin callbacks, sign-compare, etc.) rather
-# than a regression -- see src/wii/Makefile_Wii's CWARNFLAGS comment.
+# than a regression -- see the CWARNFLAGS comment in src/wii/Makefile_Wii_common.mk.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

@@ -96,9 +96,12 @@ Code: `cov_lock_take`, `cov_lock_release`, `cov_ref_make` in `wsx.sh`; the lock 
 ## Chain key
 
 `wsx.sh abckey CHAIN` (`scripts/chain_key.py`): 16 hex digits of sha256 over `== chain` + the chain file, then `== <relative path>` + bytes (or `== missing`) of each input: the
-`scripts/autoinput/<f>` of every game line `<vblanks> sd:/wiistation/<f> ...`, `dolphin_run.sh`, `profile.sh`, `runfiles/autoinput_none.txt`, every file under `scripts/runfiles/` and
+`scripts/autoinput/<f>` of every game whose input script is `sd:/wiistation/<f>` (the games as `scripts/chainfile.py` reads the chain, by WiiStation's own rules), `dolphin_run.sh`,
+`profile.sh`, `runfiles/autoinput_none.txt`, every file under `scripts/runfiles/` and
 `profiles/template/`. It names the stores and the cached runs (`.runs/abcache/<dolsha>_<chain>_<key>.run`). Not in the key: the game files, `wsx.sh`, the Dolphin install, `sdcache.py`,
-`sdimage_collect.py`, `result_files.py` (the card cache keys its own inputs): after changing those, `ABC_RERUN_BASE=1`. The run drivers stay in the key on purpose (they set the Dolphin flags and the card
+`sdimage_collect.py`, `result_files.py` (the card cache keys its own inputs), and `chainfile.py` (it picks the input scripts above and the game folders `dolphin_run.sh` puts on the
+card; it is the parser of every chain tool, so hashing it would orphan every store at each edit, and `tests/chainfile_test.py` holds it to WiiStation's rules): after changing those,
+`ABC_RERUN_BASE=1`. The run drivers stay in the key on purpose (they set the Dolphin flags and the card
 the guest sees); every edit of them orphans every store and cached run once (about 19 min per store). The self-test holds a golden key of a synthetic repo so the key can not change by accident.
 Open point: a run manifest checked by `--refcheck` could replace hashing the drivers.
 

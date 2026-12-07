@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cliutil import flag, need, req_file, req_int  # noqa: E402
 
 # GCC on this toolchain prints lowercased absolute Windows paths, with or without a column, and
-# Makefile_Wii's VPATH puts src/wii/../../ in the middle of them:
+# the VPATH of src/wii/Makefile_Wii_common.mk puts src/wii/../../ in the middle of them:
 #   <checkout>\src\ui\libgui\Frame.h:49:42: warning: ... [-Wunused-parameter]
 #   <checkout>/src/wii/../../src/plugins/gpu/lib/gpu.h:32: warning: "SWAP16" redefined
 LINE = re.compile(r"^(?P<file>(?:[A-Za-z]:)?[^:]+):(?P<line>\d+):(?:(?P<col>\d+):)?\s+"
