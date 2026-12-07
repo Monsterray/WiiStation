@@ -125,6 +125,7 @@ static bool rowValid(const Row &r)
 	case ROW_CHOICE:  return r.count >= 1 && r.count <= MAX_SLOTS && r.names != NULL;
 	case ROW_BUTTONS: return r.count >= 1 && r.count <= MAX_SLOTS && r.actions != NULL;
 	case ROW_READOUT: return true;
+	case ROW_RANGE:   return r.count >= 1;
 	case ROW_LIST:
 		return r.list && r.list->state && r.list->item &&
 		       r.list->state->slots >= 1 && r.list->state->slots <= MAX_LIST_SLOTS &&
@@ -395,6 +396,7 @@ static int controlBound(const Page &p)
 		case ROW_CHOICE:
 		case ROW_BUTTONS: n += 1 + r.count; break;
 		case ROW_LIST:    n += 2 + r.list->state->slots * 3; break;	/* the item, its tag and its note */
+		case ROW_RANGE:   n += 4; break;	/* the label, "-", the value, "+" */
 		}
 	}
 	return n + p.nFreeButtons + p.nFreeTexts;
@@ -412,6 +414,9 @@ static int controlBound(const Page &p)
  *   Buttons         separate buttons (text + 32, gap 12); the actions' `lit` is "on" (a flag).
  *                   With a label they start at STD_CTRL_X0, without they are centred on the screen
  *   Readout         label, and the text at STD_CTRL_X0
+ *   Range           "-" at STD_CTRL_X0, the value centred in a field as wide as the widest of the lowest, the
+ *                   highest and the shown value (text + 16), "+": the two buttons are separate (both the
+ *                   wider text + 32), each STD_BTN_GAP from the field
  *
  * Row::x0 and gap and the Page's titleY are ignored (rowY0 > 0 moves the first row down: the ISO Info disc band); ActionButton::width is used on a Buttons row
  * when it is above 0 (a cycle: its widest value, stdCycleWidth), else the width comes from the text. A row that
@@ -532,6 +537,38 @@ static int layoutStandard(const Page &p, const Metrics &m, Layout &out)
 		case ROW_READOUT: {
 			const int vw = measure(m, r.text, TEXT_SCALE);
 			addText(out, m, ROLE_VALUE, i, 0, (float)((int)STD_CTRL_X0 + vw / 2), cy, ALIGN_CENTRE, TEXT_SCALE, r.text);
+			break;
+		}
+		case ROW_RANGE: {
+			static const char MINUS[] = "-", PLUS[] = "+";
+			char lo[12], hi[12];
+			const int v = shownValue(r);
+			const char *shown = r.text;
+			int fw;
+			float x = (float)STD_CTRL_X0;
+			if (!shown) {
+				snprintf(out.num[i], sizeof out.num[i], "%d", v);
+				shown = out.num[i];
+			}
+			snprintf(lo, sizeof lo, "%d", r.lo);
+			snprintf(hi, sizeof hi, "%d", r.lo + r.count - 1);
+			fw = measure(m, shown, TEXT_SCALE);
+			if (!r.text) {
+				/* a number: the field holds the widest number the row can show, so it never moves */
+				if (measure(m, lo, TEXT_SCALE) > fw) fw = measure(m, lo, TEXT_SCALE);
+				if (measure(m, hi, TEXT_SCALE) > fw) fw = measure(m, hi, TEXT_SCALE);
+			}
+			fw = stdStepWidth(m, NULL, fw + STD_SEG_PAD_OWN);
+			{
+				/* the two buttons are one width, the wider one's, so the row looks even */
+				const int mw = stdButtonWidth(m, MINUS), pw = stdButtonWidth(m, PLUS);
+				const float bw = (float)(mw > pw ? mw : pw);
+				out.slot[i][0] = addButton(out, ROLE_BUTTON, i, 0, x, y, bw, h, MINUS, false, !isInactive(r, 0));
+				x += bw + (float)STD_BTN_GAP;
+				addText(out, m, ROLE_VALUE, i, 0, x + (float)(fw / 2), cy, ALIGN_CENTRE, TEXT_SCALE, shown);
+				x += (float)fw + (float)STD_BTN_GAP;
+				out.slot[i][1] = addButton(out, ROLE_BUTTON, i, 1, x, y, bw, h, PLUS, false, !isInactive(r, 1));
+			}
 			break;
 		}
 		case ROW_BUTTONS: {
@@ -1277,6 +1314,14 @@ void listTurn(ListState &s, int delta, bool wrap)
 	}
 	s.top = p * slots;
 	s.focus = s.top;
+}
+
+int rangeStep(const Row &r, int dir)
+{
+	const int v = shownValue(r) + (dir < 0 ? -1 : dir > 0 ? 1 : 0);
+	if (r.count < 1)
+		return r.value;
+	return v < r.lo ? r.lo : v > r.lo + r.count - 1 ? r.lo + r.count - 1 : v;
 }
 
 int tabStep(int cur, int n, int delta, bool wrap)

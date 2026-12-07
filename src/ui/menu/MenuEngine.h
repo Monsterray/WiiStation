@@ -137,7 +137,10 @@ enum RowKind {
 	ROW_CHOICE,		/* a row of 2..MAX_SLOTS buttons, the current one lit */
 	ROW_READOUT,	/* label + text on the right, not focusable */
 	ROW_BUTTONS,	/* no label: action buttons centred on the screen */
-	ROW_LIST		/* a ListSpec: a window of item buttons (and Prev/Next); at most one per page */
+	ROW_LIST,		/* a ListSpec: a window of item buttons (and Prev/Next); at most one per page */
+	ROW_RANGE		/* label + "-", the value, "+", apart: values lo .. lo + count - 1, no wrap (rangeStep).
+	                 * Standard pages only. Slot 0 is "-", slot 1 is "+"; the value is a ROLE_VALUE text,
+	                 * Row::text when the host formats it ("75%"), else the number */
 };
 
 struct ActionButton {
@@ -155,10 +158,11 @@ struct Row {
 	RowKind             kind;
 	const char         *label;		/* left-hand text; NULL for none */
 	const char *const  *names;		/* Toggle/Cycle/Choice: names[value - lo] */
-	int                 lo;			/* Toggle/Cycle/Choice: the value of names[0] */
-	int                 count;		/* Toggle/Cycle/Choice: values; Choice and Buttons: buttons */
-	int                 value;		/* Toggle/Cycle/Choice: the current value; the host keeps it */
-	const char         *text;		/* Readout: the right-hand text; the host refreshes it */
+	int                 lo;			/* Toggle/Cycle/Choice: the value of names[0]; Range: the lowest value */
+	int                 count;		/* Toggle/Cycle/Choice/Range: values; Choice and Buttons: buttons */
+	int                 value;		/* Toggle/Cycle/Choice/Range: the current value; the host keeps it */
+	const char         *text;		/* Readout: the right-hand text; the host refreshes it. Range: the
+	                                 * value as shown ("75%"), or NULL for the number */
 	const ActionButton *actions;	/* Buttons */
 	/* An action menu's rows (not the standard): the first button's left edge, 0 = centred; the gap between
 	 * two buttons, 0 = TAB_GAP. */
@@ -375,6 +379,7 @@ struct Layout {
 	int     freeCtl[MAX_FREE];		/* control index of each free button, or -1 */
 	int     defaultFocus;			/* where focus lands when the page is shown, or -1 */
 	char    cut[MAX_LIST_SLOTS][STD_CUT_LEN];	/* the cut names of an explorer list (Control::text points here) */
+	char    num[MAX_ROWS][12];		/* a Range row's value as a number, when the row has no text */
 };
 
 /* Returns the number of controls, or -1 if the page does not fit the fixed arrays or has a
@@ -389,6 +394,10 @@ void linkFocus(const Page &page, Layout &lay);
  * (wrap true), and focus lands on the page's first item. Lays out nothing: the caller lays the
  * page out again. */
 void listTurn(ListState &s, int delta, bool wrap);
+
+/* A Range row's value after a press: dir -1 ("-") or +1 ("+") from its value, held to lo .. lo + count - 1
+ * (no wrap; a value out of range starts from lo, as the row shows it). */
+int rangeStep(const Row &r, int dir);
 
 /* Hold-to-repeat timing for lists: libgui/ListRepeat.h (REPEAT_*_MS, repeatInterval). */
 

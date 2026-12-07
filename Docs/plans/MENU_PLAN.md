@@ -2,14 +2,15 @@
 
 ## Status (checked 2026-12-06 against develop 6ddf753b)
 
-Done 10 / partly 4 / open 3 / dropped 1 (Part 1: the two open points of 1.5b and steps 1-7 of 1.6;
+Done 11 / partly 3 / open 3 / dropped 1 (Part 1: the two open points of 1.5b and steps 1-7 of 1.6;
 Part 2: migration steps 1-6; Part 3: pieces 1-3).
 
 Part 1 was built as Docs/plans/MENU_FORMS_PLAN.md steps 1-12, merged to develop (last merge 1b4b34ca).
+The Range row (`ROW_RANGE`, `rangeStep`) is in the engine since try/menu-next; no page uses it yet (the cheats
+page is its first named user).
 
 - Part 1 step 1 partly: the menu's per-frame CPU on a Wii was never measured.
-- Part 1 step 3 partly: no Range row, and no List groups or option rows (the cheats page needs all three).
-- Part 2 step 1 partly: the Range row was never added (`src/ui/menu/MenuEngine.h` has no Range kind).
+- Part 1 step 3 partly: no List groups or option rows (the cheats page needs them).
 - Part 2 step 4 partly: the cheats list (Docs/plans/CHEATS_PLAN.md, nothing built) and the save-state slots as a
   List (the slot is still a Cycle button, `src/ui/menu/pages/ActionPages.h:101`).
 - Part 3 pieces 1-3 open: save-state pictures. `GPU__getScreenPic` still returns -1
@@ -19,7 +20,7 @@ Files named without a folder are in `src/ui/menu/` (was `Gamecube/menu/`); `Butt
 `CursorManager` and `MessageBox` are in `src/ui/libgui/`; `GamecubeMain.cpp` and `wiiSXconfig.h` are in
 `src/wii/`. See Docs/reference/SOURCE_LAYOUT.md.
 
-Open: 7 items
+Open: 6 items
 
 This file holds everything about the menus (merged 2026-11-04):
 - **Part 1** (below): the standard every screen follows, what the code does today and the work to get there.
@@ -92,7 +93,7 @@ touch** anything (gap 12).
 | Flags | separate buttons (gap 12), each on or off by itself (Filters: Near, Trap, Deflicker; Enable: Audio, XA, CDDA) |
 | Cycle | one 200 px button with arrows at both ends. **Only** for values that are stepped through (Language, Interpolation, Light Gun, Auto Load Slot, Output Resampler) and whose text fits |
 | Cycles | two or more small Cycles on one row with a short prefix (Memcard Type 1 / 2) |
-| Range | `-`, the value, `+`, apart (not built yet) |
+| Range | `-`, the value, `+`, apart (`ROW_RANGE`: both buttons the wider text + 32, the value centred in a field as wide as its widest value + 16, gap 12; no page uses it yet) |
 | Buttons | actions, gap 12, from the control column (Save Settings: SD, USB, This Game) or centered on x 320 in a row of their own (sub-pages) |
 | Toggle + action | a Toggle and an action button after a gap of 12 (Boot Through BIOS + Execute BIOS) |
 | Readout | label and value text on text rows, not focusable |
@@ -299,7 +300,7 @@ Built-in button on Configure Buttons **[done d862cc26]**.
 2. **[done 81f95300 (PageView, ListView), ce2b0c34 (ActionMenu), cd025e19 (Editor), 1810f603 (Board)]**
    **One adapter.** The engine creates and maps its own widgets (a pool per page, made when the
    page is shown); every frame drops its `xxxButtonOf` and layout functions.
-3. **[partly: no Range row, no List groups or option rows; the bands, grid and densities came in 81f95300
+3. **[partly: no List groups or option rows (the Range row is in, try/menu-next); the bands, grid and densities came in 81f95300
    (`src/ui/libgui/MenuLayout.h:89-105`, `MenuEngine.h:255-259`) and the settings pages moved onto them in 9af6c3a1; engine-owned dialogs not built by answer 49 of MENU_FORMS_PLAN.md (4f094d8a)]**
    **The standard in the engine**: `MenuLayout.h` holds the bands, the grid and the two densities;
    the engine measures text and computes every width; frames pass no coordinates. `Button` takes
@@ -427,7 +428,7 @@ controls and focus dead ends -- replacing the hand-kept `TAB_ROWS` copy in
 visual check for each converted screen.
 
 ### Migration, in steps that each ship
-1. **[partly: the Range row was never added; the rest in b7bb07fe, dba48334]** **Engine + OptionsFrame** (Advanced tabs, Advanced Sound/Graphics, Memory): add Toggle,
+1. **[done b7bb07fe, dba48334; the Range row in try/menu-next]** **Engine + OptionsFrame** (Advanced tabs, Advanced Sound/Graphics, Memory): add Toggle,
    Buttons, Range, List and columns; generated focus with the guards; the host layout check.
    Behaviour and pictures unchanged except where the old layout was wrong.
 2. **[done 1f6a32cf..af511141; `TAB_ROWS` checker deleted in e5d23666]** **Settings, one tab at a time** (General, Video, Input, Audio, Saves) onto the engine; each

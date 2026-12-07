@@ -1911,6 +1911,116 @@ static void testStdDim(void)
 		printf("Dim: ok\n");
 }
 
+/* The Range row (MENU_PLAN 1.3): "-", the value, "+", apart, on the label edge and the control column; the
+ * field does not move with the value; the host's text wins over the number; focus and rangeStep. */
+static void testStdRange(void)
+{
+	static const char *const OFF_ON[] = { "Off", "On" };
+	const char *where = "Range";
+	const int before = failures;
+	Row rows[2];
+	Page p;
+	Layout lay;
+	Problem probs[MAX_PROBLEMS];
+
+	memset(rows, 0, sizeof rows);
+	rows[0].kind = ROW_RANGE; rows[0].label = "Volume"; rows[0].lo = 0; rows[0].count = 101; rows[0].value = 75;
+	rows[1].kind = ROW_TOGGLE; rows[1].label = "Reverb"; rows[1].names = OFF_ON; rows[1].count = 2;
+	p = stdPage(rows, 2, DENSITY_REGULAR, LOGO_SPOT_BOTTOM);
+	if (!layOutLinked(p, lay, where))
+		return;
+	{
+		const int mi = lay.slot[0][0], pi = lay.slot[0][1];
+		int vi = -1, li = -1;
+		for (int k = 0; k < lay.n; k++) {
+			if (lay.c[k].row == 0 && lay.c[k].role == ROLE_VALUE) vi = k;
+			if (lay.c[k].row == 0 && lay.c[k].role == ROLE_LABEL) li = k;
+		}
+		if (mi < 0 || pi < 0 || vi < 0 || li < 0) {
+			fail(where, "the row lacks its label, \"-\", value or \"+\"");
+			return;
+		}
+		const Control &mc = lay.c[mi], &pc = lay.c[pi], &vc = lay.c[vi], &lc = lay.c[li];
+		printf("  Range: - x %d w %d, value \"%s\" x %d w %d, + x %d w %d\n", (int)mc.rect.x, (int)mc.rect.w, vc.text,
+		       (int)vc.rect.x, (int)vc.rect.w, (int)pc.rect.x, (int)pc.rect.w);
+		if (strcmp(mc.text, "-") || strcmp(pc.text, "+") || strcmp(vc.text, "75"))
+			fail(where, "the texts must be \"-\", the value, \"+\"");
+		if (mc.role != ROLE_BUTTON || pc.role != ROLE_BUTTON || !mc.focusable || !pc.focusable || vc.focusable)
+			fail(where, "\"-\" and \"+\" must be focusable buttons, the value a text");
+		if (mc.rect.x != (float)STD_CTRL_X0 || (int)(lc.rect.x + lc.rect.w) != (int)STD_LABEL_EDGE)
+			fail(where, "\"-\" must start the control column and the label end on the label edge");
+		{
+			const int mw = stdButtonWidth(kFont, "-"), pw = stdButtonWidth(kFont, "+");
+			if (mc.rect.w != pc.rect.w || mc.rect.w != (mw > pw ? mw : pw))
+				fail(where, "the buttons must be one width, the wider text + 32 (separate buttons)");
+		}
+		if (vc.rect.x < mc.rect.x + mc.rect.w + (float)STD_BTN_GAP || pc.rect.x < vc.rect.x + vc.rect.w + (float)STD_BTN_GAP)
+			fail(where, "the value must be at least STD_BTN_GAP from each button");
+		{
+			const int np = checkLayout(p, kFont, lay, probs, MAX_PROBLEMS);
+			if (np != 0) {
+				char msg[120];
+				snprintf(msg, sizeof msg, "the page has %d layout problems (first: %s)", np, problemName(probs[0].kind));
+				fail(where, msg);
+			}
+		}
+		/* focus: "-" and "+" go left and right to each other; down from either lands on the next row's leftmost */
+		if (mc.link[DIR_LEFT] != pi || mc.link[DIR_RIGHT] != pi || pc.link[DIR_LEFT] != mi || pc.link[DIR_RIGHT] != mi)
+			fail(where, "\"-\" and \"+\" must link left and right to each other");
+		if (mc.link[DIR_DOWN] != lay.slot[1][0] || pc.link[DIR_DOWN] != lay.slot[1][0] || lay.c[lay.slot[1][0]].link[DIR_UP] != mi)
+			fail(where, "Up and Down must land on the leftmost button (\"-\")");
+
+		/* the field holds the widest number: a short value does not move "+" */
+		const float plusX = pc.rect.x;
+		rows[0].value = 5;
+		if (!layOutLinked(p, lay, where))
+			return;
+		if (lay.c[lay.slot[0][1]].rect.x != plusX)
+			fail(where, "\"+\" moved when the value got shorter");
+	}
+
+	/* the host's text is shown as it is ("75%"), and an inactive "-" is drawn but not a focus target */
+	rows[0].value = 75;
+	rows[0].text = "75%";
+	rows[0].inactive = 1u;
+	if (!layOutLinked(p, lay, where))
+		return;
+	for (int k = 0; k < lay.n; k++)
+		if (lay.c[k].row == 0 && lay.c[k].role == ROLE_VALUE && strcmp(lay.c[k].text, "75%"))
+			fail(where, "the row's own text must be shown instead of the number");
+	if (lay.slot[0][0] < 0 || lay.c[lay.slot[0][0]].focusable)
+		fail(where, "an inactive \"-\" must be shown and not focusable");
+	rows[0].text = NULL;
+	rows[0].inactive = 0;
+
+	/* rangeStep: one step, held at both ends, an out-of-range value starts from lo */
+	{
+		Row r;
+		memset(&r, 0, sizeof r);
+		r.kind = ROW_RANGE; r.lo = -3; r.count = 7;		/* -3 .. 3 */
+		r.value = 0;
+		if (rangeStep(r, 1) != 1 || rangeStep(r, -1) != -1)
+			fail(where, "rangeStep must move one step");
+		r.value = 3;
+		if (rangeStep(r, 1) != 3)
+			fail(where, "rangeStep must stop at the highest value (no wrap)");
+		r.value = -3;
+		if (rangeStep(r, -1) != -3)
+			fail(where, "rangeStep must stop at the lowest value (no wrap)");
+		r.value = 99;
+		if (rangeStep(r, 1) != -2)
+			fail(where, "an out-of-range value must step from lo, as the row shows it");
+	}
+
+	/* not on the old grid: a page that has not opted in refuses it */
+	p.standard = DENSITY_OFF;
+	if (layoutPage(p, kFont, lay) >= 0)
+		fail(where, "a Range row on a page without the standard must be refused");
+
+	printf("standard Range row: -, value, + apart, field fixed, host text, focus, rangeStep %s\n",
+	       failures == before ? "ok" : "FAILED");
+}
+
 static void testStdFacts(void)
 {
 	const int before = failures;
@@ -2140,6 +2250,7 @@ int main(int argc, char **argv)
 	testStdStrip();
 	testStdFacts();
 	testStdDim();
+	testStdRange();
 	testCountText();
 	testCutTextLeft();
 	testGuards();
