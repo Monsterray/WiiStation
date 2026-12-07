@@ -5,7 +5,7 @@
  *
  * It decodes the built-in hands (src/ui/libgui/resources/Hand.bin) and, when the Wii Menu's
  * cursor.ash is on this PC, those too. That file is Nintendo's: it is read from
- * C:/wiistation-lib/wii_menu_cursors/ (or $WS_CURSOR_ASH) and never copied into the repository; the
+ * $GAME_LIBRARY/wii_menu_cursors/ (or $WS_CURSOR_ASH) and never copied into the repository; the
  * Menu half SKIPs when it is absent. Contact sheets (3 poses x 8 seat colors + the gray of no
  * seat, with their labels) go to .runs/pointers/ (gitignored) as PNG. */
 
@@ -285,10 +285,18 @@ int main(void)
 		free(blob);
 	}
 
-	ash = slurp(env ? env : "C:/wiistation-lib/wii_menu_cursors/raw/cursor.ash", &an);
-	if (!ash) ash = slurp("C:/wiistation-lib/wii_menu_cursors/extracted/cursor.ash", &an);
+	ash = env ? slurp(env, &an) : NULL;
+	if (!env && getenv("GAME_LIBRARY") && *getenv("GAME_LIBRARY")) {
+		static const char *const sub[2] = { "raw", "extracted" };
+		for (int k = 0; k < 2 && !ash; k++) {
+			char p[1024];
+			snprintf(p, sizeof p, "%s/wii_menu_cursors/%s/cursor.ash", getenv("GAME_LIBRARY"), sub[k]);
+			ash = slurp(p, &an);
+		}
+	}
 	if (!ash) {
-		printf("SKIP the Wii Menu half: no local cursor.ash (set WS_CURSOR_ASH)\n");
+		printf("SKIP pointer_art's Wii Menu half: no %s (set WS_CURSOR_ASH)\n",
+		       env ? env : "$GAME_LIBRARY/wii_menu_cursors/{raw,extracted}/cursor.ash");
 	} else {
 		printf("Wii Menu hands (%zu bytes):\n", an);
 		CHECK(pa_load_menu(&art, ash, an, why, sizeof why) == 0);
