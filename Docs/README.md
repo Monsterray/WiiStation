@@ -72,6 +72,7 @@ Every doc in this folder, by kind. `tests/docs_links_test.py` checks that each l
 | [WARNINGS](plans/WARNINGS.md) | 6 / 1 / 7 / 0 | Group C, the six Group D sweeps, dropping `-fpermissive` (447 warnings left) |
 | [PARKED_BUGS](plans/PARKED_BUGS.md) | 5 fixed / 7 open | Multitap light gun, Tiger Temple rain, SMB audio gaps on the LRWii, CD audio 24 ms late, and others |
 | [BIOS_SELECT](plans/BIOS_SELECT.md) | 0 / 0 / 4 / 0 | The BIOS picker: region choice (Japan gets the US BIOS now), the shown file name, a log line, a per-game BIOS row |
+| [GC_PORT](plans/GC_PORT.md) | 0 / 0 / 9 / 0 | A GameCube build: makefile and memory layer, Wii-only code to cut, a 24 MB budget, GC defaults, how to test it (Dolphin GC mode, a GC-like Wii build, MIOS) |
 | [GAMES_TO_GET](plans/GAMES_TO_GET.md) | 5 got / 72 to get | Games to obtain for the game-specific hacks |
 
 ## research/: evidence and outside sources
