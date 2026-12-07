@@ -206,7 +206,7 @@ int autoinput_padsweep_fast = 0;   /* "padsweep <vblank> fast": controller-GC.c'
  * OptionsFrame::OptionsPages: Advanced Sound, Advanced Graphics, Plugins, CD, Memory, then
  * 11 Advanced GPU, 12 Advanced Input, 13 Advanced SPU, 14 Achievements (General, Achievements).
  * 15 is Current ISO > Achievements, the list of the loaded game's set (with no game: its
- * "No achievement set" line). 16 Current ISO, 17 its ISO Info page. 20 Configure Input, 21..36 Customize Co-Op, 40..65 Configure
+ * "No achievement set" line). 16 Current ISO, 17 its ISO Info page, 19 its save-state slots. 20 Configure Input, 21..36 Customize Co-Op, 40..65 Configure
  * Buttons, 66 USB Pad Test, 67 Account, 68 Current ISO > Cheats, 69 the Value page of its first range cheat,
  * 70 Load from SD, 71 Load from SMB, 72 Load from DVD, 90 Quit (MenuContext.cpp).
  * 0 leaves the menu alone.

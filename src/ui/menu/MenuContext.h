@@ -39,6 +39,7 @@
 #include "AccountFrame.h"
 #include "DiscChangeFrame.h"
 #include "CheatsFrame.h"
+#include "SaveStatesFrame.h"
 
 #include "MenuTypes.h"
 
@@ -72,7 +73,8 @@ public:
 		FRAME_DISCCHANGE,
 		FRAME_CHEATS,
 		FRAME_CHEATVALUE,
-		FRAME_LAST = FRAME_CHEATVALUE
+		FRAME_SAVESTATES,
+		FRAME_LAST = FRAME_SAVESTATES
 	};
 
 private:
@@ -94,6 +96,7 @@ private:
 	DiscChangeFrame *discChangeFrame;
 	CheatsFrame *cheatsFrame;
 	CheatValueFrame *cheatValueFrame;
+	SaveStatesFrame *saveStatesFrame;
 
 	/* Where focus goes on a Back: the button a screen was left by, and the submenu (tab) it
 	 * was left from. Set when the screen is left by a press; see enterFrame().

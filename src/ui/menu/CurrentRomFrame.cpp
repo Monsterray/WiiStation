@@ -24,6 +24,7 @@
 #include "MenuPageView.h"
 #include "AchievementsFrame.h"
 #include "OptionsFrame.h"
+#include "SaveStatesFrame.h"
 #include "../libgui/Button.h"
 #include "../libgui/IPLFont.h"
 #include "../libgui/resources.h"
@@ -198,9 +199,20 @@ void CurrentRomFrame::drawChildren(menu::Graphics& gfx)
 	menu::Frame::drawChildren(gfx);
 }
 
+/* The Slot button: the slot list, with each slot's picture and date (SaveStatesFrame.cpp). The name
+ * is from when the button stepped through the slots; the host test (tests/menu_pages_test.cpp) has a
+ * stub of that name. */
 void Func_StateCycle()
 {
-	which_slot = (which_slot+1) %10;
+	pMenuContext->setActiveFrame(MenuContext::FRAME_SAVESTATES, 0);
+}
+
+unsigned int currentStateSlot(void) { return which_slot; }
+
+/* A pick in the slot list: Load State and Save State use this slot now */
+void pickStateSlot(unsigned int slot)
+{
+	which_slot = slot % 10;
 	savestates_select_slot(which_slot);
 	slotLabelStale = true;
 }

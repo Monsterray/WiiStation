@@ -78,6 +78,7 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 		  discChangeFrame(0),
 		  cheatsFrame(0),
 		  cheatValueFrame(0),
+		  saveStatesFrame(0),
 		  activeIndex(0),
 		  activeSubmenu(0)
 {
@@ -108,6 +109,7 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 	discChangeFrame = new DiscChangeFrame();
 	cheatsFrame = new CheatsFrame();
 	cheatValueFrame = new CheatValueFrame();
+	saveStatesFrame = new SaveStatesFrame();
 
 	menu::Gui::getInstance().addFrame(mainFrame);
 	menu::Gui::getInstance().addFrame(fileBrowserFrame);
@@ -124,6 +126,7 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 	menu::Gui::getInstance().addFrame(discChangeFrame);
 	menu::Gui::getInstance().addFrame(cheatsFrame);
 	menu::Gui::getInstance().addFrame(cheatValueFrame);
+	menu::Gui::getInstance().addFrame(saveStatesFrame);
 
 	menu::Focus::getInstance().setPointer(-1);
 
@@ -134,6 +137,7 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 
 MenuContext::~MenuContext()
 {
+	delete saveStatesFrame;
 	delete cheatValueFrame;
 	delete cheatsFrame;
 	delete discChangeFrame;
@@ -333,6 +337,8 @@ bool MenuContext::isRunning()
 				setActiveFrame(FRAME_CURRENTROM);
 			else if (autoinput_menupage == 17)   /* Current ISO > Show ISO Info */
 				setActiveFrame(FRAME_OPTIONS, OptionsFrame::PAGE_ISOINFO);
+			else if (autoinput_menupage == 19)   /* Current ISO > Slot: the save-state slots */
+				setActiveFrame(FRAME_SAVESTATES, 0);
 			else if (autoinput_menupage == 20)   /* Configure Input */
 				setActiveFrame(FRAME_CONFIGUREINPUT, ConfigureInputFrame::SUBMENU_REINIT);
 			else if (autoinput_menupage >= 21 && autoinput_menupage <= 36)   /* Customize Co-Op */
@@ -489,6 +495,9 @@ void MenuContext::enterFrame(int frameIndex, int submenu)
 	case FRAME_CHEATVALUE:
 		currentActiveFrame = cheatValueFrame;
 		break;
+	case FRAME_SAVESTATES:
+		currentActiveFrame = saveStatesFrame;
+		break;
 	default:	/* 0: no screen yet (a game started by an autoboot, with the menu never shown) */
 		currentActiveFrame = NULL;
 		break;
@@ -573,6 +582,9 @@ menu::Frame* MenuContext::getFrame(int frameIndex)
 		break;
 	case FRAME_CHEATVALUE:
 		pFrame = cheatValueFrame;
+		break;
+	case FRAME_SAVESTATES:
+		pFrame = saveStatesFrame;
 		break;
 	}
 

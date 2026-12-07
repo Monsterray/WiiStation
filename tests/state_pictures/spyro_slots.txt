@@ -1,0 +1,12 @@
+# Save-state pictures (Docs/plans/MENU_PLAN.md Part 3): one in-game save and one menu save, then the slot list.
+#   bash scripts/wsx.sh run NAME --input tests/state_pictures/spyro_slots.txt --secs 150 [--set gpuPlugin=N]
+# Spyro the Dragon in play from the library state spyro9000; a scripted save to slot 3 at vblank 9120;
+# the menu at 9180 on Current ISO.
+#   pad 1: Save State (slot 0), OK on its message, Slot: the list (focus on slot 0)
+#   pad 2: slot 3 picked from the list, Load State (slot 3), OK, Slot: the list again (focus on slot 3),
+#          which the run's last frames show
+state load spyro9000 30
+state save sd:/wiistation/savestates/SCUS94228.st3 9120
+menuopen 9180 16
+menukeys 120 S . D D D D A . . . . . . A . . R A
+menukeysp 1 480 S . D D D A . . . . D D D A . . . . . . A . . R A

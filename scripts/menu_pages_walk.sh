@@ -8,7 +8,7 @@
 # frames apart, and scripts/menu_tour.py splits the frames into one still per page. A DOL's stills are
 # cached by its hash, so a DOL that was walked before is not run again (its missing pages only).
 # Pages are the numbers of MenuContext.cpp's "menupage": 1-5 Settings tabs, 6-14 Options pages, 15
-# Achievements list, 16 Current ISO, 17 ISO Info, 18 Players, 20 Configure Input, 21 Co-Op, 40 Configure
+# Achievements list, 16 Current ISO, 17 ISO Info, 18 Players, 19 Save States, 20 Configure Input, 21 Co-Op, 40 Configure
 # Buttons, 70 Load from SD (keep it last). PAGES="1 2" limits it. The Players page uses the account fixture.
 # The DOL must be built with menutour; an older one gives "no still" for every page after the first.
 # SLOW=1: the old way, one boot per page and DOL (any DOL; frames of each run are dropped after its compare).
@@ -17,7 +17,7 @@ tag=${1:?tag}; a=${2:?A.dol}; b=${3:-}
 here=$(cd "$(dirname "$0")" && pwd)
 runs=${WSX_RUNS:-$here/../.runs}
 . "$here/tools_env.sh"; need PYTHON "level 2"   # ~/wii-tools.env
-pages=${PAGES:-"1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 20 21 40 70"}
+pages=${PAGES:-"1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 40 70"}
 
 # The seats start empty now: the account fixture's two Miis (players.ini no longer seats) sit by a setting, as a scripted run seats them.
 seats='Player1="82625a00c2123456",Player2="82626573c2123456"'
