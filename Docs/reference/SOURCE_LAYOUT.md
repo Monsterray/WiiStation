@@ -16,7 +16,8 @@ Since 2026-11-29 (before that, the core was at the repository root and the Wii c
 | `src/features/` | `achievements/`, `players/`, `cover_art/`, `disc/` (disc ids and formats: `cd_boot`, `cd_formats`, `cdimg_util`, `sub_cache`, `database`) | `database.c` came from upstream libpcsxcore; it is keyed by disc id |
 | `release/sd/` | the SD card a release ships, exactly as the card holds it | see below |
 | `release/README.txt` | the README at the root of the release zip | |
-| `deps/`, `scripts/`, `tests/`, `Docs/`, `profiles/` | unchanged | |
+| `deps/`, `scripts/`, `tests/`, `profiles/` | unchanged | |
+| `Docs/` | the docs, by kind: `guide/`, `reference/`, `testing/`, `plans/`, `research/`, `history/`, `design/`, `upstream/` | sorted 2026-12-06; [Docs/README.md](../README.md) is the index |
 | `host_tests/` | `test_clut_key.c`, a host test of the OpenGX CLUT keys (`src/plugins/gpu/gles/gpuClutKey.h`); no script runs it | unchanged; the host tests the build runs are in `tests/` (`tests/menu_engine/run.sh`) |
 | `tools/` | PC tools that are not part of the build: `unecm/` (decodes `.ecm` disc images for the test library) and `fix_line_endings.py` (brings a checkout from before `.gitattributes` to LF) | unchanged |
 | `keys/` | Wii keys and console data, for local use only: everything in it but `.gitkeep` is ignored | unchanged; never commit what it holds |

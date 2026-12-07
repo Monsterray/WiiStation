@@ -1,0 +1,92 @@
+# WiiStation docs
+
+Every doc in this folder, by kind. `tests/docs_links_test.py` checks that each link here, and each
+`Docs/...` path named anywhere in the repo, exists.
+
+**Where a new doc goes:**
+- `guide/`: for players.
+- `reference/`: how something works now.
+- `testing/`: how to test.
+- `plans/`: work not done yet.
+- `research/`: evidence and outside sources.
+- `history/`: finished plans, audits and briefs.
+
+**Plans:** each one opens with a `## Status` block and tags each item **[done]**, **[partly]**, **[open]** or **[dropped]**, with the commit as evidence. When a plan's last open item closes, it moves to `history/`.
+
+**At the repo root:** [README](../README.md) (the project), [SETUP](../SETUP.md) (the tools on a new PC), [SETTINGS](../SETTINGS.md) (every setting), [CONTRIBUTING](../CONTRIBUTING.md) (rules for changes), [REVIEW](../REVIEW.md) (review findings). `AGENTS.md` (gitignored) holds the agents' rules.
+
+## guide/: for players
+
+| Doc | What it covers |
+|---|---|
+| [RELEASE_NOTES_6.0.0](guide/RELEASE_NOTES_6.0.0.md) | What is new in 6.0.0, how to install or upgrade, known issues |
+| [FOLDERS](guide/FOLDERS.md) | The folders under `sd:/wiistation/`, and the move from `wiisxrx` |
+| [GX_QUALITY](guide/GX_QUALITY.md) | Picture options: mipmaps, anisotropy, anti-aliasing, dither |
+| [ANALOG_BUTTON](guide/ANALOG_BUTTON.md) | The ANALOG button |
+| [DEBUG_PLAY](guide/DEBUG_PLAY.md) | The play build: a debug WiiStation to play with |
+
+## reference/: how it works now
+
+| Doc | What it covers |
+|---|---|
+| [SOURCE_LAYOUT](reference/SOURCE_LAYOUT.md) | Which folder holds what; the one helper for each job |
+| [BACKENDS](reference/BACKENDS.md) | Where each CPU, GPU, sound, CD, pad and font backend plugs in |
+| [MEMORY_MAP](reference/MEMORY_MAP.md) | The Wii's memory and what WiiStation puts where |
+| [LOCKED_CACHE](reference/LOCKED_CACHE.md) | The locked cache |
+| [EFB_SYNC](reference/EFB_SYNC.md) | PlayStation VRAM where the GX renderer drew |
+| [STP_BIT15](reference/STP_BIT15.md) | Bit 15 (STP / mask) of pixels that GX draws |
+| [DISC_CHANGE](reference/DISC_CHANGE.md) | The disc-change request detector |
+| [SOUND_SYSTEM](reference/SOUND_SYSTEM.md) | The SPU and sound output: map, measured facts, where to expand it |
+| [ACHIEVEMENTS](reference/ACHIEVEMENTS.md) | Achievements, players and Miis |
+| [BUTTON_CONFIGS](reference/BUTTON_CONFIGS.md) | Button mapping files |
+| [GAME_HACKS](reference/GAME_HACKS.md) | Every per-game hack and its proper fix |
+
+## testing/: how to test
+
+| Doc | What it covers |
+|---|---|
+| [TEST_METHOD](testing/TEST_METHOD.md) | Testing a change that should not change behavior (the A/B gate) |
+| [TEST_METHOD_DESIGN](testing/TEST_METHOD_DESIGN.md) | Why the A/B gate works as it does |
+| [TEST_REGIMEN](testing/TEST_REGIMEN.md) | The three test tiers |
+| [CHAINS](testing/CHAINS.md) | The test chain files, sorted by purpose |
+| [SAVE_STATES](testing/SAVE_STATES.md) | Save states for testing |
+| [BENCH_TESTING](testing/BENCH_TESTING.md) | Testing on the bench Wiis and the queue |
+| [CONTROLLER_TESTING](testing/CONTROLLER_TESTING.md) | Testing the controller subsystem |
+| [GUN_MOUSE_TESTING](testing/GUN_MOUSE_TESTING.md) | Light guns and the mouse |
+
+## plans/: work not done yet (status checked 2026-12-06)
+
+| Doc | Done / partly / open / dropped | What is left, in short |
+|---|---|---|
+| [PERFORMANCE_PLAN](plans/PERFORMANCE_PLAN.md) | 26 / 10 / 9 / 5 | FMV and scratchpad in the locked cache, GTE fast paths, GpuTiming Accurate as default, recordings for 4 games |
+| [ACCURACY](plans/ACCURACY.md) | 0 / 2 / 6 / 0 | The Fast / Accurate setting and the CPU, timer, register and exception items |
+| [MENU_PLAN](plans/MENU_PLAN.md) | 10 / 4 / 3 / 1 | The Range row and List groups, the save-state slot as a List, save-state pictures, the menu's CPU cost on a Wii |
+| [MENU_FORMS_PLAN](plans/MENU_FORMS_PLAN.md) | 10 / 2 / 1 / 0 | Play Game's wait loops out of MainFrame, per-page CPU on the Wii, the text-width cache |
+| [CHEATS_PLAN](plans/CHEATS_PLAN.md) | 0 / 0 / 4 / 0 | Not started; needs the Range row and List groups from MENU_PLAN |
+| [TOOLS_PLAN](plans/TOOLS_PLAN.md) | 7 / 1 / 1 / 0 | A Windows Sandbox run; the bench kit still uses `wii_paths.py` |
+| [WARNINGS](plans/WARNINGS.md) | 6 / 1 / 7 / 0 | Group C, the six Group D sweeps, dropping `-fpermissive` (447 warnings left) |
+| [PARKED_BUGS](plans/PARKED_BUGS.md) | 5 fixed / 7 open | Multitap light gun, Tiger Temple rain, SMB audio gaps on the LRWii, CD audio 24 ms late, and others |
+| [GAMES_TO_GET](plans/GAMES_TO_GET.md) | 5 got / 72 to get | Games to obtain for the game-specific hacks |
+
+## research/: evidence and outside sources
+
+| Doc | What it covers |
+|---|---|
+| [ACHIEVEMENTS_NOTES](research/ACHIEVEMENTS_NOTES.md) | Achievements evidence, and its open work (3 / 4 / 2 / 0, 1 unverified) |
+| [ACHIEVEMENTS_RESEARCH](research/ACHIEVEMENTS_RESEARCH.md) | Outside sources and pinned versions for achievements |
+| [RETROACHIEVEMENTS_SETUP](research/RETROACHIEVEMENTS_SETUP.md) | Casual now, Hardcore later |
+| [HARDWARE_RESEARCH](research/HARDWARE_RESEARCH.md) | What WiiXplorer NG's hardware research means for WiiStation |
+
+## history/: finished plans, audits and briefs
+
+| Doc | What it was |
+|---|---|
+| [LIBOGC3_PLAN](history/LIBOGC3_PLAN.md) | The move to libogc 3 (done; the default since 5.13.0) |
+| [SETTINGS_AUDIT](history/SETTINGS_AUDIT.md) | The settings audit of 2026-10-18 |
+| [GPU_REVIEW_BRIEF](history/GPU_REVIEW_BRIEF.md) | The GPU review brief of 2026-09-27 |
+| [TEST_METHOD_HISTORY](history/TEST_METHOD_HISTORY.md) | How the A/B test method came to be |
+
+## design/ and upstream/
+
+- [design/PS1_STYLES](design/PS1_STYLES.md) and [ps1_toast_styles.html](design/ps1_toast_styles.html): the PS1 UI styles the menu reuses.
+- `upstream/`: files from WiiSX and PCSX, kept as they came: `ChangeLog.txt`, `Readme.txt`, `Sources.txt`, `ToDo.txt`, `Translating.txt`, `CodingStyle.txt`, a Chinese build's changelog, and `License.txt`. That last one is GPLv2, the license of the upstream code; the repo's own `LICENSE` is GPLv3.
