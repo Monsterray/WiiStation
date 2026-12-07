@@ -36,6 +36,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import struct
 import subprocess
 import sys
@@ -845,6 +846,9 @@ try:
     case("abcmp tool error", 2, "RESULT: NO COMPARISON (tool error: RuntimeError: selftest boom)")
     open(p, "w", newline="\n").write(s)
 finally:
-    shutil.rmtree(tmp, ignore_errors=True)
+    def _writable(f, path, _):   # git's object files are read-only: on Windows rmtree cannot delete them
+        os.chmod(path, stat.S_IWRITE)
+        f(path)
+    shutil.rmtree(tmp, **({"onexc": _writable} if sys.version_info >= (3, 12) else {"onerror": _writable}))
 print("FAILED: " + ", ".join(fails) if fails else "all cases behave")
 sys.exit(1 if fails else 0)
