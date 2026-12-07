@@ -1,5 +1,23 @@
 # PS1 accuracy: measured gaps, and the Fast / Accurate plan
 
+## Status (checked 2026-12-06 against develop 6ddf753b)
+
+Plan items 1-8: done 0, partly 2, open 6, dropped 0. Apart from GpuTiming Accurate's GPU busy
+and DMA times (52831e2e), no commit since 2026-10-01 changes CPU,
+timer, register or exception behaviour in `src/core/psx{hw,counters,mem}.c`, `lightrec.c` or
+`psxinterpreter.c`; the gap table below is still the last ps1-tests measurement.
+Note: the "GTE" section is stale. `src/core/gte.c` is the upstream accuracy port (fe798371,
+2026-09-30) for both options, and it was already in the measured build 87d77c4.
+Still open or partly (what is left):
+- 1 Setting: no `Accuracy` key or menu item exists.
+- 2 GTE: the upstream port is in; `gte/test-all` still stopped at case 51 of 1150 when measured.
+- 3 Register behavior: ROM write protect, expansion 2/3 reads, register masks.
+- 4 Exceptions: bus error on fetch from scratchpad/I/O, COPn unusable.
+- 5 Timer frame length and sync modes.
+- 6 Bus wait states per region.
+- 7 CPI and an instruction-cache model.
+- 8 DMA time: only GPU DMA has a per-word time (GpuTiming Accurate); the CPU is not charged.
+
 WiiStation must offer two options:
 
 - **Fast**: the current emulation. Timing is an average tuned for games. It is the default.
@@ -139,25 +157,29 @@ The measurements above are with both at Fast (the defaults). With both at Accura
 or the multiply/divide unit, and `dma/chopping` still never sees the "GPU busy" state that a
 PS1 reports. The Accurate items below are new work, not the two settings switched on.
 
-1. **Setting.** `Accuracy = 0` (Fast, default) / `1` (Accurate) in `settings.ini` (was settingsRX2022.cfg), the
+1. **[open]** (no `Accuracy` key in `src/wii/GamecubeMain.cpp`; `CpuTiming`/`GpuTiming` are
+   separate keys at lines 339-340) **Setting.** `Accuracy = 0` (Fast, default) / `1` (Accurate) in `settings.ini` (was settingsRX2022.cfg), the
    per-game files and the chain lines, with a menu item. Accurate sets `CpuTiming = 1` and
    `GpuTiming = 1` and turns on the items below as they are done. A change resets the game,
    as a CPU core change does.
-2. **GTE.** Accurate uses the upstream GTE port (tests/gte_ab shows the differences).
-3. **Register behaviour** (`psxhw.c`, the Lightrec map table in `lightrec.c`): ROM write
+2. **[partly: the upstream port is the only GTE, in both options (fe798371); `gte/test-all`
+   still stops at case 51 of 1150, so a further fix is needed]** **GTE.** Accurate uses the upstream GTE port (tests/gte_ab shows the differences).
+3. **[open]** **Register behaviour** (`psxhw.c`, the Lightrec map table in `lightrec.c`): ROM write
    protect, expansion 2/3 read values, register masks. These cost almost nothing; most can go
    into both options once each one is checked against games.
-4. **Exceptions.** Bus error on instruction fetch from scratchpad/I/O; COPn unusable.
+4. **[open]** **Exceptions.** Bus error on instruction fetch from scratchpad/I/O; COPn unusable.
    Lightrec must end a block on such a fetch.
-5. **Timer frame length and sync modes** (`psxcounters.c`): compare with the hardware
+5. **[open]** **Timer frame length and sync modes** (`psxcounters.c`): compare with the hardware
    numbers above. A fix here changes every game's timing, so check the game recordings
    (`scripts/chains/replay3.txt`, `replay_rest.txt`) and re-record those that drift.
-6. **Bus timing.** A per-region wait-state charge in the I/O callbacks and for RAM/BIOS
+6. **[open]** **Bus timing.** A per-region wait-state charge in the I/O callbacks and for RAM/BIOS
    accesses that Lightrec makes direct. The largest cost: direct accesses would need a
    cycle charge in the generated code.
-7. **CPI.** A cycle cost per instruction class and an instruction-cache model in place of the
+7. **[open]** **CPI.** A cycle cost per instruction class and an instruction-cache model in place of the
    flat 1.75. This is the most expensive item; do it last and only for Accurate.
-8. **DMA time.** Charge the CPU for DMA by block size and sync mode (`psxdma.c`).
+8. **[partly: GpuTiming Accurate gives GPU DMA a per-word time (52831e2e,
+   `src/core/psxdma.c:173,199`); the CPU is still not charged, and block size and sync mode
+   still change nothing]** **DMA time.** Charge the CPU for DMA by block size and sync mode (`psxdma.c`).
 
 Check each item with `ps1tests_check.py` (the lines it fixes go to SAME) and with the game
 chains (no game breaks). Record the result in this file.

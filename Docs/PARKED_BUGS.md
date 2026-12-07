@@ -1,5 +1,20 @@
 # Parked bugs
 
+## Status (checked 2026-12-06 against develop 6ddf753b)
+
+Done 5, partly 0, open 7, dropped 0 (12 entries). No fix commit found for any open entry.
+Still open:
+- SMB audio silences on the LRWii: fetch less (skip XA sectors the filter drops); not built.
+- Quit in Dolphin, "Unknown instruction 00000000": no fix; quit.log and a hardware Quit not read yet.
+- Multitap light gun: still real. `lightgunInterrupt` (`src/wii/PadSSSPSX.c:192-194`) serves
+  ports 1-2 only, and `padLightgun[]` defaults on for all 10 seats (`src/wii/GamecubeMain.cpp:922`).
+- ps1-tests io-access-bitwidth DSI: no fix; 0x1fa00000 is a parallel-port mirror in
+  `lightrec_map` (`src/core/lightrec.c:527-530`); the faulting width is not found yet.
+- CD audio 24 ms late from PBP/CHD/CBN: no fix; next steps 1-4 not started.
+- CTR Tiger Temple rain: still real. Each read still does `GX_CopyTex` + `GX_DrawDone`
+  (`src/plugins/gpu/gles/efbSync.inc:610-625`); the GPU-only path is not built.
+- Old PPC dynarec (Core = 2) jump to 0: no fix, not re-run.
+
 Bugs that were investigated and then stopped on purpose. Each entry says what is known,
 how to reproduce it, what was tried, and what to do next, so that work can start again
 without doing the investigation a second time.
@@ -7,6 +22,8 @@ without doing the investigation a second time.
 ---
 
 ## CTR and Game of Life: audio silences when played from the SMB share on the LRWii -- PARKED 2026-11-22
+
+**[open]** (no commit after 44f1f23d, the park, changes the SMB read path)
 
 Monty decided to park it (Q32). Card copies of the same games play clean.
 
@@ -26,6 +43,8 @@ per-image sector index.
 
 ## Quit in Dolphin: "Unknown instruction 00000000" after exit(0) -- PARKED 2026-11-20
 
+**[open]** (no fix commit after 02c87e39, the park)
+
 Monty decided to park it (Q17). Pre-existing: old and new builds both do it.
 
 **Symptom.** Quit (Main > Quit, or the lab's menu_quit_keys walk) in Dolphin faults with
@@ -44,6 +63,9 @@ it is Dolphin-only. Then find the call with the fault's LR.
 
 ## Multitap light gun: a Wiimote seat other than port 1 or 2 gets a gun ID and no gun IRQ -- PARKED 2026-11-19
 
+**[open]** (still real: `src/wii/PadSSSPSX.c:192-194` serves only ports 1 and 2;
+`src/wii/GamecubeMain.cpp:922` sets `padLightgun[]` on for every seat)
+
 Found in the try/pad-modes audit; older than that branch. `padLightgun[]` is on by default for
 all ten seats (`GamecubeMain.cpp`), so with Light Gun on, any Wiimote seat, multitap slots
 included, answers as a gun (ID 63h/12h/31h). `lightgunInterrupt` serves only ports 1 and 2, so
@@ -55,17 +77,22 @@ multitap seats in `lightgunInterrupt`, or default `padLightgun[]` off for seats 
 
 ## ps1-tests io-access-bitwidth.exe: DSI in Lightrec code on the Wii -- PARKED 2026-11-09, new
 
+**[open]** (no fix commit; `src/core/lightrec.c:527-530` maps 0x1fa00000 as a 64 KB mirror of the
+parallel port)
+
 Found in the 6.0.0 release pass (dev Wii, job 20261109-224603-b8cd5f, release DOL, Tier 1 chain game 16 of 39;
 logs in ws-develop/.runs/rel600_tier12). The test program crashes with a DSI at 809a14bc inside Lightrec-compiled
 code, DAR 1fa00000: an access to the expansion region (EXP2/EXP3 area) that the recompiled code does not map or
 route to the I/O handlers. First time this test ran on hardware, so it is not known to be a regression. No game in
 the regimen touches that region; every game in Tier 1 and 2 ran.
 Next: run it in Dolphin with the interpreter (Core=1) vs Lightrec; see how Lightrec's memory map
-(lightrec_init map in libpcsxcore/lightrec) covers 0x1f000000-0x1fbfffff and which width (8/16/32) faults.
+(`lightrec_map` in src/core/lightrec.c) covers 0x1f000000-0x1fbfffff and which width (8/16/32) faults.
 
 ---
 
 ## CTR after Spyro in one Official chain: Lightrec hangs or crashes in the race -- FIXED 2026-10-24
+
+**[done dbf0054a]** (bounded memory: Lightrec/Lightning in a MEM2 TLSF pool)
 
 **Cause: MEM1 ran out.** libogc v3's malloc does not spill into MEM2 (arena2 stays at 0), so a
 full MEM1 returns NULL, and GNU Lightning writes through what `jit_alloc` returns without a check:
@@ -105,6 +132,8 @@ Official from the chain), then JitDelay=0 / no jitq.
 
 ## 5.17.0 debug build: start-up stalls in the first SD init on the bench Wii -- FIXED 2026-10-24
 
+**[done 0a1b014d]** (the `__wrap_` files are built `-fno-lto`)
+
 **Symptom.** The debug build of eb50ad7a and later never reaches its first log line on the
 bench Wii; Dolphin (also MMU=1 CACHE=1) starts it fine. The boot guard (ac0fdbdc) caught it:
 `hbc.py crash` -- "boot hang at settings (SD/USB mount)", main thread blocked in
@@ -134,6 +163,9 @@ IOS_* call; wpad_leds.c: wiiuse_set_leds; ogc_compat.c: VIDEO_*; ws_crash.c) com
 LTO partitioned unrelated code. Keep any new `__wrap_` definition in a file on that -fno-lto list.
 
 ## CD audio from PBP, CHD and CBN starts 24 ms late (audio output) -- PARKED 2026-10-21, to fix
+
+**[open]** (still no commit on the CD-DA start offset as of 2026-12-06; the CD-DA commits since,
+548a5646/4cce6066, add counters and a sub-channel cache only)
 
 **Status (2026-11-03): still open.** No commit since the 2026-10-21 park touches the CD-DA start offset (only CD-image work: 29bb8fd0 `.mds` and read-ahead, 46119536 CHD decode-ahead; neither mentions it). Not re-measured today.
 
@@ -191,6 +223,8 @@ so compare the music onset only).
 
 ## FF8 opening and FF7's SCEA screen black: interlaced loads lost to the EFB sync (OpenGX) -- FIXED 2026-10-21
 
+**[done 255d2e0b]**
+
 **Symptom.** Final Fantasy VIII disc 1 under OpenGX: "Published by Square Electronic Arts"
 showed only faintly during its fades, then black for the Squaresoft logo, the staff credits and
 the opening FMV's first frames; Soft showed them all. Found with it: FF7's "Sony Computer
@@ -243,6 +277,9 @@ upload 0.95 -> 0.43 s, sync 0.56 -> 0.005 s, `il_early=253`. Both runs back to H
 
 ## CTR Tiger Temple rain: every drop reads the frame back through the CPU (OpenGX) -- PARKED 2026-10-20
 
+**[open]** (still real: `src/plugins/gpu/gles/efbSync.inc:610-625`, each capture still ends in
+`GX_DrawDone`; no commit adds the GPU-only path)
+
 **Status (2026-11-03): still open.** The last rain work is the scaled-merge rewrite 99e58363 (measured 2026-10-24, below); the GPU-only `GX_CopyTex` path in the plan is not built (no commit adds it). Not re-measured today.
 
 **What it is.** The rain drops are opaque 15-bit textured primitives whose texture lies in the
@@ -274,6 +311,8 @@ build (rain colours may legitimately move, see AGENTS.md), `texcheck`, and one b
 ---
 
 ## Gex 3: the LOADING picture after the Eidos logo is black (OpenGX) -- FIXED 2026-10-13
+
+**[done 4d8368f5]**
 
 Parked 2026-10-12, fixed 2026-10-13. Found by the per-game sweep (Soft vs OpenGX, the TV
 picture at the same vblanks: `.runs/sweep_xfb.sh`, sheets in `.runs/xs_sheets/`). Soft shows
@@ -316,6 +355,8 @@ the sweep covers the new path.
 ---
 
 ## FF7: one green frame at the start of the opening video (OpenGX) -- FIXED 2026-09-29
+
+**[done c3775290]** (fixed again after 5.12.2 in 93ce39b0)
 
 Parked 2026-09-23, fixed 2026-09-29. The reproduction below now shows no green frame.
 
@@ -360,6 +401,9 @@ An episode is 16 presents: the run must go on long enough to finish it, or the r
 prints the previous episode (its `vblank` then looks wrong).
 
 ## Old PPC dynarec (Core = 2): jumps to address 0 at the start of a game -- PARKED 2026-09-30
+
+**[open]** (no fix commit after 7be8c4c3, the park; not re-run, so whether it still happens is
+not known)
 
 **Status (2026-11-03): still open (as far as the log shows).** No commit since 2026-09-30 names this fault. The only `src/core/ppc/` change is 485efc54 (2026-10-10), a stop-flag check in `iJump`/`iBranch` (not a jump-to-0 fix); no `Core=2` chain exists in `scripts/chains/`, so it was not re-run. Unverified.
 

@@ -1,5 +1,18 @@
 # Plan: set up WiiStation on a clean PC
 
+## Status (checked 2026-12-06 against develop 6ddf753b)
+
+Done 7 / partly 1 / open 1 / dropped 0.
+
+Steps 1-7 are one commit, 623d4840, merged to develop in 4cfd4895 (try/tools-setup).
+
+- Step 8 open: the Windows Sandbox run. No commit mentions a sandbox run.
+- Step 9 partly: the wii-bench kit's `template/tools/wii_paths.py` reads `~/wii-tools.env` (wii-bench
+  36b2cea), but it is still `wii_paths.py`, not `tools.py`. Wii64 (`scripts/wii_paths.py`), hbc-reborn
+  and d2x-cios still read `~/.wii-paths.json`, so that file stays on this PC.
+
+Open: 2 items
+
 Status: approved 2026-11-09 (answers under "Questions for Monty"). Steps 1-7 are done on try/tools-setup; SETUP.md is the result. Step 8 (Windows Sandbox) is next.
 The first version only changed how scripts find tools. This version also makes the repo
 self-contained, so a person who has never seen WiiStation or Wii homebrew can set it up alone.
@@ -39,7 +52,8 @@ Everything else that is our own code goes into the repo.
 | game library | a folder on one PC | hard-coded in 9 scripts |
 
 **2. Scripts find tools in six different ways:** environment variables, `~/.wii-paths.json`,
-`scripts/wii_paths.py` (214 lines), `find_python.sh` / `find_dolphin.sh`, `../sibling` paths,
+`scripts/wii_paths.py` (214 lines), `find_python.sh` / `find_dolphin.sh` (all three deleted in 623d4840;
+`scripts/tools.py` and `scripts/tools_env.sh` replace them), `../sibling` paths,
 and hard-coded `C:/` paths. That makes 28 environment variables. Hard-coded `ffmpeg`, 7-Zip and
 clang paths too (`wav_compare.py:39`'s is corrupted).
 
@@ -115,18 +129,19 @@ holds the lease; see question 2).
 
 ## Steps (each one small and testable)
 
-1. `scripts/tools.py` + `~/wii-tools.env` on this PC; `tools.py check` passes.
-2. Add the `deps/hbc-reborn` submodule; point `wii_lab.py`, `wsx.sh` and the bench scripts at it.
-3. Move the bash scripts to `. ~/wii-tools.env` (wsx.sh, dolphin_run.sh, movie_capture.sh,
+1. **[done 623d4840]** `scripts/tools.py` + `~/wii-tools.env` on this PC; `tools.py check` passes.
+2. **[done 623d4840]** (`.gitmodules`; `scripts/wii_targets.py:76`) Add the `deps/hbc-reborn` submodule; point `wii_lab.py`, `wsx.sh` and the bench scripts at it.
+3. **[done 623d4840]** Move the bash scripts to `. ~/wii-tools.env` (wsx.sh, dolphin_run.sh, movie_capture.sh,
    wiistation_play.sh, profile.sh, padtest_dx.sh, menu_pages_walk.sh, the build scripts). Delete
    `find_python.sh` and `find_dolphin.sh`.
-4. Move the Python scripts to `tools.get("NAME")`. Delete `wii_paths.py` and `~/.wii-paths.json`.
+4. **[done 623d4840]** Move the Python scripts to `tools.get("NAME")`. Delete `wii_paths.py` and `~/.wii-paths.json`.
    Fix the hard-coded ffmpeg, 7-Zip, clang and nm paths and the `wav_compare.py` literal.
-5. The direct path (built into `bench_wii()`, no new command) when `WII_BENCH` is not set.
-6. Widen the guard test. Write `SETUP.md`; trim README and CONTRIBUTING.
-7. Check on this PC from a fresh worktree: one `wsx.sh run`, one menu walk, one dev-Wii queue job.
-8. The Windows Sandbox run (point 7 above). Fix what it finds.
-9. Later: the same `tools.py` and `~/wii-tools.env` in the wii-bench kit, for Wii64, hbc-reborn and
+   (No WiiStation file reads `~/.wii-paths.json` now; the file stays on this PC for the other repos, see step 9.)
+5. **[done 623d4840]** (`scripts/wii_targets.py:172-176`) The direct path (built into `bench_wii()`, no new command) when `WII_BENCH` is not set.
+6. **[done 623d4840]** (`tests/test_workstation_paths.py`, `SETUP.md`) Widen the guard test. Write `SETUP.md`; trim README and CONTRIBUTING.
+7. **[done 623d4840]** (its message: build, Dolphin run, menu walk, direct dev-Wii install, a queued `menu_hw` lab run) Check on this PC from a fresh worktree: one `wsx.sh run`, one menu walk, one dev-Wii queue job.
+8. **[open]** The Windows Sandbox run (point 7 above). Fix what it finds.
+9. **[partly: the wii-bench kit reads `~/wii-tools.env` through its own `wii_paths.py` (wii-bench 36b2cea), not `tools.py`; Wii64, hbc-reborn and d2x-cios still use `wii_paths.py` / `~/.wii-paths.json`]** Later: the same `tools.py` and `~/wii-tools.env` in the wii-bench kit, for Wii64, hbc-reborn and
    d2x-cios.
 
 Estimate: steps 1-7 are one focused session for one agent; step 8 is a second short one.

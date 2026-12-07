@@ -1,5 +1,25 @@
 # Menu forms plan: every page from six general forms (draft, 2026-11-07)
 
+## Status (checked 2026-12-06 against develop 6ddf753b)
+
+Done 10 / partly 2 / open 1 / dropped 0 (steps 1-12 of section 4, plus the text-width cache of section 3).
+
+Every step commit named below is on develop. Step 8 came in with merge e80cfaa3; steps 9-12, 9c, 10b and the
+ISO Info disc band with merge 1b4b34ca (try/menu-book). Steps 9c (d862cc26) and 10b (7e7f5250) are done.
+
+- Step 1 partly: the menu's CPU per page on the bench Wii was never measured (no lab mode measures it). The
+  performance rules in section 3 want it before and after each step; no step has it.
+- Step 6 partly: Play Game's loops are still in the menu file (the wait for A release, `waitForARelease`,
+  `src/ui/menu/MainFrame.cpp:243`, and the achievements wait in `Func_PlayGame`, `MainFrame.cpp:330`).
+  Step 11 kept them.
+- Text-width cache (section 3) open: `IplFont::getStringWidth` still makes a `new wchar_t[]` copy per call
+  (`src/ui/libgui/IPLFont.cpp:449-450`, 931).
+
+Files named without a folder are in `src/ui/menu/` (was `Gamecube/menu/`); `MessageBox`, `Button`, `IPLFont`
+and `CursorManager` are in `src/ui/libgui/`. See Docs/SOURCE_LAYOUT.md.
+
+Open: 3 items
+
 Why: the engine (MenuEngine: pure layout, host-tested) is sound, but every frame rebuilds the same 200-300 lines of
 adapter around it by hand (button index maps, widget pools, focus links, footer, pad polling, draw loop), and several
 tables must stay in step with nothing checking them. Pages are made from a handful of general forms; the code
@@ -14,7 +34,7 @@ should say so. Sources: `.runs/notes/MENU_FRAMEWORK_AUDIT.md` (first audit) and 
 | Current ISO | CurrentRomFrame.cpp (402) | 10 actions in 2 columns, Slot cycle | declarative table (70-82) | engine |
 | Settings: System, Video, Input, Audio, Saves | SettingsFrame.cpp (1968) | sub-page buttons, choice, flags, cycle, actions; help line | standard; rows name buttons by index (590-683), values written by position (541-583), 91 buttons made at start, 178 `Func_` | engine + shoulder keys |
 | Advanced CPU/GPU/SPU/CD/Input, Adv Sound, Adv Graphics, Memory, Achievements settings, ISO Info | OptionsFrame.cpp (1133) | cycle/radio/readout/action rows | declarative `OptRow` bound to setting keys; 4 pages still on the old grid | engine |
-| Explorer (Load ISO, Swap CD) | FileBrowserFrame.cpp (2137) + LoadRomFrame.cpp (210) | source tabs, path, letter strip, list, facts strip, cover | list on the engine; Func_Select1..8 copies | own polling: Z, L/R, C stick, pointer, thumb (1214-1380) |
+| Explorer (Load ISO, Swap CD) | FileBrowserFrame.cpp (2137) + LoadRomFrame.cpp (210; now `ExplorerSources.cpp`, 387274ed) | source tabs, path, letter strip, list, facts strip, cover | list on the engine; Func_Select1..8 copies | own polling: Z, L/R, C stick, pointer, thumb (1214-1380) |
 | Account picker | AccountFrame.cpp (263) | titled list | list; acPick0..7 copies | own L/R polling |
 | Achievements book + detail | AchievementsFrame.cpp (965) | custom full-screen drawing | no | libgui focus + own pointer |
 | Players + Mii Edit | PlayersFrame.cpp (769) | card board | no | own L/R/+/-, A+B drag |
@@ -58,7 +78,7 @@ explorer 2137 -> ~1700 (data and file reading split out), Main/Current ISO/Book/
 layout once per page show or value change, never per frame (this also fixes Configure Buttons); widgets from a pool
 made once, never new/delete on show; no text formatting per frame (the help line only when the focused row changes);
 pads read once per frame; drawing stays the existing GX path; add a text-width cache (each centered label allocates
-twice per draw today). Each step measures the menu's CPU on the bench Wii before and after.
+twice per draw today) **[open]**. Each step measures the menu's CPU on the bench Wii before and after.
 
 ## 4. Steps (each one ships and is proved by one Dolphin walk + one contact sheet)
 
@@ -66,18 +86,18 @@ twice per draw today). Each step measures the menu's CPU on the bench Wii before
 
 | # | Step | Deletes | Proof |
 |---|---|---|---|
-| 1 | Baseline: one walk over every page (frame dumps kept), menu CPU per page on the bench Wii, host test run by `wsx.sh build` | - | the baseline sheet |
-| 2 | = Page tables into shared headers; the host test includes them | the test's copies | host test, 0 frames |
-| 3 | = Click context, `MenuPageView`, `glue::input()`; Account first | acPick*, acButtonOf, Account's polling | 0 frames on Account + explorer |
-| 4 | = Options onto the page view, all 10 pages | OptWidget, its footer code, the debug log copy | 0 frames on every Options page |
-| 5 | = Rows bound by setting key; Settings tab by tab; `menuclick` kept working (see question 46) | most `Func_`, index rows, the 91 buttons made at start | 0 frames on the 5 tabs + menuclick scripts |
-| 6 | = Main and Current ISO as fixed-geometry Forms; Play Game's loop out of the menu file | hand geometry | 0 frames |
-| 7 | = Explorer on List with its hooks; LoadRomFrame folded in | the 1214-1380 polling | 0 frames on the explorer walks |
-| 8 | **Look change (approved):** Adv Sound, Adv Graphics, Memory, Achievements settings onto the standard; ISO Info with the disc band (I4) | the old grid fields they use | before/after sheet |
-| 9 | = Configure Buttons lays out on change only; then Editor for the 3 picture pages; then G2's top (look change) | per-frame layout, copied functions | 0 frames, then a sheet for G2 |
-| 10 | = Board helpers + input for the book, Players, USB Pad Test; then the book polish (look change) | copied helpers, own polling | 0 frames, then a sheet |
-| 11 | Engine-owned Dialog (riskiest: nested loops and 77 callers) | MessageBox loops | 0 frames on Quit and notices |
-| 12 | Delete the unused old-grid fields; build pages on first open if memory is worth it | old `grid::` path | host test, 0 frames |
+| 1 | **[partly: the menu CPU per page on the bench Wii is not measured; walk + host tests done in 81f95300]** Baseline: one walk over every page (frame dumps kept), menu CPU per page on the bench Wii, host test run by `wsx.sh build` | - | the baseline sheet |
+| 2 | **[done 81f95300, 5dc6908e]** = Page tables into shared headers; the host test includes them | the test's copies | host test, 0 frames |
+| 3 | **[done 81f95300]** = Click context, `MenuPageView`, `glue::input()`; Account first | acPick*, acButtonOf, Account's polling | 0 frames on Account + explorer |
+| 4 | **[done 81f95300]** = Options onto the page view, all 10 pages | OptWidget, its footer code, the debug log copy | 0 frames on every Options page |
+| 5 | **[done 5dc6908e]** = Rows bound by setting key; Settings tab by tab; `menuclick` kept working (see question 46) | most `Func_`, index rows, the 91 buttons made at start | 0 frames on the 5 tabs + menuclick scripts |
+| 6 | **[partly: Play Game's loops are still in `MainFrame.cpp` (243, 330); ActionMenu done in ce2b0c34]** = Main and Current ISO as fixed-geometry Forms; Play Game's loop out of the menu file | hand geometry | 0 frames |
+| 7 | **[done 387274ed]** = Explorer on List with its hooks; LoadRomFrame folded in | the 1214-1380 polling | 0 frames on the explorer walks |
+| 8 | **[done 9af6c3a1, disc band 37d9b857]** **Look change (approved):** Adv Sound, Adv Graphics, Memory, Achievements settings onto the standard; ISO Info with the disc band (I4) | the old grid fields they use | before/after sheet |
+| 9 | **[done cd025e19 (9a/9b), d862cc26 (9c)]** = Configure Buttons lays out on change only; then Editor for the 3 picture pages; then G2's top (look change) | per-frame layout, copied functions | 0 frames, then a sheet for G2 |
+| 10 | **[done 1810f603 (10a), 7e7f5250 + b8bc8445 (10b)]** = Board helpers + input for the book, Players, USB Pad Test; then the book polish (look change) | copied helpers, own polling | 0 frames, then a sheet |
+| 11 | **[done 4f094d8a]** (no code change: MessageBox already runs on the shared input and draw; answer 49 kept the blocking `askMessage`, so the non-blocking Dialog was not built) Engine-owned Dialog (riskiest: nested loops and 77 callers) | MessageBox loops | 0 frames on Quit and notices |
+| 12 | **[done 26845a92]** Delete the unused old-grid fields; build pages on first open if memory is worth it | old `grid::` path | host test, 0 frames |
 
 Work method (from the token log): the main session writes the code directly; agents only for long Dolphin runs and
 wide read-only reviews. One step per commit on `try/menu-standard`.
@@ -155,7 +175,7 @@ wide read-only reviews. One step per commit on `try/menu-standard`.
   presses): the same frames move in both DOLs, 0 differing frames (9a and 9b). Host tests and `settings_check.py` pass.
   USB Pad Test left alone: it has no widgets at all (raw drawing of a pad picture, text lines and a ring, state machine in `updateFrame`, the
   Select function for A), so an Editor would be an empty table; it moves with step 10's Board.
-  Not done: 9c (G2's top: pad Cycle, Light Gun Off|On, slot Cycle with Default, Load, Save apart, Built-in): it needs a stored "default
+  Not done: 9c (done later the same day, d862cc26; see "Step 9c" below) (G2's top: pad Cycle, Light Gun Off|On, slot Cycle with Default, Load, Save apart, Built-in): it needs a stored "default
   config" distinct from the shipped `config_default` (Save on Default overwrites it, Built-in restores the shipped one) and its file
   format, so it wants its own session; menu CPU on the bench Wii not measured; the Editor on hardware by hand.
 - Step 10 (2026-11-09, Board; 10a only, no look change): `glue::Board` (MenuPageView.h/.cpp, +19/+38 lines): a component whose
@@ -172,7 +192,7 @@ wide read-only reviews. One step per commit on `try/menu-standard`.
   `ach_book.txt` run with the ach_book fixture (list, tabs, detail, next, back, other player; 5943 frames) `wsx.sh frames` 0 differing;
   USB Pad Test: `menupage 3`, `menuclick TestUsbPad 1 50`, menukeys A A B (no USB pad: the "plug one in" line) 0 of 1224 frames.
   Host tests and `settings_check.py` pass.
-  Not done: 10b (the book polish: "today's layout, polished, full screen with a hint line" has no written spec beyond MENU_PLAN sheet 2;
+  Not done: 10b (done later the same day, 7e7f5250; see "Step 10b" below) (the book polish: "today's layout, polished, full screen with a hint line" has no written spec beyond MENU_PLAN sheet 2;
   needs the design and a contact sheet); L/R page turn in Players (needs more than 16 Miis); USB Pad Test with a real pad; menu CPU on
   the bench Wii; hardware.
 - Step 10b (2026-11-09, the book polished to sheet 2 E1-E6; try/menu-book, AchievementsFrame.cpp only). MONTY'S CHANGE: the tabs keep

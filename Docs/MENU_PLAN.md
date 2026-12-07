@@ -1,5 +1,26 @@
 # WiiStation menu plan: one standard for every screen
 
+## Status (checked 2026-12-06 against develop 6ddf753b)
+
+Done 10 / partly 4 / open 3 / dropped 1 (Part 1: the two open points of 1.5b and steps 1-7 of 1.6;
+Part 2: migration steps 1-6; Part 3: pieces 1-3).
+
+Part 1 was built as Docs/MENU_FORMS_PLAN.md steps 1-12, merged to develop (last merge 1b4b34ca).
+
+- Part 1 step 1 partly: the menu's per-frame CPU on a Wii was never measured.
+- Part 1 step 3 partly: no Range row, and no List groups or option rows (the cheats page needs all three).
+- Part 2 step 1 partly: the Range row was never added (`src/ui/menu/MenuEngine.h` has no Range kind).
+- Part 2 step 4 partly: the cheats list (Docs/CHEATS_PLAN.md, nothing built) and the save-state slots as a
+  List (the slot is still a Cycle button, `src/ui/menu/pages/ActionPages.h:101`).
+- Part 3 pieces 1-3 open: save-state pictures. `GPU__getScreenPic` still returns -1
+  (`src/wii/plugins.c:131`) and `SaveState` does not call it (`src/core/misc.c:781`).
+
+Files named without a folder are in `src/ui/menu/` (was `Gamecube/menu/`); `Button`, `IPLFont`,
+`CursorManager` and `MessageBox` are in `src/ui/libgui/`; `GamecubeMain.cpp` and `wiiSXconfig.h` are in
+`src/wii/`. See Docs/SOURCE_LAYOUT.md.
+
+Open: 7 items
+
 This file holds everything about the menus (merged 2026-11-04):
 - **Part 1** (below): the standard every screen follows, what the code does today and the work to get there.
 - **Part 2**: the menu framework plan of 2026-10-09 and what got built (steps 1-6, merge 50ee0b0b).
@@ -18,7 +39,7 @@ The answer is in the code: the engine exists, but each frame passes its own numb
 are three label alignments, about 20 hand-typed button widths, 6 row pitches and 4 button heights
 (numbers in 1.5 below). The 2026-10-11 decision "every page keeps its look" (Part 2) is why: the
 port kept each page's old coordinates. This part is the next decision: one look.
-**Nothing below is built yet. The contact sheets show it before any code changes:**
+**Nothing below is built yet** (true on 2026-11-04; see Status at the top). **The contact sheets show it before any code changes:**
 - `.runs/menu_today/today_sheet.png`: every screen as it looks today (Dolphin).
 - `.runs/menu_standard/sheet_1..5_*.png`: the standard (mock-ups) beside today, and the layout guides.
 
@@ -264,30 +285,39 @@ the PBP disc count, the BIOS file, the memory card mode, the This Game settings 
 **Explorer: needs code**: SD/USB list sizes are 0 today (`fileBrowser-libfat.c:396`); there is no
 recent list, last-played record or cover picture; the region comes from the name or the serial.
 
-**Open:** the two shortened Saves labels; the Built-in button on Configure Buttons.
+**Open:** the two shortened Saves labels **[done 81f95300]** (`src/wii/GamecubeMain.cpp:366,368`); the
+Built-in button on Configure Buttons **[done d862cc26]**.
 
 ### 1.6 The work, in steps that each ship
 
 *Status: superseded by Docs/MENU_FORMS_PLAN.md section 6.*
 
-1. **Audit** what the inventory did not read (libgui Button, CursorManager, FocusManager,
+1. **[partly: the menu's CPU per frame on a Wii is not measured; the audit is in MENU_FORMS_PLAN.md sections 1-3, 81f95300]**
+   **Audit** what the inventory did not read (libgui Button, CursorManager, FocusManager,
    IPLFont, MessageBox, TextBox, Frame; MenuContext; Players, Achievements, USB Pad Test; the host
    test's coverage; the menu's memory). Measure the menu's per-frame CPU on a Wii.
-2. **One adapter.** The engine creates and maps its own widgets (a pool per page, made when the
+2. **[done 81f95300 (PageView, ListView), ce2b0c34 (ActionMenu), cd025e19 (Editor), 1810f603 (Board)]**
+   **One adapter.** The engine creates and maps its own widgets (a pool per page, made when the
    page is shown); every frame drops its `xxxButtonOf` and layout functions.
-3. **The standard in the engine**: `MenuLayout.h` holds the bands, the grid and the two densities;
+3. **[partly: no Range row, no List groups or option rows; the bands, grid and densities came in 81f95300
+   (`src/ui/menu/MenuLayout.h:89-105`, `MenuEngine.h:255-259`) and the settings pages moved onto them in 9af6c3a1; engine-owned dialogs not built by answer 49 of MENU_FORMS_PLAN.md (4f094d8a)]**
+   **The standard in the engine**: `MenuLayout.h` holds the bands, the grid and the two densities;
    the engine measures text and computes every width; frames pass no coordinates. `Button` takes
    any height. The Range row. List groups and option rows. Engine-owned dialogs (type I) replace
    the nested MessageBox loop.
-4. **One input step** in the engine (pads, tabs, pages, pointer, with the visibility rules); the
+4. **[done 81f95300, 387274ed, 1810f603]** (`glue::readInput`; only `src/ui/menu/MenuGlue.h` reads the pads)
+   **One input step** in the engine (pads, tabs, pages, pointer, with the visibility rules); the
    frames' own pad polling goes.
-5. **Port by type**, each screen before/after on the contact sheet (`wsx.sh menu`): A and B
+5. **[done 5dc6908e + 9af6c3a1 (A, B), ce2b0c34 (C), 387274ed (D), 7e7f5250 (E), 37d9b857 + 1810f603 (F),
+   cd025e19 + d862cc26 (G), 1810f603 (H)]**
+   **Port by type**, each screen before/after on the contact sheet (`wsx.sh menu`): A and B
    (Settings, Options), C, D, E (Achievements), F, G (picture editors; fix the per-frame layout
    first), H (Players).
-6. **Bindings**: a row names its setting; label, choices, help and when it applies come from the
+6. **[done 5dc6908e]** **Bindings**: a row names its setting; label, choices, help and when it applies come from the
    settings table (Part 2, step 6 started this). `menuclick` moves from button indices to setting
    names, so the spare buttons can go.
-7. **Lazy frames**: a frame is built when first opened, not at start, if the audit shows the memory
+7. **[dropped: the menu's widgets take about 32 KB, far under the bar (MENU_FORMS_PLAN.md step 12b, 26845a92)]**
+   **Lazy frames**: a frame is built when first opened, not at start, if the audit shows the memory
    is worth it.
 
 Rules for the work: the release build must cost no more than today on the Wii (layout once per
@@ -305,7 +335,7 @@ hidden and inactive buttons never targets (8aa879ee); step 3 Main, Load ROM, Cur
 Co-Op, Configure Input, Configure Buttons (231bdde2, aa506cb4, 3a1d5dde); step 6 one settings
 table for label, choices and help (a39ed8f7, 9c15c81a, 2598141d). Later additions: optional edge
 wrap (46e0fde6, b23d8601), two-column pages (11a1a2a2), a compact four-column layout (4b218204,
-268bfb66). `scripts/menu_text_width.py` no longer carries `TAB_ROWS`. Not done or unverified:
+268bfb66). `scripts/menu_text_width.py` is gone (deleted in e5d23666; the host layout check replaced it). Not done or unverified:
 the Range row (not in `MenuEngine.h`), modal dialogs owned by the engine (no sign of it), save-state
 slots as a List (unverified), the Cheats page (nothing built, see CHEATS_PLAN.md).
 `PlayersFrame` and `AchievementsFrame` do not use `MenuEngine` (grep of `src/ui/menu`).
@@ -330,7 +360,7 @@ ConfigureInput, ConfigureButtons, CustomizeCoOp), built three different ways:
 What hurts today (from the inventory):
 - **Index coupling.** A Settings button, its label and its string are found by number. Buttons
   can never be deleted (15 are hidden-but-kept because other buttons' focus links name them), and
-  `scripts/menu_text_width.py` keeps a *second* hand-typed copy of the Settings layout.
+  `scripts/menu_text_width.py` (deleted in e5d23666) keeps a *second* hand-typed copy of the Settings layout.
 - **Five copies** of the tab-row focus loop, one per tab; two row pitches (60 and 70) on one screen.
 - **A new setting touches 6-8 files**: `wiiSXconfig.h`, the settings table in `GamecubeMain.cpp`,
   `example_settings.ini`, `SETTINGS.md`, the menu tables, the help text, `release/sd/wiistation/lang/*.lang`.
@@ -393,20 +423,21 @@ setting then means: one table entry, one row in a page, its effect in the emulat
 The engine's layout code is plain C++ with no GX calls, so a host build (`clang`) can lay out
 every screen and report overlaps, text past its button, anything in the logo box, unreachable
 controls and focus dead ends -- replacing the hand-kept `TAB_ROWS` copy in
-`menu_text_width.py`. Dolphin screenshots via `menupage N` (`Docs`: SETTINGS.md) stay the
+`menu_text_width.py` (deleted in e5d23666). Dolphin screenshots via `menupage N` (`Docs`: SETTINGS.md) stay the
 visual check for each converted screen.
 
 ### Migration, in steps that each ship
-1. **Engine + OptionsFrame** (Advanced tabs, Advanced Sound/Graphics, Memory): add Toggle,
+1. **[partly: the Range row was never added; the rest in b7bb07fe, dba48334]** **Engine + OptionsFrame** (Advanced tabs, Advanced Sound/Graphics, Memory): add Toggle,
    Buttons, Range, List and columns; generated focus with the guards; the host layout check.
    Behaviour and pictures unchanged except where the old layout was wrong.
-2. **Settings, one tab at a time** (General, Video, Input, Audio, Saves) onto the engine; each
+2. **[done 1f6a32cf..af511141; `TAB_ROWS` checker deleted in e5d23666]** **Settings, one tab at a time** (General, Video, Input, Audio, Saves) onto the engine; each
    tab's screenshot compared before/after; the index tables shrink tab by tab and are deleted at
    the end, with `TAB_ROWS` in the checker.
-3. **Button-row screens**: Main, LoadRom, CurrentRom (two columns).
-4. **Lists**: Cheats (new), FileBrowser, save-state slots.
-5. **Grids**: ConfigureInput, ConfigureButtons, Customize Co-Op (the most bespoke; last).
-6. **One settings table** feeding menu rows, the file and the docs.
+3. **[done 8288766d, eb764785, f1f31cd2]** **Button-row screens**: Main, LoadRom, CurrentRom (two columns).
+4. **[partly: Cheats (nothing built) and save-state slots (still a Cycle button) are not Lists; FileBrowser in ce8218c7]**
+   **Lists**: Cheats (new), FileBrowser, save-state slots.
+5. **[done 231bdde2, aa506cb4, 3a1d5dde]** **Grids**: ConfigureInput, ConfigureButtons, Customize Co-Op (the most bespoke; last).
+6. **[done a39ed8f7, 9c15c81a, 2598141d]** **One settings table** feeding menu rows, the file and the docs.
 
 Each step is a version with its own changelog line; nothing is removed before its replacement has
 been screenshotted in Dolphin and used on the bench Wii.
@@ -480,7 +511,7 @@ in the 1 MB of emulated VRAM the visible picture starts, or how big it is.
 
 ### The three pieces
 
-**1. A way to ask the renderer for the picture.**
+**1. A way to ask the renderer for the picture.** **[open]**
 
 Add to `gpu_t` in `gpu.h`:
 
@@ -499,11 +530,11 @@ state in a game, pull the 36,864 bytes out of the file with a script, and look a
 PNG on the PC. If it is blank under OpenGX and right under the software renderers, that is
 the answer, and the fix is to force a readback before capturing.
 
-**2. Call it.** In `SaveState`, where the zero buffer is written, call
+**2. Call it.** **[open]** In `SaveState` (`src/core/misc.c`), where the zero buffer is written, call
 `gpuPtr->getScreenPic()` into a 36,864-byte buffer and write that instead. A renderer that
 has nothing to give leaves it zeroed, which is what the file holds today, so nothing breaks.
 
-**3. Draw it.** This is the fiddly part, because GX does not take a flat RGB buffer.
+**3. Draw it.** **[open]** This is the fiddly part, because GX does not take a flat RGB buffer.
 
 - Read the 36,864 bytes from the state file. They start at offset 33: 32 bytes of header,
   then one byte of `Config.HLE`. `StateExists` in `misc.c` already opens a slot's file and

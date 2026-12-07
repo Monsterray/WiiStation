@@ -1,5 +1,27 @@
 # Performance plan: GPU, recompiled code and the locked cache
 
+## Status (checked 2026-12-06 against develop 6ddf753b)
+
+Done 26, partly 10, open 9, dropped 5 (50 tagged items: Part A G1-G7 and their bullets, C1-C3,
+the section 4 table, sections 5 and 6, the section 7 order; Part B Steps 0-5, the probes and
+`hw_gpu`). No performance commit for these items since the 2026-11-04 status below.
+Still open or partly:
+- G2 split: the 24 -> 16 conversion and the texture upload in `UploadScreen` are still one number.
+- G2 / section 4: FMV presentation staging in the locked cache (not built, `src/wii/lc.c:27-28`).
+- G5: the bench-Wii MediEvil deep run (`texsel` 13.2% -> ~2-3% expected); none found in `baselines/`.
+- G6 next: a mirror per region; the 16-bit tiler still writes the semi scratch.
+- G7: Accurate is not the default (`src/wii/GamecubeMain.cpp:877`); needs Crash 3 and Spyro
+  re-recorded on Accurate and a bench run of eleven games.
+- C2: the GTE 32-bit fast paths.
+- C3: Lightrec's unsafe flags, and the PSX scratchpad in the locked cache (`src/wii/lc.c:23-26`).
+- Section 4: the SPU channel state in the LC; CP2 block (low value).
+- Section 5: `glparamstate.dirty` (written, cleared at `deps/opengx/gc_gl.c:3743`, read nowhere);
+  unguarded `DISP_DEBUG` `sprintf` (`gc_gl.c:268-289`, `1174-1177`); `psxNULL` in `psxCP2[]`.
+- Section 6: recordings for MediEvil, Gex, Frogger and Point Blank; the code high-water mark and
+  bytes-flushed counters (not in `src/wii/perf_prof.h`).
+- Part B Step 0: whether `PERF_PROF_GPUSPLIT` was on in the bench PMC runs. Step 2: in, off by
+  default, no gain on the Wii yet. Step 5: the SPU channel state.
+
 Scope: where WiiStation's time goes and what to do about it. Part A is the GPU and
 recompiled-code (Lightrec) plan, written from the eleven-game chained run. Part B is the
 locked-cache plan: what belongs in the 16 KB L1 scratchpad, and in what order. Section
@@ -72,8 +94,8 @@ C2, then the hardware session (the bench Wii and `scripts/wii_lab.py` are ready)
   no longer drops anything (`fill=491/0/0`), `texk: conv` 3709 -> 590 at vblank 3450; TEXCHECK
   stale=0 at 135980 hits. The one open G5 gate is its bench-Wii deep run (MediEvil `texsel`
   13.2% -> expected ~2-3%; every pre-fix hardware run in `baselines/` predates the fix).
-- Of G4, the only open item is display-list reading (`src/plugins/gpu/gles/gpuPlugin.c:2457-2461`,
-  0.6-1.5%); the FF7 0.86x and readback items are done.
+- Of G4, the only open item is display-list reading (`GL_GPUwriteDataMem`,
+  `src/plugins/gpu/gles/gpuPlugin.c:2318`, 0.6-1.5%); the FF7 0.86x and readback items are done.
 - C2 (GTE 32-bit fast paths) is open; probes exist (`PERF_PROF_GTE`, `gte: calls=... us=...`),
   the exact divide table exists (`gte_divider.h`, bit-exact, host-tested) — the fast paths in
   `gte.c` do not.
@@ -136,6 +158,7 @@ The GPU split probes (`PERF_PROF_GPUSPLIT`: perf.log `gpusplit:`, `gpuprim:`, `g
 `gpuregs:`, `gpuflip:`) divide the 15.6% into these items, largest first.
 
 ### G1. Texture upload: OpenGX's tiling pass
+**[done b11b30d, 0b2876e, 9077042, 805659f; step 3 dropped]**
 - **Evidence.** `glTexSubImage2D` is 6.1% of wall in Crash Bash, 4.5% in Micro Machines,
   2.9% in FF7, 2.1% in Frogger: about 200 ns per texel. 83% of Crash Bash's uploads take the
   unaligned per-pixel path. The CLUT expansion before it is only 0.2-0.9%.
@@ -144,16 +167,17 @@ The GPU split probes (`PERF_PROF_GPUSPLIT`: perf.log `gpusplit:`, `gpuprim:`, `g
   textures against 24,839 invalidations. The conversions are real work; their cost per
   texel is the lever.
 - **Optimise, in this order:**
-  1. Place sub-textures on 4x4-block boundaries in `GetCompressTexturePlace`
+  1. **[done b11b30d]** Place sub-textures on 4x4-block boundaries in `GetCompressTexturePlace`
      (`src/plugins/gpu/gles/gpuTexture.c`) so uploads take `_ogx_scramble_4b_sub`, the block path. The
      position inside the texture page is the plugin's choice, not the game's, so every upload
      can be aligned. This is step 1 of Part B (the locked-cache plan, below); it needs no locked cache.
      **DONE** (b11b30d, `SubTexReserve` in gpuTexture.c)
-  2. Flush only the blocks written. The upload calls `DCFlushRange` on the whole texture
+  2. **[done b11b30d]** Flush only the blocks written. The upload calls `DCFlushRange` on the whole texture
      (up to 128 KB) for a rectangle of about 700 texels. The written blocks are one
      contiguous range per row of blocks, so this is one flush per block row. *Hardware-only
      gain.* **DONE** (`flush_block_rows` in gc_gl.c)
-  3. Only if the tiling pass is still above 1% of wall after 1 and 2: expand the CLUT straight
+  3. **[dropped: below its 1% gate, 2026-10-19; the semi-scratch zeroing part is done, 0b2876e]**
+     Only if the tiling pass is still above 1% of wall after 1 and 2: expand the CLUT straight
      into RGB5A3 tiles. Today the expansion writes 32-bit texels to `texturepart` and the
      tiling pass reads them back. The saving is that re-read, which no probe has isolated yet;
      the CLUT expansion itself is only 0.2-0.9%.
@@ -175,7 +199,7 @@ The GPU split probes (`PERF_PROF_GPUSPLIT`: perf.log `gpusplit:`, `gpuprim:`, `g
      0.09% Crash 3, 0.05% CTR, 0.01% Crash Bash, 0% Dino Crisis 2 and RE3, below G1's 1% gate.
      Reverted; the diff is at `.runs/ci4_staging16.patch` (local, not committed). CI4/CI8+TLUT was
      not attempted: the gate is not met and it needs palette/TLUT handling of its own.
-- **Fix (hardware-only).** Every sub-upload starts with `GX_DrawDone()` (`perf_drawdone()`),
+- **[done 9077042]** **Fix (hardware-only).** Every sub-upload starts with `GX_DrawDone()` (`perf_drawdone()`),
   so the CPU waits until the GPU has drawn everything queued: 415 times a second in Crash
   Bash. It is there for correctness (the GPU may still read the texture). Wait only when the
   texture is in flight: a draw sync token per texture, or two copies of a texture that
@@ -184,30 +208,33 @@ The GPU split probes (`PERF_PROF_GPUSPLIT`: perf.log `gpusplit:`, `gpuprim:`, `g
   the full-slot-table wait is gone. `GX_DrawDone` 12884 -> 7017 in the six-game chain)
 - **Verify.** `texk:` tile_us and `ogx:` unaligned fall; the `ogxeq:` texel detector
   (`PERF_PROF_GPU=1`) shows no new mismatches; frame dumps of Crash Bash and FF7 match.
-- **Locked cache.** Yes: tile into the LC and DMA the finished blocks out (step 2 of the LC
+- **[done 805659f]** **Locked cache.** Yes: tile into the LC and DMA the finished blocks out (step 2 of the LC
   plan). Crash Bash is now the case that plan lacked. **DONE** (805659f, `tile_via_lc`,
   region `tex-tile`, off until a Wii shows it helps)
 
 ### G2. Presenting a 24-bit (FMV) frame
+**[done fcb5390, 7cb1671; the split and the LC staging are open]**
 - **Evidence.** In Micro Machines, GP1 writes are 15.1% of wall, and 99% of that is
   `updateDisplayGl()` started by GP1 05 (display start): 5.6 ms per present, against 185 us
   in Spyro. Point Blank, Gex and Frogger are the same kind of load (`gpu` 15-23% with no
   polygons).
-- **Next step.** Split `updateDisplayGl` for a 24-bit display (`UploadScreen`, the 24 -> 16
+- **[partly: `gpupres:` split in b11b30d; the 24 -> 16 conversion and the upload in
+  `UploadScreen` are still one number]** **Next step.** Split `updateDisplayGl` for a 24-bit display (`UploadScreen`, the 24 -> 16
   conversion, the texture upload, the draw). One more `PERF_TIME` split; it decides whether
   the fix is the conversion loop or the upload. **PARTIAL**: `gpupres:` splits upload, prep,
   capture and vout (b11b30d); the 24 -> 16 conversion and the texture upload inside
   `UploadScreen` are still one number.
-- **Optimise (likely).** One pass from 24-bit VRAM to GX tiles; upload only the display
+- **[done fcb5390]** **Optimise (likely).** One pass from 24-bit VRAM to GX tiles; upload only the display
   rectangle; no `GX_DrawDone` in the path. **DONE** (fcb5390: one pass, upload -33% in Micro Machines,
   XFB identical; the upload was already the display rectangle; its `GX_DrawDone` is now the
   conditional one of 9077042)
-- **Locked cache.** Yes, the same pattern as G1: convert into the LC, DMA out.
-- **Accuracy.** The conversion must stay exact. 24-bit FMV is the fidelity case the user
+- **[open]** (`src/wii/lc.c:27-28` lists it as not built) **Locked cache.** Yes, the same pattern as G1: convert into the LC, DMA out.
+- **[done 7cb1671]** **Accuracy.** The conversion must stay exact. 24-bit FMV is the fidelity case the user
   named; no shortcut that drops colour depth. **DONE** (7cb1671: an RGBA8 path shows 24-bit
   FMV at 24 bits, setting `FmvColour`)
 
 ### G3. Per-draw GX state
+**[done b11b30d]** (the `glparamstate.dirty` cleanup is open, section 5)
 - **Evidence.** `gpudraw:` state 0.2-2.8% of wall, vertex format 0.1-1.2%; one OpenGX draw is
   about 1.7 us. Every draw re-sends Z mode, alpha test, blend, texture object and the whole
   TEV set-up, and a semi-transparent draw does it twice. `glparamstate.dirty` exists but the
@@ -223,15 +250,15 @@ The GPU split probes (`PERF_PROF_GPUSPLIT`: perf.log `gpusplit:`, `gpuprim:`, `g
 - **Locked cache.** No.
 
 ### G4. Smaller GPU items
-- **Readback bookkeeping on a flip** (`gpuflip:` will_us): 0.7% in Spyro. Check it after G3.
+- **[done 1faf97e]** **Readback bookkeeping on a flip** (`gpuflip:` will_us): 0.7% in Spyro. Check it after G3.
   The bookkeeping was replaced (75f2796, `efbSync.inc`); its `will_us` probe is now dead and
   should be removed or pointed at `efb_before_geometry_change`. **DONE** (1faf97e: now
   `gpuflip: geom_us`, the time in `efb_before_geometry_change`)
-- **Off-screen test** (`OffscreenSoftDraw`), 0.3-1.1%: it computes bounds for every primitive
+- **[done 1faf97e]** **Off-screen test** (`OffscreenSoftDraw`), 0.3-1.1%: it computes bounds for every primitive
   to find the few that land off screen. Skip it while the display and draw areas coincide.
   **DONE** (1faf97e: skipped while the drawing area is inside the GX buffer; Spyro -67%,
   Crash 3 -60%, CTR -63%; Crash Bash keeps it, it really draws off screen)
-- **Display-list reading**, 0.6-1.5%: word-by-word with a byte swap per word. Low value.
+- **[dropped: measured, no win, 5559205e]** **Display-list reading**, 0.6-1.5%: word-by-word with a byte swap per word. Low value.
   **MEASURED, no win (2026-10-18, `try/dma-read` @ 84cb091):** staged the DR_NORMAL loop in
   `GL_GPUwriteDataMem` onto C locals (same PUTLE32-clobber pattern as 0bc58e3) and A/B'd
   window-free builds in Dolphin over ff7_dump450 (500 vbl): parse bucket 49.1 -> 63.3 ms
@@ -244,12 +271,12 @@ The GPU split probes (`PERF_PROF_GPUSPLIT`: perf.log `gpusplit:`, `gpuprim:`, `g
   A dl `perf` window probe was also built (`gpudl: dl_us`): its own cost (~0.3 us per
   window, tens of thousands of windows per run) swamps the loop it times, so a per-window
   probe is unfit for this path; only window-free parse deltas were trusted. Nothing kept.
-- **FF7's `FinishedVRAMWrite`**, 5.0% in the first chain: texture-cache invalidation for
+- **[done c763530]** **FF7's `FinishedVRAMWrite`**, 5.0% in the first chain: texture-cache invalidation for
   42.6 M words of background uploads. Look at `InvalidateSubSTextureArea` after G1.
   **DONE**, and the cause was not the invalidation (0.2 s, 0 cache entries scanned): the
   debug build formatted two log lines per transfer, and FF7 sends its logos one row per
   transfer (c763530, `gpudeep: cwu_us`). Release builds never paid it.
-- **FF7 at 0.86x on the bench Wii** (the only one of eleven games below full speed). Its
+- **[done 34413f9, dfd5be6, 0bc58e3]** **FF7 at 0.86x on the bench Wii** (the only one of eleven games below full speed). Its
   logos are 640x480 16-bit frames: a full-screen upload of 20 ms each on hardware, more
   than a frame. **DONE** in three steps, each exact (XFB identical, on the Wii too):
   one-pass 16-bit upload from VRAM (34413f9), no zeroing and half the flush (dfd5be6), the
@@ -260,6 +287,8 @@ The GPU split probes (`PERF_PROF_GPUSPLIT`: perf.log `gpusplit:`, `gpuprim:`, `g
 ### G5. Texture-cache invalidation: exact rectangles (MediEvil, next).
 ### **DONE** — 8245e58 (TEXCHECK oracle) + dcac40b (exact invalidation, 2026-09-29). See the
 ### status corrections above for the post-fix evidence and the one open gate (hardware deep run).
+**[partly: code done 8245e58 + dcac40b (`tests/texinval_test.c`); the bench-Wii MediEvil deep run
+is still to do: no post-fix MediEvil deep run in `baselines/`]**
 - **Evidence (bench Wii).** MediEvil is the costliest game on hardware: GPU 23.6% of wall,
   `texsel` 13.2% (`baselines/hw_chain_all2_20260928`, deep run hw_all_deep). It converts 4084
   sub-textures a minute, ~35k texels each.
@@ -341,6 +370,7 @@ The GPU split probes (`PERF_PROF_GPUSPLIT`: perf.log `gpusplit:`, `gpuprim:`, `g
   rectangle of a kept entry): a texture-cache design change, not needed if the above works.
 
 ### G6. FF7's logos: screen uploads (2026-09-29)
+**[done 0fbe257, e6238c0]**
 - **Measured** (texcheck build `uplcheck:`, trace at vblank 500). Each frame the game writes
   240 rows of 640 pixels, one interlaced field, then the frame is uploaded whole (six
   256x256 parts). No upload is redundant (the logo fades), but 95% of the rows change no
@@ -354,12 +384,15 @@ The GPU split probes (`PERF_PROF_GPUSPLIT`: perf.log `gpusplit:`, `gpuprim:`, `g
   mirror) -> 0.99x (e6238c0, the EFB sync merges a same-scale snapshot row by row: upload
   3.70 -> 2.34 -> 0.89 s, frames over budget 260 -> 257 -> 25). FF7 is now as fast as the
   other ten games on the Wii.
-- **Next, if needed:** a mirror per region (tiles) so a GX draw ends it only where it drew;
+- **[open]** (optional: FF7 is at 0.99x) **Next, if needed:** a mirror per region (tiles) so a GX draw ends it only where it drew;
   the 16-bit upload tiler still writes the unused semi-transparent scratch for every texel.
 - **Found on the way:** Frogger's 24-bit FMV one flip late then black, CTR's Sony screen never
   presented (both fixed, dcac40b).
 
 ### G7. GPU busy time: the GpuTiming setting (2026-09-29, 2ed5587)
+**[partly: GpuTiming (2ed5587) and CpuTiming (d0d97be) are in; Accurate is not the default
+(`src/wii/GamecubeMain.cpp:877-878`): Crash 3 and Spyro need new recordings on Accurate, and a
+bench run of the eleven games]**
 - **What was wrong.** With OpenGX a game almost never saw the GPU busy. psxdma.c set the
   core's nBUSY at the end of each DMA list and cleared it only at the next one, so the GPU
   read idle during block uploads (video frames, textures) too; and GL_GPUdmaChain returned
@@ -388,6 +421,7 @@ The GPU split probes (`PERF_PROF_GPUSPLIT`: perf.log `gpusplit:`, `gpuprim:`, `g
 ## 3. Recompiled code (Lightrec)
 
 ### C1. HLE exception handlers run one block per recompiler entry
+**[done b11b30d, a77f6ea]**
 - **Evidence.** In the 3D games **81-97% of all recompiler entries** are these one-block
   steps (`nested:` against `cpu: slices`). The post-slice path that carries them is 3.6-9.4%
   of wall; Ape Escape also spends 5.4% in the scheduler on them.
@@ -412,6 +446,7 @@ The GPU split probes (`PERF_PROF_GPUSPLIT`: perf.log `gpusplit:`, `gpuprim:`, `g
 - **Locked cache.** No.
 
 ### C2. The GTE call-out
+**[open]** (no 32-bit fast paths in `src/core/gte.c`; it is the upstream port, fe798371)
 - **Evidence.** 1.4% of wall on average, 4.1-4.4% in Spyro and Crash 3; RTPS is half of all
   calls. Every GTE instruction leaves the recompiled code for a C call.
 - **Optimise.** Use 32-bit arithmetic where the operands cannot overflow and keep the 64-bit
@@ -420,6 +455,9 @@ The GPU split probes (`PERF_PROF_GPUSPLIT`: perf.log `gpusplit:`, `gpuprim:`, `g
   Lightrec's register struct. Low value.
 
 ### C3. The rest of recompiled code
+**[partly: the newer upstream Lightrec (phase 2) is merged, 87d77c44; Lightrec's unsafe flags
+and the scratchpad in the locked cache are open (`src/wii/lc.c:23-26`: needs an MMU page mapped
+onto the LC)]**
 - **Evidence.** 12.6-27.4% of wall is the guest's own code. The recompiler maps RAM directly,
   so loads and stores need no lookup, and `jit_full=0`: the code buffer never fills.
 - **Options.** Lightrec's unsafe optimisation flags (`Config.hacks.lightrec_hacks`), a newer
@@ -438,11 +476,11 @@ All *hardware-only*; none can be judged in Dolphin. The LC is 16 KB.
 
 | candidate | size | why | where it stands |
 |---|---|---|---|
-| Tiling output staging (G1) | a few KB per band | 6.1% of wall in Crash Bash | **DONE**: region `tex-tile` (off by default) |
-| FMV presentation staging (G2) | a few KB per band | 15% in Micro Machines | after the G2 split |
-| PSX scratchpad (C3) | 1 KB | hottest guest data | accessors to audit |
-| SPU gaussian table + channel state | ~8 KB | the SPU is 1.8-10.9% | **PARTIAL**: region `spu-gauss` holds the 2 KB table; the channel state is not in it |
-| CP2 register block (C2) | 256 B | 8.8 M GTE calls a minute | inside Lightrec; low value |
+| Tiling output staging (G1) | a few KB per band | 6.1% of wall in Crash Bash | **[done 805659f]** **DONE**: region `tex-tile` (off by default) |
+| FMV presentation staging (G2) | a few KB per band | 15% in Micro Machines | **[open]** after the G2 split |
+| PSX scratchpad (C3) | 1 KB | hottest guest data | **[open]** accessors to audit |
+| SPU gaussian table + channel state | ~8 KB | the SPU is 1.8-10.9% | **[partly: channel state not in the LC; table at `src/wii/lc.c:39`]** **PARTIAL**: region `spu-gauss` holds the 2 KB table; the channel state is not in it |
+| CP2 register block (C2) | 256 B | 8.8 M GTE calls a minute | **[open]** inside Lightrec; low value |
 
 The first two and the scratchpad do not fit together with the SPU state; choose by the
 hardware numbers.
@@ -454,46 +492,52 @@ double count (`101b1cd`); OpenGX's texel probes ran ungated and compared against
 (`b910ed0`); the GTE probe's own cost (`77c807a`).
 
 Still to do (fix, not delete):
-- `glparamstate.dirty` is cleared and never read. G3 either uses it or removes the pretence.
+- **[open]** (still true 2026-12-06: `deps/opengx/gc_gl.c:3743` clears it, nothing reads it)
+  `glparamstate.dirty` is cleared and never read. G3 either uses it or removes the pretence.
   Status 2026-11-03: open (set in many places in `gc_gl.c`, cleared once, read nowhere).
-- `glDrawCommon` sets the vertex format on every draw. G3. **DONE** (b11b30d)
-- OpenGX has `#ifdef DISP_DEBUG` blocks that `sprintf` per draw (`_ogx_apply_state`,
+- **[done b11b30d]** `glDrawCommon` sets the vertex format on every draw. G3. **DONE** (b11b30d)
+- **[open]** (still true 2026-12-06: `deps/opengx/gc_gl.c:266` `//#define DISP_DEBUG`; the blocks
+  at 268-289 and 1174-1177 are not guarded) OpenGX has `#ifdef DISP_DEBUG` blocks that `sprintf` per draw (`_ogx_apply_state`,
   `chkTex`). They are compiled out today only because the library is built without
   `DISP_DEBUG`. Guard them with `logFileEnabled()` like the plugin's, so a debug OpenGX
   cannot bring the trap back. Status 2026-11-03: open (`DISP_DEBUG` still commented out;
   its `sprintf` blocks are not guarded).
-- The whole-texture `DCFlushRange` per sub-upload (G1.2). **DONE** (only the first
+- **[done b11b30d]** The whole-texture `DCFlushRange` per sub-upload (G1.2). **DONE** (only the first
   semi-transparent copy still flushes it all, which is correct)
-- `psxinterpreter.c`'s `psxCP2[]` table holds `psxNULL` (no parameters) in a table of
+- **[open]** (still true 2026-12-06: `src/core/psxinterpreter.c`) `psxinterpreter.c`'s `psxCP2[]` table holds `psxNULL` (no parameters) in a table of
   `void (*)(psxCP2Regs *)`. Harmless on PowerPC, but undefined behaviour; give it a matching
   no-op. Status 2026-11-03: open (`psxNULL` still in `psxCP2[]`).
 
 ## 6. Future work
 
-- Input scripts for the other ten games, so a chain measures gameplay and not attract
+- **[partly: CTR and Micro Machines now have recordings too (`scripts/autoinput/crash_team_racing_play.txt`,
+  `mmv3_race_play.txt`); MediEvil, Gex, Frogger and Point Blank still have none]**
+  Input scripts for the other ten games, so a chain measures gameplay and not attract
   modes. The `dump`/`trace` lines of `scripts/autoinput/crash3_title.txt` show the form.
   **PARTIAL**: recordings (`scripts/movie_capture.sh`) exist for Spyro, Crash 3, Crash Bash,
   Ape Escape and FF7; CTR, MediEvil, Gex, Frogger, Micro Machines and Point Blank have none.
-- The hardware session: `scripts/chains/all.txt` as `autoboot.txt`, a build with
+- **[done c48bb7d: run `baselines/hw_chain_all2_20260928`]** The hardware session: `scripts/chains/all.txt` as `autoboot.txt`, a build with
   `PERF_PROF_PMC=1`, then `chain_table.py`. One boot, one card transfer. Not run yet; the tools
   are ready: the PMC probes (8214a6d) and the bench-Wii loop (`scripts/wii_lab.py` through the
   `$WII_BENCH` queue), which needs no card transfer. **DONE** (status 2026-11-03): run
   on the bench Wii on 2026-09-28 (`baselines/hw_chain_all_20260928`, `hw_chain_all2_20260928`
   with the PMC build c48bb7d, and the LC A/B `hw_chain_lc_ab_20260928`); every version since is
   benchmarked with `library20.txt` (`scripts/benchdb.py`).
-- Why the same game measures differently in two chain files (caution 2). **DONE**: a game
+- **[done 372a470, 627af35]** Why the same game measures differently in two chain files (caution 2). **DONE**: a game
   inherited the previous game's timers, SPU, SIO and pad (372a470) and display state
   (627af35); both fixed.
 
 ## 7. Order of work
 
-1. C1 (HLE trap in ROM): up to about 8% of wall, measurable in Dolphin, in every game. **DONE**
-2. G2 split, then its fix: the largest single item (15.1% in Micro Machines), and a 5.6 ms
+1. **[done b11b30d]** C1 (HLE trap in ROM): up to about 8% of wall, measurable in Dolphin, in every game. **DONE**
+2. **[done fcb53905]** G2 split, then its fix: the largest single item (15.1% in Micro Machines), and a 5.6 ms
    present is a frame-time spike a player sees. The split is one probe. **PARTIAL**: the
    split is done, the fix is open. **DONE** (fcb53905, 2026-09-28).
-3. G1.1 (block-aligned placement) and G1.2 (flush the written blocks): both small. **DONE**
-4. G3 (state cache), with its invalidation rules. **DONE**
-5. The hardware session, then the LC items in the order the hardware numbers give.
+3. **[done b11b30d]** G1.1 (block-aligned placement) and G1.2 (flush the written blocks): both small. **DONE**
+4. **[done b11b30d]** G3 (state cache), with its invalidation rules. **DONE**
+5. **[partly: the hardware session ran (`baselines/hw_chain_all2_20260928`); of the LC items,
+   `tex-tile` and `spu-gauss` are in but off by default, MDEC was taken out (3ecfa64d), the
+   scratchpad and FMV staging are open]** The hardware session, then the LC items in the order the hardware numbers give.
 
 The local model panel reviewed this plan. It moved G2 ahead of G1 (all three models agreed)
 and made G1.3 conditional. Its other objections were checked against the code and rejected:
@@ -625,6 +669,8 @@ Hardware numbers for these choices (same bench Wii, measured by WiiXplorer NG, 2
 only 440 MiB/s; a pass past the 256 KiB L2 runs 2-3x slower, which is what step 2 removes.
 
 ### Step 0. Hardware baseline (no code)
+**[partly: PMC build c48bb7d ran on the bench Wii (`baselines/hw_chain_all2_20260928`); whether
+`PERF_PROF_GPUSPLIT` was on in it is unverified]**
 Take the Dolphin numbers again first, with the logging fix and `PERF_PROF_GPUSPLIT`: what is
 written below was ordered by figures that no longer hold.
 Run `build/WiiSXRX_debug.dol` (this build, with the `texk:` probes) on the Wii for Spyro,
@@ -633,6 +679,7 @@ Medievil's intro, and one texture-streaming 2D title; copy `sd:/wiistation/perf.
 Dolphin numbers and should be reordered by these.
 
 ### Step 1. Block-aligned sub-texture placement (no LC yet; a prerequisite and a win on its own)
+**[done b11b30d4]**
 `GetCompressTexturePlace` (src/plugins/gpu/gles/gpuTexture.c) carves free rectangles with a 1-texel guard
 border and no alignment, so 73% of uploads take opengx's per-pixel unaligned path instead of
 the 4x4-block fast path. Round each reserved rectangle to multiples of 4 and place the texel
@@ -644,6 +691,8 @@ texels. The review panel was unanimous that alignment beats read-merge-store or 
 paths.
 
 ### Step 2. Fused CLUT -> tile kernel with locked-cache output bands
+**[partly: the LC output bands are in as region `tex-tile` (805659f4, `src/wii/lc.c:41`), off by
+default; no gain on the Wii yet, so it stays off]**
 Today: pass 1 expands each texel through the palette into a 32-bit word of `texturepart`
 (256 KB, MEM1); pass 2 (opengx `_ogx_scramble_4b_sub`) reads that back, writes the opaque page
 *and* the semi-transparent page (two 16-bit stores per texel), then `DCFlushRange`s the whole
@@ -675,6 +724,7 @@ trip and the second pass; in Spyro gameplay that is a fraction of 0.9%; in a tex
 game it is the whole upload cost. Do not expect a frame-rate change in Spyro from this step.
 
 ### Step 3. MDEC: tables and block in the locked cache -- IMPLEMENTED 2026-10-19, TAKEN OUT 2026-10-21 (3ecfa64d)
+**[dropped: no gain on the bench Wii; merged 187ae768, taken out 3ecfa64d]**
 `psxDma1` -> `rl2blk` -> `idct` -> `yuv2rgb15/24` per 16x16 macroblock. Working set: `iq_y`,
 `iq_uv`, `zscan`, `aanscales` (64 ints each, 1 KB), the `blk[DSIZE2*6]` block (1.5 KB), the
 16x16 output (512/768 B). `LCAlloc` the tables and `blk` into the LC so the streaming output
@@ -697,6 +747,7 @@ regions pack and run together): VRAM dumps and per-game-end state hashes are bit
 the stall the region removes -- so the hardware `mdec_us` is the number still open.
 
 ### Step 4. SoftGPU frame conversion (soft plugins only)
+**[dropped: judged not worth it on 2026-10-18, `Docs/LOCKED_CACHE.md`]**
 `gx_convert_us` in src/plugins/gpu/soft/drawGX.c converts the whole PSX framebuffer to a GX texture every
 frame: the textbook streaming kernel (up to 1 MB in, ~0.6 MB out per frame). Source rows in by
 LC DMA (the soft rasterizer wrote them: `DCStoreRange` first, or convert straight from the
@@ -704,6 +755,7 @@ cache), tiles out by LC DMA, double-buffered. Only worth it if the soft plugins 
 they are the ground-truth renderers here, not the fast path.
 
 ### Step 5. SPU hot buffers (cheap experiment) -- MEASURED 2026-09-22, see below
+**[partly: the gaussian table is in (`spu-gauss`, `src/wii/lc.c:39`); the channel state is not]**
 `SSumLR` (NSSIZE*2 ints, ~7 KB), `ChanBuf`, `RVB`: `LCAlloc` them instead of MEM1 statics; no
 DMA. It is a one-line experiment per buffer and the gaussian voice interpolation table would
 also fit.
@@ -745,6 +797,7 @@ cannot be answered here -- see the note in section 1 about Dolphin and cache mis
 belongs in the hardware session, with the counters below.
 
 ### Probes to build the hardware session around
+**[done: all seven gates are in `src/wii/perf_prof.h`]**
 All of these are in the tree and off by default; each says how to turn it on in its own
 comment in `src/wii/perf_prof.h`.
 
@@ -766,6 +819,8 @@ not implemented by Dolphin, so it reads 0 there and counts on a Wii. A 120 s Spy
 Dolphin gave `pmc1=1149497231 pmc2=0`, which is the shape to expect.
 
 ### Not a locked-cache candidate: `hw_gpu`
+**[dropped: the 66% was the debug build's own logging (correction in section 2); the GPU
+command path became Part A's G1-G7]**
 Two thirds of guest time in Dolphin's accounting is the GPU command path
 (src/plugins/gpu/gles/gpuPrim.c -> opengx `glDrawArrays` -> GX write-gather FIFO). It is control-heavy code,
 not a stream; the tools for it are GX display lists, batching and vertex-format packing, and

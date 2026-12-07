@@ -1,5 +1,20 @@
 # Achievements: evidence and open work
 
+## Status (checked 2026-12-06 against develop 6ddf753b)
+
+The 10 items of [What remains](#what-remains): 3 done, 4 partly, 2 open, 0 dropped, 1 unverified.
+Each item has its tag there. What is still open:
+
+- 1: no real libogc v3 socket layer (the product uses the probe's two shims); three standalone
+  Wii test builders still default to devkitPPC r41-2; no record of the seed storage test on a
+  v3 DOL on the bench Wii.
+- 2: no test of a real power cut during a seed rotation.
+- 3: Gate 1 (host tests of our rc_client code with a fake `server_call`) is not built.
+- 4: Official spectator mode has no fail-closed request filter of its own (Local mode has one).
+- 5: one real Casual award with a restart check: no record found (unverified).
+- 7: the 2.84% capacity overhead was not measured again; the wider gameplay protocol has not run.
+- 9: Hardcore, which needs RetroAchievements' approval.
+
 This file is the evidence log. It gives the test runs, their queue job IDs and dates, the
 measured numbers, and the work that remains. The engine reference is
 [ACHIEVEMENTS.md](ACHIEVEMENTS.md). Outside research is in
@@ -687,26 +702,47 @@ offline support.
 
 In order:
 
-1. The HTTPS probe passes on libogc v3 (job `20261023-135603-294ade`). Still to do: run the
+1. **[partly: no real v3 socket layer: the product carries the probe's `select()` and
+   `getsockopt()` shims (`src/wii/ra_transport.c:163`); `build-achievements-wii-test.sh`,
+   `-client-test.sh` and `-hash-wii-test.sh` still default to r41-2 (line 5 of each); no record
+   of the seed storage test on a v3 DOL. Done: the UTC offset is learned from the server, so the
+   420/480 change is gone (eb50ad7a); the product reads the seed on the bench Wii (54dfd3f4).]**
+   The HTTPS probe passes on libogc v3 (job `20261023-135603-294ade`). Still to do: run the
    seed storage test on the bench Wii (its v3 DOL builds), write a v3 socket layer for the
    product (nonblocking, connect errors, send flags), and move the other Wii test builders off
    r41-2. The manual UTC offset changes from 420 to 480 when daylight time ends (2026-11-01).
-2. Provide confidential seed provisioning for each Wii and a reviewed UTC source. Test real
-   power-cut durability.
-3. Connect `rc_client` to the emulator: the account file login
+2. **[partly: a real power-cut test is left. Done: `scripts/ra_setup.py --seed` puts a private
+   seed on each Wii, and the clock learns its time zone from the Date header of verified TLS
+   responses (both eb50ad7a).]** Provide confidential seed provisioning for each Wii and a
+   reviewed UTC source. Test real power-cut durability.
+3. **[partly: Gate 1 is left: no host test drives our code with a fake `server_call`. Done:
+   rc_client in the DOL (825df461), login and set load over HTTPS on the bench Wii (54dfd3f4),
+   the hash through WiiStation's CD plugin, with the same hash in 16 formats (efe265b4).]**
+   Connect `rc_client` to the emulator: the account file login
    ([Official login](ACHIEVEMENTS.md#official-login)), the PS1 hash through WiiStation's own disc
    reader (BIN/CUE, ISO, then CHD and PBP), the frame and idle pump, the nonblocking transport
    and lifecycle cancellation. Keep online off by default, Hardcore unavailable and the status
    text explicit. Prove that one BIN/CUE image and the same game as CHD give identical hashes
    before other formats. Run Gate 1.
-4. Run Gate 2: a spectator session for Monsterray.
-5. Run Gate 3: one legitimate Casual award with a restart check.
-6. Multi-disc: keep the Official session through a disc swap. Let a Local set name every disc.
-7. Lower the 2.84% capacity overhead toward the 1% target. Then run the gameplay protocol on
+4. **[partly: spectator runs with the account on the bench Wii (a5846dda, job
+   `20261024-121610-7e2d73`); left: the fail-closed request filter of Gate 2 exists only in
+   Local mode (`src/features/achievements/achievements_official.c:618`), not for Official
+   spectator.]** Run Gate 2: a spectator session for Monsterray.
+5. **[unverified: no record of a real Casual award in git or Docs; ACHIEVEMENTS.md's status
+   table still says no unlock has been earned (as of 2026-10-23).]** Run Gate 3: one
+   legitimate Casual award with a restart check.
+6. **[done 2b7b6c73, 34af5057]** Multi-disc: keep the Official session through a disc swap.
+   Let a Local set name every disc.
+7. **[open: no new capacity campaign. rcheevos in MEM1 (c680936c) made the per-frame walk of a
+   real set 1.5-1.7x faster, but the 128-condition pilot was not run again.]** Lower the 2.84%
+   capacity overhead toward the 1% target. Then run the gameplay protocol on
    more scenes, with balanced repetitions, a capped pass, real set conditions, other cores and
    renderers, PAL, SD, USB and SMB, and vWii. Check full per-frame scene equality, not only the
    final checkpoint.
-8. Done: the menu panel and the list (ab58936a) and the unlock toast (2026-10-23, the tiers
-   in design/PS1_STYLES.md). Open: the toast's 2 x 2 dither; rarity tiers need Official mode.
-9. Hardcore, only after RetroAchievements approves WiiStation.
-10. Clean up: nothing open.
+8. **[done 4806e663 (the 2 x 2 dither), 825df461 (Official mode gives the toast its rarity;
+   tier choice at `src/features/achievements/ach_toast.c:69`)]** Done: the menu panel and the
+   list (ab58936a) and the unlock toast (2026-10-23, the tiers in design/PS1_STYLES.md). Open:
+   the toast's 2 x 2 dither; rarity tiers need Official mode.
+9. **[open: needs RetroAchievements' approval; not implemented (ACHIEVEMENTS.md, Status)]**
+   Hardcore, only after RetroAchievements approves WiiStation.
+10. **[done: no work was listed]** Clean up: nothing open.

@@ -1,5 +1,22 @@
 # Cheat engine -- plan (for review, 2026-10-10)
 
+## Status (checked 2026-12-06 against develop 6ddf753b)
+
+Done 0 / partly 0 / open 4 / dropped 0.
+
+- Step 1 open: the engine, the DuckStation `.cht` reader, the host tests (`tests/cheats/`) and the
+  `cheat` script keyword. No cheat code is in `src/` (the only "cheat" hits are upstream GPU tricks
+  such as `iTileCheat` and an unused `CHEATS` define in `src/wii/HidController/global.h`). No commit
+  adds one.
+- Step 2 open: the enabled list per game, the apply at game load and the `Cheats` setting.
+- Step 3 open: the Cheats page. The List row exists (ce8218c7). The Range row and List groups do not
+  (`src/ui/menu/MenuEngine.h` has no Range kind).
+- Step 4 open: patches and overrides, the PCSX and libretro formats, the phase-2 ops.
+- The two projects that had to come first (see "Decided") are done: libogc v3 is the default build
+  since 5.13.0, and the menu forms rebuild is merged (1b4b34ca).
+
+Open: 4 items
+
 **Status (2026-11-03): still nothing built.** No cheat engine or `.cht` reader in `src/wii/` (grep
 for gameshark and `.cht`; no commit adds one). It waits on the List and
 Range rows of `Docs/MENU_PLAN.md`; List exists (ce8218c7), Range does not.
@@ -36,7 +53,7 @@ cheat_format { name; probe(path, head) ; scan(file, add_entry) ; load(entry, pro
   unsupported (no emulator decodes them). A future non-GameShark `Type =` gets its own program op set.
 
 ### 2. The engine (pure C, no libogc: host-testable)
-- Applied once per emulated vblank in `psxcounters.c` beside `frame_counter++` (EndFrame); one
+- Applied once per emulated vblank in `src/core/psxcounters.c` beside `frame_counter++` (EndFrame); one
   branch when nothing is on, so chains/baselines are unchanged.
 - Memory through a small interface (`read8/16/32`, `write8/16/32`) over `psxM` (2 MB, mirrors masked)
   and the scratchpad. A write **only when the value differs**, then `psxCpu->Clear(addr, 1)` so
@@ -81,10 +98,10 @@ List step comes first.
 (CC BY-SA 4.0, PCSX/libretro format, once that format lands). Cheats are per their authors.
 
 ## Steps that each ship
-1. Engine + DuckStation format + host tests + `cheat` script keyword (no menu; Dolphin-proved).
-2. Enabled list + game-load apply + the `Cheats` setting.
-3. Cheats page (after the framework's List/Range rows).
-4. Patches + overrides; PCSX/libretro formats; phase-2 ops.
+1. **[open]** Engine + DuckStation format + host tests + `cheat` script keyword (no menu; Dolphin-proved).
+2. **[open]** Enabled list + game-load apply + the `Cheats` setting.
+3. **[open]** Cheats page (after the framework's List/Range rows).
+4. **[open]** Patches + overrides; PCSX/libretro formats; phase-2 ops.
 
 ## Decided (Monty, 2026-10-11)
 - The Cheats page opens from the Current ISO screen.
