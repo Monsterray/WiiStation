@@ -31,6 +31,7 @@ typedef void* HWND;
 #define CALLBACK
 typedef long (* GPUopen)(unsigned long *, char *, char *);
 long GPU__open(void);
+long GPU__getScreenPic(unsigned char *pMem);   /* src/wii/plugins.c: the save-state picture, 128 x 96 RGB */
 typedef long (* SPUopen)(void);
 long SPU__open(void);
 typedef long (* PADopen)(unsigned long *);

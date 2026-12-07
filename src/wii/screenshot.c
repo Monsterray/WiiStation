@@ -65,7 +65,7 @@ static unsigned char c5(unsigned v)
 /* The share, in percent, of the picture that one colour fills (a sample of the pixels): a
  * picture that is nearly all one colour is what the log line must say, since a screenshot the
  * renderer could not sync is the game's fill and nothing else. */
-static unsigned shot_flat_share(const unsigned char *raw, unsigned w, unsigned h, unsigned long *color)
+static unsigned shot_flat_share(const unsigned char *raw, unsigned w, unsigned h, unsigned lead, unsigned long *color)
 {
 	unsigned long c[8];
 	unsigned n[8], x, y, k, total = 0, best = 0;
@@ -74,7 +74,8 @@ static unsigned shot_flat_share(const unsigned char *raw, unsigned w, unsigned h
 	memset(c, 0, sizeof c);
 	for (y = 0; y < h; y += 3)
 		for (x = 0; x < w; x += 5) {
-			const unsigned char *p = raw + (unsigned long)y * (1 + 3 * w) + 1 + 3 * x;
+			/* lead: bytes before each row's pixels (1 for PNG scanlines, 0 for plain RGB) */
+			const unsigned char *p = raw + (unsigned long)y * (lead + 3 * w) + lead + 3 * x;
 			unsigned long v = ((unsigned long)p[0] << 16) | ((unsigned long)p[1] << 8) | p[2];
 
 			total++;
@@ -203,6 +204,79 @@ unsigned char *screenshot_grab(unsigned *w, unsigned *h)
 	return raw;
 }
 
+/* The displayed picture boxed down to SHOT_THUMB_W x SHOT_THUMB_H, RGB (screenshot.h). Each
+ * output pixel is the average of the VRAM pixels its box covers, cut to 5 bits a channel (the
+ * menu draws it as RGB5A3, and the state file compresses it better). */
+static void shot_thumb_rows(unsigned char *rgb, unsigned sx, unsigned sy, unsigned w, unsigned h, int rgb24)
+{
+	const unsigned char *bytes = (const unsigned char *)psxVuw;
+	unsigned x, y, bx, by;
+
+	for (y = 0; y < SHOT_THUMB_H; y++) {
+		unsigned y0 = y * h / SHOT_THUMB_H, y1 = (y + 1) * h / SHOT_THUMB_H;
+		if (y1 <= y0) y1 = y0 + 1;
+		for (x = 0; x < SHOT_THUMB_W; x++, rgb += 3) {
+			unsigned x0 = x * w / SHOT_THUMB_W, x1 = (x + 1) * w / SHOT_THUMB_W;
+			unsigned r = 0, g = 0, b = 0, n;
+			if (x1 <= x0) x1 = x0 + 1;
+			for (by = y0; by < y1; by++) {
+				const unsigned char *s = bytes + ((sy + by) & 511) * 2048;
+				for (bx = x0; bx < x1; bx++) {
+					if (rgb24) {   /* raw bytes from the VRAM address, as shot_rows */
+						unsigned o = sx * 2 + bx * 3;
+						r += s[o & 2047]; g += s[(o + 1) & 2047]; b += s[(o + 2) & 2047];
+					} else {
+						unsigned o = ((sx + bx) & 1023) * 2, v = s[o] | (s[o + 1] << 8);
+						r += c5(v); g += c5(v >> 5); b += c5(v >> 10);
+					}
+				}
+			}
+			n = (y1 - y0) * (x1 - x0);
+			rgb[0] = c5((r / n) >> 3);
+			rgb[1] = c5((g / n) >> 3);
+			rgb[2] = c5((b / n) >> 3);
+		}
+	}
+}
+
+int screenshot_thumb(unsigned char *rgb)
+{
+	unsigned sx, sy, w, h;
+	int rgb24;
+#ifdef PERF_PROF
+	unsigned flat0 = 0, flat1;
+	unsigned long col0 = 0, col1;
+	int st[4] = { 0, 0, 0, 0 };
+#endif
+
+	if (!psxVuw || !rgb)
+		return -1;
+	shot_geometry(&sx, &sy, &w, &h, &rgb24);
+	if (gpuPlugin == OPEN_GX) {   /* OpenGX keeps its newest pixels in the EFB until a read */
+#ifdef PERF_PROF
+		shot_thumb_rows(rgb, sx, sy, w, h, rgb24);   /* the picture without the sync, for the log */
+		flat0 = shot_flat_share(rgb, SHOT_THUMB_W, SHOT_THUMB_H, 0, &col0);
+#endif
+		gpu_screenshot_sync(sx, sy, rgb24 ? (3 * w + 1) / 2 + 1 : w, h);
+#ifdef PERF_PROF
+		gpu_screenshot_stats(st);
+#endif
+	}
+	shot_thumb_rows(rgb, sx, sy, w, h, rgb24);
+#ifdef PERF_PROF
+	{	/* what the save-state picture came from: flat0 is the same picture without OpenGX's sync */
+		FILE *lf = perf_log_open();
+		flat1 = shot_flat_share(rgb, SHOT_THUMB_W, SHOT_THUMB_H, 0, &col1);
+		if (lf) {
+			fprintf(lf, "statepic: gpu=%d %ux%u at %u,%u rgb24=%d flat=%u%% color=%06lx nosync_flat=%u%% nosync_color=%06lx sync tiles=%d stale=%d missed=%d hist=%d\n",
+			        (int)gpuPlugin, w, h, sx, sy, rgb24, flat1, col1, flat0, col0, st[0], st[1], st[2], st[3]);
+			perf_log_close(lf);
+		}
+	}
+#endif
+	return 0;
+}
+
 /* A PNG file made in one buffer around a deflate stream: buf holds the stream (idat_len bytes)
  * at buf + SHOT_PNG_HEAD; this writes the signature, IHDR and IDAT's header before it and the
  * IDAT CRC and IEND after it. Returns the file's length. */
@@ -271,7 +345,7 @@ int screenshot_save(char *name, unsigned size)
 	shot_peeked = 0;
 	shot_waited_last = 0;
 	shot_rows(raw, w, h, sx, sy, rgb24);
-	flat = shot_flat_share(raw, w, h, &flatcol);
+	flat = shot_flat_share(raw, w, h, 1, &flatcol);
 	if (compress2(out, &outlen, raw, rawlen, Z_BEST_SPEED) != Z_OK)
 		goto done;
 

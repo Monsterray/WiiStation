@@ -21,6 +21,13 @@ int screenshot_save(char *name, unsigned size);
 unsigned char *screenshot_grab(unsigned *w, unsigned *h);
 unsigned long screenshot_png_seal(unsigned char *buf, unsigned long idat_len, unsigned w, unsigned h);
 
+/* The save-state picture (misc.c, GPU__getScreenPic): the displayed picture boxed down to 128 x 96,
+ * 3 bytes a pixel (R, G, B, each a 5-bit value widened to 8), into rgb. With OpenGX the pixels it
+ * drew are copied into psxVuw first, as for a screenshot. Returns 0, or -1 when there is no VRAM. */
+#define SHOT_THUMB_W 128
+#define SHOT_THUMB_H 96
+int screenshot_thumb(unsigned char *rgb);
+
 /* Before the CPU reads all of psxVuw (a VRAM dump): OpenGX keeps its newest pixels in the EFB
  * until a read, so they are copied into psxVuw first. Other renderers draw into psxVuw. */
 void screenshot_sync_vram(void);

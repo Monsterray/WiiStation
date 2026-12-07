@@ -128,7 +128,12 @@ void ConfigurePlugins();
 
 void CALLBACK GPU__makeSnapshot(void) {}
 void CALLBACK GPU__keypressed(int key) {}
-long CALLBACK GPU__getScreenPic(unsigned char *pMem) { return -1; }
+/* The save-state picture: 128 x 96 RGB, 3 bytes a pixel (misc.c SaveState). One body for every
+ * renderer: they all keep the PlayStation's VRAM in psxVuw, screenshot.c knows where each one keeps
+ * the display's place and size, and with OpenGX it copies the GX-drawn pixels into psxVuw first.
+ * 0: pMem holds the picture; -1: none (pMem unchanged). */
+#include "screenshot.h"
+long CALLBACK GPU__getScreenPic(unsigned char *pMem) { return screenshot_thumb(pMem); }
 long CALLBACK GPU__showScreenPic(unsigned char *pMem) { return -1; }
 void CALLBACK GPU__vBlank(int val) {}
 void CALLBACK GPU__getScreenInfo(int *y, int *base_hres) {}
