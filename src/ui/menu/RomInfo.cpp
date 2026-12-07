@@ -108,9 +108,10 @@ void romInfoSystem(char *buf, int len)
 {
 	char bios[48];
 	const bios_file_t *id = &biosPick.id;
-	if (Config.HLE != BIOS_USER_DEFINED)
+	const bool file = Config.HLE == BIOS_USER_DEFINED;   /* a BIOS file: its name needs the row, so no "60 Hz" */
+	if (!file)
 		snprintf(bios, sizeof bios, "HLE BIOS");
-	else if (biosPick.kind == BIOS_PICK_MISSING)                    /* "NTSC, 60 Hz, no BIOS file" */
+	else if (biosPick.kind == BIOS_PICK_MISSING)                    /* "NTSC, no BIOS file" */
 		snprintf(bios, sizeof bios, "no BIOS file");
 	else if (id->kind == BIOS_ID_KNOWN)                             /* "SCPH-5501 v3.0 (USA)" */
 		snprintf(bios, sizeof bios, "%s v%s (%s)", id->model, id->version, bios_region_name(id->region));
@@ -121,7 +122,9 @@ void romInfoSystem(char *buf, int len)
 	else                                                            /* the game's own, not identified */
 		snprintf(bios, sizeof bios, "%s", biosFileName);
 	if (forceNTSC == FORCENTSC_ENABLE && Config.PsxType)
-		snprintf(buf, len, "PAL, forced to NTSC, %s", bios);
+		snprintf(buf, len, file ? "PAL as NTSC, %s" : "PAL, forced to NTSC, %s", bios);
+	else if (file)                                                  /* "NTSC, SCPH-5501 v3.0 (USA)" */
+		snprintf(buf, len, "%s, %s", Config.PsxType ? "PAL" : "NTSC", bios);
 	else
 		snprintf(buf, len, "%s, %s", Config.PsxType ? "PAL, 50 Hz" : "NTSC, 60 Hz", bios);
 }
