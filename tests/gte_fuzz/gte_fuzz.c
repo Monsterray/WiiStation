@@ -136,13 +136,17 @@ int main(int argc, char **argv)
 			}
 		}
 	}
+	int total = 0, differ = 0;
 	for (r = 0; r < 64; r++) {
 		int i;
 		if (!cases[r]) continue;
+		total += cases[r]; differ += bad[r];
 		printf("%-6s %2d/%2d differ", names[r], bad[r], cases[r]);
 		for (i = 0; i < 64; i++)
 			if (regbad[r][i]) printf(" %s%d:%d", i < 32 ? "d" : "c", i & 31, regbad[r][i]);
 		printf("\n");
 	}
-	return 0;
+	/* exit status: 0 = every case matches the real PS1, 1 = some differ, 2 = no case read (a wrong log) */
+	printf("gte_fuzz %s: %d cases, %d differ\n", lr ? "l" : "i", total, differ);
+	return !total ? 2 : differ ? 1 : 0;
 }
