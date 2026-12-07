@@ -33,8 +33,10 @@ tree a release ships (`release/sd`) and where the build writes: [Docs/reference/
 
 | Check | Command | Needs |
 | --- | --- | --- |
+| **Every host test below, at once** (about 13 s; one line per suite, the skips with their reasons) | `bash tests/run_all.sh` | Python, a C compiler; WSL or Linux for the achievements tests |
 | Line endings and `.gitattributes` coverage | `python -m unittest tests/test_line_endings.py` | Python |
-| Host tests | the `cc ...` line at the top of each `tests/*_test.c` (e.g. `cc -O2 -o dither_test tests/dither_test.c && ./dither_test`) | a C compiler |
+| Host tests (`wsx.sh build` runs them first) | `sh tests/menu_engine/run.sh [SUITE...]`; one test alone: the `cc ...` line at the top of each `tests/*_test.c` | a C compiler |
+| Achievements tests (ASan, UBSan) | `bash scripts/test-achievements.sh` | gcc or clang on Linux or in WSL |
 | Bench script tests | `python -m unittest discover -s tests -p "*_test.py"` | Python |
 | No workstation paths in tracked files | `python -m unittest tests/test_workstation_paths.py` (run as a script, it lists the findings) | Python, git |
 | Dolphin chain (many games, one boot) | `bash scripts/wsx.sh chain NAME scripts/chains/smoke.txt --secs 400` | Dolphin |

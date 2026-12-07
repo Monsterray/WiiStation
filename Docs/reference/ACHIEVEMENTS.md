@@ -435,6 +435,7 @@ semantics of conditions under the core's `-Ofast` flags.
 
 The host tests need a Linux C toolchain with ASan and UBSan. On this Windows machine, run them
 in WSL. Git Bash's `cc` has no C headers, and clang on Windows has no POSIX `mkdir`.
+`bash tests/run_all.sh` does this by itself, with the other host tests.
 
 ```sh
 wsl.exe -e bash -lc "cd <repo> && bash scripts/test-achievements.sh"
