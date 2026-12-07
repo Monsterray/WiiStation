@@ -288,6 +288,7 @@ static void listPick(void *, int index)
 	case eng::LROW_OPTION:
 		if (ce.flags & CHEAT_F_RANGE)
 		{
+			st.focus = index;		/* Done comes back to this row (valueDone) */
 			valueOpen(lr->entry);
 			return;
 		}
@@ -595,8 +596,10 @@ static void valueDone()
 		ce.value = vValue;
 		setCheat(valueEntry, true);
 	}
+	/* refresh, not relayout: the page's default focus becomes the Value row (st.focus), which Done (an A
+	 * press, so no Back memory) lands on; it used to be the row focused when the page opened */
+	view->refresh();
 	pMenuContext->setActiveFrame(MenuContext::FRAME_CHEATS);
-	view->relayout();
 }
 
 static void valueAct(void *, int row, int slot)
