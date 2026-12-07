@@ -98,9 +98,11 @@ t_ws_file() {
 	mkdir "$d/w" && "$d/t" "$d/w"
 }
 
-# The BIOS pick at a game load (src/wii/bios_pick.c) on a fake BIOS folder: regions, fallbacks, the game's own BIOS.
+# The BIOS pick at a game load (src/wii/bios_pick.c) and the files known by content (src/wii/bios_id.c, rcheevos' MD5,
+# a cache written with ws_file.c) on a fake BIOS folder: regions, priorities, fallbacks, the cache, the game's own BIOS.
 t_bios_pick() {
-	"$cc" $CF -o "$d/t" "$root/tests/bios_pick_test.c" "$root/src/wii/bios_pick.c" || nobuild
+	"$cc" $CF -I"$root/tests/host/shim" -o "$d/t" "$root/tests/bios_pick_test.c" "$root/src/wii/bios_pick.c" \
+		"$root/src/wii/bios_id.c" "$root/src/wii/ws_file.c" "$root/deps/rcheevos/src/util/md5.c" || nobuild
 	mkdir "$d/w" && "$d/t" "$d/w"
 }
 

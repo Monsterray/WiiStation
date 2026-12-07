@@ -1,6 +1,6 @@
-/* The BIOS file of the game that loads (Docs/plans/BIOS_SELECT.md): the order is bios_pick.c's, by the disc's
- * region. biosFileInit (GamecubeMain.cpp) calls GetGameBios at every game load, after CheckCdrom: CdromId and
- * Config.PsxType are the new disc's. */
+/* The BIOS file of the game that loads (Docs/plans/BIOS_SELECT.md): the folder's files known by their content
+ * (bios_id.c), the order bios_pick.c's, by the disc's region. biosFileInit (GamecubeMain.cpp) calls GetGameBios at
+ * every game load, after CheckCdrom: CdromId and Config.PsxType are the new disc's. */
 #include <stdio.h>
 #include <string.h>
 
@@ -9,7 +9,7 @@
 #include "bios_pick.h"
 
 char biosFileName[64];   /* the chosen file's name (ISO Info) */
-bios_pick_t biosPick;    /* the choice and its reason (RomInfo.cpp) */
+bios_pick_t biosPick;    /* the choice, what the file is and why (RomInfo.cpp) */
 extern char CdromId[10];
 extern "C" void SysPrintf(const char *fmt, ...);   /* GamecubeMain.cpp: tty.log in debug builds */
 
@@ -22,16 +22,40 @@ static int biosExists(const char *path)
 	return 1;
 }
 
+static void biosLog(const char *line)
+{
+	SysPrintf("%s\n", line);
+}
+
+static bios_file_t biosFiles[BIOS_ID_FILES];
+
+static int biosScan(const char *dir)
+{
+	int hashed;
+	bios_log = biosLog;
+	int n = bios_scan(dir, biosFiles, BIOS_ID_FILES, &hashed);
+	if (hashed)
+		SysPrintf("BIOS folder: %d BIOS file%s, %d read and hashed\n", n, n == 1 ? "" : "s", hashed);
+	return n;
+}
+
+/* A usable BIOS in dir, whatever its name (SettingsFrame.cpp's checkBiosExists) */
+int biosFolderUsable(const char *dir)
+{
+	return biosScan(dir) > 0;
+}
+
 /* "/<file>", to append to the BIOS folder's path */
 const char *GetGameBios(const char *biosPath, const char *fileName)
 {
 	static char tail[sizeof biosPick.file + 1];
-	char line[160];
+	char line[200];
 	int region = bios_disc_region(CdromId, Config.PsxType == PSX_TYPE_PAL);
 	/* NTSC forced: a PAL disc runs as an NTSC one, with an NTSC BIOS (as before the region pick) */
 	if (region == BIOS_REGION_E && forceNTSC == FORCENTSC_ENABLE)
 		region = BIOS_REGION_U;
-	bios_pick(biosPath, fileName, region, biosExists, &biosPick);
+	const int n = biosScan(biosPath);
+	bios_pick(biosPath, fileName, region, biosExists, biosFiles, n, &biosPick);
 	snprintf(biosFileName, sizeof biosFileName, "%s", biosPick.file);
 	snprintf(tail, sizeof tail, "/%s", biosPick.file);
 	bios_pick_reason(&biosPick, line, sizeof line);

@@ -337,19 +337,22 @@ static void setBiosDevice(int device)
 		restartGame();
 }
 
+int biosFolderUsable(const char *dir);   /* biosSelect.cpp */
+
+/* A usable BIOS in the device's BIOS folder, whatever its name: 0, else FILE_BROWSER_ERROR_NO_FILE */
 int checkBiosExists(int testDevice)
 {
 	fileBrowser_file testFile;
 	memset(&testFile, 0, sizeof(fileBrowser_file));
 
 	biosFile_dir = (testDevice == BIOSDEVICE_SD) ? &biosDir_libfat_Default : &biosDir_libfat_USB;
-	sprintf(&testFile.name[0], "%s/SCPH1001.BIN", &biosFile_dir->name[0]);
+	snprintf(&testFile.name[0], sizeof testFile.name, "%s", &biosFile_dir->name[0]);
 	biosFile_readFile  = fileBrowser_libfat_readFile;
 	biosFile_open      = fileBrowser_libfat_open;
 	biosFile_init      = fileBrowser_libfat_init;
 	biosFile_deinit    = fileBrowser_libfat_deinit;
 	biosFile_init(&testFile);  //initialize the bios device (it might not be the same as ISO device)
-	return biosFile_open(&testFile);
+	return biosFolderUsable(biosFile_dir->name) ? 0 : FILE_BROWSER_ERROR_NO_FILE;
 }
 
 /* A BIOS on SD or USB: without the file, HLE stays. */

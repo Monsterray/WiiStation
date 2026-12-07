@@ -106,15 +106,20 @@ const char *romInfoSerial(void)
 
 void romInfoSystem(char *buf, int len)
 {
-	char bios[40];
-	const bool user = Config.HLE == BIOS_USER_DEFINED;
-	const int name = (int)strcspn(biosPick.file, ".");   /* "SCPH1001": the note needs the room */
-	if (user && biosPick.kind == BIOS_PICK_MISSING)          /* "NTSC, 60 Hz, SCPH1000 missing" */
-		snprintf(bios, sizeof bios, "%.*s missing", name, biosPick.file);
-	else if (user && biosPick.kind == BIOS_PICK_OTHER)       /* another region's: "SCPH1001 (USA)" */
-		snprintf(bios, sizeof bios, "%.*s (%s)", name, biosPick.file, bios_region_name(biosPick.bios_region));
-	else
-		snprintf(bios, sizeof bios, "%s", user ? biosFileName : "HLE BIOS");
+	char bios[48];
+	const bios_file_t *id = &biosPick.id;
+	if (Config.HLE != BIOS_USER_DEFINED)
+		snprintf(bios, sizeof bios, "HLE BIOS");
+	else if (biosPick.kind == BIOS_PICK_MISSING)                    /* "NTSC, 60 Hz, no BIOS file" */
+		snprintf(bios, sizeof bios, "no BIOS file");
+	else if (id->kind == BIOS_ID_KNOWN)                             /* "SCPH-5501 v3.0 (USA)" */
+		snprintf(bios, sizeof bios, "%s v%s (%s)", id->model, id->version, bios_region_name(id->region));
+	else if (id->kind == BIOS_ID_STRING && id->region >= 0)         /* not a known dump: "BIOS v4.1 (Europe)" */
+		snprintf(bios, sizeof bios, "BIOS v%s (%s)", id->version, bios_region_name(id->region));
+	else if (biosPick.kind == BIOS_PICK_UNKNOWN)                    /* "unknown BIOS" */
+		snprintf(bios, sizeof bios, "unknown BIOS");
+	else                                                            /* the game's own, not identified */
+		snprintf(bios, sizeof bios, "%s", biosFileName);
 	if (forceNTSC == FORCENTSC_ENABLE && Config.PsxType)
 		snprintf(buf, len, "PAL, forced to NTSC, %s", bios);
 	else

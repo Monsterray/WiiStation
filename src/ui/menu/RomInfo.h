@@ -15,7 +15,7 @@ void romInfoDisc(char *buf, int len);           /* "SCUS-94228, label SPYRO"; "S
 void romInfoImage(char *buf, int len);          /* "CUE, 1 track, 630 MB" */
 const char *romInfoSerial(void);                /* CdromId ("SCUS94228", the cover pack's form), or "" when there is none */
 void romInfoSystem(char *buf, int len);         /* "NTSC, 60 Hz, HLE BIOS"; "PAL, forced to NTSC, HLE BIOS";
-                                                   another region's BIOS "NTSC, 60 Hz, SCPH1001 (USA)"; none "NTSC, 60 Hz, SCPH1000 missing" */
+                                                   a BIOS file "NTSC, 60 Hz, SCPH-5501 v3.0 (USA)"; none "NTSC, 60 Hz, no BIOS file" */
 void romInfoCards(char *buf, int len);          /* "Per game (SCUS-94228)", "Shared", "Off" */
 void romInfoSettings(char *buf, int len);       /* "Global" or "This Game (SCUS94228.ini)" */
 void romInfoFixes(char *buf, int len);          /* the automatic fixes for this game */
