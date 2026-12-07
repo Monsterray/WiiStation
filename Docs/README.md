@@ -32,6 +32,7 @@ Every doc in this folder, by kind. `tests/docs_links_test.py` checks that each l
 | Doc | What it covers |
 |---|---|
 | [SOURCE_LAYOUT](reference/SOURCE_LAYOUT.md) | Which folder holds what; the one helper for each job |
+| [MENU_SYSTEM](reference/MENU_SYSTEM.md) | How the menu is built: the layers, one frame, how to add a row or a page, where input, fonts, textures and translations live |
 | [BACKENDS](reference/BACKENDS.md) | Where each CPU, GPU, sound, CD, pad and font backend plugs in |
 | [MEMORY_MAP](reference/MEMORY_MAP.md) | The Wii's memory and what WiiStation puts where |
 | [LOCKED_CACHE](reference/LOCKED_CACHE.md) | The locked cache |

@@ -8,7 +8,8 @@ Part 2: migration steps 1-6; Part 3: pieces 1-3).
 Part 1 was built as Docs/plans/MENU_FORMS_PLAN.md steps 1-12, merged to develop (last merge 1b4b34ca).
 The Range row (`ROW_RANGE`, `rangeStep`) and List groups with option rows (`groupRows`, `ListItem::depth` and
 `value`) are in the engine since try/menu-next, with host tests (`tests/menu_engine_test.cpp` testStdRange,
-testListGroups). No page uses them yet: the cheats page is their first named user.
+testListGroups). No page uses them yet: the cheats page is their first named user. How the menu is built:
+Docs/reference/MENU_SYSTEM.md.
 
 - Part 1 step 1 partly: the menu's per-frame CPU on a Wii was never measured.
 - Part 2 step 4 partly: the cheats list (Docs/plans/CHEATS_PLAN.md, nothing built) and the save-state slots as a
