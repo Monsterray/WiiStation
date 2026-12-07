@@ -23,6 +23,7 @@
 #include <ogc/lwp_heap.h>
 
 #include "IPLFont.h"
+#include "wide_text.h"
 #include "../../wii/MEM2.h"
 extern "C" {
 #include "../../wii/mem2_manager.h"
@@ -446,19 +447,10 @@ void IplFont::setColor(GXColor* fontColorPtr)
     fontColor.a = fontColorPtr->a;
 }
 
+/* A heap copy the caller keeps (blankChar); a text drawn or measured uses wide_text_get, no heap block */
 __inline wchar_t* IplFont::charToWideChar(char* strChar) {
-    wchar_t *strWChar = new wchar_t[strlen(strChar) + 1];
-
-    size_t bt = mbstowcs(strWChar, strChar, strlen(strChar));
-    if (bt != (size_t)-1) {
-        strWChar[bt] = (wchar_t)'\0';
-        return strWChar;
-    }
-
-    wchar_t *tempDest = strWChar;
-    while((*tempDest++ = *strChar++));
-
-    return strWChar;
+    const size_t len = strlen(strChar);
+    return wide_text_convert(new wchar_t[len + 1], strChar, len);
 }
 
 __inline wchar_t* IplFont::charToWideChar(const char* strChar) {
@@ -469,7 +461,7 @@ __inline u8* IplFont::getCharPngBuf(const wchar_t wChar) {
     std::map<wchar_t, u8*>::iterator iter = charPngBufMap.find(wChar);
     if (iter != charPngBufMap.end())
     {
-        return (u8*)(charPngBufMap[wChar]);
+        return iter->second;
     }
     else
     {
@@ -481,7 +473,7 @@ __inline int IplFont::getCharCode(const wchar_t wChar) {
     std::map<wchar_t, int>::iterator iter = charCodeMap.find(wChar);
     if (iter != charCodeMap.end())
     {
-        return charCodeMap[wChar];
+        return iter->second;
     }
     else
     {
@@ -699,21 +691,23 @@ bool IplFont::inkSpan(const wchar_t *txt, float scale, float &left, float &right
 
 void IplFont::drawString(int x, int y, char *string, float scale, bool centered)
 {
+    /* One conversion per draw, on the stack (wide_text.h): the centring below measures the same text */
+    wide_text wt;
+    const wchar_t *utf8Txt = wide_text_get(&wt, gettext(string));
+
     if(centered)
     {
         int strHeight = this->getStringHeight(string, scale);
-        int strWidth = this->getStringWidth(string, scale);
+        int strWidth = this->wideWidth(utf8Txt, scale);
         float inkL, inkR;
-        wchar_t *w = charToWideChar(gettext(string));
 
         /* Centre the ink, not the advance box: the width above counts 5 units of slack and the
          * spacing after the last letter, and each glyph sits in its cell with a left bearing, so
          * the ink of a label centred on x landed 1.5 to 3 px left of x (tests/menu_text_center.py) */
-        if (inkSpan(w, scale, inkL, inkR))
+        if (inkSpan(utf8Txt, scale, inkL, inkR))
             x = (int)((float)x - (inkL + inkR) / 2.0f + 0.5f);
         else
             x = (int) x - strWidth/2;
-        delete[] w;
         y = (int) y - strHeight/2;
     }
 
@@ -729,9 +723,6 @@ void IplFont::drawString(int x, int y, char *string, float scale, bool centered)
      * advance of every glyph dropped up to a pixel each (at 1.3 an "a" moved 16 for 16.9), so
      * the gaps between letters differed from pair to pair and some looked like spaces. */
     float pen = (float)x;
-
-    wchar_t *utf8Txt = charToWideChar(gettext(string));
-    wchar_t *tmpPtr = utf8Txt;
 
     /* All printable ASCII: one texture load, then one GX_Begin for the whole string (the
      * load stays outside Begin/End: AGENTS.md). Anything else, such as CJK text, takes the
@@ -749,7 +740,7 @@ void IplFont::drawString(int x, int y, char *string, float scale, bool centered)
         if (n > 0 && drawSmall(x, y, utf8Txt, n, scale))
         {
             PERF_INC(menu_small);
-            delete[] tmpPtr;
+            wide_text_free(&wt);
             return;
         }
         if (n > 0 && scale < 1.0f)
@@ -788,7 +779,7 @@ void IplFont::drawString(int x, int y, char *string, float scale, bool centered)
             }
             GX_End();
         }
-        delete[] tmpPtr;
+        wide_text_free(&wt);
         return;
     }
 
@@ -823,7 +814,7 @@ void IplFont::drawString(int x, int y, char *string, float scale, bool centered)
         utf8Txt++;
     }
 
-    delete[] tmpPtr;
+    wide_text_free(&wt);
 }
 
 int IplFont::drawStringWrap(int x, int y, char *string, float scale, bool centered, int maxWidth, int lineSpacing)
@@ -910,16 +901,12 @@ int IplFont::drawStringWrap(int x, int y, char *string, float scale, bool center
 void IplFont::drawStringAtOrigin(char *string, float scale)
 {
     int x0, y0, x = 0;
-    wchar_t *utf8Txt = charToWideChar(gettext(string));
-    wchar_t *tmpPtr = utf8Txt;
-    while (*utf8Txt)
-    {
-        x += this->getCharCode(*utf8Txt);
-        utf8Txt++;
-    }
+    wide_text wt;
+    for (const wchar_t *w = wide_text_get(&wt, gettext(string)); *w; w++)
+        x += this->getCharCode(*w);
     x0 = (int) -x / 2;
     y0 = (int) -CH_FONT_HEIGHT / 2;
-    delete[] tmpPtr;
+    wide_text_free(&wt);
 
     drawString(x0, y0, string, scale, false);
 }
@@ -927,16 +914,17 @@ void IplFont::drawStringAtOrigin(char *string, float scale)
 /* Must match drawString's advance, or centred text lands off centre. */
 int IplFont::getStringWidth(char *string, float scale)
 {
-    int strWidth = 0;
-    wchar_t *utf8Txt = charToWideChar(gettext(string));
-    wchar_t *tmpPtr = utf8Txt;
-    while(*utf8Txt)
-    {
-        strWidth += this->getCharCode(*utf8Txt) + 1;
-        utf8Txt++;
-    }
-    delete[] tmpPtr;
+    wide_text wt;
+    const int w = wideWidth(wide_text_get(&wt, gettext(string)), scale);
+    wide_text_free(&wt);
+    return w;
+}
 
+int IplFont::wideWidth(const wchar_t *txt, float scale)
+{
+    int strWidth = 0;
+    for (; *txt; txt++)
+        strWidth += this->getCharCode(*txt) + 1;
     return (int)((strWidth + 5) * scale);
 }
 

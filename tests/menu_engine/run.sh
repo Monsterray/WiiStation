@@ -57,6 +57,12 @@ t_text_fit() {
 	"$d/t" "$font"
 }
 
+# The font's text conversion on the stack (src/ui/libgui/wide_text.h) against the new[] copy it replaced.
+t_wide_text() {
+	"$cc" $CF -o "$d/t" "$root/tests/wide_text_test.c" || nobuild
+	"$d/t"
+}
+
 t_menu_engine() {
 	"$cxx" -std=c++11 -Wall -Wextra -Wno-unused-parameter -O0 -o "$d/t" \
 		"$root/tests/menu_engine_test.cpp" "$root/src/ui/menu/MenuEngine.cpp" "$tfo" || nobuild
@@ -443,7 +449,7 @@ t_container_ab() {
 	return $crc
 }
 
-SUITES="text_fit menu_engine menu_pages explorer_info recent_list ws_file bios_pick mcd_io ws_paths button_files cover_index
+SUITES="text_fit wide_text menu_engine menu_pages explorer_info recent_list ws_file bios_pick mcd_io ws_paths button_files cover_index
 disc_serial cd_boot cd_formats focus_marks seats pointer_art next_disc m3u cdimg_util cdimg_util_posix psx_analog
 psx_trigger hid_layout sub_cache smb_cache config_parse players_recent dither gte_divider gte_fuzz texinval xa_zigzag
 clut_key cover_art resample menu_text_center disc_serial_py release_skeleton container_ab"

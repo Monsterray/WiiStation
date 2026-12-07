@@ -59,6 +59,7 @@ private:
     int getCharCode(const wchar_t wChar);
     void releaseFontMem(void);
     bool inkSpan(const wchar_t *txt, float scale, float &left, float &right);
+    int wideWidth(const wchar_t *txt, float scale);   /* getStringWidth of a converted text */
 
 	u16 frameWidth;
 	GXTexObj fontTexObj;
