@@ -11,32 +11,38 @@ Tags (a row's second field):
   play   the play build (PERF_PLAY) writes it in debuglogs/ (WS_DEBUG_DIR, src/wii/ws_paths.h), not at the root
   kept   the play build keeps it across boots, so a run does not empty it
 Numbered series (vtl_01.bin ...) are in SERIES. Standard library only: the bench bundles copy this file.
+
+Order: names(tag) and series(tag) give table order, except for a tag written TAG:N, which gives the order of the
+N (give every row of such a tag an N). The tools work through their lists one file at a time, so the order is
+behavior: the bench scripts restore autoboot.txt FIRST (bench:1: if a later restore fails and raises, the bench
+chain must not stay on the card for the next HBC start), and wii_lab.py fetches the small hb.log first from a Wii
+that just failed (fail:1). tests/result_files_test.py pins every list.
 """
 import re
 
-RESULT_FILES = [   # (name, tags): in the order wii_lab.py asks for them
-    ("perf.log", "sd lab fail bench clean"),
+RESULT_FILES = [   # (name, tags): in the order wii_lab.py asks for them (lab)
+    ("perf.log", "sd:1 lab fail:5 bench:2 clean"),
     ("menu.log", "lab clean"),
-    ("menu_crumb.log", "lab fail clean"),
-    ("vramio.log", "sd lab bench clean play"),
-    ("ptrace.log", "sd lab bench clean play"),
-    ("atrace.log", "sd lab bench clean play"),
-    ("lab.log", "lab fail clean"),
-    ("tty.log", "sd lab fail bench clean play"),
-    ("dvd.log", "lab fail clean play kept"),
-    ("hb.log", "lab fail bench clean play kept"),
-    ("xfb.bin", "sd lab clean"),        # a "dump <vblank>": the TV picture and VRAM then
-    ("vram.bin", "sd lab clean play"),
-    ("players.ini", "sd"),              # the seats the Players menu wrote when it closed
-    ("usbpad.log", "sd"),               # the USB Pad Test page's log (scripts/usbpad_read.py)
-    ("padtrace.csv", "sd bench clean play"),
-    ("pcring.log", "sd clean"),         # the interpreter's PC ring (psxinterpreter.c)
-    ("emu.log", "bench clean"),
-    ("crumb.log", "bench"),             # perf_prof.c's breadcrumbs ("crumbs" in an input script)
+    ("menu_crumb.log", "lab fail:6 clean"),
+    ("vramio.log", "sd:4 lab bench:7 clean play"),
+    ("ptrace.log", "sd:2 lab bench:5 clean play"),
+    ("atrace.log", "sd:8 lab bench:6 clean play"),
+    ("lab.log", "lab fail:3 clean"),
+    ("tty.log", "sd:7 lab fail:4 bench:3 clean play"),
+    ("dvd.log", "lab fail:2 clean play kept"),
+    ("hb.log", "lab fail:1 bench:10 clean play kept"),
+    ("xfb.bin", "sd:9 lab clean"),      # a "dump <vblank>": the TV picture and VRAM then
+    ("vram.bin", "sd:11 lab clean play"),
+    ("players.ini", "sd:3"),            # the seats the Players menu wrote when it closed
+    ("usbpad.log", "sd:5"),             # the USB Pad Test page's log (scripts/usbpad_read.py)
+    ("padtrace.csv", "sd:6 bench:8 clean play"),
+    ("pcring.log", "sd:10 clean"),      # the interpreter's PC ring (psxinterpreter.c)
+    ("emu.log", "bench:4 clean"),
+    ("crumb.log", "bench:9"),           # perf_prof.c's breadcrumbs ("crumbs" in an input script)
     ("smbtrace.log", "clean"),
     ("quit.log", "clean"),
     # run inputs and stale files
-    ("autoboot.txt", "bench clean"),
+    ("autoboot.txt", "bench:1 clean"),  # bench:1: restored before anything else (see Order above)
     ("autoboot.txt.disabled", "clean"),
     ("autoinput.txt", "clean"),
     ("crashtest.txt", "clean"),
@@ -46,28 +52,43 @@ RESULT_FILES = [   # (name, tags): in the order wii_lab.py asks for them
 
 # (prefix, last number, misses that end it, tags): PREFIX_01.bin ... PREFIX_<last>.bin, one per chained game
 SERIES = [
-    ("vtl", 64, 1, "sd bench clean"),    # per-vblank timelines (scripts/vtl_view.py)
-    ("vsig", 64, 1, "sd bench clean"),   # per-vblank guest signatures (scripts/vsig_cmp.py)
+    ("vtl", 64, 1, "sd bench:2 clean"),  # per-vblank timelines (scripts/vtl_view.py)
+    ("vsig", 64, 1, "sd bench:3 clean"), # per-vblank guest signatures (scripts/vsig_cmp.py)
     ("frm", 64, 1, "sd"),                # presented frames (gate and cov builds; scripts/abcmp.py)
     ("cov", 64, 3, "sd"),                # block coverage (PROBES=cov; a game that failed to load leaves a gap)
     ("aq", 64, 1, "sd clean"),           # the output driver's requests (scripts/aq_cmp.py)
     ("xfb", 99, 1, "sd clean"),          # "xfb <vblank>" TV pictures (scripts/xfb2png.py)
     ("hprof", 16, 1, "sd clean"),        # sampling profiles (PROBES=hprof; scripts/hprof_view.py)
-    ("vram", 64, 1, "sd bench clean"),   # per-game VRAM snapshots (PadTest DX matrix, perf_prof.c)
+    ("vram", 64, 1, "sd bench:1 clean"), # per-game VRAM snapshots (PadTest DX matrix, perf_prof.c)
 ]
 
 # The play build's debuglogs/ also holds the numbered and tagged dumps: these patterns besides the "play" names
 PLAY_PATTERNS = [r"xfb.*\.bin", r"vram_[gd].*\.bin", r"vtl_\d\d\.bin", r"vsig_\d\d\.bin"]
 
 
+def _rank(tags, tag):
+    """None when TAGS lacks TAG; else its N of TAG:N, 0 for a plain TAG."""
+    for t in tags.split():
+        name, _, n = t.partition(":")
+        if name == tag:
+            return int(n) if n else 0
+    return None
+
+
+def _ordered(rows, tag):
+    """The rows (key, tags) with TAG: by their TAG:N, table order between equal ones (see Order)."""
+    hits = [(_rank(tags, tag), i, key) for i, (key, tags) in enumerate(rows) if _rank(tags, tag) is not None]
+    return [key for _, _, key in sorted(hits)]
+
+
 def names(tag):
-    """The single files with TAG, in table order."""
-    return [n for n, tags in RESULT_FILES if tag in tags.split()]
+    """The single files with TAG (see Order)."""
+    return _ordered(RESULT_FILES, tag)
 
 
 def series(tag):
-    """[(prefix, last, misses)] of the numbered series with TAG."""
-    return [(p, last, miss) for p, last, miss, tags in SERIES if tag in tags.split()]
+    """[(prefix, last, misses)] of the numbered series with TAG (see Order)."""
+    return _ordered([((p, last, miss), tags) for p, last, miss, tags in SERIES], tag)
 
 
 def bench_names(games):
