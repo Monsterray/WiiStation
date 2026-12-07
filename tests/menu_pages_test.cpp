@@ -294,6 +294,238 @@ static void checkFocusGraph(const Page &p, const Layout &lay, const char *name)
 	}
 }
 
+/* ---- Focus sense: does each move go where a person expects? ----
+ * checkFocusGraph proves the links are complete; these rules judge where each one lands, on the laid-out
+ * rectangles (box centres; two boxes are on one visual line when they overlap vertically by half the
+ * smaller height):
+ *  a. a move goes its way: Down lands below the source (Up above, Left left, Right right), unless it is a
+ *     wrap, and a wrap is only allowed when nothing lies that way (on the line for Left/Right);
+ *  b. Left/Right stay on the line while a control lies that way on it, and take the nearest one;
+ *  c. Up/Down land on the nearest line that way (a line in between whose control is no further to the side
+ *     than the target counts as skipped), and on it on the control nearest under the source (on a
+ *     FOCUS_ROWS page the kept column passes too);
+ *  d. a wrap goes to the far end of the same line (Left/Right) or column (Up/Down);
+ *  e. a tab row: Up from the first row reaches a tab, Down from a tab reaches the first row (and rule c
+ *     picks the control there).
+ * Each break is printed as "SENSE page | source | dir | target | rule" and counted; the suite does not
+ * fail on them (FOCUS_SENSE_STRICT=1 does). FOCUS_DUMP=FILE appends every checked page's rectangles and
+ * links for scripts/focus_map.py. */
+static int senseCount, sensePages;
+static const char *const DIR_NAME[DIR_COUNT] = { "Up", "Down", "Left", "Right" };
+static FILE *focusDump;
+
+static float cxOf(const Control &c) { return c.rect.x + c.rect.w * 0.5f; }
+static float cyOf(const Control &c) { return c.rect.y + c.rect.h * 0.5f; }
+static const char *txtOf(const Control &c) { return c.text && *c.text ? c.text : "(no text)"; }
+
+static bool onLine(const Control &a, const Control &b)
+{
+	const float top = a.rect.y > b.rect.y ? a.rect.y : b.rect.y;
+	const float bot = a.rect.y + a.rect.h < b.rect.y + b.rect.h ? a.rect.y + a.rect.h : b.rect.y + b.rect.h;
+	const float h = a.rect.h < b.rect.h ? a.rect.h : b.rect.h;
+	return bot - top >= 0.5f * h;
+}
+
+/* signed distance of b's centre from a's along d */
+static float alongOf(int d, const Control &a, const Control &b)
+{
+	const float dx = cxOf(b) - cxOf(a), dy = cyOf(b) - cyOf(a);
+	return d == DIR_UP ? -dy : d == DIR_DOWN ? dy : d == DIR_LEFT ? -dx : dx;
+}
+
+/* the horizontal gap between two boxes (0 when their x ranges overlap) */
+static float hGap(const Control &a, const Control &b)
+{
+	if (b.rect.x >= a.rect.x + a.rect.w) return b.rect.x - (a.rect.x + a.rect.w);
+	if (a.rect.x >= b.rect.x + b.rect.w) return a.rect.x - (b.rect.x + b.rect.w);
+	return 0.0f;
+}
+
+/* b is nearer under (over) s than t is: a box that overlaps s's x range beats one that does not, and
+ * of two that do not, the smaller gap wins (by more than a pixel) */
+static bool closerUnder(const Control &s, const Control &t, const Control &b)
+{
+	const float gt = hGap(s, t), gb = hGap(s, b);
+	if (gt == 0.0f) return false;
+	if (gb == 0.0f) return true;
+	return gb < gt - 1.0f;
+}
+
+/* index of c among the focusable controls on its line, left to right, and how many there are */
+static int lineIndex(const Layout &lay, int c, int *n)
+{
+	int k = 0, m = 0;
+	for (int j = 0; j < lay.n; j++) {
+		if (!lay.c[j].focusable || !onLine(lay.c[c], lay.c[j]) || (lay.c[j].role == ROLE_TAB) != (lay.c[c].role == ROLE_TAB))
+			continue;
+		m++;
+		if (cxOf(lay.c[j]) < cxOf(lay.c[c]) - 0.5f) k++;
+	}
+	*n = m;
+	return k;
+}
+
+static bool byHand(const Page &p, const Layout &lay, int s, int d)
+{
+	for (int o = 0; o < p.nOverrides; o++)
+		if (p.overrides[o].row == lay.c[s].row && p.overrides[o].slot == lay.c[s].slot && p.overrides[o].dir == d && lay.c[s].row >= 0)
+			return true;
+	for (int o = 0; o < p.nFreeLinks; o++)
+		if (p.freeLinks[o].dir == d && p.freeLinks[o].from >= 0 && p.freeLinks[o].from < p.nFreeButtons && lay.freeCtl[p.freeLinks[o].from] == s)
+			return true;
+	return false;
+}
+
+static void sense(const Page &p, const Layout &lay, const char *page, int s, int d, int t, const char *rule)
+{
+	senseCount++;
+	printf("SENSE %s | '%s' | %s | '%s' | %s%s\n", page, txtOf(lay.c[s]), DIR_NAME[d], t >= 0 ? txtOf(lay.c[t]) : "-",
+	       rule, byHand(p, lay, s, d) ? " (link set by hand)" : "");
+	if (focusDump)
+		fprintf(focusDump, "V\t%d\t%d\t%s\n", s, d, rule);
+}
+
+/* Is t the control a person expects on its line, coming from s? Nearest under the source, or on a
+ * FOCUS_ROWS page the kept column. */
+static bool goodLanding(const Page &p, const Layout &lay, int s, int t, int d, bool wrap)
+{
+	const Control &S = lay.c[s], &T = lay.c[t];
+	for (int j = 0; j < lay.n; j++) {
+		const Control &B = lay.c[j];
+		if (j == s || j == t || !B.focusable || !onLine(B, T) || (B.role == ROLE_TAB) != (T.role == ROLE_TAB))
+			continue;
+		if (!wrap && alongOf(d, S, B) <= 1.0f)
+			continue;
+		if (closerUnder(S, T, B)) {
+			int ns, nt;
+			const int is = lineIndex(lay, s, &ns), it = lineIndex(lay, t, &nt);
+			return p.focus == FOCUS_ROWS && S.role != ROLE_TAB && T.role != ROLE_TAB && it == (is < nt ? is : nt - 1);
+		}
+	}
+	return true;
+}
+
+static void checkFocusSense(const Page &p, const Layout &lay, const char *name)
+{
+	char rule[200];
+	int firstLine = -1;		/* the topmost focusable control that is not a tab, on a page with tabs */
+	bool tabbed = false;
+
+	sensePages++;
+	if (focusDump) {
+		fprintf(focusDump, "PAGE\t%s\t%s\t%d\n", name, p.focus == FOCUS_GEOMETRY ? "geometry" : "rows", (int)p.standard);
+		for (int i = 0; i < lay.n; i++) {
+			const Control &c = lay.c[i];
+			fprintf(focusDump, "C\t%d\t%d\t%d\t%d\t%.1f\t%.1f\t%.1f\t%.1f\t%d\t%d\t%d\t%d\t%s\n", i, (int)c.role,
+			        (int)c.focusable, (int)c.selected, c.rect.x, c.rect.y, c.rect.w, c.rect.h,
+			        c.link[DIR_UP], c.link[DIR_DOWN], c.link[DIR_LEFT], c.link[DIR_RIGHT], c.text ? c.text : "");
+		}
+		fprintf(focusDump, "D\t%d\n", lay.defaultFocus);
+	}
+	for (int i = 0; i < lay.n; i++) {
+		if (!lay.c[i].focusable) continue;
+		if (lay.c[i].role == ROLE_TAB) tabbed = true;
+		else if (firstLine < 0 || cyOf(lay.c[i]) < cyOf(lay.c[firstLine])) firstLine = i;
+	}
+	if (!tabbed) firstLine = -1;
+
+	for (int s = 0; s < lay.n; s++) {
+		const Control &S = lay.c[s];
+		if (!S.focusable) continue;
+		for (int d = 0; d < DIR_COUNT; d++) {
+			const int t = S.link[d];
+			const bool horiz = d == DIR_LEFT || d == DIR_RIGHT;
+			if (horiz && S.role == ROLE_LIST_ITEM) continue;		/* a list item's Left/Right are its page buttons */
+			const bool fromFirst = firstLine >= 0 && S.role != ROLE_TAB && onLine(S, lay.c[firstLine]);
+			if (d == DIR_UP && fromFirst && (t < 0 || lay.c[t].role != ROLE_TAB)) {
+				sense(p, lay, name, s, d, t, "e: Up from the first row does not reach the tab row");
+				continue;
+			}
+			if (d == DIR_DOWN && S.role == ROLE_TAB && firstLine >= 0 && (t < 0 || !onLine(lay.c[t], lay.c[firstLine]) || lay.c[t].role == ROLE_TAB)) {
+				sense(p, lay, name, s, d, t, "e: Down from a tab does not reach the first row");
+				continue;
+			}
+			if (t < 0) continue;		/* a missing link is checkFocusGraph's */
+			const Control &T = lay.c[t];
+			const float al = alongOf(d, S, T);
+			int ahead = -1;		/* horizontal: the nearest control on the line that way; vertical: any control that way, off the line */
+			int far = -1;		/* the farthest control the other way (a wrap's end): on the line, or in the column */
+			int farAll = -1;	/* Up/Down: the farthest the other way of any column */
+			for (int j = 0; j < lay.n; j++) {
+				const Control &B = lay.c[j];
+				if (j == s || !B.focusable) continue;
+				const float ab = alongOf(d, S, B);
+				/* one column: either box's centre lies in the other's x range */
+				const bool column = (cxOf(B) >= S.rect.x && cxOf(B) <= S.rect.x + S.rect.w) ||
+				                    (cxOf(S) >= B.rect.x && cxOf(S) <= B.rect.x + B.rect.w);
+				if (horiz ? (onLine(S, B) && ab > 1.0f) : (ab > 1.0f && !onLine(S, B)))
+					if (ahead < 0 || ab < alongOf(d, S, lay.c[ahead])) ahead = j;
+				if ((horiz ? onLine(S, B) : column) && ab < -1.0f && (far < 0 || ab < alongOf(d, S, lay.c[far])))
+					far = j;
+				if (!horiz && ab < -1.0f && (farAll < 0 || ab < alongOf(d, S, lay.c[farAll])))
+					farAll = j;
+			}
+			if (far < 0) far = farAll;
+			if (ahead >= 0) {
+				if (al <= 1.0f) {
+					snprintf(rule, sizeof rule, "a: goes the wrong way though '%s' lies %s", txtOf(lay.c[ahead]), DIR_NAME[d]);
+					sense(p, lay, name, s, d, t, rule);
+				} else if (horiz && !onLine(S, T)) {
+					snprintf(rule, sizeof rule, "b: leaves the line though '%s' is on it", txtOf(lay.c[ahead]));
+					sense(p, lay, name, s, d, t, rule);
+				} else if (horiz && alongOf(d, S, lay.c[ahead]) < al - 1.0f) {
+					snprintf(rule, sizeof rule, "b: skips '%s' on the line", txtOf(lay.c[ahead]));
+					sense(p, lay, name, s, d, t, rule);
+				} else if (!horiz) {
+					int skip = -1;
+					for (int j = 0; j < lay.n && skip < 0; j++) {
+						const Control &B = lay.c[j];
+						const float ab = alongOf(d, S, B);
+						if (j != s && j != t && B.focusable && ab > 1.0f && ab < al - 1.0f && !onLine(B, S) && !onLine(B, T) &&
+						    (B.role == ROLE_TAB) == (T.role == ROLE_TAB) && hGap(S, B) <= hGap(S, T) &&
+						    fabsf(cxOf(B) - cxOf(S)) <= fabsf(cxOf(T) - cxOf(S)))
+							skip = j;
+					}
+					if (skip >= 0) {
+						snprintf(rule, sizeof rule, "c: skips the line of '%s'", txtOf(lay.c[skip]));
+						sense(p, lay, name, s, d, t, rule);
+					} else if (!(T.role == ROLE_TAB && T.selected) && !goodLanding(p, lay, s, t, d, false)) {	/* into the tab row: the lit tab */
+						int n;
+						const bool leftmost = lineIndex(lay, t, &n) == 0 && n > 1;
+						snprintf(rule, sizeof rule, "%s: not the control %s the source on that line%s", S.role == ROLE_TAB ? "e" : "c",
+						         d == DIR_DOWN ? "under" : "over", leftmost ? " (the line's leftmost)" : "");
+						sense(p, lay, name, s, d, t, rule);
+					}
+				}
+				continue;
+			}
+			/* nothing that way: a sideways link, or a wrap */
+			if (al > 1.0f) continue;	/* Left/Right to another line that way: no line rule applies */
+			if (al > -1.0f) {
+				sense(p, lay, name, s, d, t, "a: does not move that way (a sideways link)");
+				continue;
+			}
+			if (!horiz && T.role == ROLE_TAB && p.focus == FOCUS_ROWS)
+				continue;		/* the tab row is the top of the loop (MENU_PLAN 5) */
+			if (horiz && far < 0 && T.rect.y < S.rect.y + S.rect.h && S.rect.y < T.rect.y + T.rect.h)
+				continue;		/* alone on its line: a wrap to a box beside it, half a row off (Current ISO's Slot) */
+			/* Up/Down: the far end of the source's column, or the page's far line (the loop's other end) */
+			if (far < 0 || (horiz ? !onLine(S, T) : !onLine(T, lay.c[far]) && !onLine(T, lay.c[farAll]))) {
+				snprintf(rule, sizeof rule, "d: the wrap does not go to the far end of the %s%s%s%s", horiz ? "line" : "column",
+				         far >= 0 ? " ('" : "", far >= 0 ? txtOf(lay.c[far]) : "", far >= 0 ? "')" : ", nothing else is on the line");
+				sense(p, lay, name, s, d, t, rule);
+			} else if (horiz ? onLine(S, T) && alongOf(d, S, T) > alongOf(d, S, lay.c[far]) + 1.0f
+			                 : !goodLanding(p, lay, s, t, d, true)) {
+				int n;
+				const bool leftmost = !horiz && lineIndex(lay, t, &n) == 0 && n > 1;
+				snprintf(rule, sizeof rule, "d: the wrap lands on '%s', not the %s%s", txtOf(T),
+				         horiz ? "far end of the line" : "control in the source's column", leftmost ? " (the line's leftmost)" : "");
+				sense(p, lay, name, s, d, t, rule);
+			}
+		}
+	}
+}
+
 /* layoutPage + linkFocus + checkLayout + checkFooters on one built page. */
 static void checkPage(const Page &p, const char *name)
 {
@@ -324,6 +556,7 @@ static void checkPage(const Page &p, const char *name)
 	check(checkSymmetry(name, p, lay) == 0, "focus links are two-way", name);
 	check(n < MAX_PROBLEMS, "checkLayout did not run out of room", name);
 	checkFocusGraph(p, lay, name);
+	checkFocusSense(p, lay, name);
 	if (p.tabs && p.standard) {
 		int tws[8];
 		const int total = stdTabWidths(kFont, p.tabs, p.nTabs, tws);
@@ -520,6 +753,7 @@ static void checkShippedPages(const char *root)
 			linkFocus(p, lay);
 			check(checkSymmetry(name, p, lay) == 0, "focus links are two-way", name);
 			checkFocusGraph(p, lay, name);
+			checkFocusSense(p, lay, name);
 		}
 	}
 	printf("shipped pages through the engine: %d checks\n", checks - before);
@@ -531,7 +765,16 @@ int main(int argc, char **argv)
 		printf("usage: menu_pages_test REPO_ROOT FONT.dat\n");
 		return 2;
 	}
+	if (getenv("FOCUS_DUMP") && *getenv("FOCUS_DUMP") && !(focusDump = fopen(getenv("FOCUS_DUMP"), "w"))) {
+		printf("cannot write FOCUS_DUMP %s\n", getenv("FOCUS_DUMP"));
+		return 2;
+	}
 	checkShippedPages(argv[1]);
+	if (focusDump)
+		fclose(focusDump);
+	printf("focus sense: %d moves to look at on %d pages (listed as SENSE; not failures)\n", senseCount, sensePages);
+	if (getenv("FOCUS_SENSE_STRICT") && *getenv("FOCUS_SENSE_STRICT") == '1')
+		check(senseCount == 0, "every focus move goes where a person expects (SENSE lines)", "focus sense");
 
 	/* title and tab by id: the index coupling of OptPageId and PAGES[] */
 	static const struct { int id; const char *title, *tab; } WANT[] = {
