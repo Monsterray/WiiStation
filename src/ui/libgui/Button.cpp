@@ -46,6 +46,7 @@ Button::Button(int style, char** label, float x, float y, float width, float hei
 		  labelInsetRight(-1),
 		  labelFocusSet(false),
 		  navFunc(0),
+		  navData(0),
 		  StartTime(0),
 		  scrollKey(0),
 		  scrollOn(false),

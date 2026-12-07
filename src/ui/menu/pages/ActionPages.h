@@ -106,12 +106,10 @@ static const ActionRowDef CUR_ROW_PLACE[] =
 {
 	{ 100.0f, 20.0f }, { 100.0f, 20.0f }, { 100.0f, 20.0f }, { 150.0f, 20.0f }, { 150.0f, 0.0f }, { 150.0f, 0.0f },
 };
-/* The four links the rule does not give: Swap CD Up and Slot Down (the two buttons above and below each
- * other on the right), and Save State Left and Right (the Slot button). Applied after the rule. */
+/* The two links the rule does not give: Save State Left and Right (the Slot button). Applied after the
+ * rule. Up and Down are the rule's (the kept column), Slot's and Swap CD's included. */
 static const menu::engine::LinkOverride CUR_LINKS[] =
 {
-	{ 0, 1, menu::engine::DIR_UP,    3, 1 },
-	{ 3, 1, menu::engine::DIR_DOWN,  0, 1 },
 	{ 4, 0, menu::engine::DIR_LEFT,  3, 1 },
 	{ 4, 0, menu::engine::DIR_RIGHT, 3, 1 },
 };

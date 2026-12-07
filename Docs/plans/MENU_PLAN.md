@@ -409,11 +409,30 @@ the controller screens). The engine reserves that box, so rows and help text are
 it at layout time. Today this is a hand-kept list in `MenuContext.cpp` plus a check after the fact.
 
 ### 5. Focus generated from the grid
-Up/Down go row to row and keep the column; Left/Right move within a row (and wrap); the tab row
-is the top of the loop. Hidden and inactive controls are never focus targets; every link is
-computed when a page is shown, so a hidden button can never break another's links. The pointer
-uses the same visibility. Tab switching (L/R, +/-, Classic shoulders) moves from Settings' draw
-code into the engine's input step.
+Decided by Monty on 2026-12-07, after trying five rules on all 20 real pages in the interactive
+focus-rules page (A today, B keep the column, C remembered column, D nearest in that direction, E mixed):
+
+- **Pages made of rows (FOCUS_ROWS: every Options and Settings page, Main, Current ISO): rule C, the
+  remembered column**, like a TV remote. Up/Down go to the next row and land on the button that lies most
+  under (over) the one you left, else the nearest sideways; the x you started from is remembered across
+  short rows, so Down, Down, Up, Up returns to where you began. Left/Right walk along the row and wrap and
+  set a new column. The tab row is the top of the loop: Up from the first row and Down from the last go
+  to the lit tab, and from a tab Down/Up land on the button under it. Current ISO has no hand links for
+  Up/Down (the staggered Slot button uses the rule); only Save State's Left/Right go to Slot.
+- **Free-layout pages (FOCUS_GEOMETRY: Configure Buttons, Co-Op): rule D**, the nearest button in the
+  direction (the gap between the boxes plus twice the sideways offset of the centres), which may leave
+  the line.
+- Lists (the explorer, the Players board and the Achievements book) keep their own rules.
+
+How it works: `linkFocus` makes the static links (the "most under" button; `pickColumn`). The memory is
+`engine::columnStep`, called by the buttons as they are pressed (`menu::glue::columnNav`, a NavFunc that
+sets the next-focus link just before libgui follows it). It drops the memory when focus arrived by a click
+or tab press. The host tests (`tests/menu_pages_test.cpp`) check the static links with `checkFocusSense`
+(strict by default) and the memory with a Down, Down, Up, Up walk on the System page.
+
+Hidden and inactive controls are never focus targets; every link is computed when a page is shown, so a
+hidden button can never break another's links. The pointer uses the same visibility. Tab switching
+(L/R, +/-, Classic shoulders) moves from Settings' draw code into the engine's input step.
 
 ### 6. Settings bound once
 Each control binds to the setting it shows, via the existing settings table in

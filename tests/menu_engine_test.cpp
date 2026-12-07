@@ -1382,10 +1382,18 @@ static void expCheckLinks(const char *where, const Page &page, const Layout &lay
 		if (prevC >= 0 && (lay.c[c].link[DIR_UP] != prevC || lay.c[prevC].link[DIR_DOWN] != c))
 			fail(where, "two neighbouring rows are not linked Up and Down");
 		prevC = c;
-		if (prev >= 0 && lay.c[prev].focusable && lay.c[c].link[DIR_LEFT] != prev)
-			fail(where, "Left from a row does not go to the Prev arrow");
-		if (next >= 0 && lay.c[next].focusable && lay.c[c].link[DIR_RIGHT] != next)
-			fail(where, "Right from a row does not go to the Next arrow");
+		/* the arrows are in the scroll column right of the rows: Left from a row goes nowhere (it used to land
+		 * right of the row), Right goes to the arrow nearer in height */
+		{
+			const bool hp = prev >= 0 && lay.c[prev].focusable, hn = next >= 0 && lay.c[next].focusable;
+			const float cyr = lay.c[c].rect.y + lay.c[c].rect.h * 0.5f;
+			const float dp = hp ? fabsf(lay.c[prev].rect.y + lay.c[prev].rect.h * 0.5f - cyr) : 1e9f;
+			const float dn = hn ? fabsf(lay.c[next].rect.y + lay.c[next].rect.h * 0.5f - cyr) : 1e9f;
+			if (lay.c[c].link[DIR_LEFT] != -1)
+				fail(where, "Left from a row has a link (the arrows are on its right)");
+			if ((hp || hn) && lay.c[c].link[DIR_RIGHT] != (dp <= dn ? prev : next))
+				fail(where, "Right from a row does not go to the arrow nearer in height");
+		}
 	}
 	/* the arrows keep their links while inactive (focus stays on one after A turns the page) */
 	if (prev < 0 || next < 0) { fail(where, "an arrow is missing"); return; }
@@ -1967,8 +1975,9 @@ static void testStdRange(void)
 		/* focus: "-" and "+" go left and right to each other; down from either lands on the next row's leftmost */
 		if (mc.link[DIR_LEFT] != pi || mc.link[DIR_RIGHT] != pi || pc.link[DIR_LEFT] != mi || pc.link[DIR_RIGHT] != mi)
 			fail(where, "\"-\" and \"+\" must link left and right to each other");
-		if (mc.link[DIR_DOWN] != lay.slot[1][0] || pc.link[DIR_DOWN] != lay.slot[1][0] || lay.c[lay.slot[1][0]].link[DIR_UP] != mi)
-			fail(where, "Up and Down must land on the leftmost button (\"-\")");
+		if (mc.link[DIR_DOWN] != lay.slot[1][0] || (pc.link[DIR_DOWN] != lay.slot[1][0] && pc.link[DIR_DOWN] != lay.slot[1][1]) ||
+		    (lay.c[lay.slot[1][0]].link[DIR_UP] != mi && lay.c[lay.slot[1][0]].link[DIR_UP] != pi))
+			fail(where, "Down from \"-\" and \"+\" must land on a button of the next row, and Up must come back to one of them");
 
 		/* the field holds the widest number: a short value does not move "+" */
 		const float plusX = pc.rect.x;

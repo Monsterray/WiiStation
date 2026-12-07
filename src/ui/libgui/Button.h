@@ -123,6 +123,9 @@ public:
 	 * focus stays. NULL (the default) leaves every other button as it was. */
 	typedef bool (*NavFunc)(Button *self, int direction);
 	void setNavFunc(NavFunc fn) { navFunc = fn; }
+	/* A pointer the owner keeps for its NavFunc, which gets only the button (the menu's column memory: its Layout). */
+	void setNavData(const void *p) { navData = p; }
+	const void *getNavData() const { return navData; }
 	enum LabelMode
 	{
 		LABEL_CENTER=0,
@@ -157,6 +160,7 @@ private:
 	bool labelFocusSet;		/* setLabelFocusColor was called: labelFocusColor shows while focused */
 	GXColor labelFocusColor;
 	NavFunc navFunc;
+	const void *navData;
 	int labelInsetR() const { return labelInsetRight < 0 ? labelScissor : labelInsetRight; }
 	unsigned long StartTime;
 	unsigned scrollKey;   /* hash of the text the scroll time runs for, and whether it was scrolling */

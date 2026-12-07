@@ -69,6 +69,24 @@ Button *Pool::button(engine::CtrlRole role, int row, int slot, int style, char *
 	return b;
 }
 
+bool columnNav(Button *self, int direction)
+{
+	const engine::Layout *lay = static_cast<const engine::Layout *>(self->getNavData());
+	const int d = direction == Focus::DIRECTION_UP ? engine::DIR_UP : direction == Focus::DIRECTION_DOWN ? engine::DIR_DOWN :
+	              direction == Focus::DIRECTION_LEFT ? engine::DIR_LEFT : direction == Focus::DIRECTION_RIGHT ? engine::DIR_RIGHT : -1;
+
+	if (!lay || d < 0)
+		return false;
+	for (int i = 0; i < lay->n; i++)
+		if (lay->user[i] == self) {
+			const int to = engine::columnStep(*lay, i, d);
+			if (to >= 0 && lay->user[to])
+				self->setNextFocus(direction, static_cast<Button *>(lay->user[to]));
+			break;
+		}
+	return false;		/* focus moves by the link, as it always has */
+}
+
 Button *Pool::at(engine::CtrlRole role, int row, int slot) const
 {
 	for (int i = 0; i < n; i++)

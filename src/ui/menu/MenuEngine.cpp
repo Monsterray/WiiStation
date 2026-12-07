@@ -770,11 +770,33 @@ static void activeSlots(const Layout &lay, int i, int out[MAX_SLOTS], int &n)
 	}
 }
 
+/* The button of line B[0..n) a vertical move lands on from a box spanning lo .. hi: the one whose box
+ * overlaps the span most, else the nearest sideways; the centres break a tie. lo == hi is a column (the
+ * remembered x): the box that holds it, else the nearest. -1 for an empty line. */
+static int pickColumn(const Layout &lay, const int *B, int n, float lo, float hi)
+{
+	int best = -1;
+	float bk0 = 0, bk1 = 0, bk2 = 0;
+
+	for (int j = 0; j < n; j++) {
+		const Rect &r = lay.c[B[j]].rect;
+		const float ov = fminf(hi, r.x + r.w) - fmaxf(lo, r.x);		/* negative: the gap */
+		const float k0 = ov >= 0 ? 0.0f : 1.0f, k1 = -ov, k2 = fabsf(r.x + r.w * 0.5f - (lo + hi) * 0.5f);
+		if (best < 0 || k0 < bk0 || (k0 == bk0 && (k1 < bk1 || (k1 == bk1 && k2 < bk2)))) {
+			best = B[j];
+			bk0 = k0; bk1 = k1; bk2 = k2;
+		}
+	}
+	return best;
+}
+
 /* OptionsFrame's rule. Rows run top to bottom and wrap, a row's buttons go left and right
  * and wrap, and Up/Down keep the column (a shorter row takes its last column). On a tabbed
  * page the tab row is the top of the loop: the last row goes down to the lit tab, the first
- * row up to it, and every tab goes down to the first row and up to the last. A standard page
- * (Page::standard) does not keep the column: Up and Down land on the leftmost button. Inactive
+ * row up to it, and every tab goes down to the first row and up to the last, to the button under it.
+ * Up and Down keep the column on every page (MENU_PLAN 5, rule C): here the static link is the button
+ * of the next line that overlaps this one the most, else the nearest sideways; the "remembered column"
+ * across short rows is columnStep()'s, which the buttons call as they are pressed. Inactive
  * buttons are left out of every row, so the columns are those of the active buttons. */
 static void linkRows(const Page &p, Layout &lay)
 {
@@ -782,7 +804,6 @@ static void linkRows(const Page &p, Layout &lay)
 	int A[MAX_ROWS][MAX_SLOTS], nA[MAX_ROWS];
 	const bool tabbed = p.nTabs > 0;
 	const int cur = tabbed ? lay.tab[p.curTab] : -1;
-	const bool left = p.standard != DENSITY_OFF && p.columns < 2;	/* two columns keep the column */
 
 	/* A line is a row, or on a two-column page the one or two cells that share it: its buttons
 	 * run left to right as one row. A list's links are its own (linkList). */
@@ -818,11 +839,15 @@ static void linkRows(const Page &p, Layout &lay)
 			continue;		/* the tab row takes the wrap, below */
 		a = F[k];
 		b = F[wrap ? 0 : k + 1];
-		/* a standard page: Up and Down always land on the row's leftmost button */
-		for (int c = 0; c < nA[a]; c++)
-			lay.c[A[a][c]].link[DIR_DOWN] = A[b][left ? 0 : (c < nA[b] ? c : nA[b] - 1)];
-		for (int c = 0; c < nA[b]; c++)
-			lay.c[A[b][c]].link[DIR_UP] = A[a][left ? 0 : (c < nA[a] ? c : nA[a] - 1)];
+		/* Up and Down keep the column: the button of the next line that lies under (over) this one */
+		for (int c = 0; c < nA[a]; c++) {
+			const Rect &r = lay.c[A[a][c]].rect;
+			lay.c[A[a][c]].link[DIR_DOWN] = pickColumn(lay, A[b], nA[b], r.x, r.x + r.w);
+		}
+		for (int c = 0; c < nA[b]; c++) {
+			const Rect &r = lay.c[A[b][c]].rect;
+			lay.c[A[b][c]].link[DIR_UP] = pickColumn(lay, A[a], nA[a], r.x, r.x + r.w);
+		}
 	}
 
 	if (tabbed) {
@@ -831,8 +856,8 @@ static void linkRows(const Page &p, Layout &lay)
 			tc.link[DIR_LEFT]  = lay.tab[(t + p.nTabs - 1) % p.nTabs];
 			tc.link[DIR_RIGHT] = lay.tab[(t + 1) % p.nTabs];
 			if (nf) {
-				tc.link[DIR_DOWN] = A[F[0]][0];
-				tc.link[DIR_UP]   = A[F[nf - 1]][0];
+				tc.link[DIR_DOWN] = pickColumn(lay, A[F[0]], nA[F[0]], tc.rect.x, tc.rect.x + tc.rect.w);
+				tc.link[DIR_UP]   = pickColumn(lay, A[F[nf - 1]], nA[F[nf - 1]], tc.rect.x, tc.rect.x + tc.rect.w);
 			}
 		}
 		if (nf) {
@@ -872,12 +897,22 @@ static void linkList(const Page &p, Layout &lay)
 
 	for (int j = 0; j < n; j++) {
 		Control &c = lay.c[A[j]];
+		/* the explorer: the scroll arrows sit to the right of the rows, so Left from a row has nothing to
+		 * go to, and Right goes to the arrow nearer in height ("^" over the upper rows, "v" over the lower) */
+		const bool scrollCol = p.standard == DENSITY_EXPLORER && (prev >= 0 || next >= 0);
 		/* No wrap: Down on the last row and Up on the first have no link (the explorer's
 		 * first row gets the lit tab in linkListTabs) */
 		c.link[DIR_UP]   = j > 0 ? A[j - 1] : -1;
 		c.link[DIR_DOWN] = j + 1 < n ? A[j + 1] : -1;
 		c.link[DIR_LEFT]  = prev;
 		c.link[DIR_RIGHT] = next;
+		if (scrollCol) {
+			const float cyr = c.rect.y + c.rect.h * 0.5f;
+			const float dp = prev >= 0 ? fabsf(lay.c[prev].rect.y + lay.c[prev].rect.h * 0.5f - cyr) : 1e9f;
+			const float dn = next >= 0 ? fabsf(lay.c[next].rect.y + lay.c[next].rect.h * 0.5f - cyr) : 1e9f;
+			c.link[DIR_LEFT]  = -1;
+			c.link[DIR_RIGHT] = dp <= dn ? prev : next;
+		}
 	}
 
 	/* A page button's own links are kept while it is inactive: focus stays on Next after the last
@@ -1138,9 +1173,53 @@ static void linkListTabs(const Page &p, Layout &lay)
 		lay.c[lay.slot[lay.list][0]].link[DIR_UP] = lay.tab[p.curTab];
 }
 
+/* One line: the focusable plain buttons of lay that share a line (half the smaller height) with control c. */
+static int lineOfControl(const Layout &lay, int c, int *B)
+{
+	const Rect &a = lay.c[c].rect;
+	int n = 0;
+
+	for (int j = 0; j < lay.n; j++) {
+		const Control &o = lay.c[j];
+		const float top = fmaxf(a.y, o.rect.y), bot = fminf(a.y + a.h, o.rect.y + o.rect.h);
+		if (o.focusable && (o.role == ROLE_BUTTON || o.role == ROLE_CHOICE || o.role == ROLE_FREE) &&
+		    bot - top >= 0.5f * fminf(a.h, o.rect.h))
+			B[n++] = j;
+	}
+	return n;
+}
+
+int columnStep(const Layout &lay, int from, int dir)
+{
+	if (from < 0 || from >= lay.n)
+		return -1;
+	const Control &S = lay.c[from];
+	int to = S.link[dir];
+	const bool plain = S.role == ROLE_BUTTON || S.role == ROLE_CHOICE || S.role == ROLE_FREE;
+
+	if (from != lay.colLast)
+		lay.colMem = S.rect.x + S.rect.w * 0.5f;
+	if (to >= 0 && (dir == DIR_UP || dir == DIR_DOWN) && plain &&
+	    (lay.c[to].role == ROLE_BUTTON || lay.c[to].role == ROLE_CHOICE || lay.c[to].role == ROLE_FREE)) {
+		int B[MAX_CONTROLS];
+		const int n = lineOfControl(lay, to, B);
+		const int pick = n > 1 ? pickColumn(lay, B, n, lay.colMem, lay.colMem) : -1;
+		if (pick >= 0)
+			to = pick;
+	} else if (to >= 0) {
+		lay.colMem = lay.c[to].rect.x + lay.c[to].rect.w * 0.5f;
+	}
+	lay.colLast = to >= 0 ? to : from;
+	return to;
+}
+
 void linkFocus(const Page &p, Layout &lay)
 {
 	int def = -1;
+
+	lay.columnNav = p.focus == FOCUS_ROWS;
+	lay.colMem = 0.0f;
+	lay.colLast = -1;
 
 	for (int i = 0; i < lay.n; i++)
 		for (int d = 0; d < DIR_COUNT; d++)

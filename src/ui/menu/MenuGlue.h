@@ -37,6 +37,11 @@ extern const engine::Metrics METRICS;
 /* The same width for the text cutters (libgui/text_fit.h) */
 extern const tf_font TEXT_FONT;
 
+/* The hook that gives a FOCUS_ROWS page its remembered column (engine::columnStep): installed by
+ * linkControls as the NavFunc of each plain button, it sets that button's next-focus link for the press
+ * just before libgui follows it, and never uses the press itself. */
+bool columnNav(Button *self, int direction);
+
 /* The engine's four focus links on the buttons: for each control of lay that has a button
  * (of(control) is the button, or NULL), and is a focus target or inactiveToo, the buttons its
  * links point at. A link of -1 is no link. One loop for every frame. */
@@ -48,6 +53,8 @@ void linkControls(const engine::Layout &lay, Of of, bool inactiveToo = false)
 		Focus::DIRECTION_LEFT, Focus::DIRECTION_RIGHT
 	};
 	for (int i = 0; i < lay.n; i++)
+		lay.user[i] = NULL;
+	for (int i = 0; i < lay.n; i++)
 	{
 		const engine::Control &c = lay.c[i];
 		if (!c.focusable && !inactiveToo)
@@ -55,6 +62,12 @@ void linkControls(const engine::Layout &lay, Of of, bool inactiveToo = false)
 		Button *b = of(c);
 		if (!b)
 			continue;
+		lay.user[i] = b;
+		if (lay.columnNav && (c.role == engine::ROLE_BUTTON || c.role == engine::ROLE_CHOICE || c.role == engine::ROLE_FREE))
+		{
+			b->setNavData(&lay);
+			b->setNavFunc(columnNav);
+		}
 		for (int d = 0; d < engine::DIR_COUNT; d++)
 		{
 			const int to = c.link[d];

@@ -308,7 +308,7 @@ static void checkFocusGraph(const Page &p, const Layout &lay, const char *name)
  *  e. a tab row: Up from the first row reaches a tab, Down from a tab reaches the first row (and rule c
  *     picks the control there).
  * Each break is printed as "SENSE page | source | dir | target | rule" and counted; the suite does not
- * fail on them (FOCUS_SENSE_STRICT=1 does). FOCUS_DUMP=FILE appends every checked page's rectangles and
+ * fail on them when FOCUS_SENSE_STRICT=0; otherwise (the default) the suite fails on any. FOCUS_DUMP=FILE appends every checked page's rectangles and
  * links for scripts/focus_map.py. */
 static int senseCount, sensePages;
 static const char *const DIR_NAME[DIR_COUNT] = { "Up", "Down", "Left", "Right" };
@@ -470,6 +470,8 @@ static void checkFocusSense(const Page &p, const Layout &lay, const char *name)
 				if (al <= 1.0f) {
 					snprintf(rule, sizeof rule, "a: goes the wrong way though '%s' lies %s", txtOf(lay.c[ahead]), DIR_NAME[d]);
 					sense(p, lay, name, s, d, t, rule);
+				} else if (horiz && p.focus == FOCUS_GEOMETRY) {
+					/* rule D (MENU_PLAN 5): the nearest box that way, which may be on another line; no line rule applies */
 				} else if (horiz && !onLine(S, T)) {
 					snprintf(rule, sizeof rule, "b: leaves the line though '%s' is on it", txtOf(lay.c[ahead]));
 					sense(p, lay, name, s, d, t, rule);
@@ -642,12 +644,12 @@ static void checkShippedPages(const char *root)
 			texts[k] = defs[m]->acts[k].text;
 		check(buildActionPage(*defs[m], texts, ap), "the action table fits the engine", defs[m]->name);
 		checkPage(ap.page, defs[m]->name);
-		if (m == 1) {	/* the hand-set links no rule can check: Swap CD <-> Slot, Save State -> Slot */
+		if (m == 1) {	/* the hand-set links no rule can check: Save State -> Slot; and the column from the staggered Slot */
 			static Layout lay;
 			layoutPage(ap.page, kFont, lay);
 			linkFocus(ap.page, lay);
 			const int swap = lay.slot[0][1], slot = lay.slot[3][1], save = lay.slot[4][0];
-			check(lay.c[swap].link[DIR_UP] == slot && lay.c[slot].link[DIR_DOWN] == swap, "Swap CD Up is Slot, Slot Down is Swap CD", "Current ISO");
+			check(lay.c[slot].link[DIR_DOWN] == save && lay.c[swap].link[DIR_UP] != slot, "Slot Down is Save State (the nearest below), not a wrap to Swap CD", "Current ISO");
 			check(lay.c[save].link[DIR_LEFT] == slot && lay.c[save].link[DIR_RIGHT] == slot, "Save State Left and Right are Slot", "Current ISO");
 		}
 	}
@@ -666,13 +668,50 @@ static void checkShippedPages(const char *root)
 		if (!keys) continue;
 		buildSettingsPage(t, bind, sp);
 		checkPage(sp.page, SET_TAB_NAMES[t]);
-		if (!strcmp(SET_TAB_NAMES[t], "Saves")) {	/* Down from Save Memcards To lands on the leftmost Memcard Type button */
+		if (!strcmp(SET_TAB_NAMES[t], "System")) {	/* the remembered column (rule C): DVD down, down, up, up comes back to DVD */
+			static Layout lay;
+			int dvd = -1, exec = -1, game = -1;
+			layoutPage(sp.page, kFont, lay);
+			linkFocus(sp.page, lay);
+			for (int i = 0; i < lay.n; i++) {
+				const char *tx = lay.c[i].text ? lay.c[i].text : "";
+				if (lay.c[i].focusable && !strcmp(tx, "DVD")) dvd = i;
+				if (lay.c[i].focusable && !strcmp(tx, "Execute BIOS")) exec = i;
+				if (lay.c[i].focusable && !strcmp(tx, "This Game") && game < 0) game = i;
+			}
+			check(lay.columnNav && dvd >= 0 && exec >= 0 && game >= 0, "the System page has the column memory and its buttons", "System");
+			if (lay.columnNav && dvd >= 0 && exec >= 0 && game >= 0) {
+				const int a = columnStep(lay, dvd, DIR_DOWN);
+				const int b = columnStep(lay, a, DIR_DOWN);
+				const int c = columnStep(lay, b, DIR_UP);
+				const int d = columnStep(lay, c, DIR_UP);
+				check(a == exec && b == game && c == exec && d == dvd, "Down, Down, Up, Up from DVD returns to DVD (the column is remembered)", "System");
+				const int e = columnStep(lay, dvd, DIR_LEFT);
+				const int f = columnStep(lay, e, DIR_DOWN);
+				check(e >= 0 && f >= 0 && lay.c[f].rect.x < lay.c[exec].rect.x + lay.c[exec].rect.w &&
+				      lay.c[f].rect.x + lay.c[f].rect.w > lay.c[e].rect.x, "Left sets a new column", "System");
+			}
+		}
+		if (!strcmp(SET_TAB_NAMES[t], "Saves")) {	/* Down from Save Memcards To keeps the column (MENU_PLAN 5): the Memcard Type button most under it */
 			static Layout lay;
 			layoutPage(sp.page, kFont, lay);
 			linkFocus(sp.page, lay);
-			for (int k = 0; k < sp.page.rows[1].count; k++)
-				check(lay.c[lay.slot[1][k]].link[DIR_DOWN] == lay.slot[2][0],
-				      "Down from Save Memcards To lands on the leftmost Memcard Type button", "Saves");
+			for (int k = 0; k < sp.page.rows[1].count; k++) {
+				const Rect &s = lay.c[lay.slot[1][k]].rect;
+				const int to = lay.c[lay.slot[1][k]].link[DIR_DOWN];
+				float best = -1e9f, got = -1e9f;
+				for (int j = 0; j < MAX_SLOTS; j++) {
+					const int b = lay.slot[2][j];
+					if (b < 0 || !lay.c[b].focusable) continue;
+					const Rect &r = lay.c[b].rect;
+					const float ov = (s.x + s.w < r.x + r.w ? s.x + s.w : r.x + r.w) - (s.x > r.x ? s.x : r.x);
+					if (ov > best) best = ov;
+					if (b == to) got = ov;
+				}
+				check(to >= 0 && lay.c[to].row == 2 && got == best,
+				      "Down from Save Memcards To lands on the Memcard Type button most under it", "Saves");
+			}
+			check(lay.c[lay.slot[1][0]].link[DIR_DOWN] == lay.slot[2][0], "Off is over the leftmost Memcard Type button", "Saves");
 		}
 	}
 	/* Options: every page; a tabbed one once per tab, so every tab is lit once. */
@@ -786,7 +825,7 @@ int main(int argc, char **argv)
 	if (focusDump)
 		fclose(focusDump);
 	printf("focus sense: %d moves to look at on %d pages (listed as SENSE; not failures)\n", senseCount, sensePages);
-	if (getenv("FOCUS_SENSE_STRICT") && *getenv("FOCUS_SENSE_STRICT") == '1')
+	if (!(getenv("FOCUS_SENSE_STRICT") && *getenv("FOCUS_SENSE_STRICT") == '0'))	/* strict unless FOCUS_SENSE_STRICT=0 */
 		check(senseCount == 0, "every focus move goes where a person expects (SENSE lines)", "focus sense");
 
 	/* title and tab by id: the index coupling of OptPageId and PAGES[] */

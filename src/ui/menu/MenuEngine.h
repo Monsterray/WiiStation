@@ -432,6 +432,13 @@ struct Layout {
 	int     defaultFocus;			/* where focus lands when the page is shown, or -1 */
 	char    cut[MAX_LIST_SLOTS][STD_CUT_LEN];	/* the cut names of an explorer list (Control::text points here) */
 	char    num[MAX_ROWS][12];		/* a Range row's value as a number, when the row has no text */
+	/* The column memory of a FOCUS_ROWS page (columnStep). columnNav says the page uses it. user[i] is the
+	 * caller's own object for control i (the libgui button), set by the glue and only read back by it.
+	 * colMem and colLast are the state: the x kept across Up and Down, and where focus last landed. */
+	bool    columnNav;
+	mutable void *user[MAX_CONTROLS];
+	mutable float colMem;
+	mutable int   colLast;
 };
 
 /* Returns the number of controls, or -1 if the page does not fit the fixed arrays or has a
@@ -441,6 +448,14 @@ int layoutPage(const Page &page, const Metrics &m, Layout &out);
 /* Sets Up/Down/Left/Right on every focusable control, by page.focus, then applies the page's
  * overrides. Call after layoutPage. */
 void linkFocus(const Page &page, Layout &lay);
+
+/* Rule C, the remembered column, for a page with lay.columnNav (FOCUS_ROWS): where a press of dir on
+ * control `from` lands. Left and Right are the static links, and the column becomes the x of the control
+ * reached. Up and Down take the static link's line and pick on it the button that holds the remembered
+ * column (else the nearest), so a trip through a short row comes back to where it started. The column is
+ * dropped when focus did not arrive here by this function (a click, a tab press). Tabs and list items
+ * keep their static links. Returns the control index, or -1 for no move. Changes lay.colMem and colLast. */
+int columnStep(const Layout &lay, int from, int dir);
 
 /* Lists. listTurn() turns a page: LIST_PAGED's Prev and Next clamp (wrap false), L and R wrap
  * (wrap true), and focus lands on the page's first item. Lays out nothing: the caller lays the
