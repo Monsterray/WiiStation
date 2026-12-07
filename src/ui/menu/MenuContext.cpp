@@ -167,6 +167,27 @@ extern "C" unsigned autoinput_menutourgap;   /* PadWiiSX.c: "menutourgap <frames
 extern "C" void SysPrintf(const char *fmt, ...);
 #endif
 
+#ifdef PERF_PROF
+/* The menu's CPU per page of a scripted tour (MENU_PLAN Part 1 step 1, MENU_FORMS_PLAN step 1): Gui::draw's own
+ * counters (perf_prof.h menu_*) since the page opened, to tty.log as one line per page when the next page opens
+ * or the walk ends: "menucpu: page=P frames=N draw_us=D menu_us=M strings=S". draw_us is the CPU work before
+ * swapBuffers; menu_us adds the wait for the vertical blank. Debug builds only; nothing per frame. */
+static void menuCpuPage(unsigned next)
+{
+	static unsigned page, frames0, strings0;
+	static unsigned long long draw0, all0;
+	if (page)
+		SysPrintf("menucpu: page=%u frames=%u draw_us=%llu menu_us=%llu strings=%u\n", page,
+			(unsigned)(g_perf.menu_frames - frames0), (unsigned long long)(g_perf.menu_draw_us - draw0),
+			(unsigned long long)(g_perf.menu_us - all0), (unsigned)(g_perf.menu_strings - strings0));
+	page = next;
+	frames0 = g_perf.menu_frames;
+	strings0 = g_perf.menu_strings;
+	draw0 = g_perf.menu_draw_us;
+	all0 = g_perf.menu_us;
+}
+#endif
+
 /* The state of a lab menu walk (see lab_walk_tick) */
 static unsigned labPages, labLastPage, labFrame, labEnd;   /* labEnd: set when the script is read, in isRunning */
 static int labShareRc;   /* page 71: what fileBrowser_waitForShare returned (0, or an SMB_ code); only reported once labShareWaited */
@@ -212,6 +233,10 @@ extern "C" void lab_walk_tick(void)
 				ach_toast_menu_notes(), fileBrowserFrame_LabFolder());
 			if (labShareWaited)   /* 0 mounted, else an SMB_ code (SMB_CANCELLED = -114: Back in the loading box) */
 				snprintf(rep + n, sizeof rep - n, " share_rc=%d", labShareRc);
+#ifdef PERF_PROF
+			menuCpuPage(0);   /* the last page's line */
+			perf_report();    /* tty.log is written only at a report; and perf.log's menu: line */
+#endif
 			lab_menu_exit(rep);
 		}
 	}
@@ -281,6 +306,7 @@ bool MenuContext::isRunning()
 		if (page) {
 #ifdef PERF_PROF
 			SysPrintf("TP page=%u\n", page);   /* a tour page opens: scripts/menu_back_real.py reads the B presses that follow */
+			menuCpuPage(page);
 #endif
 			labPages++;
 			labLastPage = page;
