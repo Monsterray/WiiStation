@@ -174,6 +174,8 @@ cov_pid_alive() {   # WINPID: 0 when a process with exactly that PID runs
 	tasklist //FO CSV //NH //FI "PID eq $1" 2>/dev/null | awk -F'","' -v p="$1" 'BEGIN{r=1} $2==p {r=0} END{exit r}'
 }
 cov_lock_take() {
+	# every store write takes this lock first: with no COV_LIB (and no GAME_LIBRARY) it would be the root folder
+	[ -n "$COV_LIB" ] || { echo "coverage store: set GAME_LIBRARY (python scripts/tools.py setup) or COV_LIB" >&2; return 2; }
 	local l="$COV_LIB/.making" me n w wn t g d p
 	mkdir -p "$COV_LIB"
 	me=$(cat "/proc/$$/winpid" 2>/dev/null || echo "$$")
