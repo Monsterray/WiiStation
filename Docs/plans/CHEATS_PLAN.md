@@ -9,8 +9,8 @@ Done 0 / partly 0 / open 4 / dropped 0.
   such as `iTileCheat` and an unused `CHEATS` define in `src/wii/HidController/global.h`). No commit
   adds one.
 - Step 2 open: the enabled list per game, the apply at game load and the `Cheats` setting.
-- Step 3 open: the Cheats page. The List row exists (ce8218c7). The Range row and List groups do not
-  (`src/ui/menu/MenuEngine.h` has no Range kind).
+- Step 3 open: the Cheats page. The List row exists (ce8218c7); the Range row (`ROW_RANGE`) and List groups
+  with option rows (`groupRows`) are in `src/ui/menu/MenuEngine.h` since try/menu-next.
 - Step 4 open: patches and overrides, the PCSX and libretro formats, the phase-2 ops.
 - The two projects that had to come first (see "Decided") are done: libogc v3 is the default build
   since 5.13.0, and the menu forms rebuild is merged (1b4b34ca).

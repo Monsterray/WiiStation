@@ -2021,6 +2021,187 @@ static void testStdRange(void)
 	       failures == before ? "ok" : "FAILED");
 }
 
+/* List groups and option rows: a cheats-like list (CHEATS_PLAN.md: names grouped by '\', options under a cheat) */
+static const char *const kGroupNames[] = {
+	"Infinite HP",
+	"Technique Slot Modifier\\Select Technique 1",
+	"Technique Slot Modifier\\Select Technique 2",
+	"Items\\Weapons\\Sword",
+	"Items\\Weapons\\Bow",
+	"Items\\Armor",
+	"Max Gold",
+	"Items\\Potion",		/* Items again, after another group: a new group row */
+};
+static int kGroupOpenMode;	/* 0 all open, 1 all closed, 2 only the first Items open */
+static const char *groupNameAt(void *, int e) { return kGroupNames[e]; }
+static bool groupOpenAt(void *, int e, int depth)
+{
+	return kGroupOpenMode == 0 || (kGroupOpenMode == 2 && e == 3 && depth == 0);
+}
+static int groupOptionsAt(void *, int e) { return e == 0 ? 1 : e == 6 ? 2 : 0; }
+
+static GroupSpec groupSpec(void)
+{
+	GroupSpec g;
+	g.count = COUNT(kGroupNames);
+	g.name = groupNameAt;
+	g.open = groupOpenAt;
+	g.options = groupOptionsAt;
+	g.ctx = NULL;
+	return g;
+}
+
+/* "G0 Items" / "E1 Sword" / "O1 0.1" (kind, depth, name or entry.option) for one row */
+static void groupRowText(const ListRow &r, char *out, int size)
+{
+	if (r.kind == LROW_OPTION)
+		snprintf(out, size, "O%d %d.%d", r.depth, r.entry, r.option);
+	else
+		snprintf(out, size, "%c%d %.*s", r.kind == LROW_GROUP ? 'G' : 'E', r.depth, r.len, r.name);
+}
+
+static ListRow gWindow[STD_LIST_ROWS];
+static char gWindowText[STD_LIST_ROWS][64];
+static int gWindowTop;
+static void groupItemFn(void *, int index, ListItem &out)
+{
+	const ListRow &r = gWindow[index - gWindowTop];
+	char *buf = gWindowText[index - gWindowTop];
+	if (r.kind == LROW_OPTION)
+		snprintf(buf, 64, "Option %d", r.option + 1);
+	else
+		snprintf(buf, 64, "%.*s", r.len, r.name);
+	out.text = buf;
+	out.folder = r.kind == LROW_GROUP;
+	out.depth = r.depth;
+	out.value = r.kind == LROW_OPTION ? "x 99" : NULL;
+	out.tag = r.kind == LROW_OPTION ? "BIN" : NULL;	/* a value takes the right end: the tag must not be drawn */
+}
+
+static void testListGroups(void)
+{
+	const char *where = "Groups";
+	const int before = failures;
+	ListRow rows[32];
+	char got[600];
+	GroupSpec g = groupSpec();
+
+	struct Case { int mode; const char *want; };
+	static const Case cases[] = {
+		{ 0, "E0 Infinite HP|O1 0.0|G0 Technique Slot Modifier|E1 Select Technique 1|E1 Select Technique 2|"
+		     "G0 Items|G1 Weapons|E2 Sword|E2 Bow|E1 Armor|E0 Max Gold|O1 6.0|O1 6.1|G0 Items|E1 Potion|" },
+		{ 1, "E0 Infinite HP|O1 0.0|G0 Technique Slot Modifier|G0 Items|E0 Max Gold|O1 6.0|O1 6.1|G0 Items|" },
+		{ 2, "E0 Infinite HP|O1 0.0|G0 Technique Slot Modifier|G0 Items|G1 Weapons|E1 Armor|E0 Max Gold|O1 6.0|O1 6.1|"
+		     "G0 Items|" },
+	};
+	for (int i = 0; i < COUNT(cases); i++) {
+		kGroupOpenMode = cases[i].mode;
+		const int n = groupRows(g, 0, rows, COUNT(rows));
+		got[0] = 0;
+		for (int k = 0; k < n && k < COUNT(rows); k++) {
+			char one[80];
+			groupRowText(rows[k], one, sizeof one);
+			snprintf(got + strlen(got), sizeof got - strlen(got), "%s|", one);
+		}
+		if (strcmp(got, cases[i].want)) {
+			char msg[1400];
+			snprintf(msg, sizeof msg, "open mode %d:\n    got  %s\n    want %s", cases[i].mode, got, cases[i].want);
+			fail(where, msg);
+		}
+		if (groupRows(g, 0, NULL, 0) != n)
+			fail(where, "the count without an output array differs");
+	}
+
+	/* a window: rows 5..8 of the open list, and the group rows name their first entry */
+	kGroupOpenMode = 0;
+	{
+		const int n = groupRows(g, 5, rows, 4);
+		if (n != 15 || rows[0].kind != LROW_GROUP || rows[0].entry != 3 || rows[1].kind != LROW_GROUP ||
+		    rows[1].depth != 1 || rows[3].kind != LROW_ENTRY || rows[3].entry != 4 || rows[3].option != -1)
+			fail(where, "a window from row 5 must be Items, Weapons, Sword, Bow of 15 rows");
+	}
+	/* a path deeper than GROUP_MAX_DEPTH keeps the rest in the entry's name; NULL callbacks: no options, all open */
+	{
+		static const char *const deep[] = { "a\\b\\c\\d\\e\\f\\g\\h\\i\\j\\leaf" };
+		GroupSpec d;
+		memset(&d, 0, sizeof d);
+		d.count = 1;
+		d.name = [](void *, int) -> const char * { return deep[0]; };
+		const int n = groupRows(d, 0, rows, COUNT(rows));
+		if (n != GROUP_MAX_DEPTH + 1 || rows[GROUP_MAX_DEPTH].kind != LROW_ENTRY || rows[GROUP_MAX_DEPTH].depth != GROUP_MAX_DEPTH ||
+		    strncmp(rows[GROUP_MAX_DEPTH].name, "i\\j\\leaf", (size_t)rows[GROUP_MAX_DEPTH].len))
+			fail(where, "a path past GROUP_MAX_DEPTH must end in one entry holding the rest of the path");
+	}
+
+	/* the rows in an explorer list: indented names (folder icons too), the option's value at the right end */
+	{
+		Row row;
+		Page page;
+		Layout lay;
+		ListState st;
+		ListSpec spec;
+
+		memset(&spec, 0, sizeof spec);
+		st.count = groupRows(g, 0, NULL, 0);
+		st.slots = STD_LIST_ROWS;
+		st.top = 8;
+		st.focus = -1;
+		gWindowTop = st.top;
+		groupRows(g, st.top, gWindow, st.slots);		/* Bow, Armor, Max Gold, its 2 options, Items, Potion */
+		spec.state = &st;
+		spec.mode = LIST_PAGED;
+		spec.item = groupItemFn;
+		spec.prev.text = "^";
+		spec.next.text = "v";
+		memset(&row, 0, sizeof row);
+		row.kind = ROW_LIST;
+		row.list = &spec;
+		memset(&page, 0, sizeof page);
+		page.title = "Cheats";
+		page.rows = &row;
+		page.nRows = 1;
+		page.logo = LOGO_SPOT_NONE;
+		page.focus = FOCUS_ROWS;
+		page.standard = DENSITY_EXPLORER;
+		if (!layOutLinked(page, lay, where))
+			return;
+		for (int k = 0; k < st.slots && st.top + k < st.count; k++) {
+			const ListRow &r = gWindow[k];
+			const Control &it = lay.c[lay.listItem[k]];
+			const float wantX = (r.kind == LROW_GROUP ? (float)STD_LIST_FOLDER_X : (float)STD_LIST_NAME_X) +
+			                    (float)r.depth * (float)STD_LIST_INDENT;
+			int tags = 0, values = 0, vi = -1;
+			if (it.textX != wantX)
+				fail(where, "a row's name is not indented STD_LIST_INDENT per level");
+			if (it.folder != (r.kind == LROW_GROUP))
+				fail(where, "a group row must be a folder, and no other row");
+			for (int c = 0; c < lay.n; c++) {
+				if (lay.c[c].row != 0 || lay.c[c].slot != k) continue;
+				if (lay.c[c].role == ROLE_LIST_TAG || lay.c[c].role == ROLE_LIST_NOTE) tags++;
+				if (lay.c[c].role == ROLE_LIST_VALUE) { values++; vi = c; }
+			}
+			if (r.kind == LROW_OPTION) {
+				if (values != 1 || tags != 0)
+					fail(where, "an option row must show its value and no tag or note");
+				else if ((int)(lay.c[vi].rect.x + lay.c[vi].rect.w) != (int)STD_LIST_TAG_R ||
+				         it.textR > lay.c[vi].rect.x - (float)STD_LIST_NAME_GAP + 0.01f)
+					fail(where, "an option's value must end at the tag edge, the name end STD_LIST_NAME_GAP before it");
+			} else if (values != 0) {
+				fail(where, "a group or entry row shows a value");
+			}
+		}
+		if (stdHas(page, lay, PROB_OVERLAP) || stdHas(page, lay, PROB_PAST_RIGHT) || stdHas(page, lay, PROB_PAST_EDGE))
+			fail(where, "the grouped list overlaps or passes an edge");
+		printf("  Groups: %d rows open; window from 8: textX", st.count);
+		for (int k = 0; k < st.slots && st.top + k < st.count; k++)
+			printf(" %d", (int)lay.c[lay.listItem[k]].textX);
+		printf("\n");
+	}
+
+	printf("list groups and option rows: tree rows, open/closed, window, depth cap, indent, values %s\n",
+	       failures == before ? "ok" : "FAILED");
+}
+
 static void testStdFacts(void)
 {
 	const int before = failures;
@@ -2251,6 +2432,7 @@ int main(int argc, char **argv)
 	testStdFacts();
 	testStdDim();
 	testStdRange();
+	testListGroups();
 	testCountText();
 	testCutTextLeft();
 	testGuards();

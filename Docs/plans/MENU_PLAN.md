@@ -2,15 +2,15 @@
 
 ## Status (checked 2026-12-06 against develop 6ddf753b)
 
-Done 11 / partly 3 / open 3 / dropped 1 (Part 1: the two open points of 1.5b and steps 1-7 of 1.6;
+Done 12 / partly 2 / open 3 / dropped 1 (Part 1: the two open points of 1.5b and steps 1-7 of 1.6;
 Part 2: migration steps 1-6; Part 3: pieces 1-3).
 
 Part 1 was built as Docs/plans/MENU_FORMS_PLAN.md steps 1-12, merged to develop (last merge 1b4b34ca).
-The Range row (`ROW_RANGE`, `rangeStep`) is in the engine since try/menu-next; no page uses it yet (the cheats
-page is its first named user).
+The Range row (`ROW_RANGE`, `rangeStep`) and List groups with option rows (`groupRows`, `ListItem::depth` and
+`value`) are in the engine since try/menu-next, with host tests (`tests/menu_engine_test.cpp` testStdRange,
+testListGroups). No page uses them yet: the cheats page is their first named user.
 
 - Part 1 step 1 partly: the menu's per-frame CPU on a Wii was never measured.
-- Part 1 step 3 partly: no List groups or option rows (the cheats page needs them).
 - Part 2 step 4 partly: the cheats list (Docs/plans/CHEATS_PLAN.md, nothing built) and the save-state slots as a
   List (the slot is still a Cycle button, `src/ui/menu/pages/ActionPages.h:101`).
 - Part 3 pieces 1-3 open: save-state pictures. `GPU__getScreenPic` still returns -1
@@ -20,7 +20,7 @@ Files named without a folder are in `src/ui/menu/` (was `Gamecube/menu/`); `Butt
 `CursorManager` and `MessageBox` are in `src/ui/libgui/`; `GamecubeMain.cpp` and `wiiSXconfig.h` are in
 `src/wii/`. See Docs/reference/SOURCE_LAYOUT.md.
 
-Open: 6 items
+Open: 5 items
 
 This file holds everything about the menus (merged 2026-11-04):
 - **Part 1** (below): the standard every screen follows, what the code does today and the work to get there.
@@ -97,7 +97,7 @@ touch** anything (gap 12).
 | Buttons | actions, gap 12, from the control column (Save Settings: SD, USB, This Game) or centered on x 320 in a row of their own (sub-pages) |
 | Toggle + action | a Toggle and an action button after a gap of 12 (Boot Through BIOS + Execute BIOS) |
 | Readout | label and value text on text rows, not focusable |
-| List | rows 34 high, pitch 34 (the rows touch, 8 of them: STD_LIST_ROWS); a scroll bar; on file lists the **format tag is always rightmost** and the disc count left of it |
+| List | rows 34 high, pitch 34 (the rows touch, 8 of them: STD_LIST_ROWS); a scroll bar; on file lists the **format tag is always rightmost** and the disc count left of it. **Groups**: a group is a folder row, its rows follow it 24 px further right when it is open (`groupRows`); an **option row** sits one level under its entry with its value at the right end |
 | Warnings | an amber band under a readout, **only when one is in effect** |
 
 Focus is the salmon fill; the current value is the cyan underline (as today).
@@ -300,7 +300,7 @@ Built-in button on Configure Buttons **[done d862cc26]**.
 2. **[done 81f95300 (PageView, ListView), ce2b0c34 (ActionMenu), cd025e19 (Editor), 1810f603 (Board)]**
    **One adapter.** The engine creates and maps its own widgets (a pool per page, made when the
    page is shown); every frame drops its `xxxButtonOf` and layout functions.
-3. **[partly: no List groups or option rows (the Range row is in, try/menu-next); the bands, grid and densities came in 81f95300
+3. **[done: the Range row, List groups and option rows in try/menu-next; the bands, grid and densities came in 81f95300
    (`src/ui/libgui/MenuLayout.h:89-105`, `MenuEngine.h:255-259`) and the settings pages moved onto them in 9af6c3a1; engine-owned dialogs not built by answer 49 of MENU_FORMS_PLAN.md (4f094d8a)]**
    **The standard in the engine**: `MenuLayout.h` holds the bands, the grid and the two densities;
    the engine measures text and computes every width; frames pass no coordinates. `Button` takes

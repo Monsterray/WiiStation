@@ -111,6 +111,11 @@ struct ListItem {
 	bool        dim;		/* a list item shown dimmed (its source is not there now): grey label */
 	const char *tag;	/* DENSITY_EXPLORER: the format tag at the row's right end, or NULL */
 	const char *note;	/* DENSITY_EXPLORER: a short text left of the tag (disc count, date), or NULL */
+	/* List groups and option rows (groupRows below). depth: the name moves right STD_LIST_INDENT per
+	 * level. value: an option row's value, right-aligned at the row's right end in the name's size; a
+	 * row with a value has no tag or note. 0 and NULL (the engine's defaults) for a plain list. */
+	int         depth;
+	const char *value;
 };
 
 /* Called by the engine for each shown item, when the window is laid out. index is absolute. */
@@ -128,6 +133,52 @@ struct ListSpec {
 	void       *ctx;
 	ListButton  prev, next;	/* LIST_PAGED's page buttons; drawn in both modes, active only when paged */
 };
+
+/*  List groups and option rows (Docs/plans/MENU_PLAN.md 1.3, Docs/plans/CHEATS_PLAN.md 4)
+ *
+ * A flat list of entries whose names carry their group path, "Group\Sub\Name", shown as a tree: a group
+ * is one row, and when it is open its subgroups and entries follow it, one level deeper. An entry can
+ * have option rows under it, one level deeper again (a cheat's Option and OptionRange lines). Groups are
+ * taken in list order: entries of one group are expected next to each other, and a group that comes back
+ * after another one starts a new group row. A path deeper than GROUP_MAX_DEPTH keeps the rest in the
+ * entry's name. Nothing is stored per entry: the rows are worked out from the names each time. */
+enum { GROUP_SEP = '\\', GROUP_MAX_DEPTH = 8 };
+
+enum ListRowKind {
+	LROW_GROUP,		/* a group: name is its own part of the path */
+	LROW_ENTRY,		/* an entry: name is the part after its last group */
+	LROW_OPTION		/* option `option` of entry `entry` */
+};
+
+struct ListRow {
+	ListRowKind kind;
+	int         entry;		/* the entry; a group's is the first entry in it */
+	int         option;		/* LROW_OPTION: the option's index; -1 otherwise */
+	int         depth;		/* 0 = top level; ListItem::depth */
+	const char *name;		/* LROW_GROUP, LROW_ENTRY: points into the entry's name, len bytes (not 0-ended) */
+	int         len;
+};
+
+/* Callbacks: an entry's name (each one stays valid until groupRows returns: the host's own storage),
+ * whether the group at level `depth` (0 = a top-level group) whose first entry is `entry` is open
+ * (groupKey makes one key of the two), and how many option rows the entry shows now (0 for none; a host
+ * that shows options only for an enabled entry returns 0 otherwise). */
+typedef const char *(*EntryNameFn)(void *ctx, int entry);
+typedef bool (*GroupOpenFn)(void *ctx, int entry, int depth);
+typedef int (*EntryOptionsFn)(void *ctx, int entry);
+struct GroupSpec {
+	int            count;		/* entries */
+	EntryNameFn    name;
+	GroupOpenFn    open;		/* NULL: every group open */
+	EntryOptionsFn options;		/* NULL: no option rows */
+	void          *ctx;
+};
+inline int groupKey(int entry, int depth) { return entry * GROUP_MAX_DEPTH + depth; }
+
+/* The shown rows from row `first` on: writes at most maxOut of them to out (out may be NULL) and returns
+ * how many rows are shown in all (the list's count). A list window asks for its own slots:
+ * groupRows(spec, state.top, out, state.slots). */
+int groupRows(const GroupSpec &spec, int first, ListRow *out, int maxOut);
 
 /*  Rows  */
 
@@ -331,7 +382,8 @@ enum CtrlRole {
 	ROLE_FREE_TEXT,	/* a free text: at its own anchor (FreeText) */
 	ROLE_LIST_TAG,	/* an explorer row's format tag: right-aligned text, row = list row, slot = window slot */
 	ROLE_LIST_NOTE,	/* an explorer row's note, left of the tag */
-	ROLE_FOOTER		/* a line of footer help (layoutFooter); never part of a Layout */
+	ROLE_FOOTER,	/* a line of footer help (layoutFooter); never part of a Layout */
+	ROLE_LIST_VALUE	/* an option row's value (ListItem::value): right-aligned at the row's right end */
 };
 
 enum TextAlign {

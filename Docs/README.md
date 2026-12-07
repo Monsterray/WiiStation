@@ -62,9 +62,9 @@ Every doc in this folder, by kind. `tests/docs_links_test.py` checks that each l
 |---|---|---|
 | [PERFORMANCE_PLAN](plans/PERFORMANCE_PLAN.md) | 25 / 11 / 9 / 5 | FMV and scratchpad in the locked cache, GTE fast paths, GpuTiming Accurate as default, recordings for 4 games |
 | [ACCURACY](plans/ACCURACY.md) | 0 / 2 / 6 / 0 | The Fast / Accurate setting and the CPU, timer, register and exception items |
-| [MENU_PLAN](plans/MENU_PLAN.md) | 11 / 3 / 3 / 1 | List groups and option rows, the save-state slot as a List, save-state pictures, the menu's CPU cost on a Wii |
+| [MENU_PLAN](plans/MENU_PLAN.md) | 12 / 2 / 3 / 1 | The save-state slot as a List, save-state pictures, the menu's CPU cost on a Wii |
 | [MENU_FORMS_PLAN](plans/MENU_FORMS_PLAN.md) | 10 / 2 / 1 / 0 | Play Game's wait loops out of MainFrame, per-page CPU on the Wii, the text-width cache |
-| [CHEATS_PLAN](plans/CHEATS_PLAN.md) | 0 / 0 / 4 / 0 | Not started; needs the Range row and List groups from MENU_PLAN |
+| [CHEATS_PLAN](plans/CHEATS_PLAN.md) | 0 / 0 / 4 / 0 | Not started; the Range row and List groups it needs are in the menu engine |
 | [TOOLS_PLAN](plans/TOOLS_PLAN.md) | 7 / 1 / 1 / 0 | A Windows Sandbox run; the bench kit still uses `wii_paths.py` |
 | [WARNINGS](plans/WARNINGS.md) | 6 / 1 / 7 / 0 | Group C, the six Group D sweeps, dropping `-fpermissive` (447 warnings left) |
 | [PARKED_BUGS](plans/PARKED_BUGS.md) | 5 fixed / 7 open | Multitap light gun, Tiger Temple rain, SMB audio gaps on the LRWii, CD audio 24 ms late, and others |

@@ -334,10 +334,16 @@ static void layoutListStd(Layout &out, const Metrics &m, const ListSpec &L, int 
 		it.folder = false;
 		it.dim = false;
 		it.tag = it.note = NULL;
+		it.depth = 0;
+		it.value = NULL;
 		if (shown)
 			L.item(L.ctx, index, it);
 		if (!it.text)
 			it.text = "";
+		if (it.depth < 0)
+			it.depth = 0;
+		if (it.value && *it.value)
+			it.tag = it.note = NULL;	/* an option row: its value takes the right end */
 		c = addButton(out, ROLE_LIST_ITEM, row, k, (float)STD_LIST_X0, y, (float)STD_LIST_W, (float)STD_LIST_H,
 		              "", false, shown);
 		out.c[c].folder = shown && it.folder;
@@ -354,12 +360,16 @@ static void layoutListStd(Layout &out, const Metrics &m, const ListSpec &L, int 
 			                           : (float)STD_LIST_NOTE_R;
 			/* no text on the right: the name's room is as far from the row's right end as its start from the left */
 			float rightEdge = (float)STD_LIST_X0 + (float)STD_LIST_W - ((float)STD_LIST_NAME_X - (float)STD_LIST_X0);
-			const float textX = it.folder ? (float)STD_LIST_FOLDER_X : (float)STD_LIST_NAME_X;
+			const bool hasValue = it.value && *it.value;
+			const float textX = (it.folder ? (float)STD_LIST_FOLDER_X : (float)STD_LIST_NAME_X) +
+			                    (float)it.depth * (float)STD_LIST_INDENT;
 			int room;
 
 			/* the name ends before the leftmost text on its right */
 			if (hasTag)
 				rightEdge = tagR - (float)measure(m, it.tag, tagScale) - (float)STD_LIST_NAME_GAP;
+			if (hasValue)
+				rightEdge = tagR - (float)measure(m, it.value, TEXT_SCALE) - (float)STD_LIST_NAME_GAP;
 			if (hasNote) {
 				const float e = noteR - (float)measure(m, it.note, tagScale) - (float)STD_LIST_NAME_GAP;
 				if (e < rightEdge)
@@ -377,6 +387,10 @@ static void layoutListStd(Layout &out, const Metrics &m, const ListSpec &L, int 
 					addText(out, m, ROLE_LIST_TAG, row, k, tagR, ty, ALIGN_RIGHT_TOP, tagScale, it.tag);
 				if (hasNote)
 					addText(out, m, ROLE_LIST_NOTE, row, k, noteR, ty, ALIGN_RIGHT_TOP, tagScale, it.note);
+				if (hasValue)
+					addText(out, m, ROLE_LIST_VALUE, row, k, tagR,
+					        y + ((float)STD_LIST_H - (float)m.height("Ag", TEXT_SCALE, m.ctx)) / 2,
+					        ALIGN_RIGHT_TOP, TEXT_SCALE, it.value);
 			}
 		}
 	}
@@ -1235,10 +1249,10 @@ int checkLayout(const Page &p, const Metrics &m, const Layout &lay, Problem *out
 	for (int i = 0; i < lay.n; i++)
 		for (int j = i + 1; j < lay.n; j++) {
 			const Control &a = lay.c[i], &b = lay.c[j];
-			/* an explorer row's tag and note are drawn on their own row: they may overlap its item */
+			/* an explorer row's tag, note and value are drawn on their own row: they may overlap its item */
 			const bool ownRow = a.row == b.row && a.slot == b.slot && a.row >= 0 &&
-			    ((a.role == ROLE_LIST_ITEM && (b.role == ROLE_LIST_TAG || b.role == ROLE_LIST_NOTE)) ||
-			     (b.role == ROLE_LIST_ITEM && (a.role == ROLE_LIST_TAG || a.role == ROLE_LIST_NOTE)));
+			    ((a.role == ROLE_LIST_ITEM && (b.role == ROLE_LIST_TAG || b.role == ROLE_LIST_NOTE || b.role == ROLE_LIST_VALUE)) ||
+			     (b.role == ROLE_LIST_ITEM && (a.role == ROLE_LIST_TAG || a.role == ROLE_LIST_NOTE || a.role == ROLE_LIST_VALUE)));
 			if (!ownRow && meets(a.rect, b.rect))
 				note(out, maxOut, np, PROB_OVERLAP, i, j);
 		}
@@ -1314,6 +1328,75 @@ void listTurn(ListState &s, int delta, bool wrap)
 	}
 	s.top = p * slots;
 	s.focus = s.top;
+}
+
+/* The group parts of a name (at most GROUP_MAX_DEPTH: deeper separators stay in the leaf) and the leaf */
+static int splitPath(const char *s, const char **part, int *len, const char **leaf)
+{
+	int n = 0;
+	const char *sep;
+	while (n < GROUP_MAX_DEPTH && (sep = strchr(s, GROUP_SEP)) != NULL) {
+		part[n] = s;
+		len[n] = (int)(sep - s);
+		n++;
+		s = sep + 1;
+	}
+	*leaf = s;
+	return n;
+}
+
+int groupRows(const GroupSpec &g, int first, ListRow *out, int maxOut)
+{
+	const char *stack[GROUP_MAX_DEPTH];	/* the groups of the last entry, outermost first */
+	int stackLen[GROUP_MAX_DEPTH];
+	int depth = 0;		/* groups on the stack */
+	int openTo = 0;		/* levels 0 .. openTo - 1 are shown and open: a row of depth d shows when d <= openTo */
+	int rows = 0, wrote = 0;
+
+	auto emit = [&](ListRowKind kind, int entry, int option, int d, const char *name, int len) {
+		if (out && rows >= first && wrote < maxOut) {
+			ListRow &r = out[wrote++];
+			r.kind = kind;
+			r.entry = entry;
+			r.option = option;
+			r.depth = d;
+			r.name = name;
+			r.len = len;
+		}
+		rows++;
+	};
+
+	for (int e = 0; e < g.count; e++) {
+		const char *s = g.name ? g.name(g.ctx, e) : NULL;
+		const char *part[GROUP_MAX_DEPTH], *leaf;
+		int len[GROUP_MAX_DEPTH], n, c = 0;
+
+		n = splitPath(s ? s : "", part, len, &leaf);
+		/* the groups this entry shares with the last one stay; the rest of the stack closes */
+		while (c < n && c < depth && len[c] == stackLen[c] && !memcmp(part[c], stack[c], (size_t)len[c]))
+			c++;
+		depth = c;
+		if (openTo > depth)
+			openTo = depth;
+		/* each new group is a row, shown when every group around it is open */
+		for (int j = c; j < n; j++) {
+			const bool shown = openTo >= j;
+			if (shown)
+				emit(LROW_GROUP, e, -1, j, part[j], len[j]);
+			stack[j] = part[j];
+			stackLen[j] = len[j];
+			depth = j + 1;
+			if (shown && (!g.open || g.open(g.ctx, e, j)))
+				openTo = j + 1;
+		}
+		if (openTo >= n) {
+			const int no = g.options ? g.options(g.ctx, e) : 0;
+			emit(LROW_ENTRY, e, -1, n, leaf, (int)strlen(leaf));
+			for (int k = 0; k < no; k++)
+				emit(LROW_OPTION, e, k, n + 1, NULL, 0);
+		}
+	}
+	return rows;
 }
 
 int rangeStep(const Row &r, int dir)

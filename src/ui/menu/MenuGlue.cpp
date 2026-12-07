@@ -386,7 +386,8 @@ void ListView::drawOverlay(Graphics &gfx) const
 		const engine::Control &c = lay.c[lay.listItem[k]];
 		if (!c.folder)
 			continue;
-		const int x = (int)STD_LIST_ICON_X, y = (int)c.rect.y + ((int)c.rect.h - 14) / 2;
+		/* the icon keeps its place before the name: a group's indent (ListItem::depth) moves both */
+		const int x = (int)(c.textX - (float)(STD_LIST_FOLDER_X - STD_LIST_ICON_X)), y = (int)c.rect.y + ((int)c.rect.h - 14) / 2;
 		fill(gfx, x, y, 8, 4, gold);			/* the tab */
 		fill(gfx, x, y + 3, 20, 11, gold);	/* the folder */
 	}

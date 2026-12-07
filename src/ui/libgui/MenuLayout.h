@@ -137,6 +137,7 @@
 #define STD_LIST_NOTE_GAP 10.0	/* with a tag: the note ends this far left of the tag's own left edge */
 #define STD_LIST_NAME_GAP 16.0	/* between a name and the text on its right */
 #define STD_LIST_PX_TAG	 13.0	/* tag and note text size in pixels */
+#define STD_LIST_INDENT	 24.0	/* List groups: each level of depth moves a row's name (and folder icon) right this far */
 #define STD_PATH_X		 24.0
 #define STD_PATH_Y		 80.0	/* 2 px above the mock-up's 82: the count's descenders clear the letter strip */
 #define STD_PATH_PX		 14.0
