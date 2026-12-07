@@ -17,7 +17,7 @@ extern unsigned int cdrIsoMultidiskCount, cdrIsoMultidiskSelect;
 }
 extern char CdromId[10];
 extern char CdromLabel[33];
-extern char biosFileName[16];   /* libgui/gui2/biosSelect.cpp: the BIOS file the PSX BIOS setting uses */
+extern char biosFileName[16];   /* src/wii/biosSelect.cpp: the BIOS file the PSX BIOS setting uses */
 const char *romGameSettingsPath(void);   /* GamecubeMain.cpp: the game's own settings file, or NULL */
 
 static const char *fileName(void)

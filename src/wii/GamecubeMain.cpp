@@ -86,7 +86,7 @@ extern "C" {
 #include "mem2_manager.h"
 }
 
-#include "../ui/libgui/gui2/gettext.h"
+#include "../ui/i18n/gettext.h"
 
 #include "HidController/KernelHID.h"
 

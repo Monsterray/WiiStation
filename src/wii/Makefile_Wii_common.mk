@@ -77,7 +77,7 @@ SOURCES		:=	../../release/sd/wiistation/lang ../../release/sd/wiistation/fonts \
                 ./HidController/ . ./gc_input/ ../ui/libgui/ ../ui/menu/ ./fileBrowser/ \
                 ../core ../features/achievements ../features/disc ../features/players ../features/cover_art \
                 ../plugins/gpu/gles/ ../plugins/gpu/lib/ ../plugins/gpu/soft/ \
-				../ui/libgui/gui2 ../plugins/dfsound/ ./vm ../core/ppc
+				../ui/i18n ../plugins/dfsound/ ./vm ../core/ppc
 
 # Pinned rcheevos: the runtime for the local engine; the client, its API and the PS1 hash for
 # Official mode (achievements_official.c; the HTTPS transport is src/wii/ra_transport.c).

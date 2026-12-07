@@ -6,9 +6,9 @@
 
 #include "gettext.h"
 #include "filelist.h"
-#include "../../../wii/wiiSXconfig.h"
-#include "../../../wii/MEM2.h"
-#include "../../../wii/ws_paths.h"   /* ws_path: <dev>:/wiistation/lang/ */
+#include "../../wii/wiiSXconfig.h"
+#include "../../wii/MEM2.h"
+#include "../../wii/ws_paths.h"   /* ws_path: <dev>:/wiistation/lang/ */
 
 typedef struct _MSG
 {

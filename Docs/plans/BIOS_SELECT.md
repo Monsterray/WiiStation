@@ -9,7 +9,7 @@ BIOS file when a game loads. This plan records it so it is not forgotten, and li
 
 ## What it does now
 
-The function is `GetGameBios()` in `src/ui/libgui/gui2/biosSelect.cpp`, from upstream WiiSX.
+The function is `GetGameBios()` in `src/wii/biosSelect.cpp`, from upstream WiiSX.
 `src/wii/GamecubeMain.cpp` calls it at every game load. It runs in HLE mode too, because some games
 need the real BIOS font library. It looks in the BIOS folder in this order:
 

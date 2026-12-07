@@ -46,7 +46,7 @@
 #include "../libgui/FocusManager.h"
 #include "../libgui/CursorManager.h"
 #include "../libgui/MessageBox.h"
-#include "../libgui/gui2/gettext.h"
+#include "../i18n/gettext.h"
 #include "../../wii/wiiSXconfig.h"
 #include "../../core/psxcommon.h"
 #include "../../wii/vm/vm.h"

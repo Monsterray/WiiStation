@@ -30,7 +30,7 @@ extern "C" {
 }
 #include "../../wii/perf_prof.h"
 
-#include "gui2/gettext.h"
+#include "../i18n/gettext.h"
 #include "../../wii/wiiSXconfig.h"
 extern "C" {
 #include "../../wii/fileBrowser/fileBrowser.h"
