@@ -79,6 +79,21 @@ void linkControls(const engine::Layout &lay, Of of, bool inactiveToo = false)
 /* A filled rectangle in a flat color, blended. */
 void fill(Graphics &gfx, int x, int y, int w, int h, GXColor c);
 
+/* The facts strip under a list (engine::factsLayout: the explorer's game facts, the Cheats page's cheat): the panel,
+ * then its texts. A frame that puts a picture in it (the explorer's cover) draws it between the two calls. The
+ * texts are the frame's, made when the focus changes and cut to fit (engine::fitText, engine::factsWrap), so
+ * nothing is measured per frame but the keys. key[k] NULL: cell k is not drawn. line[i] (lines of them) is drawn
+ * across both columns on fact line from + i. */
+struct FactsText {
+	const char *title;
+	const char *key[STD_FACTS_N];
+	const char *val[STD_FACTS_N];
+	const char *line[engine::FACTS_LINES];
+	int from, lines;
+};
+void factsPanel(Graphics &gfx, const engine::FactsBox &b);
+void factsText(const engine::FactsBox &b, const FactsText &t);
+
 /* The tab buttons, for every tabbed screen: -1 for a new press of the previous-tab button on any
  * controller, +1 for the next-tab button, 0 for neither. Previous / next: GameCube and HID pads
  * L / R, Classic and Wii U Pro L / R, a Wiimote's - / +, the GamePad's ZL / ZR, and an input

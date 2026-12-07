@@ -1494,9 +1494,17 @@ int groupRows(const GroupSpec &g, int first, ListRow *out, int maxOut)
 	return rows;
 }
 
-int rangeStep(const Row &r, int dir)
+int rangeHeldStep(int count, int heldMs)
 {
-	const int v = shownValue(r) + (dir < 0 ? -1 : dir > 0 ? 1 : 0);
+	if (heldMs < REPEAT_RAMP_MS || count <= RANGE_FAST_STEPS)
+		return 1;
+	return (count + RANGE_FAST_STEPS - 1) / RANGE_FAST_STEPS;
+}
+
+int rangeStep(const Row &r, int dir, int heldMs)
+{
+	const int step = rangeHeldStep(r.count, heldMs);
+	const int v = shownValue(r) + (dir < 0 ? -step : dir > 0 ? step : 0);
 	if (r.count < 1)
 		return r.value;
 	return v < r.lo ? r.lo : v > r.lo + r.count - 1 ? r.lo + r.count - 1 : v;
@@ -1633,6 +1641,19 @@ void factsLayout(FactsBox &out)
 		out.cell[k].y = STD_FACTS_ROW_Y0 + (k % 3) * STD_FACTS_PITCH;
 		out.cell[k].valRoom = STD_FACTS_VAL_W;
 	}
+	out.lineX = STD_FACTS_COL_X;
+	out.lineRoom = STD_FACTS_X1 - 6 - STD_FACTS_COL_X;
+}
+
+int factsWrap(const Metrics &m, const FactsBox &b, const char *text, int from, char *out, int lineSize)
+{
+	const tf_font f = tfFont(m);
+	if (from < 0 || from >= FACTS_LINES || !text)
+		return 0;
+	while (*text == ' ')
+		text++;
+	return tf_wrap_lines(&f, text, (float)STD_FACTS_PX / 24.0f, b.lineRoom, TF_WORDS, out, (size_t)lineSize,
+	                     FACTS_LINES - from);
 }
 
 const char *fitText(const Metrics &m, const char *text, float scale, int room, char *buf, int bufSize)

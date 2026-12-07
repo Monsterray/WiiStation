@@ -463,8 +463,13 @@ int columnStep(const Layout &lay, int from, int dir);
 void listTurn(ListState &s, int delta, bool wrap);
 
 /* A Range row's value after a press: dir -1 ("-") or +1 ("+") from its value, held to lo .. lo + count - 1
- * (no wrap; a value out of range starts from lo, as the row shows it). */
-int rangeStep(const Row &r, int dir);
+ * (no wrap; a value out of range starts from lo, as the row shows it). heldMs: how long A has been held on the
+ * button (0 for a press; the view repeats the press while A is held, at the list repeat's timing). The step is
+ * rangeHeldStep(count, heldMs): 1, and once the hold passes REPEAT_RAMP_MS a step that crosses the whole range in
+ * about RANGE_FAST_STEPS repeats (0..255: 8), so a long range never takes one press per value. */
+enum { RANGE_FAST_STEPS = 32 };
+int rangeHeldStep(int count, int heldMs);
+int rangeStep(const Row &r, int dir, int heldMs = 0);
 
 /* Hold-to-repeat timing for lists: libgui/ListRepeat.h (REPEAT_*_MS, repeatInterval). */
 
@@ -504,8 +509,15 @@ struct FactsBox {
 	int x0, y0, x1, y1;				/* the panel */
 	int titleX, titleY, titleRoom;	/* the title line's left, top and room */
 	FactsCell cell[STD_FACTS_N];
+	/* A text line across both columns (factsWrap): its left and room; line k's top is cell[k].y. */
+	int lineX, lineRoom;
 };
 void factsLayout(FactsBox &out);
+/* A long text (a cheat's description) on the fact lines from line `from` (0-2) down: wrapped between words to
+ * lineRoom px at STD_FACTS_PX, the last line ending in "..." when the text goes on. out holds FACTS_LINES lines of
+ * lineSize bytes; returns the lines written (0 for an empty text). */
+enum { FACTS_LINES = 3 };
+int factsWrap(const Metrics &m, const FactsBox &b, const char *text, int from, char *out, int lineSize);
 /* `text` cut with "..." to room px at scale (the text itself when it fits; else buf, bufSize bytes). */
 const char *fitText(const Metrics &m, const char *text, float scale, int room, char *buf, int bufSize);
 /* `text` into out (size bytes): itself when it fits room px, else "..." and the longest tail that fits

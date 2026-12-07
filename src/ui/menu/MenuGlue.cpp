@@ -391,6 +391,40 @@ void fill(Graphics &gfx, int x, int y, int w, int h, GXColor c)
 	gfx.fillRect(x, y, w, h);
 }
 
+void factsPanel(Graphics &gfx, const engine::FactsBox &b)
+{
+	fill(gfx, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, (GXColor) {45,45,45,168});
+	fill(gfx, b.x0, b.y0, b.x1 - b.x0, 1, (GXColor) {255,255,255,40});
+}
+
+void factsText(const engine::FactsBox &b, const FactsText &t)
+{
+	IplFont &font = IplFont::getInstance();
+	const engine::Metrics &m = METRICS;
+	if (t.title)
+	{
+		font.drawInit((GXColor) {255,255,255,255});
+		font.drawString(b.titleX, b.titleY, (char*)t.title, (float)STD_FACTS_TITLE_PX / 24.0f, false);
+	}
+	const float scale = (float)STD_FACTS_PX / 24.0f;
+	for (int c = 0; c < STD_FACTS_N; c++)
+	{
+		if (!t.key[c])
+			continue;
+		font.drawInit((GXColor) {200,200,200,255});
+		font.drawString(b.cell[c].keyR - m.width(t.key[c], scale, m.ctx), b.cell[c].y, (char*)t.key[c], scale, false);
+		font.drawInit((GXColor) {245,245,245,255});
+		font.drawString(b.cell[c].valX, b.cell[c].y, (char*)(t.val[c] ? t.val[c] : ""), scale, false);
+	}
+	for (int i = 0; i < t.lines && t.from + i < engine::FACTS_LINES; i++)
+	{
+		if (!t.line[i])
+			continue;
+		font.drawInit((GXColor) {245,245,245,255});
+		font.drawString(b.lineX, b.cell[t.from + i].y, (char*)t.line[i], scale, false);
+	}
+}
+
 /* What the buttons do not draw: the folder icons, the arrow glyphs, the scroll thumb (to scale
  * between the arrows) and every text the layout holds (path, count, tag, note, title). */
 void ListView::drawOverlay(Graphics &gfx) const

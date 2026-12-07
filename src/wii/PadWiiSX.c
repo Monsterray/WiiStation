@@ -207,7 +207,8 @@ int autoinput_padsweep_fast = 0;   /* "padsweep <vblank> fast": controller-GC.c'
  * 11 Advanced GPU, 12 Advanced Input, 13 Advanced SPU, 14 Achievements (General, Achievements).
  * 15 is Current ISO > Achievements, the list of the loaded game's set (with no game: its
  * "No achievement set" line). 16 Current ISO, 17 its ISO Info page. 20 Configure Input, 21..36 Customize Co-Op, 40..65 Configure
- * Buttons, 70 Load from SD, 71 Load from SMB, 72 Load from DVD, 90 Quit (MenuContext.cpp).
+ * Buttons, 66 USB Pad Test, 67 Account, 68 Current ISO > Cheats, 69 the Value page of its first range cheat,
+ * 70 Load from SD, 71 Load from SMB, 72 Load from DVD, 90 Quit (MenuContext.cpp).
  * 0 leaves the menu alone.
  *
  * "menuclick <name> <n> [frame]": press one button of the Settings tabs at that menu frame
@@ -234,7 +235,7 @@ unsigned autoinput_menuclicks = 0;
 unsigned autoinput_menuclick_frame = 0;   /* 0 = 40 */
 /* "menukeys <frame> <keys>": GameCube-pad presses fed to the menu (libgui InputManager.cpp),
  * from that menu frame on: U D L R A B S(tart) Z < > (the L / R tab buttons) M (the menu combination), each held 6
- * frames then released 6, '.' a 12-frame pause. Any screen, any dialog: e.g. "menukeys 60 S . U U A . . R A" is Main > Quit,
+ * frames then released 6, '.' a 12-frame pause; u d a are held all 12 frames, so a run of them is one long hold. Any screen, any dialog: e.g. "menukeys 60 S . U U A . . R A" is Main > Quit,
  * then Yes on its question (the HBC agent's `key` presses never reach the menu). The pad is a controller like any
  * other: on a page with a focus per controller its first press only joins (shows its focus), so a walk starts
  * with a harmless join press (S) there; a shared page (Players, message boxes) takes the press at once. */

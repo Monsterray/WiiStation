@@ -76,12 +76,18 @@ public:
 	const engine::Layout &layout(void) const { return lay; }
 
 	/* Once per drawn frame, for a page of tabs and rows: the shoulder buttons turn the tab (the same as a click
-	 * on it: act(user, -1, tab); the new page's default control takes focus) and the footer follows the focus. */
+	 * on it: act(user, -1, tab); the new page's default control takes focus) and the footer follows the focus.
+	 * A held on a Range row's "-" or "+" repeats its press (act again) at the list repeat's timing
+	 * (engine::REPEAT_*), once A was seen up on this page: a hold from the page before does not step. */
 	void update(const engine::Page &page);
+	/* In act: how long A has been held on the Range button whose press runs now, 0 for a press. The frame
+	 * passes it to engine::rangeStep, which steps faster on a long hold. */
+	int heldMs(void) const { return repHeldMs; }
 
 private:
 	/* The footer help of the row that has focus; kept while nothing has focus; blank on a tab. Lays out only when the row changes. */
 	void updateFooter(const engine::Page &page);
+	void repeatRange(const engine::Page &page);
 	struct RowW {
 		Button *btn[engine::MAX_SLOTS];
 		char   *btnString[engine::MAX_SLOTS];
@@ -109,6 +115,12 @@ private:
 	engine::Layout lay;
 	int footerRow;		/* the row whose help should show, -1 none */
 	int footerShown;	/* the row laid out now; updateFooter skips the layout when equal */
+	/* the Range repeat: the button held (-1 none), A seen up on this page, the time base at the press and at the
+	 * next repeat, and the hold's ms while a repeat's act runs */
+	int repRow, repSlot;
+	bool repArmed;
+	unsigned long long repStart, repNext;
+	int repHeldMs;
 };
 
 /* A page of buttons that each do one thing (Main, Current ISO): the table is an ActionMenuDef

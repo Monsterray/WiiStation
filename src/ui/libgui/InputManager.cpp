@@ -115,8 +115,10 @@ static u16 scripted_keys(const char *keys, unsigned first, unsigned f)
 	if (k >= strlen(keys))
 		return 0;
 	switch (keys[k]) {
-	/* lower case u / d: held the whole 12 frames, so a run of them is one long hold */
+	/* lower case u / d / a: held the whole 12 frames, so a run of them is one long hold (a: a Range row's
+	 * "-" or "+" held) */
 	case 'u': return PAD_BUTTON_UP;    case 'd': return PAD_BUTTON_DOWN;
+	case 'a': return PAD_BUTTON_A;
 	}
 	if (f % 12 >= 6)
 		return 0;

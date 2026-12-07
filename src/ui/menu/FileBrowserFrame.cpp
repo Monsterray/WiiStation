@@ -674,12 +674,9 @@ static void explorerProbe(int idx, bool factsDone, bool coverDone, const char *n
 
 static void drawFactsStrip(menu::Graphics &gfx)
 {
-	menu::IplFont &font = menu::IplFont::getInstance();
-	const eng::Metrics &m = menu::glue::METRICS;
 	eng::FactsBox b;
 	eng::factsLayout(b);
-	menu::glue::fill(gfx, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, (GXColor) {45,45,45,168});
-	menu::glue::fill(gfx, b.x0, b.y0, b.x1 - b.x0, 1, (GXColor) {255,255,255,40});
+	menu::glue::factsPanel(gfx, b);
 
 	const int idx = fbFocusedIndex();
 	if (!dir_entries || idx < 0 || idx >= num_entries)
@@ -712,17 +709,15 @@ static void drawFactsStrip(menu::Graphics &gfx)
 
 	fbCoverDraw(gfx, T.file, T.serial);		/* before the text: the font's texture is set again by drawInit */
 	EXPLORER_PROBE(idx, dirRow ? fbGameFind(idx) != NULL : (!fbInfo || fbInfo[idx].done), (cover_cache_settled(T.file) && (T.file[0] || !dirRow)), name);
-	const float tScale = (float)STD_FACTS_TITLE_PX / 24.0f;
-	font.drawInit((GXColor) {255,255,255,255});
-	font.drawString(b.titleX, b.titleY, (char*)T.title, tScale, false);
-	const float scale = (float)STD_FACTS_PX / 24.0f;
+	menu::glue::FactsText t;
+	memset(&t, 0, sizeof t);
+	t.title = T.title;
 	for (int c = 0; c < T.cells; c++)
 	{
-		font.drawInit((GXColor) {200,200,200,255});
-		font.drawString(b.cell[c].keyR - m.width(T.key[c], scale, m.ctx), b.cell[c].y, (char*)T.key[c], scale, false);
-		font.drawInit((GXColor) {245,245,245,255});
-		font.drawString(b.cell[c].valX, b.cell[c].y, (char*)T.val[c], scale, false);
+		t.key[c] = T.key[c];
+		t.val[c] = T.val[c];
 	}
+	menu::glue::factsText(b, t);
 }
 
 #ifdef EXPLORER_TIMING

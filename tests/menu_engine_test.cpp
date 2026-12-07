@@ -2019,6 +2019,41 @@ static void testStdRange(void)
 		r.value = 99;
 		if (rangeStep(r, 1) != -2)
 			fail(where, "an out-of-range value must step from lo, as the row shows it");
+		/* a held button: a short range keeps stepping by 1 */
+		r.value = 0;
+		if (rangeStep(r, 1, 5000) != 1)
+			fail(where, "a short range must step by 1 however long A is held");
+	}
+	/* a held button on a long range (0..255): 1 until the ramp ends, then a step that crosses it in
+	 * RANGE_FAST_STEPS repeats; held at the ends; a press (heldMs 0) is always 1 */
+	{
+		Row r;
+		memset(&r, 0, sizeof r);
+		r.kind = ROW_RANGE; r.lo = 0; r.count = 256;
+		r.value = 100;
+		if (rangeStep(r, 1, 0) != 101 || rangeStep(r, -1, REPEAT_RAMP_MS - 1) != 99)
+			fail(where, "a press, or a hold before the ramp ends, must step by 1");
+		if (rangeHeldStep(256, REPEAT_RAMP_MS) != 8 || rangeStep(r, 1, REPEAT_RAMP_MS) != 108)
+			fail(where, "a hold past the ramp must step by count / RANGE_FAST_STEPS (8 for 0..255)");
+		r.value = 250;
+		if (rangeStep(r, 1, 3000) != 255)
+			fail(where, "a fast step must stop at the highest value");
+		r.value = 3;
+		if (rangeStep(r, -1, 3000) != 0)
+			fail(where, "a fast step must stop at the lowest value");
+		r.count = 65536;
+		if (rangeHeldStep(r.count, 3000) * RANGE_FAST_STEPS < r.count)
+			fail(where, "a fast step must cross the range in RANGE_FAST_STEPS repeats");
+		/* 0 to 255 by holding A: the delay, the ramp, then fast; well under 255 repeats */
+		int v = 0, n = 0;
+		r.count = 256;
+		for (int t = 0; v < 255 && n < 1000; n++) {
+			r.value = v;
+			v = rangeStep(r, 1, t);
+			t += t < REPEAT_DELAY_MS ? REPEAT_DELAY_MS : repeatInterval(t);
+		}
+		if (n > 64)
+			fail(where, "holding A across 0..255 must take far fewer than 255 steps");
 	}
 
 	/* not on the old grid: a page that has not opted in refuses it */
@@ -2267,7 +2302,42 @@ static void testStdFacts(void)
 		if (!strcmp(r, longName) || n < 4 || strcmp(r + n - 3, "...") || fontWidth(r, s, NULL) > b.titleRoom)
 			fail("Facts fitText", "a long name is not cut with ... inside the room");
 	}
-	printf("standard explorer facts strip: panel, title, 2 columns, path clears the strip, fitText ... %s\n",
+
+	/* factsWrap: a text line spans both columns inside the panel; a description wraps between words, at most the
+	 * lines left from `from`, each inside the room, the last ending in "..." when the text goes on */
+	{
+		if (b.lineX < b.x0 || b.lineX + b.lineRoom > b.x1 || b.lineX > b.cell[0].keyR - 60)
+			fail("Facts wrap", "the text line leaves the panel or does not start at the first column");
+		const float s = (float)STD_FACTS_PX / 24.0f;
+		char lines[FACTS_LINES][160];
+		const char *desc = "Press R2 to change your item to one item higher. Press L2 to change your item to one item lower. "
+		                   "Press R2+Square to increase item quantity. Press L2+Square to decrease item quantity. "
+		                   "This cheat may cause problems when trying to access the memory card, deactivate it when you see "
+		                   "the Slot 1/Slot 2 option while saving or loading.";
+		int n = factsWrap(kFont, b, desc, 0, &lines[0][0], sizeof lines[0]);
+		if (n != FACTS_LINES)
+			fail("Facts wrap", "a long description must fill the three lines");
+		for (int k = 0; k < n; k++)
+			if (fontWidth(lines[k], s, NULL) > b.lineRoom || !lines[k][0])
+				fail("Facts wrap", "a wrapped line is empty or wider than the room");
+		if (n == FACTS_LINES) {
+			const int len = (int)strlen(lines[n - 1]);
+			if (len < 3 || strcmp(lines[n - 1] + len - 3, "..."))
+				fail("Facts wrap", "a text that goes on must end its last line in ...");
+			if (lines[0][strlen(lines[0]) - 1] == ' ' || strncmp(lines[0], "Press R2 to change", 18))
+				fail("Facts wrap", "the first line must start the text and break between words");
+		}
+		n = factsWrap(kFont, b, desc, 1, &lines[0][0], sizeof lines[0]);
+		if (n != FACTS_LINES - 1)
+			fail("Facts wrap", "from line 1 there must be two lines");
+		n = factsWrap(kFont, b, "  Infinite HP", 2, &lines[0][0], sizeof lines[0]);
+		if (n != 1 || strcmp(lines[0], "Infinite HP"))
+			fail("Facts wrap", "a short text must be one line, as it is (leading blanks dropped)");
+		if (factsWrap(kFont, b, "", 0, &lines[0][0], sizeof lines[0]) != 0 ||
+		    factsWrap(kFont, b, desc, FACTS_LINES, &lines[0][0], sizeof lines[0]) != 0)
+			fail("Facts wrap", "an empty text, or no line left, must give no lines");
+	}
+	printf("standard explorer facts strip: panel, title, 2 columns, path clears the strip, fitText, wrap ... %s\n",
 	       failures == before ? "ok" : "FAILED");
 }
 

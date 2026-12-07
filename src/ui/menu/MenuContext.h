@@ -38,6 +38,7 @@
 #include "PlayersFrame.h"
 #include "AccountFrame.h"
 #include "DiscChangeFrame.h"
+#include "CheatsFrame.h"
 
 #include "MenuTypes.h"
 
@@ -68,7 +69,10 @@ public:
 		FRAME_ACHIEVEMENTS,
 		FRAME_PLAYERS,
 		FRAME_ACCOUNT,
-		FRAME_DISCCHANGE
+		FRAME_DISCCHANGE,
+		FRAME_CHEATS,
+		FRAME_CHEATVALUE,
+		FRAME_LAST = FRAME_CHEATVALUE
 	};
 
 private:
@@ -88,6 +92,8 @@ private:
 	PlayersFrame *playersFrame;
 	AccountFrame *accountFrame;
 	DiscChangeFrame *discChangeFrame;
+	CheatsFrame *cheatsFrame;
+	CheatValueFrame *cheatValueFrame;
 
 	/* Where focus goes on a Back: the button a screen was left by, and the submenu (tab) it
 	 * was left from. Set when the screen is left by a press; see enterFrame().
@@ -98,7 +104,7 @@ private:
 		menu::Component *button;
 		int submenu;
 	};
-	FocusMemory focusMemory[FRAME_DISCCHANGE + 1];
+	FocusMemory focusMemory[FRAME_LAST + 1];
 	int activeIndex, activeSubmenu;
 
 };

@@ -432,7 +432,8 @@ int cheats_enabled(const char *name, uint32_t *value, int *hasValue)
 	return 0;
 }
 
-int cheats_set(const char *name, int on, int hasValue, uint32_t value)
+/* cheats_set, with the entry when the caller has it (the Cheats page's index): no scan of the file then */
+static int set_cheat(const cheat_entry *e, const char *name, int on, int hasValue, uint32_t value)
 {
 	int i, k = -1, r = 0;
 	if (!chtPath[0])
@@ -467,10 +468,91 @@ int cheats_set(const char *name, int on, int hasValue, uint32_t value)
 		drop_active(i, 1);
 	if (on && cheatsSetting && find_active(name) < 0) {
 		const char *names[1] = { name };
-		if (enable_names(names, &hasValue, &value, 1, 0))
+		FILE *f = NULL;
+		if (!e) {
+			if (enable_names(names, &hasValue, &value, 1, 0))
+				r = -1;
+		} else if (!(f = cheats_open_file()) || enable_entry(f, e, name, hasValue, value, 0)) {
+			refused++;
 			r = -1;
+		}
+		if (e && f)
+			fclose(f);
 	}
 	return r;
+}
+
+int cheats_set(const char *name, int on, int hasValue, uint32_t value)
+{
+	return set_cheat(NULL, name, on, hasValue, value);
+}
+
+int cheats_set_entry(const cheat_entry *e, const char *name, int on, int hasValue, uint32_t value)
+{
+	return set_cheat(e, name, on, hasValue, value);
+}
+
+/*  The Cheats page's index  */
+
+int cheats_index_open(cheat_index *ix)
+{
+	const unsigned mem1 = (unsigned)(SYS_GetArena1Size() >> 10), mem2 = (unsigned)(gx_mem2_used() >> 10);
+	const u64 t0 = gettime();
+	FILE *f;
+	char *buf, *body = NULL;
+	uint32_t bodyCap = 0;
+	int i, n;
+	memset(ix, 0, sizeof *ix);
+	if (!(f = cheats_open_file())) {
+		plog("cheats: list none id=%s mem1_free_kb=%u mem2_used_kb=%u", gameId, mem1, mem2);
+		return -1;
+	}
+	if ((buf = (char *)_mem2_malloc(SCAN_BUF)) != NULL)
+		setvbuf(f, buf, _IOFBF, SCAN_BUF);
+	n = cht_scan(f, ix, NULL, 0);
+	/* the enabled list: on, and the choice (an Option list's index from the value in the '?' digits) */
+	for (i = 0; n > 0 && i < nEnabled; i++) {
+		const int k = cht_find(ix, enabled[i].name);
+		cheat_entry *e;
+		if (k < 0)
+			continue;
+		e = &ix->e[k];
+		e->flags |= CHEAT_F_ON;
+		e->value = (e->flags & CHEAT_F_RANGE) ? e->lo : 0;
+		if (!enabled[i].hasValue)
+			continue;
+		if (e->flags & CHEAT_F_RANGE)
+			e->value = (int32_t)enabled[i].value;
+		else if (e->options && e->len < BODY_MAX) {
+			if (e->len + 1 > bodyCap) {
+				if (body)
+					_mem2_free(body);
+				bodyCap = e->len + 1;
+				body = (char *)_mem2_malloc(bodyCap);
+			}
+			if (body && cht_body(f, e, body, (int)bodyCap) >= 0) {
+				const int o = cht_option_of(body, enabled[i].value);
+				e->value = o >= 0 ? o : 0;
+			}
+		}
+	}
+	if (body)
+		_mem2_free(body);
+	fclose(f);
+	if (buf)
+		_mem2_free(buf);
+	plog("cheats: list n=%d index_bytes=%u file_bytes=%u ms=%u mem1_free_kb=%u->%u mem2_used_kb=%u->%u", n,
+		(unsigned)cht_bytes(ix), (unsigned)ix->bytes, (unsigned)ticks_to_millisecs(gettime() - t0), mem1,
+		(unsigned)(SYS_GetArena1Size() >> 10), mem2, (unsigned)(gx_mem2_used() >> 10));
+	return n;
+}
+
+void cheats_index_close(cheat_index *ix)
+{
+	cht_free(ix);
+	memset(ix, 0, sizeof *ix);
+	plog("cheats: list closed mem1_free_kb=%u mem2_used_kb=%u", (unsigned)(SYS_GetArena1Size() >> 10),
+		(unsigned)(gx_mem2_used() >> 10));
 }
 
 void cheats_setting_changed(void)

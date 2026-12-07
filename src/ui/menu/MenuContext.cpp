@@ -76,11 +76,13 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 		  playersFrame(0),
 		  accountFrame(0),
 		  discChangeFrame(0),
+		  cheatsFrame(0),
+		  cheatValueFrame(0),
 		  activeIndex(0),
 		  activeSubmenu(0)
 {
 	pMenuContext = this;
-	for (int i = 0; i <= FRAME_DISCCHANGE; i++)
+	for (int i = 0; i <= FRAME_LAST; i++)
 	{
 		focusMemory[i].button = NULL;
 		focusMemory[i].submenu = 0;
@@ -104,6 +106,8 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 	playersFrame = new PlayersFrame();
 	accountFrame = new AccountFrame();
 	discChangeFrame = new DiscChangeFrame();
+	cheatsFrame = new CheatsFrame();
+	cheatValueFrame = new CheatValueFrame();
 
 	menu::Gui::getInstance().addFrame(mainFrame);
 	menu::Gui::getInstance().addFrame(fileBrowserFrame);
@@ -118,6 +122,8 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 	menu::Gui::getInstance().addFrame(playersFrame);
 	menu::Gui::getInstance().addFrame(accountFrame);
 	menu::Gui::getInstance().addFrame(discChangeFrame);
+	menu::Gui::getInstance().addFrame(cheatsFrame);
+	menu::Gui::getInstance().addFrame(cheatValueFrame);
 
 	menu::Focus::getInstance().setPointer(-1);
 
@@ -128,6 +134,8 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 
 MenuContext::~MenuContext()
 {
+	delete cheatValueFrame;
+	delete cheatsFrame;
 	delete discChangeFrame;
 	delete accountFrame;
 	delete playersFrame;
@@ -335,6 +343,10 @@ bool MenuContext::isRunning()
 				setActiveFrame(FRAME_USBPADTEST, 0);
 			else if (autoinput_menupage == 67)   /* Account (a Mii's login) */
 				setActiveFrame(FRAME_ACCOUNT, 0);
+			else if (autoinput_menupage == 68)   /* Current ISO > Cheats (a game with a .cht file) */
+				Func_Cheats();
+			else if (autoinput_menupage == 69)   /* Cheats > the Value page of the first range cheat */
+				Func_CheatsFirstValue();
 			else if (autoinput_menupage == 70)
 				Func_LoadFromSD();   /* Load ROM > Load from SD: the RomDir folders */
 			else if (autoinput_menupage == 72)
@@ -421,7 +433,7 @@ void MenuContext::enterFrame(int frameIndex, int submenu)
 	}
 
 	/* A Back takes what the screen remembers, but only for the tab it was left from. */
-	if (back && frameIndex >= FRAME_MAIN && frameIndex <= FRAME_DISCCHANGE)
+	if (back && frameIndex >= FRAME_MAIN && frameIndex <= FRAME_LAST)
 	{
 		if (focusMemory[frameIndex].submenu == submenu)
 			returnTo = focusMemory[frameIndex].button;
@@ -470,6 +482,12 @@ void MenuContext::enterFrame(int frameIndex, int submenu)
 		break;
 	case FRAME_DISCCHANGE:
 		currentActiveFrame = discChangeFrame;
+		break;
+	case FRAME_CHEATS:
+		currentActiveFrame = cheatsFrame;
+		break;
+	case FRAME_CHEATVALUE:
+		currentActiveFrame = cheatValueFrame;
 		break;
 	default:	/* 0: no screen yet (a game started by an autoboot, with the menu never shown) */
 		currentActiveFrame = NULL;
@@ -549,6 +567,12 @@ menu::Frame* MenuContext::getFrame(int frameIndex)
 		break;
 	case FRAME_DISCCHANGE:
 		pFrame = discChangeFrame;
+		break;
+	case FRAME_CHEATS:
+		pFrame = cheatsFrame;
+		break;
+	case FRAME_CHEATVALUE:
+		pFrame = cheatValueFrame;
 		break;
 	}
 

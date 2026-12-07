@@ -10,7 +10,7 @@ them is [MENU_FORMS_PLAN.md](../plans/MENU_FORMS_PLAN.md). Folders: [SOURCE_LAYO
 |---|---|---|
 | libgui | `src/ui/libgui/` | GX drawing (`GraphicsGX`), widgets (`Button`, `TextBox`, `Image`, `Frame`), the font (`IPLFont`), input (`InputManager`), focus (`FocusManager`), the pointer (`CursorManager`), `MessageBox`, the frame loop (`Gui`). It includes nothing from `menu/` or `src/features/` |
 | The engine | `src/ui/menu/MenuEngine.h/.cpp` | Pure C++, no libogc: a `Page` (tabs or title, rows, free buttons) in, a `Layout` (every control's rectangle, text, focus links) out. It measures text and computes every width; `checkLayout` finds overlaps, text too wide, unreachable controls. Host-tested |
-| Glue (forms) | `src/ui/menu/MenuGlue.h`, `MenuPageView.h` | Puts libgui widgets on the engine's rectangles. One view per kind of screen: `PageView` (rows: Settings tabs, Options pages), `ActionMenu` (a column of buttons: Main, Current ISO), `ListView` (a list: the explorer, Account), `Editor` (free buttons at the author's rectangles: Configure Input, Configure Buttons, Customize Co-Op), `Board` (a page that paints itself) |
+| Glue (forms) | `src/ui/menu/MenuGlue.h`, `MenuPageView.h` | Puts libgui widgets on the engine's rectangles. One view per kind of screen: `PageView` (rows: Settings tabs, Options pages), `ActionMenu` (a column of buttons: Main, Current ISO), `ListView` (a list: the explorer, Account, Cheats), `Editor` (free buttons at the author's rectangles: Configure Input, Configure Buttons, Customize Co-Op), `Board` (a page that paints itself) |
 | Pages | `src/ui/menu/*Frame.cpp`, `src/ui/menu/pages/*.h` | One `Frame` per screen. The row tables are plain data in `pages/` (`SettingsPages.h`, `OptionsPages.h`, `ActionPages.h`, `FreePages.h`), so the host test reads the same tables the menu runs. `MenuContext.cpp` makes every frame at start and switches between them |
 
 **Engine forms and hand-painted Boards.** Most screens are forms: the frame builds an `engine::Page`
@@ -62,6 +62,11 @@ Nothing is laid out per frame: a page is laid out when it is shown or its conten
 
 New row kinds go into the engine (`RowKind`, `layoutStandard`, `controlBound`, `rowValid`) with a host
 test in `tests/menu_engine_test.cpp`; the Range row and List groups (`groupRows`) are the latest examples.
+The Cheats page (`CheatsFrame.cpp`) is the model of a page made of these pieces only: a `ListView` over
+`groupRows`, the facts strip under it (`engine::factsLayout` and `factsWrap` for the numbers and a long text,
+`glue::factsPanel` and `factsText` to draw; the explorer uses the same two), and a `PageView` with a Range row,
+whose "-" and "+" repeat while A is held (`PageView::heldMs`, `engine::rangeStep(row, dir, heldMs)` steps faster
+on a long hold). A script holds A with lower-case `a` in `menukeys`.
 
 ## Where things live
 

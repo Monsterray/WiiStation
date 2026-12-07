@@ -31,6 +31,7 @@ void Func_SaveState() {}
 void Func_StateCycle() {}
 void Func_Screenshot() {}
 void Func_AchievementsList() {}
+void Func_Cheats() {}
 
 /* the hooks the Settings tables name */
 void settingsClick(int) {}
@@ -648,8 +649,9 @@ static void checkShippedPages(const char *root)
 			static Layout lay;
 			layoutPage(ap.page, kFont, lay);
 			linkFocus(ap.page, lay);
-			const int swap = lay.slot[0][1], slot = lay.slot[3][1], save = lay.slot[4][0];
+			const int swap = lay.slot[0][1], slot = lay.slot[3][1], save = lay.slot[4][0], cheats = lay.slot[5][1];
 			check(lay.c[slot].link[DIR_DOWN] == save && lay.c[swap].link[DIR_UP] != slot, "Slot Down is Save State (the nearest below), not a wrap to Swap CD", "Current ISO");
+			check(lay.c[swap].link[DIR_UP] == cheats && lay.c[cheats].link[DIR_DOWN] == swap, "Swap CD Up wraps to Cheats, Cheats Down to Swap CD", "Current ISO");
 			check(lay.c[save].link[DIR_LEFT] == slot && lay.c[save].link[DIR_RIGHT] == slot, "Save State Left and Right are Slot", "Current ISO");
 		}
 	}

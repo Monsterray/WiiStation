@@ -304,6 +304,12 @@ static void t_reader(const char *fixtures)
 		check(cht_option(body, 2, name, sizeof name, &v) == 0 && !strcmp(name, "Potion: the big one") && v == 236, "a name with ':' and a decimal value");
 		check(cht_option(body, 3, name, sizeof name, &v) < 0, "no option 3");
 		check(cht_option_of(body, 236) == 2 && cht_option_of(body, 7) < 0, "option by value");
+		check(cht_key(body, "Description", name, sizeof name) < 0 && name[0] == 0, "no Description line: none, out empty");
+		check(cht_key("Type = Gameshark\r\nDescription =  Press R2   \r\n80000000 0001\n", "Description", name, sizeof name) == 0 &&
+		      !strcmp(name, "Press R2"), "Description: blanks and the line end dropped");
+		check(cht_key("Description = A long one\n", "Description", name, 5) == 0 && !strcmp(name, "A lo"), "cut to size");
+		check(cht_key("Descriptions = no\nDescription=yes\n", "Description", name, sizeof name) == 0 && !strcmp(name, "yes"),
+		      "the key itself, not a longer one");
 		ix.e[i].value = 1;
 		n = cht_program(body, cht_value(&ix.e[i], body), l, 16);
 		check(n == 1 && l[0].code == 0x30010020 && l[0].value == 0x58, "the program with option 1");

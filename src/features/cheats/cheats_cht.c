@@ -273,6 +273,33 @@ int cht_option(const char *body, int k, char *name, int size, uint32_t *value)
 	return -1;
 }
 
+int cht_key(const char *body, const char *key, char *out, int size)
+{
+	const char *s = body, *next;
+	while (*s) {
+		const char *v;
+		nextline(s, &next);
+		if ((v = keyval(s, key)) != NULL) {
+			int len = 0;
+			while (v[len] && v[len] != '\r' && v[len] != '\n')
+				len++;
+			while (len > 0 && (v[len - 1] == ' ' || v[len - 1] == '\t'))
+				len--;
+			if (out && size > 0) {
+				if (len > size - 1)
+					len = size - 1;
+				memcpy(out, v, (size_t)len);
+				out[len] = 0;
+			}
+			return 0;
+		}
+		s = next;
+	}
+	if (out && size > 0)
+		out[0] = 0;
+	return -1;
+}
+
 int cht_option_of(const char *body, uint32_t v)
 {
 	uint32_t x;

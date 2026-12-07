@@ -2,7 +2,7 @@
 
 ## Status (checked 2026-12-06 against develop 6ddf753b)
 
-Done 2 / partly 0 / open 2 / dropped 0.
+Done 3 / partly 0 / open 1 / dropped 0.
 
 - Step 1 done (try/cheats, 2026-12-07): `src/features/cheats/` (engine `cheats.c`, reader and enabled
   list `cheats_cht.c`, emulator side `cheats_wii.c`), host tests `tests/cheats/` (suite `cheats` in
@@ -13,13 +13,22 @@ Done 2 / partly 0 / open 2 / dropped 0.
   read at game load and run with `Cheats = 1` (global-only, default 0; a script's `cheat` lines run
   whatever the setting); a disc swap loads the new disc's own file and list. Bold "Cheats on" in the
   status box; a save state made with cheats on gets an empty `CHT1` section (misc.c).
-- Step 3 open: the Cheats page. The List row exists (ce8218c7); the Range row (`ROW_RANGE`) and List groups
-  with option rows (`groupRows`) are in `src/ui/menu/MenuEngine.h` since try/menu-next.
+- Step 3 done (try/cheats, 2026-12-07): Current ISO > Cheats (`src/ui/menu/CheatsFrame.cpp`, menupage 68; 69 is
+  the Value page of the first range cheat), built from framework pieces only: a `glue::ListView` over
+  `engine::groupRows` (row 0 the Cheats setting, groups as folders, each cheat On/Off, the options of a cheat that
+  is on as rows under it, "Can't run" dimmed), the focused row's facts in the facts strip (`engine::factsLayout`,
+  new `engine::factsWrap` for a Description, new `glue::factsPanel`/`factsText`, which the explorer now uses too),
+  and a range's value on a `glue::PageView` with a `ROW_RANGE` row. Holding A on "-" or "+" repeats at the list
+  repeat's timing and `engine::rangeStep(row, dir, heldMs)` steps by count/32 once the hold passes 1.5 s (0..255:
+  about 45 repeats, not 255 presses; host-tested). The page reads the whole file once when it opens
+  (`cheats_index_open`, MEM2; perf.log `cheats: list`) and frees it when it closes; turning a cheat on reads only
+  its body (`cheats_set_entry`). The Cheats row changes the setting in memory like other settings rows; a
+  script's `cheat` lines run whatever the setting.
 - Step 4 open: patches and overrides, the PCSX and libretro formats, the phase-2 ops.
 - The two projects that had to come first (see "Decided") are done: libogc v3 is the default build
   since 5.13.0, and the menu forms rebuild is merged (1b4b34ca).
 
-Open: 2 items
+Open: 1 item
 
 **Status (2026-11-03): still nothing built.** No cheat engine or `.cht` reader in `src/wii/` (grep
 for gameshark and `.cht`; no commit adds one). It waits on the List and
@@ -104,7 +113,7 @@ A new cheats guide (to be written; `CHEATS.md` in `Docs/guide/`) + README: downl
 ## Steps that each ship
 1. **[done]** Engine + DuckStation format + host tests + `cheat` script keyword (no menu; Dolphin-proved).
 2. **[done]** Enabled list + game-load apply + the `Cheats` setting.
-3. **[open]** Cheats page (after the framework's List/Range rows).
+3. **[done]** Cheats page (after the framework's List/Range rows).
 4. **[open]** Patches + overrides; PCSX/libretro formats; phase-2 ops.
 
 ## Decided (Monty, 2026-10-11)

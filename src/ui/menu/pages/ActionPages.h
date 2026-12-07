@@ -86,6 +86,7 @@ void Func_SaveState();
 void Func_StateCycle();
 void Func_Screenshot();
 void Func_AchievementsList();
+void Func_Cheats();
 
 enum { CUR_SLOT_BUTTON = 7 };	/* "Slot N": its text follows the slot */
 
@@ -101,13 +102,15 @@ static const ActionDef CUR_ACTS[] =
 	{	"Slot 0",			Func_StateCycle,		3, 1, 120.0f, 30.0f },
 	{	"Save State",		Func_SaveState,			4, 0, 220.0f,  0.0f },
 	{	"Screenshot",		Func_Screenshot,		5, 0, 220.0f,  0.0f },
+	{	"Cheats",			Func_Cheats,			5, 1, 120.0f,  0.0f },
 };
 static const ActionRowDef CUR_ROW_PLACE[] =
 {
-	{ 100.0f, 20.0f }, { 100.0f, 20.0f }, { 100.0f, 20.0f }, { 150.0f, 20.0f }, { 150.0f, 0.0f }, { 150.0f, 0.0f },
+	{ 100.0f, 20.0f }, { 100.0f, 20.0f }, { 100.0f, 20.0f }, { 150.0f, 20.0f }, { 150.0f, 0.0f }, { 150.0f, 20.0f },
 };
 /* The two links the rule does not give: Save State Left and Right (the Slot button). Applied after the
- * rule. Up and Down are the rule's (the kept column), Slot's and Swap CD's included. */
+ * rule. Up and Down are the rule's (the kept column), Slot's, Swap CD's and Cheats' included: Swap CD
+ * Up wraps to Cheats and Cheats Down to Swap CD. */
 static const menu::engine::LinkOverride CUR_LINKS[] =
 {
 	{ 4, 0, menu::engine::DIR_LEFT,  3, 1 },

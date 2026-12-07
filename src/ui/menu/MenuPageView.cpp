@@ -24,6 +24,7 @@
 #include "../libgui/resources.h"
 #include "../libgui/IPLFont.h"
 #include "../libgui/GraphicsGX.h"
+#include <ogc/lwp_watchdog.h>
 
 extern "C" void SysPrintf(const char *fmt, ...);
 
@@ -40,7 +41,8 @@ static int rowTag(int row, int slot) { return (row + 1) * 256 + slot + 1; }
 
 PageView::PageView(Frame *owner, ActFn actFn, void *userData, ButtonFunc back, const char *title)
 	: frame(owner), pool(new Pool(owner, nTabs + nRows * nSlots)),
-	  act(actFn), user(userData), titleString((char*)title), footerRow(-1), footerShown(-1)
+	  act(actFn), user(userData), titleString((char*)title), footerRow(-1), footerShown(-1),
+	  repRow(-1), repSlot(-1), repArmed(false), repStart(0), repNext(0), repHeldMs(0)
 {
 	titleBox = new TextBox(&titleString, 0.0f, 0.0f, engine::grid::TEXT_SCALE, true);
 	frame->add(titleBox);
@@ -130,6 +132,8 @@ void PageView::setLit(int row, int slot, bool lit)
 void PageView::hideAll(void)
 {
 	footerRow = footerShown = -1;
+	repRow = repSlot = -1;
+	repArmed = false;
 	titleBox->setVisible(false);
 	for (int t = 0; t < nTabs; t++)
 	{
@@ -258,6 +262,55 @@ void PageView::update(const engine::Page &page)
 		act(user, -1, tab);	/* the new tab sets its own default focus; clearing it here showed it a frame late */
 	}
 	updateFooter(page);
+	repeatRange(page);
+}
+
+void PageView::repeatRange(const engine::Page &page)
+{
+	bool ranges = false;
+	for (int r = 0; r < page.nRows && !ranges; r++)
+		ranges = page.rows[r].kind == engine::ROW_RANGE;
+	if (!ranges)
+		return;				/* nothing to repeat: the pads are not read again */
+	bool held = false;
+	Focus::forEachSource([&held](int, const Focus::SrcKeys &k) { if (k.cur & k.a) held = true; });
+	if (!held)
+	{
+		repArmed = true;
+		repRow = -1;
+		return;
+	}
+	int row = -1, slot = -1;
+	for (int i = 0; repArmed && i < lay.n && row < 0; i++)
+	{
+		const engine::Control &c = lay.c[i];
+		if (c.role == engine::ROLE_BUTTON && c.row >= 0 && c.row < page.nRows && page.rows[c.row].kind == engine::ROW_RANGE &&
+		    buttonFor(c)->getFocus())
+		{
+			row = c.row;
+			slot = c.slot;
+		}
+	}
+	if (row < 0)
+	{
+		repRow = -1;
+		return;
+	}
+	const unsigned long long now = gettime();
+	if (row != repRow || slot != repSlot)
+	{	/* the press itself ran through the button; the repeats start after the delay */
+		repRow = row;
+		repSlot = slot;
+		repStart = now;
+		repNext = now + millisecs_to_ticks(engine::REPEAT_DELAY_MS);
+		return;
+	}
+	if (now < repNext)
+		return;
+	repHeldMs = (int)ticks_to_millisecs(now - repStart);
+	repNext = now + millisecs_to_ticks(engine::repeatInterval(repHeldMs));
+	act(user, row, slot);
+	repHeldMs = 0;
 }
 
 void PageView::updateFooter(const engine::Page &page)

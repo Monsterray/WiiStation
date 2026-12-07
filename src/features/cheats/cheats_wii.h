@@ -55,6 +55,17 @@ int cheats_set(const char *name, int on, int hasValue, uint32_t value);
 /* The Cheats setting changed: on runs the list's cheats, off stops them (a script's stay). */
 void cheats_setting_changed(void);
 
+/* The Cheats page (src/ui/menu/CheatsFrame.cpp). cheats_index_open: every cheat of the game's file into ix (MEM2;
+ * cht_scan), with CHEAT_F_ON and the choice (cheat_entry.value) of each one in the enabled list. Returns the
+ * entries, or -1 when the game has no file. perf.log: "cheats: list n= index_bytes= ms= mem1_free_kb=A->B
+ * mem2_used_kb=A->B" (or "cheats: list none"). cheats_index_close frees it. cheats_set_entry is cheats_set with
+ * the index's entry, so turning a cheat on reads its body without a scan of the file. */
+struct cheat_index;
+struct cheat_entry;
+int  cheats_index_open(struct cheat_index *ix);
+void cheats_index_close(struct cheat_index *ix);
+int  cheats_set_entry(const struct cheat_entry *e, const char *name, int on, int hasValue, uint32_t value);
+
 #ifdef __cplusplus
 }
 #endif

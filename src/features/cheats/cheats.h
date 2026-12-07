@@ -143,6 +143,9 @@ int cht_program(const char *body, uint32_t opt, cheat_line *out, int max);
 
 /* Option line k of a body ("Option = Name:value"): its name (cut to size) and value. 0, or -1 for none. */
 int cht_option(const char *body, int k, char *name, int size, uint32_t *value);
+/* The value of the body's first "Key = value" line ("Description") into out (cut to size, blanks at its end
+ * dropped). 0, or -1 when there is none (out is then ""). */
+int cht_key(const char *body, const char *key, char *out, int size);
 /* The option whose value is v, or -1. */
 int cht_option_of(const char *body, uint32_t v);
 /* The option value of an entry whose choice is e->value: the range value, or option e->value's value; 0 when
