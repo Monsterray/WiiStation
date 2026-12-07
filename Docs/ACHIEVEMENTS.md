@@ -3,7 +3,7 @@
 This is the reference for the WiiStation achievement engine and for the players that earn
 achievements: the Miis seated on the PS1 pad ports. It tells what the engine does today, how
 to set it up, how to test it, how Miis become players ([Players and Miis](#players-and-miis);
-this was `MII_PLAN.md` until 2026-11-04) and what is planned.
+this was a separate plan file until 2026-11-04) and what is planned.
 
 - What we learned from outside sources (rcheevos, RetroAchievements rules, PS1 hashing, TLS,
   DuckStation, other systems): [ACHIEVEMENTS_RESEARCH.md](ACHIEVEMENTS_RESEARCH.md).
@@ -240,7 +240,7 @@ The engine exposes the published rcheevos PS1 map, and nothing more:
 - A read that crosses the RAM/scratchpad boundary returns bytes from both.
 - A read past the map end returns a short read. A read that starts past the end returns 0.
 - BIOS, VRAM, memory-card contents and hardware registers are not in the map.
-- `deps/rcheevos` has one local patch: `rc_read_memory` in `src/runtime/rc_memref.c`
+- `deps/rcheevos` has one local patch: `rc_read_memory` in `deps/rcheevos/src/runtime/rc_memref.c`
   assembles guest bytes in little-endian order on the big-endian Wii. Keep the patch when you
   update rcheevos, unless upstream has the fix. Its history is in
   `deps/rcheevos/README.wiistation.md` and in
@@ -403,13 +403,13 @@ layout does not change.
 
 | File | Content |
 |---|---|
-| `achievements.c`, `achievements.h` | The engine. All calls belong to the emulator thread. |
+| `src/features/achievements/achievements.c`, `achievements.h` | The engine. All calls belong to the emulator thread. |
 | `src/features/achievements/ach_toast.c`, `ach_toast.h`, `ach_icons.h` | The unlock toast and its 16 x 16 icons |
-| `deps/rcheevos/` | Pinned rcheevos `include/`, `src/runtime/`, `src/util/`, `src/client/`, `src/api/`, `src/hash/`. The emulator compiles only the runtime and util sources. |
+| `deps/rcheevos/` | Pinned rcheevos: `deps/rcheevos/include/`, `deps/rcheevos/src/runtime/`, `deps/rcheevos/src/util/`, `deps/rcheevos/src/client/`, `deps/rcheevos/src/api/`, `deps/rcheevos/src/hash/`. The Wii build compiles all five source folders: runtime and util for the engine, client, api and hash for Official mode (`src/wii/Makefile_Wii_common.mk:84-85`). |
 | `src/features/achievements/achievements_bench.cpp` | Bench-only hooks (`ACHIEVEMENTS_BENCH`): stop-boundary counts, reset and disc-swap checks, card isolation, return to HBC after a chain. Product builds omit it. |
-| `misc.c` | The `ACH1` state section |
+| `src/core/misc.c` | The `ACH1` state section |
 | `tests/achievement_seed.c`, `tests/achievement_clock.c` | TLS seed storage and the UTC clock (with the Date-header time zone): built into the product by `src/wii/ra_transport.c`, tested on the host. |
-| `achievements_official.c` | Official mode: rc_client, the PS1 hash through the CD plugin, the list, leaderboards, rich presence, states |
+| `src/features/achievements/achievements_official.c` | Official mode: rc_client, the PS1 hash through the CD plugin, the list, leaderboards, rich presence, states |
 | `src/wii/ra_transport.c` | HTTPS worker; the clock's time zone learnt from verified responses |
 | `src/features/achievements/ach_badge.c`, `ach_badge.h`, `ach_badge_conv.h` | Badge pictures: download, card cache, PNG decode (libpng), RGB5A3 |
 | `src/features/achievements/ach_players.h`, `ach_players.c` | Who earns (Local): the seated Miis on connected pads, the engine's hook `achievements_players` |
@@ -522,7 +522,7 @@ Collector regression tests: `tests/bench_achievements_test.py`,
 ## Players and Miis
 
 Goal: each Mii on the console is a player. A Players menu seats Miis on the PS1 pad ports;
-**Local** achievements (the unlock journal) are kept per Mii. This part was `Docs/MII_PLAN.md`
+**Local** achievements (the unlock journal) are kept per Mii. This part was a separate plan file
 until 2026-11-04. It is the plan as written on 2026-10-28 (owner's decisions below), with the
 status as of 2026-11-03; the Status table at the top of this file has the one-line state of each
 piece. Section names that say "Official mode per Mii" here are the plan; the built design is
@@ -555,7 +555,8 @@ Rules the SDK sets that touch WiiStation:
 - `mii_icon` draws in the EFB's corner between frames: call it after the menu's last copy and
   before the next frame, then set the menu's GX state again (pixel format, viewport, scissor,
   projection, vertex format, TEV). The menu mixes raw GX and OpenGX, so the icons are made in
-  one place (`src/ui/menu/mii_coins.c`, new) right after `Gui::draw()`'s copy.
+  one place right after `Gui::draw()`'s copy. (The plan named a new `src/ui/menu/mii_coins.c`; it
+  was not made: `mii_icon` is called in `src/features/players/players.c`.)
 - Icons are textures kept in MEM2 (64x64 RGB5A3 = 8 KB, 100 Miis = 800 KB) and made lazily, the
   visible page first. The models are freed as soon as the icon exists; nothing of the SDK stays
   in memory once a game starts (MEM1 is what chains run out of).
@@ -656,7 +657,7 @@ Mock-ups A-E were shown in the chat; the owner chose **D**, with subtle PS1 port
 | Phase | Work | Check |
 | --- | --- | --- |
 | 0 | Vendor `deps/mii`; a read-only probe on the **bench** Wii: `mii_db_load`, print the count and key prefixes (no names) to perf.log, time the load | One bench job; never on a protected Wii |
-| 1 | Host side: a fixture maker (`scripts/mii_fixture` from `mii.c` with `-DMII_NO_OGC`: fictional Miis, real CRC) and the seat/journal logic in plain C with a host test (`tests/host/hostcheck.h`): old lines = Guest, two Miis, a swap, a missing Mii, the cap | Host test |
+| 1 | Host side: a fixture maker (`scripts/mii_fixture.py` from `mii.c` with `-DMII_NO_OGC`: fictional Miis, real CRC) and the seat/journal logic in plain C with a host test (`tests/host/hostcheck.h`): old lines = Guest, two Miis, a swap, a missing Mii, the cap | Host test |
 | 2 | The Players menu: coins (initials first, then `mii_icon` faces), pages, both input paths, seats in settings.ini | `wsx.sh menu` pictures in Dolphin with the fixture; bench Wii with its own Miis and saved faces; capture card for the TV picture |
 | 3 | Journal column, union of earned, per-Mii toast and page, WAO1 seat keys | Dolphin chain: Local set, Mii A unlocks, seat B (not earned), A + B seated (only B gets it), a state from A loaded with B seated |
 

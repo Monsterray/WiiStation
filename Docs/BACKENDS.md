@@ -44,7 +44,7 @@ update must keep them: libsmb2's own Wii port had never run.
   address). A CHD's map, hunk cache and codec state are 0.4-0.8 MB per open file, and the
   decode-ahead thread opens a second one (2026-10-13: 300 KB of MEM1 left on the bench Wii,
   save states failed).
-- `src/libchdr_chd.c` `zstd_codec_init`: `ZSTD_createDStream_advanced(chdr_zstd_mem)`, as zstd
+- `deps/libchdr/src/libchdr_chd.c` `zstd_codec_init`: `ZSTD_createDStream_advanced(chdr_zstd_mem)`, as zstd
   allocates with its own malloc otherwise.
 - `Makefile.wii`: the objects depend on `wii_alloc.h` and the makefile too, so a change to
   either rebuilds them (a stale archive links silently).

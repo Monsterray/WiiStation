@@ -1,7 +1,7 @@
 # Button mapping files
 
-Status: changed 2026-10-12 on branch try/buttoncfg, from main 04e4dd7. The host test and the release
-build pass. Not run on hardware or in Dolphin.
+Status: merged 2026-10-12 (067fdb21, from try/buttoncfg). The host test and the release build pass.
+The save path was not run on hardware or in Dolphin at the time.
 
 This page describes the system as it is now. Section 3 says which problems the change fixed.
 

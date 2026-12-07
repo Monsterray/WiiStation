@@ -312,7 +312,7 @@ Sources: [NV porting guide](https://mbed-tls.readthedocs.io/en/latest/kb/how-to/
 ### Seed provisioning
 
 - The HBC client uses plain TCP with compression and CRC. A seed sent that way is visible on
-  the LAN. Source: [HBC file transport](../../hbc-reborn/tools/hbc.py).
+  the LAN. Source: [HBC file transport](../deps/hbc-reborn/tools/hbc.py).
 - An HTTPS download made with the weak generator cannot bootstrap secrecy.
 - Provision the seed physically on a trusted computer, or through a separately reviewed
   confidential channel. Plain SD storage assumes the card stays private. A key on the same card
