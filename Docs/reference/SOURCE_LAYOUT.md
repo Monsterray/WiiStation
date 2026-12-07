@@ -18,7 +18,7 @@ Since 2026-11-29 (before that, the core was at the repository root and the Wii c
 | `release/README.txt` | the README at the root of the release zip | |
 | `deps/`, `scripts/`, `tests/`, `profiles/` | unchanged | |
 | `Docs/` | the docs, by kind: `guide/`, `reference/`, `testing/`, `plans/`, `research/`, `history/`, `design/`, `upstream/` | sorted 2026-12-06; [Docs/README.md](../README.md) is the index |
-| `host_tests/` | `test_clut_key.c`, a host test of the OpenGX CLUT keys (`src/plugins/gpu/gles/gpuClutKey.h`); no script runs it | unchanged; the host tests the build runs are in `tests/` (`tests/menu_engine/run.sh`) |
+| `host_tests/` | gone: its one test is `tests/clut_key_test.c` since 2026-12-06 | `tests/menu_engine/run.sh` runs it with the other host tests; `tests/run_all.sh` runs every host test |
 | `tools/` | PC tools that are not part of the build: `unecm/` (decodes `.ecm` disc images for the test library) and `fix_line_endings.py` (brings a checkout from before `.gitattributes` to LF) | unchanged |
 | `keys/` | Wii keys and console data, for local use only: everything in it but `.gitkeep` is ignored | unchanged; never commit what it holds |
 | `logo.png` | the project logo; README.md shows the copy in the upstream WiiSXRX_2022 repository (a URL), and no script or build uses this file | unchanged |

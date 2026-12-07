@@ -1,26 +1,16 @@
+/* clut_key_test.c - the OpenGX CLUT keys (src/plugins/gpu/gles/gpuClutKey.h): the palettes the old 14-bit
+ * checksum confused get different keys, and the sub-texture cache entry stays 16 bytes.
+ *
+ *     sh tests/menu_engine/run.sh     (cuts EXLong and textureSubCacheEntryS out of the sources into clut_types.h)
+ */
 #include <stdio.h>
 #include <stdint.h>
 #include <string.h>
 
 #include "../src/plugins/gpu/gles/gpuClutKey.h"
+#include "clut_types.h"   /* the real EXLong (gpuExternals.h) and textureSubCacheEntryS (gpuTexture.c) */
 
 static int failures;
-
-typedef union
-{
-    uint32_t value;
-    unsigned char byte[4];
-} TestPos;
-
-typedef struct
-{
-    uint64_t clutKey;
-    TestPos pos;
-    unsigned char posTX;
-    unsigned char posTY;
-    unsigned char textureId;
-    unsigned char drawInfo;
-} TestSubCacheEntry;
 
 static unsigned int legacy_palette_checksum14(const uint16_t *palette,
                                                int textureMode)
@@ -81,7 +71,7 @@ int main(void)
            "semi-transparency is part of the key");
     expect(ClutKeyBuild(0x1235,0,0,palette4a)!=keyA,
            "CLUT address is part of the key");
-    expect(sizeof(TestSubCacheEntry)==16,
+    expect(sizeof(textureSubCacheEntryS)==16,
            "standard subtexture cache entry remains 16 bytes");
 
     if(failures==0)
