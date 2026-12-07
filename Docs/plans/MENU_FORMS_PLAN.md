@@ -1,24 +1,25 @@
 # Menu forms plan: every page from six general forms (draft, 2026-11-07)
 
-## Status (checked 2026-12-06 against develop 6ddf753b)
+## Status (checked 2026-12-07 against try/bios-cpu)
 
-Done 10 / partly 2 / open 1 / dropped 0 (steps 1-12 of section 4, plus the text-width cache of section 3).
+Done 12 / partly 1 / open 0 / dropped 0 (steps 1-12 of section 4, plus the text-width cache of section 3).
 
 Every step commit named below is on develop. Step 8 came in with merge e80cfaa3; steps 9-12, 9c, 10b and the
 ISO Info disc band with merge 1b4b34ca (try/menu-book). Steps 9c (d862cc26) and 10b (7e7f5250) are done.
 
-- Step 1 partly: the menu's CPU per page on the bench Wii was never measured (no lab mode measures it). The
-  performance rules in section 3 want it before and after each step; no step has it.
+- Step 1 done (try/bios-cpu): the menu's CPU per page on the bench Wii is measured by a lab menu walk
+  (section 7). Steps 2-12 were never measured one by one; section 7 is the baseline for the next change.
 - Step 6 partly: Play Game's loops are still in the menu file (the wait for A release, `waitForARelease`,
   `src/ui/menu/MainFrame.cpp:243`, and the achievements wait in `Func_PlayGame`, `MainFrame.cpp:330`).
   Step 11 kept them.
-- Text-width cache (section 3) open: `IplFont::getStringWidth` still makes a `new wchar_t[]` copy per call
-  (`src/ui/libgui/IPLFont.cpp:449-450`, 931).
+- Text-width cache (section 3) done (try/bios-cpu): no cache; the allocation is gone instead. A drawn or measured
+  text is converted once into a stack buffer (`src/ui/libgui/wide_text.h`); a centered label converted it three
+  times (width, ink span, draw) with a `new wchar_t[]` each. Settings pages -28 to -30% menu CPU (section 7).
 
 Files named without a folder are in `src/ui/menu/` (was `Gamecube/menu/`); `MessageBox`, `Button`, `IPLFont`
 and `CursorManager` are in `src/ui/libgui/`. See Docs/reference/SOURCE_LAYOUT.md.
 
-Open: 3 items
+Open: 1 item (step 6)
 
 Why: the engine (MenuEngine: pure layout, host-tested) is sound, but every frame rebuilds the same 200-300 lines of
 adapter around it by hand (button index maps, widget pools, focus links, footer, pad polling, draw loop), and several
@@ -78,7 +79,8 @@ explorer 2137 -> ~1700 (data and file reading split out), Main/Current ISO/Book/
 layout once per page show or value change, never per frame (this also fixes Configure Buttons); widgets from a pool
 made once, never new/delete on show; no text formatting per frame (the help line only when the focused row changes);
 pads read once per frame; drawing stays the existing GX path; add a text-width cache (each centered label allocates
-twice per draw today) **[open]**. Each step measures the menu's CPU on the bench Wii before and after.
+twice per draw today) **[done try/bios-cpu: no allocation instead of a cache, section 7]**. Each step measures the
+menu's CPU on the bench Wii before and after (section 7 says how).
 
 ## 4. Steps (each one ships and is proved by one Dolphin walk + one contact sheet)
 
@@ -86,7 +88,7 @@ twice per draw today) **[open]**. Each step measures the menu's CPU on the bench
 
 | # | Step | Deletes | Proof |
 |---|---|---|---|
-| 1 | **[partly: the menu CPU per page on the bench Wii is not measured; walk + host tests done in 81f95300]** Baseline: one walk over every page (frame dumps kept), menu CPU per page on the bench Wii, host test run by `wsx.sh build` | - | the baseline sheet |
+| 1 | **[done: walk + host tests 81f95300; menu CPU per page on the bench Wii in section 7, try/bios-cpu]** Baseline: one walk over every page (frame dumps kept), menu CPU per page on the bench Wii, host test run by `wsx.sh build` | - | the baseline sheet |
 | 2 | **[done 81f95300, 5dc6908e]** = Page tables into shared headers; the host test includes them | the test's copies | host test, 0 frames |
 | 3 | **[done 81f95300]** = Click context, `MenuPageView`, `glue::input()`; Account first | acPick*, acButtonOf, Account's polling | 0 frames on Account + explorer |
 | 4 | **[done 81f95300]** = Options onto the page view, all 10 pages | OptWidget, its footer code, the debug log copy | 0 frames on every Options page |
@@ -277,3 +279,35 @@ wide read-only reviews. One step per commit on `try/menu-standard`.
   L1 back (screen); Load slot 1 restores the saved value (screen); focus reaches pad, slot, Load, Save, Built-in. Not shown: Light Gun Off|On
   and the long Wiimote + Nunchuk text (no Wiimote in Dolphin runs; the pad button is 280 wide, the text is clipped if it does not fit); Save on
   Default was not read back (after the Save toast the scripted keys lose focus; the code path is the same as a slot's).
+
+## 7. The menu's CPU per page on the bench Wii (2026-12-07, try/bios-cpu)
+
+How: a debug build writes one tty.log line per page of a scripted tour (`MenuContext.cpp` menuCpuPage, commit
+9d2f09b0): `menucpu: page=P frames=N draw_us=D menu_us=M strings=S`, from `Gui::draw`'s own counters. `draw_us` is
+the CPU work of a menu frame before `swapBuffers`; `menu_us` adds the wait for the vertical blank (16.68 ms a frame
+at 60 Hz, so the per-frame share is draw_us / frames / 16683 us). The walk, 300 menu frames (5 s) per page:
+
+    menutourgap 300
+    menutour 1 2 3 4 5 16 6 67 70
+
+run with `python scripts/wii_run.py NAME --menu WALK.txt --dol X.dol --wii devwii` (82 s a run, the queue's
+job included). Runs `.runs/menucpu_before` (develop 5572772f + the probe, `wsx.sh build debug`) and
+`.runs/menucpu_after` (+ the text conversion change, 179bf118), on devwii, no game loaded.
+
+| Page | Before us/frame | After us/frame | Change | Before % of a frame | After % |
+|---|---|---|---|---|---|
+| 1 Settings System (the first page of the tour) | 514 | 507 | -1% | 3.1 | 3.0 |
+| 2 Settings Video | 442 | 317 | -28% | 2.7 | 1.9 |
+| 3 Settings Input | 425 | 296 | -30% | 2.5 | 1.8 |
+| 4 Settings Audio | 356 | 258 | -28% | 2.1 | 1.5 |
+| 5 Settings Saves | 386 | 272 | -30% | 2.3 | 1.6 |
+| 16 Current ISO | 270 | 198 | -27% | 1.6 | 1.2 |
+| 6 Advanced Sound (Options) | 205 | 146 | -29% | 1.2 | 0.9 |
+| 67 Account (a List, no Miis) | 42 | 36 | -16% | 0.3 | 0.2 |
+| 70 Load from SD (the explorer, a List; 390 frames to the walk's end) | 1112 | 1070 | -4% | 6.7 | 6.4 |
+| Whole walk (perf.log `menu:`, 2819 frames) | 446 | 374 | -16% | 2.7 | 2.2 |
+
+Text drawn per frame is the same before and after (strings 8100 for page 1, 22120 for page 70: same counts), so the
+difference is the conversion alone. Page 1 does not move: it costs about 200 us a frame more than page 2 for a
+reason not looked into (it is the first page of the tour). The explorer's cost is mostly not text. These runs have
+no game loaded; where the "+26-31% CPU per frame" of section 3 came from is not recorded here.

@@ -2,7 +2,7 @@
 
 ## Status (checked 2026-12-06 against develop 6ddf753b)
 
-Done 12 / partly 2 / open 3 / dropped 1 (Part 1: the two open points of 1.5b and steps 1-7 of 1.6;
+Done 13 / partly 1 / open 3 / dropped 1 (Part 1: the two open points of 1.5b and steps 1-7 of 1.6;
 Part 2: migration steps 1-6; Part 3: pieces 1-3).
 
 Part 1 was built as Docs/plans/MENU_FORMS_PLAN.md steps 1-12, merged to develop (last merge 1b4b34ca).
@@ -11,7 +11,9 @@ The Range row (`ROW_RANGE`, `rangeStep`) and List groups with option rows (`grou
 testListGroups). No page uses them yet: the cheats page is their first named user. How the menu is built:
 Docs/reference/MENU_SYSTEM.md.
 
-- Part 1 step 1 partly: the menu's per-frame CPU on a Wii was never measured.
+- Part 1 step 1 done (try/bios-cpu, 2026-12-07): the menu's CPU per frame and page on the bench Wii, before and
+  after the text-width change, is in MENU_FORMS_PLAN.md section 7 (Settings tabs 2.1-3.1% of a frame before,
+  1.5-3.0% after; the explorer 6.4-6.7%).
 - Part 2 step 4 partly: the cheats list (Docs/plans/CHEATS_PLAN.md, nothing built) and the save-state slots as a
   List (the slot is still a Cycle button, `src/ui/menu/pages/ActionPages.h:101`).
 - Part 3 pieces 1-3 open: save-state pictures. `GPU__getScreenPic` still returns -1
@@ -294,7 +296,7 @@ Built-in button on Configure Buttons **[done d862cc26]**.
 
 *Status: superseded by Docs/plans/MENU_FORMS_PLAN.md section 6.*
 
-1. **[partly: the menu's CPU per frame on a Wii is not measured; the audit is in MENU_FORMS_PLAN.md sections 1-3, 81f95300]**
+1. **[done: the audit is in MENU_FORMS_PLAN.md sections 1-3, 81f95300; the menu's CPU per frame on the bench Wii in its section 7, try/bios-cpu]**
    **Audit** what the inventory did not read (libgui Button, CursorManager, FocusManager,
    IPLFont, MessageBox, TextBox, Frame; MenuContext; Players, Achievements, USB Pad Test; the host
    test's coverage; the menu's memory). Measure the menu's per-frame CPU on a Wii.
