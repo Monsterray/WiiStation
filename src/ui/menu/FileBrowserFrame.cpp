@@ -24,7 +24,6 @@
 #include <sys/stat.h>   /* the RomDir folders */
 #include <time.h>        /* the Recent record's play time */
 #include <ctype.h>
-#include "../../features/achievements/achievements.h"   /* the set result stored in the Recent record */
 #ifdef EXPLORER_TIMING
 #include <stdarg.h>
 #include <ogc/lwp_watchdog.h>
@@ -32,8 +31,6 @@
 #include <dirent.h>     /* the account files */
 #include "../../wii/config_parse.h"   /* config_list_next */
 #include "../../wii/ws_paths.h"       /* WS_ROOT, the covers folders */
-#include "../../wii/ws_file.h"        /* ws_mkdirs: recent.ini's folder */
-#include "../../wii/lab_net.h"        /* lab_active: no recovery of recent.ini in a lab run */
 #include "MenuGlue.h"
 #define CONFIG_ITEM_SIZE 256
 #include "MenuContext.h"
@@ -41,6 +38,7 @@
 #include "FileBrowserFrame.h"
 #include "ExplorerSources.h"   /* loadRomUseSource: a Recent row on another device */
 #include "RomInfo.h"
+#include "../../wii/game_load.h"   /* gameLoad: loadISO and the per-game fixes */
 #include "../libgui/Button.h"
 #include "../libgui/IPLFont.h"
 #include "../libgui/resources.h"
@@ -61,10 +59,10 @@ extern "C" {
 #include "../../wii/disc_change.h"
 #include "../../wii/fileBrowser/smb2dev.h"
 #include "../../wii/fileBrowser/explorer_info.h"
-#include "../../wii/fileBrowser/recent_list.h"
+#include "../../wii/fileBrowser/recent_games.h"
 #include "../../wii/fileBrowser/cover_index.h"
 #include "../../wii/fileBrowser/disc_serial.h"
-#include "../../features/cover_art/cover_art.h"
+#include "../../features/cover_art/cover_cache.h"
 #include "../../features/disc/database.h"
 #include "../../features/players/players.h"
 #include "../../features/achievements/ach_toast.h"   /* ach_toast_menu_note */
@@ -139,72 +137,14 @@ static FbGame *fbGameFind(int idx)
 }
 static void normPath(char *p);			/* defined with showFolder */
 
-/* The Recent record (sd:/wiistation/recent.ini): the last games loaded. Read when the explorer
- * opens (and the file again after a game is recorded); the facts strip looks the focused row up in
- * it. A file that is missing or damaged is an empty list. The saves count (stat of the game's
- * .st0-.st9) is kept for the row it was made for, so it is not redone every frame. */
-#define RECENT_FILE WS_ROOT "recent.ini"
-extern "C" char *statespath;
-extern "C" unsigned int cdrIsoMultidiskCount, cdrIsoMultidiskSelect;
-extern char CdromId[10];
-static recent_list fbRecent;
-static bool fbRecentLoaded;
+/* The Recent record (sd:/wiistation/recent.ini), the last games loaded, and the saves count of the
+ * focused row: src/wii/fileBrowser/recent_games.h. */
 static int fbRecentFilter = -1;		/* the Recent tab's letter filter: a strip cell, -1 none (Func_TabRecent clears it) */
-/* Bumped when what the facts strip and the path/count line were made from changes behind their keys'
- * back: a list read or re-sorted (fbInfoReset/fbInfoClear), the Recent record read, a game recorded. */
-static unsigned fbGen;
-static void fbRecentLoad(void)
-{
-	recent_load(&fbRecent, RECENT_FILE, !lab_active());	/* no recovery in a lab run (GamecubeMain.cpp recover_save) */
-	fbRecentLoaded = true;
-	fbGen++;
-}
-static int fbSavesIdx = -1, fbSavesN = -1;		/* the row index the count is for; the count (-1 unknown) */
+/* Moves when what the facts strip and the path/count line were made from changes behind their keys'
+ * back: a list read or re-sorted (fbInfoReset/fbInfoClear reset the saves count), the Recent record
+ * read, a game recorded. */
+static unsigned fbGen(void) { return recent_games_changes(); }
 static int fbLastFocus = -1;					/* the last row a button had focus on (the strip keeps it under a message box) */
-static void fbSavesReset(void) { fbSavesIdx = -1; fbSavesN = -1; fbGen++; }
-static int fbSavesCount(int idx, const char *serial)
-{
-	if (idx == fbSavesIdx)
-		return fbSavesN;
-	int n = -1;
-	if (serial && serial[0])
-	{
-		n = 0;
-		char p[256];
-		struct stat st;
-		for (int slot = 0; slot < 10; slot++)
-			if (recent_state_path(p, sizeof p, saveStateDevice == SAVESTATEDEVICE_USB ? "usb:" : "sd:",
-			                      statespath, serial, slot) == 0 && stat(p, &st) == 0)
-				n++;
-	}
-	fbSavesIdx = idx;
-	fbSavesN = n;
-	return n;
-}
-/* A game was just loaded from the explorer: record it. Never fails loudly: no card folder, a full
- * card or a read-only card leave the old file as it was. */
-static void fbRecordLoad(const char *path)
-{
-	recent_entry e;
-	memset(&e, 0, sizeof e);
-	snprintf(e.path, sizeof e.path, "%s", path);
-	recent_src_of(path, e.src, sizeof e.src);
-	e.disc = cdrIsoMultidiskCount > 1 ? (int)cdrIsoMultidiskSelect + 1 : 0;
-	e.time = (long long)time(NULL);
-	snprintf(e.serial, sizeof e.serial, "%s", CdromId);
-	const char *h = achievements_disc_hash();
-	if (h) snprintf(e.hash, sizeof e.hash, "%s", h);
-	e.set = recent_set_result(achievementsEnabled == ACH_OFFICIAL || achievementsEnabled == ACH_LOCAL,
-	                          e.hash, achievements_count(), achievements_loading());
-	fbRecentLoad();							/* an unknown set keeps what an older entry knew */
-	recent_keep_known(&e, &fbRecent);
-	if (recent_add(&fbRecent, &e) == 0)
-	{
-		ws_mkdirs(RECENT_FILE);		/* sd:/wiistation: exists in practice; an error here is no matter */
-		recent_save(&fbRecent, RECENT_FILE);
-	}
-	fbSavesReset();
-}
 
 /* Recent rows. Each entry's source is one of the four tabs' devices; a row whose device is not
  * there now is dimmed. The ready flags are probed when the tab opens and after an A attempt. */
@@ -222,17 +162,11 @@ static void fbSrcProbe(void)
 	for (int s = 0; s < 4; s++)
 		fbSrcReady[s] = loadRomSourceReady(s);
 }
-/* The record of the Recent row whose path is name, or NULL. */
-static const recent_entry *fbRecentOf(const char *name)
-{
-	const int ri = recent_find(&fbRecent, name);
-	return ri < 0 ? NULL : &fbRecent.e[ri];
-}
 static bool fbRecentDim(int index)
 {
 	if (explorerSource != 4 || !dir_entries || index < 0 || index >= num_entries)
 		return false;
-	const recent_entry *re = fbRecentOf(dir_entries[index].name);
+	const recent_entry *re = recent_games_find(dir_entries[index].name);
 	if (!re)
 		return false;
 	const int s = fbSrcIndex(re->src);
@@ -241,14 +175,14 @@ static bool fbRecentDim(int index)
 
 static void fbInfoClear(void)
 {
-	fbSavesReset();
+	recent_games_saves_reset();
 	fbGamesClear();
 	if (fbInfo && num_entries > 0)
 		memset(fbInfo, 0, num_entries * sizeof(FbInfo));
 }
 static void fbInfoReset(void)			/* a new dir_entries */
 {
-	fbSavesReset();
+	recent_games_saves_reset();
 	fbGamesClear();
 	fbLastFocus = -1;
 	if (fbInfo) { free(fbInfo); fbInfo = NULL; }
@@ -293,7 +227,7 @@ static void fbPrepare(void *, eng::Page &page)
 	const float scale = (float)STD_PATH_PX / 24.0f;
 	FbLineKey k;
 	memset(&k, 0, sizeof k);
-	k.gen = fbGen;  k.list = dir_entries;  k.n = num_entries;  k.source = explorerSource;
+	k.gen = fbGen();  k.list = dir_entries;  k.n = num_entries;  k.source = explorerSource;
 	k.sort = fileSortMode;  k.filter = fbRecentFilter;  k.upRow = fbUpRow;
 	snprintf(k.path, sizeof k.path, "%s", fbPath);
 	if (!fbLineMade || memcmp(&k, &fbLineKey, sizeof k))
@@ -412,12 +346,12 @@ static const char *fbNameAt(void *, int i)
 static void fbStripMaskUpdate(void)
 {
 	if (explorerSource == 4)		/* Recent: the lit letters are of the FULL list, filtered or not */
-		fbStripMask = recent_cells(&fbRecent);
+		fbStripMask = recent_cells(recent_games());
 	else
 		fbStripMask = dir_entries && num_entries > 0 ? eng::stripMask(num_entries, fbNameAt, NULL) : 0;
 }
 
-/* Recent's letter filter (the list is rebuilt from fbRecent; defined with Func_TabRecent). */
+/* Recent's letter filter (the list is rebuilt from recent_games(); defined with Func_TabRecent). */
 static void fbRecentSetFilter(int cell);
 
 /* The item under focus (the list's own focus when no row has it, as on a tab); -1 for none. */
@@ -445,7 +379,7 @@ static void fbJumpToCell(int cell)
 {
 	if (explorerSource == 4)		/* Recent: a letter filters; the same letter again clears */
 	{
-		fbRecentSetFilter(recent_filter_press(&fbRecent, fbRecentFilter, cell));
+		fbRecentSetFilter(recent_filter_press(recent_games(), fbRecentFilter, cell));
 		return;
 	}
 	const int idx = dir_entries ? eng::stripFirst(num_entries, fbNameAt, NULL, cell) : -1;
@@ -605,139 +539,31 @@ static void drawLetterStrip(menu::Graphics &gfx)
 #ifdef HW_RVL
 extern GXTexRegion texCacheRegionS[8];
 #endif
-/* The cover slot (STD_COVER_*): the cover of the focused game, when its serial is known (the Recent
- * record has it) and the cover pack (<dev>:/wiistation/covers/index.txt, SD first, then USB) has a box
- * picture for it. The file is read only after the focus has rested on the row COVER_REST frames, so
- * scrolling never decodes a picture. Nothing is drawn when there is no cover. */
-#define COVER_REST 9			/* 150 ms: a held direction (up to 30 rows/s) never starts the slow work */
-#define COV_SLOTS 16
-/* One row's cover, kept for the folder so going back to a row is instant: the serial (ser 0 not looked
- * up, 1 known, 2 none) and the picture (tex 0 not tried, 1 loaded in buf/obj, 2 none). Keyed by the game
- * file's path; one lookup per frame at most (the serial read, then the picture). */
-struct CovSlot { char key[FILE_BROWSER_MAX_PATH_LEN]; char serial[12]; unsigned char ser, tex; void *buf;
-#ifdef HW_RVL
-                 GXTexObj obj;
-#endif
-};
-#ifdef EXPLORER_TIMING
-static void explorerLog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
-#endif
-static CovSlot covSlots[COV_SLOTS];
-static unsigned covNext;
-static char covFocus[FILE_BROWSER_MAX_PATH_LEN];	/* the game file the strip is about */
-static int covRest;				/* frames covFocus has been focused */
-static void covSlotFree(CovSlot *s)
-{
-#ifdef HW_RVL
-	cover_art_buf_free(s->buf);
-#endif
-	memset(s, 0, sizeof *s);
-}
-static void fbCoverFree(void)
-{
-	for (int i = 0; i < COV_SLOTS; i++)
-		covSlotFree(&covSlots[i]);
-	covFocus[0] = 0;
-	covRest = 0;
-}
+/* The cover slot (STD_COVER_*): the cover of the focused game, from the explorer's cover cache
+ * (src/features/cover_art/cover_cache.h: which game, when it is read, the slots). Nothing is drawn when
+ * there is no cover. */
 /* The ISO Info disc band shares cover_art's one texture: it calls this first (the cache goes too). */
-void fbCoverForget(void) { fbCoverFree(); }
+void fbCoverForget(void) { cover_cache_free(); }
 bool isoDiscPictureLoad(GXTexObj *tex);	/* OptionsFrame.cpp */
-static CovSlot *covFind(const char *key, bool make)
-{
-	for (int i = 0; i < COV_SLOTS; i++)
-		if (covSlots[i].key[0] && !strcmp(covSlots[i].key, key))
-			return &covSlots[i];
-	if (!make)
-		return NULL;
-	CovSlot *s = &covSlots[covNext++ % COV_SLOTS];
-	covSlotFree(s);
-	snprintf(s->key, sizeof s->key, "%s", key);
-	return s;
-}
-static bool fbCoverLoad(CovSlot *s)
-{
-#ifdef HW_RVL
-	static const char *const dirs[] = { WS_ROOT WS_SUB_COVERS, WS_USB_ROOT WS_SUB_COVERS };
-	for (unsigned d = 0; d < sizeof dirs / sizeof dirs[0]; d++)
-	{
-		char idx[48], path[112];
-		cover_row r;
-		snprintf(idx, sizeof idx, "%s/index.txt", dirs[d]);
-		if (cover_index_find(idx, s->serial, &r) && r.box[0] &&
-		    !cover_index_path(path, sizeof path, dirs[d], r.box) &&
-		    cover_art_load_buf(path, &s->obj, STD_COVER_W, STD_COVER_H, &s->buf))
-			return true;
-	}
-#else
-	(void)s;
-#endif
-	return false;
-}
-/* file: the game file of the focused row ("" for none); recentSerial: the Recent record's serial for it.
- * The serial comes from ds_game_serial (disc_serial.h): that record when it has the standard shape, else the
- * disc itself once the focus has rested, else the serial in the file's names when the disc gives no standard
- * serial; then the picture is loaded one frame later. */
+/* file: the game file of the focused row ("" for none); recentSerial: the Recent record's serial for it. */
 static void fbCoverDraw(menu::Graphics &gfx, const char *file, const char *recentSerial)
 {
-	if (!file[0])
-	{
-		covFocus[0] = 0;
-		return;
-	}
-	if (strcmp(file, covFocus))
-	{
-		snprintf(covFocus, sizeof covFocus, "%s", file);
-		covRest = 0;
-	}
-	else if (covRest < 1000)
-		covRest++;
-	CovSlot *s = covFind(file, true);
-	bool worked = false;
-	if (!s->ser)
-	{
-#ifdef EXPLORER_TIMING
-		unsigned long long q = gettime();
-#endif
-		/* one decision (disc_serial.c, the emulator's cd_game_id rule): a standard Recent serial, else the disc,
-		 * else the name when the disc gives no standard serial. The disc is read only once the focus has rested. */
-		const int src = ds_game_serial(file, recentSerial, covRest >= COVER_REST, s->serial);
-		if (src != DS_SRC_PENDING)
-		{
-			s->ser = src == DS_SRC_NONE ? 2 : 1;
-			worked = src == DS_SRC_DISC || src == DS_SRC_NAME;		/* a read happened: the picture waits a frame */
-#ifdef EXPLORER_TIMING
-			explorerLog("  serial src %d '%s' us %llu %s\n", src, s->serial, (gettime() - q) * 1000ULL / 60750ULL, file);
-#endif
-		}
-	}
-	if (!worked && s->ser == 1 && !s->tex && covRest >= COVER_REST)
-	{
-#ifdef EXPLORER_TIMING
-		unsigned long long q = gettime();
-#endif
-		s->tex = fbCoverLoad(s) ? 1 : 2;
-#ifdef EXPLORER_TIMING
-		explorerLog("  cover load %d '%s' us %llu\n", s->tex, s->serial, (gettime() - q) * 1000ULL / 60750ULL);
-#endif
-	}
 #ifdef HW_RVL
-	if (s->tex != 1)
+	GXTexObj *obj;
+	if (!cover_cache_focus(file, recentSerial, STD_COVER_W, STD_COVER_H, &obj))
 		return;
 	menu::glue::fill(gfx, STD_COVER_X - 1, STD_COVER_Y - 1, STD_COVER_W + 2, STD_COVER_H + 2, (GXColor) {120,120,120,255});
 	GX_InvalidateTexRegion(&texCacheRegionS[0]);			/* the font's region: other texels */
-	GX_LoadTexObjPreloaded(&s->obj, &texCacheRegionS[0], GX_TEXMAP0);	/* outside Begin/End */
+	GX_LoadTexObjPreloaded(obj, &texCacheRegionS[0], GX_TEXMAP0);	/* outside Begin/End */
 	gfx.setColor((GXColor) {255,255,255,255});
 	gfx.setTEV(GX_MODULATE);
 	gfx.enableBlending(true);
 	gfx.drawImage(0, STD_COVER_X, STD_COVER_Y, STD_COVER_W, STD_COVER_H, 0, 1, 0, 1);
+#else
+	void *obj;
+	(void)gfx;
+	cover_cache_focus(file, recentSerial, STD_COVER_W, STD_COVER_H, &obj);
 #endif
-}
-/* true once the cover of file is settled (shown, or known to be none) */
-static bool fbCoverSettled(const char *file)
-{
-	const CovSlot *s = file[0] ? covFind(file, false) : NULL;
-	return !file[0] || (s && (s->ser == 2 || s->tex != 0));
 }
 
 /* The facts strip under the list: the focused row's full name, then Format, Size, Region (first
@@ -802,16 +628,16 @@ static void fbFactsMake(FbFactsText &T, const eng::FactsBox &b, int idx, const F
 			ei_fact_region(name, val[0][2], sizeof val[0][2]);
 		}
 		/* Last played, Achievements and Saves come from the Recent record of this path */
-		if (!fbRecentLoaded)
-			fbRecentLoad();			/* once; explorerOpen and a recorded load read it again */
-		const int ri = recent_find(&fbRecent, fpath);
+		if (!recent_games_loaded())
+			recent_games_load();			/* once; explorerOpen and a recorded load read it again */
+		const int ri = recent_find(recent_games(), fpath);
 		if (ri >= 0)
 		{
-			const recent_entry &re = fbRecent.e[ri];
+			const recent_entry &re = recent_games()->e[ri];
 			coverSerial = re.serial;
 			recent_when(re.time, (long long)time(NULL), val[1][0], sizeof val[1][0]);
 			ei_fact_ach(re.set, val[1][1], sizeof val[1][1]);
-			ei_fact_saves(fbSavesCount(idx, re.serial), val[1][2], sizeof val[1][2]);
+			ei_fact_saves(recent_games_saves(idx, re.serial), val[1][2], sizeof val[1][2]);
 		}
 		else
 		{
@@ -871,21 +697,21 @@ static void drawFactsStrip(menu::Graphics &gfx)
 
 	FbFactsKey k;
 	memset(&k, 0, sizeof k);
-	k.gen = fbGen;  k.list = dir_entries;  k.idx = idx;  k.day = (long long)time(NULL) / 86400;
+	k.gen = fbGen();  k.list = dir_entries;  k.idx = idx;  k.day = (long long)time(NULL) / 86400;
 	k.done = fbInfo && fbInfo[idx].done;  k.discs = k.done ? fbInfo[idx].discs : 0;  k.size = e.size;
 	if (g) { k.gState = g->state;  k.gDiscs = g->discs;  k.gSize = g->size; }
 	snprintf(k.name, sizeof k.name, "%s", e.name);
 	if (!fbFactsMade || memcmp(&k, &fbFactsKey, sizeof k))
 	{
 		fbFactsMake(fbFacts, b, idx, g);
-		k.gen = fbGen;				/* the Recent record may have been read just now */
+		k.gen = fbGen();				/* the Recent record may have been read just now */
 		fbFactsKey = k;
 		fbFactsMade = true;
 	}
 	const FbFactsText &T = fbFacts;
 
 	fbCoverDraw(gfx, T.file, T.serial);		/* before the text: the font's texture is set again by drawInit */
-	EXPLORER_PROBE(idx, dirRow ? fbGameFind(idx) != NULL : (!fbInfo || fbInfo[idx].done), (fbCoverSettled(T.file) && (T.file[0] || !dirRow)), name);
+	EXPLORER_PROBE(idx, dirRow ? fbGameFind(idx) != NULL : (!fbInfo || fbInfo[idx].done), (cover_cache_settled(T.file) && (T.file[0] || !dirRow)), name);
 	const float tScale = (float)STD_FACTS_TITLE_PX / 24.0f;
 	font.drawInit((GXColor) {255,255,255,255});
 	font.drawString(b.titleX, b.titleY, (char*)T.title, tScale, false);
@@ -901,7 +727,8 @@ static void drawFactsStrip(menu::Graphics &gfx)
 
 #ifdef EXPLORER_TIMING
 /* A timing build (EXPLORER_TIMING defined by hand at the top of this file and of
- * fileBrowser-libfat.c): one line per folder shown and per row read, to sd:/wiistation/explorer_time.log */
+ * src/features/cover_art/cover_cache.c): one line per folder shown and per row read, to
+ * sd:/wiistation/explorer_time.log */
 static void explorerLog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 static void explorerLog(const char *fmt, ...)
 {
@@ -1169,19 +996,19 @@ static void Func_TabNetwork() { Func_LoadFromSamba(); }
 /* Recent: the last games loaded, newest first (recent.ini). The rows are the entries' own paths, so
  * the same machinery shows them (names, tag, letter strip); a row on a device that is not there is
  * dimmed (fileBrowserItem). */
-/* dir_entries from fbRecent: all of it, or only the games of the filter's letter (list order kept). */
+/* dir_entries from recent_games(): all of it, or only the games of the filter's letter (list order kept). */
 static void fbRecentBuild(void)
 {
 	int idx[RECENT_MAX];
 	if (dir_entries) { free(dir_entries); dir_entries = NULL; }
 	num_entries = 0;
-	const int n = recent_filter_list(&fbRecent, fbRecentFilter, idx, RECENT_MAX);
+	const int n = recent_filter_list(recent_games(), fbRecentFilter, idx, RECENT_MAX);
 	if (n > 0)
 		dir_entries = (fileBrowser_file*)calloc(n, sizeof(fileBrowser_file));
 	if (dir_entries)
 		for (int i = 0; i < n; i++)
 		{
-			snprintf(dir_entries[i].name, sizeof dir_entries[i].name, "%s", fbRecent.e[idx[i]].path);
+			snprintf(dir_entries[i].name, sizeof dir_entries[i].name, "%s", recent_games()->e[idx[i]].path);
 			dir_entries[i].attr = 0;
 			num_entries++;
 		}
@@ -1207,7 +1034,7 @@ static void Func_TabRecent()
 {
 	explorerSource = 4;
 	fbRecentFilter = -1;		/* opening the tab (or the tab again) clears the filter */
-	fbRecentLoad();
+	recent_games_load();
 	fbSrcProbe();
 	fbRecentBuild();
 	fbDepth = 0;
@@ -1262,7 +1089,7 @@ static void fileBrowserItem(void *, int index, eng::ListItem &out)
 		if (explorerSource == 4)
 		{
 			/* "today", "yesterday" or the date, then the disc count; a dimmed row names its device */
-			const recent_entry *re = fbRecentOf(dir_entries[index].name);
+			const recent_entry *re = recent_games_find(dir_entries[index].name);
 			char when[16] = "";
 			if (re)
 				recent_when(re->time, (long long)time(NULL), when, sizeof when);
@@ -1288,7 +1115,6 @@ static void fileBrowserItem(void *, int index, eng::ListItem &out)
 	}
 }
 
-int loadISO(fileBrowser_file*);
 int loadISOSwap(fileBrowser_file*);
 extern "C" unsigned int cdrIsoMultidiskCount, cdrIsoMultidiskSelect;   /* cdriso.c: the discs of a PBP */
 
@@ -1296,7 +1122,7 @@ static int dir_comparator(const void* _x, const void* _y){
 	const fileBrowser_file* x = (const fileBrowser_file*)_x;
 	const fileBrowser_file* y = (const fileBrowser_file*)_y;
 	if (explorerSource == 4)		/* Recent keeps newest first, whatever the sort toggle says */
-		return recent_find(&fbRecent, x->name) - recent_find(&fbRecent, y->name);
+		return recent_find(recent_games(), x->name) - recent_find(recent_games(), y->name);
 	int xIsDir = x->attr & FILE_BROWSER_ATTR_DIR;
 	int yIsDir = y->attr & FILE_BROWSER_ATTR_DIR;
 	// Directories go on top, otherwise alphabetical
@@ -1639,7 +1465,6 @@ void fileBrowserFrame_FillPage()
 }
 
 extern BOOL hasLoadedISO;
-extern char CdromId[10];
 extern char CdromLabel[33];
 extern signed char autoSaveLoaded;
 void Func_SetPlayGame();
@@ -1648,90 +1473,15 @@ extern "C" {
 void newCD(fileBrowser_file *file);
 }
 
-// For special game correction
-extern unsigned long dwActFixes;
-
 // Display bios name
 extern char biosFileName[16];
-
-static void CheckGameR3000AutoFix(void)
-{
-    Config.pR3000Fix = 0;
-    if (Config.Cpu != DYNACORE_DYNAREC_OLD)
-    {
-        return;
-    }
-
-    int autoFixR3000Len = 8;
-    char autoFixR3000JR[autoFixR3000Len][10] = {
-         "SLES00037" // Alone in the Dark - Jack is Back
-        ,"SLPS00141"
-        ,"SLUS00239"
-
-        ,"SLUS00590" // Need for Speed - V-Rally
-        ,"SLES00250"
-        ,"SLPS01149"
-        ,"SLPS91099"
-        ,"SLPS91430"
-    };
-
-    int i;
-    for (i = 0; i < autoFixR3000Len; i++)
-    {
-        if (strcmp(CdromId, autoFixR3000JR[i]) == 0) {
-            Config.pR3000Fix = 1;
-            break;
-        }
-    }
-
-    autoFixR3000Len = 2;
-    char autoFixR3000LW[autoFixR3000Len][10] = {
-         "SLUS01005" // Supercross 2000
-        ,"SLES02373"
-    };
-    for (i = 0; i < autoFixR3000Len; i++)
-    {
-        if (strcmp(CdromId, autoFixR3000LW[i]) == 0) {
-            Config.pR3000Fix = 2;
-            break;
-        }
-    }
-
-    autoFixR3000Len = 2;
-    char autoFixR3000SRA[autoFixR3000Len][10] = {
-         // Hot Wheels Turbo Racing
-         "SLUS00964" // for NTSC-U,
-        ,"SLES02198" // for PAL
-    };
-    for (i = 0; i < autoFixR3000Len; i++)
-    {
-        if (strcmp(CdromId, autoFixR3000SRA[i]) == 0) {
-            Config.pR3000Fix = 3;
-            break;
-        }
-    }
-
-    autoFixR3000Len = 2;
-    char autoFixR3000SLL[autoFixR3000Len][10] = {
-         // Blast chamber
-         "SLUS00219" // for NTSC,
-        ,"SLES00476" // for PAL
-    };
-    for (i = 0; i < autoFixR3000Len; i++)
-    {
-        if (strcmp(CdromId, autoFixR3000SLL[i]) == 0) {
-            Config.pR3000Fix = 4;
-            break;
-        }
-    }
-}
 
 /* A Recent row is loaded from its own device: point the reader at it (this mounts a USB drive,
  * a disc or the share the first time) and look again. False, with the box up, when the device is
  * still not there; the explorer stays as it is. */
 static bool fbRecentOpenDevice(int i)
 {
-	const recent_entry *re = fbRecentOf(dir_entries[i].name);
+	const recent_entry *re = recent_games_find(dir_entries[i].name);
 	const int src = re ? fbSrcIndex(re->src) : -1;
 	static char msg[64];
 	if (src < 0)
@@ -1776,17 +1526,11 @@ void fileBrowserFrame_LoadFile(int i)
 			showFolder(dir_entries[i].name, fbDepth + 1, false);
 		menu::Focus::getInstance().clearPrimaryFocus();
 	} else if (fileBrowserMode == FileBrowserFrame::FILEBROWSER_LOADISO) {
-		// We must select this file
-		int ret = loadISO( &dir_entries[i] );
+		// We must select this file: loadISO and the per-game fixes (src/wii/game_load.cpp)
+		int ret = gameLoad( &dir_entries[i] );
 
 		if(!ret){	// If the read succeeded.
 			if(Autoboot){
-				// Switches for painting textured quads as 2 triangles (small glitches, but better shading!)
-                // This function has been automatically started in soft.c and dwActFixes have been determined in gpu code, so need to set it here
-                Config.hacks.dwActFixes |= AUTO_FIX_QUADS_AS_2TRIANGLES;
-
-                CheckGameR3000AutoFix(); // call to check pR3000A autoFix (Supercross 2000, etc.)
-
 				// FIXME: The MessageBox is a hacky way to fix input not responding.
 				// No time to improve this...
 				menu::MessageBox::getInstance().setMessage("Autobooting game...");
@@ -1798,13 +1542,7 @@ void fileBrowserFrame_LoadFile(int i)
 			}
 
 			snprintf(feedback_string, sizeof(feedback_string), "Loaded %s", filenameFromAbsPath(dir_entries[i].name));
-			fbRecordLoad(dir_entries[i].name);		/* the Recent record; a write failure is silent */
-
-			// Switches for painting textured quads as 2 triangles (small glitches, but better shading!)
-			// This function has been automatically started in soft.c and dwActFixes have been determined in gpu code, so need to set it here
-			Config.hacks.dwActFixes |= AUTO_FIX_QUADS_AS_2TRIANGLES;
-			// auto recJR => psxJR for some game
-			CheckGameR3000AutoFix();
+			recent_games_record(dir_entries[i].name);		/* the Recent record; a write failure is silent */
 
 			/* The Game Loaded box (RomInfo.h): the game's own rows, a warning when one applies, the save found, and the disc picture */
 			char RomInfo[512] = "";
@@ -1885,7 +1623,7 @@ void fileBrowserFrame_AutoBootFile()
 void explorerOpen(int mode)
 {
 	fileBrowserMode = mode;
-	fbRecentLoad();
+	recent_games_load();
 	/* ExplorerOpensOn (settings.ini): 0 Last Used keeps explorerSource; 1..5 SD, USB, DVD, Network, Recent */
 	if (explorerOpensOn >= EXPLOREROPENS_SD && explorerOpensOn <= EXPLOREROPENS_RECENT)
 		explorerSource = explorerOpensOn - EXPLOREROPENS_SD;
