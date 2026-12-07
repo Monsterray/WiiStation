@@ -22,6 +22,7 @@
 */
 
 #include <assert.h>
+#include <sys/stat.h>   /* StateSlotInfo: when a slot was saved */
 #include "psxcommon.h"
 #include "misc.h"
 #include "cdrom.h"
@@ -609,6 +610,52 @@ int StateExists(unsigned int slot)
 	return ok;
 }
 
+/* The picture every state carries after its header (33 bytes in: the header, then one byte of
+ * Config.HLE): 128 x 96 RGB, 3 bytes a pixel. The size is fixed, because LoadState seeks over it;
+ * a state from a build before 2026-12-07 holds zeros there. */
+#define STATE_PIC_BYTES (128 * 96 * 3)
+
+/* The picture from the renderer (GPU__getScreenPic), or zeros when it has none. */
+static void statePicWrite(gzFile f)
+{
+	static const char zeros[1024] = { 0 };
+	unsigned char *pic = _mem2_malloc(STATE_PIC_BYTES);   /* for the save only: 36 KB of MEM2 */
+	int i;
+
+	if (pic && GPU__getScreenPic(pic) == 0)
+		gzwrite(f, pic, STATE_PIC_BYTES);
+	else
+		for (i = 0; i < STATE_PIC_BYTES / (int)sizeof(zeros); i++)
+			gzwrite(f, (void *)zeros, sizeof(zeros));
+	if (pic)
+		_mem2_free(pic);
+}
+
+/* For the slot list (SaveStatesFrame.cpp): 1 when the slot holds a state this build can read, and
+ * then rgb (STATE_PIC_BYTES, or NULL) gets its picture and *saved (or NULL) the file's time, 0 when
+ * the card does not keep one. 0: no file; -1: a file this build cannot read (another build's).
+ * Opens the file and reads its first 36 KB only. */
+int StateSlotInfo(unsigned int slot, unsigned char *rgb, time_t *saved)
+{
+	char filename[STATE_PATH_LEN];
+	char header[33];
+	struct stat st;
+	int ok;
+	gzFile f;
+
+	stateFilename(filename, slot);
+	f = gzopen(filename, "rb");
+	if (!f) return 0;
+	ok = gzread(f, header, sizeof(header)) == (int)sizeof(header)
+	  && strncmp(PcsxHeader, header, 32) == 0;
+	if (ok && rgb && gzread(f, rgb, STATE_PIC_BYTES) != STATE_PIC_BYTES)
+		memset(rgb, 0, STATE_PIC_BYTES);   /* cut short: LoadState will say so */
+	gzclose(f);
+	if (ok && saved)
+		*saved = stat(filename, &st) == 0 ? st.st_mtime : 0;
+	return ok ? 1 : -1;
+}
+
 #define MISC_MAGIC 0x4353494d
 struct misc_save_data {
 	u32 magic;
@@ -746,8 +793,6 @@ static int saveStateBody(const char *filename) {
 	SPUFreeze_t *spufP;
 
 	int Size;
-	static const char zeros[1024] = { 0 };
-	int i;
 
 	//assert(!psxRegs.branching);
 	//assert(!psxRegs.cpuInRecursion);
@@ -781,12 +826,7 @@ static int saveStateBody(const char *filename) {
 	gzwrite(f, (void*)PcsxHeader, 32);
 	gzwrite(f, (void *)&Config.HLE, sizeof(bool));
 
-	/* The slot for a 128 x 96 screenshot. gpuPtr->getScreenPic() is not called, so this is
-	 * 36 KB of zeros; the size has to stay, because LoadState seeks over it. Writing a
-	 * shared zero buffer 36 times costs nothing and drops a 36 KB allocation per save.
-	 * A real thumbnail would go here. */
-	for (i = 0; i < 36; i++)
-		gzwrite(f, (void *)zeros, sizeof(zeros));
+	statePicWrite(f);   /* the slot list's picture, 128 x 96 */
 
 	if (Config.HLE) {
 		psxBiosFreeze(1);
@@ -947,7 +987,7 @@ static int loadStateBody(const char *filename, int force) {
 	if (Config.HLE)
 		psxBiosInit();
 
-	gzseek(f, 128 * 96 * 3, SEEK_CUR);
+	gzseek(f, STATE_PIC_BYTES, SEEK_CUR);
 
 	STATE_READ(psxM, 0x00200000);
 	STATE_BAR(0.40f, LOAD_STATE_MSG);

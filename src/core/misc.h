@@ -24,6 +24,7 @@
 extern "C" {
 #endif
 
+#include <time.h>
 #include "psxcommon.h"
 #include "coff.h"
 #include "plugins.h"
@@ -71,6 +72,9 @@ int LoadState(int force);
 int SaveStateFile(const char *filename);
 int LoadStateFile(const char *filename, int force);
 int StateExists(unsigned int slot);
+/* misc.c: a slot's picture (128 x 96 RGB, zeros from an older build) and the file's time;
+ * 1 = a state, 0 = no file, -1 = a file from another build */
+int StateSlotInfo(unsigned int slot, unsigned char *rgb, time_t *saved);
 
 int SendPcsxInfo();
 int RecvPcsxInfo();
