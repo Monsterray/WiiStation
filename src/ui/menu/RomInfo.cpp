@@ -8,6 +8,7 @@
 #include "../../core/psxcommon.h"
 #include "../../features/achievements/achievements.h"
 #include "../../features/disc/cd_formats.h"
+#include "../../wii/bios_pick.h"
 
 extern "C" {
 #include "../../wii/fileBrowser/fileBrowser.h"   /* isoFile */
@@ -17,7 +18,8 @@ extern unsigned int cdrIsoMultidiskCount, cdrIsoMultidiskSelect;
 }
 extern char CdromId[10];
 extern char CdromLabel[33];
-extern char biosFileName[16];   /* src/wii/biosSelect.cpp: the BIOS file the PSX BIOS setting uses */
+extern char biosFileName[64];   /* src/wii/biosSelect.cpp: the BIOS file the PSX BIOS setting uses */
+extern bios_pick_t biosPick;    /* and why (bios_pick.h) */
 const char *romGameSettingsPath(void);   /* GamecubeMain.cpp: the game's own settings file, or NULL */
 
 static const char *fileName(void)
@@ -95,7 +97,15 @@ const char *romInfoSerial(void)
 
 void romInfoSystem(char *buf, int len)
 {
-	const char *bios = Config.HLE == BIOS_USER_DEFINED ? biosFileName : "HLE BIOS";
+	char bios[40];
+	const bool user = Config.HLE == BIOS_USER_DEFINED;
+	const int name = (int)strcspn(biosPick.file, ".");   /* "SCPH1001": the note needs the room */
+	if (user && biosPick.kind == BIOS_PICK_MISSING)          /* "NTSC, 60 Hz, SCPH1000 missing" */
+		snprintf(bios, sizeof bios, "%.*s missing", name, biosPick.file);
+	else if (user && biosPick.kind == BIOS_PICK_OTHER)       /* another region's: "SCPH1001 (USA)" */
+		snprintf(bios, sizeof bios, "%.*s (%s)", name, biosPick.file, bios_region_name(biosPick.bios_region));
+	else
+		snprintf(bios, sizeof bios, "%s", user ? biosFileName : "HLE BIOS");
 	if (forceNTSC == FORCENTSC_ENABLE && Config.PsxType)
 		snprintf(buf, len, "PAL, forced to NTSC, %s", bios);
 	else

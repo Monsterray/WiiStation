@@ -61,7 +61,7 @@ extern "C" char achievementUTCOffset[256];   /* ra_transport.c: Official mode's 
 #include "../ui/libgui/MessageBox.h"
 #include "../ui/libgui/FocusManager.h"
 
-extern char * GetGameBios(char * biosPath, char * fileName, int isoFileNameLen);
+extern const char *GetGameBios(const char *biosPath, const char *fileName);   /* biosSelect.cpp */
 extern char* filenameFromAbsPath(char* absPath);
 extern u32 __di_check_ahbprot(void);
 extern unsigned int cdrIsoMultidiskSelect;
@@ -1761,7 +1761,7 @@ void biosFileInit()
 	{
 		size_t used = strlen(biosFile->name);
 		size_t avail = (used < sizeof(biosFile->name)) ? sizeof(biosFile->name) - used - 1 : 0;
-		const char *tail = GetGameBios(biosFile->name, filenameFromAbsPath(isoFile.name), strlen(isoFile.name));
+		const char *tail = GetGameBios(biosFile->name, filenameFromAbsPath(isoFile.name));
 		if (avail > 0 && tail && tail[0])
 			snprintf(biosFile->name + used, avail + 1, "%s", tail);
 	}

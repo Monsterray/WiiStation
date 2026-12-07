@@ -91,6 +91,12 @@ t_ws_file() {
 	mkdir "$d/w" && "$d/t" "$d/w"
 }
 
+# The BIOS pick at a game load (src/wii/bios_pick.c) on a fake BIOS folder: regions, fallbacks, the game's own BIOS.
+t_bios_pick() {
+	"$cc" $CF -o "$d/t" "$root/tests/bios_pick_test.c" "$root/src/wii/bios_pick.c" || nobuild
+	mkdir "$d/w" && "$d/t" "$d/w"
+}
+
 # The memory card load/save sequence per save device and its message table (src/wii/fileBrowser/fileBrowser.c).
 t_mcd_io() {
 	"$cc" $CF -o "$d/t" "$root/tests/mcd_io_test.c" "$root/src/wii/fileBrowser/fileBrowser.c" || nobuild
@@ -437,7 +443,7 @@ t_container_ab() {
 	return $crc
 }
 
-SUITES="text_fit menu_engine menu_pages explorer_info recent_list ws_file mcd_io ws_paths button_files cover_index
+SUITES="text_fit menu_engine menu_pages explorer_info recent_list ws_file bios_pick mcd_io ws_paths button_files cover_index
 disc_serial cd_boot cd_formats focus_marks seats pointer_art next_disc m3u cdimg_util cdimg_util_posix psx_analog
 psx_trigger hid_layout sub_cache smb_cache config_parse players_recent dither gte_divider gte_fuzz texinval xa_zigzag
 clut_key cover_art resample menu_text_center disc_serial_py release_skeleton container_ab"

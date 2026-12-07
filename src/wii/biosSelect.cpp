@@ -1,119 +1,40 @@
+/* The BIOS file of the game that loads (Docs/plans/BIOS_SELECT.md): the order is bios_pick.c's, by the disc's
+ * region. biosFileInit (GamecubeMain.cpp) calls GetGameBios at every game load, after CheckCdrom: CdromId and
+ * Config.PsxType are the new disc's. */
 #include <stdio.h>
-#include <stdlib.h>
-#include <malloc.h>
 #include <string.h>
-#include <fat.h>
 
 #include "wiiSXconfig.h"
-#include "DEBUG.h"
 #include "../core/psxcommon.h"
+#include "bios_pick.h"
 
-char biosFileName[16];
-static char tstLine[150];
+char biosFileName[64];   /* the chosen file's name (ISO Info) */
+bios_pick_t biosPick;    /* the choice and its reason (RomInfo.cpp) */
+extern char CdromId[10];
+extern "C" void SysPrintf(const char *fmt, ...);   /* GamecubeMain.cpp: tty.log in debug builds */
 
-static bool isBiosExists(char * biosPath, char *biosName)
+static int biosExists(const char *path)
 {
-    sprintf(tstLine, "%s/%s", biosPath, biosName);
-    //writeLogFile(tstLine);
-    FILE* f = fopen(tstLine, "rb" );  //attempt to open file
-    if (f) {
-        fclose(f);
-        return true;
-    }
-    else
-    {
-        return false;
-    }
+	FILE *f = fopen(path, "rb");
+	if (!f)
+		return 0;
+	fclose(f);
+	return 1;
 }
 
-char * GetGameBios(char * biosPath, char * fileName, int isoFileNameLen)
+/* "/<file>", to append to the BIOS folder's path */
+const char *GetGameBios(const char *biosPath, const char *fileName)
 {
-    // Assuming that SCPH1001.BIN must exist.
-    char * retVal = "/SCPH1001.BIN";
-    sprintf(biosFileName, "SCPH1001.BIN");
-    memset(tstLine, 0, sizeof(tstLine));
-
-    size_t biosPathLen = strlen(biosPath);
-    if (biosPathLen > sizeof(tstLine) - 2)
-        biosPathLen = sizeof(tstLine) - 2;
-    memcpy(tstLine, biosPath, biosPathLen);
-    tstLine[biosPathLen] = '/';
-    tstLine[biosPathLen + 1] = '\0';
-
-    // Find Bios with a name equal to the file name (strip the last 4 chars,
-    // e.g. the ".iso" extension -- fileName shorter than that has nothing to strip)
-    size_t fileNameLen = strlen(fileName);
-    size_t stripLen = (fileNameLen > 4) ? (fileNameLen - 4) : 0;
-    size_t remaining = sizeof(tstLine) - strlen(tstLine) - 1;
-    if (stripLen > remaining)
-        stripLen = remaining;
-    // memcpy instead of strncat: stripLen is already proven <= strlen(fileName)
-    // above, so this is exactly as safe, without tripping -Wstringop-overflow's
-    // "bound derived from source length" heuristic on a strncat call.
-    size_t curLen = strlen(tstLine);
-    memcpy(tstLine + curLen, fileName, stripLen);
-    tstLine[curLen + stripLen] = '\0';
-    strncat(tstLine, ".bin", sizeof(tstLine) - strlen(tstLine) - 1);
-
-    FILE* f = fopen(tstLine, "rb" );  //attempt to open file
-    if (f) {
-
-        fclose(f);
-
-        memset(tstLine, 0, strlen(tstLine));
-        *tstLine = '/';
-        *(tstLine + 1) = '\0';
-        remaining = sizeof(tstLine) - strlen(tstLine) - 1;
-        if (stripLen > remaining)
-            stripLen = remaining;
-        curLen = strlen(tstLine);
-        memcpy(tstLine + curLen, fileName, stripLen);
-        tstLine[curLen + stripLen] = '\0';
-        strncat(tstLine, ".bin", sizeof(tstLine) - strlen(tstLine) - 1);
-
-        // Return the Bios with a name equal to the file name
-        return tstLine;
-    }
-    else
-    {
-        memset(tstLine, 0, 150);
-        // Return different versions of Bios based on settings
-        if (Config.PsxType == PSX_TYPE_PAL)
-        {
-            if (isBiosExists(biosPath, "SCPH1002.BIN"))
-            {
-                sprintf(biosFileName, "SCPH1002.BIN");
-                return "/SCPH1002.BIN";
-            }
-            else if (isBiosExists(biosPath, "SCPH5502.BIN"))
-            {
-                sprintf(biosFileName, "SCPH5502.BIN");
-                return "/SCPH5502.BIN";
-            }
-        }
-        else
-        {
-            if (isBiosExists(biosPath, "SCPH1001.BIN"))
-            {
-                sprintf(biosFileName, "SCPH1001.BIN");
-                return "/SCPH1001.BIN";
-            }
-            else if (isBiosExists(biosPath, "SCPH5501.BIN"))
-            {
-                sprintf(biosFileName, "SCPH5501.BIN");
-                return "/SCPH5501.BIN";
-            }
-            else if (isBiosExists(biosPath, "SCPH1000.BIN"))
-            {
-                sprintf(biosFileName, "SCPH1000.BIN");
-                return "/SCPH1000.BIN";
-            }
-            else if (isBiosExists(biosPath, "SCPH5500.BIN"))
-            {
-                sprintf(biosFileName, "SCPH5500.BIN");
-                return "/SCPH5500.BIN";
-            }
-        }
-        return retVal;
-    }
+	static char tail[sizeof biosPick.file + 1];
+	char line[160];
+	int region = bios_disc_region(CdromId, Config.PsxType == PSX_TYPE_PAL);
+	/* NTSC forced: a PAL disc runs as an NTSC one, with an NTSC BIOS (as before the region pick) */
+	if (region == BIOS_REGION_E && forceNTSC == FORCENTSC_ENABLE)
+		region = BIOS_REGION_U;
+	bios_pick(biosPath, fileName, region, biosExists, &biosPick);
+	snprintf(biosFileName, sizeof biosFileName, "%s", biosPick.file);
+	snprintf(tail, sizeof tail, "/%s", biosPick.file);
+	bios_pick_reason(&biosPick, line, sizeof line);
+	SysPrintf("%s%s\n", line, forceNTSC == FORCENTSC_ENABLE ? " (NTSC forced)" : "");
+	return tail;
 }

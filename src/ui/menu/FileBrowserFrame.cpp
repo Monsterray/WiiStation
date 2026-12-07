@@ -1473,9 +1473,6 @@ extern "C" {
 void newCD(fileBrowser_file *file);
 }
 
-// Display bios name
-extern char biosFileName[16];
-
 /* A Recent row is loaded from its own device: point the reader at it (this mounts a USB drive,
  * a disc or the share the first time) and look again. False, with the box up, when the device is
  * still not there; the explorer stays as it is. */
