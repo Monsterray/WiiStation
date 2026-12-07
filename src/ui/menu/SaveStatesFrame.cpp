@@ -29,6 +29,8 @@ extern "C" {
 int StateSlotInfo(unsigned int slot, unsigned char *rgb, time_t *saved);	/* src/core/misc.c (misc.h) */
 #include "../../wii/mem2_manager.h"
 #include "../../wii/fileBrowser/recent_list.h"	/* recent_when: "today", "yesterday" or the date */
+#include "../../wii/fileBrowser/fileBrowser.h"	/* isoFile: the game loaded, for the facts */
+extern char CdromId[10];	/* the disc's ID: the state files are named by it (misc.c stateFilename) */
 }
 
 namespace eng = menu::engine;
@@ -40,8 +42,8 @@ enum { SLOTS = 10, PIC_W = 128, PIC_H = 96, PIC_RGB = PIC_W * PIC_H * 3, PIC_TEX
 /* The picture in a row (4:3, inside the 34 px row) and the room it takes: the name is pushed right by
  * two list indents (ListItem::depth), so it starts after the picture. */
 enum { ROW_PIC_X = 36, ROW_PIC_W = 40, ROW_PIC_H = 30, ROW_PIC_DEPTH = 2 };
-/* The focused slot's picture under the list, at the left of the facts strip (STD_FACTS_*) */
-enum { BIG_PIC_X = 24, BIG_PIC_Y = 412, BIG_PIC_W = 80, BIG_PIC_H = 60 };
+/* The focused slot's picture in the facts strip: the cover's place (STD_COVER_*), its full width, 4:3 */
+enum { FACTS_PIC_H = STD_COVER_W * 3 / 4 };
 
 struct StateSlot
 {
@@ -51,8 +53,7 @@ struct StateSlot
 	u16 *tex;			/* the picture, RGB5A3 (MEM2), or NULL: none, or not read yet */
 	GXTexObj obj;
 	char text[12];		/* "Slot 3" */
-	char note[28];		/* "today 14:05", "Empty" */
-	char when[40];		/* the facts line: "Saved today at 14:05" */
+	char note[28];		/* "today 14:05", "Empty": the row's note and the facts' Saved */
 };
 
 static StateSlot slots[SLOTS];
@@ -131,18 +132,11 @@ static void slotsRead(void)
 			gmtime_r(&t, &tm);	/* the console keeps no time zone: recent_when counts UTC days too */
 			recent_when((long long)t, now, day, sizeof day);
 			snprintf(s.note, sizeof s.note, "%s %02d:%02d", day, tm.tm_hour, tm.tm_min);
-			snprintf(s.when, sizeof s.when, "Saved %s at %02d:%02d", day, tm.tm_hour, tm.tm_min);
 		}
 		else if (s.exists)
-		{
 			snprintf(s.note, sizeof s.note, "saved");
-			snprintf(s.when, sizeof s.when, "Saved (no date on the card)");
-		}
 		else
-		{
 			snprintf(s.note, sizeof s.note, s.other ? "other build" : "Empty");
-			snprintf(s.when, sizeof s.when, s.other ? "A state from another build" : "Empty: Save State writes here");
-		}
 	}
 }
 
@@ -220,6 +214,8 @@ static void drawPic(menu::Graphics &gfx, StateSlot &s, int x, int y, int w, int 
 	gfx.drawImage(0, x, y, w, h, 0, 1, 0, 1);
 }
 
+static void drawFacts(menu::Graphics &gfx, int focus);
+
 void SaveStatesFrame::drawChildren(menu::Graphics &gfx)
 {
 	if (!isVisible())
@@ -246,16 +242,40 @@ void SaveStatesFrame::drawChildren(menu::Graphics &gfx)
 		drawPic(gfx, slots[i], ROW_PIC_X, (int)c.rect.y + ((int)c.rect.h - ROW_PIC_H) / 2, ROW_PIC_W, ROW_PIC_H);
 	}
 
-	if (focus >= 0 && focus < SLOTS)
-	{	/* the facts strip: the focused slot larger, its number and when it was saved */
-		StateSlot &s = slots[focus];
-		const int tx = BIG_PIC_X + (s.exists ? BIG_PIC_W + 14 : 0);
-		if (s.exists)
-			drawPic(gfx, s, BIG_PIC_X, BIG_PIC_Y, BIG_PIC_W, BIG_PIC_H);
-		menu::IplFont &font = menu::IplFont::getInstance();
-		font.drawInit((GXColor) {255,255,255,255});
-		font.drawString(tx, BIG_PIC_Y + 6, s.text, 0.8f, false);
+	drawFacts(gfx, focus);
+}
+
+/* The facts strip under the list (the engine's STD_FACTS_*, as the explorer's): the focused slot's
+ * picture in the cover's place, its name as the title, then Saved, Game and Disc ID. */
+static void drawFacts(menu::Graphics &gfx, int focus)
+{
+	menu::IplFont &font = menu::IplFont::getInstance();
+	const eng::Metrics &m = menu::glue::METRICS;
+	eng::FactsBox b;
+	eng::factsLayout(b);
+	menu::glue::fill(gfx, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, (GXColor) {45,45,45,168});
+	menu::glue::fill(gfx, b.x0, b.y0, b.x1 - b.x0, 1, (GXColor) {255,255,255,40});
+	if (focus < 0 || focus >= SLOTS)
+		return;
+	StateSlot &s = slots[focus];
+	if (s.exists)	/* 4:3 in the cover's square, before the text: drawInit sets the font's texture again */
+		drawPic(gfx, s, STD_COVER_X, STD_COVER_Y + (STD_COVER_H - FACTS_PIC_H) / 2, STD_COVER_W, FACTS_PIC_H);
+
+	const char *file = strrchr(isoFile.name, '/');
+	char id[sizeof CdromId + 1];
+	snprintf(id, sizeof id, "%s", CdromId);
+	/* TODO(cheats): a fourth fact, "Cheats", when the state carries the CHT1 mark (misc.c stateExtWrite) */
+	const char *keys[] = { "Saved", "Game", "Disc ID" };
+	const char *vals[] = { s.note, file ? file + 1 : isoFile.name, id };
+	char buf[128];
+	const float tScale = (float)STD_FACTS_TITLE_PX / 24.0f, scale = (float)STD_FACTS_PX / 24.0f;
+	font.drawInit((GXColor) {255,255,255,255});
+	font.drawString(b.titleX, b.titleY, (char*)eng::fitText(m, s.text, tScale, b.titleRoom, buf, sizeof buf), tScale, false);
+	for (int c = 0; c < 3; c++)
+	{
 		font.drawInit((GXColor) {200,200,200,255});
-		font.drawString(tx, BIG_PIC_Y + 34, s.when, 0.65f, false);
+		font.drawString(b.cell[c].keyR - m.width(keys[c], scale, m.ctx), b.cell[c].y, (char*)keys[c], scale, false);
+		font.drawInit((GXColor) {245,245,245,255});
+		font.drawString(b.cell[c].valX, b.cell[c].y, (char*)eng::fitText(m, vals[c], scale, b.cell[c].valRoom, buf, sizeof buf), scale, false);
 	}
 }

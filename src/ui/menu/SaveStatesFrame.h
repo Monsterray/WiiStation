@@ -2,7 +2,8 @@
  * WiiStation - SaveStatesFrame.h
  * The save-state slots of the loaded game as a standard titled List page (Docs/plans/MENU_PLAN.md
  * Part 3): ten rows, each with the slot's picture, its number and when it was saved, or "Empty".
- * The focused slot's picture is shown larger under the list. Opened by Current ISO's Slot button;
+ * The focused slot is in the facts strip under the list (its picture in the cover's place, when it was
+ * saved, the game). Opened by Current ISO's Slot button;
  * A picks the slot that Load State and Save State use and goes back to Current ISO.
 **/
 
