@@ -1,6 +1,6 @@
 """disc_serial_py_test.py - scripts/disc_serial.py (the PC's port of the Wii's serial rule), on the host.
 
-    python tests/disc_serial_py_test.py
+    python tests/disc_serial_py_test.py      (or through unittest discover: one test, every check passed)
 
 It runs the SYSTEM.CNF samples (tests/cd_boot_samples.tsv) and the name samples (tests/disc_name_samples.tsv)
 that the C host tests run through the code the Wii runs, then builds disc images in every layout and format the
@@ -397,5 +397,16 @@ c_read = set(re.findall(r'strcasecmp\(e, "([a-z0-9]+)"\)', body))
 check(c_read == readable, "disc_serial.c open_serial reads the table's readable formats", sorted(c_read ^ readable))
 
 tmp.cleanup()
-print("disc_serial_py: %d checks, %d failed" % (checks, failures))
-sys.exit(1 if failures else 0)
+if __name__ == "__main__":
+    print("disc_serial_py: %d checks, %d failed" % (checks, failures))
+    sys.exit(1 if failures else 0)
+
+import unittest  # noqa: E402
+
+
+class DiscSerialPy(unittest.TestCase):
+    """unittest discover imports this file: the checks above ran on import (each failure printed a FAIL line)."""
+
+    def test_every_check_passed(self):
+        self.assertGreaterEqual(checks, 200, "fewer checks ran than the file has")
+        self.assertEqual(failures, 0, "%d of %d checks failed (FAIL lines above)" % (failures, checks))
