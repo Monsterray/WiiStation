@@ -21,7 +21,6 @@ Work To Be Done.md
 # Agent-facing notes, not project source (AGENTS.md names machines, addresses and paths)
 AGENTS.md
 CLAUDE.md
-SOUND_SYSTEM.md
 
 # Local MCP server registration -- contains a workstation-specific absolute
 # path to the codebase-memory-mcp binary, so it would not work elsewhere.
@@ -38,8 +37,6 @@ __pycache__/
 # Unattended-run output (scripts/wsx.sh): DOL copies, audio dumps, frame dumps
 .runs/
 
-# Agent working notes on the SPU/sound output, not project source
-SOUND_SYSTEM.md
 
 # Reference runs, their media and bench.sqlite: outside git since 2026-11-29, in the baselines
 # store (WS_BASELINES, default C:/wiistation-lib/baselines; scripts/tools.py). An old checkout's
