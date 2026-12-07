@@ -323,8 +323,7 @@ void showFpsAndDebugInfo(void)
 		const char *note = pad_note(&red);
 		if (note) {
 			IplFont_drawInit(red ? (GXColor){ 255, 90, 90, 255 } : (GXColor){ 230, 230, 230, 255 });
-			IplFont_drawString(10, 85, note, 1.0, false);
-			IplFont_drawString(11, 85, note, 1.0, false);	/* bold, as the Filter Tour's */
+			IplFont_drawStringBold(10, 85, (char *)note, 1.0, false);	/* IplFont only reads the string */
 		}
 	}
 }
