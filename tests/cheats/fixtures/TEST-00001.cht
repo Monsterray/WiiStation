@@ -1,0 +1,54 @@
+; A made-up cheat file for tests/cheats/cheats_test.c: every kind of section the reader meets in chtdb.
+; [Not a section: a comment]
+
+[Infinite Lives]
+Type = Gameshark
+Activation = EndFrame
+80010000 0005
+
+[Player\Health\Max HP]
+Description = A description line that is longer than the rest, to check that a long line does not start a section [Like this one]
+Type = Gameshark
+Activation = EndFrame
+80010010 03E7
+
+[Player\Health\Max MP]
+Type = Gameshark
+Activation = EndFrame
+80010012 0063
+
+[Player\Item in Slot 1]
+Type = Gameshark
+Activation = EndFrame
+30010020 00??
+Option = Nothing:0x00
+Option = 1,000 Needles:0x58
+Option = Potion: the big one:236
+
+[Level Select]
+Type = Gameshark
+Activation = EndFrame
+801045F4 000?
+OptionRange = 1:5
+
+[Widescreen 16:9]
+Type = Gameshark
+Activation = EndFrame
+Ignore = True
+A7010030 10002000
+
+[Register Trick]
+Type = Gameshark
+Activation = EndFrame
+518500F1 001CF3C3
+
+[Manual Boost]
+Type = Gameshark
+Activation = Manual
+10010040 0001
+
+[Player\Speed]
+Type = Gameshark
+Activation = EndFrame
+D0010050 0001
+80010052 0200

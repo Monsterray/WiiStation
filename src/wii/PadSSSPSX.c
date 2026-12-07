@@ -43,6 +43,7 @@
 #include "gc_input/controller.h"
 #include "wiiSXconfig.h"
 #include "PadSSSPSX.h"
+#include "../features/cheats/cheats.h"   /* cheat_pad_bits */
 
 /* Scale factor of analog sticks / 128 */
 
@@ -112,6 +113,15 @@ static struct
 
 /* What each controller hands the PlayStation: buttons (active low, wire order) and sticks */
 static PadDataS padOut[10];
+
+/* Port 1 as the game last read it, as the cheat engine's joker codes (D4-D7) test it
+ * (src/features/cheats/cheats_wii.c). */
+uint32_t pad_cheat_bits(void)
+{
+	const PadDataS *p = &padOut[0];
+	return cheat_pad_bits(p->buttonStatus, global.padMode1[0] != 0,
+		p->leftJoyX, p->leftJoyY, p->rightJoyX, p->rightJoyY);
+}
 
 /* The ANALOG combination was held on a controller read for the pad being updated (analog_poll,
  * from the drivers), and on the pad's previous update. Not in `global`: that is a save state's

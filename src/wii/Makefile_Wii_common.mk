@@ -76,6 +76,7 @@ BUILD		:=	$(WS_BUILD_DIR)$(OGC_SUFFIX)
 SOURCES		:=	../../release/sd/wiistation/lang ../../release/sd/wiistation/fonts \
                 ./HidController/ . ./gc_input/ ../ui/libgui/ ../ui/menu/ ./fileBrowser/ \
                 ../core ../features/achievements ../features/disc ../features/players ../features/cover_art \
+                ../features/cheats \
                 ../plugins/gpu/gles/ ../plugins/gpu/lib/ ../plugins/gpu/soft/ \
 				../ui/i18n ../plugins/dfsound/ ./vm ../core/ppc
 

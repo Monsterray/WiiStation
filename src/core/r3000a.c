@@ -32,6 +32,7 @@
 #include "../wii/wiiSXconfig.h"
 #include "../wii/DEBUG.h"
 #include "../features/achievements/achievements.h"
+#include "../features/cheats/cheats_wii.h"
 
 R3000Acpu *psxCpu;
 psxRegisters psxRegs;
@@ -131,6 +132,7 @@ void psxReset() {
 
 void psxShutdown() {
 	achievements_close();
+	cheats_game_close();
 	psxBiosShutdown();
 
 	psxCpu->Shutdown();

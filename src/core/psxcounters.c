@@ -27,6 +27,7 @@
 #include "../wii/DEBUG.h"
 #include "../wii/wiiSXconfig.h"
 #include "../features/achievements/achievements.h"
+#include "../features/cheats/cheats_wii.h"
 #include "psxcommon.h"
 #include "../wii/perf_prof.h"
 #include "../wii/ws_crash.h"
@@ -502,6 +503,7 @@ void psxRcntUpdate()
             hSyncCount = 0;
             frame_counter++;
             achievements_frame(); /* every emulated frame, including skipped displays */
+            CHEATS_VBLANK();      /* the cheats that are on (EndFrame); one branch when none is */
             {
                 extern unsigned char pad_unplug[2];   /* src/wii/PlugPAD.c set_port_type() */
                 if (pad_unplug[0]) pad_unplug[0]--;

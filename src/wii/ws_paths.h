@@ -51,6 +51,7 @@ extern "C" {
 #define WS_SUB_LANG          "lang"           /* menu languages: lang/<xx>.lang */
 #define WS_SUB_FONTS         "fonts"          /* menu fonts: fonts/<Name>.dat */
 #define WS_SUB_SAVESTATES    "savestates"     /* the menu's save state slots (misc.c) */
+#define WS_SUB_CHEATS        "cheats"         /* cheats/<SERIAL>.cht (DuckStation's chtdb; src/features/cheats) */
 #define WS_SUB_SETTINGS_INI  "settings.ini"
 #define WS_SUB_PLAYERS_INI   "players.ini"
 #define WS_SUB_USBPAD_LOG    "usbpad.log"     /* USB Pad Test's log */

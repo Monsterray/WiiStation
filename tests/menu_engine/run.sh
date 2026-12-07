@@ -39,6 +39,7 @@ tool() {   # tool NAME: the path from the environment or ~/wii-tools.env, or not
 }
 GAME_LIBRARY=$(tool GAME_LIBRARY)
 PS1_TESTS=$(tool PS1_TESTS)
+CHTDB=$(tool CHTDB)
 pack="$GAME_LIBRARY/cover_pack/covers"
 
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/hosttests.XXXXXX") || exit 2
@@ -449,10 +450,24 @@ t_container_ab() {
 	return $crc
 }
 
+# The cheat engine and the DuckStation .cht reader (src/features/cheats): every code type on a fake RAM, a fixture
+# file, the enabled list; with CHTDB (a duckstation/chtdb checkout) every file of it is indexed and parsed.
+t_cheats() {
+	"$cc" $CF -o "$d/t" "$root/tests/cheats/cheats_test.c" \
+		"$root/src/features/cheats/cheats.c" "$root/src/features/cheats/cheats_cht.c" || nobuild
+	mkdir "$d/w"
+	if [ -n "$CHTDB" ] && [ -d "$CHTDB/cheats" ]; then
+		find "$CHTDB/cheats" "$CHTDB/patches" -name '*.cht' 2>/dev/null | sort > "$d/cht.txt"
+		"$d/t" "$root/tests/cheats/fixtures" "$d/w" "$d/cht.txt"
+	else
+		"$d/t" "$root/tests/cheats/fixtures" "$d/w"
+	fi
+}
+
 SUITES="text_fit wide_text menu_engine menu_pages explorer_info recent_list ws_file bios_pick mcd_io ws_paths button_files cover_index
 disc_serial cd_boot cd_formats focus_marks seats pointer_art next_disc m3u cdimg_util cdimg_util_posix psx_analog
 psx_trigger hid_layout sub_cache smb_cache config_parse players_recent dither gte_divider gte_fuzz texinval xa_zigzag
-clut_key cover_art resample menu_text_center disc_serial_py release_skeleton container_ab"
+clut_key cover_art resample menu_text_center disc_serial_py release_skeleton container_ab cheats"
 [ $# -gt 0 ] && SUITES="$*"
 
 ms() { echo $(( $(date +%s%N) / 1000000 )); }

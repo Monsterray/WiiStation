@@ -1,0 +1,27 @@
+# Cheats proof (src/features/cheats): Spyro the Dragon (SCUS-94228), the input of scripts/autoinput/spyro_speech.txt,
+# with "Always Have Key" (80075830 0001) on. perf.log "rw:" lines show the word at 80075830; "cheats:" lines the engine.
+cheat "Always Have Key"
+ramcell 75830
+354 0000
+1500 0008   # Start
+1504 0000
+1565 0008   # Start
+1570 0000
+1712 0008   # Start
+1716 0000
+1755 0080   # Left
+1764 0000
+1783 0008   # Start
+1787 0000
+1793 0008   # Start
+1798 0000
+1832 0008   # Start
+1838 0000
+2904 0008   # Start
+2912 0000
+2923 0008   # Start
+2931 0000
+2936 0008   # Start
+2943 0000
+
+atrace 2500

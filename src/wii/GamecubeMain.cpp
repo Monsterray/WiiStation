@@ -53,6 +53,7 @@ extern "C" void __exception_setreload(int t);
 #include "../features/disc/cd_formats.h"
 #include "../features/achievements/ach_toast.h"
 #include "../features/achievements/ach_shot.h"
+#include "../features/cheats/cheats_wii.h"
 #include "screenshot.h"   /* screenshot_sync_vram */
 extern "C" char achievementUTCOffset[256];   /* ra_transport.c: Official mode's clock */
 #include "../features/achievements/achievements_bench.h"   /* test-only; no-ops in product builds */
@@ -2010,6 +2011,7 @@ int loadISOSwapDisc(fileBrowser_file* file, int pbpDisc) {
 	if (CdromReadId() != 0)   /* the new disc's serial now (ISO Info, a Local set); the lid close reads it again */
 		CdromId[0] = '\0';
 	achievements_change_media(isoFile.name, CdromId);
+	cheats_disc_change(CdromId);   /* each disc has its own serial: its own cheat file */
 
 	SetCdOpenCaseTime(time(NULL) + 2);
 	LidInterrupt();
@@ -2103,6 +2105,7 @@ int loadISO(fileBrowser_file* picked)
 	achievements_player_lookup = players_lookup;   /* the Official Mii's name, whichever seat it is on */
 	achievements_load(CdromId); /* after settings and boot; a wrong/absent game ID rejects the set */
 	achievements_bench_isolate_cards();
+	cheats_game_load(CdromId);   /* the game's .cht file and the cheats that are on (src/features/cheats) */
 
 	/* both cards from nativeSaveDevice (fileBrowser.c); the Game Loaded box names the device */
 	if (autoSave == AUTOSAVE_ENABLE && mcd_load_all() && mcd_message(MCD_MSG_FOUND, nativeSaveDevice))

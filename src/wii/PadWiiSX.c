@@ -34,6 +34,7 @@
 #include "perf_prof.h"
 #include "mem2_manager.h"
 #include "ws_paths.h"   /* WS_ROOT */
+#include "../features/cheats/cheats_wii.h"   /* the "cheat" line */
 
 /* Scripted input for unattended runs: sd:/wiistation/autoinput.txt holds lines
  * "<vblank> <hex button mask>"; from that emulated vblank on, the listed
@@ -183,6 +184,9 @@ static int autoin_gcpress_n;
 /* "ramwatch LO HI" and "ramcell ADDR" (hex, up to 8 cells): who writes that guest RAM
  * (perf_prof.c perf_ram_write, perf.log "rw:" lines; debug builds) */
 unsigned autoinput_ramwatch_lo, autoinput_ramwatch_hi, autoinput_ramcell[8], autoinput_ramcells;
+/* `cheat "Group\Name" [value]`: that cheat of the game's cheats/<SERIAL>.cht is on in this run, with value in its
+ * '?' digits (0x hex or decimal; default the first option). Up to 16 lines; a chained game's script starts with
+ * none (src/features/cheats/cheats_wii.c). With "ramcell", perf.log shows the writes land. */
 /* "ramwatch LO HI 1": log only each new lowest store into the window (how deep a stack
  * grows); without the 1, every DMA, HLE copy and CPU store into it (perf_prof.c) */
 unsigned autoinput_ramwatch_from;
@@ -418,6 +422,18 @@ void autoinput_load(void)
 					autoinput_ramcell[autoinput_ramcells++] = v;
 				continue;
 			}
+			if (!strncmp(line, "cheat \"", 7)) {   /* cheat "Group\Name" [value]: on in this game (cheats_wii.c) */
+				char *name = line + 7, *end = strchr(name, '"');
+				if (end) {
+					char *rest = end + 1, *after;
+					unsigned long val;
+					*end = 0;
+					rest += strspn(rest, " \t");
+					val = strtoul(rest, &after, rest[0] == '0' && (rest[1] == 'x' || rest[1] == 'X') ? 16 : 10);
+					cheats_script(name, after != rest, (uint32_t)val);
+				}
+				continue;
+			}
 			if (sscanf(line, "gcpress %u %x", &v, &k) == 2) {
 				if (autoin_gcpress_n < AUTOIN_GCPRESSES) {
 					autoin_gcpress[autoin_gcpress_n].vbl = v;
@@ -530,6 +546,7 @@ void autoinput_reset(const char *path)
 {
 	snprintf(autoin_path, sizeof autoin_path, "%s", path ? path : "");
 	autoin_n = -1;
+	cheats_script_reset();
 	autoin_ev_first = 1;
 	memset(autoin_cur, 0, sizeof autoin_cur);
 	memset(autoin_m, 0, sizeof autoin_m);

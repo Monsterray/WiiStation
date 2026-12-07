@@ -270,6 +270,10 @@ Input-script lines (autoinput.txt or a chain line's script; debug build), output
   the store came from compiled code (no block pointer); `ra=` is psxRegs' copy, often stale.
 - `ramwatch LO HI 1`: only each new LOWEST store address -- how deep a stack goes, and whether
   it grows or jumps.
+- `cheat "Group\Name" [value]` (any build): turns on that cheat of the card's
+  `cheats/<SERIAL>.cht` (stage it with `--card DIR`, DIR named `cheats`); perf.log `cheats:` lines
+  say what was found, refused and written. With `ramcell` on the cheat's address the write shows
+  as a `rw:` change at vbl=2 and back after every game write (`tests/cheats/spyro_key.txt`).
 - `cdlog`: the first 40 CD commands (`cd XX params`), which host function reads the image
   (`reader`, addr2line it), the PS1 code behind a burst of >50 reads in one vblank, and any CD
   read event re-armed with a due time more than a second ahead / a vblank behind (`rearm line`).
