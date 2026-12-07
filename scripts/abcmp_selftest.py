@@ -2,7 +2,7 @@
 
 First, cases on made-up one-game runs (tool errors, usage, truncated state lines, light vs gate presets).
 Then a self-test of abcmp.py on copies of two real, complete, SAME chain runs (default: the two runs kept in
-C:/wiistation-lib/abtest_fixtures, ref_gate2, gate2g and covref; ABTEST_FIXTURES=<dir> names another place). A SAME must mean "all N chain games finished in both", so cutting games out of BOTH runs
+$GAME_LIBRARY/abtest_fixtures, ref_gate2, gate2g and covref; ABTEST_FIXTURES=<dir> names another place). A SAME must mean "all N chain games finished in both", so cutting games out of BOTH runs
 must give INCOMPLETE (exit 3), never SAME. Exit 0 when every case behaves, 1 otherwise.
 """
 import os
@@ -15,7 +15,9 @@ sys.stdout.reconfigure(line_buffering=True)   # a log redirected to a file shows
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FIX = os.environ.get("ABTEST_FIXTURES") or "C:/wiistation-lib/abtest_fixtures"
+sys.path.insert(0, HERE)
+import tools  # noqa: E402
+FIX = os.environ.get("ABTEST_FIXTURES") or os.path.join(tools.get("GAME_LIBRARY", False) or "", "abtest_fixtures")
 A = sys.argv[1] if len(sys.argv) > 2 else os.path.join(FIX, "ref_gate2")
 B = sys.argv[2] if len(sys.argv) > 2 else os.path.join(FIX, "gate2g")
 COVREF = os.path.join(FIX, "covref")   # the cov run of ref_gate2

@@ -9,6 +9,7 @@ An environment variable of the same name wins over the file. See SETUP.md.
     python scripts/tools.py baselines [SUB]   the reference-run store (WS_BASELINES), old in-repo one as fallback
     import tools; tools.baselines("bench.sqlite")   the same from Python
     import tools; tools.get("PYTHON")   the same from Python (required=False returns None)
+    import tools; tools.git_bash()   Git's bash.exe (not WSL's), or plain bash off Windows
 
 Bash scripts read the file through scripts/tools_env.sh.
 """
@@ -102,6 +103,17 @@ def baselines(sub=""):
             print(f"note: {new} not found, using the old in-repo {old} (WS_BASELINES, SETUP.md)", file=sys.stderr)
         return old
     return new
+
+
+def git_bash():
+    """Git's bash (what wsx.sh runs under), found beside git, not WSL's bash.exe that comes first on a Windows PATH;
+    plain `bash` elsewhere. None when there is none."""
+    git = shutil.which("git")
+    for rel in ("../bin/bash.exe", "../../bin/bash.exe"):
+        cand = pathlib.Path(git, rel).resolve() if git else None
+        if cand and cand.exists():
+            return str(cand)
+    return shutil.which("bash")
 
 
 def _find(places):

@@ -67,10 +67,10 @@
 #                                   ABC_NEW_COV=1, on ABC_NEW_REV (NEW side), each also proven to have taken the gate run's guest path
 #                                   (abcmp.py --refcheck). No BASE reference: NOT PROVEN, "run wsx.sh covbase at BASE" or ABC_BASE_COV=1
 #                                   (builds it; ABC_*_REV must be commits, not WORKTREE). Each reference costs a cov build + chain run
-#                                   (+25 min the first time, cached in C:/wiistation-lib/cov). Without ABC_NEW_COV, added or rewritten code is NOT PROVEN.
+#                                   (+25 min the first time, cached in $COV_LIB, default $GAME_LIBRARY/cov). Without ABC_NEW_COV, added or rewritten code is NOT PROVEN.
 #                                   Minutes long: run_in_background (Docs/testing/TEST_METHOD.md)
 #   scripts/wsx.sh covbase [CHAIN]                        coverage reference of CHAIN at HEAD (cov build, chain run, check complete)
-#                                   into C:/wiistation-lib/cov/<rev12>_cw_<chain>_<key>/ with bins/ (hit sets, per-vblank record, run
+#                                   into $COV_LIB/<rev12>_cw_<chain>_<key>/ with bins/ (hit sets, per-vblank record, run
 #                                   settings: what abcmp.py --refcheck needs; run once per BASE you want to judge against;
 #                                   long: run_in_background; env COV_SECS, COVBASE_REDO=1)
 #   scripts/wsx.sh abckey CHAIN                           the chain key (the store name <rev12>_<it>)
@@ -99,7 +99,7 @@ P="$REPO/scripts/runfiles"                # the autoboot, input and settings pre
 . "$REPO/scripts/ws_paths.sh"              # WS_BUILD_REL, ws_out: where a build puts its DOLs (build/)
 . "$REPO/scripts/tools_env.sh"             # ~/wii-tools.env: DEVKITPRO, PYTHON, GAME_LIBRARY (scripts/tools.py check)
 LIB="${GAME_LIBRARY:-}"                   # the game library; save states are in $LIB/states
-COV_LIB="${COV_LIB:-C:/wiistation-lib/cov}"   # durable coverage references <rev12>_cw_<chain>_<key>/cov.json (wsx.sh covbase); "cw" = windowed (audit 9); older unwindowed stores stay, unused
+COV_LIB="${COV_LIB:-${LIB:+$LIB/cov}}"   # durable coverage references <rev12>_cw_<chain>_<key>/cov.json (wsx.sh covbase); "cw" = windowed (audit 9); older unwindowed stores stay, unused
 DKP_BASH="${DEVKITPRO:-}/msys2/usr/bin/bash.exe"
 cmd="${1:-}"; shift || true
 
@@ -981,7 +981,7 @@ abcheck)
 
 covbase)
 	# covbase [CHAIN]: make the coverage reference of CHAIN (default ref_gate2.txt) at the current HEAD, and keep it in
-	# C:/wiistation-lib/cov/<rev12>_cw_<chain>_<key>/ (outside the worktree): build the cov DOL, run the chain on it alone,
+	# $COV_LIB/<rev12>_cw_<chain>_<key>/ (outside the worktree): build the cov DOL, run the chain on it alone,
 	# check every game finished (abcmp.py --complete --cov), index the ELF, write cov.json + idx.json. Run it once when
 	# BASE has moved on (abcheck uses only a reference measured on exactly BASE, or builds it with ABC_BASE_COV=1). About 6 min build + the chain
 	# (about 20 min on a cov build): run_in_background. env: COV_SECS (wall limit, default 3000), COVBASE_REDO=1 (remake an

@@ -42,7 +42,9 @@ REPO = Path(__file__).resolve().parent.parent
 RUNS = REPO / ".runs"
 DSU_PORT_CONTROL = 26761
 NAME = "wiistation"
-BASH = "C:/Program Files/Git/usr/bin/bash.exe"   # Git's: a bare "bash" can be WSL's (see marks.py)
+sys.path.insert(0, str(REPO / "scripts"))
+import tools  # noqa: E402
+BASH = tools.git_bash()   # Git's: a bare "bash" can be WSL's (see marks.py)
 # the DSU pad's buttons (scripts/dsu_pad.py): B is Circle, Down is `Pad S`, the joiner's Down is Square
 TESTED_B, TESTED_DOWN, JOINER_DOWN = "B", "DD", "X"
 # readout pages first (Memory 10, ISO Info 17, SPU 13, Achievements 14), then forms, tabs, the others
@@ -302,7 +304,9 @@ def run_one(a, kind, mode, run=None, tour=None, flow=None, keys=(), start=None, 
     (cfg / "WiimoteNew.ini").write_text(wiimote)
     server = subprocess.Popen([sys.executable, "-u", REPO / "scripts/dsu_pad.py", "serve"], stdout=open(out / "dsu.log", "w"), stderr=subprocess.STDOUT)
     # Dolphin's WIIMOTE log says "Switching to Extension N" when the emulated remote attaches its extension
-    env = dict(__import__("os").environ, WSX_PROFILE=prof, PATH="/c/Python312:" + __import__("os").environ["PATH"],
+    py_dir = Path(sys.executable).parent   # this Python first on wsx.sh's PATH, as an MSYS path (wsx.sh's collect steps need one)
+    py_msys = "/" + py_dir.drive[0].lower() + py_dir.as_posix()[2:] if py_dir.drive else py_dir.as_posix()
+    env = dict(__import__("os").environ, WSX_PROFILE=prof, PATH=py_msys + ":" + __import__("os").environ["PATH"],
                DOLPHIN_ARGS=__import__("os").environ.get("MBR_DARGS", "-C Logger.Logs.WIIMOTE=True"))
     cmd = [BASH, (REPO / "scripts/wsx.sh").as_posix(), "run", run, "--realtime", "--dol", Path(a.dol).resolve().as_posix(),
            "--autoboot", "none", "--input", inp.as_posix(), "--secs", str(a.secs), "--nodump", "--env", "FRAMES_DUMP=False", "--set", "PadAutoAssign=1"]

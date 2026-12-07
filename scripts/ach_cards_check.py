@@ -26,6 +26,9 @@ import socket
 import subprocess
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import tools  # noqa: E402
+
 REPO = pathlib.Path(__file__).resolve().parents[1]
 CHAIN = "scripts/chains/ach_cards.txt"
 FIXTURE = REPO / "tests/fixtures/ach_cards/achievements/test_fault.txt"
@@ -50,18 +53,8 @@ EXPECTED = [
 ]
 
 
-def git_bash():
-    """Git's bash (what wsx.sh runs under), not WSL's bash.exe that comes first on a Windows PATH"""
-    git = shutil.which("git")
-    for rel in ("../bin/bash.exe", "../../bin/bash.exe"):
-        cand = pathlib.Path(git, rel).resolve() if git else None
-        if cand and cand.exists():
-            return str(cand)
-    return shutil.which("bash")
-
-
 def bash(*args):
-    return subprocess.run([git_bash(), *args], cwd=REPO).returncode
+    return subprocess.run([tools.git_bash(), *args], cwd=REPO).returncode
 
 
 def make_card(name, fixture=True, seed=True, cacert=None):

@@ -4,7 +4,7 @@ End-to-end self-test of `wsx.sh abcheck` with NO Dolphin and no build. It makes 
 of the scripts abcheck uses (and stand-ins for the run drivers and presets that the chain key hashes) and cdrom.c as it was
 at a real reference's revision, points WSX_RUNS and COV_LIB at a temp folder, and puts there fake DOL files, finished fake chain
 runs (per-vblank record, run settings) and the pointer files, so abcheck reuses them instead of running a chain. The coverage
-references are copies of the real one (default: the newest ref_gate2 with a line map in C:/wiistation-lib/cov) whose revision
+references are copies of the real one (default: the newest ref_gate2 with a line map in $GAME_LIBRARY/cov) whose revision
 points at commits of the throw-away repo, each with the bins/ folder covbase writes (per-vblank record and run settings of its
 cov run); the changed lines are picked from its index (a line of a block that ran, a line of a block that never ran).
 What the LAST LINE and the exit code must be (the owner's bar: PROVEN only when proven, never anything else with exit 0):
@@ -45,16 +45,19 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 RUNS0 = os.environ.get("WSX_RUNS") or os.path.join(ROOT, ".runs")
-COVLIB0 = os.environ.get("COV_LIB", "C:/wiistation-lib/cov")
-FIXTURES = os.environ.get("ABTEST_FIXTURES") or "C:/wiistation-lib/abtest_fixtures"   # a kept copy of one real reference store (cov/), in case the library is pruned
 sys.path.insert(0, HERE)
 import cov_report  # noqa: E402
 import cov_gate  # noqa: E402
 import srctree  # noqa: E402
+import tools  # noqa: E402
+
+LIB = tools.get("GAME_LIBRARY", False) or ""
+COVLIB0 = os.environ.get("COV_LIB") or (LIB + "/cov" if LIB else "")
+FIXTURES = os.environ.get("ABTEST_FIXTURES") or (LIB + "/abtest_fixtures" if LIB else "")   # a kept copy of one real reference store (cov/), in case the library is pruned
 
 fails = []
 CHAIN = "CHAIN\n100 Core=1\nsd:/wiistation/isos/G\nG.cue\n"
-BASH = next((p for p in ("C:/Program Files/Git/bin/bash.exe", shutil.which("bash") or "") if p and os.path.exists(p)), None)
+BASH = tools.git_bash()
 
 
 def fwd(p):
@@ -471,7 +474,7 @@ try:
     with open(shim + "/tasklist", "w", newline="\n") as f:
         f.write('#!/bin/bash\nif [ "$*" = "//FO CSV //NH //FI PID eq 4194300" ]; then\n'
                 '  rm -rf "$SHIM_LOCK"; mkdir "$SHIM_LOCK"; echo "$SHIM_LIVE" > "$SHIM_LOCK/pid"; exit 0\nfi\n'
-                'exec /c/Windows/System32/tasklist.exe "$@"\n')
+                'exec "$(cygpath -u "$SYSTEMROOT")/System32/tasklist.exe" "$@"\n')
     aged_dead_lock()
     case("the lock was replaced by a live maker's while we looked: put back, refused, the live maker's lock is intact", 5, "was taken by another maker just now", nrev=ran2,
          env_extra=dict(NC, COV_BUILD_CMD="true", COV_WT=covnew, SHIM_LOCK=lock, SHIM_LIVE=str(os.getpid()),

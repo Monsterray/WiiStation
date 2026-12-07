@@ -2,7 +2,7 @@
 
 Self-test of cov_gate.py on a throw-away git repo holding cdrom.c (the file as it was at the reference's
 revision) and some small files of other kinds, against a real reference coverage file (default: the newest
-cov_ref_gate2 reference in C:/wiistation-lib/cov; its "rev" says which cdrom.c to use, its index must
+cov_ref_gate2 reference in $GAME_LIBRARY/cov; its "rev" says which cdrom.c to use, its index must
 hold the line map). The test copies the reference with its revision pointed at commits of the throw-away repo, so each
 case controls what the source binding sees. The lines the cases change are picked from the reference index itself
 (a line in the middle of a block that ran, one in a block that never ran, one carried by blocks of which only some ran).
@@ -62,11 +62,13 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 RUNS = os.environ.get("WSX_RUNS") or os.path.join(ROOT, ".runs")
-COVLIB = os.environ.get("COV_LIB", "C:/wiistation-lib/cov")
-BASH = next((p for p in ("C:/Program Files/Git/bin/bash.exe", shutil.which("bash") or "") if p and os.path.exists(p)), None)
 sys.path.insert(0, HERE)
 import cov_report  # noqa: E402
 import cov_gate  # noqa: E402
+import tools  # noqa: E402
+_lib = tools.get("GAME_LIBRARY", False)
+COVLIB = os.environ.get("COV_LIB") or (_lib + "/cov" if _lib else "")
+BASH = tools.git_bash()
 
 
 def has_lines(p):
