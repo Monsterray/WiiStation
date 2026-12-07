@@ -515,9 +515,6 @@ msgstr "Salvataggio gioco in MemoryCard A"
 msgid "Saved game to memcard in slot B"
 msgstr "Salvataggio gioco in MemoryCard B"
 
-msgid "Failed to Save"
-msgstr "Salvataggio fallito"
-
 msgid "Save State Loaded Successfully"
 msgstr "Stato caricato correttamente"
 

@@ -515,9 +515,6 @@ msgstr "在插槽A的记忆卡上保存了游戏"
 msgid "Saved game to memcard in slot B"
 msgstr "在插槽B的记忆卡上保存了游戏"
 
-msgid "Failed to Save"
-msgstr "保存失败"
-
 msgid "Save State Loaded Successfully"
 msgstr "成功读取了保存的状态"
 

@@ -514,9 +514,6 @@ msgstr "Spiel auf Memory Card in Slot A gespeichert"
 msgid "Saved game to memcard in slot B"
 msgstr "Spiel auf Memory Card in Slot B gespeichert"
 
-msgid "Failed to Save"
-msgstr "Speichern fehlgeschlagen"
-
 msgid "Save State Loaded Successfully"
 msgstr "Spielstand erfolgreich geladen"
 

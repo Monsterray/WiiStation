@@ -551,9 +551,6 @@ msgstr "슬롯 A의 메모리카드에 게임을 저장했습니다."
 msgid "Saved game to memcard in slot B"
 msgstr "슬롯 B의 메모리카드에 게임을 저장했습니다."
 
-msgid "Failed to Save"
-msgstr "저장 실패"
-
 msgid "Save State Loaded Successfully"
 msgstr "성공적으로 불러온 상태 저장"
 

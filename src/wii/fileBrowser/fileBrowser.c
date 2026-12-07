@@ -107,8 +107,9 @@ int mcd_save_all(void)
 	return 1;
 }
 
-/* One row per save device. The strings stay whole literals: the .lang files translate each
- * message as a whole (msgid "Loaded save from SD card"). */
+/* One row per save device. MCD_ROW joins each message from a prefix and the device name at
+ * compile time; the result is the whole sentence the .lang files translate (msgid "Loaded save
+ * from SD card"), so a grep for a full msgid does not find this table: grep for the prefix. */
 #define MCD_ROW(dev) { "Loaded save from " dev, "No saves found on " dev, "Saved game to " dev, \
                        "Automatically saved to " dev, "Found & loaded save from " dev "\n" }
 static const char *const mcd_text[][MCD_MSG_COUNT] = {
