@@ -6,7 +6,7 @@ it is a throwaway build attempt (section 1.3), made in a scratch copy and not ke
 
 ## Status (checked 2026-12-06 against develop 86c9e0c3)
 
-Done 0 / partly 0 / open 9 / dropped 0. The items are the steps 0-8 of section 6.
+Done 0 / partly 1 / open 8 / dropped 0. The items are the steps 0-8 of section 6.
 
 The old GameCube build (cubeSX, `Makefile_GC`) is dead code: its `SOURCES` name folders that no
 longer exist. The CPU core, Lightrec, the soft GPU and the SPU are the same PowerPC code on a
@@ -340,7 +340,7 @@ Each step ends with a test gate. The Wii DOLs must not change in steps 1-3: ever
 
 | # | Step | Gate | Status |
 |---|---|---|---|
-| 0 | Decide: storage for a GC build (SD Gecko / SD2SP2 or the DVD path or BBA + SMB1), whether to patch MIOS on a dev Wii, whether a real GameCube can be borrowed. | Monty's answers | **[open]** Q1-Q4 below |
+| 0 | Decide: storage (Q1, answered), scope (Q5, answered: the minimum), whether to patch MIOS on a dev Wii (Q2), whether a real GameCube can be borrowed (Q3), whether the Wiis have GC ports (Q4). | Monty's answers | **[partly]** Q2-Q4 open |
 | 1 | **Build plumbing.** Shared makefile with `WS_PLATFORM`, GC dependency archives (`lightrec`, `lightning`, `libchdr`, zstd, lzma, zlib for cube), `scripts/build.sh gc`, `wsx.sh build gc`, a real `GC:` rule. The GC target may fail to link. | Wii debug and release DOLs byte-identical to develop; GC objects compile; the link errors are the list of step 3. | **[open]** |
 | 2 | **`ws_mem.h`.** `ws_big_alloc/free` replaces the 40 `_mem2_*` call sites; the fixed MEM2 regions get a `WS_NO_MEM2` switch (static buffers instead). On a Wii the DOL does not change. A `WS_NO_MEM2` Wii build is the "GC-like Wii" build. | Wii DOL identical (or `abcheck` SAME 30); GC-like Wii build runs a 3-game chain on the dev Wii (`--wii devwii`) with no failed allocation and a printed MEM1 free; the numbers replace the estimates of 3.2. | **[open]** |
 | 3 | **Cut the Wii-only code** behind `HW_RVL` / `HW_DOL` (section 2): HID, WPAD, network, SMB, Official mode, Miis, IOS, HBC agent, `di`, `vi_encoder`. The GC build links. | GC DOL links and the Wii DOLs are unchanged; host tests pass; the GC DOL starts in Dolphin GC mode to the first menu page (no crash, no fault). | **[open]** |
@@ -354,17 +354,32 @@ Order notes: steps 1-3 touch only build files and `#ifdef`s and can be reviewed 
 changes. Step 2 is the large one (40 call sites) but mechanical. The first working GC game is
 step 5; before that nothing is playable.
 
+**The minimum path (Monty, 2026-12-06: the bare minimum that plays PS1 games).** Steps 1, 2, 3
+and 5, with step 4 cut to three things: a GC pad (`controller-GC.c`, already there), `libfat` on
+SD2SP2 / SD Gecko with `CARD_*` memory cards, and the existing game-pick. The first game starts
+from `autoboot.txt` (the chain runs already use it), so the first playable build needs no
+menu work at all: the menu is compiled but not yet needed. The menu on a pad only, the read-speed
+probe and the Dolphin GC driver follow. Steps 6 (fit and speed) and 7 (real GC mode) are what make
+it playable on a real console; step 8 (release shape) waits. Left out of the minimum for good:
+OpenGX, Official mode, achievements pictures, cover art, Miis, the network, USB, the Wii pads.
+
 ### Questions for Monty (numbered; answer by number)
 
-1. **How does a PS1 game get to a GC?** SD Gecko or SD2SP2 in a front card slot (what the plan assumes),
-   a GC disc (GCM, for tests only), or a Broadband Adapter with SMB1?
+1. **[answered 2026-12-06]** How does a PS1 game get to a GC? Monty: support the main ways to
+   load, and use the fastest media available. In this plan: SD2SP2 and SD Gecko (A, B) through
+   `libfat`, the first because it is the fastest card media a GC has and the second because it is the
+   most common; the GC disc path (`DVD_*`) as a test route in Dolphin; no Broadband Adapter in the
+   minimum. Which of them is fastest is **not measured**: step 4 adds a read-speed probe
+   (sequential and random reads of a CHD and a bin) and the numbers decide the order of support.
 2. **May a dev Wii get a patched MIOS** (Wii Gamecube Homebrew Launcher), after a BootMii NAND
    backup? Without it, no true-clock test exists; the plan then ends at step 6 and the x 1.5 estimate.
 3. **Is a real GameCube available** (or will one be bought) for step 7? It would replace the MIOS
    question and give the speed number for free.
 4. **Do the dev Wii and the LRWii have GC controller and memory-card ports?** (Late Wii models have none.)
-5. **What does "working GameCube version" mean first:** the menu and one game, or the same feature
-   set as the Wii (OpenGX, achievements, cover art)? This plan assumes the first.
+5. **[answered 2026-12-06]** What does "working GameCube version" mean first? Monty: the bare
+   minimum possible that plays PlayStation games. So: soft GPU only, GC pad only, no OpenGX, no
+   achievements, cover art or Miis, one working way to pick and start a game, memory cards, sound.
+   Section 6 marks the minimum path.
 
 ## 7. Risks
 
