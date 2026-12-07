@@ -1,0 +1,8 @@
+# Save-state pictures under OpenGX for a game without VRAM readback history (database.c gpu_game_fixes[]):
+# a save made from the menu, where the EFB is about to hold the menu's pixels.
+#   bash scripts/wsx.sh run NAME --input tests/state_pictures/soulreaver_menu.txt --secs 120
+# Soul Reaver in play from the library state soulreaver9000; the menu at 9180 on Current ISO.
+#   pad 1: Save State (slot 0), OK on its message, Slot: the list (focus on slot 0)
+state load soulreaver9000 30
+menuopen 9180 16
+menukeys 120 S . D D D D A . . . . . . A . . R A

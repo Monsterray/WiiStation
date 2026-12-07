@@ -518,6 +518,16 @@ static void efb_front_enter_drop(void)
     efb_pages_recheck(0, 0, EFB_TX, EFB_TY);
 }
 
+/* The CPU stopped (GL_flip05Drop): the menu draws into the EFB next. What GX drew into live since its
+ * last snapshot is copied now, history or not, so a read from the menu (a save state's picture, a
+ * screenshot) or after it finds it in that snapshot: a copy of live then would take the menu's pixels
+ * into VRAM. */
+static void efb_before_stop(void)
+{
+    if (efb_live_set && efb_live_gx > efb_live_saved && efb_mode() != EFB_MODE_OFF)
+        efb_capture_live(1);
+}
+
 /* The display's size or position mapping is about to change (GP1 05-08, resolution) */
 static void efb_before_geometry_change(void)
 {

@@ -1,0 +1,9 @@
+# A save made from the menu, then back into the game: under OpenGX the EFB held the menu meanwhile, so the
+# frames after the resume and the saved state's VRAM must show the game only.
+#   bash scripts/wsx.sh run NAME --input tests/state_pictures/spyro_menu_resume.txt --secs 120 [--set gpuPlugin=N]
+# Spyro the Dragon in play from the library state spyro9000; the menu at 9180 on Current ISO.
+#   pad 1: Save State (slot 0), OK on its message, B to the main menu, B there: the game again, which the
+#          run's last frames show
+state load spyro9000 30
+menuopen 9180 16
+menukeys 120 S . D D D D A . . . . . . A . . . . B . . . B

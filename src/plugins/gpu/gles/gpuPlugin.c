@@ -479,11 +479,13 @@ static void flip05Flush(void)
 }
 
 /* The CPU stopped (menu, chained game, reset): the menu or the next game takes the screen,
- * and a present after the menu would show an EFB the menu has used. */
+ * and a present after the menu would show an EFB the menu has used. The EFB's pixels are kept
+ * first (efb_before_stop): the menu's Save State and Screenshot read VRAM. */
 void GL_flip05Drop(void)
 {
  flip05Pending = 0;
  displayOnPending = 0;
+ efb_before_stop();
 }
 
 /* Frame Skip (setting SkipFrames -> UseFrameSkip), at each frame boundary: every

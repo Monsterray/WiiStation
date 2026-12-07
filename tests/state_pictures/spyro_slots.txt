@@ -4,9 +4,10 @@
 # the menu at 9180 on Current ISO.
 #   pad 1: Save State (slot 0), OK on its message, Slot: the list (focus on slot 0)
 #   pad 2: slot 3 picked from the list, Load State (slot 3), OK, Slot: the list again (focus on slot 3),
-#          which the run's last frames show
+#          which the run's last frames show. Pad 2's first D in the list only shows its focus (it joins
+#          on S, and the list's focus comes with the first move): four D for slot 3.
 state load spyro9000 30
 state save sd:/wiistation/savestates/SCUS94228.st3 9120
 menuopen 9180 16
 menukeys 120 S . D D D D A . . . . . . A . . R A
-menukeysp 1 480 S . D D D A . . . . D D D A . . . . . . A . . R A
+menukeysp 1 480 S . D D D D A . . . . D D D A . . . . . . A . . R A
