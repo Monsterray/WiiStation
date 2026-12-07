@@ -230,7 +230,7 @@ cov_ref_make_locked() {
 		echo "cov reference: reusing the cov DOL already built from $r12 ($dol)"
 	else
 		rm -f "$dol.rev"; nht=1; [ -z "${WSX_COV_HOSTTEST:-}" ] || nht=""
-		# the build's own host tests (24 s) ran when the gate DOLs were built; a cov build adds only instrumentation (WSX_COV_HOSTTEST=1 keeps them)
+		# the build's own host tests (10 s) ran when the gate DOLs were built; a cov build adds only instrumentation (WSX_COV_HOSTTEST=1 keeps them)
 		if [ -n "${COV_BUILD_CMD:-}" ]; then
 			( cd "$src" && eval "$COV_BUILD_CMD" ) || { echo "cov reference: cov build failed ($COV_BUILD_CMD)"; return 1; }
 		else
@@ -319,9 +319,10 @@ build)
 		sh "$REPO/tests/menu_engine/run.sh" > "$RUNS/hosttest.log" 2>&1
 		hrc=$?
 		if [ $hrc -ne 0 ]; then
-			echo "HOST TESTS FAILED (exit $hrc, WSX_NO_HOSTTEST=1 skips): see $RUNS/hosttest.log"; grep -E "FAIL|fail|error" "$RUNS/hosttest.log" | head -10; exit 1
+			echo "HOST TESTS FAILED (exit $hrc, WSX_NO_HOSTTEST=1 skips): see $RUNS/hosttest.log"
+			grep -E "FAIL|fail|error" "$RUNS/hosttest.log" | head -10; sed -n '/^----$/,$p' "$RUNS/hosttest.log" | grep -v '^SKIP'; exit 1
 		fi
-		echo "host tests: $(grep -cE '0 failed|0 checks failed' "$RUNS/hosttest.log") suites passed"
+		grep '^host tests: ' "$RUNS/hosttest.log" | tail -1
 	fi
 	before=$(stat -c %Y "$REPO/$out" 2>/dev/null || echo 0)
 	# a gate or cov DOL carries the id of the source tree it is built from (scripts/srctree.py): abcheck checks it against ABC_*_REV
