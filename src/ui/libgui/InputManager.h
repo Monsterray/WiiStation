@@ -28,10 +28,19 @@
 
 namespace menu {
 
+/* The menu's one input path. Gui::draw calls refreshInput once per menu frame: it scans every
+ * controller family that is due (GameCube pads, Wii Remotes, Wii U Pro Controllers, the GamePad,
+ * a USB pad) and steps the input script. Everything else in the menu (focus, cursor, logo, the
+ * pages) reads the pads through the getters below, never through libogc or a driver itself. The
+ * getters return what the last scan left; the controller auto-assignment (assignControllers) can
+ * scan a family again later in the same frame, and the getters then return that, as before. */
 class Input
 {
 public:
 	void refreshInput();
+	/* Every 15 menu frames: the controller ports' auto-assignment (PadAutoAssign), which probes
+	 * each controller family. Gui::draw calls it once per frame, after the focus step. */
+	void assignControllers();
 #ifdef HW_RVL
 	WPADData* getWpad();
 	WUPCData* getWupc();
@@ -39,6 +48,26 @@ public:
 #endif
 	PADStatus* getPad();
 	void clearInputData();
+
+	/* GameCube pad chan (0-3): held buttons with the input script's presses for that pad
+	 * ("menukeys" pad 1, "menukeysp" pads 2-4), new presses, and a stick (main or C). */
+	u16 padHeld(int chan);
+	u16 padDown(int chan);
+	void padStick(int chan, bool right, int *x, int *y);
+	/* The in-game menu combination held on any controller now (the game's own reader,
+	 * pad_menu_combo_held), or pressed by the input script ("menukeys M") this frame */
+	bool menuComboHeld();
+#ifdef HW_RVL
+	/* Wii U Pro Controller chan: held buttons, a stick (raw steps) */
+	u32 wupcHeld(int chan);
+	void wupcStick(int chan, bool right, int *x, int *y);
+	/* The Wii U GamePad: connected (and the driver up), held buttons, a stick (raw steps) */
+	bool drcConnected();
+	u32 drcHeld();
+	void drcStick(bool right, int *x, int *y);
+	/* USB pad chan, decoded by its ini; NULL when no USB pad is connected */
+	const PADStatus* hidPad(int chan);
+#endif
 	static Input& getInstance()
 	{
 		static Input obj;

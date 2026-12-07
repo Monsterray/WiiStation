@@ -27,6 +27,7 @@
 #include "../../wii/DEBUG.h"
 
 #include "../../wii/HidController/KernelHID.h"
+extern "C" void SysPrintf(const char *fmt, ...);
 bool isWiiVC = false;
 
 void ShutdownWii();
@@ -159,8 +160,93 @@ void Input::refreshInput()
             HIDUpdateControllerIni();
         }
 	}
+	/* The USB pad's report, decoded by its ini into HID_MEM2_PAD_BUFF (hidPad) */
+	if (hidControllerConnected)
+		HidFormatData();
+#ifdef PERF_PROF   /* the extension libogc reports on each remote, when it changes: proves a Nunchuk or Classic attached (menu_back_real.py) */
+	for (int c = 0; c < 4; c++)
+	{
+		static int lastExp[4] = {-2, -2, -2, -2};
+		u32 exp = 0;
+		const int e = WPAD_Probe(c, &exp) == WPAD_ERR_NONE ? (int)exp : -1;
+		if (e != lastExp[c]) SysPrintf("WX chan=%d exp=%d\n", c, e);
+		lastExp[c] = e;
+	}
+#endif
 #endif
 }
+
+void Input::assignControllers()
+{
+	if (!padAutoAssign)
+		return;
+	/* auto_assign_controllers() re-probes every controller type (each of which does its own
+	 * WPAD_ScanPads()/WPAD_Probe() calls) across both virtual controller ports every time it
+	 * runs. Rescanning hardware that hasn't changed on every single menu frame is wasted work,
+	 * so only run it every 15 frames (~250ms) instead -- still fast enough that a newly
+	 * connected controller gets picked up almost instantly on a menu screen. */
+	static int autoAssignCounter = 0;
+	if (--autoAssignCounter <= 0)
+	{
+		auto_assign_controllers();
+		autoAssignCounter = 15;
+	}
+}
+
+u16 Input::padHeld(int chan)
+{
+	return PAD_ButtonsHeld(chan) | (chan == 0 ? menu_script_keys : menu_script_keys_pad[chan]);
+}
+
+u16 Input::padDown(int chan)
+{
+	return PAD_ButtonsDown(chan);
+}
+
+void Input::padStick(int chan, bool right, int *x, int *y)
+{
+	*x = right ? PAD_SubStickX(chan) : PAD_StickX(chan);
+	*y = right ? PAD_SubStickY(chan) : PAD_StickY(chan);
+}
+
+bool Input::menuComboHeld()
+{
+	return pad_menu_combo_held() || (menu_script_keys & MENU_SCRIPT_COMBO);
+}
+
+#ifdef HW_RVL
+u32 Input::wupcHeld(int chan)
+{
+	return WUPC_ButtonsHeld(chan);
+}
+
+void Input::wupcStick(int chan, bool right, int *x, int *y)
+{
+	*x = right ? WUPC_rStickX(chan) : WUPC_lStickX(chan);
+	*y = right ? WUPC_rStickY(chan) : WUPC_lStickY(chan);
+}
+
+bool Input::drcConnected()
+{
+	return WiiDRC_Inited() && WiiDRC_Connected();
+}
+
+u32 Input::drcHeld()
+{
+	return WiiDRC_ButtonsHeld();
+}
+
+void Input::drcStick(bool right, int *x, int *y)
+{
+	*x = right ? WiiDRC_rStickX() : WiiDRC_lStickX();
+	*y = right ? WiiDRC_rStickY() : WiiDRC_lStickY();
+}
+
+const PADStatus* Input::hidPad(int chan)
+{
+	return hidControllerConnected ? &((const PADStatus*)HID_MEM2_PAD_BUFF)[chan] : NULL;
+}
+#endif
 
 #ifdef HW_RVL
 WPADData* Input::getWpad()

@@ -162,7 +162,6 @@ extern "C" {
 
 bool MainFrame_gameStarted();   /* MainFrame.cpp */
 void Func_PlayGame();            /* MainFrame.cpp */
-namespace menu { extern u16 menu_script_keys; }   /* InputManager.cpp */
 extern "C" unsigned autoinput_menutourgap;   /* PadWiiSX.c: "menutourgap <frames>" */
 #ifdef PERF_PROF
 extern "C" void SysPrintf(const char *fmt, ...);
@@ -344,7 +343,7 @@ bool MenuContext::isRunning()
 		static bool armed;
 		if (activeIndex != FRAME_ACHIEVEMENTS || !MainFrame_gameStarted())
 			armed = false;
-		else if (!(pad_menu_combo_held() || (menu::menu_script_keys & MENU_SCRIPT_COMBO)))
+		else if (!menu::Input::getInstance().menuComboHeld())
 			armed = true;
 		else if (armed)
 		{
@@ -370,10 +369,6 @@ bool MenuContext::isRunning()
 
 	draw();
 
-/*	PADStatus* gcPad = menu::Input::getInstance().getPad();
-	if(gcPad[0].button & PAD_BUTTON_START)
-		isRunning = false;*/
-	
 	return isRunning;
 }
 

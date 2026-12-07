@@ -65,7 +65,6 @@
 
 extern MenuContext *pMenuContext;
 extern GXTexRegion texCacheRegionS[8];
-namespace menu { extern u16 menu_script_keys; }	/* InputManager.cpp: an input script's "menukeys" */
 
 namespace {
 
@@ -446,7 +445,7 @@ bool switchPlayer(int turn)
 {
 	unsigned n = achievements_player_count(), v = achievements_viewed_player();
 	/* the Wii Remote's menu combination is + and - together: it is not a switch (MenuContext.cpp) */
-	if (turn && (pad_menu_combo_held() || (menu::menu_script_keys & MENU_SCRIPT_COMBO)))
+	if (turn && menu::Input::getInstance().menuComboHeld())
 		turn = 0;
 	if (n > 1 && turn)
 	{

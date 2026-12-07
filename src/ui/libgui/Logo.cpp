@@ -20,6 +20,7 @@
 
 #include "Logo.h"
 #include "GraphicsGX.h"
+#include "InputManager.h"
 #include <math.h>
 #include "ogc/lwp_watchdog.h"
 
@@ -133,18 +134,18 @@ void Logo::drawComponent(Graphics& gfx)
 		axisYm= { 0.0F,-1.0F, 0.0F},
 		axisZ = { 0.0F, 0.0F, 1.0F},
 		axisZm= { 0.0F, 0.0F,-1.0F};
-	s8 stickX,stickY;
+	int stickX,stickY;
 	guVector center;
 
 	guLookAt (v, &cam, &up, &look);
 	rotateAuto++;
 
-	u16 pad0 = PAD_ButtonsDown(0);
+	Input &in = Input::getInstance();
+	u16 pad0 = in.padDown(0);
 	if (pad0 & PAD_TRIGGER_Z) logoMode = (logoMode+1) % LOGO_MODE_MAX;
 
 	//libOGC was changed such that sticks are now clamped and don't have to be by us
-	stickX = PAD_SubStickX(0);
-	stickY = PAD_SubStickY(0);
+	in.padStick(0, true, &stickX, &stickY);
 //	if(stickX > 18 || stickX < -18) rotateX += stickX/32;
 //	if(stickY > 18 || stickY < -18) rotateY += stickY/32;
 	rotateX += stickX/32;

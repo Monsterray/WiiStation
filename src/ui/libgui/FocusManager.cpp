@@ -39,8 +39,6 @@ extern "C" void SysPrintf(const char *fmt, ...);
 #endif
 
 namespace menu {
-extern u16 menu_script_keys;   /* InputManager.cpp: an input script's "menukeys" */
-extern u16 menu_script_keys_pad[4];   /* and "menukeysp": pads 2..4 */
 
 /* The menu with the stick as well as the D-pad (2026-09-23). A stick pushed past STICK_ON of
  * its full travel reads as that D-pad direction until it falls back under STICK_OFF: the gap
@@ -76,17 +74,20 @@ static u32 stickBits(int dir, u32 up, u32 down, u32 left, u32 right)
 bool Focus::srcStick(int s, bool right, float *x, float *y)
 {
 	const int i = s & 3;
+	Input &in = Input::getInstance();
+	int rx, ry;
 
 	if (s < SRC_WII)
 	{
-		*x = right ? PAD_SubStickX(i) / GC_CSTICK_FULL : PAD_StickX(i) / GC_MAIN_FULL;
-		*y = right ? PAD_SubStickY(i) / GC_CSTICK_FULL : PAD_StickY(i) / GC_MAIN_FULL;
+		in.padStick(i, right, &rx, &ry);
+		*x = rx / (right ? GC_CSTICK_FULL : GC_MAIN_FULL);
+		*y = ry / (right ? GC_CSTICK_FULL : GC_MAIN_FULL);
 		return true;
 	}
 #ifdef HW_RVL
 	if (s < SRC_WUPC)
 	{	/* A Wii joystick reports angle (degrees, 0 = up, clockwise) and magnitude (0..1) */
-		const WPADData *w = &Input::getInstance().getWpad()[i];
+		const WPADData *w = &in.getWpad()[i];
 		const joystick_t *j = NULL;
 		if (w->err != WPAD_ERR_NONE)
 			return false;
@@ -103,15 +104,16 @@ bool Focus::srcStick(int s, bool right, float *x, float *y)
 	}
 	if (s < SRC_HID)
 	{	/* No connection test: libwupc's stick reads return 0 for a channel with no pad */
-		*x = (right ? WUPC_rStickX(i) : WUPC_lStickX(i)) / PSX_WUPC_FULL;
-		*y = (right ? WUPC_rStickY(i) : WUPC_lStickY(i)) / PSX_WUPC_FULL;
+		in.wupcStick(i, right, &rx, &ry);
+		*x = rx / PSX_WUPC_FULL;
+		*y = ry / PSX_WUPC_FULL;
 		return true;
 	}
 	if (s < SRC_DRC)
 	{
-		if (!hidControllerConnected)
+		const PADStatus *p = in.hidPad(i);
+		if (!p)
 			return false;
-		const PADStatus *p = &((const PADStatus*)HID_MEM2_PAD_BUFF)[i];
 		*x = right ? p->substickX / GC_CSTICK_FULL : p->stickX / GC_MAIN_FULL;
 		*y = right ? p->substickY / GC_CSTICK_FULL : p->stickY / GC_MAIN_FULL;
 		return true;
@@ -119,10 +121,11 @@ bool Focus::srcStick(int s, bool right, float *x, float *y)
 	if (s == SRC_DRC)
 	{	/* WiiDRC_ScanPads copies the I2C buffer whether or not the GamePad is connected, so
 		 * its sticks can hold stale values (the game driver, controller-WiiDRC.c, tests the same) */
-		if (!WiiDRC_Inited() || !WiiDRC_Connected())
+		if (!in.drcConnected())
 			return false;
-		*x = (right ? WiiDRC_rStickX() : WiiDRC_lStickX()) / PSX_DRC_FULL;
-		*y = (right ? WiiDRC_rStickY() : WiiDRC_lStickY()) / PSX_DRC_FULL;
+		in.drcStick(right, &rx, &ry);
+		*x = rx / PSX_DRC_FULL;
+		*y = ry / PSX_DRC_FULL;
 		return true;
 	}
 #endif
@@ -159,11 +162,12 @@ static int stickDpad(int s)
 bool Focus::srcHeld(int s, SrcKeys &k)
 {
 	const int i = s & 3;
+	Input &in = Input::getInstance();
 
 	k.prev = k.next = k.sort = 0;
 	if (s < SRC_WII)
 	{
-		k.cur = PAD_ButtonsHeld(i) | (i == 0 ? menu_script_keys : menu_script_keys_pad[i]);
+		k.cur = in.padHeld(i);
 		k.mask = 0xf;
 		k.left = PAD_BUTTON_LEFT; k.right = PAD_BUTTON_RIGHT; k.down = PAD_BUTTON_DOWN; k.up = PAD_BUTTON_UP;
 		k.a = PAD_BUTTON_A; k.b = PAD_BUTTON_B;
@@ -172,7 +176,7 @@ bool Focus::srcHeld(int s, SrcKeys &k)
 #ifdef HW_RVL
 	else if (s < SRC_WUPC)
 	{
-		const WPADData *w = &Input::getInstance().getWpad()[i];
+		const WPADData *w = &in.getWpad()[i];
 		k.cur = w->err == WPAD_ERR_NONE ? w->btns_h : 0;
 		k.a = WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A;
 		k.b = WPAD_BUTTON_B | WPAD_CLASSIC_BUTTON_B;
@@ -194,7 +198,7 @@ bool Focus::srcHeld(int s, SrcKeys &k)
 	}
 	else if (s < SRC_HID)
 	{
-		k.cur = WUPC_ButtonsHeld(i);
+		k.cur = in.wupcHeld(i);
 		k.mask = 0xc0030000;
 		k.left = WPAD_CLASSIC_BUTTON_LEFT; k.right = WPAD_CLASSIC_BUTTON_RIGHT;
 		k.down = WPAD_CLASSIC_BUTTON_DOWN; k.up = WPAD_CLASSIC_BUTTON_UP;
@@ -203,7 +207,8 @@ bool Focus::srcHeld(int s, SrcKeys &k)
 	}
 	else if (s < SRC_DRC)
 	{
-		k.cur = hidControllerConnected ? ((const PADStatus*)HID_MEM2_PAD_BUFF)[i].button : 0;
+		const PADStatus *p = in.hidPad(i);
+		k.cur = p ? p->button : 0;
 		k.mask = 0x0F;
 		k.left = PAD_BUTTON_LEFT; k.right = PAD_BUTTON_RIGHT; k.down = PAD_BUTTON_DOWN; k.up = PAD_BUTTON_UP;
 		k.a = PAD_BUTTON_A; k.b = PAD_BUTTON_B;
@@ -211,7 +216,7 @@ bool Focus::srcHeld(int s, SrcKeys &k)
 	}
 	else if (s == SRC_DRC)
 	{
-		k.cur = WiiDRC_ButtonsHeld();
+		k.cur = in.drcHeld();
 		k.mask = 0x0F00;
 		k.left = WIIDRC_BUTTON_LEFT; k.right = WIIDRC_BUTTON_RIGHT; k.down = WIIDRC_BUTTON_DOWN; k.up = WIIDRC_BUTTON_UP;
 		k.a = WIIDRC_BUTTON_A; k.b = WIIDRC_BUTTON_B;
@@ -299,23 +304,6 @@ bool Focus::pointAt(int source, Component* button)
 
 void Focus::updateFocus()
 {
-#ifdef HW_RVL
-	if (hidControllerConnected)
-	{
-		HidFormatData();
-	}
-#ifdef PERF_PROF   /* the extension libogc reports on each remote, when it changes: proves a Nunchuk or Classic attached (menu_back_real.py) */
-	for (int c = 0; c < 4; c++)
-	{
-		static int lastExp[4] = {-2, -2, -2, -2};
-		u32 exp = 0;
-		const int e = WPAD_Probe(c, &exp) == WPAD_ERR_NONE ? (int)exp : -1;
-		if (e != lastExp[c]) SysPrintf("WX chan=%d exp=%d\n", c, e);
-		lastExp[c] = e;
-	}
-#endif
-#endif
-
 	const bool nowShared = sharedNow();
 
 	if (frameSwitch)
