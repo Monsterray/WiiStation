@@ -21,6 +21,8 @@ QUICK USAGE:
     choose Load from DVD. No cIOS is needed. A Wii cannot read CDs, and many Wiis
     made after 2008 (and the Wii mini and Wii U) cannot read DVD-R discs.
  * For actual BIOS: Put SCPH1001.BIN in the directory on SD/USB named /wiistation/bios
+ * Cheats: put DuckStation .cht files in /wiistation/cheats and turn them on in Current ISO > Cheats
+    (none run with Official achievements unless OfficialCheats = 1; see Docs/guide/CHEATS.md)
  * Load the executable from the HBC or in the loader of your choice
     Once loaded, select 'Load ISO' and choose the source and select the ISO to load
         (Note: to go up a directory select '..', B will exit the file browser)

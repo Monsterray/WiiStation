@@ -25,6 +25,7 @@ Every doc in this folder, by kind. `tests/docs_links_test.py` checks that each l
 | [FOLDERS](guide/FOLDERS.md) | The folders under `sd:/wiistation/`, and the move from `wiisxrx` |
 | [GX_QUALITY](guide/GX_QUALITY.md) | Picture options: mipmaps, anisotropy, anti-aliasing, dither |
 | [ANALOG_BUTTON](guide/ANALOG_BUTTON.md) | The ANALOG button |
+| [CHEATS](guide/CHEATS.md) | Cheat files, the Cheats page, and cheats with Official achievements (`OfficialCheats`) |
 | [DEBUG_PLAY](guide/DEBUG_PLAY.md) | The play build: a debug WiiStation to play with |
 
 ## reference/: how it works now
