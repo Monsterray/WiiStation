@@ -300,7 +300,7 @@ Built-in button on Configure Buttons **[done d862cc26]**.
    **One adapter.** The engine creates and maps its own widgets (a pool per page, made when the
    page is shown); every frame drops its `xxxButtonOf` and layout functions.
 3. **[partly: no Range row, no List groups or option rows; the bands, grid and densities came in 81f95300
-   (`src/ui/menu/MenuLayout.h:89-105`, `MenuEngine.h:255-259`) and the settings pages moved onto them in 9af6c3a1; engine-owned dialogs not built by answer 49 of MENU_FORMS_PLAN.md (4f094d8a)]**
+   (`src/ui/libgui/MenuLayout.h:89-105`, `MenuEngine.h:255-259`) and the settings pages moved onto them in 9af6c3a1; engine-owned dialogs not built by answer 49 of MENU_FORMS_PLAN.md (4f094d8a)]**
    **The standard in the engine**: `MenuLayout.h` holds the bands, the grid and the two densities;
    the engine measures text and computes every width; frames pass no coordinates. `Button` takes
    any height. The Range row. List groups and option rows. Engine-owned dialogs (type I) replace

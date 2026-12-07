@@ -21,7 +21,7 @@
 #include "GuiResources.h"
 #include "Image.h"
 #include "resources.h"
-#include "../menu/MenuResources.h"
+#include "MenuResources.h"
 
 namespace menu {
 

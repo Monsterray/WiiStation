@@ -37,7 +37,7 @@
  *   bold and right-aligned so the colons line up, and a line with no term continues the one
  *   above it. A help block that runs into the rows or the logo is reported by the menu
  *   engine's layout check in debug builds and by tests/menu_engine/run.sh, which
- *   measure the lines against the screen (src/ui/menu/MenuLayout.h).
+ *   measure the lines against the screen (src/ui/libgui/MenuLayout.h).
  *
  * WHERE THINGS GO
  *   The menu engine (src/ui/menu/MenuEngine.h) works out every position and every focus
@@ -84,7 +84,7 @@
 #include "../../wii/MEM2.h"
 #include "../../features/cover_art/cover_art.h"
 #include "../../wii/fileBrowser/cover_index.h"
-#include "MenuLayout.h"
+#include "../libgui/MenuLayout.h"
 #include "../../features/achievements/achievements.h"
 
 extern "C" {

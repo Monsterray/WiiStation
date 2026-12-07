@@ -43,6 +43,12 @@ public:
 	}
 	Graphics *gfx;
 	Logo* menuLogo;
+	/* Drawing the layers above libgui add to every menu frame, set by MenuContext so that libgui
+	 * includes nothing from them. Each returns non-zero when it drew and left its own GX state.
+	 * NULL = nothing to draw. */
+	typedef int (*DrawHook)(void);
+	DrawHook noticeHook;		/* over the frames and focus marks, under the MessageBox (ach_toast_menu_draw) */
+	DrawHook betweenFramesHook;	/* after the copy to the XFB, before the next frame (players_between_frames) */
 
 private:
 	Gui();

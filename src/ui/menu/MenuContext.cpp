@@ -20,7 +20,7 @@
 
 #include "MenuEngine.h"	/* before the libgui headers: Button.h's include guard is BUTTON_H, a name the engine uses */
 #include "MenuContext.h"
-#include "MenuLayout.h"
+#include "../libgui/MenuLayout.h"
 #include "../../wii/perf_prof.h"
 #include "../../wii/hb_probe.h"
 #include "../../wii/ws_paths.h"   /* WS_ROOT */
@@ -53,6 +53,7 @@ extern "C" int statetool_labend_hit(void);   /* statetool.cpp: the script's "lab
 extern "C" int perf_chain_index(void);   /* GamecubeMain.cpp: 0 = no chain with games */
 #include "../../features/achievements/achievements.h"
 #include "../../features/achievements/ach_toast.h"
+#include "../../features/players/players.h"
 #include "AchievementsFrame.h"
 extern BOOL hasLoadedISO;      /* GamecubeMain.cpp */
 extern volatile char ws_shutdown;          /* GamecubeMain.cpp: 2 = back to the loader, through Gui.cpp's fade */
@@ -86,6 +87,9 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 	}
 
 	menu::Gui::getInstance().setVmode(vmode);
+	/* what libgui draws for the layers above it, every menu frame (Gui.h) */
+	menu::Gui::getInstance().noticeHook = ach_toast_menu_draw;
+	menu::Gui::getInstance().betweenFramesHook = players_between_frames;
 
 	mainFrame = new MainFrame();
 	fileBrowserFrame = new FileBrowserFrame();

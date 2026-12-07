@@ -568,7 +568,7 @@ wait-for-HBC / power-cycle path applies.
   WiimoteNew.ini, and the child runs use the profile (`WSX_PROFILE`) without taking its lock.
   The user's own profile is never touched.
 - The masks are the FPS overlay and the spinning logo. The logo boxes come from
-  src/ui/menu/MenuLayout.h and are padded by 12 px.
+  src/ui/libgui/MenuLayout.h and are padded by 12 px.
 - `--page` takes the last still picture of each run: the page opens a few frames after boot,
   so the main menu is an earlier still. Check the picture in `before_after.png`.
 - A walk prints how many times each run moved: changes above 2000 px after the menu settled. A

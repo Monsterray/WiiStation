@@ -19,7 +19,7 @@ the same frames, and did a scripted walk move the menu? Stdlib + PIL.
       sets Source = 0 on Wiimotes 1-4 (inserting the line where missing), in place.
 
 Masks: the debug overlay (cliutil.FPS_OVERLAY) and the spinning logo. The logo's two places
-(src/ui/menu/MenuLayout.h: LOGO_MAIN_* and LOGO_PAGE_*, MENU_LOGO_W/H) are scaled from the
+(src/ui/libgui/MenuLayout.h: LOGO_MAIN_* and LOGO_PAGE_*, MENU_LOGO_W/H) are scaled from the
 640x480 menu to the dump and padded by PAD pixels. The padding is generous on purpose: the
 logo's drawn edge reaches a few pixels past its 72x72 box. A dump is 824 wide, so the masks
 follow the dump's size, not a fixed box.
@@ -39,7 +39,7 @@ from cliutil import FPS_OVERLAY, parse_opts  # noqa: E402
 from PIL import Image, ImageChops, ImageDraw  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LAYOUT = os.path.join(REPO, 'src', 'ui', 'menu', 'MenuLayout.h')
+LAYOUT = os.path.join(REPO, 'src', 'ui', 'libgui', 'MenuLayout.h')
 PAD = 12                     # dump pixels of margin around each logo box
 STILL = 3                    # frames that must stay unchanged to count as a still picture
 MOVE_PX = 200                # a change above this is a menu movement. Flicker is under 20 px. A focus

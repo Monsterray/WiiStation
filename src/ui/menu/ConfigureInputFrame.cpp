@@ -21,7 +21,7 @@
 #include "MenuContext.h"
 #include "SettingsFrame.h"
 #include "ConfigureInputFrame.h"
-#include "MenuLayout.h"
+#include "../libgui/MenuLayout.h"
 #include "MenuEngine.h"	/* before Button.h: its include guard is BUTTON_H, a name the engine uses */
 #include "../libgui/IPLFont.h"
 #include "../libgui/Button.h"

@@ -1279,16 +1279,6 @@ void listTurn(ListState &s, int delta, bool wrap)
 	s.focus = s.top;
 }
 
-int repeatInterval(int heldMs)
-{
-	if (heldMs <= REPEAT_DELAY_MS)
-		return REPEAT_START_MS;
-	if (heldMs >= REPEAT_RAMP_MS)
-		return REPEAT_FAST_MS;
-	return REPEAT_START_MS - (REPEAT_START_MS - REPEAT_FAST_MS) * (heldMs - REPEAT_DELAY_MS) /
-	       (REPEAT_RAMP_MS - REPEAT_DELAY_MS);
-}
-
 int tabStep(int cur, int n, int delta, bool wrap)
 {
 	int t = cur + delta;

@@ -19,7 +19,7 @@
 #include <string.h>
 
 #include "MenuPageView.h"
-#include "MenuLayout.h"
+#include "../libgui/MenuLayout.h"
 #include "../libgui/FocusManager.h"
 #include "../libgui/resources.h"
 #include "../libgui/IPLFont.h"

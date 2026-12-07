@@ -33,10 +33,8 @@
 #include "MessageBox.h"
 #include "LoadingBar.h"
 #include "GuiResources.h"
-#include "../menu/MenuLayout.h"   /* where the logo sits; shared with the frames */
+#include "MenuLayout.h"   /* where the logo sits; shared with the frames */
 #include "../../wii/perf_prof.h"
-#include "../../features/players/players.h"
-#include "../../features/achievements/ach_toast.h"   /* the menu's notice card */
 extern "C" void gxApplyEfbFormat(int game);
 extern "C" void applyCopyFilter(void);
 
@@ -96,7 +94,9 @@ bool isWiiU = (*(vu16*)0xCD8005A0 == 0xCAFE) && CONF_GetAspectRatio();
 namespace menu {
 
 Gui::Gui()
-	: fade(9)
+	: noticeHook(0),
+	  betweenFramesHook(0),
+	  fade(9)
 {
 	menuLogo = new Logo();
 	/* The main screen's position; MenuContext::setActiveFrame moves it per frame, and
@@ -177,7 +177,7 @@ void Gui::draw()
 	Focus::getInstance().drawMarks(*gfx);
 	/* the notice leaves its own GX state (vertex format 7, no texgen, its own matrices): the
 	 * MessageBox, LoadingBar and cursor below draw through Graphics, which needs drawInit's */
-	if (ach_toast_menu_draw())
+	if (noticeHook && noticeHook())
 		gfx->drawInit();
 	if (MessageBox::getInstance().getActive()) MessageBox::getInstance().drawMessageBox(*gfx);
 	if (LoadingBar::getInstance().getActive()) LoadingBar::getInstance().drawLoadingBar(*gfx);
@@ -262,10 +262,10 @@ void Gui::draw()
 
 	PERF_ADD(menu_draw_us, perf_now_us() - menu_t0);
 	gfx->swapBuffers();
-	/* Between this copy and the next frame: a Mii head into the EFB's corner (players.c,
-	 * mii_icon). It leaves its own pixel format, copy filter, lighting, texture coordinates and
-	 * indirect stages; drawInit sets the rest each frame. The menu's go back (GX_Init's values). */
-	if (players_between_frames()) {
+	/* Between this copy and the next frame: a Mii head into the EFB's corner (betweenFramesHook:
+	 * players.c, mii_icon). It leaves its own pixel format, copy filter, lighting, texture coordinates
+	 * and indirect stages; drawInit sets the rest each frame. The menu's go back (GX_Init's values). */
+	if (betweenFramesHook && betweenFramesHook()) {
 		gxApplyEfbFormat(0);
 		applyCopyFilter();
 		GX_SetChanCtrl(GX_COLOR0A0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);

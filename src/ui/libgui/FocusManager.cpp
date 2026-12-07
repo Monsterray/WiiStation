@@ -29,7 +29,7 @@
 extern "C" void SysPrintf(const char *fmt, ...);
 
 #include "../../wii/HidController/KernelHID.h"
-#include "../menu/ListRepeat.h"
+#include "ListRepeat.h"
 #include "../../wii/gc_input/controller.h"
 /* Time base ticks per millisecond (not lwp_watchdog.h: its inline gettime clashes with ogc_compat.c) */
 #ifdef HW_RVL
@@ -457,7 +457,7 @@ void Focus::updateFocus()
 	}
 
 	/* Hold-to-repeat for Up and Down, only while a list is on screen. The press itself was handled
-	 * above; this adds the repeats (timing: engine::repeatInterval in menu/MenuEngine.h). */
+	 * above; this adds the repeats (timing: engine::repeatInterval in ListRepeat.h). */
 	u32 now;			/* the time base's low 32 bits (wraps in 70 s: only differences are used) */
 	asm volatile("mftb %0" : "=r"(now));
 	if (!shared || !listRepeat || freezeAction || !repHeld)
