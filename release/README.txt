@@ -20,7 +20,13 @@ QUICK USAGE:
  * For DVD: burn the games (.cue/.bin, CHD, PBP, any folders) to a data DVD-R and
     choose Load from DVD. No cIOS is needed. A Wii cannot read CDs, and many Wiis
     made after 2008 (and the Wii mini and Wii U) cannot read DVD-R discs.
- * For actual BIOS: Put SCPH1001.BIN in the directory on SD/USB named /wiistation/bios
+ * For actual BIOS: put a PlayStation BIOS file in /wiistation/bios on SD or USB.
+    Any name works: each 512 KB file is known by its content. Known versions:
+    Japan SCPH-1000, 3000, 3500, 5000, 5500, 7000, 100; USA SCPH-1001, 5501,
+    7001, 101; Europe SCPH-1002, 5502, 7002, 102 (v1.0 to v4.5). A game gets a
+    BIOS of its own region (v3.0, SCPH-5500/5501/5502, first), else another
+    region's; <game name>.bin is used first for that game. ISO Info shows which.
+    PS2, PS3 and PSP BIOS images are not used.
  * Cheats: put DuckStation .cht files in /wiistation/cheats and turn them on in Current ISO > Cheats
     (none run with Official achievements unless OfficialCheats = 1; see Docs/guide/CHEATS.md)
  * Load the executable from the HBC or in the loader of your choice

@@ -79,7 +79,7 @@ On the Wii, a loader can give settings as arguments after the program name. Each
 | Key | Values | Default | Menu | Effect |
 |---|---|---|---|---|
 | `Core` | 0 = Lightrec, 1 = Interp. (the Interpreter core), 2 = Dynarec | 0 | System, Advanced, CPU tab, "CPU Core" | Selects the CPU emulation core. A change resets the current game. |
-| `BiosDevice` | 0 = HLE, 1 = SD, 2 = USB | 0 | System, Select BIOS | Selects the BIOS source. HLE is the built-in BIOS emulation. The file `SCPH1001.BIN` must exist in `wiistation/bios/` on the device. If the file does not exist, WiiStation uses HLE. The DVD option in the menu is not implemented. |
+| `BiosDevice` | 0 = HLE, 1 = SD, 2 = USB | 0 | System, Select BIOS | Selects the BIOS source. HLE is the built-in BIOS emulation. A PS1 BIOS file (512 KB, any name) must exist in `wiistation/bios/` on the device; each game gets one of its own region if there is one (`Docs/plans/BIOS_SELECT.md`). If there is none, WiiStation uses HLE. The DVD option in the menu is not implemented. |
 | `BootThruBios` | 0 = Off, 1 = On | 0 | System, Boot Through BIOS | Shows the PlayStation start screen before the game starts. |
 | `gpuPlugin` | 0 = Soft Fast, 1 = Soft Timed, 2 = OpenGX | 0 | System, Advanced, GPU tab, "GPU Plugin" | Selects the graphics renderer. Soft Fast and Soft Timed draw with the CPU. OpenGX draws with the Wii graphics hardware. A change resets the current game. |
 | `lang` | 0 to 12, see the language table below | 0 | System, Select Language | Selects the menu language. The language files are in `wiistation/lang/`. The menu does not show a language if its font file is missing. |
@@ -444,7 +444,8 @@ itself, once, when a read fails.
 |---|---|
 | `autoboot.txt` | Starts a game without the menu. See section 10. |
 | `autoinput.txt` | Presses controller buttons at given times. See section 11. |
-| `bios/SCPH1001.BIN` | The PlayStation BIOS. Needed when `BiosDevice` is 1 or 2. |
+| `bios/*` | The PlayStation BIOS files (512 KB each, any name, known by content). Needed when `BiosDevice` is 1 or 2. |
+| `bios/bios_ids.cache` | Written by WiiStation: each BIOS file's name, size, time and MD5, so that only new or changed files are read again. Safe to delete. |
 | `fonts/<Name>.dat` | A menu font, selected with `MenuFont`. The repository has four in `release/sd/wiistation/fonts/`: `Classic` (the original glyphs, descenders cut), `Sans` (the built-in face, Selawik, with full descenders and Latin accents), `Serif` (Liberation Serif) and `SansBold` (Selawik Semibold, made with the recipe in section 9.1). The old values `Segoe`, `Times` and `CalibriBold` still work: they select `Sans`, `Serif` and `SansBold`. `release/sd/wiistation/fonts/README.md` names the source font and license of each file. Make a new one with `scripts/genfont.py`. |
 | `ppf/` | PPF patch files. WiiStation applies a patch with the same name as the game. |
 | `lang/` | Menu language files. |

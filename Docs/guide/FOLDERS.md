@@ -16,7 +16,7 @@ page says what goes where, for players and for anyone running the test tools.
 | One game's settings | `wiistation/settings/<serial>.ini` | `wiistation/settings/<serial>.cfg` | Written by Settings > System > Save Settings > **This Game**: only the settings that differ from `settings.ini`, which the game reads first (SETTINGS.md 1.4). 5.6.1 to 5.13.1 wrote `.cfg` (and never read it); the `.cfg` is read when there is no `.ini`. |
 | Memory cards | `wiistation/saves/*.mcd` | `wiisxrx/saves/` | Same file format: copy them across. |
 | Save states | `wiistation/savestates/` | `wiisxrx/savestates/` | States from 5.5 and older may not load in newer versions. |
-| BIOS | `wiistation/bios/SCPH1001.BIN` | `wiisxrx/bios/` | Also `SCPH5501`, `SCPH1000`, `SCPH5500` (NTSC) and `SCPH1002`, `SCPH5502` (PAL). |
+| BIOS | `wiistation/bios/` (any file name, e.g. `SCPH1001.BIN`) | `wiisxrx/bios/` | Each 512 KB file is known by its content; a game gets its own region's (`Docs/plans/BIOS_SELECT.md`). `bios_ids.cache` is WiiStation's. |
 | Button layouts | `wiistation/control*.cfg` | `wiisxrx/control*.cfg` | Same format (version 1): copy them across. |
 | Recent games | `wiistation/recent.ini` | - | The last 20 games loaded from the explorer, newest first. See SETTINGS.md 1.6. |
 | Cover art | `wiistation/covers/` (`usb:` too) | - | A pack made by `scripts/cover_pack.py` (`index.txt` plus the images); the explorer shows a game's cover from it. |
