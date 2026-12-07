@@ -346,7 +346,7 @@ static void pad_note_show(const int pad, const char *what, const int on_screen)
 }
 
 /* The DualShock's ANALOG button, pressed with the controller's ANALOG combination (Configure
- * Buttons), as the real one works (Docs/ANALOG_BUTTON.md): each press switches between digital
+ * Buttons), as the real one works (Docs/guide/ANALOG_BUTTON.md): each press switches between digital
  * (41h, light off) and analog (73h, red light), unless the game locked the mode (44h with key 3).
  * The switch stops the motors and forgets their map, and once the game has used config mode the
  * second ID byte reads 00h instead of 5Ah until its next 43h, which tells it the mode changed.

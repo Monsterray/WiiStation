@@ -1,4 +1,4 @@
-/* achievements_boards_test.c -- the local leaderboards in the engine (achievements.c, Docs/ACHIEVEMENTS.md,
+/* achievements_boards_test.c -- the local leaderboards in the engine (achievements.c, Docs/reference/ACHIEVEMENTS.md,
  * "Local leaderboards"): every seated Mii (Guest when none) keeps its best of a finished attempt in the
  * game's file, LowerIsBetter and rcheevos' value formats, the pop-up, the table the book reads (the
  * seated Miis marked, a seated Mii below the table last with its real rank), and the modes with no

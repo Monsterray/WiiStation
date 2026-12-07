@@ -57,7 +57,7 @@ static int tex_footprint(const OGLVertex *v, float *plx, float *ply, float *pare
  return 1;
 }
 
-/* GxTexMin 2/3 (anisotropic 2x/4x, Docs/GX_QUALITY.md): OpenGX gives a draw the anisotropic filter
+/* GxTexMin 2/3 (anisotropic 2x/4x, Docs/guide/GX_QUALITY.md): OpenGX gives a draw the anisotropic filter
  * only when ogx_aniso_ok is set here: a polygon (not a sprite or a tile) with at least one texel
  * per EFB pixel along an axis. A sprite or a magnified polygon is drawn with the plain filter:
  * the taps cannot help it, and over the two STP passes' transparent texels (GxMask) they blur
@@ -67,7 +67,7 @@ static int tex_footprint(const OGLVertex *v, float *plx, float *ply, float *pare
  * tens of texels per pixel) took them from the textures beside it in the cache: rows of
  * coloured dashes on the Wii, never in Dolphin, which filters with the PC's own anisotropy.
  * Farther than that the draw keeps the plain linear filter, clean on the Wii. Mipmaps would
- * let the far ground have taps too (Docs/GX_QUALITY.md). */
+ * let the far ground have taps too (Docs/guide/GX_QUALITY.md). */
 extern int ogx_aniso_ok;
 extern char gxTexMin;
 static void aniso_mark(const OGLVertex *v, int poly)
@@ -81,7 +81,7 @@ static void aniso_mark(const OGLVertex *v, int poly)
 /* PERF_PROF_GPUSPLIT: every call into an OpenGX draw function and into the texture
  * cache is timed, so a primitive divides into preparation and draw (perf.log
  * "gpudraw:"). The macros below turn each call in this file into the timed form. */
-/* Where textures are minified (Docs/GX_QUALITY.md): a textured polygon's EFB area goes in
+/* Where textures are minified (Docs/guide/GX_QUALITY.md): a textured polygon's EFB area goes in
  * lod_px[] by LOD: <0 magnified, 0-1, 1-2, >=2; lod_px[4] = area with x/y footprint ratio >= 2
  * (anisotropic). Sprites (2D rectangles) are left out. */
 static void lod_probe(const OGLVertex *v, int quad)
@@ -1079,7 +1079,7 @@ static inline void SetRenderState ( unsigned int DrawAttributes )
 
 ////////////////////////////////////////////////////////////////////////
 
-/* GxColor 1/2 (Docs/GX_QUALITY.md): GX dithers into the RGBA6 or RGB565 EFB where a PS1
+/* GxColor 1/2 (Docs/guide/GX_QUALITY.md): GX dithers into the RGBA6 or RGB565 EFB where a PS1
  * would dither: Gouraud-shaded or texture-blended polygons and lines, never rectangles, when
  * the Dithering setting says so (Default: the game's E1 bit 9). GX's own pattern at the EFB's
  * resolution, not the PS1's 4x4 table. gx_dither_on -1 = unknown (switchToTVMode clears it). */
@@ -3768,7 +3768,7 @@ static void primTileS ( unsigned char * baseAddr )
     /* The GPU reads a vertex as 11-bit signed (-1024..1023) and clips what lies outside
      * the drawing area. This used to pin x <= -1024 to 0 and y <= -512 to 0; the GTE
      * saturates an off-screen star to exactly -1024, so Crash 3's off-screen stars were
-     * drawn on the left and top edges of the screen (Docs/GPU_REVIEW_BRIEF.md, bug 1). */
+     * drawn on the left and top edges of the screen (Docs/history/GPU_REVIEW_BRIEF.md, bug 1). */
     sprtX = (short)((int)((unsigned)sprtX << 21) >> 21);
     sprtY = (short)((int)((unsigned)sprtY << 21) >> 21);
 

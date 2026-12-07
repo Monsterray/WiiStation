@@ -78,7 +78,7 @@
 #define TAB_BUTTON_X	295.0	/* the first button of a row that has such a label */
 #define TAB_GAP			 10.0	/* between two buttons on the same row */
 
-/*  The menu standard (Docs/MENU_PLAN.md 1.1-1.3)
+/*  The menu standard (Docs/plans/MENU_PLAN.md 1.1-1.3)
  *
  * Opt-in: a Page sets `standard` (MenuEngine.h) and is laid out from these; every other page
  * keeps the numbers above. Nothing here changes an existing screen. */
@@ -120,7 +120,7 @@
 #define STD_LIST_H		 34.0	/* list rows: they touch (pitch = height), 8 of them */
 #define STD_LIST_PITCH	 34.0
 
-/* The explorer (DENSITY_EXPLORER, Docs/MENU_PLAN.md 1.4 type D, no logo): a tab strip, the path and the
+/* The explorer (DENSITY_EXPLORER, Docs/plans/MENU_PLAN.md 1.4 type D, no logo): a tab strip, the path and the
  * count in the line under it, the letter strip (y 94-118, empty until it is built), then STD_LIST_ROWS list
  * rows from y 126 on every tab, one touching the next (y 126-398 for 8, 14 px above the facts strip). A name is cut with "..." to the room left of the note and the tag; the
  * focused row's name scrolls inside the same room. The scroll column (x 604-616) is the paging: an
@@ -180,7 +180,7 @@
 #define STD_FACTS_VAL_W	156		/* the room of a value */
 #define STD_FACTS_N		  6
 
-/* The ISO Info disc band (design I4, Docs/MENU_FORMS_PLAN.md step 13): when the game has disc art, the round disc at the left
+/* The ISO Info disc band (design I4, Docs/plans/MENU_FORMS_PLAN.md step 13): when the game has disc art, the round disc at the left
  * (STD_DISC_D px square: menu pixels are square on the TV in both screen modes), the game name large to its right with the
  * disc and image lines under it, and the info rows from STD_DISC_ROWS_Y0 (5 text rows end at 424 = STD_BODY_Y1). */
 #define STD_DISC_X		 24

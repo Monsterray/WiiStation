@@ -30,7 +30,7 @@ idle on his TV (no app running), then writes sd:/apps/WiiStation (boot.dol, meta
 and nothing else -- not sd:/wiistation, where his settings, saves and cards live; no deletes.
 
 --play-build installs the play build (build/WiiSXRX_play.dol, `wsx.sh build debug play`;
-Docs/DEBUG_PLAY.md) as a second HBC app beside the normal one: sd:/apps/WiiStationDebug/ with
+Docs/guide/DEBUG_PLAY.md) as a second HBC app beside the normal one: sd:/apps/WiiStationDebug/ with
 the same icon and a meta.xml named "WiiStation (debug)", always version-stamped. The normal app
 is not touched. With --production too, that folder is all it writes. The build writes its logs
 to sd:/wiistation/debuglogs/ (60 MB at most) and nothing else on the card.
@@ -77,7 +77,7 @@ def stamp_meta(meta, dol):
     return s
 
 
-SD = REPO / "release" / "sd"   # the card as a release ships it (Docs/SOURCE_LAYOUT.md)
+SD = REPO / "release" / "sd"   # the card as a release ships it (Docs/reference/SOURCE_LAYOUT.md)
 # in the repository only: an empty folder's marker, and the CA bundle's pin (scripts/ra_ca_bundle.py)
 REPO_ONLY = {".keep", "cacert.pem.source"}
 
@@ -147,7 +147,7 @@ def main():
     ap.add_argument("--dol", type=existing_file, default=None,
                     help="the DOL to install (default the release build; with --play-build WiiSXRX_play.dol)")
     ap.add_argument("--play-build", action="store_true",
-                    help="the play build as its own HBC app, sd:/apps/WiiStationDebug (Docs/DEBUG_PLAY.md)")
+                    help="the play build as its own HBC app, sd:/apps/WiiStationDebug (Docs/guide/DEBUG_PLAY.md)")
     ap.add_argument("--remove-autoboot", action="store_true", help="delete sd:/wiistation/autoboot.txt (bench only)")
     ap.add_argument("--dry-run", action="store_true", help="stage and list; talk to no Wii")
     ap.add_argument("--production", action="store_true",

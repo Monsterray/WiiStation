@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""bench_ra_mii.py -- Official mode with Local players on the bench Wii (Docs/ACHIEVEMENTS.md, Players and Miis step 4c).
+"""bench_ra_mii.py -- Official mode with Local players on the bench Wii (Docs/reference/ACHIEVEMENTS.md, Players and Miis step 4c).
 
     python "$WII_BENCH" add --cwd <repo> --timeout 1500 \\
         -- python scripts/bench_ra_mii.py NAME [--account FILE --ra-name dev] [--dol debug|release|PATH]

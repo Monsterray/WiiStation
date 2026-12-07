@@ -170,7 +170,7 @@ int autoinput_crumbs = 0;          /* "crumbs": debug build writes crumb.log in 
 /* "irfake <vblank> <x> <y>": from that vblank, a Wii Remote that reports no pointer points at
  * x, y (640x480 TV pixels) in debug builds -- for the light gun, the mouse and the reticle.
  * Dolphin's emulated remote with no device bound sees no sensor bar, so a scripted run has
- * no pointer otherwise (Docs/GUN_MOUSE_TESTING.md). Up to 8 lines, in vblank order. */
+ * no pointer otherwise (Docs/testing/GUN_MOUSE_TESTING.md). Up to 8 lines, in vblank order. */
 #define AUTOIN_IRFAKES 8
 static struct { unsigned vbl; int x, y; } autoin_irfake[AUTOIN_IRFAKES];
 static int autoin_irfake_n;

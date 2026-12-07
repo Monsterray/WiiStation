@@ -1,4 +1,4 @@
-/* ach_boards_test.c -- the local leaderboard file (src/features/achievements/ach_boards.h, Docs/ACHIEVEMENTS.md,
+/* ach_boards_test.c -- the local leaderboard file (src/features/achievements/ach_boards.h, Docs/reference/ACHIEVEMENTS.md,
  * "Local leaderboards"): the exact bytes, create, append, improve in place, LowerIsBetter, reload,
  * a cut-short last record, a file of another version, the sort, and many Miis at once.
  * scripts/test-achievements.sh builds it with a scratch directory as its argument. */

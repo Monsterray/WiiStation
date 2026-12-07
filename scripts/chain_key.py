@@ -1,4 +1,4 @@
-"""chain_key.py REPO RUNFILES_DIR CHAINFILE: the 16 hex digits wsx.sh chain_key prints (Docs/TEST_METHOD_DESIGN.md, "Chain key").
+"""chain_key.py REPO RUNFILES_DIR CHAINFILE: the 16 hex digits wsx.sh chain_key prints (Docs/testing/TEST_METHOD_DESIGN.md, "Chain key").
 
 One process instead of a `cat` per input file (about 180 forks, 1 s at full speed and 5-7 s on a throttled PC). The bytes
 hashed are exactly those of the older shell function (the self-test holds a golden key):

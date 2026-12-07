@@ -23,7 +23,7 @@ scheduled `dump` vblank. Lines and what they mean:
 | `cdpf: hit miss reads` | the CD read-ahead thread (`CdPrefetch`): sectors served from its ring, sectors it did not have, sectors it fetched. With the setting off all three stay 0 |
 | `texk: conv_us conv texels tile_us tile mdec_us mdec` | CPU kernels sized as locked-cache candidates: the CLUT expansion (`LoadSubTexturePageSort`, with texel count), opengx's RGB5A3 tiling pass (`glTexSubImage2D`), and the MDEC decode per DMA (`psxDma1`) |
 | `ogx: gc sub_new sub_hit skip unaligned oob` | opengx sub-texture uploads and skips |
-| `ogxskip`, `ogxupl` | why uploads were skipped / semi vs opaque uploads, `mismatch` must be 0. `ogxskip: mask2=` opaque textured draws that took both STP passes and `zcap=` Z8 copies beside EFB snapshots, both with `GxMask` 0 only (Docs/STP_BIT15.md); with GxMask 0 the `op_*` counters stay 0 (a one-class texture skips a pass by design) |
+| `ogxskip`, `ogxupl` | why uploads were skipped / semi vs opaque uploads, `mismatch` must be 0. `ogxskip: mask2=` opaque textured draws that took both STP passes and `zcap=` Z8 copies beside EFB snapshots, both with `GxMask` 0 only (Docs/reference/STP_BIT15.md); with GxMask 0 the `op_*` counters stay 0 (a one-class texture skips a pass by design) |
 | `ogxoff: prims tex off_roi fills fills_off va va_roi` | primitives whose destination misses both display buffers (render-to-texture), fills, VRAM-area invalidations; `ogxva:` the first rects |
 | `efbloss: upl_calls upl_done \| pres: total clear inflight_skip` | the two ways already-drawn EFB content can go away again: `UploadScreen` calls (the PSX VRAM rect blitted over the EFB, which has no GX-drawn primitives in it) and those that reached the EFB; then presents, presents that cleared the EFB (`GX_CopyDisp(.., GX_TRUE)`, armed only by a GP0 02 fill covering the next screen) and presents refused because a copy was still in flight. Crash 3's title reads `upl_calls=0 ... total=1215 clear=2 inflight_skip=0`: the EFB is never re-uploaded, essentially never cleared, and no present is dropped |
 | `uplret: dis skip rgb24 px1 il_early` | UploadScreen's early returns (display off, frame skip, 24-bit not ready, 1-pixel) and `il_early`: pending interlaced uploads done before a GX primitive over them (gpuPlugin.c EfbBeforeGxCommand; FF8 591, FF7 253 a 2400-vblank opening, 0 in Spyro/CTR/Gex 3/Tobal 2) |
@@ -46,7 +46,7 @@ the draw (GX state, Dolphin); `offsoft prims` > 0 means the title renders off-sc
 
 `wsx.sh build debug play` makes `WiiSXRX_play.dol`: the light probes without vsig, no debug text
 on screen (`-UDISP_DEBUG -USHOW_DEBUG`; the FPS line only with FPS on, the release one), and
-every log in `sd:/wiistation/debuglogs/` (src/wii/play_log.c, player guide Docs/DEBUG_PLAY.md):
+every log in `sd:/wiistation/debuglogs/` (src/wii/play_log.c, player guide Docs/guide/DEBUG_PLAY.md):
 `play.log` (per session: start/end lines, `settings:`, `play: go ... set:` with every numeric
 setting, `play: menu`, the usual perf blocks, `fatal:`, `crash:` = HBC's crash block copied at
 the next boot), `vtl_<session>.bin` (the vtl streamed for the whole session, header count 0 =
@@ -76,7 +76,7 @@ one line per distinct event, repeats merged (`first-last xN`, and two alternatin
 a double-buffered game -- fold too), 2048 lines max. `dolphin_run.sh` extracts it to
 `.runs/NAME/vramio.log`; its two header lines explain the fields. Kinds: `C0` CPU read,
 `A0` image load, `80` move (a,b = source), and the EFB sync (src/plugins/gpu/gles/efbSync.inc,
-Docs/EFB_SYNC.md): `C1` a = tiles GX drew in the rect, b = tiles no snapshot could fill;
+Docs/reference/EFB_SYNC.md): `C1` a = tiles GX drew in the rect, b = tiles no snapshot could fill;
 `C2` a = % of the rect written, b = 1 if the live EFB was copied; `C4` per present, a =
 snapshots on, b = a read has missed. `F1` per vblank and `F5` per GP1 05 (any size):
 display x,y, draw offset in the wxh field, a = `iDrawnSomething`, b = why it presented

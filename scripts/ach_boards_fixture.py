@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ach_boards_fixture.py -- a seeded Local leaderboards file for test runs (Docs/ACHIEVEMENTS.md, "Local leaderboards file").
+"""ach_boards_fixture.py -- a seeded Local leaderboards file for test runs (Docs/reference/ACHIEVEMENTS.md, "Local leaderboards file").
 
     python scripts/ach_boards_fixture.py --game-id 9000002 --out tests/fixtures/ach_boards
 

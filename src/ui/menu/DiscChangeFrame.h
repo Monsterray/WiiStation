@@ -1,6 +1,6 @@
 /**
  * WiiStation - DiscChangeFrame.h
- * The page a game's request for another disc opens (src/wii/disc_change.h, Docs/DISC_CHANGE.md): the discs
+ * The page a game's request for another disc opens (src/wii/disc_change.h, Docs/reference/DISC_CHANGE.md): the discs
  * of the game, one lit and focused, a status line with the countdown, and Keep. A standard titled page of
  * rows, like the Advanced pages, built when the page opens because its discs are only known then.
  *

@@ -7,7 +7,7 @@ unzips onto the SD card root:
                      bios/ with a README.txt, and every other folder WiiStation uses, empty
   README.txt         release/README.txt
 
-release/sd is the card's tree (Docs/SOURCE_LAYOUT.md): no generated file is in it, and its
+release/sd is the card's tree (Docs/reference/SOURCE_LAYOUT.md): no generated file is in it, and its
 .keep markers and the CA bundle's pin file stay out of the zip (wii_install.REPO_ONLY). Empty
 folders are directory entries. No games, BIOS, saves, covers or settings go in. The staging is
 wii_install.py's (same code), so the zip and a dev install hold the same files.

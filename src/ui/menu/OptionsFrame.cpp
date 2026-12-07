@@ -148,7 +148,7 @@ void infoMem1(char *buf, int len)
 }
 
 /* The locked cache: half of the CPU's 32 KB data cache, locked as 16 KB of scratch memory
- * for the regions the LockedCache setting turns on (src/wii/lc.c, Docs/LOCKED_CACHE.md).
+ * for the regions the LockedCache setting turns on (src/wii/lc.c, Docs/reference/LOCKED_CACHE.md).
  * It is set up when a game starts, so this shows the last game's regions. */
 void infoLockedCache(char *buf, int len)
 {
@@ -224,7 +224,7 @@ void infoAchFile(char *buf, int len)
 		snprintf(buf, len, "%s", achievementFile);
 }
 
-/* The files Official and Local need on the card (Docs/ACHIEVEMENTS.md, Official setup). A Local set already
+/* The files Official and Local need on the card (Docs/reference/ACHIEVEMENTS.md, Official setup). A Local set already
  * saved needs neither, so "Missing" says what a first download needs, not that the game cannot load. */
 static bool achFile(const char *path)
 {

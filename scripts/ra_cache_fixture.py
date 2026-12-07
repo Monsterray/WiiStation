@@ -3,7 +3,7 @@
 
     python scripts/ra_cache_fixture.py SETFILE --hash HEX32 --game-id N --out DIR
 
-SETFILE is a Custom-mode definition file (Docs/ACHIEVEMENTS.md, "Definition file"), which may also carry
+SETFILE is a Custom-mode definition file (Docs/reference/ACHIEVEMENTS.md, "Definition file"), which may also carry
 Board=ID|Title|Description|Mem|Format|LowerIsBetter lines (the set's leaderboards, for the local boards). The script
 writes DIR/achievements/ra_cache/gameid-<hash>.json and sets-<hash>.json, the two answers Local
 mode keeps on the card (src/features/achievements/ach_ra_cache.h), in the shape the server gives them. Put DIR on a

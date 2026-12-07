@@ -1,4 +1,4 @@
-"""release/sd is the card's tree (Docs/SOURCE_LAYOUT.md): every folder WiiStation names under
+"""release/sd is the card's tree (Docs/reference/SOURCE_LAYOUT.md): every folder WiiStation names under
 sd:/wiistation/ is in release/sd/wiistation, no file the Wii writes is in it, and the repository's
 .keep markers never reach a card or a release zip. Run: python3 tests/release_skeleton_test.py"""
 import re
@@ -27,7 +27,7 @@ IDENT = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\b")
 # a one-line #define whose body is string literals and macro names only (WS_ACH_DIR "ra_account.ini")
 DEFINE = re.compile(r'^\s*#\s*define\s+([A-Za-z_]\w*)\s+((?:"(?:[^"\\\n]|\\.)*"\s*|[A-Za-z_]\w*\b\s*)+)$')
 COMMENT = re.compile(r"/\*.*?\*/|//.*$")
-# the one file that names the card's root (Docs/SOURCE_LAYOUT.md); every other path is built from its macros
+# the one file that names the card's root (Docs/reference/SOURCE_LAYOUT.md); every other path is built from its macros
 WS_PATHS_H = REPO / "src" / "wii" / "ws_paths.h"
 # ws_path(out, size, dev, <rest>) and ws_dev_pathf(out, size, dev, <format>, ...) put "<dev>:/wiistation/" in
 # front of rest

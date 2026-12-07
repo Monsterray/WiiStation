@@ -2,7 +2,7 @@
 
 # WiiStation
 
-**Version 6.0.0** (2026-11-09): a rebuilt menu and the achievement system. What is new, how to install or upgrade, and the known issues: [Docs/RELEASE_NOTES_6.0.0.md](Docs/RELEASE_NOTES_6.0.0.md). Download `WiiStation-6.0.0.zip` from the [releases](https://github.com/Monsterray/WiiStation/releases) and unzip it onto the root of your SD card.
+**Version 6.0.0** (2026-11-09): a rebuilt menu and the achievement system. What is new, how to install or upgrade, and the known issues: [Docs/guide/RELEASE_NOTES_6.0.0.md](Docs/guide/RELEASE_NOTES_6.0.0.md). Download `WiiStation-6.0.0.zip` from the [releases](https://github.com/Monsterray/WiiStation/releases) and unzip it onto the root of your SD card.
 
 WiiStation (formerly WiiSXRX_2022), is a Sony PlayStation 1 (PS1/PSX/PSone) emulator, forked from the original WiiSX-RX (https://github.com/niuus/WiiSXRX) emulator by NiuuS, originally a port of PCSX-Reloaded, but with many changes from PCSX-ReARMed, for the Nintendo Wii/Wii U.
 
@@ -31,7 +31,7 @@ WiiStation (formerly WiiSXRX_2022), is a Sony PlayStation 1 (PS1/PSX/PSone) emul
 
 * Adding the new, updated PSX dynamic recompiler [Lightrec](https://github.com/pcercuei/lightrec) by pcercuei, the speed/performance of the emulation is greatly improved. The 'new' PPC Dynarec is kept as an option in case compatibility or speed changes much.
 
-  Since version 5.2.0 the Lightrec core is synced to upstream a7464cc. On a real Wii it lowers the emulated CPU's share of the load by 0.3 to 0.8 points in each of 8 test games, and its results are the same as the old core's on every PS1 test program (see [Docs/ACCURACY.md](Docs/ACCURACY.md)).
+  Since version 5.2.0 the Lightrec core is synced to upstream a7464cc. On a real Wii it lowers the emulated CPU's share of the load by 0.3 to 0.8 points in each of 8 test games, and its results are the same as the old core's on every PS1 test program (see [Docs/plans/ACCURACY.md](Docs/plans/ACCURACY.md)).
 
 * Posibility of selecting between the old GPU video plugin based on **P.E.Op.S. Soft GPU** (slightly faster) and the new GPU video plugin based on **gpulib + DFXVideo** (more compatible).
 
@@ -76,7 +76,7 @@ WiiStation (formerly WiiSXRX_2022), is a Sony PlayStation 1 (PS1/PSX/PSone) emul
 
 ## Goals
 
-* **Two options: Fast and Accurate.** Fast is the emulation of today, with timing tuned for games. Accurate is to behave as a real PlayStation does, at a cost in speed. [Docs/ACCURACY.md](Docs/ACCURACY.md) lists what a real PS1 does that WiiStation does not yet do (measured with PS1 test programs against their output on a real console), and the plan for the Accurate option.
+* **Two options: Fast and Accurate.** Fast is the emulation of today, with timing tuned for games. Accurate is to behave as a real PlayStation does, at a cost in speed. [Docs/plans/ACCURACY.md](Docs/plans/ACCURACY.md) lists what a real PS1 does that WiiStation does not yet do (measured with PS1 test programs against their output on a real console), and the plan for the Accurate option.
 
 * Improve GTE (Geometry Transformation Engine) code to provide 3D game speed.
   By using the paired single instruction, most of the GTE logic has been rewritten, and FPS has indeed improved by about 2 frames.
@@ -90,7 +90,7 @@ Any help is appreciated.
 
 ## Accuracy
 
-[Docs/ACCURACY.md](Docs/ACCURACY.md) records the measured differences from a real PlayStation, test by test: CPU and bus timing, timers, DMA time, register behaviour, exceptions and the GTE. To check a change against a real PS1, run JaCzekanski's [ps1-tests](https://github.com/JaCzekanski/ps1-tests) with `scripts/chains/ps1tests.txt` and compare the console output with the real-console logs with `scripts/ps1tests_check.py` (the procedure is in the same file).
+[Docs/plans/ACCURACY.md](Docs/plans/ACCURACY.md) records the measured differences from a real PlayStation, test by test: CPU and bus timing, timers, DMA time, register behaviour, exceptions and the GTE. To check a change against a real PS1, run JaCzekanski's [ps1-tests](https://github.com/JaCzekanski/ps1-tests) with `scripts/chains/ps1tests.txt` and compare the console output with the real-console logs with `scripts/ps1tests_check.py` (the procedure is in the same file).
 
 ## Configuration
 
@@ -109,7 +109,7 @@ The unattended test loop (scripted input, debug-build probes, frame and VRAM dum
 
 ## Backends
 
-The CPU cores, GPU renderers, sound, CD-ROM, pad and font backends, how each is selected and what a new one must provide, are described in [Docs/BACKENDS.md](Docs/BACKENDS.md). Which folder holds what (the core, the plugins, the Wii platform code, the menus, the card tree a release ships) is in [Docs/SOURCE_LAYOUT.md](Docs/SOURCE_LAYOUT.md).
+The CPU cores, GPU renderers, sound, CD-ROM, pad and font backends, how each is selected and what a new one must provide, are described in [Docs/reference/BACKENDS.md](Docs/reference/BACKENDS.md). Which folder holds what (the core, the plugins, the Wii platform code, the menus, the card tree a release ships) is in [Docs/reference/SOURCE_LAYOUT.md](Docs/reference/SOURCE_LAYOUT.md).
 
 ## Setting up
 

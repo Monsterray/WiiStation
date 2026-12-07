@@ -280,7 +280,7 @@ ConfigureInputFrame::~ConfigureInputFrame()
 	ciEd = NULL;
 }
 
-/*  The page, on the editor (Docs/MENU_FORMS_PLAN.md, step 9)  */
+/*  The page, on the editor (Docs/plans/MENU_FORMS_PLAN.md, step 9)  */
 
 /* The page changes with the state: which buttons and labels are there, which are active, which lit,
  * and where focus goes. activateSubmenu() works those out, then the editor lays the page out and

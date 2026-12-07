@@ -1,6 +1,6 @@
 /* resample_test.c: the output stage's rate control (src/plugins/dfsound/resample.c, resample_set_ppm), on the host.
  *
- * Why it exists: the A/B test method (Docs/TEST_METHOD_DESIGN.md) cannot prove anything about the rate path. Gate builds always run the
+ * Why it exists: the A/B test method (Docs/testing/TEST_METHOD_DESIGN.md) cannot prove anything about the rate path. Gate builds always run the
  * resampler at the nominal ratio (SINC, resample_set_ppm never called), so a change to ANY line of src/plugins/dfsound/resample.c that only
  * matters at another ratio (`phase += SINC` for `phase += st`, the output bound `n < max_out`, the chunk size) gives identical gate
  * records. The scanner therefore calls every change in resample.c NOT PROVEN (cov_gate.py BYPASSED["src/plugins/dfsound/resample.c"] = None,

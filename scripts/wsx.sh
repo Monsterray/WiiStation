@@ -4,7 +4,7 @@
 #
 #   scripts/wsx.sh build debug|release [all|light|ach|speed|min|deep|pmc|hprof|play]  build through the devkitPro shell;
 #                                                         prints the DOL and its time, or the errors
-#                                                         (play: WiiSXRX_play.dol, Docs/DEBUG_PLAY.md)
+#                                                         (play: WiiSXRX_play.dol, Docs/guide/DEBUG_PLAY.md)
 #   scripts/wsx.sh run NAME [options]                     one unattended Dolphin run, then its summary
 #        --dol debug|play|release|PATH   what to boot (default debug). The DOL is COPIED into the
 #                                   run directory first, so a rebuild between queued runs
@@ -40,7 +40,7 @@
 #   scripts/wsx.sh state NAME GAME --at V [--rec REC] [--ct 0|1] [options]
 #                                   boot GAME (part of its folder name in chains/all.txt, or the game
 #                                   of recording REC), play REC if given, and save the game at vblank V
-#                                   as save state NAME on the test card (Docs/SAVE_STATES.md)
+#                                   as save state NAME on the test card (Docs/testing/SAVE_STATES.md)
 #   scripts/wsx.sh abstate RUN STATE VBL SETS... [--rec REC] [options]
 #                                   one boot: each SETS ("K=V,K=V", or - for none) runs VBL vblanks
 #                                   from save state STATE; prints the table. --rec plays REC on.
@@ -68,7 +68,7 @@
 #                                   (abcmp.py --refcheck). No BASE reference: NOT PROVEN, "run wsx.sh covbase at BASE" or ABC_BASE_COV=1
 #                                   (builds it; ABC_*_REV must be commits, not WORKTREE). Each reference costs a cov build + chain run
 #                                   (+25 min the first time, cached in C:/wiistation-lib/cov). Without ABC_NEW_COV, added or rewritten code is NOT PROVEN.
-#                                   Minutes long: run_in_background (Docs/TEST_METHOD.md)
+#                                   Minutes long: run_in_background (Docs/testing/TEST_METHOD.md)
 #   scripts/wsx.sh covbase [CHAIN]                        coverage reference of CHAIN at HEAD (cov build, chain run, check complete)
 #                                   into C:/wiistation-lib/cov/<rev12>_cw_<chain>_<key>/ with bins/ (hit sets, per-vblank record, run
 #                                   settings: what abcmp.py --refcheck needs; run once per BASE you want to judge against;
@@ -718,7 +718,7 @@ abckey)
 	;;
 
 abcheck)
-	# A/B gate (Docs/TEST_METHOD.md): run CHAIN on BASE_DOL and on NEW_DOL, then abcmp.py, then cov_gate.py.
+	# A/B gate (Docs/testing/TEST_METHOD.md): run CHAIN on BASE_DOL and on NEW_DOL, then abcmp.py, then cov_gate.py.
 	# A run is reused only when it is COMPLETE (every chain game has an end state and a full vsig: abcmp.py
 	# --complete); its pointer .runs/abcache/<dolsha>_<chain>_<key>.run names the run, and the key is the sha256
 	# of the chain file and the input scripts it names (chain_key), so a changed chain never matches an older run.
@@ -727,8 +727,8 @@ abcheck)
 	# env: ABC_SECS (wall limit per chain run, default 1500); ABC_BASE_REV and ABC_NEW_REV (git revisions the
 	# coverage check diffs, e.g. the base commit and HEAD; WORKTREE = uncommitted edits; BOTH are required for the
 	# coverage judgment, there is no default); ABC_RERUN_BASE=1 runs both DOLs again even when cached.
-	# ABC_PARALLEL=0 runs BASE and NEW one after the other; the default (1) runs the two at once (two Dolphins, 17% to 44% faster, Docs/TEST_METHOD_DESIGN.md).
-	# Coverage references (exact binding, Docs/TEST_METHOD_DESIGN.md): the store $COV_LIB/<rev12>_cw_<chain>_<key>/ (cov.json + bins/) whose cov.json
+	# ABC_PARALLEL=0 runs BASE and NEW one after the other; the default (1) runs the two at once (two Dolphins, 17% to 44% faster, Docs/testing/TEST_METHOD_DESIGN.md).
+	# Coverage references (exact binding, Docs/testing/TEST_METHOD_DESIGN.md): the store $COV_LIB/<rev12>_cw_<chain>_<key>/ (cov.json + bins/) whose cov.json
 	# revision is EXACTLY the revision it stands for (ABC_BASE_REV for the base side, ABC_NEW_REV for the new side): no nearby
 	# revision, no ranking. A reference is also accepted only when `abcmp.py --refcheck` shows it ran the same guest path as the
 	# gate run it stands for (same run settings byte for byte, equal per-vblank record), else NOT PROVEN with the reason.
@@ -745,7 +745,7 @@ abcheck)
 	# NO COMPARISON 2 (usage, or an abcmp tool error). Nothing but PROVEN exits 0.
 	#   abcheck --quick BASE_DOL NEW_DOL [CHAIN]   the routine check: CHAIN default quick_gate.txt (about 10 games, a
 	# third of the full chain's gate time). A chain file with a `#quick` line is ALWAYS quick, whatever its name or the flag. Quick
-	# never prints a bare PROVEN and never exits 0 (Docs/TEST_METHOD.md):
+	# never prints a bare PROVEN and never exits 0 (Docs/testing/TEST_METHOD.md):
 	#   RESULT: SAME (quick, N games) - not a proof                                   exit 6  (same records; coverage is never judged in
 	#                                                                                          quick mode, ABC_BASE_COV / ABC_NEW_COV are ignored)
 	#   RESULT: SAME, NOT PROVEN (quick, N games; reason)   exit 5 (light/gate mix, no picture in the record, inputs differ, same DOL)
@@ -851,7 +851,7 @@ abcheck)
 		echo "$n"
 	}
 	# BASE and NEW run at the same time unless ABC_PARALLEL=0 (two Dolphins, each on its own profile and run folder; a cached BASE just returns).
-	# Each abrun prints its run name into a file of its own; the records are the same bytes as a serial run's (see Docs/TEST_METHOD_DESIGN.md).
+	# Each abrun prints its run name into a file of its own; the records are the same bytes as a serial run's (see Docs/testing/TEST_METHOD_DESIGN.md).
 	if [ "${ABC_PARALLEL:-1}" != 0 ] && [ "$nsha" != "$bsha" ]; then
 		pf="$ac/.par.$$"
 		abrun "$bdol" "$bsha" > "$pf.b" & pb=$!

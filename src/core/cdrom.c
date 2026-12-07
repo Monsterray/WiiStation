@@ -131,7 +131,7 @@ static struct {
 static s16 read_buf[CD_FRAMESIZE_RAW / 2];
 static bool isShellopen;
 
-/* ---- Disc-change watch (see Docs/DISC_CHANGE.md) -------------------------------------------
+/* ---- Disc-change watch (see Docs/reference/DISC_CHANGE.md) -------------------------------------------
  * A game that wants another disc stops the motor and then polls the drive (Getstat) once per vblank
  * without reading, forever: a real console would show the lid open. The watch counts what the game does
  * with the drive in windows of DW_WINDOW_VBL emulated vblanks and tells that picture from play, loading,

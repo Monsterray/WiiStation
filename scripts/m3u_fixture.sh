@@ -1,5 +1,5 @@
 #!/bin/bash
-# m3u_fixture.sh -- the two playlists of scripts/chains/dc_ff9m3u.txt, in .runs/m3u_fixture (Docs/DISC_CHANGE.md).
+# m3u_fixture.sh -- the two playlists of scripts/chains/dc_ff9m3u.txt, in .runs/m3u_fixture (Docs/reference/DISC_CHANGE.md).
 #   FF9M3U   CRLF line ends; four discs written four ways: a full path, ..\ with backslashes, a leading slash and ../
 #   FF9M3U8  eight entries (disc 1 eight times): the prompt's list wraps and scrolls
 # Run it, then:

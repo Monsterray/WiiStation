@@ -1,7 +1,7 @@
 /* The HTTPS transport for Official mode (achievements_official.c). The emulator thread posts a
  * request and goes on; a worker does DNS, TLS and the transfer; ra_transport_poll(), on the
  * emulator thread, hands each response to its callback exactly once. The worker never reads
- * emulated RAM. Docs/ACHIEVEMENTS.md, "Design rules for Official mode", rule 4. */
+ * emulated RAM. Docs/reference/ACHIEVEMENTS.md, "Design rules for Official mode", rule 4. */
 #ifndef RA_TRANSPORT_H
 #define RA_TRANSPORT_H
 

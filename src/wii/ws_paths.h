@@ -1,6 +1,6 @@
 /* ws_paths.h - every path WiiStation keeps on a card, named once.
  *
- * Everything lives under <device>:/wiistation/ (Docs/FOLDERS.md; the card's tree is
+ * Everything lives under <device>:/wiistation/ (Docs/guide/FOLDERS.md; the card's tree is
  * release/sd/wiistation). The macros are string literals, so they join with other literals at
  * compile time:
  *
@@ -78,7 +78,7 @@ extern "C" {
 #define WS_ACH_ACCOUNT_INI   WS_ACH_DIR "ra_account.ini"   /* This Wii's account */
 #define WS_ACH_TLS_SEED      WS_ACH_DIR "tls_seed.bin"
 
-/* Debug files. The play build (PERF_PLAY, Docs/DEBUG_PLAY.md) writes nothing outside
+/* Debug files. The play build (PERF_PLAY, Docs/guide/DEBUG_PLAY.md) writes nothing outside
  * debuglogs/; every other build writes its debug files at the root, as before. */
 #define WS_DEBUGLOGS         WS_ROOT "debuglogs"
 #define WS_DEBUGLOGS_DIR     WS_DEBUGLOGS "/"

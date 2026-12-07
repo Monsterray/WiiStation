@@ -400,7 +400,7 @@ static int controlBound(const Page &p)
 	return n + p.nFreeButtons + p.nFreeTexts;
 }
 
-/*  The menu standard (Page::standard; MenuLayout.h STD_*, Docs/MENU_PLAN.md 1.1-1.3)
+/*  The menu standard (Page::standard; MenuLayout.h STD_*, Docs/plans/MENU_PLAN.md 1.1-1.3)
  *
  * A page that opts in is laid out here and nowhere else: tab strip or centred title in the header
  * band, the rows in the body from STD_BODY_Y0 at the density's pitch, every label right-aligned to

@@ -270,7 +270,7 @@ def main():
     need(sys.argv, 2, "chain_table.py RUN_DIR [--csv OUT.csv] [--detail GROUP]")
     run = sys.argv[1]
     log = os.path.join(run, 'perf.log')
-    play = os.path.join(run, 'debuglogs', 'play.log')   # the play build (Docs/DEBUG_PLAY.md) writes there
+    play = os.path.join(run, 'debuglogs', 'play.log')   # the play build (Docs/guide/DEBUG_PLAY.md) writes there
     if os.path.isfile(play):
         log = play
     if not os.path.isfile(log):

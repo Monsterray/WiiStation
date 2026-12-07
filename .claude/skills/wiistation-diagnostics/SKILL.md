@@ -99,7 +99,7 @@ FPU are for, and which questions Dolphin answers honestly — is the user-level 
 skill. Use it for hardware behaviour and Dolphin's own capabilities; use this one for
 WiiStation's own probes, scripts and history.
 
-`Docs/BACKENDS.md` maps every backend (CPU core, GPU, SPU, CD, pad, host input, fonts,
+`Docs/reference/BACKENDS.md` maps every backend (CPU core, GPU, SPU, CD, pad, host input, fonts,
 settings) to its vtable, its selector and its traps; start there before adding or swapping one.
 
 ## Reading, asking, checking
@@ -114,7 +114,7 @@ settings) to its vtable, its selector and its traps; start there before adding o
   already going, `wsx.sh wait NAME` (never `sleep N; tail`). `wsx.sh run` is short and fast by
   default (120 s, `--fast`; no speed in its verdict): add `--realtime` for anything about
   timing or sound rate control; chains stay real time. To test a moment in a game, start from
-  the state library (`wsx.sh states`, Docs/SAVE_STATES.md) with `abstate` instead of playing there.
+  the state library (`wsx.sh states`, Docs/testing/SAVE_STATES.md) with `abstate` instead of playing there.
   Don't hand-roll parsers or open frame images to read a result: the verdict is faster and
   cheaper.
 - **Code structure:** use the codebase MCP (`search_graph`, `trace_path`, `get_code_snippet`,

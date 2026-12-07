@@ -1,6 +1,6 @@
 """green_frames.py RUN [--min PCT]: frames of a run whose picture is more than PCT% (default 1)
 green -- g > 100, g > r + 60, g > b + 60, below the 80-pixel overlay. The FF7 opening's green
-frame (Docs/PARKED_BUGS.md) is the case it was written for."""
+frame (Docs/plans/PARKED_BUGS.md) is the case it was written for."""
 import os
 import sys
 from PIL import Image

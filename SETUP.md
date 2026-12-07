@@ -109,7 +109,7 @@ The test scripts also need Pillow: `python -m pip install pillow`.
 
 - **Queue (`WII_BENCH`).** For a workshop with several PCs or agents and shared test Wiis: the
   wii-bench queue gives one job at a time the Wii. With `WII_BENCH` set, every Wii script runs
-  only as a queue job; without it, scripts talk straight to `WII_IP`. See `Docs/BENCH_TESTING.md`.
+  only as a queue job; without it, scripts talk straight to `WII_IP`. See `Docs/testing/BENCH_TESTING.md`.
 - **Unattended Dolphin runs** (`scripts/wsx.sh run`, `chain`, `state`): need `GAME_LIBRARY` laid
   out as `games/<game folder>/` plus `games.tsv` (`python scripts/library_check.py` checks it).
   See `.claude/skills/wiistation-diagnostics`.

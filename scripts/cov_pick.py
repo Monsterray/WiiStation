@@ -79,7 +79,7 @@ def main():
     cov_report.summarize(sites, {x: 1 for x in have}, "PICKED")
     if opt["--out"]:
         with open(opt["--out"], "w", newline="\n") as f:
-            f.write("CHAIN\n# reference set chosen by scripts/cov_pick.py from %s (block coverage, Docs/TEST_METHOD_DESIGN.md)\n" % ",".join(os.path.basename(c) for c in chains))
+            f.write("CHAIN\n# reference set chosen by scripts/cov_pick.py from %s (block coverage, Docs/testing/TEST_METHOD_DESIGN.md)\n" % ",".join(os.path.basename(c) for c in chains))
             for g, _ in picked:
                 e = ents[g - 1]
                 for p in e[0]:

@@ -6,7 +6,7 @@ abcmp.py --ngames RUN   the number of games of the run's chain (wsx.sh abcheck q
 abcmp.py --refcheck REF RUN   does the coverage reference REF (a store's bins/ folder: chain.txt, perf.log state lines, vsig_NN.bin,
                               settings.cfg, dolphin-options.txt, autoinput.txt, frm_NN.bin) stand for the gate run RUN? Prints "ok" (exit 0) or
                               why not (exit 1): same run settings byte for byte, and an equal per-vblank record in every vblank of
-                              every game. Wall-clock-dependent host code (frame pacing) is not in the record (Docs/TEST_METHOD_DESIGN.md, "Limits").
+                              every game. Wall-clock-dependent host code (frame pacing) is not in the record (Docs/testing/TEST_METHOD_DESIGN.md, "Limits").
 
 --verdict prints one line (SAME / DIFFER first game, vblank and hash / INCOMPLETE) for wsx.sh abcheck.
 --preset prints "ok" when every game of both runs has the full per-vblank record (VSG5: ram, cycle, pc, cd, cdn, jitb,

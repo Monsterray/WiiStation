@@ -49,7 +49,7 @@ int achievements_state_load(const void *data, unsigned size); /* NULL resets pro
 
 typedef struct achievement_notice achievement_notice_t;
 
-/* ---- the players (Local mode; Docs/ACHIEVEMENTS.md, Players and Miis): a Mii earns its own unlocks ----
+/* ---- the players (Local mode; Docs/reference/ACHIEVEMENTS.md, Players and Miis): a Mii earns its own unlocks ----
  *
  * The journal keeps one line per Mii that earned an achievement. Who is playing comes from
  * the hook: the Miis seated on a port whose pad is connected (src/features/achievements/ach_players.c). With
@@ -85,7 +85,7 @@ int achievements_earned_for(const char *key);
  * ("Account file missing: earns Local"); "" none. */
 const char *achievements_player_note(unsigned i);
 
-/* ---- Official mode with Local players (Docs/ACHIEVEMENTS.md, Players and Miis step 4c) ----
+/* ---- Official mode with Local players (Docs/reference/ACHIEVEMENTS.md, Players and Miis step 4c) ----
  *
  * One Mii plays Official: rc_client sends its unlocks to RetroAchievements (achievements_official.c).
  * Every other Mii seated on a connected pad earns the same set into the Local journal, with its
@@ -150,7 +150,7 @@ int achievements_board(unsigned i, const char **title, const char **desc);   /* 
  * 1 ready, 0 being fetched (ask again), -1 failed. */
 int achievements_board_scores(unsigned i, achievement_score_t *top, unsigned *n, achievement_score_t *mine);
 
-/* This Wii's own scores (Docs/ACHIEVEMENTS.md, "Local leaderboards"; src/features/achievements/ach_boards.h): every
+/* This Wii's own scores (Docs/reference/ACHIEVEMENTS.md, "Local leaderboards"; src/features/achievements/ach_boards.h): every
  * seated Mii (or Guest) keeps its best on each board, in either RetroAchievements mode; nothing is
  * ever sent. The set's boards run on the console, in the frame. Rows come best first: the top part
  * (up to 8, rank = position), then every seated Mii with a score that is not in it, in rank order,

@@ -27,7 +27,7 @@ extern "C" {
 /* "YYYY-MM-DD HH:MM:SS" wall clock, in every build (perf_prof.c) */
 void perf_datetime(char *buf, int size);
 
-/* The play build (scripts/build.sh PROBES=play, WiiSXRX_play.dol; Docs/DEBUG_PLAY.md): a debug
+/* The play build (scripts/build.sh PROBES=play, WiiSXRX_play.dol; Docs/guide/DEBUG_PLAY.md): a debug
  * build for long sessions on a real console. No on-screen debug text, and no SD write from
  * the emulator thread: perf.log lines go to a RAM queue that the heartbeat thread appends to
  * sd:/wiistation/debuglogs/play.log (src/wii/play_log.c). Every other build writes perf.log
@@ -107,7 +107,7 @@ void play_session_end(const char *why);   /* SysClose(), the chain's end */
 #endif
 /* PERF_PROF_GATE (preset "gate"): the per-vblank signature also holds a hash of every RAM word,
  * of the whole VRAM, of the SPU mixer, of the resampled output and of what the output driver stored
- * (the file is "VSG5"; Docs/TEST_METHOD_DESIGN.md), and every present is synchronous and recorded in frm_NN.bin
+ * (the file is "VSG5"; Docs/testing/TEST_METHOD_DESIGN.md), and every present is synchronous and recorded in frm_NN.bin
  * (a hash of each finished XFB, "FRM1"; layout in perf_prof.c). About 940 K word hashes per vblank,
  * so a determinism-gate build only. The picture is in RAM under Dolphin only with XFB_RAM=1. */
 #ifndef PERF_PROF_GATE
@@ -901,7 +901,7 @@ void perf_drop_note(void);   /* the first audio drop of a game: its vblank goes 
 static inline unsigned perf_fnv(unsigned h, const short *s, int n)
 { while (n-- > 0) h = (h ^ (unsigned short)*s++) * 16777619u; return h; }
 #if PERF_PROF_GATE
-/* Gate and cov builds (VSG5, Docs/TEST_METHOD_DESIGN.md): the output drivers (src/plugins/dfsound/sdl.c, cube.c) hash what they
+/* Gate and cov builds (VSG5, Docs/testing/TEST_METHOD_DESIGN.md): the output drivers (src/plugins/dfsound/sdl.c, cube.c) hash what they
  * store in their rings (perf_drv_bytes: a running byte-wise FNV-1a, so the split into chunks does not
  * matter), and a present is synchronous (perf_frame_wait spins on the flag the copy-done callback
  * clears, perf_frame_present hashes the finished XFB in the calling thread and records it). */

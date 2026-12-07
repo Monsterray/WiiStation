@@ -109,7 +109,7 @@ extern "C" { unsigned g_xfb_w = 640, g_xfb_h = 480; }
  * copy reset during a game has to use this one, not vmode (GlesGpu RestoreDispCopyInfo). */
 extern "C" { GXRModeObj *g_tv_mode = NULL; }
 extern GXRModeObj *vmode;	/* GamecubeMain.cpp: the menu's mode */
-extern "C" char gxColor;	/* GamecubeMain.cpp: GxColor, Docs/GX_QUALITY.md */
+extern "C" char gxColor;	/* GamecubeMain.cpp: GxColor, Docs/guide/GX_QUALITY.md */
 
 /* The EFB format: RGB8 for the menu and by default; with OpenGX, GxColor 1 = RGBA6 (GX dithers
  * it where the game asks: src/plugins/gpu/gles/gpuPrim.c GxDitherPrim), 2 = RGB565 multisampled where the
@@ -153,7 +153,7 @@ static void applyTexFilter(void)
 	}
 }
 
-/* GxColor 2 (Docs/GX_QUALITY.md): OpenGX draws into a multisampled RGB565 EFB, which GX allows
+/* GxColor 2 (Docs/guide/GX_QUALITY.md): OpenGX draws into a multisampled RGB565 EFB, which GX allows
  * up to 264 lines: the 240p modes only. The copy filter averages the three samples of a pixel
  * (taps 2-4) and keeps the mode's own no-filter taps. switchToTVMode and the Filter Tour. */
 static void gxSetAa(GXRModeObj *m, bool game)

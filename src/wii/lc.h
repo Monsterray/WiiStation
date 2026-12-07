@@ -16,11 +16,11 @@
  * so a region can be proved *correct* there, but it models no cache misses and completes the
  * DMA at once, so the gain -- misses and flushes that no longer happen -- only shows on a Wii.
  * That is why every region is off by default until a hardware run has measured it
- * (Docs/LOCKED_CACHE.md).
+ * (Docs/reference/LOCKED_CACHE.md).
  *
  * Adding a region: add its id to enum lc_region below, its size as an LC_..._BYTES define, and
  * its line to lc_regions[] in lc.c; then, in the user, ask lc_get() and fall back when it
- * returns NULL. Docs/LOCKED_CACHE.md has the full checklist.
+ * returns NULL. Docs/reference/LOCKED_CACHE.md has the full checklist.
  *
  * Threads: every region is used from the emulation thread only. The DMA queue is one per CPU,
  * so lc_wait() waits for every transfer in it, not only the caller's; that is only slower,

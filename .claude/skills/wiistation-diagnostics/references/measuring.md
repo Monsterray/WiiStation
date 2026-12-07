@@ -17,7 +17,7 @@ hand-written several times.
 | `hprof` | light + the sampling profiler (PMC1 overflow, 100 us) | where the CPU is, per function; not with `pmc` |
 | `min` | light without the per-slice CPU timing | cheapest |
 | `all` | everything, trace included | primitive-trace work |
-| `play` | light without vsig, no on-screen debug text, logs to `sd:/wiistation/debuglogs/` from the heartbeat thread; `WiiSXRX_play.dol`, `build_play/` | long sessions on a real console (Docs/DEBUG_PLAY.md); `--dol play` in Dolphin |
+| `play` | light without vsig, no on-screen debug text, logs to `sd:/wiistation/debuglogs/` from the heartbeat thread; `WiiSXRX_play.dol`, `build_play/` | long sessions on a real console (Docs/guide/DEBUG_PLAY.md); `--dol play` in Dolphin |
 
 `PROBES="-D..."` still takes raw defines. Build switches worth knowing:
 `-DOGX_STATE_CACHE=0` (GX state cache off), `-DSUBTEX_ALIGN=0` (old texture placement),
@@ -77,7 +77,7 @@ python scripts/hprof_view.py .runs/NAME/hprof_01.bin --elf DOL.elf --callers
 `bash scripts/wsx.sh chain NAME FILE --secs LIMIT` runs a chained autoboot (format in
 `src/wii/GamecubeMain.cpp` above `chainLoad()`), waits for the console to power off, and
 prints the table. Files in `scripts/chains/` (all 200+ of them, sorted by purpose -- standing
-suites, reusable checks, area tests, investigation records -- in `Docs/CHAINS.md`; look there
+suites, reusable checks, area tests, investigation records -- in `Docs/testing/CHAINS.md`; look there
 before writing a new chain, and add a new standing one to it):
 
 | file | what | time |
@@ -298,11 +298,11 @@ any number against the table or the log before acting on it.
   back). Compile cost per pass: `lopt:`, `lightning:`, `jitparts:`, `jit:` in perf.log.
   When a block compiles is guest-visible: Lightrec's interpreter is not cycle-exact with
   its compiled code, so any change to how often a block is interpreted (the first pass)
-  moves Crash 3's timeline (2026-10-19, Docs/BACKENDS.md "Compiling ahead"). Prove such a
+  moves Crash 3's timeline (2026-10-19, Docs/reference/BACKENDS.md "Compiling ahead"). Prove such a
   change with `vsig_cmp.py` on `replay3.txt`: ram/cycle/pc must stay the same; `jitb`
   (blocks compiled) may differ. A JIT stall in `vtl_view.py` is new code compiled in the
   frame that first runs it; look at `--around V` before planning to move the compiles.
-  Since jitq (the background compiler, `JitDelay`, Docs/BACKENDS.md) the vtl `jit` column is
+  Since jitq (the background compiler, `JitDelay`, Docs/reference/BACKENDS.md) the vtl `jit` column is
   the emulator's share only: decoding, compiles it does itself and its waits for the thread
   (perf.log `jitq: stall_us=`); the thread's work is `thread_us`, and in vtl it shows as
   `core`. Ape's demo burst on the bench Wii (2026-11-02): vtl said jit 12-18%, `hprof` said
@@ -390,7 +390,7 @@ hashes in UploadScreen, OpenGX texel checks). The pattern to grep for is a loop 
   the game saw one or two players; auto mode now gives multitap slots their GameCube pads by
   position. Use `PadAutoAssign=0` and explicit `PadTypeN` for a deterministic pad setup.
 - Crash Bash's pause text needs the GPU list walked in slices (`gpu_slow_llist_db`): every
-  renderer honours `progress_addr` since 5.3.0 (Docs/GAME_HACKS.md).
+  renderer honours `progress_addr` since 5.3.0 (Docs/reference/GAME_HACKS.md).
 - Soft Timed (gpulib) had its own frame limiter (src/plugins/gpu/soft/drawGX.c) that waited a frame after
   every call, late or not: in vtl, `limit` > 0 in a vblank that is already over 17 ms is that
   bug. It now uses the shared limiter (oldGpuFps.c FrameCap).
@@ -462,7 +462,7 @@ hashes in UploadScreen, OpenGX texel checks). The pattern to grep for is a loop 
 ## SMB shares (2026-10-08, 5.7.0)
 
 - `smb:` is `src/wii/fileBrowser/smb2dev.c` over libsmb2 (deps/libsmb2, patches in
-  Docs/BACKENDS.md). The user's share login is in their Dolphin `settings.ini`; never read
+  Docs/reference/BACKENDS.md). The user's share login is in their Dolphin `settings.ini`; never read
   or print the password. Runs take it unread: `SMB_FROM=<their settings.ini>` for
   dolphin_run.sh / wsx.sh, `--smb-from <file>` for wii_lab.py (kept out of run.info).
 - Chain lines can boot from the share: `smb:/<folder>` then `.cue` (autoboot matches a

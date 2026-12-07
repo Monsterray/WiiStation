@@ -166,7 +166,7 @@ holds port 1's left stick (0..255, 128 at rest) until the next stick line (MediE
 check: `.runs` A/B with ControllerType 0 and 1). `irfake <vblank> <x> <y>` gives a Wii Remote that
 sees no sensor bar a pointer (640x480) in debug builds: Dolphin's emulated remote with no device
 bound has none, and runs must not bind the host mouse. It drives the GunCon, Justifier, mouse and
-the reticle; recipe and expected numbers in `Docs/GUN_MOUSE_TESTING.md`. An emulated remote needs
+the reticle; recipe and expected numbers in `Docs/testing/GUN_MOUSE_TESTING.md`. An emulated remote needs
 a named profile with `[Wiimote1] Source = 1` (`WSX_PROFILE`). `padtrace.csv` is now extracted
 into the run directory. Debug `tty.log` also has `pad` (each config command and every change of
 a 42h read: motor bytes, ID), `rumble` (motor values and the motor-on vblanks) and `led` lines.
@@ -357,7 +357,7 @@ texel) into the XFB with the CPU. `run.py NAME [VARIANT...]` (a queue job, about
 a new GX idea, add a key to `parse()`/`apply()` and queue the variants against the default.
 `hbc.py screen` reads the XFB in RAM: for "the TV is black but the XFB is right" questions,
 use the `vireg:` perf.log line (debug builds: the framebuffer the VI scans and its first 32
-registers). Docs/GX_QUALITY.md "AA on the Wii" has the variant table and what it proved.
+registers). Docs/guide/GX_QUALITY.md "AA on the Wii" has the variant table and what it proved.
 
 ## Installing on the bench Wii (2026-10-01)
 

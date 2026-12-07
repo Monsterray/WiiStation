@@ -1136,7 +1136,7 @@ void perf_stack_log(const char *where)
 
 /* After SysClose(), before the next game opens: what is still in use. In a chain every line
  * should be the same (scripts/chain_table.py checks it): a game that leaves memory behind,
- * or a plugin that is not shut down, shows as a line that grows (Docs/MEMORY_MAP.md). */
+ * or a plugin that is not shut down, shows as a line that grows (Docs/reference/MEMORY_MAP.md). */
 void perf_mem_closed(void)
 {
 	extern unsigned int lightrec_dyn_usage(void);
@@ -1798,7 +1798,7 @@ void perf_report(void)
 			(unsigned long)g_perf.mem_null_read, (unsigned)gx_mem2_check());
 		{
 			/* MEM2 below and above the heap, and the JIT's code: what the fixed reserves and
-			 * the Lightrec buffer are really used for (Docs/MEMORY_MAP.md). arena2 = libogc's
+			 * the Lightrec buffer are really used for (Docs/reference/MEMORY_MAP.md). arena2 = libogc's
 			 * own allocations from the 2 MB kept for it below the heap (SYS_AllocArena2MemLo
 			 * moves Arena2Lo up); top_gap = from the heap's end to IOS's top. */
 			extern unsigned int lightrec_get_mem_usage(int type);   /* deps/lightrec memmanager.c */
@@ -2119,7 +2119,7 @@ void perf_report(void)
 		}
 		{	/* what the VI scans now: its first 32 registers (0xCC002000) and the XFB the
 			 * 'xfb' dump reads, so a TV-only symptom can be told from an XFB one
-			 * (Docs/GX_QUALITY.md, AA) */
+			 * (Docs/guide/GX_QUALITY.md, AA) */
 			extern u32 *xfb[3];
 			volatile u16 *vi = (volatile u16 *)0xCC002000;
 			unsigned k;

@@ -1,4 +1,4 @@
-/* ach_boards.h -- this Wii's leaderboard scores of one game (Docs/ACHIEVEMENTS.md, "Local leaderboards").
+/* ach_boards.h -- this Wii's leaderboard scores of one game (Docs/reference/ACHIEVEMENTS.md, "Local leaderboards").
  * Header only, no libogc: the host tests include it.
  *
  * One binary file per game, sd:/wiistation/achievements/boards/<game id>.lb. All numbers are

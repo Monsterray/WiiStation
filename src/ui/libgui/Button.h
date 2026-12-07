@@ -43,7 +43,7 @@ public:
 	void setActive(bool active);
 	bool getActive();
 	void setSelected(bool selected);
-	/* BUTTON_STANDARD: a cycle button shows an arrow at each end (Docs/MENU_PLAN.md 1.3). */
+	/* BUTTON_STANDARD: a cycle button shows an arrow at each end (Docs/plans/MENU_PLAN.md 1.3). */
 	void setArrows(bool arrows) { this->arrows = arrows; }
 	/* BUTTON_STANDARD: draw the style A normal-button art (a cycle, an action) instead of the selectable one. */
 	void setPlain(bool plain) { this->plain = plain; }
@@ -136,7 +136,7 @@ public:
 		BUTTON_DEFAULT=0,
 		BUTTON_STYLEA_NORMAL,
 		BUTTON_STYLEA_SELECT,
-		/* The menu standard (Docs/MENU_PLAN.md 1.2): today's style A art (the same images, colors and
+		/* The menu standard (Docs/plans/MENU_PLAN.md 1.2): today's style A art (the same images, colors and
 		 * label), square corners and any height (the constructor keeps the height it is given; style A
 		 * forces 56). The images are the select set, or the normal set after setPlain(true). */
 		BUTTON_STANDARD

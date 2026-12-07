@@ -1,6 +1,6 @@
 /* achievements_local_test.c -- Local mode (setting Achievements = 4): the official RetroAchievements
  * set, nothing sent, every player earns into the Local journal (achievements.c achievements_ra_*,
- * Docs/ACHIEVEMENTS.md "Local mode"). rc_client is not here (its answers come from the Wii
+ * Docs/reference/ACHIEVEMENTS.md "Local mode"). rc_client is not here (its answers come from the Wii
  * build): the test hands over the entries the way achievements_official.c does, with no Official
  * side. scripts/test-achievements.sh builds it with the rcheevos runtime and runs it with a
  * scratch directory as its argument. */

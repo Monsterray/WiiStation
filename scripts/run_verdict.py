@@ -99,7 +99,7 @@ def chain_parts(d):
 
 
 def expectations(d):
-    """Reasons from the chain file's `#expect REGEX` / `#expect !REGEX` lines (Docs/CHAINS.md): each regex must match a
+    """Reasons from the chain file's `#expect REGEX` / `#expect !REGEX` lines (Docs/testing/CHAINS.md): each regex must match a
     line of that game's part of perf.log (or of its skipped messages, tty.log), a `!` one must match none. A game
     with none is checked for nothing."""
     cp = chain_parts(d)

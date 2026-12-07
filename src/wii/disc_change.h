@@ -1,7 +1,7 @@
 /**
  * WiiStation - disc_change.h
  *
- * A game asks for another disc. The CD drive emulation notices it (cdrom.c, Docs/DISC_CHANGE.md) and calls
+ * A game asks for another disc. The CD drive emulation notices it (cdrom.c, Docs/reference/DISC_CHANGE.md) and calls
  * cdrDiscChangeRequested(), which is defined here. The emulation then stops; Func_PlayGame (menu/MainFrame.cpp)
  * sees discChange_pending(), shows the prompt page (menu/DiscChangeFrame.cpp) with the game's discs from
  * discChange_list(), swaps with discChange_swap() and goes on. The page is the only front end. A test script

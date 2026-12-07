@@ -730,7 +730,7 @@ try:
     case("no revs given (coverage not judged)", 5, "coverage not judged: ABC_BASE_REV and ABC_NEW_REV are not set", brev=None, nrev=None)
     case("a vblank differs (gate)", 1, "RESULT: DIFFER", nrun={"mut": lambda rows: rows[5].__setitem__(8, 99)})   # field 8 = vram
     case("two runs of different chains", 3, "RESULT: INCOMPLETE", nrun={"chain": CHAIN.replace("100 Core=1", "90 Core=1"), "n": 95})
-    # ---- quick mode (Docs/TEST_METHOD.md): never a bare PROVEN, never exit 0; DIFFER is real; gate reasons stay NOT PROVEN
+    # ---- quick mode (Docs/testing/TEST_METHOD.md): never a bare PROVEN, never exit 0; DIFFER is real; gate reasons stay NOT PROVEN
     def no_proven(name, got):
         """no line of the output reads PROVEN unless it is the words NOT PROVEN"""
         if got is not None:

@@ -3,7 +3,7 @@
 # test point). `scripts/wsx.sh states` lists them, `states make` records the missing ones,
 # `states check` loads each twice and compares fingerprints. Run from one with
 #   scripts/wsx.sh abstate RUN STATE VBLANKS - ["K=V,..." ...] [--rec RECORDING]
-# The states live on the test card ($LIB/states, Docs/SAVE_STATES.md). Re-make one
+# The states live on the test card ($LIB/states, Docs/testing/SAVE_STATES.md). Re-make one
 # (`states make NAME --force`) when `states check` says it no longer loads or loads differently.
 #
 # NAME           RECORDING (scripts/autoinput/<NAME>_play.txt)   VBLANK  what it is

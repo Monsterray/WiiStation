@@ -7,7 +7,7 @@
 # (to_chd_temp.cue, next to the .bin, deleted after). The CHD is named after the folder. A CHD that is already there is left alone,
 # and the originals are never changed or deleted.
 # Compression: cdlz,cdzl,cdfl,cdzs, default hunk -- the smallest that still reads like a CUE on the
-# Wii (Docs/TEST_REGIMEN.md).
+# Wii (Docs/testing/TEST_REGIMEN.md).
 param(
     [Parameter(Mandatory)] [string] $Folder,
     [string] $Chdman = "C:\tools\chdman\chdman.exe"

@@ -1,7 +1,7 @@
 """quick_pick.py BINS_DIR IDX.json CHAIN COST_SOURCE [--n 10] [--budget S|--budget-pct P] [--overhead S] [--exclude a,b] [--skip 6,18]
                 [--min-sub PCT] [--min-subs a,b,...] [--out quick_gate.txt]
 
-Chooses the quick chain (Docs/TEST_METHOD_DESIGN.md, "Quick mode"): N games of the full chain that cover the most guest code per
+Chooses the quick chain (Docs/testing/TEST_METHOD_DESIGN.md, "Quick mode"): N games of the full chain that cover the most guest code per
 second of a gate run, with a floor of coverage in every subsystem.
   BINS_DIR       the bins/ folder of a windowed coverage store of the full chain (cov_NN.bin: the blocks game NN ran inside go())
   IDX.json       the store's index (idx.json: every instrumented block with its file and function)

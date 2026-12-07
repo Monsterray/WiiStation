@@ -9,7 +9,7 @@
  *   hid_map_*()     those inputs -> the GameCube-shaped pad the rest of WiiStation reads
  *                   (A B X Y L1 R1 L2 R2 Select Start L3 R3, D-pad, two sticks)
  * hid_auto_map() makes that last mapping from the descriptor alone, for a pad with no ini;
- * hid_ini_map() lets a controller ini change any part of it. Docs/CONTROLLER_TESTING.md
+ * hid_ini_map() lets a controller ini change any part of it. Docs/testing/CONTROLLER_TESTING.md
  * section 7 has the rules and the ini syntax.
  */
 #ifndef HID_LAYOUT_H

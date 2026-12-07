@@ -397,7 +397,7 @@ tempting wrong turns.
 - Trap found by the oracle: the game-start `clearEFB` cleared depth to 0 = "set" everywhere;
   Spyro's never-drawn letterbox bars came back as 0x8000 (16384 px). Cleared to far now.
 - Result: ps1-tests mask-bit PASS (A0 loads apply E6), Ape 463/561 (edges), Spyro 0/0, replays
-  vsig-identical, bench Wii same presents, +0.13% cycles. Docs/STP_BIT15.md sections 11-13.
+  vsig-identical, bench Wii same presents, +0.13% cycles. Docs/reference/STP_BIT15.md sections 11-13.
 - Lesson: before adding a buffer channel, look for an existing per-pixel channel the console
   never uses (here depth); and build the per-pixel oracle before the fix -- it found the clear bug
   in one run that pictures (identical!) would never have shown.
@@ -454,7 +454,7 @@ tempting wrong turns.
   at the same vblank), so the mechanism came from vramio probes in `efb_gx_draw` (F6, the rect each
   GX primitive stamps) and `efb_sync` (F7, which snapshot filled each tile): a zero-width first strip
   stamped two tiles while the EFB still held the hidden picture, and `FrontModeEnter`'s snapshot of it
-  was filed under the displayed buffer (Docs/EFB_SYNC.md, "The rectangle before the line").
+  was filed under the displayed buffer (Docs/reference/EFB_SYNC.md, "The rectangle before the line").
   `wsx.sh frames` of the same chain before/after: only that rectangle differs (2166 px, 5 frames per
   turn-on, three turn-ons). Lesson: a rectangle whose size is a multiple of a bookkeeping unit (a
   tile, a page) is the bookkeeping, not the picture; log what the bookkeeping did with those units.

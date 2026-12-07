@@ -1,7 +1,7 @@
 /**
  * WiiStation - MenuEngine.h
  *
- * The menu framework's core (Docs/MENU_PLAN.md, step 1). A page is described as
+ * The menu framework's core (Docs/plans/MENU_PLAN.md, step 1). A page is described as
  * data -- tabs, rows, footer help, where the logo is -- and this code works out where every
  * control goes and where D-pad focus goes. It is plain C++ with no GX or libogc calls, so a
  * host build (tests/menu_engine_test.cpp) lays out the real pages and checks them.
@@ -299,7 +299,7 @@ struct Page {
 	 * FOCUS_ROWS: Left and Right run along a line, Up and Down keep the column. Each cell is its own Row,
 	 * so its focus, footer help, hit box and menuclick key are the row's. Use: PG_COLS(2) in OptionsPages.h. */
 	int              columns;
-	/* The menu standard (MenuLayout.h STD_*, Docs/MENU_PLAN.md 1.1-1.3). A non-zero Density opts the page in
+	/* The menu standard (MenuLayout.h STD_*, Docs/plans/MENU_PLAN.md 1.1-1.3). A non-zero Density opts the page in
 	 * and layoutPage uses layoutStandard: the label edge, the rows' y and every width come from the standard
 	 * and the text (Row::x0 and gap, rowY0 and titleY are ignored). Zero is one of the two old-grid kinds:
 	 * an action menu (ROW_BUTTONS rows only) or a free page (free buttons and texts under a title). */
@@ -448,7 +448,7 @@ void countText(const Metrics &m, float scale, int room, int folders, int games, 
  * without it the ends stop. Returns the new tab, or cur when there is none to go to. */
 int tabStep(int cur, int n, int delta, bool wrap);
 
-/*  Widths of the standard (Docs/MENU_PLAN.md 1.2: "widths come from the text")
+/*  Widths of the standard (Docs/plans/MENU_PLAN.md 1.2: "widths come from the text")
  *
  * No page types a width. Each width is the measured text (the menu font, scale 1) plus a padding,
  * rounded up to a multiple of STD_STEP (8). An empty text measures 0. */

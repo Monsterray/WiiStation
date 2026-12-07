@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """play_logs.py FOLDER [--slow-ms MS] [--top N] [--selftest]
 
-Reads the play build's logs (WiiSXRX_play.dol, Docs/DEBUG_PLAY.md) and prints one block per
+Reads the play build's logs (WiiSXRX_play.dol, Docs/guide/DEBUG_PLAY.md) and prints one block per
 game session: which game, when and how long, the settings, the speed of each stretch played
 between visits to the menu, the slowest stretches by vblank, and how it ended (a crash or
 hang HBC kept, a fatal stop, or no end line at all).

@@ -8,7 +8,7 @@
 
 The log comes from Settings > Input > Test USB Pad on the Wii (src/ui/menu/UsbPadTestFrame.cpp),
 written to <device>:/wiistation/usbpad.log. How to run the test and read this table:
-Docs/CONTROLLER_TESTING.md, section 6.
+Docs/testing/CONTROLLER_TESTING.md, section 6.
 
 Columns:
   changed   the report bytes that moved when the button was pressed: byte:rest>pressed (hex)
@@ -24,7 +24,7 @@ Columns:
 The suggested ini: the "suggest:" lines the page writes at the end of a full run (new style,
 Auto=1, one line per prompt the pad answered); for a log without them, the same built from the
 steps' hid= fields; for a log from before 5.16 (no hid=), an old-style ini from the ini column
-(a hat D-pad becomes DPAD=1 with its eight values). Syntax: Docs/CONTROLLER_TESTING.md section 7.
+(a hat D-pad becomes DPAD=1 with its eight values). Syntax: Docs/testing/CONTROLLER_TESTING.md section 7.
 """
 import argparse
 import re

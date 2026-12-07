@@ -1,5 +1,5 @@
 /* ach_ra_cache.h -- Local mode's rules for what rc_client may ask the network, and the card's
- * copy of the RetroAchievements set (Docs/ACHIEVEMENTS.md, "Local mode"). Plain C, host-tested in
+ * copy of the RetroAchievements set (Docs/reference/ACHIEVEMENTS.md, "Local mode"). Plain C, host-tested in
  * tests/ach_ra_cache_test.c. Only names and text: nothing here opens a file or a socket.
  *
  * Local mode earns the official set and sends nothing. Of every request rc_client makes, only

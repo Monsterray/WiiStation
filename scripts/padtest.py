@@ -10,7 +10,7 @@
   padtest.py make pad.dtm
       Writes a Dolphin input movie that sweeps the sticks and presses each button.
       KEPT BUT NOT WORKING: the installed Dolphin accepts -m and never plays the movie
-      (see Docs/CONTROLLER_TESTING.md section 3). The sweep that actually runs is inside
+      (see Docs/testing/CONTROLLER_TESTING.md section 3). The sweep that actually runs is inside
       the emulator -- put "padsweep <vblank>" in sd:/wiistation/autoinput.txt -- which also
       works on real hardware. This generator is kept for the day a Dolphin build plays
       movies, because it is the only way to test the path above the driver.

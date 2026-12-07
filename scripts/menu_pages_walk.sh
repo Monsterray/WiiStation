@@ -1,5 +1,5 @@
 #!/bin/sh
-# One photograph of every menu page, for the menu forms rebuild (Docs/MENU_FORMS_PLAN.md step 1).
+# One photograph of every menu page, for the menu forms rebuild (Docs/plans/MENU_FORMS_PLAN.md step 1).
 #
 #   sh scripts/menu_pages_walk.sh TAG A.dol            # baseline: one still per page, kept in .runs/walk_cache/<sha1 of A>/pN.png
 #   sh scripts/menu_pages_walk.sh TAG A.dol B.dol      # A against B, page by page: frames differing per page

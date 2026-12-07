@@ -8,7 +8,7 @@
  *
  * Mbed TLS takes all its entropy from a secret seed file for this Wii,
  * sd:/wiistation/achievements/tls_seed.bin (64 bytes from a PC's secure generator), and
- * rewrites it before each use (Docs/ACHIEVEMENTS_RESEARCH.md, "TLS entropy"). No seed, no
+ * rewrites it before each use (Docs/research/ACHIEVEMENTS_RESEARCH.md, "TLS entropy"). No seed, no
  * connection. Certificate dates use the Wii's clock plus AchievementUTCOffset (minutes).
  *
  * Without RA_HTTPS every request fails once at the next poll, and the game runs on. */
@@ -158,7 +158,7 @@ static char user_agent[128];
 /* Marker scripts/make_release.py looks for in the DOL: present only in the real (curl + Mbed TLS) transport. */
 static const char ws_ra_transport_marker[] = "WS-RA-TRANSPORT:curl+mbedtls";
 
-/* ---- libogc v3 socket gaps that curl meets (bench jobs 20261023-13xxxx, Docs/ACHIEVEMENTS_NOTES.md) ---- */
+/* ---- libogc v3 socket gaps that curl meets (bench jobs 20261023-13xxxx, Docs/research/ACHIEVEMENTS_NOTES.md) ---- */
 
 /* v3 has poll() but no select(); curl, built with poll, calls select() only to sleep */
 int select(int n, fd_set *r, fd_set *w, fd_set *e, struct timeval *tv)
@@ -295,7 +295,7 @@ static int start(void)
 #endif
 	f = fopen(SEED_FILE, "rb");
 	if (!f) {
-		SysPrintf("Achievements: no TLS seed (%s); see Docs/ACHIEVEMENTS.md\n", SEED_FILE);
+		SysPrintf("Achievements: no TLS seed (%s); see Docs/reference/ACHIEVEMENTS.md\n", SEED_FILE);
 		snprintf(start_why, sizeof start_why, RA_WHY_NO_SEED);
 		return 0;
 	}

@@ -182,12 +182,12 @@ char padLightgun[10];
 char rumbleEnabled;
 /* OpenGX EFB sync into VRAM (src/plugins/gpu/gles/efbSync.inc): 0 auto, 1 always keep frames, 2 never */
 extern "C" { char efbSyncSetting = 0; }
-/* OpenGX picture trials, off by default, not in the menu (Docs/GX_QUALITY.md):
+/* OpenGX picture trials, off by default, not in the menu (Docs/guide/GX_QUALITY.md):
  * GxTexMin 1 = minified texels filtered linear (magnified ones keep the Bilinear setting),
  * 2/3 = and anisotropic 2x/4x; GxColor 1 = RGBA6 EFB dithered as the game asks, 2 = RGB565
  * anti-aliased EFB (240p mode, at most 264 lines; else as 0) dithered as the game asks */
 extern "C" { char gxTexMin = 0, gxColor = 0; }
-/* OpenGX bit 15 (STP / mask bit, Docs/STP_BIT15.md): 0 Accurate = kept per pixel in the EFB
+/* OpenGX bit 15 (STP / mask bit, Docs/reference/STP_BIT15.md): 0 Accurate = kept per pixel in the EFB
  * depth, the mask check exact (deps/opengx/gc_gl.c OGX_ZC_SET); 1 Fast = the 5.14.0 tile guess
  * and P.E.Op.S.'s depth mask. Applied at the next present (the texture cache is rebuilt). */
 extern "C" { char gxMask = 0; }
@@ -879,7 +879,7 @@ void loadSettings(int argc, char *argv[])
 	cpuSpeed         = CPU_SPEED_AUTO;
 	frameRateMode    = FRAMERATE_AUTO;
 	sioTiming        = SIO_TIMING_FAST;   /* the same: Accurate is three times as long per pad byte */
-	jitDelay         = 16;  /* deps/lightrec jitq: bench Wii 2026-10-19, Spyro spike 107 -> 7 ms lost (Docs/BACKENDS.md) */
+	jitDelay         = 16;  /* deps/lightrec jitq: bench Wii 2026-10-19, Spyro spike 107 -> 7 ms lost (Docs/reference/BACKENDS.md) */
 	jitQueueAt       = 2;
 	jitThreadTest    = 0;
 	jitPending       = 12;  /* x64 compiles that may wait for their install (768) */

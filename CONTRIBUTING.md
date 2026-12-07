@@ -27,7 +27,7 @@ bash scripts/wsx.sh build debug [PRESET]   # build/WiiSXRX_debug.dol; speed for 
 `scripts/build.sh` pins the toolchain and rebuilds the dependencies in `build_ogc3/`.
 
 Where the code lives (`src/core`, `src/plugins`, `src/wii`, `src/ui`, `src/features`), the card
-tree a release ships (`release/sd`) and where the build writes: [Docs/SOURCE_LAYOUT.md](Docs/SOURCE_LAYOUT.md).
+tree a release ships (`release/sd`) and where the build writes: [Docs/reference/SOURCE_LAYOUT.md](Docs/reference/SOURCE_LAYOUT.md).
 
 ## Test
 
@@ -53,7 +53,7 @@ it is reported as `known` and doesn't fail the run. When you fix the bug, remove
   are checked out with CRLF. Merge an older branch with `git merge -X renormalize`. For a checkout
   made before this rule: `python tools/fix_line_endings.py`.
 - **Evidence.** Say what a change was checked with: a host test, a build, Dolphin, or a Wii, with
-  the numbers. Record findings and ideas in `REVIEW.md` and open bugs in `Docs/PARKED_BUGS.md`.
+  the numbers. Record findings and ideas in `REVIEW.md` and open bugs in `Docs/plans/PARKED_BUGS.md`.
 - **Release builds carry no probe cost.** Probes live in the debug build behind `PERF_PROF_*`.
 - **Wiis.** Bench jobs only through the queue (`scripts/wii_targets.py` refuses anything else and
   refuses the protected Wiis). Never a test on a protected Wii.

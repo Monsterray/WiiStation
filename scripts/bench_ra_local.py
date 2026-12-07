@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""bench_ra_local.py -- Local mode (Achievements = 4) on the bench Wii (Docs/ACHIEVEMENTS.md, "Local mode").
+"""bench_ra_local.py -- Local mode (Achievements = 4) on the bench Wii (Docs/reference/ACHIEVEMENTS.md, "Local mode").
 
     python "$WII_BENCH" add --cwd <repo> --timeout 900 \
         -- python scripts/bench_ra_local.py NAME [--fixture] [--dol debug|release|PATH]

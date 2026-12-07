@@ -22,7 +22,7 @@
 
 /* Settings > Input > Test USB Pad: asks for each PlayStation button in turn, reads what the USB
  * controller sends, and writes it all to <device>:/wiistation/usbpad.log
- * (scripts/usbpad_read.py, Docs/CONTROLLER_TESTING.md). */
+ * (scripts/usbpad_read.py, Docs/testing/CONTROLLER_TESTING.md). */
 class UsbPadTestFrame : public menu::Frame
 {
 public:

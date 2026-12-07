@@ -1,4 +1,4 @@
-/* gxaa.c -- GX anti-aliasing test bench for the real Wii (Docs/GX_QUALITY.md, "AA loop").
+/* gxaa.c -- GX anti-aliasing test bench for the real Wii (Docs/guide/GX_QUALITY.md, "AA loop").
  *
  * Sets up WiiStation's 240p video mode (src/ui/libgui/GraphicsGX.cpp switchToTVMode), draws a
  * fixed test pattern with GX (gradients, thin slivers, near-horizontal and near-vertical edges,

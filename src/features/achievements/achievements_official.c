@@ -1,4 +1,4 @@
-/* Official mode: RetroAchievements through rc_client (Docs/ACHIEVEMENTS.md, "Official login"
+/* Official mode: RetroAchievements through rc_client (Docs/reference/ACHIEVEMENTS.md, "Official login"
  * and "Design rules for Official mode"). Wii only; Casual only.
  *
  * The flow, all on the emulator thread (rule 3):
@@ -11,7 +11,7 @@
  * The account file holds User= and Password= until the first login; after it, User= and
  * Token=, and the password is gone. No password or token ever reaches a log.
  *
- * Which account file (Docs/ACHIEVEMENTS.md, Players and Miis steps 4a and 4c): the Mii that plays Official
+ * Which account file (Docs/reference/ACHIEVEMENTS.md, Players and Miis steps 4a and 4c): the Mii that plays Official
  * (players_official) gives it by its link: achievements/ra/<name>.ini, or this Wii's
  * ra_account.ini ("*"; also when no Mii is linked). A game load that wants another account than
  * the logged-in one logs out and in again. When that account does not work, this Wii's account
@@ -20,7 +20,7 @@
  * encore mode on so what the account already has stays active for them; can_submit keeps an
  * unlock the account already has from going to the server again.
  *
- * Local mode (setting Achievements = 4, Docs/ACHIEVEMENTS.md "Local mode") uses the same client
+ * Local mode (setting Achievements = 4, Docs/reference/ACHIEVEMENTS.md "Local mode") uses the same client
  * with nothing sent: spectator mode, every seated Mii (or Guest) earns into the Local journal, and
  * server_call below lets only the downloads through (the login, the game id, the set), keeps
  * the two downloads on the card, and answers a game load from the card with no network and no
@@ -783,7 +783,7 @@ static void event(const rc_client_event_t *e, rc_client_t *c)
  * plugin, as the HLE fast boot reads them (misc.c), so every format WiiStation boots hashes the
  * same way: BIN/CUE, ISO, IMG/CCD, MDF/MDS, TOC, CBN, CHD and PBP (the disc chosen in it).
  * At game load only, before the game runs: the reads move the plugin's position as
- * LoadCdrom's did, and the game seeks before it reads (Docs/ACHIEVEMENTS.md rule 2 asks for a
+ * LoadCdrom's did, and the game seeks before it reads (Docs/reference/ACHIEVEMENTS.md rule 2 asks for a
  * separate handle for a hash made while the game runs: a disc swap). */
 
 static void *hash_open_track(const char *path, uint32_t track)
@@ -1323,7 +1323,7 @@ void achievements_official_frame(void)
 
 /* The check of a swapped disc: rc_client looked its hash up. The same game's disc goes on;
  * a disc of another game, or one RetroAchievements does not know, stops the set until the
- * next game load (Docs/ACHIEVEMENTS.md, "Multi-disc games"). */
+ * next game load (Docs/reference/ACHIEVEMENTS.md, "Multi-disc games"). */
 static void media_changed_cb(int result, const char *error, rc_client_t *c, void *data)
 {
 	const rc_client_game_t *g = rc_client_get_game_info(client);

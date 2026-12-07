@@ -10,7 +10,7 @@ Spyro the Dragon | Pause once during play, then resume | a bit-15 scene: the pau
 Point Blank (USA) | Real BIOS on, Justifier (Light Gun), FPS on: boot, point the Wiimote at the screen through the BIOS logo | 0.3 FPS slowdown that Dolphin cannot reproduce (no pointer there) | wii
 Frogger (USA) [CHD] | Real BIOS on: load the game | "would not load"; loads on the dev Wii with 5.14.0: what does it do for you? | wii
 Medievil | PSX Pad Type Analog: press the ANALOG combo, walk with the stick, take a hit | analog mode and rumble strength on a real pad | wii
-# New games (Docs/TEST_REGIMEN.md, 2026-10-21): fixed routes from power-on, new game, no card
+# New games (Docs/testing/TEST_REGIMEN.md, 2026-10-21): fixed routes from power-on, new game, no card
 Rayman (USA) | Skip the intro, new game, play the first Dream Forest level to the first cage; open the pause menu once | CD-DA music (the only CD-DA game), 2D sprites | rayman --mins 5
 PaRappa the Rapper (USA) (En,Fr,De,Es,It) | Start, play stage 1 (Chop Chop Master Onion) to the end of the song | audio/video sync is the gameplay | parappa --mins 4
 Silent Hill (USA) | New game: the opening FMV, the alley chase until Harry falls, then the first cafe scene | fog, noise, dithering, semi-transparency, reverb, FMV | silent_hill --mins 6

@@ -1,5 +1,5 @@
 /* play_log.c - the play build's logs (scripts/build.sh PROBES=play, WiiSXRX_play.dol).
- * Docs/DEBUG_PLAY.md says the same for players; scripts/play_logs.py reads the folder.
+ * Docs/guide/DEBUG_PLAY.md says the same for players; scripts/play_logs.py reads the folder.
  *
  * Everything goes to sd:/wiistation/debuglogs/, nothing anywhere else:
  *   play.log      per game session: a start line (time, build, game ID, file), the settings

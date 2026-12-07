@@ -1,4 +1,4 @@
-/* statetool.cpp - save states for scripted runs (Docs/SAVE_STATES.md).
+/* statetool.cpp - save states for scripted runs (Docs/testing/SAVE_STATES.md).
  *
  * A run can save the game at a vblank, load a saved game back, and check that a loaded state
  * goes on exactly as the game did. Input script lines (PadWiiSX.c):
@@ -174,7 +174,7 @@ static void achdump_now(void)
 		if (achievements_board(i, &title, &desc) == 0)
 			log_line("achdump: board %u \"%s\" \"%s\"\n", i, title, desc);
 	if (boards) scores_wait = 60 * 30;
-	/* the page's players (Official mode with Local players, Docs/ACHIEVEMENTS.md, Players and Miis 4c): the Official Mii
+	/* the page's players (Official mode with Local players, Docs/reference/ACHIEVEMENTS.md, Players and Miis 4c): the Official Mii
 	 * first, then each Local Mii; a key's first 8 characters, never a name */
 	unsigned players = achievements_player_count();
 	for (unsigned p = 0; players > 1 && p < players; p++) {

@@ -165,11 +165,11 @@ case "${PROBES:-all}" in
 	# figure from them is low (Tiger Temple: 0.98x deep, 1.00x speed, 2026-10-21).
 	speed) PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_VSIG=0" ;;
 	min)   PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_CPU=0" ;;
-	# deep: every split used to rank the subsystems (Docs/PERFORMANCE_PLAN.md Part A) -- the GPU, the GTE
+	# deep: every split used to rank the subsystems (Docs/plans/PERFORMANCE_PLAN.md Part A) -- the GPU, the GTE
 	# and the SPU split on top of light. What chain_table.py --detail reads. Costs ~1% of wall.
 	deep)  PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_GPUSPLIT=1 -DPERF_PROF_GTE=1 -DPERF_PROF_SPU=1" ;;
 	# gate: light plus the full per-vblank signature (VSG5: every RAM word, all of VRAM, SPU mixer,
-	# output hash) for the A/B determinism gate (Docs/TEST_METHOD.md). Slower than light.
+	# output hash) for the A/B determinism gate (Docs/testing/TEST_METHOD.md). Slower than light.
 	gate)  PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_GATE=1" ;;
 	# cov: light plus basic-block coverage of our own code (cov_NN.bin per game, scripts/cov_report.py).
 	# Much slower than light (a call per block): never for a timing or hash comparison.
@@ -179,7 +179,7 @@ case "${PROBES:-all}" in
 	# CAST_SetGQR (its asm needs a constant register), and perf_prof.c defines weak stubs for the
 	# symbols that dead stores in cdrIsoInit and one unreachable GL call reference.
 	# The cov run also records the full per-vblank guest record (VSG5, the same as gate): a coverage reference counts only when
-	# that record equals the gate run's, vblank for vblank (abcmp.py --refcheck; Docs/TEST_METHOD_DESIGN.md, "What PROVEN requires").
+	# that record equals the gate run's, vblank for vblank (abcmp.py --refcheck; Docs/testing/TEST_METHOD_DESIGN.md, "What PROVEN requires").
 	cov)   PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_GATE=1 -DPERF_PROF_COV=1 -fsanitize-coverage=trace-pc -fno-lto -g1"
 	       MAKE_EXTRA=("EXTRA_LIBS=-lzstd -llzma -lzlibstatic") ;;
 	# pmc: light plus Broadway's performance counters, for a hardware session.
@@ -194,7 +194,7 @@ case "${PROBES:-all}" in
 	# 501390). The normal build reads stale=0 there and on bm_trace.txt in both GxMask modes
 	# (2026-10-21); the expected split follows upload_semi_flag(), so keep the two in step.
 	texcheck) PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_GPUSPLIT=1 -DPERF_PROF_GTE=1 -DPERF_PROF_SPU=1 -DPERF_PROF_TEXCHECK=1" ;;
-	# play: a debug build to play with on a real console (Docs/DEBUG_PLAY.md). light without the
+	# play: a debug build to play with on a real console (Docs/guide/DEBUG_PLAY.md). light without the
 	# per-vblank RAM hash (vsig), no on-screen debug text (the -U come after the Makefile's -D),
 	# and the logs in sd:/wiistation/debuglogs/, written by the heartbeat thread
 	# (src/wii/play_log.c). Its own output and objects: build/WiiSXRX_play.dol, build/play/.

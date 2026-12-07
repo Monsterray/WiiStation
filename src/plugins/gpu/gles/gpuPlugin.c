@@ -524,7 +524,7 @@ if (ogx_tex_alloc_failed)
   PERF_INC(ogx_tex_flush);
  }
 
-/* GxMask changed in the menu (Docs/STP_BIT15.md): the cached textures were split for the
+/* GxMask changed in the menu (Docs/reference/STP_BIT15.md): the cached textures were split for the
  * other mode (exact splits every texture by STP; the heuristic only semi-transparent ones) */
 {
  extern char gxMask;

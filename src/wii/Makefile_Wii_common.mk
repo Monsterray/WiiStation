@@ -70,7 +70,7 @@ GPU = Soft
 #---------------------------------------------------------------------------------
 TARGET		:=	$(WS_TARGET)$(OGC_SUFFIX)
 BUILD		:=	$(WS_BUILD_DIR)$(OGC_SUFFIX)
-# Relative to this folder (src/wii); Docs/SOURCE_LAYOUT.md says what lives where. The card's
+# Relative to this folder (src/wii); Docs/reference/SOURCE_LAYOUT.md says what lives where. The card's
 # lang/ and fonts/ folders (release/sd) are here for the files built into the DOL: every .lang,
 # and En.dat only (FONTFILES below).
 SOURCES		:=	../../release/sd/wiistation/lang ../../release/sd/wiistation/fonts \
@@ -286,7 +286,7 @@ $(filter rc_%.o aes.o,$(OFILES)): CFLAGS += -Dmalloc=ws_rc_malloc -Dcalloc=ws_rc
 # The files that define -Wl,--wrap functions (__wrap_IOS_*, __wrap_wiiuse_set_leds, the VIDEO
 # and exception wraps) are kept out of LTO: GCC's LTO and --wrap do not mix reliably. With them
 # in, a few KB of unrelated code (5.17.0's clock learning) made the bench Wii's first SD ioctl
-# never return at start-up, every time; Dolphin never showed it (2026-10-24, Docs/PARKED_BUGS.md).
+# never return at start-up, every time; Dolphin never showed it (2026-10-24, Docs/plans/PARKED_BUGS.md).
 $(filter hb_probe.o ogc_compat.o wpad_leds.o ws_crash.o,$(OFILES)): CFLAGS += -fno-lto
 $(filter rc_%.o aes.o achievements_official.o ra_transport.o,$(OFILES)): CFLAGS += -DRC_CLIENT_SUPPORTS_HASH -DRC_HASH_NO_ROM -DRC_HASH_NO_ZIP -DRC_HASH_NO_ENCRYPTED
 

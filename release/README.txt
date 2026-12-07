@@ -160,7 +160,7 @@ LATER UPDATES BY:
 
 WiiStation CHANGE LOG:
 Ver 6.0.0 (2026-11-09), the first GitHub release. What changed for players, how to upgrade and the known
-issues: Docs/RELEASE_NOTES_6.0.0.md (https://github.com/Monsterray/WiiStation/releases).
+issues: Docs/guide/RELEASE_NOTES_6.0.0.md (https://github.com/Monsterray/WiiStation/releases).
 * The menu was rebuilt on shared pages; the achievement system (Local, Official in Casual,
   Custom, the book, unlock pictures, local Mii leaderboards) ships.
 * Players start empty: Mii seats are no longer remembered between starts. An amber dot on
@@ -336,7 +336,7 @@ Ver 5.17.0 (2026-10-24):
   sets, earned online with your RetroAchievements account (Casual; Hardcore
   needs RetroAchievements' approval first). The disc is identified the way
   RetroAchievements does it, from every format WiiStation boots (CUE/BIN, ISO,
-  CCD, MDS, TOC, CBN, CHD, PBP). Setup: Docs/ACHIEVEMENTS.md, "Official login"
+  CCD, MDS, TOC, CBN, CHD, PBP). Setup: Docs/reference/ACHIEVEMENTS.md, "Official login"
   (an account file, a certificate bundle and a random seed on the SD card).
   Unlocks made offline wait and are sent when the connection is back.
 * Achievements: an unlock shows a PlayStation-style card for 5 s with the
@@ -421,7 +421,7 @@ Ver 5.16.0 (2026-10-20):
   L1 R1 L2 R2, 9 Select, 10 Start, 11 L3, 12 R3, the hat as the D-pad, X/Y and
   Z/Rz or Rx/Ry as the sticks). Old controller inis work as before.
 * Controller inis can name any input: KeyL3=Button11, KeyUp=HatUp,
-  KeyL2=AxisZ+, StickX=AxisRz, or the old byte,mask (Docs/CONTROLLER_TESTING.md
+  KeyL2=AxisZ+, StickX=AxisRz, or the old byte,mask (Docs/testing/CONTROLLER_TESTING.md
   section 7). New keys KeyL3 and KeyR3; the DualShock 3/4 and Logitech Dual
   Action / RumblePad 2 inis now have L3 and R3.
 * Configure Buttons for a USB pad offers L3, R3 and every input of the pad by
@@ -806,7 +806,7 @@ Ver 5.2.0 (2026-10-01):
 * Fixed two emulator crashes on unusual I/O accesses (unaligned words to
   hardware registers, 8/16-bit cache-control accesses).
 * HLE BIOS printf: field flags (%-10s) and signed %d.
-* Docs/ACCURACY.md: measured differences from a real PS1, and the plan for
+* Docs/plans/ACCURACY.md: measured differences from a real PS1, and the plan for
   a Fast and an Accurate option.
 
 Ver 5.1.0 (2026-10-01):
