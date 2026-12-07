@@ -1,8 +1,8 @@
-# BIOS picker -- plan (recorded 2026-12-06, not started)
+# BIOS picker -- plan (recorded 2026-12-06)
 
-## Status (checked 2026-12-06 against develop 4ce29524)
+## Status (checked 2026-12-06 against try/ui-tidy a3212fd4)
 
-Done 0 / partly 0 / open 4 / dropped 0.
+Done 1 / partly 0 / open 3 / dropped 0.
 
 Monty had never heard of this code (2026-12-06). It is not a menu. It is a function that picks the
 BIOS file when a game loads. This plan records it so it is not forgotten, and lists what to fix.
@@ -34,7 +34,7 @@ The ISO Info page shows the chosen file (`src/ui/menu/RomInfo.cpp`, from the `bi
 
 ## Steps
 
-- Step 1 [open]: move the file to `src/wii/`. This is step 2 of the src/ui cleanup.
+- Step 1 [done a3212fd4]: move the file to `src/wii/`. This is step 2 of the src/ui cleanup.
 - Step 2 [open]: pick the BIOS by disc region (J, U or E) with stated fallbacks, and set
   `biosFileName` for every result. Add a host test that uses a fake BIOS folder.
 - Step 3 [open]: write the choice and the reason to the debug log. Show on ISO Info when the BIOS
