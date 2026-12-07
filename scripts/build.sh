@@ -232,6 +232,20 @@ if [ -n "$OBJ_DIR" ] && [ -d "$OBJ_DIR" ] && [ "$(cat "$OBJ_DIR/.toolchain" 2>/d
 	echo "toolchain changed since $OBJ_DIR was built -- rebuilding its objects"
 	find "$OBJ_DIR" -name '*.o' -delete
 fi
+# A source file that moved to another folder leaves a .d file whose first prerequisite is the old
+# path, and make stops with "No rule to make target" (gui2/ -> src/wii and src/ui/i18n, 2026-12-06).
+# Drop each .d whose source is gone, and its object, so make builds the object from the new place.
+# One awk for every .d: a fork per file costs seconds in MSYS.
+if [ -n "$OBJ_DIR" ] && [ -d "$OBJ_DIR" ]; then
+	awk 'FNR == 1 { t = $0; sub(/^[^:]*: */, "", t); sub(/ *\\$/, "", t); if (t != "") { split(t, a, " "); print FILENAME "\t" a[1]; nextfile } next }
+	     FNR == 2 { split($0, a, " "); print FILENAME "\t" a[1]; nextfile }' "$OBJ_DIR"/*.d 2>/dev/null |
+	while IFS=$'\t' read -r dep src; do
+		if [ -n "$src" ] && [ ! -e "$src" ]; then
+			echo "$src is gone -- rebuilding $(basename "${dep%.d}").o"
+			rm -f "$dep" "${dep%.d}.o"
+		fi
+	done || true   # no .d yet: awk fails on the unexpanded glob (set -e, pipefail)
+fi
 # The profiling OpenGX takes the same gates, and the debug and play builds share it: its own
 # stamp, so switching between them rebuilds it.
 OGX_STAMP="$DEPS_ROOT/opengx/obj_prof.defines"
