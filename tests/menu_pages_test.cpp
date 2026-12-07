@@ -33,37 +33,7 @@ void Func_Screenshot() {}
 void Func_AchievementsList() {}
 
 /* the hooks the Settings tables name */
-void Func_PluginsPage(void) {}
-void Func_AchievementsPage(void) {}
-void Func_MemoryPage(void) {}
-void Func_AdvGfxPage(void) {}
-void Func_AdvancedSound(void) {}
-void Func_BiosSelectHLE(void) {}
-void Func_BiosSelectSD(void) {}
-void Func_BiosSelectUSB(void) {}
-void Func_BiosSelectDVD(void) {}
-void Func_ExecuteBios(void) {}
-void Func_SaveSettingsSD(void) {}
-void Func_SaveSettingsUSB(void) {}
-void Func_SaveSettingsSeparately(void) {}
-void Func_LoadSettingsSD(void) {}
-void Func_LoadSettingsUSB(void) {}
-void Func_LoadSettingsGame(void) {}
-void Func_SelectLanguage(void) {}
-void Func_FrameRateCycle(void) {}
-void Func_ForceNTSC(void) {}
-void Func_ConfigureInput(void) {}
-void Func_ConfigureButtons(void) {}
-void Func_SaveButtonsSD(void) {}
-void Func_SaveButtonsUSB(void) {}
-void Func_ToggleXa(void) {}
-void Func_ToggleCdda(void) {}
-void Func_SoundSyncOff(void) {}
-void Func_SoundSyncTempo(void) {}
-void Func_SoundSyncRate(void) {}
-void Func_CardType1(void) {}
-void Func_CardType2(void) {}
-void Func_UsbPadTest(void) {}
+void settingsClick(int) {}
 bool litXa(void) { return false; }
 bool litCdda(void) { return false; }
 bool litSyncOff(void) { return false; }

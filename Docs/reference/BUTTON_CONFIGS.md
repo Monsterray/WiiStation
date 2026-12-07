@@ -41,7 +41,7 @@ The names come from `src/wii/buttonfiles.c`. The identifiers are in each driver'
 | Action | Code | What it copies | Disk |
 |---|---|---|---|
 | Configure Buttons, Save (any slot) | `Func_SaveConfig` (ConfigureButtonsFrame.cpp) | Live mapping to the chosen slot in RAM, then `saveAllButtonConfigs` | Yes: all slot files and the Game file |
-| Settings, Save Configs: SD or USB | `Func_SaveButtonsSD`, `Func_SaveButtonsUSB` (SettingsFrame.cpp) | Calls `saveAllButtonConfigs`, same as Save | Yes: all slot files and the Game file |
+| Settings, Save Configs: SD or USB | `settingsClick` SA_SAVE_BUTTONS_SD, SA_SAVE_BUTTONS_USB (SettingsFrame.cpp) | Calls `saveAllButtonConfigs`, same as Save | Yes: all slot files and the Game file |
 | One writer | `saveButtonConfigs` (GamecubeMain.cpp) | Every slot of every type, then the Game file | Yes |
 | Load | `Func_LoadConfig` | Slot (or Game slot) to the live mapping | No |
 | Restore Default | `Func_DefaultConfig` | Built-in mapping to the live mapping | No |
@@ -174,7 +174,7 @@ The Wii's file calls (GamecubeMain.cpp) are not covered. They need the hardware 
   `loadControllerMapping` (508), boot calls (660, 679), `writeGameButtons` (1222), `saveButtonConfigs`
   (1242), `openGameButtons` (1269), `loadGameButtons` (1288), reload in `loadSeparatelySetting` (1364).
 - `src/ui/menu/ConfigureButtonsFrame.cpp`: `saveAllButtonConfigs` (813), `Func_SaveConfig` (831).
-- `src/ui/menu/SettingsFrame.cpp`: `Func_SaveButtonsSD` (1679), `Func_SaveButtonsUSB` (1684),
+- `src/ui/menu/SettingsFrame.cpp`: `settingsClick` (SA_SAVE_BUTTONS_SD, SA_SAVE_BUTTONS_USB),
   `Func_ToggleButtonLoad` (1694).
 - `src/wii/PlugPAD.c`: `load_configurations` (457; the Auto copy at 478), `write_slot` (492),
   `save_configurations` (522), `save_game_slot` (538).

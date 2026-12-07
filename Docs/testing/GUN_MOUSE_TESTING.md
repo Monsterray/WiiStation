@@ -46,7 +46,7 @@ Nothing is stored per type, so switching loses nothing, but these limits follow 
   mouse is changed for the pad too.
 - A per-game settings file holds `LightGun`, `GunReticle` and `PadLightgunN` like any other
   setting. In 5.13.1 such files were saved as `.cfg` and read as `.ini`; that is being fixed
-  separately (`Func_SaveSettingsSeparately`). Until it is, a gun set for one game only does not
+  separately (`saveGameSettings`, SettingsFrame.cpp). Until it is, a gun set for one game only does not
   come back.
 
 ## 2. Settings for every test

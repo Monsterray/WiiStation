@@ -22,7 +22,7 @@
  * The five Settings tabs. Each tab is a table of rows and buttons (pages/SettingsPages.h) bound to the
  * settings by key; every setting label and choice comes from the settings table (GamecubeMain.cpp).
  * This file builds the engine page from a tab, shows it on the page view (MenuPageView.h), runs a click
- * (a generic write of the setting, or the button's own function) and holds the functions the buttons name.
+ * (a generic write of the setting, or the button's own action: settingsClick, by the id the table names).
  */
 
 #include <sys/stat.h>
@@ -36,6 +36,7 @@
 #include "../../wii/ws_paths.h"	/* WS_ROOT, WS_SUB_SETTINGS_INI, ws_dev_pathf */
 #include "SettingsFrame.h"
 #include "OptionsFrame.h"
+#include "UsbPadTestFrame.h"	/* Func_UsbPadTest */
 #include "MenuEngine.h"	/* before Button.h: its include guard is BUTTON_H, a name the engine uses */
 #include "pages/SettingsPages.h"
 #include "../libgui/Button.h"
@@ -362,15 +363,6 @@ static void tryBios(int device, const char *missing)
 	setBiosDevice(device);
 }
 
-void Func_BiosSelectHLE() { setBiosDevice(BIOSDEVICE_HLE); }
-void Func_BiosSelectSD()  { tryBios(BIOSDEVICE_SD, "BIOS not found on SD"); }
-void Func_BiosSelectUSB() { tryBios(BIOSDEVICE_USB, "BIOS not found on USB"); }
-
-void Func_BiosSelectDVD()
-{
-  	menu::MessageBox::getInstance().setMessage("DVD BIOS not implemented");
-}
-
 bool executedBios = false;
 bool executingBios = false;
 void biosFileInit();
@@ -414,7 +406,8 @@ void Func_ExecuteBios()
 	continueRemovalThread();
 }
 
-void Func_SelectLanguage()
+/* The next language that has its font file on SD or USB, English after the last. */
+static void selectLanguage(void)
 {
     FILE* fontFile = NULL;
     do
@@ -468,16 +461,13 @@ static void saveSettingsTo(bool usb)
 	menu::MessageBox::getInstance().setMessage(usb ? "Error saving settings to USB" : "Error saving settings to SD");
 }
 
-void Func_SaveSettingsSD()  { saveSettingsTo(false); }
-void Func_SaveSettingsUSB() { saveSettingsTo(true); }
-
 /* Save the settings for the game that is loaded, to <device>:/wiistation/settings/<CdromId>.ini:
  * only the settings that differ from settings.ini (writeGameConfig, GamecubeMain.cpp). The game
  * reads settings.ini, then this file on top, each time it starts. USB is used when it has the
  * settings folder, otherwise SD; ws_mkdirs creates the folder. */
 extern int writeGameConfig(FILE* f);
 
-void Func_SaveSettingsSeparately()
+static void saveGameSettings(void)
 {
 	struct stat s;
 	char settingPathBuf[64], msg[64];
@@ -517,7 +507,7 @@ void SetFrameLimit()
 
 /* The Frame Rate cycle: Auto, PS1, TV, Unlimited, then Auto again. The stored values are the
  * FRAMERATE_ numbers, so the order is written out here. */
-void Func_FrameRateCycle()
+static void frameRateCycle(void)
 {
 	static const char order[] = { FRAMERATE_AUTO, FRAMERATE_PS1, FRAMERATE_TV, FRAMERATE_UNLIMITED };
 	int i = 0;
@@ -547,7 +537,7 @@ void applyBilinear(void)
 
 void applyInterpolation(void) { setSpuInterpolation(spuInterpolation); }
 
-void Func_ForceNTSC()
+static void forceNtscToggle(void)
 {
 	long oldPsxType = Config.PsxType;
 	if(forceNTSC == FORCENTSC_ENABLE)
@@ -572,41 +562,6 @@ void Func_ForceNTSC()
 
 		SetFrameLimit();
 	}
-}
-
-void Func_ConfigureInput()
-{
-	pMenuContext->setActiveFrame(MenuContext::FRAME_CONFIGUREINPUT,ConfigureInputFrame::SUBMENU_REINIT);
-}
-
-void Func_ConfigureButtons()
-{
-	pMenuContext->setActiveFrame(MenuContext::FRAME_CONFIGUREBUTTONS,ConfigureButtonsFrame::SUBMENU_PSX_PADNONE);
-}
-
-void Func_AdvancedSound()
-{
-	pMenuContext->setActiveFrame(MenuContext::FRAME_OPTIONS, OptionsFrame::PAGE_SOUND);
-}
-
-void Func_PluginsPage()
-{
-	pMenuContext->setActiveFrame(MenuContext::FRAME_OPTIONS, OptionsFrame::PAGE_PLUGINS);
-}
-
-void Func_AdvGfxPage()
-{
-	pMenuContext->setActiveFrame(MenuContext::FRAME_OPTIONS, OptionsFrame::PAGE_ADVGFX);
-}
-
-void Func_MemoryPage()
-{
-	pMenuContext->setActiveFrame(MenuContext::FRAME_OPTIONS, OptionsFrame::PAGE_MEMORY);
-}
-
-void Func_AchievementsPage()
-{
-	pMenuContext->setActiveFrame(MenuContext::FRAME_OPTIONS, OptionsFrame::PAGE_ACHIEVEMENTS);
 }
 
 /* Called once when the Plugins page is left, with the pair the user settled on. Switching
@@ -664,38 +619,13 @@ static void cardTypeCycle(int card)
 	if (next) memCardFile[card] = (next == 1) ? MEMCARDFILE_SHARED : MEMCARDFILE_PER_GAME;
 }
 
-void Func_CardType1() { cardTypeCycle(0); }
-void Func_CardType2() { cardTypeCycle(1); }
-
 /* Save Button Configs: the device choice. Each row writes every button file to its device, the
  * same as Configure Buttons' Save, and sets the device that Save uses from now on. */
 void saveAllButtonConfigs(const char* dev, bool fade);   /* ConfigureButtonsFrame.cpp */
 
-void Func_SaveButtonsSD()
-{
-	saveAllButtonConfigs("sd", false);
-}
-
-void Func_SaveButtonsUSB()
-{
-	saveAllButtonConfigs("usb", false);
-}
-
 /* The Audio tab's Enable row: one toggle per sound source, lit when that source plays.
  * The settings file keeps the historical "Audio" / "DisableXa" / "DisableCdda" keys and
- * Config.Xa/Config.Cdda keep their inverted sense, so each toggle writes both. */
-void Func_ToggleXa()
-{
-	int on = (Config.Xa == XA_DISABLE);          // was muted -> turn it on
-	Config.Xa = xaDisabled = on ? XA_ENABLE : XA_DISABLE;
-}
-
-void Func_ToggleCdda()
-{
-	int on = (Config.Cdda == CDDA_DISABLE);
-	Config.Cdda = cddaDisabled = on ? CDDA_ENABLE : CDDA_DISABLE;
-}
-
+ * Config.Xa/Config.Cdda keep their inverted sense, so each toggle writes both (settingsClick). */
 bool litXa(void)   { return Config.Xa != XA_DISABLE; }
 bool litCdda(void) { return Config.Cdda != CDDA_DISABLE; }
 
@@ -709,9 +639,6 @@ static void soundSyncSelect(int which)
 	soundRateControl = (which == 2) ? SOUND_RATE_CONTROL_ON : SOUND_RATE_CONTROL_OFF;
 	setSpuTempo(soundTempo);
 }
-void Func_SoundSyncOff()   { soundSyncSelect(0); }
-void Func_SoundSyncTempo() { soundSyncSelect(1); }
-void Func_SoundSyncRate()  { soundSyncSelect(2); }
 
 bool litSyncRate(void)  { return soundRateControl != 0; }
 bool litSyncTempo(void) { return !soundRateControl && soundTempo; }
@@ -758,9 +685,53 @@ static void loadSettingsFrom(const char *dev, const char *loaded, const char *mi
 	menu::MessageBox::getInstance().setMessage(msg);
 }
 
-void Func_LoadSettingsSD()   { loadSettingsFrom("sd", "Loaded settings from SD", "No settings file on SD"); }
-void Func_LoadSettingsUSB()  { loadSettingsFrom("usb", "Loaded settings from USB", "No settings file on USB"); }
-void Func_LoadSettingsGame() { loadSettingsFrom(NULL, "Loaded this game's settings", "No settings file for this game"); }
+static void openFrame(int frame, int submenu)
+{
+	pMenuContext->setActiveFrame(frame, submenu);
+}
+
+/* A click on a button with its own action (the tables' setAct<id>, pages/SettingsPages.h). */
+void settingsClick(int id)
+{
+	switch (id)
+	{
+	case SA_PLUGINS_PAGE:		openFrame(MenuContext::FRAME_OPTIONS, OptionsFrame::PAGE_PLUGINS); break;
+	case SA_ACHIEVEMENTS_PAGE:	openFrame(MenuContext::FRAME_OPTIONS, OptionsFrame::PAGE_ACHIEVEMENTS); break;
+	case SA_MEMORY_PAGE:		openFrame(MenuContext::FRAME_OPTIONS, OptionsFrame::PAGE_MEMORY); break;
+	case SA_ADV_GFX_PAGE:		openFrame(MenuContext::FRAME_OPTIONS, OptionsFrame::PAGE_ADVGFX); break;
+	case SA_ADVANCED_SOUND:		openFrame(MenuContext::FRAME_OPTIONS, OptionsFrame::PAGE_SOUND); break;
+	case SA_CONFIGURE_INPUT:	openFrame(MenuContext::FRAME_CONFIGUREINPUT, ConfigureInputFrame::SUBMENU_REINIT); break;
+	case SA_CONFIGURE_BUTTONS:	openFrame(MenuContext::FRAME_CONFIGUREBUTTONS, ConfigureButtonsFrame::SUBMENU_PSX_PADNONE); break;
+	case SA_BIOS_HLE:			setBiosDevice(BIOSDEVICE_HLE); break;
+	case SA_BIOS_SD:			tryBios(BIOSDEVICE_SD, "BIOS not found on SD"); break;
+	case SA_BIOS_USB:			tryBios(BIOSDEVICE_USB, "BIOS not found on USB"); break;
+	case SA_BIOS_DVD:			menu::MessageBox::getInstance().setMessage("DVD BIOS not implemented"); break;
+	case SA_EXECUTE_BIOS:		Func_ExecuteBios(); break;
+	case SA_SAVE_SETTINGS_SD:	saveSettingsTo(false); break;
+	case SA_SAVE_SETTINGS_USB:	saveSettingsTo(true); break;
+	case SA_SAVE_SETTINGS_GAME:	saveGameSettings(); break;
+	case SA_LOAD_SETTINGS_SD:	loadSettingsFrom("sd", "Loaded settings from SD", "No settings file on SD"); break;
+	case SA_LOAD_SETTINGS_USB:	loadSettingsFrom("usb", "Loaded settings from USB", "No settings file on USB"); break;
+	case SA_LOAD_SETTINGS_GAME:	loadSettingsFrom(NULL, "Loaded this game's settings", "No settings file for this game"); break;
+	case SA_LANGUAGE:			selectLanguage(); break;
+	case SA_FRAME_RATE:			frameRateCycle(); break;
+	case SA_FORCE_NTSC:			forceNtscToggle(); break;
+	case SA_SAVE_BUTTONS_SD:	saveAllButtonConfigs("sd", false); break;
+	case SA_SAVE_BUTTONS_USB:	saveAllButtonConfigs("usb", false); break;
+	case SA_TOGGLE_XA:			/* was muted -> turn it on */
+		Config.Xa = xaDisabled = Config.Xa == XA_DISABLE ? XA_ENABLE : XA_DISABLE;
+		break;
+	case SA_TOGGLE_CDDA:
+		Config.Cdda = cddaDisabled = Config.Cdda == CDDA_DISABLE ? CDDA_ENABLE : CDDA_DISABLE;
+		break;
+	case SA_SYNC_OFF:			soundSyncSelect(0); break;
+	case SA_SYNC_TEMPO:			soundSyncSelect(1); break;
+	case SA_SYNC_RATE:			soundSyncSelect(2); break;
+	case SA_CARD_TYPE1:			cardTypeCycle(0); break;
+	case SA_CARD_TYPE2:			cardTypeCycle(1); break;
+	case SA_USB_PAD_TEST:		Func_UsbPadTest(); break;
+	}
+}
 
 /* Press one Settings button from a script (autoinput.txt "menuclick <name> <n>", see PadWiiSX.c).
  * Nothing else in an unattended run can reach a menu button: the menu reads the pads

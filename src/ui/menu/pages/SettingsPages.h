@@ -78,38 +78,22 @@ struct SetSeg
 #define SEG_ACT_GAME(name, text, act)	{ name, NULL, SEGV_GAME, text, NULL, act, NULL, NULL }
 #define SEG_PICK(name, text, act, lit)	{ name, NULL, 0, text, NULL, act, lit, NULL }
 
-/* The hooks the tables name. Defined in SettingsFrame.cpp; the host test defines empty ones. */
-void Func_PluginsPage(void);
-void Func_AchievementsPage(void);
-void Func_MemoryPage(void);
-void Func_AdvGfxPage(void);
-void Func_AdvancedSound(void);
-void Func_BiosSelectHLE(void);
-void Func_BiosSelectSD(void);
-void Func_BiosSelectUSB(void);
-void Func_BiosSelectDVD(void);
-void Func_ExecuteBios(void);
-void Func_SaveSettingsSD(void);
-void Func_SaveSettingsUSB(void);
-void Func_SaveSettingsSeparately(void);
-void Func_LoadSettingsSD(void);
-void Func_LoadSettingsUSB(void);
-void Func_LoadSettingsGame(void);
-void Func_SelectLanguage(void);
-void Func_FrameRateCycle(void);
-void Func_ForceNTSC(void);
-void Func_ConfigureInput(void);
-void Func_ConfigureButtons(void);
-void Func_SaveButtonsSD(void);
-void Func_SaveButtonsUSB(void);
-void Func_ToggleXa(void);
-void Func_ToggleCdda(void);
-void Func_SoundSyncOff(void);
-void Func_SoundSyncTempo(void);
-void Func_SoundSyncRate(void);
-void Func_CardType1(void);
-void Func_CardType2(void);
-void Func_UsbPadTest(void);
+/* The actions the tables name, by id: settingsClick(id) runs one (SettingsFrame.cpp; the host test defines an
+ * empty one). setAct<id> is the act function of a segment. */
+enum SetActId
+{
+	SA_PLUGINS_PAGE, SA_ACHIEVEMENTS_PAGE, SA_MEMORY_PAGE, SA_ADV_GFX_PAGE, SA_ADVANCED_SOUND,
+	SA_BIOS_HLE, SA_BIOS_SD, SA_BIOS_USB, SA_BIOS_DVD, SA_EXECUTE_BIOS,
+	SA_SAVE_SETTINGS_SD, SA_SAVE_SETTINGS_USB, SA_SAVE_SETTINGS_GAME,
+	SA_LOAD_SETTINGS_SD, SA_LOAD_SETTINGS_USB, SA_LOAD_SETTINGS_GAME,
+	SA_LANGUAGE, SA_FRAME_RATE, SA_FORCE_NTSC,
+	SA_CONFIGURE_INPUT, SA_CONFIGURE_BUTTONS, SA_SAVE_BUTTONS_SD, SA_SAVE_BUTTONS_USB,
+	SA_TOGGLE_XA, SA_TOGGLE_CDDA, SA_SYNC_OFF, SA_SYNC_TEMPO, SA_SYNC_RATE,
+	SA_CARD_TYPE1, SA_CARD_TYPE2, SA_USB_PAD_TEST
+};
+void settingsClick(int id);
+template<int ID> void setAct(void) { settingsClick(ID); }
+
 bool litXa(void);
 bool litCdda(void);
 bool litSyncOff(void);
@@ -147,32 +131,32 @@ struct SetRow
  * Save Settings, Load Settings, Select Language. This Game is drawn always, inactive with no game loaded. */
 static const SetRow GEN_ROWS[] =
 {
-	{ eng::ROW_BUTTONS, NULL, { SEG_ACT("AdvancedPages", "Advanced", Func_PluginsPage),
-	                            SEG_ACT("AchievementsPage", "Achievements", Func_AchievementsPage),
-	                            SEG_ACT("MemoryPage", "Memory", Func_MemoryPage) } },
-	{ eng::ROW_CHOICE, NULL, { SEG_SET_ACT("BiosDevice", BIOSDEVICE_HLE, Func_BiosSelectHLE),
-	                           SEG_SET_ACT("BiosDevice", BIOSDEVICE_SD, Func_BiosSelectSD),
-	                           SEG_SET_ACT("BiosDevice", BIOSDEVICE_USB, Func_BiosSelectUSB),
-	                           SEG_ACT("BiosDvd", "DVD", Func_BiosSelectDVD) } },
+	{ eng::ROW_BUTTONS, NULL, { SEG_ACT("AdvancedPages", "Advanced", setAct<SA_PLUGINS_PAGE>),
+	                            SEG_ACT("AchievementsPage", "Achievements", setAct<SA_ACHIEVEMENTS_PAGE>),
+	                            SEG_ACT("MemoryPage", "Memory", setAct<SA_MEMORY_PAGE>) } },
+	{ eng::ROW_CHOICE, NULL, { SEG_SET_ACT("BiosDevice", BIOSDEVICE_HLE, setAct<SA_BIOS_HLE>),
+	                           SEG_SET_ACT("BiosDevice", BIOSDEVICE_SD, setAct<SA_BIOS_SD>),
+	                           SEG_SET_ACT("BiosDevice", BIOSDEVICE_USB, setAct<SA_BIOS_USB>),
+	                           SEG_ACT("BiosDvd", "DVD", setAct<SA_BIOS_DVD>) } },
 	{ eng::ROW_CHOICE, NULL, { SEG_SET("BootThruBios", BOOTTHRUBIOS_NO), SEG_SET("BootThruBios", BOOTTHRUBIOS_YES),
-	                           SEG_ACT("ExecuteBios", "Execute BIOS", Func_ExecuteBios) }, 1, false, NULL, { "Boot Through BIOS: runs the BIOS start screen before a game (not HLE).", "Execute BIOS: ends the game, starts the BIOS shell. Needs a BIOS file." } },
-	{ eng::ROW_BUTTONS, "Save Settings", { SEG_ACT("SaveSettingsSD", "SD", Func_SaveSettingsSD),
-	                                       SEG_ACT("SaveSettingsUSB", "USB", Func_SaveSettingsUSB),
-	                                       SEG_ACT_GAME("SaveSettingsGame", "This Game", Func_SaveSettingsSeparately) } },
-	{ eng::ROW_BUTTONS, "Load Settings", { SEG_ACT("LoadSettingsSD", "SD", Func_LoadSettingsSD),
-	                                       SEG_ACT("LoadSettingsUSB", "USB", Func_LoadSettingsUSB),
-	                                       SEG_ACT_GAME("LoadSettingsGame", "This Game", Func_LoadSettingsGame) } },
-	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE_ACT("lang", Func_SelectLanguage) } },
+	                           SEG_ACT("ExecuteBios", "Execute BIOS", setAct<SA_EXECUTE_BIOS>) }, 1, false, NULL, { "Boot Through BIOS: runs the BIOS start screen before a game (not HLE).", "Execute BIOS: ends the game, starts the BIOS shell. Needs a BIOS file." } },
+	{ eng::ROW_BUTTONS, "Save Settings", { SEG_ACT("SaveSettingsSD", "SD", setAct<SA_SAVE_SETTINGS_SD>),
+	                                       SEG_ACT("SaveSettingsUSB", "USB", setAct<SA_SAVE_SETTINGS_USB>),
+	                                       SEG_ACT_GAME("SaveSettingsGame", "This Game", setAct<SA_SAVE_SETTINGS_GAME>) } },
+	{ eng::ROW_BUTTONS, "Load Settings", { SEG_ACT("LoadSettingsSD", "SD", setAct<SA_LOAD_SETTINGS_SD>),
+	                                       SEG_ACT("LoadSettingsUSB", "USB", setAct<SA_LOAD_SETTINGS_USB>),
+	                                       SEG_ACT_GAME("LoadSettingsGame", "This Game", setAct<SA_LOAD_SETTINGS_GAME>) } },
+	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE_ACT("lang", setAct<SA_LANGUAGE>) } },
 };
 
 /* The Video and Input tabs are on the menu standard too. */
 static const SetRow VID_ROWS[] =
 {
-	{ eng::ROW_BUTTONS, NULL, { SEG_ACT("AdvancedGraphics", "Advanced", Func_AdvGfxPage) } },
+	{ eng::ROW_BUTTONS, NULL, { SEG_ACT("AdvancedGraphics", "Advanced", setAct<SA_ADV_GFX_PAGE>) } },
 	{ eng::ROW_CHOICE, NULL, { SEG_SET("ScreenMode", SCREENMODE_4x3), SEG_SET("ScreenMode", SCREENMODE_16x9),
 	                           SEG_SET("ScreenMode", SCREENMODE_16x9_PILLARBOX) } },
 	{ eng::ROW_BUTTONS, "Display", { SEG_FLAG("Interlaced"), SEG_FLAG_THEN("TVMode", applyOriginalMode) }, 0, false, NULL, { "Interlaced: 480-line pictures drawn one field at a time.", "240p: pictures of 288 lines or fewer show at 240p, on resume." } },
-	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE_ACT("FrameRate", Func_FrameRateCycle), SEG_FLAG_ACT("ForceNTSC", Func_ForceNTSC, NULL) } },
+	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE_ACT("FrameRate", setAct<SA_FRAME_RATE>), SEG_FLAG_ACT("ForceNTSC", setAct<SA_FORCE_NTSC>, NULL) } },
 	{ eng::ROW_CHOICE, "Filters", { SEG_SET_AS_THEN("BilinearFilter", BILINEARFILTER_DISABLE, "Off", applyBilinear),
 	                                SEG_SET_THEN("BilinearFilter", BILINEARFILTER_NEAR, applyBilinear),
 	                                SEG_SET_THEN("BilinearFilter", BILINEARFILTER_ENABLE, applyBilinear),
@@ -182,28 +166,28 @@ static const SetRow VID_ROWS[] =
 
 static const SetRow INP_ROWS[] =
 {
-	{ eng::ROW_BUTTONS, NULL, { SEG_ACT("ConfigureInput", "Configure Input", Func_ConfigureInput),
-	                            SEG_ACT("ConfigureButtons", "Configure Buttons", Func_ConfigureButtons) } },
+	{ eng::ROW_BUTTONS, NULL, { SEG_ACT("ConfigureInput", "Configure Input", setAct<SA_CONFIGURE_INPUT>),
+	                            SEG_ACT("ConfigureButtons", "Configure Buttons", setAct<SA_CONFIGURE_BUTTONS>) } },
 	/* Five pad types do not fit a Choice row (eng::MAX_SLOTS 4): one button steps through them. The help is the option's own. */
 	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE("ControllerType") } },
 	{ eng::ROW_CHOICE, NULL, { SEG_SET("RumbleEnabled", RUMBLE_DISABLE), SEG_SET("RumbleEnabled", RUMBLE_ENABLE) } },
 	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE("LightGun") } },
 	/* Auto Load Slot's cycle and the Instant Trigger flag share a row, as Frame Rate and NTSC do on Video (the page holds 6 rows) */
 	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE("LoadButtonSlot"), SEG_FLAG("InstantTrigger") } },
-	{ eng::ROW_CHOICE, "Save Configs", { SEG_ACT("SaveButtonsSD", "SD", Func_SaveButtonsSD),
-	                                     SEG_ACT("SaveButtonsUSB", "USB", Func_SaveButtonsUSB) }, 0, true },	/* two segments that touch; actions, so none is lit */
+	{ eng::ROW_CHOICE, "Save Configs", { SEG_ACT("SaveButtonsSD", "SD", setAct<SA_SAVE_BUTTONS_SD>),
+	                                     SEG_ACT("SaveButtonsUSB", "USB", setAct<SA_SAVE_BUTTONS_USB>) }, 0, true },	/* two segments that touch; actions, so none is lit */
 };
 
 static const SetRow AUD_ROWS[] =
 {
-	{ eng::ROW_BUTTONS, NULL, { SEG_ACT("AdvancedSound", "Advanced", Func_AdvancedSound) } },
+	{ eng::ROW_BUTTONS, NULL, { SEG_ACT("AdvancedSound", "Advanced", setAct<SA_ADVANCED_SOUND>) } },
 	/* The file keeps the historical "DisableXa" / "DisableCdda" keys (an inverted sense), so those two lit and click by hook. */
-	{ eng::ROW_BUTTONS, "Enable", { SEG_FLAG("Audio"), SEG_FLAG_ACT("DisableXa", Func_ToggleXa, litXa),
-	                                SEG_FLAG_ACT("DisableCdda", Func_ToggleCdda, litCdda) }, 0, false, NULL, { "Audio: all sound. XA: the disc's speech and music streams.", "CDDA: the CD music tracks. A lit button plays; an unlit one is muted." } },
+	{ eng::ROW_BUTTONS, "Enable", { SEG_FLAG("Audio"), SEG_FLAG_ACT("DisableXa", setAct<SA_TOGGLE_XA>, litXa),
+	                                SEG_FLAG_ACT("DisableCdda", setAct<SA_TOGGLE_CDDA>, litCdda) }, 0, false, NULL, { "Audio: all sound. XA: the disc's speech and music streams.", "CDDA: the CD music tracks. A lit button plays; an unlit one is muted." } },
 	/* Sync is two settings, made exclusive by the hooks: no key of its own */
-	{ eng::ROW_CHOICE, "Sync", { SEG_PICK("SyncOff", "Off", Func_SoundSyncOff, litSyncOff),
-	                             SEG_FLAG_ACT("SoundTempo", Func_SoundSyncTempo, litSyncTempo),
-	                             SEG_FLAG_ACT("SoundRateControl", Func_SoundSyncRate, litSyncRate) } },
+	{ eng::ROW_CHOICE, "Sync", { SEG_PICK("SyncOff", "Off", setAct<SA_SYNC_OFF>, litSyncOff),
+	                             SEG_FLAG_ACT("SoundTempo", setAct<SA_SYNC_TEMPO>, litSyncTempo),
+	                             SEG_FLAG_ACT("SoundRateControl", setAct<SA_SYNC_RATE>, litSyncRate) } },
 	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE_THEN("Interpolation", applyInterpolation) } },
 	{ eng::ROW_CHOICE, NULL, { SEG_SET("SoundDriver", SOUND_HW_ACCEL_ON /* DSP */), SEG_SET("SoundDriver", SOUND_HW_ACCEL_OFF /* CPU */) } },
 };
@@ -216,8 +200,8 @@ static const SetRow SAV_ROWS[] =
 	{ eng::ROW_CHOICE, NULL, { SEG_SET("AutoSave", AUTOSAVE_DISABLE), SEG_SET("AutoSave", AUTOSAVE_ENABLE) } },
 	{ eng::ROW_CHOICE, NULL, { SEG_SET("NativeDevice", NATIVESAVEDEVICE_SD), SEG_SET("NativeDevice", NATIVESAVEDEVICE_USB),
 	                           SEG_SET("NativeDevice", NATIVESAVEDEVICE_CARDA), SEG_SET("NativeDevice", NATIVESAVEDEVICE_CARDB) } },
-	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE_TEXT("Memcard0File", Func_CardType1, textCard0),
-	                            SEG_CYCLE_TEXT("Memcard1File", Func_CardType2, textCard1) }, 0, false, SAV_PREFIX },
+	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE_TEXT("Memcard0File", setAct<SA_CARD_TYPE1>, textCard0),
+	                            SEG_CYCLE_TEXT("Memcard1File", setAct<SA_CARD_TYPE2>, textCard1) }, 0, false, SAV_PREFIX },
 	{ eng::ROW_CHOICE, NULL, { SEG_SET("StatesDevice", SAVESTATEDEVICE_SD), SEG_SET("StatesDevice", SAVESTATEDEVICE_USB) } },
 };
 
@@ -242,7 +226,7 @@ static const SetTab SET_TABS_DEF[SET_TAB_COUNT] =
 /* Pressed by a script only: no tab shows them. */
 static const SetSeg SET_SCRIPT_ONLY[] =
 {
-	SEG_ACT("TestUsbPad", "Test USB Pad", Func_UsbPadTest),	/* the page is on Advanced > Input too; B here goes back to Settings */
+	SEG_ACT("TestUsbPad", "Test USB Pad", setAct<SA_USB_PAD_TEST>),	/* the page is on Advanced > Input too; B here goes back to Settings */
 };
 
 /* How many buttons a row has (the list ends at a segment with no name). */
