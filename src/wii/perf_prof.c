@@ -31,6 +31,7 @@
 #include "../core/cdriso.h"      /* cdrIsoImageInfo: the image: line */
 #include "../core/r3000a.h"      /* psxRegs, for perf_state_log */
 #include "MEM2.h"   /* NEW_MEM2_LO, LIGHTREC_CODE_SIZE: the mem2map: line */
+#include "../plugins/gpu/lib/gx_overlay.h"   /* gx_tv_mode: frm_cfg_hash */
 
 /* Diagnostic-only; declared here rather than in mem2_manager.h so the
  * profiler stays the single consumer. */
@@ -744,7 +745,7 @@ static u32 frm_cfg_hash(void)
 	extern unsigned g_xfb_w, g_xfb_h;
 	extern char deflickerFilter;
 	extern u8 *videoCopyTaps(u8 *modeTaps);
-	GXRModeObj *m = g_tv_mode ? g_tv_mode : vmode;
+	GXRModeObj *m = gx_tv_mode();
 	u32 h = 2166136261u;
 	int i;
 	h = frm_mode_hash(h, vmode);
