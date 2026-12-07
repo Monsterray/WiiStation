@@ -1,5 +1,5 @@
 /* lc.c - the locked cache's regions. The why and the rules are in lc.h; the procedure for a
- * hardware measurement is in Docs/LOCKED_CACHE.md. */
+ * hardware measurement is in Docs/reference/LOCKED_CACHE.md. */
 #include <string.h>
 #include <gccore.h>
 #include <ogc/cache.h>

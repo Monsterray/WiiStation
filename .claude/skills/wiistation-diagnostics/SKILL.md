@@ -119,7 +119,7 @@ settings) to its vtable, its selector and its traps; start there before adding o
   cheaper.
 - **Code structure:** use the codebase MCP (`search_graph`, `trace_path`, `get_code_snippet`,
   project `wiistation`) for callers, callees and globals before grepping. Caveat: it cannot
-  parse `src/plugins/gpu/gles/gpuVramReadback.inc` (unity-build include); grep that file. The Dolphin
+  parse `src/plugins/gpu/gles/efbSync.inc` (unity-build include; it replaced gpuVramReadback.inc in 75f27965); grep that file. The Dolphin
   source is indexed too, as project `dolphin` (clone at `../dolphin-src`): answer
   "what does Dolphin do with this GX command" from the source, not from memory. Any other
   source worth asking structural questions about (a vendored dependency, libogc2, another

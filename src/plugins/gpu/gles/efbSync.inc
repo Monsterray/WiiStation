@@ -8,7 +8,7 @@
  * frame it drew, and this plugin itself re-uploads VRAM into the EFB after a CPU image load
  * over the screen. For those, the drawn pixels must first be in psxVuw.
  *
- * THE MODEL (replaces gpuVramReadback.inc, 2026-09-27; see Docs/EFB_SYNC.md).
+ * THE MODEL (replaces gpuVramReadback.inc, 2026-09-27; see Docs/reference/EFB_SYNC.md).
  *  1. Who wrote each 16x16 VRAM tile last: efb_cpu[][] (image loads, fills, the software
  *     rasterizer, VRAM moves, merges) and efb_gx[][] (GX draws), stamped from one counter.
  *     gx > cpu means psxVuw is stale there and the pixels are in the EFB or a snapshot.
@@ -94,7 +94,7 @@ static int efb_drawring_clear(int x, int y, int w, int h, uint64_t since)
     return reached ? 1 : -1;
 }
 #endif
-/* Bit 15 (STP / mask) of synced pixels. GxMask 0 (exact, Docs/STP_BIT15.md): per pixel, from
+/* Bit 15 (STP / mask) of synced pixels. GxMask 0 (exact, Docs/reference/STP_BIT15.md): per pixel, from
  * the EFB depth that opengx writes per pass (gc_gl.c OGX_ZC_SET), copied as Z8 with each
  * snapshot. GxMask 1 (the 5.14.0 heuristic): per tile, from the last GX primitive: the E6
  * set-mask bit, or for a textured primitive the texel's STP taken as set. A game that draws
@@ -333,7 +333,7 @@ static int efb_capture_live(int wait)
         ++efb_token;
 
     /* no deflicker or vertical filter: they would blur the pixels a game reads back */
-    {   /* the mode on the TV: its EFB is multisampled with GxColor 2 (Docs/GX_QUALITY.md) */
+    {   /* the mode on the TV: its EFB is multisampled with GxColor 2 (Docs/guide/GX_QUALITY.md) */
         GXRModeObj *m = gx_tv_mode();
         GX_SetCopyFilter(m ? m->aa : GX_FALSE, (m && m->aa) ? m->sample_pattern : NULL, GX_FALSE, NULL);
     }

@@ -2,7 +2,7 @@
 
 ## Status (checked 2026-12-06 against develop 6ddf753b)
 
-Done 26, partly 10, open 9, dropped 5 (50 tagged items: Part A G1-G7 and their bullets, C1-C3,
+Done 25, partly 11, open 9, dropped 5 (50 tagged items: Part A G1-G7 and their bullets, C1-C3,
 the section 4 table, sections 5 and 6, the section 7 order; Part B Steps 0-5, the probes and
 `hw_gpu`). No performance commit for these items since the 2026-11-04 status below.
 Still open or partly:
@@ -530,7 +530,7 @@ Still to do (fix, not delete):
 ## 7. Order of work
 
 1. **[done b11b30d]** C1 (HLE trap in ROM): up to about 8% of wall, measurable in Dolphin, in every game. **DONE**
-2. **[done fcb53905]** G2 split, then its fix: the largest single item (15.1% in Micro Machines), and a 5.6 ms
+2. **[partly: the split is done (fcb53905); the fix and the 24-to-16 / upload split are open]** G2 split, then its fix: the largest single item (15.1% in Micro Machines), and a 5.6 ms
    present is a frame-time spike a player sees. The split is one probe. **PARTIAL**: the
    split is done, the fix is open. **DONE** (fcb53905, 2026-09-28).
 3. **[done b11b30d]** G1.1 (block-aligned placement) and G1.2 (flush the written blocks): both small. **DONE**

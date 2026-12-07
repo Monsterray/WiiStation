@@ -151,7 +151,7 @@ normal one instead of a special one. Re-check after:
   `primMoveImage` no longer has a Dino Crisis 2-only rule: every move syncs its source
   (`efb_sync`). **DONE**
 - EFB sync (`efbSync.inc`, replaced the ~2300-line `gpuVramReadback.inc` on 2026-09-27):
-  per-tile CPU/GX stamps, the live buffer at GDrawOffset, 4 snapshots; see Docs/EFB_SYNC.md.
+  per-tile CPU/GX stamps, the live buffer at GDrawOffset, 4 snapshots; see Docs/reference/EFB_SYNC.md.
   **DONE**
 - Off-screen drawing: `OffscreenSoftDraw` rasterizes primitives outside the live buffer (was:
   outside both display buffers) in software (`do_cmd_list`), clipped to the drawing area

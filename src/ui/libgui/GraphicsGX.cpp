@@ -113,7 +113,7 @@ extern "C" char gxColor;	/* GamecubeMain.cpp: GxColor, Docs/guide/GX_QUALITY.md 
 
 /* The EFB format: RGB8 for the menu and by default; with OpenGX, GxColor 1 = RGBA6 (GX dithers
  * it where the game asks: src/plugins/gpu/gles/gpuPrim.c GxDitherPrim), 2 = RGB565 multisampled where the
- * mode on the TV is anti-aliased (switchToTVMode). Docs/GX_QUALITY.md. switchToTVMode runs
+ * mode on the TV is anti-aliased (switchToTVMode). Docs/guide/GX_QUALITY.md. switchToTVMode runs
  * only in 240p: MainFrame applies it again before a game resumes. */
 extern "C" void gxApplyEfbFormat(int game)
 {

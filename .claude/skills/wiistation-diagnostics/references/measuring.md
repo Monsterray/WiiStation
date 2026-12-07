@@ -170,7 +170,7 @@ and the recorder no longer fsyncs on every change (a dropped frame per button pr
 
 ## Save states: run settings from one moment
 
-Docs/SAVE_STATES.md. `wsx.sh state NAME GAME --at V [--rec REC]` saves a game at vblank V; the
+Docs/testing/SAVE_STATES.md. `wsx.sh state NAME GAME --at V [--rec REC]` saves a game at vblank V; the
 state is promoted to the library (`C:\wiistation-lib\states\`) when its run ends, and every run
 stages the library's states onto its card. `wsx.sh abstate RUN NAME VBL SETS...` runs each settings group ("K=V,K=V", `-`
 for none) from that moment for VBL vblanks, in one boot, and prints the table. A chain line's

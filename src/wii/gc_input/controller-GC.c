@@ -117,7 +117,7 @@ typedef struct { unsigned int buttons; s8 sx, sy, cx, cy; u8 tl, tr; } gc_raw_t;
  * vblank, then each button held on its own. Everything downstream -- this driver's
  * conversion, the pad plugin, the PSX packing -- runs on it exactly as on a real pad, so
  * a run of any game produces a trace that says whether the whole path is intact. See
- * Docs/CONTROLLER_TESTING.md.
+ * Docs/testing/CONTROLLER_TESTING.md.
  *
  * The sticks are swept over GC_STICK_FULL rather than the whole s8 range: past full
  * deflection every value maps to the same end, which would look like dead travel. */

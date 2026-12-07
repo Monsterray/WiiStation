@@ -1,7 +1,7 @@
 /* buttonfiles.h - where the button mapping files are, and which device they are read from.
  *
  * Plain C, no Wii calls, so tests/button_files_test.c can build it on the host.
- * Layout and migration: Docs/BUTTON_CONFIGS.md.
+ * Layout and migration: Docs/reference/BUTTON_CONFIGS.md.
  */
 #ifndef BUTTONFILES_H
 #define BUTTONFILES_H

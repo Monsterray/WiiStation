@@ -15,7 +15,7 @@
       works on real hardware. This generator is kept for the day a Dolphin build plays
       movies, because it is the only way to test the path above the driver.
 
-The whole recipe, and what the numbers mean, is in Docs/CONTROLLER_TESTING.md.
+The whole recipe, and what the numbers mean, is in Docs/testing/CONTROLLER_TESTING.md.
 """
 import argparse, csv, struct, sys
 

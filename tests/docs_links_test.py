@@ -12,8 +12,9 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 LINK = re.compile(r"\]\(([^)\s]+)\)")
-NAMED = re.compile(r"(?<![\w.-])(Docs/[\w./-]+?\.(?:md|txt|html))(?![\w.-])")
-TEXT = (".md", ".txt", ".py", ".sh", ".c", ".h", ".cpp", ".mk", ".ps1", ".html")
+# a path may end a sentence ("See Docs/<name>.md."), so a full stop after it is allowed
+NAMED = re.compile(r"(?<![\w.-])(Docs/[\w./-]+?\.(?:md|txt|html))(?![\w-])")
+TEXT = (".md", ".txt", ".py", ".sh", ".c", ".h", ".cpp", ".inc", ".mk", ".ps1", ".html", ".ini", ".cfg")
 # self-tests that write made-up Docs/ files into a scratch repo, and files whose bytes are part of a
 # run's identity (scripts/chain_key.py hashes chain files and input scripts) or a test's data: a doc
 # move does not rewrite their comments, so their Docs/ paths may name a doc's old place

@@ -4,7 +4,7 @@
 
 - Three GPU plugins: Soft Fast (`src/plugins/gpu/lib/oldGpu.c`, `gpuPlugin = 0`, ground truth), Soft Timed
   (`src/plugins/gpu/soft/gpulib_if.c` + `soft.c`/`prim.c`, `gpuPlugin = 1`), OpenGX (`src/plugins/gpu/gles/gpuPlugin.c`,
-  a unity build that `#include`s `gpuDraw.c`, `gpuTexture.c`, `gpuVramReadback.inc`,
+  a unity build that `#include`s `gpuDraw.c`, `gpuTexture.c`, `efbSync.inc`,
   `gpuPrim.c`; renders through `deps/opengx/gc_gl.c`).
 - `psxVuw`/`psxVub` (the 1024x512 16-bit VRAM), `PSXDisplay`, `PreviousPSXDisplay`,
   `lGPUstatusRet` are single globals defined in `src/plugins/gpu/soft/gpulib_if.c` and used by the GX plugin
@@ -64,7 +64,7 @@
   is only loaded, never drawn. Any other deferred upload (`bNeedUploadAfter`, `hiddenLoad`)
   carries the same risk. (2026-10-21)
 
-## VRAM readback (src/plugins/gpu/gles/gpuVramReadback.inc)
+## VRAM readback (src/plugins/gpu/gles/efbSync.inc; gpuVramReadback.inc until 75f27965, see Docs/reference/EFB_SYNC.md)
 
 Gated per game by `dwActFixes & AUTO_FIX_VRAM_READBACK` (`database.c`
 `special_game_hack_vram_readback`: Dino Crisis 2, Vagrant Story, Spyro). Snapshots of the EFB

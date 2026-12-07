@@ -16,7 +16,7 @@ ISO Info disc band with merge 1b4b34ca (try/menu-book). Steps 9c (d862cc26) and 
   (`src/ui/libgui/IPLFont.cpp:449-450`, 931).
 
 Files named without a folder are in `src/ui/menu/` (was `Gamecube/menu/`); `MessageBox`, `Button`, `IPLFont`
-and `CursorManager` are in `src/ui/libgui/`. See Docs/SOURCE_LAYOUT.md.
+and `CursorManager` are in `src/ui/libgui/`. See Docs/reference/SOURCE_LAYOUT.md.
 
 Open: 3 items
 

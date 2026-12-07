@@ -17,7 +17,7 @@ Part 1 was built as Docs/plans/MENU_FORMS_PLAN.md steps 1-12, merged to develop 
 
 Files named without a folder are in `src/ui/menu/` (was `Gamecube/menu/`); `Button`, `IPLFont`,
 `CursorManager` and `MessageBox` are in `src/ui/libgui/`; `GamecubeMain.cpp` and `wiiSXconfig.h` are in
-`src/wii/`. See Docs/SOURCE_LAYOUT.md.
+`src/wii/`. See Docs/reference/SOURCE_LAYOUT.md.
 
 Open: 7 items
 

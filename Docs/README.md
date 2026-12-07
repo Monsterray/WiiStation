@@ -10,6 +10,8 @@ Every doc in this folder, by kind. `tests/docs_links_test.py` checks that each l
 - `plans/`: work not done yet.
 - `research/`: evidence and outside sources.
 - `history/`: finished plans, audits and briefs.
+- `design/`: UI style sheets and mock-ups.
+- `upstream/`: files kept as they came from WiiSX and PCSX; add nothing new here.
 
 **Plans:** each one opens with a `## Status` block and tags each item **[done]**, **[partly]**, **[open]** or **[dropped]**, with the commit as evidence. When a plan's last open item closes, it moves to `history/`.
 
@@ -58,7 +60,7 @@ Every doc in this folder, by kind. `tests/docs_links_test.py` checks that each l
 
 | Doc | Done / partly / open / dropped | What is left, in short |
 |---|---|---|
-| [PERFORMANCE_PLAN](plans/PERFORMANCE_PLAN.md) | 26 / 10 / 9 / 5 | FMV and scratchpad in the locked cache, GTE fast paths, GpuTiming Accurate as default, recordings for 4 games |
+| [PERFORMANCE_PLAN](plans/PERFORMANCE_PLAN.md) | 25 / 11 / 9 / 5 | FMV and scratchpad in the locked cache, GTE fast paths, GpuTiming Accurate as default, recordings for 4 games |
 | [ACCURACY](plans/ACCURACY.md) | 0 / 2 / 6 / 0 | The Fast / Accurate setting and the CPU, timer, register and exception items |
 | [MENU_PLAN](plans/MENU_PLAN.md) | 10 / 4 / 3 / 1 | The Range row and List groups, the save-state slot as a List, save-state pictures, the menu's CPU cost on a Wii |
 | [MENU_FORMS_PLAN](plans/MENU_FORMS_PLAN.md) | 10 / 2 / 1 / 0 | Play Game's wait loops out of MainFrame, per-page CPU on the Wii, the text-width cache |

@@ -20,7 +20,7 @@ profile path exactly (`.dolphin` does not match `.dolphin2`).
 
 | Thing | Where |
 |---|---|
-| Dolphin | `$DOLPHIN` (found by `python scripts/wii_paths.py dolphin`; build 2609 on the dev PC since 2026-10-01). Its `User\` may be a junction to another Dolphin's `User` (16 GB, one copy), so a path below that names `Dolphin-x64\User` means the `User` folder of the Dolphin install. A second, older build is the fallback: `DOLPHIN_DIR=<its folder>`. |
+| Dolphin | `$DOLPHIN` (found by `python scripts/tools.py DOLPHIN`; build 2609 on the dev PC since 2026-10-01). Its `User\` may be a junction to another Dolphin's `User` (16 GB, one copy), so a path below that names `Dolphin-x64\User` means the `User` folder of the Dolphin install. A second, older build is the fallback: `DOLPHIN_DIR=<its folder>`. |
 | This run's user dir (`-u`) | `<repo>\.profiles\run-<name>-<time>\` (deleted at the end), or the `WSX_PROFILE` named profile |
 | SD sync folder (master; synced INTO the image at launch, never back on a kill) | `<profile>\Load\WiiSDSync\wiistation\` (`isos\` holds the games the run names) |
 | SD image (locked while Dolphin runs) | `<profile>\Load\WiiSD.raw` |
@@ -177,7 +177,7 @@ said `carry: ... gc=0`, so padsweep did nothing and the PadTest DX matrix fell t
 anyone noticing. A script with `padsweep` or `gcpress` lines now makes pad 1 count as connected
 (controller-GC.c `GC_SCAN`); matrix 12/12 again. `gcpress <vblank> <hex>` holds raw GC buttons
 (`1060` = L+R+Start, the ANALOG combination) for 10 vblanks through the real driver; tty.log has
-an `analog vbl=N Port 1: ...` line per ANALOG press. Recipe: Docs/CONTROLLER_TESTING.md.
+an `analog vbl=N Port 1: ...` line per ANALOG press. Recipe: Docs/testing/CONTROLLER_TESTING.md.
 
 **Screenshots in a run (2026-11-02).** `gcpress V 70` (up to 64 lines now) is the Shot combination (L+R+Z):
 the PNGs come back in `.runs/NAME/screenshots/` (dolphin_run.sh reads `wiistation/screenshots`), and perf.log
@@ -278,7 +278,7 @@ Rules and fixes learned on the bench (2026-09-29/30):
   workstations share the Wii **through the lease server `http://homeserver.local:4310`**
   (the user's rule, 2026-09-30): the dispatcher takes the lease before each job.
   `status` must show a `lease http://homeserver.local:4310: ...` line; if it does not
-  (no `server` file in the bench folder, `python scripts/wii_paths.py bench_home`), run
+  (no `server` file in the bench folder, the folder of `python scripts/tools.py WII_BENCH`), run
   `python <wii-bench checkout>/bench/wiibench.py setup --server http://homeserver.local:4310`.
   Never talk to the Wii (wiiload, hbc.py) outside a queue job.
 - **Queue commands with the full python path** (`wii_targets.queue_cmd()` writes `sys.executable`'s full path). The
