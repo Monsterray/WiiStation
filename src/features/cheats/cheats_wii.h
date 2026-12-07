@@ -8,6 +8,7 @@
 #define WIISTATION_CHEATS_WII_H
 
 #include <stdint.h>
+#include <stdio.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -37,6 +38,22 @@ int cheats_active(void);
 void cheats_script(const char *name, int hasValue, uint32_t value);
 /* A chained game gets its own script: the last one's cheat lines are forgotten (they stay on until its close). */
 void cheats_script_reset(void);
+
+/* The enabled list: <dev>:/wiistation/cheats/enabled/<SERIAL>.txt beside the .cht file, one "Name" or
+ * "Name = value" line per cheat the player turned on (value: the option's value, in the '?' digits). It runs
+ * only with the Cheats setting on. */
+
+/* The game's .cht file ("" for none), and a new handle on it (NULL for none; the caller closes it). */
+const char *cheats_file(void);
+FILE *cheats_open_file(void);
+/* 1 when the list has that cheat (*value, *hasValue: its line's value). */
+int cheats_enabled(const char *name, uint32_t *value, int *hasValue);
+/* Turns a cheat on (with that value) or off in the list, writes the list, and makes the running programs
+ * match (the setting on: the cheat runs; off or turned off: it stops, its A7/A8 restore done). 0, or -1 when
+ * the list could not be written or the cheat cannot run. */
+int cheats_set(const char *name, int on, int hasValue, uint32_t value);
+/* The Cheats setting changed: on runs the list's cheats, off stops them (a script's stay). */
+void cheats_setting_changed(void);
 
 #ifdef __cplusplus
 }

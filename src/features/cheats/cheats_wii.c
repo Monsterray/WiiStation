@@ -1,9 +1,13 @@
 /* cheats_wii.c -- the cheat engine in the emulator (cheats_wii.h): the game's .cht file, the cheats that are on,
  * and their apply once per emulated vblank over the PlayStation's RAM and scratchpad.
  *
- * A cheat that is on is a program (cheat_line[], MEM1, a few lines) and its name; the file is never held:
+ * A cheat that runs is a program (cheat_line[], MEM1, a few lines) and its name; the file is never held:
  * cht_scan() finds the wanted cheats' bodies, cht_body() reads one. A write that changes RAM clears the
- * CPU core's code compiled from that word (psxCpu->Clear: Lightrec drops the block; ASM cheats patch code). */
+ * CPU core's code compiled from that word (psxCpu->Clear: Lightrec drops the block; ASM cheats patch code).
+ *
+ * Two sources turn a cheat on: the card's enabled list, cheats/enabled/<SERIAL>.txt next to the .cht file
+ * (the Cheats page writes it; it runs only with the Cheats setting on), and an input script's `cheat` lines
+ * (tests; whatever the setting). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,9 +20,11 @@
 #include "cheats_wii.h"
 #include "../../core/r3000a.h"
 #include "../../wii/ws_paths.h"
+#include "../../wii/ws_file.h"
 #include "../../wii/perf_prof.h"
 
 extern uint32_t pad_cheat_bits(void);   /* src/wii/PadSSSPSX.c: port 1 as the game last read it */
+extern char cheatsSetting;              /* GamecubeMain.cpp, the Cheats setting */
 
 #define SCAN_BUF (32 * 1024)   /* the .cht file's stdio buffer while it is scanned (MEM2) */
 #define BODY_MAX (256 * 1024)  /* a cheat body longer than this is refused */
@@ -27,17 +33,20 @@ extern uint32_t pad_cheat_bits(void);   /* src/wii/PadSSSPSX.c: port 1 as the ga
 typedef struct {
 	char       *name;
 	uint32_t    value;      /* in the '?' digits */
-	int         hasValue;
 	cheat_line *l;
 	int         n;
 	int         manual;     /* Activation = Manual: runs once */
 	int         done;
+	int         script;     /* turned on by an input script, not by the enabled list */
 } active_cheat;
 
 int cheats_running;
 
 static char gameId[16];          /* CdromId of the loaded game, "" for none */
 static char chtPath[256];        /* its .cht file, "" for none */
+static char listPath[256];       /* its enabled list (on the .cht file's device) */
+static cheat_on *enabled;        /* the enabled list as the card has it */
+static int nEnabled;
 static active_cheat *act;
 static int nAct, capAct;
 static cheat_mem mem;
@@ -68,12 +77,27 @@ static void clear_code(uint32_t addr, uint32_t words)
 		psxCpu->Clear(addr, words);
 }
 
-static FILE *open_cht(void)
+static int set_mem(void)
+{
+	if (!psxM)
+		return 0;
+	mem.ram = (uint8_t *)psxM;
+	mem.scratch = psxH ? (uint8_t *)psxH : NULL;
+	mem.clear = clear_code;
+	return 1;
+}
+
+FILE *cheats_open_file(void)
 {
 	return chtPath[0] ? fopen(chtPath, "rb") : NULL;
 }
 
-/* <dev>:/wiistation/cheats/<name>.cht, usb: first; 1 when found (chtPath set) */
+const char *cheats_file(void)
+{
+	return chtPath;
+}
+
+/* <dev>:/wiistation/cheats/<name>.cht, usb: first; 1 when found (chtPath and listPath set) */
 static int find_file(const char *id)
 {
 	static const char *const devs[] = { "usb", "sd" };
@@ -91,10 +115,12 @@ static int find_file(const char *id)
 				continue;
 			if ((f = fopen(chtPath, "rb")) != NULL) {
 				fclose(f);
+				if (!ws_dev_pathf(listPath, sizeof listPath, devs[d], WS_SUB_CHEATS "/enabled/%s.txt", names[0]))
+					listPath[0] = 0;
 				return 1;
 			}
 		}
-	chtPath[0] = 0;
+	chtPath[0] = listPath[0] = 0;
 	return 0;
 }
 
@@ -107,8 +133,10 @@ static int find_active(const char *name)
 	return -1;
 }
 
-static void drop_active(int i)
+static void drop_active(int i, int restore)
 {
+	if (restore && set_mem())
+		cheat_restore(act[i].l, act[i].n, &mem);
 	free(act[i].name);
 	free(act[i].l);
 	act[i] = act[--nAct];
@@ -116,7 +144,7 @@ static void drop_active(int i)
 }
 
 /* Turns entry e (read from f) on with that value. 0, or -1 when it cannot run (logged). */
-static int enable_entry(FILE *f, const cheat_entry *e, const char *name, int hasValue, uint32_t value)
+static int enable_entry(FILE *f, const cheat_entry *e, const char *name, int hasValue, uint32_t value, int fromScript)
 {
 	char *body;
 	cheat_line *l;
@@ -171,31 +199,33 @@ static int enable_entry(FILE *f, const cheat_entry *e, const char *name, int has
 		return -1;
 	}
 	a->value = value;
-	a->hasValue = hasValue;
 	a->l = (cheat_line *)realloc(l, (size_t)n * sizeof *l);
 	if (!a->l)
 		a->l = l;
 	a->n = n;
 	a->manual = (e->flags & CHEAT_F_MANUAL) != 0;
+	a->script = fromScript;
 	nAct++;
 	cheats_running = nAct;
-	plog("cheats: on \"%s\" value=%u lines=%d%s", name, (unsigned)value, n, a->manual ? " manual" : "");
+	plog("cheats: on \"%s\" value=%u lines=%d%s%s", name, (unsigned)value, n, a->manual ? " manual" : "",
+		fromScript ? " script" : "");
 	return 0;
 }
 
-/* Scans the game's file for these names and turns each on; the names not found are counted as refused. */
-static void enable_names(const char *const *names, const int *hasValue, const uint32_t *values, int n)
+/* Scans the game's file for these names and turns each on that is not yet; the names not found, or that cannot
+ * run, are counted as refused. Returns how many were refused. */
+static int enable_names(const char *const *names, const int *hasValue, const uint32_t *values, int n, int fromScript)
 {
 	cheat_index ix;
 	FILE *f;
 	char *buf;
-	int i;
+	int i, bad = 0;
 	u64 t0 = gettime();
 	if (n <= 0)
-		return;
-	if (!(f = open_cht())) {
+		return 0;
+	if (!(f = cheats_open_file())) {
 		refused += (unsigned)n;
-		return;
+		return n;
 	}
 	if ((buf = (char *)_mem2_malloc(SCAN_BUF)) != NULL)
 		setvbuf(f, buf, _IOFBF, SCAN_BUF);
@@ -207,16 +237,18 @@ static void enable_names(const char *const *names, const int *hasValue, const ui
 			continue;
 		if (e < 0) {
 			plog("cheats: refused \"%s\": not in %s", names[i], chtPath);
-			refused++;
-		} else if (enable_entry(f, &ix.e[e], names[i], hasValue[i], values[i]))
-			refused++;
+			bad++;
+		} else if (enable_entry(f, &ix.e[e], names[i], hasValue[i], values[i], fromScript))
+			bad++;
 	}
+	refused += (unsigned)bad;
 	plog("cheats: scan want=%d found=%d bytes=%u ms=%u", n, ix.n, (unsigned)ix.bytes,
 		(unsigned)ticks_to_millisecs(gettime() - t0));
 	cht_free(&ix);
 	fclose(f);
 	if (buf)
 		_mem2_free(buf);
+	return bad;
 }
 
 static void enable_script(void)
@@ -229,7 +261,68 @@ static void enable_script(void)
 		hv[i] = script[i].hasValue;
 		vals[i] = script[i].value;
 	}
-	enable_names(names, hv, vals, nScript);
+	enable_names(names, hv, vals, nScript, 1);
+}
+
+static void enable_list(void)
+{
+	const char **names;
+	int *hv, i;
+	uint32_t *vals;
+	if (!nEnabled)
+		return;
+	names = (const char **)malloc((size_t)nEnabled * sizeof *names);
+	hv = (int *)malloc((size_t)nEnabled * sizeof *hv);
+	vals = (uint32_t *)malloc((size_t)nEnabled * sizeof *vals);
+	if (names && hv && vals) {
+		for (i = 0; i < nEnabled; i++) {
+			names[i] = enabled[i].name;
+			hv[i] = enabled[i].hasValue;
+			vals[i] = enabled[i].value;
+		}
+		enable_names(names, hv, vals, nEnabled, 0);
+	}
+	free(names);
+	free(hv);
+	free(vals);
+}
+
+static void read_list(void)
+{
+	FILE *f;
+	if (enabled)
+		cheat_list_free(enabled, nEnabled);
+	enabled = NULL;
+	nEnabled = 0;
+	if (!listPath[0])
+		return;
+	ws_atomic_recover(listPath);
+	if ((f = fopen(listPath, "r")) != NULL) {
+		const int n = cheat_list_read(f, &enabled);
+		nEnabled = n > 0 ? n : 0;
+		fclose(f);
+	}
+}
+
+static int write_list(void)
+{
+	char tmp[280];
+	FILE *f;
+	if (!listPath[0])
+		return -1;
+	if (!nEnabled) {
+		remove(listPath);
+		return 0;
+	}
+	ws_mkdirs(listPath);
+	if (!(f = ws_atomic_open(listPath, tmp, sizeof tmp)))
+		return -1;
+	if (cheat_list_write(f, enabled, nEnabled)) {
+		fclose(f);
+		remove(tmp);
+		return -1;
+	}
+	return ws_atomic_commit(f, tmp, listPath) ? -1 : 0;
 }
 
 void cheats_game_load(const char *cdromId)
@@ -243,9 +336,13 @@ void cheats_game_load(const char *cdromId)
 			plog("cheats: id=%s no file (%d asked for)", gameId, nScript);
 		return;
 	}
+	read_list();
+	if (cheatsSetting)
+		enable_list();
 	enable_script();
-	plog("cheats: id=%s file=%s on=%d refused=%u mem1_free_kb=%u mem2_used_kb=%u", gameId, chtPath, nAct,
-		refused, (unsigned)(SYS_GetArena1Size() >> 10), (unsigned)(gx_mem2_used() >> 10));
+	plog("cheats: id=%s file=%s enabled=%d setting=%d on=%d refused=%u mem1_free_kb=%u mem2_used_kb=%u", gameId,
+		chtPath, nEnabled, (int)cheatsSetting, nAct, refused, (unsigned)(SYS_GetArena1Size() >> 10),
+		(unsigned)(gx_mem2_used() >> 10));
 }
 
 void cheats_game_close(void)
@@ -253,12 +350,16 @@ void cheats_game_close(void)
 	if (gameId[0] && (nAct || mem.writes))
 		plog("cheats: close id=%s on=%d writes=%u", gameId, nAct, (unsigned)mem.writes);
 	while (nAct)
-		drop_active(nAct - 1);
+		drop_active(nAct - 1, 0);
 	free(act);
 	act = NULL;
 	capAct = 0;
+	if (enabled)
+		cheat_list_free(enabled, nEnabled);
+	enabled = NULL;
+	nEnabled = 0;
 	memset(&mem, 0, sizeof mem);
-	gameId[0] = chtPath[0] = 0;
+	gameId[0] = chtPath[0] = listPath[0] = 0;
 	refused = 0;
 	cheats_running = 0;
 }
@@ -273,11 +374,8 @@ void cheats_disc_change(const char *cdromId)
 void cheats_vblank(void)
 {
 	int i;
-	if (!nAct || !psxM)
+	if (!nAct || !set_mem())
 		return;
-	mem.ram = (uint8_t *)psxM;
-	mem.scratch = psxH ? (uint8_t *)psxH : NULL;
-	mem.clear = clear_code;
 	mem.pad = pad_cheat_bits();
 	for (i = 0; i < nAct; i++) {
 		active_cheat *a = &act[i];
@@ -309,11 +407,81 @@ void cheats_script(const char *name, int hasValue, uint32_t value)
 	nScript++;
 	if (chtPath[0]) {   /* the game is loaded: on now */
 		const char *names[1] = { name };
-		enable_names(names, &hasValue, &value, 1);
+		enable_names(names, &hasValue, &value, 1, 1);
 	}
 }
 
 void cheats_script_reset(void)
 {
 	nScript = 0;
+}
+
+/*  The enabled list, for the Cheats page  */
+
+int cheats_enabled(const char *name, uint32_t *value, int *hasValue)
+{
+	int i;
+	for (i = 0; i < nEnabled; i++)
+		if (!strcmp(enabled[i].name, name)) {
+			if (value)
+				*value = enabled[i].value;
+			if (hasValue)
+				*hasValue = enabled[i].hasValue;
+			return 1;
+		}
+	return 0;
+}
+
+int cheats_set(const char *name, int on, int hasValue, uint32_t value)
+{
+	int i, k = -1, r = 0;
+	if (!chtPath[0])
+		return -1;
+	for (i = 0; i < nEnabled; i++)
+		if (!strcmp(enabled[i].name, name))
+			k = i;
+	if (!on && k >= 0) {
+		free(enabled[k].name);
+		enabled[k] = enabled[--nEnabled];
+	} else if (on) {
+		if (k < 0) {
+			cheat_on *p = (cheat_on *)realloc(enabled, (size_t)(nEnabled + 1) * sizeof *p);
+			char *nm = strdup(name);
+			if (!p || !nm) {
+				free(nm);
+				if (p)
+					enabled = p;
+				return -1;
+			}
+			enabled = p;
+			k = nEnabled++;
+			enabled[k].name = nm;
+		}
+		enabled[k].value = value;
+		enabled[k].hasValue = hasValue;
+	}
+	if (write_list())
+		r = -1;
+	/* what runs: the old program goes (its A7/A8 restore), the new one comes when the setting is on */
+	if ((i = find_active(name)) >= 0 && (!on || act[i].value != value || !cheatsSetting))
+		drop_active(i, 1);
+	if (on && cheatsSetting && find_active(name) < 0) {
+		const char *names[1] = { name };
+		if (enable_names(names, &hasValue, &value, 1, 0))
+			r = -1;
+	}
+	return r;
+}
+
+void cheats_setting_changed(void)
+{
+	int i;
+	if (!chtPath[0])
+		return;
+	if (cheatsSetting)
+		enable_list();
+	else
+		for (i = nAct - 1; i >= 0; i--)
+			if (!act[i].script)
+				drop_active(i, 1);
 }

@@ -2,21 +2,24 @@
 
 ## Status (checked 2026-12-06 against develop 6ddf753b)
 
-Done 1 / partly 0 / open 3 / dropped 0.
+Done 2 / partly 0 / open 2 / dropped 0.
 
 - Step 1 done (try/cheats, 2026-12-07): `src/features/cheats/` (engine `cheats.c`, reader and enabled
   list `cheats_cht.c`, emulator side `cheats_wii.c`), host tests `tests/cheats/` (suite `cheats` in
   `tests/menu_engine/run.sh`; with `CHTDB` set, all 4,634 chtdb files: 63,490 cheats, 74 refused),
   the `cheat "Name" [value]` script line. Dolphin proof: Spyro "Always Have Key" (80075830) written
   at vbl 2 and put back one vblank after the game cleared it; without the file the word stays 0.
-- Step 2 open: the enabled list per game, the apply at game load and the `Cheats` setting.
+- Step 2 done (try/cheats, 2026-12-07): `cheats/enabled/SERIAL.txt` beside the `.cht` (atomic write),
+  read at game load and run with `Cheats = 1` (global-only, default 0; a script's `cheat` lines run
+  whatever the setting); a disc swap loads the new disc's own file and list. Bold "Cheats on" in the
+  status box; a save state made with cheats on gets an empty `CHT1` section (misc.c).
 - Step 3 open: the Cheats page. The List row exists (ce8218c7); the Range row (`ROW_RANGE`) and List groups
   with option rows (`groupRows`) are in `src/ui/menu/MenuEngine.h` since try/menu-next.
 - Step 4 open: patches and overrides, the PCSX and libretro formats, the phase-2 ops.
 - The two projects that had to come first (see "Decided") are done: libogc v3 is the default build
   since 5.13.0, and the menu forms rebuild is merged (1b4b34ca).
 
-Open: 3 items
+Open: 2 items
 
 **Status (2026-11-03): still nothing built.** No cheat engine or `.cht` reader in `src/wii/` (grep
 for gameshark and `.cht`; no commit adds one). It waits on the List and
@@ -100,7 +103,7 @@ A new cheats guide (to be written; `CHEATS.md` in `Docs/guide/`) + README: downl
 
 ## Steps that each ship
 1. **[done]** Engine + DuckStation format + host tests + `cheat` script keyword (no menu; Dolphin-proved).
-2. **[open]** Enabled list + game-load apply + the `Cheats` setting.
+2. **[done]** Enabled list + game-load apply + the `Cheats` setting.
 3. **[open]** Cheats page (after the framework's List/Range rows).
 4. **[open]** Patches + overrides; PCSX/libretro formats; phase-2 ops.
 

@@ -639,8 +639,10 @@ struct misc_save_data {
  *         they were, after the devices' own restores have rescheduled their events
  *         (psxcounters.c psxRcntRestoreExact)
  *   ACH1  bounded, versioned local achievement progress tied to the definition digest;
- *         missing/invalid data resets progress, while earned unlocks remain earned */
+ *         missing/invalid data resets progress, while earned unlocks remain earned
+ *   CHT1  no data: the state was saved with cheats on (src/features/cheats/cheats_wii.c) */
 int SSS_PADfreeze(int save, void *data, int len);
+int cheats_active(void);
 void psxRcntRestoreExact(void);
 int spu_ext_save(void *data, int len);
 int spu_ext_load(const void *data, int len);
@@ -695,6 +697,7 @@ static void stateExtWrite(gzFile f)
 			stateExtSection(f, "ACH1", pad, (u32)n);
 		free(pad);
 	}
+	if (cheats_active()) stateExtSection(f, "CHT1", NULL, 0);
 	stateExtSection(f, "END0", NULL, 0);
 }
 

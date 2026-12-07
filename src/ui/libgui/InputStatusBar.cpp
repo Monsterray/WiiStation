@@ -30,6 +30,7 @@
 extern "C" {
 #include "../../wii/gc_input/controller.h"
 //#include "../main/rom.h"
+int cheats_active(void);   /* src/features/cheats/cheats_wii.c (libgui includes nothing from features/) */
 }
 #include "../../core/psxcommon.h"
 
@@ -125,6 +126,12 @@ void InputStatusBar::drawComponent(Graphics& gfx)
 			sprintf(buffer,"Game Needs Saving");
 		text_y += 25;
 		IplFont::getInstance().drawString((int) box_x + 15, (int) text_y, buffer, 0.7, false);
+		if (cheats_active())
+		{
+			sprintf(buffer,"Cheats on");
+			text_y += 25;
+			IplFont::getInstance().drawStringBold((int) box_x + 15, (int) text_y, buffer, 0.7, false);
+		}
 	}
 	gfx.disableScissor();
 	//Update controller availability
