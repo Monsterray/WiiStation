@@ -2,7 +2,7 @@
 
 - every chain in scripts/chains parses, and every one that is a chain gives the same games as the parsers it replaced
   (frozen copies below: abcmp, cov_pick, run_verdict, audio_silence, chain_key), except where those miscounted
-  (the trailing half game of pbp_level0.txt, a script named in a comment of menu_hw.txt);
+  (a script named in a comment of menu_hw.txt);
 - chain_key.py's input-script set is the old regex's for every chain (the key names cached runs and coverage stores);
 - WiiStation's own rules (GamecubeMain.cpp chainLoad): comments, a line of spaces, a skipped non-number line, the last
   input token, State=, a half game at the end, CR, a line too long, a single game's autoboot, BIOS."""
@@ -22,7 +22,7 @@ import chainfile  # noqa: E402
 import chain_key  # noqa: E402
 
 CHAINS = sorted(glob.glob(str(REPO / "scripts" / "chains" / "*.txt")))
-OLD_MISCOUNTS = {"pbp_level0.txt", "menu_hw.txt"}
+OLD_MISCOUNTS = {"menu_hw.txt"}
 
 
 # ---- the replaced parsers, frozen (develop be9e054e) ----
@@ -103,10 +103,14 @@ class RealChains(unittest.TestCase):
             self.assertEqual(old_want_isos(p), sorted({x.iso for x in g if x.iso}), p)
 
     def test_old_miscounts(self):
-        g = chainfile.parse(REPO / "scripts/chains/pbp_level0.txt")
-        self.assertEqual(len(g), 2)   # its third game has no file line: WiiStation drops it, the old parsers counted 3
-        self.assertEqual(len(old_devices(REPO / "scripts/chains/pbp_level0.txt")), 3)
         self.assertEqual(chainfile.parse(REPO / "scripts/chains/menu_hw.txt"), [])
+
+    def test_every_game_complete(self):
+        """No chain ends in a half game (WiiStation drops it): pbp_level0.txt's level-9 PBP had no file line."""
+        for p in CHAINS:
+            c = chainfile.read(p)
+            if c.kind == "chain":
+                self.assertEqual(len(c.games), len(old_devices(p)), p)
 
     def test_chain_key_scripts_unchanged(self):
         for p in CHAINS:

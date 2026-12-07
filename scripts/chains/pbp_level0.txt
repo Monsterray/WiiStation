@@ -7,4 +7,5 @@ Frogger (USA).cue
 sd:/wiistation/isos/Formats/Frogger (USA) [PBP0]
 Frogger (USA).pbp
 1800 sd:/wiistation/none.txt PadAutoAssign=1 ControllerType=1
-sd:/wiistation/isos/Frogger (USA)
+sd:/wiistation/isos/Formats/Frogger (USA) [PBP9]
+Frogger (USA).pbp
