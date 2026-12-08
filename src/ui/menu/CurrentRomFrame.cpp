@@ -207,8 +207,8 @@ void CurrentRomFrame::drawChildren(menu::Graphics& gfx)
 	if (slotLabelStale || memcmp(slotLabelGame, CdromId, sizeof slotLabelGame)) refreshStateSlot();
 	menu::Frame::drawChildren(gfx);
 	/* the picture 2x (256 x 192) inset 4 px in its button, whose focus look is the frame around it */
-	const menu::Button *pic = actions->button(CUR_PIC_BUTTON);
-	statePicDraw(gfx, curPic, (int)pic->getX() + 4, (int)pic->getY() + 4, STATE_PIC_W * 2, STATE_PIC_H * 2);
+	menu::Button *pic = actions->button(CUR_PIC_BUTTON);
+	statePicDraw(gfx, curPic, (int)pic->getX() + 4, (int)pic->getY() + 4, STATE_PIC_W * 2, STATE_PIC_H * 2, pic->getFocus());
 }
 
 void CurrentRomFrame::turn(int dir) { stateSlotStep(dir); }

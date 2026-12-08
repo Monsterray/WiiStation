@@ -33,7 +33,8 @@ void statePicInfo(StateSlot &s, int slot, long long now);
 /* Its picture: a texture when the file has one (a state from before 2026-12-07 has zeros there, and gets none) */
 void statePicLoad(StateSlot &s, int slot);
 void statePicFree(StateSlot &s);
-/* The picture in a 1 px grey frame at x, y, w x h; a dark box when there is none */
-void statePicDraw(menu::Graphics &gfx, StateSlot &s, int x, int y, int w, int h);
+/* The picture in a 1 px grey frame at x, y, w x h; a dark box when there is none. focus: a 3 px frame in the
+ * focus colour instead (a picture that is itself a button, inset 4 px in it: Current ISO) */
+void statePicDraw(menu::Graphics &gfx, StateSlot &s, int x, int y, int w, int h, bool focus = false);
 
 #endif

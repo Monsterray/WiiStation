@@ -85,9 +85,12 @@ void statePicLoad(StateSlot &s, int slot)
 	_mem2_free(rgb);
 }
 
-void statePicDraw(menu::Graphics &gfx, StateSlot &s, int x, int y, int w, int h)
+void statePicDraw(menu::Graphics &gfx, StateSlot &s, int x, int y, int w, int h, bool focus)
 {
-	menu::glue::fill(gfx, x - 1, y - 1, w + 2, h + 2, (GXColor) {120,120,120,255});
+	if (focus)	/* 3 px in the focus colour: the button's own focused edge shows only 2 px beside a picture */
+		menu::glue::fill(gfx, x - 3, y - 3, w + 6, h + 6, (GXColor) {226,150,132,255});
+	else
+		menu::glue::fill(gfx, x - 1, y - 1, w + 2, h + 2, (GXColor) {120,120,120,255});
 	if (!s.tex)
 	{
 		menu::glue::fill(gfx, x, y, w, h, (GXColor) {24,24,24,255});	/* no picture: an empty frame */
