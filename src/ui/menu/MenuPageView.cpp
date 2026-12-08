@@ -86,7 +86,7 @@ PageView::PageView(Frame *owner, ActFn actFn, void *userData, ButtonFunc back, c
 	{
 		footerString[i] = emptyStr;
 		footerBox[i] = new TextBox(&footerString[i], 0.0f, 0.0f, (float)STD_HELP_PX / engine::grid::FONT_H, false);
-		GXColor helpColor = MC_HELP;
+		GXColor helpColor = MC_TEXT;
 		footerBox[i]->setColor(&helpColor);
 		footerBox[i]->setVisible(false);
 		frame->add(footerBox[i]);

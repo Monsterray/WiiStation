@@ -256,7 +256,7 @@ void ListView::apply(void)
 		b->clearLabelFocusColor();
 		if (c.dim)
 		{
-			b->setLabelColor(MC_ABSENT);			/* Recent: its device is not there */
+			b->setLabelColor(MC_GREYED);			/* Recent: its device is not there */
 			b->setLabelFocusColor(MC_ABSENT_FOCUS);	/* on the rose focus bar 160 grey did not read */
 		}
 		else if (c.folder)
@@ -380,14 +380,14 @@ void factsText(const engine::FactsBox &b, const FactsText &t)
 			continue;
 		font.drawInit(MC_ROW_TEXT);
 		font.drawString(b.cell[c].keyR - m.width(t.key[c], scale, m.ctx), b.cell[c].y, (char*)t.key[c], scale, false);
-		font.drawInit(MC_VALUE);
+		font.drawInit(MC_WHITE);
 		font.drawString(b.cell[c].valX, b.cell[c].y, (char*)(t.val[c] ? t.val[c] : ""), scale, false);
 	}
 	for (int i = 0; i < t.lines && t.from + i < engine::FACTS_LINES; i++)
 	{
 		if (!t.line[i])
 			continue;
-		font.drawInit(MC_VALUE);
+		font.drawInit(MC_WHITE);
 		font.drawString(b.lineX, b.cell[t.from + i].y, (char*)t.line[i], scale, false);
 	}
 }
@@ -410,7 +410,7 @@ void shotText(const engine::ShotBox &b, const engine::ShotText &t)
 			font.drawInit(MC_ROW_TEXT);
 			font.drawStringBold(b.textX, l.y, (char*)l.key, scale, false);
 		}
-		font.drawInit(MC_VALUE);
+		font.drawInit(MC_WHITE);
 		font.drawString(t.valX, l.y, (char*)l.text, scale, false);
 	}
 }
@@ -467,9 +467,9 @@ void ListView::drawOverlay(Graphics &gfx) const
 		if (c.kind != engine::CTRL_TEXT || !c.text)
 			continue;
 		/* the header's texts are on the light background, the rows' on the dark buttons */
-		font.drawInit(c.role == engine::ROLE_TITLE ? MC_TITLE :
+		font.drawInit(c.role == engine::ROLE_TITLE ? MC_TEXT :
 		              c.role == engine::ROLE_SUBTITLE ? MC_TEXT :
-		              c.role == engine::ROLE_FREE_TEXT ? MC_FREE_TEXT : MC_ROW_TEXT);
+		              c.role == engine::ROLE_FREE_TEXT ? MC_TEXT : MC_ROW_TEXT);
 		font.drawString((int)c.rect.x, (int)c.rect.y, (char*)c.text, c.scale, false);
 	}
 }

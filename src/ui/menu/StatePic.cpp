@@ -87,7 +87,7 @@ void statePicLoad(StateSlot &s, int slot)
 
 void statePicDraw(menu::Graphics &gfx, StateSlot &s, int x, int y, int w, int h)
 {
-	menu::glue::fill(gfx, x - 1, y - 1, w + 2, h + 2, MC_FRAME_EDGE);
+	menu::glue::fill(gfx, x - 1, y - 1, w + 2, h + 2, MC_MID_GREY);
 	if (!s.tex)
 	{
 		menu::glue::fill(gfx, x, y, w, h, MC_EMPTY_BOX);	/* no picture: an empty frame */

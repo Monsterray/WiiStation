@@ -100,7 +100,7 @@
 #define STD_TITLE_Y		 44.0	/* centre of the centred title */
 #define STD_SUBTITLE_Y	 72.0	/* centre of the line under it (Page::subtitle) */
 #define STD_SUBTITLE_PX	 16		/* its size: the ISO Info band's lines */
-/* The header's colors (MC_TITLE, MC_TEXT) and every other color are in MenuColors.h. */
+/* The header's colors (MC_TEXT, MC_TEXT) and every other color are in MenuColors.h. */
 
 /* One label edge on every form; it never moves. Labels end at it, right-aligned, and are at most
  * STD_LABEL_MAX_W wide (MENU_EDGE is not it: that is the screen's margin). */
@@ -243,6 +243,6 @@
 #define STD_HELP_X1		556.0
 #define STD_HELP_Y0		442.0	/* the first line's top; the second is STD_HELP_DY below */
 #define STD_HELP_DY		 17.0
-#define STD_HELP_LINES	 2		/* their color: MC_HELP (MenuColors.h) */
+#define STD_HELP_LINES	 2		/* their color: MC_TEXT (MenuColors.h) */
 
 #endif
