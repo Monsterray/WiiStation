@@ -508,9 +508,9 @@ void Func_Cheats()
 		menu::MessageBox::getInstance().setMessage(n < 0 ? "The cheats file could not be read" : "The cheats file has no cheats");
 		return;
 	}
-	/* the title: the game's name (the image's file name), cut to the screen; the disc ID under it */
+	/* the title: the game's name (the file name less its tags), cut to the screen; the disc ID under it */
 	char game[NAME_LEN], buf[NAME_LEN];
-	romInfoGame(game, sizeof game);
+	romInfoTitle(game, sizeof game);
 	snprintf(title, sizeof title, "%s", eng::fitText(menu::glue::METRICS, game[0] ? game : "Cheats", eng::grid::TEXT_SCALE,
 	                                                 (int)(MENU_W - 2 * STD_LIST_X0), buf, sizeof buf));
 	snprintf(subtitle, sizeof subtitle, "%s", serial);

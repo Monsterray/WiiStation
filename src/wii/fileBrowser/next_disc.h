@@ -37,6 +37,12 @@ typedef struct {
  * *disc / *total (may be NULL) get the disc number and "of M" if a group holds one. */
 void nd_key(const char *name, char *out, int outlen, int *disc, int *total);
 
+/* The game's name to show in titles, from a file or folder name: the extension and every (...) and [...] group
+ * dropped, spaces collapsed, case kept, and " (Disc N)" added when the name holds a disc number:
+ * "Final Fantasy IX [U] [Disc 1] [SLUS-01251].cue" -> "Final Fantasy IX (Disc 1)",
+ * "Spyro the Dragon [NTSC-U] [SCUS-94228].cue" -> "Spyro the Dragon". A name that is all tags stays as it is. */
+void nd_title(const char *name, char *out, int outlen);
+
 /* 1 if the extension is one the loader opens. */
 int nd_is_image(const char *name);
 

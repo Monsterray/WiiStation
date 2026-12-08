@@ -146,6 +146,36 @@ static void keys(void)
 	CHECK(nd_is_image("a.CUE") && nd_is_image("a.chd") && !nd_is_image("a.pdf") && !nd_is_image("Mr. Driller") && nd_is_image("a.cbin") && nd_is_image("a.cbn"));
 }
 
+/* nd_title: the name the menu's titles show */
+static void titles(void)
+{
+	static const char *const cases[][2] = {
+		{ "Final Fantasy IX [U] [Disc 1] [SLUS-01251].cue", "Final Fantasy IX (Disc 1)" },
+		{ "Final Fantasy IX [U] [Disc 1] [SLUS-01251]",     "Final Fantasy IX (Disc 1)" },
+		{ "Spyro the Dragon [NTSC-U] [SCUS-94228].cue",     "Spyro the Dragon" },
+		{ "Final Fantasy VIII [NTSC-U] [Disc1of4] [SLUS-00892].img", "Final Fantasy VIII (Disc 1)" },
+		{ "Gex (USA) (Disc 2 of 3).chd",                    "Gex (Disc 2)" },
+		{ "Final Fantasy VII Disc 2.bin",                   "Final Fantasy VII (Disc 2)" },
+		{ "Final Fantasy VII - Disc 3.cue",                 "Final Fantasy VII (Disc 3)" },
+		{ "Spyro the Dragon 2 - Ripto's Rage.cue",          "Spyro the Dragon 2 - Ripto's Rage" },
+		{ "Crash_Bandicoot   3 [SCUS-94244].pbp",           "Crash Bandicoot 3" },
+		{ "Dr. Mario",                                      "Dr. Mario" },
+		{ "Mr. Driller (USA).cue",                          "Mr. Driller" },
+		{ "PSXTEST.EXE",                                    "PSXTEST" },
+		{ "[SLUS-01251].bin",                               "[SLUS-01251]" },
+		{ "Game",                                           "Game" },
+	};
+	char t[ND_NAME], small[12];
+	unsigned i;
+	for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+		nd_title(cases[i][0], t, sizeof t);
+		if (strcmp(t, cases[i][1])) printf("  title \"%s\" -> \"%s\"\n", cases[i][0], t);
+		CHECK(!strcmp(t, cases[i][1]));
+	}
+	nd_title("Final Fantasy IX [U] [Disc 1] [SLUS-01251].cue", small, sizeof small);   /* cut, never overrun */
+	CHECK(strlen(small) == sizeof small - 1 && !strncmp(small, "Final Fant", 10));
+}
+
 static void ff9(void)
 {
 	nd_disc d[ND_MAX];
@@ -226,6 +256,7 @@ static void single(void)
 int main(void)
 {
 	keys();
+	titles();
 	ff9();
 	ff8();
 	ff7();

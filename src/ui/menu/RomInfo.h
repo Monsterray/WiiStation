@@ -10,6 +10,7 @@
 #define ROMINFO_H
 
 void romInfoGame(char *buf, int len);           /* the image's file name without its extension */
+void romInfoTitle(char *buf, int len);          /* the game's name for titles, tags dropped (nd_title): "Final Fantasy IX (Disc 1)" */
 void romInfoDisc(char *buf, int len);           /* "SCUS-94228, label SPYRO"; "SLUS-00892, disc 1 of 4" */
 void romInfoImage(char *buf, int len);          /* "CUE, 1 track, 630 MB" */
 const char *romInfoSerial(void);                /* CdromId ("SCUS94228", the cover pack's form), or "" when there is none */

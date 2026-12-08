@@ -36,12 +36,23 @@ static void group_disc(const char *g, int *disc, int *total)
 	}
 }
 
-void nd_key(const char *name, char *out, int outlen, int *disc, int *total)
+/* The first place s holds the lowercase word w, any case */
+static char *find_word(char *s, const char *w)
+{
+	for (; *s; s++) {
+		int i = 0;
+		while (w[i] && lc((unsigned char)s[i]) == w[i]) i++;
+		if (!w[i]) return s;
+	}
+	return NULL;
+}
+
+/* nd_key over the first len characters of name; lower = 0 keeps the case (nd_title) */
+static void name_key(const char *name, int len, char *out, int outlen, int *disc, int *total, int lower)
 {
 	char grp[ND_NAME];
-	int n = 0, depth = 0, g = 0, len = (int)strlen(name), i, d = 0, t = 0;
+	int n = 0, depth = 0, g = 0, i, d = 0, t = 0;
 	char close = 0;
-	if (ext_rank(name) >= 0) len = (int)(strrchr(name, '.') - name);
 	for (i = 0; i < len; i++) {
 		char c = name[i];
 		if (depth) {
@@ -62,17 +73,20 @@ void nd_key(const char *name, char *out, int outlen, int *disc, int *total)
 		if (c == ' ' || c == '_' || c == '\t') {
 			if (n && out[n - 1] != ' ' && n < outlen - 1) out[n++] = ' ';
 		} else if (n < outlen - 1)
-			out[n++] = (char)lc((unsigned char)c);
+			out[n++] = lower ? (char)lc((unsigned char)c) : c;
 	}
 	while (n && out[n - 1] == ' ') n--;
 	out[n] = 0;
 	/* "Game Disc 2" and "Game Disc 2 of 4" written outside brackets */
 	{
-		char *p = strstr(out, " disc ");
-		if (!p) p = strstr(out, " disk ");
+		char *p = find_word(out, " disc ");
+		if (!p) p = find_word(out, " disk ");
 		if (p) {
 			int dd = 0, tt = 0;
-			group_disc(p + 1, &dd, &tt);
+			for (g = 0; p[1 + g] && g < (int)sizeof grp - 1; g++)
+				grp[g] = (char)lc((unsigned char)p[1 + g]);
+			grp[g] = 0;
+			group_disc(grp, &dd, &tt);
 			if (dd) {
 				if (!d) d = dd;
 				if (!t) t = tt;
@@ -82,6 +96,31 @@ void nd_key(const char *name, char *out, int outlen, int *disc, int *total)
 	}
 	if (disc) *disc = d;
 	if (total) *total = t;
+}
+
+void nd_key(const char *name, char *out, int outlen, int *disc, int *total)
+{
+	int len = (int)strlen(name);
+	if (ext_rank(name) >= 0) len = (int)(strrchr(name, '.') - name);
+	name_key(name, len, out, outlen, disc, total, 1);
+}
+
+void nd_title(const char *name, char *out, int outlen)
+{
+	const char *dot = strrchr(name, '.');
+	int len = (int)strlen(name), disc = 0, n;
+	if (outlen <= 0) return;
+	/* any short extension goes ("Spyro.cue", "Game.exe"); "Dr. Mario" keeps its dot (a space after it) */
+	if (dot && dot != name && strlen(dot) <= 5 && !strchr(dot, ' ') && !strchr(dot, ']') && !strchr(dot, ')'))
+		len = (int)(dot - name);
+	name_key(name, len, out, outlen, &disc, NULL, 0);
+	if (!out[0])   /* a name that is all tags: the name as it is, less the extension */
+		snprintf(out, outlen, "%.*s", len, name);
+	n = (int)strlen(out);
+	while (n > 1 && (out[n - 1] == ' ' || out[n - 1] == '-'))   /* "Game - Disc 2": the dash went with the disc */
+		out[--n] = 0;
+	if (disc && n < outlen - 1)
+		snprintf(out + n, outlen - n, " (Disc %d)", disc);
 }
 
 /* ---- gathering ------------------------------------------------------------------------------ */

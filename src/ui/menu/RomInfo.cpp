@@ -13,6 +13,7 @@
 extern "C" {
 #include "../../wii/fileBrowser/fileBrowser.h"   /* isoFile */
 #include "../../wii/fileBrowser/explorer_info.h" /* ei_format */
+#include "../../wii/fileBrowser/next_disc.h"     /* nd_title */
 extern long ISOgetTN(unsigned char *buffer);
 extern unsigned int cdrIsoMultidiskCount, cdrIsoMultidiskSelect;
 }
@@ -56,6 +57,14 @@ void romInfoGame(char *buf, int len)
 		snprintf(buf, len, "%.*s...", len - 4, name);	/* the start names the game; the end is tags */
 	else
 		snprintf(buf, len, "%.*s", n, name);
+}
+
+void romInfoTitle(char *buf, int len)
+{
+	if (nothingLoaded())
+		snprintf(buf, len, "None loaded");
+	else
+		nd_title(fileName(), buf, len);
 }
 
 void romInfoDisc(char *buf, int len)
