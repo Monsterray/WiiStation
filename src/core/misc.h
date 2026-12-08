@@ -72,6 +72,7 @@ int LoadState(int force);
 int SaveStateFile(const char *filename);
 int LoadStateFile(const char *filename, int force);
 int StateExists(unsigned int slot);
+int StateDelete(unsigned int slot);	/* 1: the slot's file was removed */
 /* misc.c: a slot's picture (128 x 96 RGB, zeros from an older build) and the file's time;
  * 1 = a state, 0 = no file, -1 = a file from another build */
 int StateSlotInfo(unsigned int slot, unsigned char *rgb, time_t *saved);

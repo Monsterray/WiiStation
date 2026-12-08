@@ -2517,15 +2517,21 @@ static void testShotView(void)
 	if (keyed != 3 || !t.line[0].key || strcmp(t.line[0].key, "Saved:") || t.line[1].key == NULL || t.line[2].key != NULL)
 		fail(where, "each fact's key must be on its first line only (Game wraps to a second)");
 
-	/* the page: the slot as the title and Load, Save over it, Back as a centred Buttons row under the panel */
+	/* the page: the slot as the title and a centred Buttons row under the panel: Load State, Save State here and
+	 * Delete for a filled slot, Save State here for an empty one (SaveStatesFrame.cpp slotShow; B leaves: a Back
+	 * as a fourth button would pass the logo) */
+	static const ActionButton filledActs[] = { {"Load State", 0, false}, {"Save State here", 0, false},
+	                                           {"Delete", 0, false} };
+	static const ActionButton emptyActs[] = { {"Save State here", 0, false} };
+	for (int form = 0; form < 2; form++)
 	{
-		static const ActionButton acts[] = { {"Load", 0, false}, {"Save over it", 0, false}, {"Back", 0, false} };
+		const ActionButton *acts = form ? emptyActs : filledActs;
 		Row row;
 		Page page;
 		Layout lay;
 		memset(&row, 0, sizeof row);
 		row.kind = ROW_BUTTONS;
-		row.count = 3;
+		row.count = form ? 1 : 3;
 		row.actions = acts;
 		memset(&page, 0, sizeof page);
 		page.title = "Slot 3";
@@ -2547,8 +2553,15 @@ static void testShotView(void)
 			if (stdHas(page, lay, PROB_OVERLAP) || stdHas(page, lay, PROB_PAST_RIGHT) || stdHas(page, lay, PROB_PAST_EDGE) ||
 			    stdHas(page, lay, PROB_IN_STD_LOGO) || stdHas(page, lay, PROB_BTN_TOUCH))
 				fail(where, "the slot page overlaps, passes an edge, enters the logo or has touching buttons");
-			printf("  Shot view: panel %d,%d-%d,%d, picture %dx%d at %d,%d, %d lines, values from x %d, actions y %d-%d\n",
-			       b.x0, b.y0, b.x1, b.y1, b.picW, b.picH, b.picX, b.picY, n, t.valX, (int)top, (int)bottom);
+			float left = 1e9f, right = 0;
+			for (int c = 0; c < lay.n; c++)
+				if (lay.c[c].role == ROLE_BUTTON) {
+					if (lay.c[c].rect.x < left) left = lay.c[c].rect.x;
+					if (lay.c[c].rect.x + lay.c[c].rect.w > right) right = lay.c[c].rect.x + lay.c[c].rect.w;
+				}
+			printf("  Shot view (%s): panel %d,%d-%d,%d, picture %dx%d at %d,%d, %d lines, values from x %d, actions %d,%d-%d,%d\n",
+			       form ? "empty" : "filled", b.x0, b.y0, b.x1, b.y1, b.picW, b.picH, b.picX, b.picY, n, t.valX,
+			       (int)left, (int)top, (int)right, (int)bottom);
 		}
 	}
 	printf("picture view (save-state slot): panel, 4:3 picture, facts lines, actions row ... %s\n",

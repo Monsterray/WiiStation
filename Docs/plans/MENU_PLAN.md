@@ -629,15 +629,16 @@ from what the framework has; where it has nothing, one small shared piece is add
 
    | Row (y) | Left | Right |
    |---|---|---|
-   | 0 (24) | Restart Game | the picture, a button 264 x 200 at x 330 (gap 34) |
+   | 0 (24) | Restart Game | the picture, a button 272 x 208 at x 326 (gap 30) |
    | 1-3 (84-204) | Swap CD, Load MemCards, Save MemCards | (the picture's box) |
    | 4 (264) | Show ISO Info | Load State w 148, Save State w 148 (from x 308, gap 12) |
    | 5 (324) | Achievements | All Slots w 148, Screenshots w 148 |
    | 6 (384) | Cheats | |
 
    12 buttons: `ACTION_MAX` is 12, `MAX_SLOTS` 4, `MAX_ROWS` 9, so no engine limit moves. Nothing is below y 440
-   and the logo corner (x 542+, y 392+) is clear. The slot's 128 x 96 picture is drawn at 2x (256 x 192) inset 4 px
-   inside the picture button, so the button's focus look is a frame around it. A caption under it, `< Slot 3 .
+   and the logo corner (x 542+, y 392+) is clear. The slot's 128 x 96 picture is drawn at 2x (256 x 192) inset 8 px
+   inside the picture button: the button's face, focused or not, is its frame, so the picture shows focus as every
+   other button does. A caption under it, `< Slot 3 .
    today 14:44 >` or `< Slot 4 . Empty >`, is a TextBox the frame refreshes where it refreshes the slot label
    today. An empty slot draws a plain dark box. A on the picture opens the Slot view; Left and Right on it, and
    Turn anywhere on the page, step the slot (wrap 9 to 0).
@@ -648,6 +649,13 @@ from what the framework has; where it has nothing, one small shared piece is add
    Save State here and Delete (an empty slot shows only Save State). Delete asks with `MessageBox::askMessage`
    and calls a new `StateDelete(slot)` (`misc.c`, next to `StateExists`). Turn steps the slot. B returns to where
    it came from.
+   *As built (step 2):* the Q82 view kept (`engine::shotLayout`: the facts left, the picture 320 x 240 right), its
+   Buttons row now Load State, Save State here, Delete (68 to 572: a Back as a fourth button would pass the logo,
+   612 px against 536, so the page has none; B leaves). An empty slot, and A on an empty slot's picture in Current
+   ISO, shows Save State here only. Delete asks "Delete the state in slot 3?", then the view shows the slot empty
+   (focus on Save State here). Load State and Save State here go back where the view came from, as before; to
+   Current ISO with focus on the picture (it used to land on Restart Game).
+   Turn keeps the focused action when the new slot's form has it; from Current ISO it picks the slot too.
 4. *Screenshots grid.* A new frame on `Editor` (free buttons at the author's rectangles, the geometry rule). Tiles
    are real size, 128 x 96, 4 across by 3 down (12 a page); tile 0 is "Take Screenshot" (`Func_Screenshot`, then
    the grid refreshes), the rest are the files newest first. A `NavFunc` on the first and last tile row scrolls a
@@ -678,7 +686,7 @@ to Monty after each step):
 0. Turn into `Frame::turn` (no look change; Settings, Options, explorer, boards keep working).
 1. The Current ISO table, the shared pieces, the picture, the caption; Turn flips slots. Host test:
    `checkLayout` plus one line that no other button enters the picture rectangle.
-2. The Slot view and `StateDelete`.
+2. The Slot view and `StateDelete`. *Done 2026-12-08 (`try/current-iso-design`).*
 3. Sidecar thumbnails in `screenshot_save`.
 4. The grid.
 5. The Screenshot view and fullscreen.

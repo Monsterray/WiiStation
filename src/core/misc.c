@@ -610,6 +610,16 @@ int StateExists(unsigned int slot)
 	return ok;
 }
 
+/* Deletes a slot's state file (the Slot view's Delete, SaveStatesFrame.cpp). 1 when the file was
+ * removed, 0 when it was not (no file there, or the card refused). */
+int StateDelete(unsigned int slot)
+{
+	char filename[STATE_PATH_LEN];
+
+	stateFilename(filename, slot);
+	return remove(filename) == 0;
+}
+
 /* The picture every state carries after its header (33 bytes in: the header, then one byte of
  * Config.HLE): 128 x 96 RGB, 3 bytes a pixel. The size is fixed, because LoadState seeks over it;
  * a state from a build before 2026-12-07 holds zeros there. */

@@ -57,10 +57,11 @@ namespace eng = menu::engine;
 static StateSlot curPic;
 static char captionText[48];
 static char *captionPtr = captionText;
+static menu::glue::ActionMenu *curActions;	/* the page's buttons, for stateFocusPicture */
 
 CurrentRomFrame::CurrentRomFrame()
 {
-	actions = new menu::glue::ActionMenu(this, CUR_MENU, Func_ReturnFromCurrentRomFrame);
+	actions = curActions = new menu::glue::ActionMenu(this, CUR_MENU, Func_ReturnFromCurrentRomFrame);
 	/* the caption: centred under the picture button, in the 32 px before the state buttons' row */
 	const menu::Button *pic = actions->button(CUR_PIC_BUTTON);
 	caption = new menu::TextBox(&captionPtr, pic->getX() + pic->getWidth() / 2, pic->getY() + pic->getHeight() + 16, 0.8f, true);
@@ -78,6 +79,7 @@ CurrentRomFrame::~CurrentRomFrame()
 	remove(caption);
 	delete caption;
 	delete actions;
+	curActions = NULL;
 }
 
 extern MenuContext *pMenuContext;
@@ -228,14 +230,20 @@ void Func_StateCycle()
 	pMenuContext->setActiveFrame(MenuContext::FRAME_SAVESTATES, 0);
 }
 
-/* A on the picture: a filled slot opens its slot view; an empty one gets the game saved into it, as A on an
- * empty slot of the list does (the slot view has nothing to show for it yet: MENU_PLAN 3.4 step 2) */
+/* A on the picture: the slot view, filled or empty (an empty slot's view has Save State here: nothing is saved
+ * until the player picks it, MENU_PLAN 3.4 step 2) */
 void Func_StatePicture()
 {
-	if (curPic.exists || curPic.other)
-		stateSlotOpen(which_slot);
-	else
-		Func_SaveState();
+	stateSlotOpen(which_slot);
+}
+
+/* Back here from the slot view's Load State or Save State here (called after the switch): focus on the picture
+ * the view was opened from, as B gives. Without it the switch landed on Restart Game, the page's default, one A
+ * from restarting the game (a walk did that, 2026-12-08). */
+void stateFocusPicture()
+{
+	if (curActions)
+		menu::Focus::getInstance().setReturnFocus(curActions->button(CUR_PIC_BUTTON));
 }
 
 /* Left / Right on the picture and Turn: the previous / next slot, 9 and 0 wrapping */

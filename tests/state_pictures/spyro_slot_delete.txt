@@ -1,0 +1,23 @@
+# The Slot view with Delete (MENU_PLAN 3.4 step 2): Delete asks (Cancel once, then OK), the slot shows empty,
+# Turn steps the slots on the view, an empty slot's picture opens the empty form, Save State here fills it again.
+#   bash scripts/wsx.sh run NAME --input tests/state_pictures/spyro_slot_delete.txt --secs 150 --env KEEP=100000
+# Spyro the Dragon in play from the library state spyro9000; scripted saves to slots 0 (vblank 6000) and 1 (9100);
+# the menu at 9180 on Current ISO (slot 0 picked).
+#   pad 1: S joins on Restart Game; R: the picture (slot 0); R: slot 1; A: slot 1's view (Load State focused);
+#          R R: Delete; A: the question (Cancel focused); A: Cancel, slot 1 still filled; A: the question again;
+#          L: OK; A: deleted, the view shows slot 1 empty (Save State here only, focused).
+#   pad 2 (joins at 880, after pad 1; pads joined while another pad still walks get in its way): S, then Turn
+#          > > < < < < > > : slots 2, 3 (empty), 2, 1 (empty), 0 (filled: focus kept on Save State here), 9 (wrap),
+#          0, 1; B: Current ISO on slot 1 (Empty): the view opened from Current ISO picks the slot it shows.
+#   pad 3 (joins at 1540 on the picture): A: slot 1's empty form; A: Save State here; A: OK on the message;
+#          Current ISO with slot 1 filled again.
+#   pad 4 (joins at 2060): A: slot 1's view, filled (when the focus is still on the picture); B: Current ISO.
+# A space is a 12-frame pause, as '.'. A menukeys line holds at most 63 CHARACTERS, spaces included (PadWiiSX.c %63[^\r\n]).
+state load spyro9000 30
+state save sd:/wiistation/savestates/SCUS94228.st0 6000
+state save sd:/wiistation/savestates/SCUS94228.st1 9100
+menuopen 9180 16
+menukeys 120 S . R . R . A . . R . R . A . . A . . . A . . L . A . . .
+menukeysp 1 880 S . > . . > . . < . . < . . < . . < . . > . . > . . B
+menukeysp 2 1540 S . A . . . A . . . . A . . . . . .
+menukeysp 3 2060 S . A . . . . B

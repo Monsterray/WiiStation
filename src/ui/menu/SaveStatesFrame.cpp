@@ -22,9 +22,11 @@
 #include "../libgui/IPLFont.h"
 #include "../libgui/FocusManager.h"
 #include "../libgui/MenuLayout.h"
+#include "../libgui/MessageBox.h"
 
 extern "C" {
 extern char CdromId[10];	/* the disc's ID: the state files are named by it (misc.c stateFilename) */
+int StateDelete(unsigned int slot);	/* misc.c (misc.h): 1 when the slot's file was removed */
 }
 
 namespace eng = menu::engine;
@@ -86,7 +88,7 @@ static void ssBack()
 
 static SaveStatesFrame *ssFrame;
 static void slotOpen(int i);
-static bool viewFromCur;	/* the slot view was opened from Current ISO's picture: B and Save over it go back there */
+static bool viewFromCur;	/* the slot view was opened from Current ISO's picture: B and Save State here go back there */
 
 /* A on a slot: an empty one gets the game saved into it (picked first, as Save State), and the list shows it;
  * a filled one (or a file from another build) opens the slot view (Q82) */
@@ -213,15 +215,21 @@ static void drawFacts(menu::Graphics &gfx, int focus)
 	menu::glue::factsText(b, t);
 }
 
-/*  The slot view (StateSlotFrame, Q82): a filled slot opened from the list, or from Current ISO's picture  */
+/*  The slot view (StateSlotFrame, Q82, MENU_PLAN 3.4 page 3): a slot opened from the list, or from Current ISO's
+ *  picture. A filled slot (or a file from another build) has Load State, Save State here and Delete; an empty one
+ *  Save State here only. No Back button: B leaves, as on every page, and a fourth button does not fit beside the
+ *  logo (612 px of buttons against 536). Turn steps the slot (9 and 0 wrap); B goes back where it came from.  */
 
 static menu::glue::PageView *vview;
 static eng::Page vpage;
 static eng::Row vrow;
-static eng::ActionButton vacts[3];
+enum { ACT_LOAD, ACT_SAVE, ACT_DELETE, ACTS };
+static eng::ActionButton vacts[ACTS];
+static int vActOf[ACTS];	/* the action of each button of the row (the empty form has fewer) */
+static int vCount;			/* buttons in the row now */
 static char vTitle[16];
 static eng::ShotText vtext;
-enum { ACT_LOAD, ACT_SAVE, ACT_BACK };
+static const char *const ACT_TEXT[ACTS] = { "Load State", "Save State here", "Delete" };
 
 static void slotViewBack()
 {
@@ -231,39 +239,18 @@ static void slotViewBack()
 		pMenuContext->setActiveFrame(MenuContext::FRAME_SAVESTATES, SaveStatesFrame::SUBMENU_BACK);
 }
 
-static void slotAct(void *, int, int slot)
+/* Lays the view out for viewSlot as slots[viewSlot] says (the frame is already the active one). Focus goes to
+ * the button of action act when the form has it (Turn and Delete keep their place), else to the first. */
+static void slotShow(int act)
 {
 	const int i = viewSlot;
-	switch (slot)
-	{
-	case ACT_LOAD:		/* Load State on this slot (it asks first for a file from another build), then Current ISO */
-		pickStateSlot((unsigned)i);
-		Func_LoadState();
-		ssBack();
-		break;
-	case ACT_SAVE:		/* Save State over it, then the list read again with its new picture (or Current ISO) */
-		pickStateSlot((unsigned)i);
-		Func_SaveState();
-		if (viewFromCur)
-			ssBack();
-		else
-			pMenuContext->setActiveFrame(MenuContext::FRAME_SAVESTATES, 0);
-		break;
-	default:
-		slotViewBack();
-		break;
-	}
-}
-
-static void slotOpen(int i)
-{
-	viewSlot = i;
 	StateSlot &s = slots[i];
 	if (!s.read)
 		slotReadPicture(i);
+	ssFacts.focus = -1;	/* the list's facts are made again on return: a Delete or a Turn may have read slots[] anew */
 	snprintf(vTitle, sizeof vTitle, "%s", s.text);
 
-	/* the facts, made once: when it was saved, the game, the disc ID */
+	/* the facts: when it was saved ("Empty"), the game, the disc ID */
 	char id[sizeof CdromId + 1], game[FACT_LEN];
 	snprintf(id, sizeof id, "%s", CdromId);
 	romInfoTitle(game, sizeof game);
@@ -273,13 +260,22 @@ static void slotOpen(int i)
 	eng::shotLayout(b);
 	eng::shotLines(menu::glue::METRICS, b, keys, vals, 3, vtext);
 
+	static const int FILLED[] = { ACT_LOAD, ACT_SAVE, ACT_DELETE }, EMPTY[] = { ACT_SAVE };
+	const bool filled = s.exists || s.other;
+	const int *ids = filled ? FILLED : EMPTY;
+	vCount = filled ? 3 : 1;
+	int focus = 0;
 	memset(&vrow, 0, sizeof vrow);
 	memset(vacts, 0, sizeof vacts);
-	vacts[ACT_LOAD].text = "Load";
-	vacts[ACT_SAVE].text = "Save over it";
-	vacts[ACT_BACK].text = "Back";
+	for (int k = 0; k < vCount; k++)
+	{
+		vActOf[k] = ids[k];
+		vacts[k].text = ACT_TEXT[ids[k]];
+		if (ids[k] == act)
+			focus = k;
+	}
 	vrow.kind = eng::ROW_BUTTONS;
-	vrow.count = 3;
+	vrow.count = vCount;
 	vrow.actions = vacts;
 	memset(&vpage, 0, sizeof vpage);
 	vpage.title = vTitle;
@@ -290,12 +286,68 @@ static void slotOpen(int i)
 	vpage.focus = eng::FOCUS_ROWS;
 	vpage.standard = eng::DENSITY_REGULAR;
 
-	pMenuContext->setActiveFrame(MenuContext::FRAME_STATESLOT);
 	vview->hideAll();
 	if (!vview->show(vpage, false))
 		SysPrintf("StateSlotFrame: the page does not fit the menu engine\n");
-	pMenuContext->getFrame(MenuContext::FRAME_STATESLOT)->setDefaultFocus(vview->startButton());
+	pMenuContext->getFrame(MenuContext::FRAME_STATESLOT)->setDefaultFocus(focus ? vview->slotButton(0, focus) : vview->startButton());
 	menu::Focus::getInstance().clearPrimaryFocus();
+}
+
+/* The action of the focused button, or -1 */
+static int focusedAct(void)
+{
+	for (int k = 0; k < vCount; k++)
+		if (vview->slotButton(0, k)->getFocus())
+			return vActOf[k];
+	return -1;
+}
+
+static void slotAct(void *, int, int slot)
+{
+	const int i = viewSlot;
+	switch (slot >= 0 && slot < vCount ? vActOf[slot] : -1)
+	{
+	case ACT_LOAD:		/* Load State on this slot (it asks first for a file from another build), then Current ISO */
+		pickStateSlot((unsigned)i);
+		Func_LoadState();
+		ssBack();
+		if (viewFromCur)
+			stateFocusPicture();
+		break;
+	case ACT_SAVE:		/* Save State here, then the list read again with its new picture (or Current ISO, on the picture) */
+		pickStateSlot((unsigned)i);
+		Func_SaveState();
+		if (viewFromCur)
+		{
+			ssBack();
+			stateFocusPicture();
+		}
+		else
+			pMenuContext->setActiveFrame(MenuContext::FRAME_SAVESTATES, 0);
+		break;
+	case ACT_DELETE:	/* asks first; then the view shows the slot empty. The list (SUBMENU_BACK) keeps slots[],
+						 * read again here; Current ISO reads its slot again when shown (hideFrame) */
+	{
+		char ask[48];
+		snprintf(ask, sizeof ask, "Delete the state in slot %d?", i);
+		if (!menu::MessageBox::getInstance().askMessage(ask))
+			break;
+		if (!StateDelete((unsigned)i))
+			menu::MessageBox::getInstance().setMessage("The state could not be deleted");
+		statePicInfo(slots[i], i, (long long)time(NULL));
+		slotShow(ACT_SAVE);
+		break;
+	}
+	default:
+		break;
+	}
+}
+
+static void slotOpen(int i)
+{
+	viewSlot = i;
+	pMenuContext->setActiveFrame(MenuContext::FRAME_STATESLOT);
+	slotShow(-1);
 }
 
 void stateSlotOpen(unsigned int slot)
@@ -305,6 +357,22 @@ void stateSlotOpen(unsigned int slot)
 	statePicInfo(slots[i], i, (long long)time(NULL));	/* only this slot: B goes back to Current ISO, not the list */
 	viewFromCur = true;
 	slotOpen(i);
+}
+
+/* Turn: the previous / next slot (9 and 0 wrap), read afresh, focus kept on the same action when the new slot's
+ * form has it. From Current ISO the slot is picked too, so B returns to its picture; the list (SUBMENU_BACK)
+ * returns with focus on the slot shown last. */
+void StateSlotFrame::turn(int dir)
+{
+	if (viewSlot < 0)
+		return;
+	const int act = focusedAct();
+	statePicFree(slots[viewSlot]);	/* one picture at a time in the view; the list reads the others again */
+	viewSlot = (viewSlot + (dir < 0 ? SLOTS - 1 : 1)) % SLOTS;
+	statePicInfo(slots[viewSlot], viewSlot, (long long)time(NULL));
+	if (viewFromCur)
+		pickStateSlot((unsigned)viewSlot);
+	slotShow(act);
 }
 
 StateSlotFrame::StateSlotFrame()

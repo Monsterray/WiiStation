@@ -5,7 +5,8 @@
  * The focused slot is in the facts strip under the list (its picture in the cover's place, when it was
  * saved, the game). Opened by Current ISO's All Slots button.
  * A on an empty slot saves the game into it (the slot is picked, as Save State). A on a filled slot opens
- * StateSlotFrame (Q82): the picture large, the slot's facts and its actions (Load, Save over it, Back).
+ * StateSlotFrame (Q82): the picture large, the slot's facts and its actions (Load State, Save State here,
+ * Delete).
 **/
 
 #ifndef SAVESTATESFRAME_H
@@ -27,8 +28,10 @@ public:
 	void turn(int dir);		/* the list's pages */
 };
 
-/* One filled slot, big (the Game Loaded box's look on the menu standard, engine::shotLayout): the page title is
- * the slot, the panel holds the picture at 2.5x and the facts, and a Buttons row holds Load, Save over it, Back. */
+/* One slot, big (the Game Loaded box's look on the menu standard, engine::shotLayout): the page title is the slot,
+ * the panel holds the picture at 2.5x and the facts, and a Buttons row holds Load State, Save State here and Delete
+ * for a filled slot, Save State here for an empty one (B leaves). Delete asks first, then shows the slot empty.
+ * Turn steps the slot (9 and 0 wrap). */
 class StateSlotFrame : public menu::Frame
 {
 public:
@@ -36,12 +39,16 @@ public:
 	~StateSlotFrame();
 	int logoSpot() const;
 	void drawChildren(menu::Graphics& gfx);
+	void turn(int dir);
 };
 
 /* CurrentRomFrame.cpp: the slot Load State and Save State use, and choosing it from the list. */
 unsigned int currentStateSlot(void);
 void pickStateSlot(unsigned int slot);
-/* The slot view of a filled slot, opened from Current ISO's picture: its B and Save over it go back to Current ISO */
+/* After a switch to Current ISO: its focus on the picture (the slot view's Load State and Save State here) */
+void stateFocusPicture();
+/* The slot view, opened from Current ISO's picture (a filled or an empty slot): its B, Load State and Save State
+ * here go back to Current ISO */
 void stateSlotOpen(unsigned int slot);
 
 #endif
