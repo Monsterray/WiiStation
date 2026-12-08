@@ -70,6 +70,11 @@ explorer (titles, descriptions and file names can be long). The book is the one 
 **Screens that keep today's look** (Monty, 2026-11-04): Main, Current ISO, Players and the Quit question.
 They move onto the engine (one adapter, one input step) without changing a pixel.
 
+**Colors** (2026-12-08): every color the menu draws is a name by role in `src/ui/libgui/MenuColors.h`
+(the host suite `menu_colors` fails on a `GXColor` literal anywhere else in `src/ui`). Focus is the
+button's focus face, not a color: a custom-drawn thing that takes focus is a Button, or uses the named
+focus mark (`MC_FOCUS_FRAME`, `MC_ROW_FOCUS`).
+
 ### 1.2 One row grid for every form
 
 - **Label edge: x 248 on every form, never moving** (flipping tabs must not shift the labels). Labels

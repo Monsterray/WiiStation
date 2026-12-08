@@ -256,13 +256,13 @@ void ListView::apply(void)
 		b->clearLabelFocusColor();
 		if (c.dim)
 		{
-			b->setLabelColor((GXColor) {160,160,160,255});		/* Recent: its device is not there */
-			b->setLabelFocusColor((GXColor) {235,210,210,255});	/* on the rose focus bar 160 grey did not read */
+			b->setLabelColor(MC_ABSENT);			/* Recent: its device is not there */
+			b->setLabelFocusColor(MC_ABSENT_FOCUS);	/* on the rose focus bar 160 grey did not read */
 		}
 		else if (c.folder)
-			b->setLabelColor((GXColor) {254,213,95,255});
+			b->setLabelColor(MC_FOLDER);
 		else
-			b->setLabelColor((GXColor) {255,255,255,255});
+			b->setLabelColor(MC_WHITE);
 		/* the name's room: from textX to textR, so a scrolling name stays left of the tag */
 		b->setLabelScissor(c.full ? (int)(c.textX - c.rect.x) : 0);
 		b->setLabelInsetRight(c.full ? (int)(c.rect.x + c.rect.w - c.textR) : -1);
@@ -360,8 +360,8 @@ void fill(Graphics &gfx, int x, int y, int w, int h, GXColor c)
 
 void factsPanel(Graphics &gfx, const engine::FactsBox &b)
 {
-	fill(gfx, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, (GXColor) {45,45,45,168});
-	fill(gfx, b.x0, b.y0, b.x1 - b.x0, 1, (GXColor) {255,255,255,40});
+	fill(gfx, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, MC_PANEL);
+	fill(gfx, b.x0, b.y0, b.x1 - b.x0, 1, MC_PANEL_EDGE);
 }
 
 void factsText(const engine::FactsBox &b, const FactsText &t)
@@ -370,7 +370,7 @@ void factsText(const engine::FactsBox &b, const FactsText &t)
 	const engine::Metrics &m = METRICS;
 	if (t.title)
 	{
-		font.drawInit((GXColor) {255,255,255,255});
+		font.drawInit(MC_WHITE);
 		font.drawString(b.titleX, b.titleY, (char*)t.title, (float)STD_FACTS_TITLE_PX / 24.0f, false);
 	}
 	const float scale = (float)STD_FACTS_PX / 24.0f;
@@ -378,24 +378,24 @@ void factsText(const engine::FactsBox &b, const FactsText &t)
 	{
 		if (!t.key[c])
 			continue;
-		font.drawInit((GXColor) {200,200,200,255});
+		font.drawInit(MC_ROW_TEXT);
 		font.drawString(b.cell[c].keyR - m.width(t.key[c], scale, m.ctx), b.cell[c].y, (char*)t.key[c], scale, false);
-		font.drawInit((GXColor) {245,245,245,255});
+		font.drawInit(MC_VALUE);
 		font.drawString(b.cell[c].valX, b.cell[c].y, (char*)(t.val[c] ? t.val[c] : ""), scale, false);
 	}
 	for (int i = 0; i < t.lines && t.from + i < engine::FACTS_LINES; i++)
 	{
 		if (!t.line[i])
 			continue;
-		font.drawInit((GXColor) {245,245,245,255});
+		font.drawInit(MC_VALUE);
 		font.drawString(b.lineX, b.cell[t.from + i].y, (char*)t.line[i], scale, false);
 	}
 }
 
 void shotPanel(Graphics &gfx, const engine::ShotBox &b)
 {
-	fill(gfx, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, (GXColor) {45,45,45,168});	/* the facts strip's panel */
-	fill(gfx, b.x0, b.y0, b.x1 - b.x0, 1, (GXColor) {255,255,255,40});
+	fill(gfx, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, MC_PANEL);	/* the facts strip's panel */
+	fill(gfx, b.x0, b.y0, b.x1 - b.x0, 1, MC_PANEL_EDGE);
 }
 
 void shotText(const engine::ShotBox &b, const engine::ShotText &t)
@@ -407,10 +407,10 @@ void shotText(const engine::ShotBox &b, const engine::ShotText &t)
 		const engine::ShotLine &l = t.line[i];
 		if (l.key)
 		{	/* bold, as the Game Loaded box's keys */
-			font.drawInit((GXColor) {200,200,200,255});
+			font.drawInit(MC_ROW_TEXT);
 			font.drawStringBold(b.textX, l.y, (char*)l.key, scale, false);
 		}
-		font.drawInit((GXColor) {245,245,245,255});
+		font.drawInit(MC_VALUE);
 		font.drawString(t.valX, l.y, (char*)l.text, scale, false);
 	}
 }
@@ -419,7 +419,7 @@ void shotText(const engine::ShotBox &b, const engine::ShotText &t)
  * between the arrows) and every text the layout holds (path, count, tag, note, title). */
 void ListView::drawOverlay(Graphics &gfx) const
 {
-	const GXColor gold = {254,213,95,255}, white = {255,255,255,255}, dim = {110,110,110,255};
+	const GXColor gold = MC_FOLDER, white = MC_WHITE, dim = MC_DEAD;
 
 	for (int k = 0; k < SLOTS; k++)
 	{
@@ -456,8 +456,8 @@ void ListView::drawOverlay(Graphics &gfx) const
 		const int y0 = (int)(prev.rect.y + prev.rect.h) + 2, y1 = (int)next.rect.y - 2, track = y1 - y0;
 		const int x = (int)prev.rect.x;
 		const engine::Thumb th = engine::scrollThumb(*st, y0, y1);	/* by page: a drag maps back to it */
-		fill(gfx, x + 5, y0, 2, track, (GXColor) {255,255,255,40});
-		fill(gfx, x + 2, th.y, 8, th.h, th.live ? (GXColor) {200,200,200,255} : dim);
+		fill(gfx, x + 5, y0, 2, track, MC_PANEL_EDGE);
+		fill(gfx, x + 2, th.y, 8, th.h, th.live ? MC_ROW_TEXT : dim);
 	}
 
 	IplFont &font = IplFont::getInstance();
@@ -467,9 +467,9 @@ void ListView::drawOverlay(Graphics &gfx) const
 		if (c.kind != engine::CTRL_TEXT || !c.text)
 			continue;
 		/* the header's texts are on the light background, the rows' on the dark buttons */
-		font.drawInit(c.role == engine::ROLE_TITLE ? (GXColor) STD_TITLE_COLOR :
-		              c.role == engine::ROLE_SUBTITLE ? (GXColor) STD_SUBTITLE_COLOR :
-		              c.role == engine::ROLE_FREE_TEXT ? (GXColor) {40,40,40,255} : (GXColor) {200,200,200,255});
+		font.drawInit(c.role == engine::ROLE_TITLE ? MC_TITLE :
+		              c.role == engine::ROLE_SUBTITLE ? MC_TEXT :
+		              c.role == engine::ROLE_FREE_TEXT ? MC_FREE_TEXT : MC_ROW_TEXT);
 		font.drawString((int)c.rect.x, (int)c.rect.y, (char*)c.text, c.scale, false);
 	}
 }

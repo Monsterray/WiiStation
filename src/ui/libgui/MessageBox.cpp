@@ -252,8 +252,8 @@ MessageBox::MessageBox()
 	setEnabled(true);
 
 	showFrame();
-	boxColor = (GXColor) {100, 100, 100, 210};
-	textColor = (GXColor) {255, 255, 255, 255};
+	boxColor = MC_BOX;
+	textColor = MC_WHITE;
 
 }
 
@@ -459,7 +459,7 @@ void MessageBox::drawMessageBox(Graphics& gfx)
 		{
 			GX_InvalidateTexRegion(&texCacheRegionS[0]);				/* the font's region: other texels */
 			GX_LoadTexObjPreloaded(infoDisc, &texCacheRegionS[0], GX_TEXMAP0);
-			gfx.setColor((GXColor) {255,255,255,255});
+			gfx.setColor(MC_WHITE);
 			gfx.setTEV(GX_MODULATE);
 			gfx.enableBlending(true);
 			gfx.drawImage(0, INFO_PIC_X, INFO_PIC_Y, INFO_PIC_D, INFO_PIC_D, 0, 1, 0, 1);
@@ -475,7 +475,7 @@ void MessageBox::drawMessageBox(Graphics& gfx)
 			if (l.kind == INFO_NOTE_FIRST) ly += 18;
 			if (l.kind == INFO_NOTE_FIRST || l.kind == INFO_NOTE)
 			{
-				GXColor note = !strncmp(l.text, "Warning", 7) ? (GXColor) {255,210,110,255} : (GXColor) {170,230,170,255};
+				GXColor note = !strncmp(l.text, "Warning", 7) ? MC_NOTE_WARNING : MC_NOTE;
 				note.a = tmpTextColor.a;
 				IplFont::getInstance().setColor(note);
 				IplFont::getInstance().drawString(INFO_X, ly, l.text, INFO_SCALE, false);

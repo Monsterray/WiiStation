@@ -98,9 +98,9 @@ void MainFrame::drawChildren(menu::Graphics& gfx)
 		return;
 	gfx.setTEV(GX_PASSCLR);
 	gfx.enableBlending(true);
-	gfx.setColor((GXColor){120, 78, 0, 255});
+	gfx.setColor(MC_MAIN_BADGE_RING);
 	gfx.fillRing(503, 231, 0, 8, 48);
-	gfx.setColor((GXColor){255, 176, 32, 255});
+	gfx.setColor(MC_MAIN_BADGE);
 	gfx.fillRing(503, 230, 0, 6, 48);
 }
 
@@ -260,7 +260,7 @@ static void waitForARelease()
 /* The screen, the sound and the pads as the game has them, until go() returns; leaveGame gives them back to the menu. */
 static void enterGame()
 {
-	menu::Gui::getInstance().gfx->clearEFB((GXColor){0, 0, 0, 0xFF}, GX_MAX_Z24);   /* far: OpenGX reads depth as bit 15 = 0 there (STP_BIT15.md) */
+	menu::Gui::getInstance().gfx->clearEFB(MC_BLACK, GX_MAX_Z24);   /* far: OpenGX reads depth as bit 15 = 0 there (STP_BIT15.md) */
 	resumeAudio();
 	resumeInput();
 	menuActive = 0;

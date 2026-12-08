@@ -526,13 +526,13 @@ static void drawLetterStrip(menu::Graphics &gfx)
 		int x, w;
 		eng::stripCell(k, &x, &w);
 		const bool have = (fbStripMask >> k) & 1u;
-		menu::glue::fill(gfx, x, y, w, h, k == cur ? (GXColor) {92,92,100,255} : (GXColor) {58,58,62,255});
-		menu::glue::fill(gfx, x, y, w, 1, (GXColor) {255,255,255,40});
+		menu::glue::fill(gfx, x, y, w, h, k == cur ? MC_ROW_FOCUS : MC_ROW);
+		menu::glue::fill(gfx, x, y, w, 1, MC_PANEL_EDGE);
 		char s[2] = { eng::stripChar(k), 0 };
-		font.drawInit(have ? (GXColor) {245,245,245,255} : (GXColor) {140,140,140,255});
+		font.drawInit(have ? MC_VALUE : MC_ROW_EMPTY);
 		font.drawString(x + w / 2, y + h / 2, s, scale, true);	/* centered = centered on y too (checked in a capture) */
 		if (k == cur)
-			menu::glue::fill(gfx, x + 3, y + 20, w - 6, 2, (GXColor) {61,181,204,255});
+			menu::glue::fill(gfx, x + 3, y + 20, w - 6, 2, MC_ROW_FOCUS_LINE);
 	}
 }
 
@@ -552,10 +552,10 @@ static void fbCoverDraw(menu::Graphics &gfx, const char *file, const char *recen
 	GXTexObj *obj;
 	if (!cover_cache_focus(file, recentSerial, STD_COVER_W, STD_COVER_H, &obj))
 		return;
-	menu::glue::fill(gfx, STD_COVER_X - 1, STD_COVER_Y - 1, STD_COVER_W + 2, STD_COVER_H + 2, (GXColor) {120,120,120,255});
+	menu::glue::fill(gfx, STD_COVER_X - 1, STD_COVER_Y - 1, STD_COVER_W + 2, STD_COVER_H + 2, MC_FRAME_EDGE);
 	GX_InvalidateTexRegion(&texCacheRegionS[0]);			/* the font's region: other texels */
 	GX_LoadTexObjPreloaded(obj, &texCacheRegionS[0], GX_TEXMAP0);	/* outside Begin/End */
-	gfx.setColor((GXColor) {255,255,255,255});
+	gfx.setColor(MC_WHITE);
 	gfx.setTEV(GX_MODULATE);
 	gfx.enableBlending(true);
 	gfx.drawImage(0, STD_COVER_X, STD_COVER_Y, STD_COVER_W, STD_COVER_H, 0, 1, 0, 1);

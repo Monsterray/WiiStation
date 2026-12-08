@@ -82,8 +82,8 @@ void InputStatusBar::drawComponent(Graphics& gfx)
 	int height = 340 + 65*((padType[0] == PADTYPE_MULTITAP)
 						  +(padType[1] == PADTYPE_MULTITAP));
 	int labelScissor = 5;
-	GXColor activeColor = (GXColor) {255, 255, 255, 255};
-	GXColor inactiveColor = (GXColor) {192, 192, 192, 192};
+	GXColor activeColor = MC_WHITE;
+	GXColor inactiveColor = MC_STATUS_OFF;
 //	GXColor controllerColors[5] = {	{  1,  29, 169, 255}, //blue
 //									{229,  29,  19, 255}, //orange/red
 //									{  8, 147,  48, 255}, //green
@@ -94,7 +94,7 @@ void InputStatusBar::drawComponent(Graphics& gfx)
 							"2A","2B","2C","2D"};
 	Image* statusIcon = NULL;
 	//Draw Status Info Box
-	GXColor boxColor = (GXColor) {87, 90, 100,128};
+	GXColor boxColor = MC_STATUS_BOX;
 	gfx.setTEV(GX_PASSCLR);
 	gfx.enableBlending(true);
 	gfx.setColor(boxColor);

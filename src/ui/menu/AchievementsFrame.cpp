@@ -79,8 +79,8 @@ const int TAB_Y = 94, TAB_H = 26, TAB_W = 150, TAB_DX = 152;
 const int TOP_SCORES = 10;
 const int SHOT_X = 320, SHOT_Y = 128, SHOT_W = 296, SHOT_H = 222;	/* the detail's picture, 4:3 */
 
-const GXColor DARK = {62, 62, 62, 255}, MID = {90, 90, 90, 255}, WHITE = {255, 255, 255, 255};
-const GXColor RED = {184, 49, 47, 255}, GREEN = {44, 120, 58, 255}, BLUE = {60, 110, 190, 255}, FOOT = {52, 52, 52, 255};
+const GXColor DARK = MC_TEXT, MID = MC_TEXT_DIM, WHITE = MC_WHITE;	/* MenuColors.h */
+const GXColor RED = MC_FOCUS_FRAME, GREEN = MC_BOOK_GREEN, BLUE = MC_BOOK_BLUE;
 
 struct Rect { int x, y, w, h; bool in(int px, int py) const { return px >= x && px < x + w && py >= y && py < y + h; } };
 
@@ -395,19 +395,19 @@ void drawTex(menu::Graphics &gfx, GXTexObj *obj, int x, int y, int w, int h, GXC
  * with the title's first letter (a Local set has no badges). earned: in colour; else dimmed. */
 void drawBadge(menu::Graphics &gfx, const achievement_entry_t &e, int x, int y, int size, bool earned)
 {
-	GXColor edge = {120, 120, 120, 255};
+	GXColor edge = MC_FRAME_EDGE;
 #ifdef HW_RVL
 	GXTexObj obj;
 	if (e.badge && e.badge[0] && ach_badge_get(e.badge, 0, &obj) == 1)
 	{
 		GX_InitTexObjFilterMode(&obj, GX_LINEAR, GX_LINEAR);	/* a copy: shown at another size than 64 px */
 		fill(gfx, x - 2, y - 2, size + 4, size + 4, edge);
-		drawTex(gfx, &obj, x, y, size, size, earned ? WHITE : (GXColor){150, 150, 150, 255});
+		drawTex(gfx, &obj, x, y, size, size, earned ? WHITE : MC_BOOK_BADGE_LOCKED);
 		return;
 	}
 #endif
 	fill(gfx, x - 2, y - 2, size + 4, size + 4, edge);
-	fill(gfx, x, y, size, size, earned ? (GXColor){92, 112, 150, 255} : (GXColor){140, 140, 140, 255});
+	fill(gfx, x, y, size, size, earned ? MC_BOOK_BADGE_NONE_EARNED : MC_BOOK_BADGE_NONE);
 	char letter[2] = { e.title && e.title[0] ? e.title[0] : '?', 0 };
 	float s = size / 44.0f;
 	text(x + (size - width(letter, 1.1f * s)) / 2, y + size / 2 - (int)(15 * s), letter, 1.1f * s, WHITE);
@@ -425,8 +425,8 @@ void drawArrow(menu::Graphics &gfx, int x, int y, int dir)
 
 void drawBar(menu::Graphics &gfx, int x, int y, int w, int h, int percent, GXColor c)
 {
-	fill(gfx, x, y, w, h, (GXColor){150, 150, 150, 255});
-	fill(gfx, x + 1, y + 1, w - 2, h - 2, (GXColor){206, 206, 206, 255});
+	fill(gfx, x, y, w, h, MC_BOOK_BAR_EDGE);
+	fill(gfx, x + 1, y + 1, w - 2, h - 2, MC_BOOK_BAR_TRACK);
 	if (percent > 0)
 	{
 		int n = (w - 2) * (percent > 100 ? 100 : percent) / 100;
@@ -601,7 +601,7 @@ void AchievementsBoard::drawHeader(menu::Graphics &gfx)
 	int x = 20, maxw = 320;
 	if (name[0])
 	{
-		fill(gfx, 16, 6, 52, 52, (GXColor){196, 196, 196, 255});
+		fill(gfx, 16, 6, 52, 52, MC_BOOK_AVATAR_BOX);
 		drawCoin(gfx, key, 20, 10, 44);
 		x = 76;
 	}
@@ -635,8 +635,8 @@ void AchievementsBoard::drawTabs(menu::Graphics &gfx)
 	 * last (in front), 4 px taller, in the page color and runs into a page-colored band across the list,
 	 * so it joins the page with no line. A 4 px color edge follows each tab's slanted top. */
 	const int SL = 8, OVER = 3, BOT = 121, EDGE = 4;
-	const GXColor PAGE = {238, 238, 238, 255};
-	const GXColor ACCENT[TABS] = { {62, 112, 196, 255}, {120, 120, 128, 255}, {74, 150, 86, 255}, {120, 120, 128, 255} };
+	const GXColor PAGE = MC_BOOK_PAGE;
+	const GXColor ACCENT[TABS] = { MC_BOOK_TAB_BLUE, MC_BOOK_TAB_GREY, MC_BOOK_TAB_GREEN, MC_BOOK_TAB_GREY };
 	/* the labels are built when a count changes, not every frame */
 	static struct { char line[48]; int count; float scale; } cache[TABS] = { { "", -2, 0 }, { "", -2, 0 }, { "", -2, 0 }, { "", -2, 0 } };
 
@@ -654,12 +654,12 @@ void AchievementsBoard::drawTabs(menu::Graphics &gfx)
 		if (!on)	/* 55% of the color, the rest page */
 			a = (GXColor){ (u8)((a.r * 55 + PAGE.r * 45) / 100), (u8)((a.g * 55 + PAGE.g * 45) / 100),
 				(u8)((a.b * 55 + PAGE.b * 45) / 100), 255 };
-		trap(gfx, x0, x1, y0, yb, SL, on ? (GXColor){150, 150, 156, 255} : (GXColor){172, 172, 178, 255});
-		trap(gfx, x0 + 1, x1 - 1, y0 + 1, on ? yb : yb - 1, SL, on ? PAGE : (GXColor){206, 206, 210, 255});
+		trap(gfx, x0, x1, y0, yb, SL, on ? MC_BOOK_TAB_EDGE : MC_BOOK_TAB_EDGE_OFF);
+		trap(gfx, x0 + 1, x1 - 1, y0 + 1, on ? yb : yb - 1, SL, on ? PAGE : MC_BOOK_TAB_OFF);
 		if (on)
 			fill(gfx, x0 + 1, BOT - 2, x1 - x0 - 2, 5, PAGE);	/* no line where it meets the page */
 		else
-			fill(gfx, x0 + 2, BOT - 3, x1 - x0 - 4, 1, (GXColor){188, 188, 192, 255});
+			fill(gfx, x0 + 2, BOT - 3, x1 - x0 - 4, 1, MC_BOOK_TAB_LINE);
 		trap(gfx, x0 + SL, x1 - SL, y0, y0 + EDGE, 1, a);
 
 		/* the label, centered; rebuilt only when the count changes */
@@ -677,9 +677,9 @@ void AchievementsBoard::drawTabs(menu::Graphics &gfx)
 		}
 		int tx = (x0 + x1 - width(c.line, c.scale)) / 2, ty = (y0 + EDGE + yb) / 2 - 11;
 		if (on)
-			menu::glue::textBold(tx, ty, c.line, c.scale, (GXColor){45, 45, 50, 255});
+			menu::glue::textBold(tx, ty, c.line, c.scale, MC_BOOK_TAB_LABEL);
 		else
-			text(tx, ty, c.line, c.scale, (GXColor){95, 95, 100, 255});
+			text(tx, ty, c.line, c.scale, MC_BOOK_TAB_LABEL_OFF);
 	}
 }
 
@@ -692,7 +692,7 @@ void AchievementsBoard::drawRow(menu::Graphics &gfx, int v, int idx)
 		return;
 	if (idx == sel[tab])
 		frame(gfx, LIST_X - 3, y - 3, LIST_W + 6, ph + 6, 3, RED);
-	fill(gfx, LIST_X, y, LIST_W, ph, e.earned ? (GXColor){208, 226, 208, 255} : (GXColor){222, 222, 222, 255});
+	fill(gfx, LIST_X, y, LIST_W, ph, e.earned ? MC_BOOK_ROW_EARNED : MC_BOOK_ROW);
 	drawBadge(gfx, e, BADGE_X, y + (ph - BADGE_S) / 2, BADGE_S, e.earned);
 
 	/* the right column: the points, then when it was earned (Earned), how rare it is (Locked) or that it is Unofficial;
@@ -753,8 +753,8 @@ void AchievementsBoard::drawList(menu::Graphics &gfx)
 		int h = ROWS_VIS * ROW_H - 4, th = h * ROWS_VIS / n;
 		if (th < 16) th = 16;
 		int ty = ROW_Y0 + (h - th) * topRow[tab] / (n - ROWS_VIS);
-		fill(gfx, 612, ROW_Y0, 6, h, (GXColor){196, 196, 196, 255});
-		fill(gfx, 612, ty, 6, th, (GXColor){110, 110, 110, 255});
+		fill(gfx, 612, ROW_Y0, 6, h, MC_BOOK_SCROLL_TRACK);
+		fill(gfx, 612, ty, 6, th, MC_BOOK_SCROLL_THUMB);
 	}
 }
 
@@ -815,7 +815,7 @@ void AchievementsBoard::drawDetail(menu::Graphics &gfx)
 	drawBadge(gfx, e, 24, 20, 88, e.earned);
 	for (int k = 0; k < det.nTitle; k++)
 		text(128, 20 + k * 30, det.title[k], 1.0f, DARK);
-	text(128, 86, det.meta, 0.65f, (GXColor){150, 100, 20, 255}, 488);
+	text(128, 86, det.meta, 0.65f, MC_BOOK_META, 488);
 
 	/* the left column: the description, then the progress or who earned it, and when */
 	for (int k = 0; k < det.nDesc; k++)
@@ -835,7 +835,7 @@ void AchievementsBoard::drawDetail(menu::Graphics &gfx)
 		text(24, 290, "Not earned yet", 0.65f, MID);
 
 	/* the picture of the unlock, 4:3, and its date under it */
-	fill(gfx, SHOT_X - 2, SHOT_Y - 2, SHOT_W + 4, SHOT_H + 4, (GXColor){30, 30, 30, 255});
+	fill(gfx, SHOT_X - 2, SHOT_Y - 2, SHOT_W + 4, SHOT_H + 4, MC_BOOK_SHOT_EDGE);
 	if (shotOk)
 	{
 		drawTex(gfx, &shotTex, SHOT_X, SHOT_Y, SHOT_W, SHOT_H, WHITE);
@@ -844,7 +844,7 @@ void AchievementsBoard::drawDetail(menu::Graphics &gfx)
 	}
 	else
 	{
-		fill(gfx, SHOT_X, SHOT_Y, SHOT_W, SHOT_H, (GXColor){215, 215, 215, 255});
+		fill(gfx, SHOT_X, SHOT_Y, SHOT_W, SHOT_H, MC_BOOK_SHOT_EMPTY);
 		textCenter(SHOT_X + SHOT_W / 2, SHOT_Y + SHOT_H / 2 - 24, "No picture yet", 0.65f, MID);
 		textCenter(SHOT_X + SHOT_W / 2, SHOT_Y + SHOT_H / 2 + 2, "taken when it unlocks", 0.5f, MID);
 	}
@@ -886,7 +886,7 @@ void AchievementsBoard::drawLocalBoard(menu::Graphics &gfx)
 		if (i && r.rank != localRows[i - 1].rank + 1)
 			y += gap;
 		if (r.seated)
-			fill(gfx, 24, y - 3, 592, step, (GXColor){196, 214, 240, 255});
+			fill(gfx, 24, y - 3, 592, step, MC_BOOK_ROW_MINE);
 		snprintf(line, sizeof line, "%u", r.rank);
 		text(40, y, line, big, DARK);
 		textFit(100, y, r.name, big, small, 250, DARK);

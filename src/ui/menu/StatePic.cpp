@@ -87,15 +87,15 @@ void statePicLoad(StateSlot &s, int slot)
 
 void statePicDraw(menu::Graphics &gfx, StateSlot &s, int x, int y, int w, int h)
 {
-	menu::glue::fill(gfx, x - 1, y - 1, w + 2, h + 2, (GXColor) {120,120,120,255});
+	menu::glue::fill(gfx, x - 1, y - 1, w + 2, h + 2, MC_FRAME_EDGE);
 	if (!s.tex)
 	{
-		menu::glue::fill(gfx, x, y, w, h, (GXColor) {24,24,24,255});	/* no picture: an empty frame */
+		menu::glue::fill(gfx, x, y, w, h, MC_EMPTY_BOX);	/* no picture: an empty frame */
 		return;
 	}
 	GX_InvalidateTexRegion(&texCacheRegionS[0]);			/* the font's region: other texels */
 	GX_LoadTexObjPreloaded(&s.obj, &texCacheRegionS[0], GX_TEXMAP0);	/* outside Begin/End */
-	gfx.setColor((GXColor) {255,255,255,255});
+	gfx.setColor(MC_WHITE);
 	gfx.setTEV(GX_MODULATE);
 	gfx.enableBlending(true);
 	gfx.drawImage(0, x, y, w, h, 0, 1, 0, 1);

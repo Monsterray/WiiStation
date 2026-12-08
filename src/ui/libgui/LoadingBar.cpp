@@ -54,11 +54,10 @@ LoadingBar::LoadingBar()
 	setBackFunc(Func_LoadingBarCancel);
 	setEnabled(true);
 
-	boxColor = (GXColor) {100, 100, 100, 210};
-	backColor = (GXColor) {0, 0, 0, 210};
-//	barColor = (GXColor) {255, 100, 100, 255};
-	barColor = (GXColor) {104, 125, 205, 210};
-	textColor = (GXColor) {255, 255, 255, 255};
+	boxColor = MC_BOX;
+	backColor = MC_BOX_TRACK;
+	barColor = MC_BOX_BAR;
+	textColor = MC_WHITE;
 
 }
 

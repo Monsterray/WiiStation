@@ -22,6 +22,7 @@
 #define GUIDEFS_H
 
 #include <gccore.h>
+#include "MenuColors.h"		/* every color the menu draws, by role */
 #include "../../wii/wiiSXconfig.h"
 #ifdef HW_RVL
 #include <wiiuse/wpad.h>

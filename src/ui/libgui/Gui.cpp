@@ -183,7 +183,7 @@ void Gui::draw()
 		gfx->loadModelView();
 		gfx->loadOrthographic();
 
-		gfx->setColor((GXColor){0, 0, 0, fade});
+		gfx->setColor(mc_alpha(MC_BLACK, fade));
 		if(screenMode)	gfx->fillRect(-104, 0, 848, 480);
 		else			gfx->fillRect(0, 0, 640, 480);
 
@@ -272,7 +272,7 @@ void Gui::drawBackground()
 	//Draw Menu Backdrop
 	Resources::getInstance().getImage(Resources::IMAGE_MENU_BACKGROUND)->activateImage(GX_TEXMAP0);
 //	gfx->setTEV(GX_REPLACE);
-	GXColor muxCol = (GXColor){0,0,0,255};
+	GXColor muxCol = MC_BLACK;
 	GX_SetTevColor(GX_TEVREG0,muxCol);
 	GX_SetTevColorIn(GX_TEVSTAGE0,GX_CC_C0,GX_CC_ZERO,GX_CC_TEXC,GX_CC_TEXC);
 	GX_SetTevColorOp(GX_TEVSTAGE0,GX_TEV_ADD,GX_TB_ZERO,GX_CS_SCALE_1,GX_TRUE,GX_TEVPREV);

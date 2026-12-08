@@ -70,15 +70,15 @@ Button::Button(int style, char** label, float x, float y, float width, float hei
 		  ctxTag(0)
 {
 						//Focus color			Inactive color		  Active color			Selected color		  Label color
-	GXColor colors[5] = {{255, 100, 100, 255}, {255, 255, 255,  70}, {255, 255, 255, 130}, {255, 255, 255, 255}, {255, 255, 255, 255}};
+	GXColor colors[5] = {MC_BTN_FOCUS_TINT, MC_BTN_INACTIVE, MC_BTN_ACTIVE, MC_WHITE, MC_WHITE};
 
 	setType(TYPE_BUTTON);
 	setImages();
 	if (buttonStyle != BUTTON_DEFAULT)
-	{
-		colors[0] = (GXColor) {255, 255, 255, 255};
-		colors[1] = (GXColor) {200, 200, 200, 255};
-		colors[2] = (GXColor) {255, 255, 255, 255};
+	{	/* the styled faces show focus and state themselves: no tint */
+		colors[0] = MC_WHITE;
+		colors[1] = MC_BTN_INACTIVE_FACE;
+		colors[2] = MC_WHITE;
 	}
 
 	setButtonColors(colors);
@@ -367,8 +367,6 @@ static void drawSquare(Graphics& gfx, float x, float y, float width, float heigh
 	}
 }
 
-static const GXColor ARROW_COLOR = { 225, 225, 225, 255 };
-
 /* The cycle arrows: a filled triangle at each end pointing outward, as in the mock-ups (render.py): centred
  * 14 px in from the end, the tip 4 px outward of that centre and the base 3 px inward, 12 px high. Each is
  * ONE triangle (not 1 px columns: a 1 px column can fall between two pixels when the picture is scaled, as
@@ -499,7 +497,7 @@ void Button::drawComponent(Graphics& gfx)
 		}
 		drawSquare(gfx, x, y, width, height);
 		if (arrows)
-			drawArrows(gfx, x, y, width, height, active ? ARROW_COLOR : inactiveColor);
+			drawArrows(gfx, x, y, width, height, active ? MC_BTN_ARROW : inactiveColor);
 		break;
 	}
 

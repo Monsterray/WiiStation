@@ -100,10 +100,8 @@ typedef char coop_names_match[NUM_INDICATORS == COOP_NUM_BUTTONS ? 1 : -1];
 
 /* The look of a button the player has (lit) and of one it has not (grey, still pressable):
  * focus, inactive, active, selected, label */
-static GXColor litColors[5]   = {{255, 100, 100, 255}, {90, 90, 90, 255}, {255, 255, 255, 255},
-                                 {255, 255, 255, 255}, {255, 255, 255, 255}};
-static GXColor unlitColors[5] = {{255, 100, 100, 255}, {90, 90, 90, 255}, {90, 90, 90, 255},
-                                 {255, 255, 255, 255}, {120, 120, 120, 255}};
+static GXColor litColors[5]   = {MC_BTN_FOCUS_TINT, MC_COOP_UNLIT, MC_WHITE, MC_WHITE, MC_WHITE};
+static GXColor unlitColors[5] = {MC_BTN_FOCUS_TINT, MC_COOP_UNLIT, MC_COOP_UNLIT, MC_WHITE, MC_COOP_UNLIT_LABEL};
 
 static char *buttonStrings[NUM_FRAME_BUTTONS];
 static char titleString[64];
@@ -188,7 +186,7 @@ void CustomizeCoopFrame::drawChildren(menu::Graphics &gfx)
 		{164, 265, 221, 244}, {476, 265, 419, 244}, {275, 160, 302, 240}, {365, 160, 338, 242},
 		{220, 170, 242, 192}, {420, 170, 398, 192}, {220, 200, 232, 204}, {420, 200, 408, 204},
 		{250, 345, 278, 294}, {390, 345, 362, 294} };
-	GXColor white = {255, 255, 255, 255};
+	GXColor white = MC_WHITE;
 
 	gfx.setColor(white);
 	menu::Image *pad = menu::Resources::getInstance().getImage(menu::Resources::IMAGE_PSX_CONTROLLER);

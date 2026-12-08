@@ -86,7 +86,7 @@ PageView::PageView(Frame *owner, ActFn actFn, void *userData, ButtonFunc back, c
 	{
 		footerString[i] = emptyStr;
 		footerBox[i] = new TextBox(&footerString[i], 0.0f, 0.0f, (float)STD_HELP_PX / engine::grid::FONT_H, false);
-		GXColor helpColor = STD_HELP_COLOR;
+		GXColor helpColor = MC_HELP;
 		footerBox[i]->setColor(&helpColor);
 		footerBox[i]->setVisible(false);
 		frame->add(footerBox[i]);
@@ -614,8 +614,8 @@ void textCenter(int x, int y, const char *s, float scale, GXColor c)
 
 void hintLine(Graphics &gfx, const char *hint)
 {
-	fill(gfx, 0, 442, 640, 38, (GXColor){52, 52, 52, 255});
-	text(20, 449, hint, 0.5f, (GXColor){255, 255, 255, 255});
+	fill(gfx, 0, 442, 640, 38, MC_HINT_BAR);
+	text(20, 449, hint, 0.5f, MC_WHITE);
 }
 
 #ifdef PERF_PROF

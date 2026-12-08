@@ -100,10 +100,7 @@
 #define STD_TITLE_Y		 44.0	/* centre of the centred title */
 #define STD_SUBTITLE_Y	 72.0	/* centre of the line under it (Page::subtitle) */
 #define STD_SUBTITLE_PX	 16		/* its size: the ISO Info band's lines */
-/* Header text on the menu's light background: a page title (libgui TextBox's label color) and the line under it
- * (the ISO Info band's lines) */
-#define STD_TITLE_COLOR		{ 56, 56, 56, 255 }
-#define STD_SUBTITLE_COLOR	{ 60, 60, 60, 255 }
+/* The header's colors (MC_TITLE, MC_TEXT) and every other color are in MenuColors.h. */
 
 /* One label edge on every form; it never moves. Labels end at it, right-aligned, and are at most
  * STD_LABEL_MAX_W wide (MENU_EDGE is not it: that is the screen's margin). */
@@ -246,7 +243,6 @@
 #define STD_HELP_X1		556.0
 #define STD_HELP_Y0		442.0	/* the first line's top; the second is STD_HELP_DY below */
 #define STD_HELP_DY		 17.0
-#define STD_HELP_LINES	 2
-#define STD_HELP_COLOR	{ 44, 44, 44, 255 }	/* opaque and dark, as the mock-ups (render.py HELP_COL) */
+#define STD_HELP_LINES	 2		/* their color: MC_HELP (MenuColors.h) */
 
 #endif

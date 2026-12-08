@@ -328,14 +328,14 @@ static void discDraw(menu::Graphics &gfx)
 		return;
 	GX_InvalidateTexRegion(&texCacheRegionS[0]);				/* the font's region: other texels */
 	GX_LoadTexObjPreloaded(&discTex, &texCacheRegionS[0], GX_TEXMAP0);	/* outside Begin/End */
-	gfx.setColor((GXColor) {255,255,255,255});
+	gfx.setColor(MC_WHITE);
 	gfx.setTEV(GX_MODULATE);
 	gfx.enableBlending(true);
 	gfx.drawImage(0, STD_DISC_X, STD_DISC_Y, STD_DISC_D, STD_DISC_D, 0, 1, 0, 1);
 	const int room = (int)STD_CTRL_X1 - STD_DISC_TEXT_X;
-	menu::glue::text(STD_DISC_TEXT_X, STD_DISC_NAME_Y, bandName, 1.0f, (GXColor) {30,30,30,255}, room);
-	menu::glue::text(STD_DISC_TEXT_X, STD_DISC_LINE1_Y, bandDisc, 16.0f / 24, (GXColor) {60,60,60,255}, room);
-	menu::glue::text(STD_DISC_TEXT_X, STD_DISC_LINE2_Y, bandImage, 16.0f / 24, (GXColor) {60,60,60,255}, room);
+	menu::glue::text(STD_DISC_TEXT_X, STD_DISC_NAME_Y, bandName, 1.0f, MC_TEXT_STRONG, room);
+	menu::glue::text(STD_DISC_TEXT_X, STD_DISC_LINE1_Y, bandDisc, 16.0f / 24, MC_TEXT, room);
+	menu::glue::text(STD_DISC_TEXT_X, STD_DISC_LINE2_Y, bandImage, 16.0f / 24, MC_TEXT, room);
 }
 
 

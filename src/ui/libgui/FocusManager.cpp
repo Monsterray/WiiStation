@@ -531,9 +531,9 @@ static int drawTile(Graphics &gfx, int right, int y, const MarkColor &mc, char *
 	const int iw = icon ? icon->w + 1 : 0;
 	const int w = font.getStringWidth(label, TILE_SCALE) + 2 * TILE_PAD + iw;
 	const int x = right - w;
-	const GXColor edge = {20, 20, 20, 255};
+	const GXColor edge = MC_MARK_INK;
 	const GXColor fill = {mc.r, mc.g, mc.b, 255};
-	const GXColor ink = mc.dark ? (GXColor){20, 20, 20, 255} : (GXColor){255, 255, 255, 255};
+	const GXColor ink = mc.dark ? MC_MARK_INK : MC_WHITE;
 
 	tileBox(gfx, x, y, w, TILE_H, edge);
 	tileBox(gfx, x + 1, y + 1, w - 2, TILE_H - 2, fill);

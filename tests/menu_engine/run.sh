@@ -77,6 +77,15 @@ t_menu_pages() {
 	"$d/t" "$root" "$font"
 }
 
+# The menu's colors are names in src/ui/libgui/MenuColors.h: no GXColor written with numbers anywhere else in
+# src/ui/menu or src/ui/libgui (the list goes through a file, relative to the root: the root can have spaces, and a
+# Windows build of the test cannot open the shell's /c/... paths).
+t_menu_colors() {
+	"$cc" $CF -o "$d/t" "$root/tests/menu_colors_test.c" || nobuild
+	(cd "$root" && find src/ui/menu src/ui/libgui -type f \( -name '*.c' -o -name '*.cpp' -o -name '*.h' \)) | sort > "$d/files.txt"
+	"$d/t" "$root" "$d/files.txt"
+}
+
 # The explorer's format/region/disc-count classifiers (plain C, the code the Wii runs).
 t_explorer_info() {
 	"$cc" $CF -o "$d/t" "$root/tests/explorer_info_test.c" \
@@ -466,7 +475,7 @@ t_cheats() {
 	fi
 }
 
-SUITES="text_fit wide_text menu_engine menu_pages explorer_info recent_list ws_file bios_pick mcd_io ws_paths button_files cover_index
+SUITES="text_fit wide_text menu_engine menu_pages menu_colors explorer_info recent_list ws_file bios_pick mcd_io ws_paths button_files cover_index
 disc_serial cd_boot cd_formats focus_marks seats pointer_art next_disc m3u cdimg_util cdimg_util_posix psx_analog
 psx_trigger hid_layout sub_cache smb_cache config_parse players_recent dither gte_divider gte_fuzz texinval xa_zigzag
 clut_key cover_art resample menu_text_center disc_serial_py release_skeleton container_ab cheats"

@@ -55,8 +55,8 @@ static DiscChangeFrame::Answer result;
 
 /* The theme's inactive tone is barely darker than an active button, so the disc in the drive is faded on this
  * page: it reads as a label, not a choice. (Order: focus, inactive, active, selected, label.) */
-static GXColor choiceColors[5] = {{255, 255, 255, 255}, {200, 200, 200, 255}, {255, 255, 255, 255}, {255, 255, 255, 255}, {255, 255, 255, 255}};
-static GXColor inDriveColors[5] = {{255, 255, 255, 255}, {255, 255, 255, 90}, {255, 255, 255, 255}, {255, 255, 255, 255}, {255, 255, 255, 255}};
+static GXColor choiceColors[5] = {MC_WHITE, MC_BTN_INACTIVE_FACE, MC_WHITE, MC_WHITE, MC_WHITE};
+static GXColor inDriveColors[5] = {MC_WHITE, MC_BTN_FADED, MC_WHITE, MC_WHITE, MC_WHITE};
 
 static const char *const SWAP_HELP[2] = {
 	"A swaps to the disc that is lit. Left and Right pick another disc.",

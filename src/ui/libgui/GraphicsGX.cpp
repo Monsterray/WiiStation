@@ -317,7 +317,7 @@ extern "C" void filterTourDraw(void)
 			snprintf(tourText + n, sizeof tourText - n, ", Soft %s%s", soft[(int)t.soft],
 			         t.gpu ? ", GPU Accurate" : "");
 	}
-	IplFont_drawInit((GXColor){ 255, 255, 120, 255 });
+	IplFont_drawInit(MC_TOUR_TEXT);
 	IplFont_drawStringBold(10, 60, tourText, 1.0, false);
 }
 
@@ -335,7 +335,7 @@ extern "C" void switchToTVMode(short dWidth, short dHeight, bool retMenu){
 	u32 width = 0;
 	u32 height = 0;
 	Mtx44 perspective;
-	GXColor background = {0, 0, 0, 0xff};
+	GXColor background = MC_BLACK;
 	if (dWidth <= 320)
 		dWidth *= 2;
 
@@ -489,7 +489,7 @@ Graphics::Graphics(GXRModeObj *rmode)
 {
 //	printf("Graphics constructor\n");
 
-	setColor((GXColor) {0,0,0,0});
+	setColor(MC_TRANSPARENT);
 
 #ifdef HW_RVL
 	CONF_Init();
@@ -583,7 +583,7 @@ void Graphics::init()
 	f32 yscale;
 	u32 xfbHeight;
 	void *gpfifo = NULL;
-	GXColor background = {0, 0, 0, 0xff};
+	GXColor background = MC_BLACK;
 
 	gpfifo = memalign(32,GX_FIFO_MINSIZE);
 	memset(gpfifo,0,GX_FIFO_MINSIZE);
@@ -648,7 +648,7 @@ void Graphics::drawInit()
 	// Reset various parameters from gfx plugin
 	GX_SetZTexture(GX_ZT_DISABLE,GX_TF_Z16,0); //GX_ZT_DISABLE or GX_ZT_REPLACE; set in gDP.cpp
 	GX_SetZCompLoc(GX_FALSE); // Do Z-compare after texturing.
-	GX_SetFog(GX_FOG_NONE,0,1,0,1,(GXColor){0,0,0,255});
+	GX_SetFog(GX_FOG_NONE,0,1,0,1,MC_BLACK);
 	GX_SetViewport(0,0,vmode->fbWidth,vmode->efbHeight,0,1);
 	GX_SetCoPlanar(GX_DISABLE);
 	GX_SetClipMode(GX_CLIP_ENABLE);
@@ -690,7 +690,7 @@ void Graphics::swapBuffers()
 {
 //	printf("Graphics swapBuffers\n");
 //	if(which_fb==1) usleep(1000000);
-	GX_SetCopyClear((GXColor){0, 0, 0, 0xFF}, GX_MAX_Z24);
+	GX_SetCopyClear(MC_BLACK, GX_MAX_Z24);
 	GX_CopyDisp(xfb[which_fb],GX_TRUE);
 	GX_Flush();
 

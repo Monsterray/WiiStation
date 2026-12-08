@@ -41,11 +41,11 @@ namespace {
 const int PER_PAGE = 16, COLS = 8, COIN = 56, STRIP_X = 22, STRIP_Y = 278, STRIP_DX = 66, STRIP_DY = 74;
 const int EDIT_X = 592, EDIT_Y = STRIP_Y + (STRIP_DY + COIN) / 2, EDIT_R = COIN / 2;   /* the Edit slot, right of the coins */
 const int BAND_Y = 56, BAND_H = 206;
-const GXColor DARK = {62, 62, 62, 255}, MID = {90, 90, 90, 255}, WHITE = {255, 255, 255, 255};
-const GXColor RED = {184, 49, 47, 255}, GOLD = {255, 210, 58, 255};
+const GXColor DARK = MC_TEXT, MID = MC_TEXT_DIM, WHITE = MC_WHITE;	/* MenuColors.h */
+const GXColor RED = MC_FOCUS_FRAME, GOLD = MC_PLAYERS_GOLD;
 /* the bottom of the page is the dark end of the background (63 to 100 of 255 on the left): DARK text there
  * was as dark as the picture, and the hints vanished along it */
-const GXColor PALE = {236, 236, 236, 255};
+const GXColor PALE = MC_PLAYERS_PALE;
 
 struct Rect { int x, y, w, h; bool in(int px, int py) const { return px >= x && px < x + w && py >= y && py < y + h; } };
 
@@ -79,17 +79,17 @@ void textMid(int x, int y, const char *s, float scale, GXColor c, int maxw = 0)
 void slot(menu::Graphics &gfx, int x, int y, int r)
 {
 	gfx.enableScissor(x - r - 6 > 0 ? x - r - 6 : 0, y + r / 2, 2 * r + 12, r + 8);
-	ring(gfx, x, y + 2, 0, r + 2, (GXColor){196, 196, 196, 255});
+	ring(gfx, x, y + 2, 0, r + 2, MC_PLAYERS_WELL_SHADOW);
 	gfx.disableScissor();
-	ring(gfx, x, y, 0, r + 2, (GXColor){118, 118, 118, 255});
-	ring(gfx, x, y + 1, 0, r, (GXColor){146, 146, 146, 255});
+	ring(gfx, x, y, 0, r + 2, MC_PLAYERS_WELL_RIM);
+	ring(gfx, x, y + 1, 0, r, MC_PLAYERS_WELL);
 }
 
 /* A PS1 controller socket, front on: three chambers with their pins, lit when in use. */
 void socket(menu::Graphics &gfx, int x, int y, int w, int h, bool lit)
 {
-	const GXColor rim = {143, 143, 143, 255}, hole = {38, 38, 38, 255}, wall = {163, 163, 163, 255};
-	const GXColor on = {255, 210, 58, 255}, off = {74, 74, 74, 255};
+	const GXColor rim = MC_PLAYERS_SOCKET_RIM, hole = MC_PLAYERS_SOCKET_HOLE, wall = MC_PLAYERS_SOCKET_WALL;
+	const GXColor on = MC_PLAYERS_GOLD, off = MC_PLAYERS_SOCKET_PIN;
 	static const int pins[3] = {2, 3, 3};
 	int cw = (w - 16) / 3, ph = h * 56 / 100, pin = h > 14 ? 3 : 2;
 	fill(gfx, x, y, w, h, rim);
@@ -105,10 +105,10 @@ void socket(menu::Graphics &gfx, int x, int y, int w, int h, bool lit)
 /* The Official button: lit (gold) on the Mii that plays Official, no On/Off text. */
 void officialButton(menu::Graphics &gfx, const Rect &b, bool on, bool enabled, float scale)
 {
-	fill(gfx, b.x - 1, b.y - 1, b.w + 2, b.h + 2, enabled ? (GXColor){96, 96, 96, 255} : (GXColor){150, 150, 150, 255});
-	fill(gfx, b.x, b.y, b.w, b.h, on ? GOLD : enabled ? (GXColor){120, 120, 120, 255} : (GXColor){172, 172, 172, 255});
+	fill(gfx, b.x - 1, b.y - 1, b.w + 2, b.h + 2, enabled ? MC_PLAYERS_OFFICIAL_EDGE : MC_PLAYERS_OFFICIAL_EDGE_OFF);
+	fill(gfx, b.x, b.y, b.w, b.h, on ? GOLD : enabled ? MC_PLAYERS_OFFICIAL : MC_PLAYERS_OFFICIAL_OFF);
 	textMid(b.x + b.w / 2, b.y + b.h / 2 - (int)(6 * scale), "Official", scale,
-	        on ? DARK : enabled ? (GXColor){214, 214, 214, 255} : (GXColor){146, 146, 146, 255});
+	        on ? DARK : enabled ? MC_PLAYERS_OFFICIAL_TEXT : MC_PLAYERS_OFFICIAL_TEXT_OFF);
 }
 
 int seatPort(int seat) { return seat_port(seat); }
@@ -371,7 +371,7 @@ void PlayersBoard::drawCoin(menu::Graphics &gfx, int i, int x, int y, int size, 
 		imgSrc[i] = m->coin;
 		GX_InvalidateTexAll();
 	}
-	gfx.setColor((GXColor){255, 255, 255, alpha});
+	gfx.setColor(mc_alpha(MC_WHITE, alpha));
 	img[i]->activateImage(GX_TEXMAP0);
 	gfx.setTEV(GX_MODULATE);
 	gfx.enableBlending(true);
@@ -379,7 +379,7 @@ void PlayersBoard::drawCoin(menu::Graphics &gfx, int i, int x, int y, int size, 
 	if (!m->face) {   /* no head yet, or no face models: the initial */
 		char s[2] = { m->name[0] & 0x80 ? '?' : m->name[0], 0 };
 		bool light = m->fav_color == 2 || m->fav_color == 10;   /* yellow, white */
-		GXColor c = light ? (GXColor){51, 51, 51, alpha} : (GXColor){255, 255, 255, alpha};
+		GXColor c = mc_alpha(light ? MC_PLAYERS_INITIAL : MC_WHITE, alpha);
 		textMid(x + size / 2, y + size / 2, s, size / 64.0f, c);
 	}
 }
@@ -393,8 +393,8 @@ void PlayersBoard::drawCard(menu::Graphics &gfx, int c)
 
 	if (focused)
 		fill(gfx, r.x - 3, r.y - 3, r.w + 6, r.h + 6, RED);
-	fill(gfx, r.x, r.y, r.w, r.h, (GXColor){146, 146, 146, 255});
-	fill(gfx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, pad ? (GXColor){169, 169, 169, 255} : (GXColor){158, 158, 158, 255});
+	fill(gfx, r.x, r.y, r.w, r.h, MC_PLAYERS_BOX_EDGE);
+	fill(gfx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, pad ? MC_PLAYERS_CARD_PAD : MC_PLAYERS_CARD);
 
 	if (big) {
 		text(r.x + 14, r.y + 6, PLAYERS_SEAT_NAMES[seat], 1.3f, DARK);
@@ -426,7 +426,7 @@ void PlayersBoard::drawCard(menu::Graphics &gfx, int c)
 			textMid(r.x + r.w / 2, r.y + 134, line, 0.7f, DARK);
 		else
 			text(r.x + 30, r.y + 8, line, 0.45f, MID, bx - r.x - 36);
-		fill(gfx, bx, by, bw, bh, (GXColor){90, 90, 90, 255});
+		fill(gfx, bx, by, bw, bh, MC_PLAYERS_GROUP_BTN);
 		textMid(bx + bw / 2, by + bh / 2 - (big ? 4 : 3), "...", big ? 0.8f : 0.6f, WHITE);
 		return;
 	}
@@ -525,9 +525,9 @@ void PlayersBoard::drawEdit(menu::Graphics &gfx)
 	char line[96];
 	text(20, 14, "Players", 1.0f, DARK);
 	text(120, 22, "A Mii's player settings", 0.55f, MID);
-	fill(gfx, 0, BAND_Y, 640, BAND_H, (GXColor){180, 180, 180, 255});
-	fill(gfx, 0, BAND_Y, 640, 3, (GXColor){207, 207, 207, 255});
-	fill(gfx, 0, BAND_Y + BAND_H - 2, 640, 2, (GXColor){154, 154, 154, 255});
+	fill(gfx, 0, BAND_Y, 640, BAND_H, MC_PLAYERS_BAND);
+	fill(gfx, 0, BAND_Y, 640, 3, MC_PLAYERS_BAND_TOP);
+	fill(gfx, 0, BAND_Y + BAND_H - 2, 640, 2, MC_PLAYERS_BAND_BOTTOM);
 	slot(gfx, 130, 159, 62);
 	drawCoin(gfx, mii, 70, 99, 120, 255);
 	text(222, 104, m->name, 1.1f, DARK, 390);
@@ -543,8 +543,8 @@ void PlayersBoard::drawEdit(menu::Graphics &gfx)
 		fill(gfx, f.x - 3, f.y - 3, f.w + 6, f.h + 6, RED);
 
 	text(40, EDIT_ACCOUNT.y + 9, "RetroAchievements account", 0.65f, DARK, 280);
-	fill(gfx, EDIT_ACCOUNT.x, EDIT_ACCOUNT.y, EDIT_ACCOUNT.w, EDIT_ACCOUNT.h, (GXColor){146, 146, 146, 255});
-	fill(gfx, EDIT_ACCOUNT.x + 1, EDIT_ACCOUNT.y + 1, EDIT_ACCOUNT.w - 2, EDIT_ACCOUNT.h - 2, (GXColor){200, 200, 200, 255});
+	fill(gfx, EDIT_ACCOUNT.x, EDIT_ACCOUNT.y, EDIT_ACCOUNT.w, EDIT_ACCOUNT.h, MC_PLAYERS_BOX_EDGE);
+	fill(gfx, EDIT_ACCOUNT.x + 1, EDIT_ACCOUNT.y + 1, EDIT_ACCOUNT.w - 2, EDIT_ACCOUNT.h - 2, MC_PLAYERS_FIELD);
 	text(EDIT_ACCOUNT.x + 12, EDIT_ACCOUNT.y + 9, !linked ? "None: earns Local" : !strcmp(acc, "*") ? "This Wii's account" : acc,
 	     0.65f, linked ? DARK : MID, EDIT_ACCOUNT.w - 24);
 
@@ -610,9 +610,9 @@ void PlayersBoard::paint(menu::Graphics &gfx)
 		snprintf(line, sizeof line, "Port %d Co-Op: seat a Mii on each player", coop + 1);
 	text(120, 22, coop >= 0 ? line : "Seat a Mii on each port that plays", 0.55f, MID);
 
-	fill(gfx, 0, BAND_Y, 640, BAND_H, (GXColor){180, 180, 180, 255});
-	fill(gfx, 0, BAND_Y, 640, 3, (GXColor){207, 207, 207, 255});
-	fill(gfx, 0, BAND_Y + BAND_H - 2, 640, 2, (GXColor){154, 154, 154, 255});
+	fill(gfx, 0, BAND_Y, 640, BAND_H, MC_PLAYERS_BAND);
+	fill(gfx, 0, BAND_Y, 640, 3, MC_PLAYERS_BAND_TOP);
+	fill(gfx, 0, BAND_Y + BAND_H - 2, 640, 2, MC_PLAYERS_BAND_BOTTOM);
 	for (int c = 0; c < nSeats; c++)
 		drawCard(gfx, c);
 
@@ -665,7 +665,7 @@ void PlayersBoard::paint(menu::Graphics &gfx)
 			snprintf(line, sizeof line, "A seated Mii is no longer on this Wii: its seat is Guest now");
 		else
 			snprintf(line, sizeof line, "%d seated Miis are no longer on this Wii: their seats are Guest now", gone);
-		text(120, 40, line, 0.5f, RED, 500);
+		text(120, 40, line, 0.5f, MC_WARNING, 500);
 	}
 	else if (n > 0 && players_faces() < 0) {
 		snprintf(line, sizeof line, "No Mii faces (code %d): in HBC, HOME > HBC > Save Mii faces", players_faces());
