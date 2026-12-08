@@ -649,9 +649,9 @@ from what the framework has; where it has nothing, one small shared piece is add
    Save State here and Delete (an empty slot shows only Save State). Delete asks with `MessageBox::askMessage`
    and calls a new `StateDelete(slot)` (`misc.c`, next to `StateExists`). Turn steps the slot. B returns to where
    it came from.
-   *As built (step 2):* the Q82 view kept (`engine::shotLayout`: the facts left, the picture 320 x 240 right), its
-   Buttons row now Load State, Save State here, Delete (68 to 572: a Back as a fourth button would pass the logo,
-   612 px against 536, so the page has none; B leaves). An empty slot, and A on an empty slot's picture in Current
+   *As built (step 2):* the Q82 view kept (`engine::shotLayout`: the facts left, the picture 320 x 240 right). No
+   page title (Monty, 2026-12-08): "Slot 3" heads the facts in the panel, so the panel starts at y 24; under it two
+   Buttons rows, Load State and Save State here, then Delete. No Back button: pages have none, B leaves. An empty slot, and A on an empty slot's picture in Current
    ISO, shows Save State here only. Delete asks "Delete the state in slot 3?", then the view shows the slot empty
    (focus on Save State here). Load State and Save State here go back where the view came from, as before; to
    Current ISO with focus on the picture (it used to land on Restart Game).
