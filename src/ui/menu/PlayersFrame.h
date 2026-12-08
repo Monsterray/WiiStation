@@ -19,6 +19,7 @@ public:
 	~PlayersFrame();
 	void activateSubmenu(int submenu);
 	void drawChildren(menu::Graphics& gfx);
+	void turn(int dir);		/* the board's page of Miis */
 
 private:
 	PlayersBoard *board;

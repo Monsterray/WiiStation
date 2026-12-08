@@ -31,6 +31,7 @@ public:
 	void activateSubmenu(int submenu);
 	int logoSpot() const;
 	void drawChildren(menu::Graphics& gfx);
+	void turn(int dir);		/* the tabs of a page group (Sound, Advanced); a page without tabs: nothing */
 
 	/* activateSubmenu() takes one of these: which page to show. The tab a page
 	 * returns to on B is part of the page definition (see PAGES[] in the .cpp). */

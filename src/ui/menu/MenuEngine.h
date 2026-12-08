@@ -562,7 +562,7 @@ enum { COUNT_HINT_NONE, COUNT_HINT_AZ, COUNT_HINT_FOLDERS, COUNT_HINT_NEWEST };
 void countText(const Metrics &m, float scale, int room, int folders, int games, int hint, int filterCell,
                char *out, int size);
 
-/* Tabs. The shoulder buttons (menu::glue::tabShoulder) turn the tabs of every tabbed screen:
+/* Tabs. Turn (the shoulder keys: Frame::turn, menu::glue::PageView::turn) steps the tabs of every tabbed screen:
  * delta -1 or +1 from tab cur of n. wrap: past the last tab is the first (the TabWrap setting);
  * without it the ends stop. Returns the new tab, or cur when there is none to go to. */
 int tabStep(int cur, int n, int delta, bool wrap);

@@ -333,7 +333,7 @@ screen is screenshotted before and after; nothing is removed before its replacem
 ### 1.7 The Turn keys (Monty, 2026-12-08)
 
 **Turn** is the pair of shoulder keys: L and R on a GameCube pad and the Classic shoulders, - and + on a Wii
-Remote (one mapping per controller family, `FocusManager.cpp`). The code already calls it that (`PageInput::turn`,
+Remote (one mapping per controller family, `FocusManager.cpp`). The code already calls it that (`Frame::turn`,
 `TurnFn`). It is a shortcut that keeps interaction fast:
 
 - **Arrows move the focus. Turn changes what the screen shows, without moving the focus.**

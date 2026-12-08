@@ -254,13 +254,15 @@ Button *PageView::startButton(void) const
 	return lay.defaultFocus >= 0 ? buttonFor(lay.c[lay.defaultFocus]) : NULL;
 }
 
+void PageView::turn(const engine::Page &page, int dir)
+{
+	const int cur = page.curTab, tab = page.nTabs ? engine::tabStep(cur, page.nTabs, dir, tabWrap != 0) : cur;
+	if (tab != cur)
+		act(user, -1, tab);	/* the new tab sets its own default focus; clearing it here showed it a frame late */
+}
+
 void PageView::update(const engine::Page &page)
 {
-	const int cur = page.curTab, tab = page.nTabs ? tabShoulderStep(cur, page.nTabs) : cur;
-	if (tab != cur)
-	{
-		act(user, -1, tab);	/* the new tab sets its own default focus; clearing it here showed it a frame late */
-	}
 	updateFooter(page);
 	repeatRange(page);
 }

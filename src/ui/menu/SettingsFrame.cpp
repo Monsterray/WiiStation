@@ -296,6 +296,8 @@ void SettingsFrame::activateSubmenu(int submenu)
 	setDefaultFocus(view->tab(setTabPos(submenu)));
 }
 
+void SettingsFrame::turn(int dir) { view->turn(SET_BUILT.page, dir); }
+
 void SettingsFrame::drawChildren(menu::Graphics &gfx)
 {
 	if(isVisible())

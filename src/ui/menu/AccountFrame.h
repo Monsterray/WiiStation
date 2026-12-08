@@ -17,6 +17,7 @@ public:
 	AccountFrame();
 	~AccountFrame();
 	void drawChildren(menu::Graphics& gfx);
+	void turn(int dir);		/* the list's pages */
 };
 
 /* Fills the list for the Mii with this key (name shown in the title) and shows it. Call after

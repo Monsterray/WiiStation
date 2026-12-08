@@ -109,44 +109,10 @@ void placeButton(Button *b, const engine::Control &c, bool engineState)
 		b->setSelected(c.selected);
 }
 
-/* The page keys pressed this frame (a press is a new hold): bits PREV, NEXT, SORT. */
-enum { KEY_PREV = 1, KEY_NEXT = 2, KEY_SORT = 4 };
-static int pageKeys(void)
-{
-	static int last[Focus::NUM_SRC];   /* what each controller held last frame */
-	int press = 0;
-
-	Focus::forEachSource([&](int s, const Focus::SrcKeys &k) {
-		const int held = (k.cur & k.prev ? KEY_PREV : 0) | (k.cur & k.next ? KEY_NEXT : 0) |
-		                 (k.cur & k.sort ? KEY_SORT : 0);
-		press |= held & ~last[s];
-		last[s] = held;
-	});
-	return press;
-}
-
-static int turnOf(int keys)
-{
-	keys &= KEY_PREV | KEY_NEXT;
-	return keys == KEY_PREV ? -1 : keys == KEY_NEXT ? 1 : 0;
-}
-
-int tabShoulder(void)
-{
-	return turnOf(pageKeys());
-}
-
-int tabShoulderStep(int cur, int n)
-{
-	return engine::tabStep(cur, n, tabShoulder(), tabWrap != 0);
-}
-
 PageInput readInput(void)
 {
-	const int keys = pageKeys();
 	PageInput in;
-	in.turn = turnOf(keys);
-	in.sort = (keys & KEY_SORT) != 0;
+	in.sort = Focus::getInstance().sortPressed();
 	return in;
 }
 
@@ -365,14 +331,15 @@ void ListView::click(void *self, int tag)
 		v->turn(tag ? 1 : -1, false);
 }
 
+void ListView::turn(int dir)
+{
+	turn(dir, false);		/* + and - stop at the first and last page */
+	Focus::getInstance().clearPrimaryFocus();
+}
+
 PageInput ListView::update(void)
 {
 	const PageInput in = readInput();
-	if (in.turn && !in.sort)
-	{
-		turn(in.turn, false);		/* + and - stop at the first and last page */
-		Focus::getInstance().clearPrimaryFocus();
-	}
 	Focus::getInstance().setListRepeat(true);	/* Up and Down repeat while held, in every list */
 	/* the focused row scrolls its whole name, the others show the cut one */
 	for (int i = 2; i < BUTTONS; i++)

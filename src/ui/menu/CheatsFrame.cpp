@@ -451,6 +451,8 @@ CheatsFrame::~CheatsFrame()
 	cacheFree();
 }
 
+void CheatsFrame::turn(int dir) { view->turn(dir); }
+
 void CheatsFrame::drawChildren(menu::Graphics &gfx)
 {
 	if (!isVisible())

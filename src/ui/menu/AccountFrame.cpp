@@ -100,6 +100,8 @@ AccountFrame::~AccountFrame()
 	acView = NULL;
 }
 
+void AccountFrame::turn(int dir) { acView->turn(dir); }
+
 void AccountFrame::drawChildren(menu::Graphics &gfx)
 {
 	if (!isVisible())

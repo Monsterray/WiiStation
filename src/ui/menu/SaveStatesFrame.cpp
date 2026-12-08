@@ -247,6 +247,8 @@ static void drawPic(menu::Graphics &gfx, StateSlot &s, int x, int y, int w, int 
 
 static void drawFacts(menu::Graphics &gfx, int focus);
 
+void SaveStatesFrame::turn(int dir) { ssView->turn(dir); }
+
 void SaveStatesFrame::drawChildren(menu::Graphics &gfx)
 {
 	if (!isVisible())

@@ -462,9 +462,9 @@ class AchievementsBoard : public menu::glue::Board
 public:
 	menu::Component *updateFocus(int direction, int buttonsPressed);
 	void enter(unsigned jump);
+	void turn(int dir);		/* the next or previous player's book */
 
 private:
-	void onInput(const menu::glue::PageInput &in);
 	void paint(menu::Graphics &gfx);
 	void readPointer();
 	Rect tabRect(int t) const { return (Rect){ LIST_X + t * TAB_DX, TAB_Y, TAB_W, TAB_H }; }
@@ -945,9 +945,9 @@ void AchievementsBoard::drawBoards(menu::Graphics &gfx)
 	textCenter(320, 176 + 8 * 28 + 4, line, 0.7f, DARK);
 }
 
-void AchievementsBoard::onInput(const menu::glue::PageInput &in)
+void AchievementsBoard::turn(int dir)
 {
-	if (achievements_count() && switchPlayer(in.turn))
+	if (achievements_count() && switchPlayer(dir))
 	{
 		leaveDetail();
 		for (int t = 0; t < TABS; t++)
@@ -1068,6 +1068,8 @@ void AchievementsFrame::activateSubmenu(int submenu)
 	jumpId = 0;
 	theBoard->enter(jump);
 }
+
+void AchievementsFrame::turn(int dir) { theBoard->turn(dir); }
 
 void AchievementsFrame::drawChildren(menu::Graphics &gfx)
 {

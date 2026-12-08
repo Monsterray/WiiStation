@@ -24,6 +24,7 @@ public:
 	enum { SUBMENU_BACK = 1 };
 	void activateSubmenu(int submenu);
 	void drawChildren(menu::Graphics& gfx);
+	void turn(int dir);		/* the list's pages */
 };
 
 /* One filled slot, big (the Game Loaded box's look on the menu standard, engine::shotLayout): the page title is

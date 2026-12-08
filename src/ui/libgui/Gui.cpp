@@ -136,6 +136,10 @@ void Gui::draw()
 	Input::getInstance().refreshInput();
 	Cursor::getInstance().updateCursor();
 	Focus::getInstance().updateFocus();
+	/* Turn, read once above, goes to the focused frame only (MENU_PLAN 1.7) */
+	if (const int dir = Focus::getInstance().turnDir())
+		if (Frame *f = Focus::getInstance().getCurrentFrame())
+			f->turn(dir);
 	Input::getInstance().assignControllers();
 	//Update time??
 

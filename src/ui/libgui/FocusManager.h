@@ -77,6 +77,11 @@ public:
 		for (int s = 0; s < NUM_SRC; s++)
 			if (srcHeld(s, k)) f(s, k);
 	}
+	/* The page keys pressed this frame, read once in updateFocus from every controller (a press is a new hold):
+	 * turnDir -1 previous / +1 next / 0 neither or both (Gui::draw hands it to the focused frame's turn), and the
+	 * sort key. Both are 0 while actions are frozen. */
+	int turnDir() const { return turnNow; }
+	bool sortPressed() const { return sortNow; }
 	bool sharedNow() const;
 	/* A Wii Remote's pointer moved onto a button: that remote's focus goes there. False when it
 	 * cannot (a page change is pending). */
@@ -126,6 +131,9 @@ private:
 	bool pressed, frameSwitch, clearInput, freezeAction;
 	int buttonsPressed, previousButtonsPressed;
 	u32 prevKeys[NUM_SRC];			/* each source's keys last frame */
+	u32 pageHeld[NUM_SRC];			/* each source's page keys last frame (prev, next, sort) */
+	int turnNow;
+	bool sortNow;
 	Component* srcOwner[NUM_SRC];	/* each source's own focus */
 	bool srcShown[NUM_SRC];			/* false: no marker until it presses or moves again */
 	bool shared;					/* the mode of the last frame */

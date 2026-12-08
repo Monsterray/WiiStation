@@ -75,11 +75,13 @@ public:
 	Button *buttonFor(const engine::Control &c) const;
 	const engine::Layout &layout(void) const { return lay; }
 
-	/* Once per drawn frame, for a page of tabs and rows: the shoulder buttons turn the tab (the same as a click
-	 * on it: act(user, -1, tab); the new page's default control takes focus) and the footer follows the focus.
-	 * A held on a Range row's "-" or "+" repeats its press (act again) at the list repeat's timing
-	 * (engine::REPEAT_*), once A was seen up on this page: a hold from the page before does not step. */
+	/* Once per drawn frame: the footer follows the focus. A held on a Range row's "-" or "+" repeats its press
+	 * (act again) at the list repeat's timing (engine::REPEAT_*), once A was seen up on this page: a hold from
+	 * the page before does not step. */
 	void update(const engine::Page &page);
+	/* Turn (the frame's Frame::turn): the previous / next tab of page, as a click on it (act(user, -1, tab); the
+	 * new page's default control takes focus), past the ends as the TabWrap setting says. No tabs: nothing. */
+	void turn(const engine::Page &page, int dir);
 	/* In act: how long A has been held on the Range button whose press runs now, 0 for a press. The frame
 	 * passes it to engine::rangeStep, which steps faster on a long hold. */
 	int heldMs(void) const { return repHeldMs; }
@@ -213,12 +215,15 @@ private:
 };
 
 /* A Board is a page that draws itself (the achievements book, Players, USB Pad Test): one component that, once per
- * drawn frame, takes one input step (the pads read once, readInput) and then draws. A page overrides onInput() and
- * paint(); the frame adds the board and keeps whatever focus, pointer and click code it has. */
+ * drawn frame, takes one input step (onInput, with readInput's keys) and then draws. A page overrides onInput() and
+ * paint(), and turn() when it has something to turn; the frame adds the board, forwards its Frame::turn to it and
+ * keeps whatever focus, pointer and click code it has. */
 class Board : public Component {
 public:
 	Board() { setType(TYPE_OTHER); }
 	void drawComponent(Graphics &gfx);
+	/* Turn, from the frame's Frame::turn: -1 previous, +1 next */
+	virtual void turn(int dir) { (void)dir; }
 protected:
 	virtual void onInput(const PageInput &in) { (void)in; }
 	virtual void paint(Graphics &gfx) = 0;

@@ -31,6 +31,7 @@ public:
 	~FileBrowserFrame();
 	void drawChildren(menu::Graphics& gfx);
 	void activateSubmenu(int submenu);
+	void turn(int dir);		/* the list's pages (fbTurn) */
 
 	enum FilebrowserMode
 	{

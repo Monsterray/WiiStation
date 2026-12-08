@@ -948,13 +948,15 @@ static void fbPumpInfo(void)
 	}
 }
 
+void FileBrowserFrame::turn(int dir) { fbView->turn(dir); }
+
 void FileBrowserFrame::drawChildren(menu::Graphics &gfx)
 {
 	if(isVisible())
 	{
 		fbPollCStick();		/* the letter strip: C stick steps, pointer clicks, thumb drag */
 		fbPollPointer();
-		/* L / R turn the page (the view, through fbTurn); the sort key changes the order */
+		/* the sort key changes the order (Turn comes through turn(), the view's fbTurn) */
 		const menu::glue::PageInput in = fbView->update();
 		if (in.sort)
 		{

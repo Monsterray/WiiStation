@@ -32,6 +32,7 @@ public:
 	void activateSubmenu(int submenu);
 	int logoSpot() const;
 	void drawChildren(menu::Graphics& gfx);
+	void turn(int dir);		/* the tabs */
 
 	enum SettingsSubmenus
 	{

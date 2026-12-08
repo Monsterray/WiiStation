@@ -486,6 +486,8 @@ void OptionsFrame::showTab(int tab)
 	tabSwitch = false;
 }
 
+void OptionsFrame::turn(int dir) { view->turn(BUILT.page, dir); }
+
 /* Readouts are read once, when their page opens (activateSubmenu), not per frame. */
 void OptionsFrame::drawChildren(menu::Graphics& gfx)
 {

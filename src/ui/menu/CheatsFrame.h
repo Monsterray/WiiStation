@@ -18,6 +18,7 @@ public:
 	CheatsFrame();
 	~CheatsFrame();
 	void drawChildren(menu::Graphics& gfx);
+	void turn(int dir);		/* the list's pages */
 };
 
 class CheatValueFrame : public menu::Frame

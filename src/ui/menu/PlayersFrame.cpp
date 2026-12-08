@@ -168,15 +168,15 @@ void Func_ReturnFromPlayers()
 class PlayersBoard : public menu::glue::Board
 {
 public:
-	PlayersBoard() { turn = 0; memset(img, 0, sizeof img); memset(serial, 0, sizeof serial); memset(imgSrc, 0, sizeof imgSrc); reset(); }
+	PlayersBoard() { pendingTurn = 0; memset(img, 0, sizeof img); memset(serial, 0, sizeof serial); memset(imgSrc, 0, sizeof imgSrc); reset(); }
 	~PlayersBoard() { for (int i = 0; i < PLAYERS_MAX; i++) delete img[i]; }
 	void reset() { page = 0; focus = 0; onCards = false; onEdit = false; card = 0; held = -1; dragging = false; pointer = false; backPending = false; ptrChan = -1; coop = -1; checked = false; editKey[0] = 0; editRow = 0; }
 	menu::Component *updateFocus(int direction, int buttonsPressed);
+	void turn(int dir) { pendingTurn = dir; }   /* the page turns when the board paints (not while a Mii's settings show) */
 
 private:
-	void onInput(const menu::glue::PageInput &in) { turn = in.turn; }
 	void paint(menu::Graphics &gfx);
-	int turn;                        /* the page turn of this frame's input step */
+	int pendingTurn;                 /* this frame's Turn, -1 / 0 / +1, until paint */
 	menu::Image *img[PLAYERS_MAX];
 	unsigned serial[PLAYERS_MAX];
 	const void *imgSrc[PLAYERS_MAX];   /* the coin pixels each img was made from: the Miis' order changes (players_sort) */
@@ -594,13 +594,15 @@ void PlayersBoard::paint(menu::Graphics &gfx)
 		lastMark = mark;
 	}
 #endif
+	const int dir = pendingTurn;
+	pendingTurn = 0;
 	if (editKey[0]) {
 		drawEdit(gfx);
 		return;
 	}
-	/* +/- (Wii Remote, Classic) and L/R (GameCube) turn the page */
-	if (turn)
-		turnPage(turn);
+	/* Turn (+/- on a Wii Remote, L/R on a pad or Classic) turns the page */
+	if (dir)
+		turnPage(dir);
 
 	char line[96];
 	text(20, 14, "Players", 1.0f, DARK);
@@ -823,6 +825,8 @@ void PlayersFrame::activateSubmenu(int submenu)
 	players_sort();
 	board->reset();
 }
+
+void PlayersFrame::turn(int dir) { board->turn(dir); }
 
 void PlayersFrame::drawChildren(menu::Graphics &gfx)
 {

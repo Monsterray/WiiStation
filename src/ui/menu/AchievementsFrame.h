@@ -28,6 +28,7 @@ public:
 	~AchievementsFrame();
 	void activateSubmenu(int submenu);
 	void drawChildren(menu::Graphics& gfx);
+	void turn(int dir);		/* the board: the next or previous player's book */
 };
 
 void Func_AchievementsList();	/* the Current ISO button: opens the list */

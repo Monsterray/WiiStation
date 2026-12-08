@@ -99,15 +99,10 @@ void factsText(const engine::FactsBox &b, const FactsText &t);
 void shotPanel(Graphics &gfx, const engine::ShotBox &b);
 void shotText(const engine::ShotBox &b, const engine::ShotText &t);
 
-/* The tab buttons, for every tabbed screen: -1 for a new press of the previous-tab button on any
- * controller, +1 for the next-tab button, 0 for neither. Previous / next: GameCube and HID pads
- * L / R, Classic and Wii U Pro L / R, a Wiimote's - / +, the GamePad's ZL / ZR, and an input
- * script's '<' / '>' (menukeys). Call it once per drawn frame of the screen on show. */
-int tabShoulder(void);
-
-/* The tab a shoulder press turns to from tab cur of n (engine::tabStep with the TabWrap
- * setting), or cur. */
-int tabShoulderStep(int cur, int n);
+/* Turn (MENU_PLAN 1.7): previous / next is GameCube and HID pads L / R, Classic and Wii U Pro L / R,
+ * a Wiimote's - / +, the GamePad's ZL / ZR, and an input script's '<' / '>' (menukeys). Focus reads
+ * it once a frame and Gui::draw calls the focused frame's Frame::turn(dir); a frame forwards it to
+ * its view (PageView::turn, ListView::turn) or board (Board::turn). No page reads the pads for it. */
 
 /* The libgui buttons of one frame, made, added to the frame, given a Cursor box and focus-linked
  * in one place. Every frame used to repeat that loop and its own xxxButtonOf(control). A button is
@@ -152,10 +147,10 @@ void placeButton(Button *b, const engine::Control &c, bool engineState);
 /* Appends src to dst, which is dstSize bytes long. Text past the end is cut. */
 void appendBounded(char *dst, size_t dstSize, const char *src);
 
-/* One pass over the pads for the page keys of a frame, once per drawn frame: the page turn (the
- * shoulders: -1 / 0 / +1, as tabShoulder) and the sort key (GC Z, Wiimote 1, Classic ZR, HID R1).
- * Shares tabShoulder's edge state: a frame calls one of the two per drawn frame. */
-struct PageInput { int turn; bool sort; };
+/* The page keys of this frame other than Turn: the sort key (GC Z, Wiimote 1, Classic ZR, HID R1),
+ * pressed this frame. Focus read the pads once in updateFocus; this reads no pad, so any number of
+ * calls in a frame see the same press. */
+struct PageInput { bool sort; };
 PageInput readInput(void);
 
 /* A list page (Prev / Next arrows and STD_LIST_ROWS item buttons, explorer density): the engine
@@ -192,9 +187,12 @@ public:
 	void relayout(void);
 	/* relayout, then the frame's default focus: the layout's, or with no item the lit tab. */
 	void refresh(void);
-	/* Per drawn frame, before the components draw: the page turn and the focused row's full name.
+	/* Per drawn frame, before the components draw: the list repeat and the focused row's full name.
 	 * Returns the input, so the frame can act on the keys the view does not (sort). */
 	PageInput update(void);
+	/* Turn (the frame's Frame::turn): the previous / next page, stopping at the first and last
+	 * (the hook's own way with setHooks); the focus starts again on the new page. */
+	void turn(int dir);
 	/* After the components: folder icons, pictures, arrows, scroll thumb, texts. */
 	void drawOverlay(Graphics &gfx) const;
 

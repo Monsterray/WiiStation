@@ -254,8 +254,11 @@ Focus::Focus()
 		  repStart(0),
 		  repNext(0)
 {
+	turnNow = 0;
+	sortNow = false;
 	for (int s=0; s<NUM_SRC; s++) {
 		prevKeys[s] = 0;
+		pageHeld[s] = 0;
 		srcOwner[s] = 0;
 		srcShown[s] = false;
 	}
@@ -442,6 +445,24 @@ void Focus::updateFocus()
 			changed = true;
 			hideAll();
 		}
+	}
+
+	/* The page keys (Turn and sort), once a frame for every page: their own edge state, so a press is seen once
+	 * whichever page reads it (MENU_PLAN 1.7). Gui::draw hands Turn to the focused frame. */
+	{
+		enum { KEY_PREV = 1, KEY_NEXT = 2, KEY_SORT = 4 };
+		int press = 0;
+		forEachSource([&](int s, const SrcKeys &k) {
+			const u32 held = (k.cur & k.prev ? KEY_PREV : 0) | (k.cur & k.next ? KEY_NEXT : 0) |
+			                 (k.cur & k.sort ? KEY_SORT : 0);
+			press |= held & ~pageHeld[s];
+			pageHeld[s] = held;
+		});
+		if (freezeAction)
+			press = 0;
+		const int turnKeys = press & (KEY_PREV | KEY_NEXT);
+		turnNow = turnKeys == KEY_PREV ? -1 : turnKeys == KEY_NEXT ? 1 : 0;
+		sortNow = (press & KEY_SORT) != 0;
 	}
 
 	/* Hold-to-repeat for Up and Down, only while a list is on screen. The press itself was handled
