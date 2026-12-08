@@ -2519,12 +2519,12 @@ static void testShotView(void)
 	if (keyed != 3 || !t.line[0].key || strcmp(t.line[0].key, "Saved:") || t.line[1].key == NULL || t.line[2].key != NULL)
 		fail(where, "each fact's key must be on its first line only (Game wraps to a second)");
 
-	/* the page: no title (the slot's name heads the panel), centred Buttons rows under the panel: Load State and
-	 * Save State here, then Delete, for a filled slot; Save State here for an empty one (SaveStatesFrame.cpp
+	/* the page: no title (the slot's name heads the panel), centred Buttons rows under the panel: Load and
+	 * Save, then Delete, for a filled slot; Save for an empty one (SaveStatesFrame.cpp
 	 * slotShow; B leaves, no Back button) */
-	static const ActionButton filledActs[] = { {"Load State", 0, false}, {"Save State here", 0, false} };
+	static const ActionButton filledActs[] = { {"Load", 0, false}, {"Save", 0, false} };
 	static const ActionButton deleteAct[] = { {"Delete", 0, false} };
-	static const ActionButton emptyActs[] = { {"Save State here", 0, false} };
+	static const ActionButton emptyActs[] = { {"Save", 0, false} };
 	for (int form = 0; form < 2; form++)
 	{
 		Row rows[2];

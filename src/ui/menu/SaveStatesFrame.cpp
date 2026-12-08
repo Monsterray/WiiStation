@@ -88,7 +88,7 @@ static void ssBack()
 
 static SaveStatesFrame *ssFrame;
 static void slotOpen(int i);
-static bool viewFromCur;	/* the slot view was opened from Current ISO's picture: B and Save State here go back there */
+static bool viewFromCur;	/* the slot view was opened from Current ISO's picture: B and Save go back there */
 
 /* A on a slot: an empty one gets the game saved into it (picked first, as Save State), and the list shows it;
  * a filled one (or a file from another build) opens the slot view (Q82) */
@@ -217,8 +217,8 @@ static void drawFacts(menu::Graphics &gfx, int focus)
 
 /*  The slot view (StateSlotFrame, Q82, MENU_PLAN 3.4 page 3): a slot opened from the list, or from Current ISO's
  *  picture. No page title: the slot's name heads the facts in the panel (Monty, 2026-12-08), so the panel starts
- *  at the top. A filled slot (or a file from another build) has Load State and Save State here on one row and
- *  Delete on the row under it; an empty one Save State here only. No Back button: B leaves, as on every page.
+ *  at the top. A filled slot (or a file from another build) has Load and Save on one row and
+ *  Delete on the row under it; an empty one Save only. No Back button: B leaves, as on every page.
  *  Turn steps the slot (9 and 0 wrap); B goes back where it came from.  */
 
 static menu::glue::PageView *vview;
@@ -231,7 +231,7 @@ static int vActOf[VROWS][VSLOTS];	/* the action of each button (the empty form h
 static int vRows, vCount[VROWS];	/* rows now, and buttons in each */
 static char vTitle[16];
 static eng::ShotText vtext;
-static const char *const ACT_TEXT[ACTS] = { "Load State", "Save State here", "Delete" };
+static const char *const ACT_TEXT[ACTS] = { "Load", "Save", "Delete" };
 
 static void slotViewBack()
 {
@@ -263,7 +263,7 @@ static void slotShow(int act)
 	eng::shotLines(menu::glue::METRICS, b, keys, vals, 3, vtext);
 	vtext.title = vTitle;
 
-	/* the rows: Load State + Save State here, then Delete; an empty slot: Save State here */
+	/* the rows: Load + Save, then Delete; an empty slot: Save */
 	static const int FILLED[VROWS][VSLOTS] = { { ACT_LOAD, ACT_SAVE }, { ACT_DELETE, -1 } }, EMPTY[VROWS][VSLOTS] = { { ACT_SAVE, -1 }, { -1, -1 } };
 	const bool filled = s.exists || s.other;
 	const int (*ids)[VSLOTS] = filled ? FILLED : EMPTY;
@@ -331,7 +331,7 @@ static void slotAct(void *, int row, int slot)
 		if (viewFromCur)
 			stateFocusPicture();
 		break;
-	case ACT_SAVE:		/* Save State here, then the list read again with its new picture (or Current ISO, on the picture) */
+	case ACT_SAVE:		/* Save, then the list read again with its new picture (or Current ISO, on the picture) */
 		pickStateSlot((unsigned)i);
 		Func_SaveState();
 		if (viewFromCur)

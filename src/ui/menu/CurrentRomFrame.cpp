@@ -230,14 +230,14 @@ void Func_StateCycle()
 	pMenuContext->setActiveFrame(MenuContext::FRAME_SAVESTATES, 0);
 }
 
-/* A on the picture: the slot view, filled or empty (an empty slot's view has Save State here: nothing is saved
+/* A on the picture: the slot view, filled or empty (an empty slot's view has Save: nothing is saved
  * until the player picks it, MENU_PLAN 3.4 step 2) */
 void Func_StatePicture()
 {
 	stateSlotOpen(which_slot);
 }
 
-/* Back here from the slot view's Load State or Save State here (called after the switch): focus on the picture
+/* Back here from the slot view's Load or Save (called after the switch): focus on the picture
  * the view was opened from, as B gives. Without it the switch landed on Restart Game, the page's default, one A
  * from restarting the game (a walk did that, 2026-12-08). */
 void stateFocusPicture()
