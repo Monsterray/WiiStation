@@ -666,6 +666,7 @@ static void checkShippedPages(const char *root)
 			check(clear, "no other button enters the picture button", "Current ISO");
 			check(lay.c[restart].link[DIR_RIGHT] == pic && lay.c[pic].link[DIR_DOWN] == load,
 			      "Right from Restart Game is the picture, Down from the picture is Load State", "Current ISO");
+			check(lay.c[pic].link[DIR_UP] == lay.slot[5][1], "Up from the picture is All Slots (Q103)", "Current ISO");
 		}
 	}
 	/* Settings: every tab. Its seg texts name settings that must exist. */

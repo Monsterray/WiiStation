@@ -79,7 +79,7 @@ static const ActionMenuDef MAIN_MENU =
 };
 
 /* ---- Current ISO (MENU_PLAN 3.4, design E): the game's buttons in a column on the left, the picked save
- * slot's picture on the right (a button 264 x 200 over rows 0-3: A opens the slot, Left and Right step it),
+ * slot's picture on the right (a button 272 x 208 over rows 0-3: A opens the slot, Left and Right step it),
  * the state buttons under it; geometry focus; the logo is bottom right ---- */
 
 void Func_ShowRomInfo();
@@ -101,7 +101,7 @@ enum { CUR_PIC_BUTTON = 1 };	/* the slot's picture: CurrentRomFrame draws it ins
 static const ActionDef CUR_ACTS[] =
 {	//	text				A does					row slot width   dy     h      Left/Right
 	{	"Restart Game",		Func_ResetROM,			0, 0, 272.0f,  0.0f,   0.0f, NULL },
-	{	"",					Func_StatePicture,		0, 1, 264.0f,  0.0f, 200.0f, stateSlotStep },
+	{	"",					Func_StatePicture,		0, 1, 272.0f,  0.0f, 208.0f, stateSlotStep },
 	{	"Swap CD",			Func_SwapCD,			1, 0, 272.0f,  0.0f,   0.0f, NULL },
 	{	"Load MemCards",	Func_LoadSave,			2, 0, 272.0f,  0.0f,   0.0f, NULL },
 	{	"Save MemCards",	Func_SaveGame,			3, 0, 272.0f,  0.0f,   0.0f, NULL },
@@ -113,15 +113,21 @@ static const ActionDef CUR_ACTS[] =
 	{	"Screenshots",		Func_Screenshot,		5, 2, 148.0f,  0.0f,   0.0f, NULL },
 	{	"Cheats",			Func_Cheats,			6, 0, 272.0f,  0.0f,   0.0f, NULL },
 };
-/* Rows 60 apart from y 24; the left column at x 24, the picture at x 330 (gap 34), the state buttons from x 308 */
+/* Rows 60 apart from y 24; the left column at x 24, the picture at x 326 (gap 30), the state buttons from x 308:
+ * both centred on x 462 */
 static const ActionRowDef CUR_ROW_PLACE[] =
 {
-	{ 24.0f, 34.0f }, { 24.0f, 0.0f }, { 24.0f, 0.0f }, { 24.0f, 0.0f }, { 24.0f, 12.0f }, { 24.0f, 12.0f }, { 24.0f, 0.0f },
+	{ 24.0f, 30.0f }, { 24.0f, 0.0f }, { 24.0f, 0.0f }, { 24.0f, 0.0f }, { 24.0f, 12.0f }, { 24.0f, 12.0f }, { 24.0f, 0.0f },
+};
+/* Up from the picture wraps to All Slots (Q103), not Swap CD on the left. Down from All Slots stays Cheats: it lies Down */
+static const menu::engine::LinkOverride CUR_LINKS[] =
+{
+	{ 0, 1, menu::engine::DIR_UP, 5, 1 },
 };
 static const ActionMenuDef CUR_MENU =
 {
 	"Current ISO", CUR_ACTS, ACTION_COUNT(CUR_ACTS), CUR_ROW_PLACE, ACTION_COUNT(CUR_ROW_PLACE),
-	24.0f, menu::engine::LOGO_SPOT_BOTTOM, NULL, 0, menu::engine::FOCUS_GEOMETRY,
+	24.0f, menu::engine::LOGO_SPOT_BOTTOM, CUR_LINKS, ACTION_COUNT(CUR_LINKS), menu::engine::FOCUS_GEOMETRY,
 };
 
 /* ---- The engine page of an action menu: the Wii's ActionMenu and the host test build it here ---- */

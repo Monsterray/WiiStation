@@ -61,9 +61,9 @@ static char *captionPtr = captionText;
 CurrentRomFrame::CurrentRomFrame()
 {
 	actions = new menu::glue::ActionMenu(this, CUR_MENU, Func_ReturnFromCurrentRomFrame);
-	/* the caption: centred under the picture button, in the 40 px before the state buttons' row */
+	/* the caption: centred under the picture button, in the 32 px before the state buttons' row */
 	const menu::Button *pic = actions->button(CUR_PIC_BUTTON);
-	caption = new menu::TextBox(&captionPtr, pic->getX() + pic->getWidth() / 2, pic->getY() + pic->getHeight() + 20, 0.8f, true);
+	caption = new menu::TextBox(&captionPtr, pic->getX() + pic->getWidth() / 2, pic->getY() + pic->getHeight() + 16, 0.8f, true);
 	add(caption);
 	setDefaultFocus(actions->button(0));
 	setBackFunc(Func_ReturnFromCurrentRomFrame);
@@ -206,9 +206,10 @@ void CurrentRomFrame::drawChildren(menu::Graphics& gfx)
 	if (!isVisible()) return;
 	if (slotLabelStale || memcmp(slotLabelGame, CdromId, sizeof slotLabelGame)) refreshStateSlot();
 	menu::Frame::drawChildren(gfx);
-	/* the picture 2x (256 x 192) inset 4 px in its button, whose focus look is the frame around it */
-	menu::Button *pic = actions->button(CUR_PIC_BUTTON);
-	statePicDraw(gfx, curPic, (int)pic->getX() + 4, (int)pic->getY() + 4, STATE_PIC_W * 2, STATE_PIC_H * 2, pic->getFocus());
+	/* the picture 2x (256 x 192) inset 8 px in its 272 x 208 button: the button's own face, focused or not, is
+	 * the frame around it, so the picture shows focus as every other button does */
+	const menu::Button *pic = actions->button(CUR_PIC_BUTTON);
+	statePicDraw(gfx, curPic, (int)pic->getX() + 8, (int)pic->getY() + 8, STATE_PIC_W * 2, STATE_PIC_H * 2);
 }
 
 void CurrentRomFrame::turn(int dir) { stateSlotStep(dir); }

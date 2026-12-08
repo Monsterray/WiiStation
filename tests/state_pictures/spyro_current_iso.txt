@@ -6,8 +6,9 @@
 #          R R: slots 1 and 2 (Empty); L L L: 1, 0, 9 (wrap, Empty); R: 0; D: Load State; < : 9; > >: 0, 1;
 #          U: the picture; A: slot 1's view; B: Current ISO.
 #   pad 2 (joins at frame 880, after pad 1's B; pads joined while another pad still walks get in its way):
-#          S, D D: Load State, All Slots; A: the list; B: Current ISO.
-#   pad 3 (joins at 1150): S, D D L: a left-column button; < <: slots 0, 9; > > >: 0, 1, 2 (Turn from the column).
+#          S, D D: Load State, All Slots; A: the list; B: Current ISO (All Slots); U U: Load State, the picture;
+#          U: All Slots (Q103: Up from the picture wraps to All Slots).
+#   pad 3 (joins at 1400): S, D D L: a left-column button; < <: slots 0, 9; > > >: 0, 1, 2 (Turn from the column).
 # A space is a 12-frame pause, as '.'. A menukeys line holds at most 63 CHARACTERS, spaces included (PadWiiSX.c %63[^\r\n]).
 # dump 6000: VRAM when slot 0 is saved (the picture's source), for vram2png.py.
 state load spyro9000 30
@@ -16,5 +17,5 @@ dump 6000
 state save sd:/wiistation/savestates/SCUS94228.st1 9100
 menuopen 9180 16
 menukeys 120 S D D D D D D U U U U U U R R R L L L R D < > > U A . . B
-menukeysp 1 880 S . D D A . . . B
-menukeysp 2 1150 S . D D L . < . < . > . > . >
+menukeysp 1 880 S . D D A . . . B . U . U . U
+menukeysp 2 1400 S . D D L . < . < . > . > . >
