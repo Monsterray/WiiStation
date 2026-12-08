@@ -55,7 +55,7 @@ struct StateSlot
 
 static StateSlot slots[SLOTS];
 /* The facts strip's texts for slot focus (-1: none made; slotsRead clears it) */
-enum { FACT_LEN = 96 };
+enum { FACT_LEN = 128 };
 static struct { int focus; char title[FACT_LEN], val[3][FACT_LEN]; } ssFacts = { -1, "", {""} };
 static char statesTitle[] = "Save States";
 static menu::glue::ListView *ssView;
@@ -246,8 +246,9 @@ void SaveStatesFrame::drawChildren(menu::Graphics &gfx)
 }
 
 /* The facts strip under the list (the engine's STD_FACTS_*, as the explorer's): the focused slot's
- * picture in the cover's place, its name as the title, then Saved, Game and Disc ID. */
-/* The texts of slot focus, cut to fit once when the focus changes (glue::FactsText) */
+ * picture in the cover's place, its name as the title, then Saved, Game and Disc ID in one column, so a
+ * value may take the strip's whole width (factsLayout(b, 1), Q84).
+ * The texts of slot focus are cut to fit once when the focus changes (glue::FactsText). */
 static void factsMake(const eng::FactsBox &b, int focus)
 {
 	const eng::Metrics &m = menu::glue::METRICS;
@@ -268,7 +269,7 @@ static void factsMake(const eng::FactsBox &b, int focus)
 static void drawFacts(menu::Graphics &gfx, int focus)
 {
 	eng::FactsBox b;
-	eng::factsLayout(b);
+	eng::factsLayout(b, 1);
 	menu::glue::factsPanel(gfx, b);
 	if (focus < 0 || focus >= SLOTS)
 		return;
