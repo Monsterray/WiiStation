@@ -1630,22 +1630,24 @@ int scrollDragPage(const ListState &s, int y0, int y1, int thumbY)
 	return (d * (pages - 1) + room / 2) / room;
 }
 
-void factsLayout(FactsBox &out)
+void factsLayout(FactsBox &out, int columns)
 {
 	out.x0 = STD_FACTS_X0;	out.y0 = STD_FACTS_Y0;
 	out.x1 = STD_FACTS_X1;	out.y1 = STD_FACTS_Y1;
 	out.titleX = STD_FACTS_TITLE_X;
 	out.titleY = STD_FACTS_TITLE_Y;
 	out.titleRoom = STD_FACTS_X1 - 6 - STD_FACTS_TITLE_X;
+	out.lineX = STD_FACTS_COL_X;
+	out.lineRoom = STD_FACTS_X1 - 6 - STD_FACTS_COL_X;
 	for (int k = 0; k < STD_FACTS_N; k++) {
 		const int colX = STD_FACTS_COL_X + (k / 3) * STD_FACTS_COL_DX;
 		out.cell[k].keyR = colX + STD_FACTS_KEY_R;
 		out.cell[k].valX = colX + STD_FACTS_VAL_X;
 		out.cell[k].y = STD_FACTS_ROW_Y0 + (k % 3) * STD_FACTS_PITCH;
 		out.cell[k].valRoom = STD_FACTS_VAL_W;
+		if (columns == 1)	/* one column: a value runs to the line's end; the second column has no room */
+			out.cell[k].valRoom = k < 3 ? out.lineX + out.lineRoom - out.cell[k].valX : 0;
 	}
-	out.lineX = STD_FACTS_COL_X;
-	out.lineRoom = STD_FACTS_X1 - 6 - STD_FACTS_COL_X;
 }
 
 int factsWrap(const Metrics &m, const FactsBox &b, const char *text, int from, char *out, int lineSize)

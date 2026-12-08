@@ -64,7 +64,9 @@ New row kinds go into the engine (`RowKind`, `layoutStandard`, `controlBound`, `
 test in `tests/menu_engine_test.cpp`; the Range row and List groups (`groupRows`) are the latest examples.
 The Cheats page (`CheatsFrame.cpp`) is the model of a page made of these pieces only: a `ListView` over
 `groupRows`, the facts strip under it (`engine::factsLayout` and `factsWrap` for the numbers and a long text,
-`glue::factsPanel` and `factsText` to draw; the explorer uses the same two), and a `PageView` with a Range row,
+`glue::factsPanel` and `factsText` to draw; the explorer uses the same two; a frame that fills only the first
+column asks `factsLayout(b, 1)` and its values run the strip's width), the game's name as the title with the disc
+ID under it (`Page::subtitle`), and a `PageView` with a Range row,
 whose "-" and "+" repeat while A is held (`PageView::heldMs`, `engine::rangeStep(row, dir, heldMs)` steps faster
 on a long hold). A script holds A with lower-case `a` in `menukeys`.
 

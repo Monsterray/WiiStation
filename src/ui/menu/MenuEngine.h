@@ -516,7 +516,9 @@ struct FactsBox {
 	/* A text line across both columns (factsWrap): its left and room; line k's top is cell[k].y. */
 	int lineX, lineRoom;
 };
-void factsLayout(FactsBox &out);
+/* columns 1: a frame that shows only cells 0-2 (the save-state slot's facts, Q84): their values may run the
+ * strip's whole width (to lineX + lineRoom); cells 3-5 get no room. The default, 2, is the two columns. */
+void factsLayout(FactsBox &out, int columns = 2);
 /* A long text (a cheat's description) on the fact lines from line `from` (0-2) down: wrapped between words to
  * lineRoom px at STD_FACTS_PX, the last line ending in "..." when the text goes on. out holds FACTS_LINES lines of
  * lineSize bytes; returns the lines written (0 for an empty text). */

@@ -2368,6 +2368,35 @@ static void testStdFacts(void)
 		    factsWrap(kFont, b, desc, FACTS_LINES, &lines[0][0], sizeof lines[0]) != 0)
 			fail("Facts wrap", "an empty text, or no line left, must give no lines");
 	}
+
+	/* one column (Q84): the first column's values run to the line's end, the second gets no room; everything else
+	 * as two columns, and the default (the explorer, the Cheats page) keeps its numbers */
+	{
+		FactsBox one;
+		factsLayout(one, 1);
+		if (b.cell[0].valRoom != STD_FACTS_VAL_W || b.cell[5].valRoom != STD_FACTS_VAL_W)
+			fail("Facts one column", "the default layout's value room is not STD_FACTS_VAL_W");
+		for (int k = 0; k < STD_FACTS_N; k++) {
+			const FactsCell &c = one.cell[k], &two = b.cell[k];
+			if (c.keyR != two.keyR || c.valX != two.valX || c.y != two.y)
+				fail("Facts one column", "a cell's key, value edge or line moved");
+			if (k < 3 && (c.valRoom <= two.valRoom || c.valX + c.valRoom != one.lineX + one.lineRoom || c.valX + c.valRoom > one.x1))
+				fail("Facts one column", "a first-column value must run to the line's end, inside the panel");
+			if (k >= 3 && c.valRoom != 0)
+				fail("Facts one column", "the second column must have no room");
+		}
+		if (one.titleRoom != b.titleRoom || one.lineRoom != b.lineRoom || one.x1 != b.x1)
+			fail("Facts one column", "the title, the text line or the panel changed");
+		char buf[128];
+		const float s = (float)STD_FACTS_PX / 24.0f;
+		const char *game = "Spyro the Dragon [NTSC-U] [SCUS-94228].cue";
+		const char *cutTwo = fitText(kFont, game, s, b.cell[1].valRoom, buf, sizeof buf);
+		const bool twoCut = strcmp(cutTwo, game) != 0;
+		const char *cutOne = fitText(kFont, game, s, one.cell[1].valRoom, buf, sizeof buf);
+		if (!twoCut || strcmp(cutOne, game))
+			fail("Facts one column", "a game file name cut in two columns must fit whole in one");
+		printf("  Facts one column: value room %d px (two columns %d)\n", one.cell[0].valRoom, b.cell[0].valRoom);
+	}
 	printf("standard explorer facts strip: panel, title, 2 columns, path clears the strip, fitText, wrap ... %s\n",
 	       failures == before ? "ok" : "FAILED");
 }
