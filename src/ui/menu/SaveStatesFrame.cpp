@@ -21,6 +21,7 @@
 #include "MenuContext.h"
 #include "MenuEngine.h"	/* before Button.h: its include guard is BUTTON_H, a name the engine uses */
 #include "SaveStatesFrame.h"
+#include "RomInfo.h"	/* romInfoTitle: the game's name in the facts */
 #include "../libgui/Button.h"
 #include "../libgui/IPLFont.h"
 #include "../libgui/FocusManager.h"
@@ -30,7 +31,6 @@ extern "C" {
 int StateSlotInfo(unsigned int slot, unsigned char *rgb, time_t *saved);	/* src/core/misc.c (misc.h) */
 #include "../../wii/mem2_manager.h"
 #include "../../wii/fileBrowser/recent_list.h"	/* recent_when: "today", "yesterday" or the date */
-#include "../../wii/fileBrowser/fileBrowser.h"	/* isoFile: the game loaded, for the facts */
 extern char CdromId[10];	/* the disc's ID: the state files are named by it (misc.c stateFilename) */
 }
 
@@ -273,11 +273,11 @@ static void factsMake(const eng::FactsBox &b, int focus)
 {
 	const eng::Metrics &m = menu::glue::METRICS;
 	const StateSlot &s = slots[focus];
-	const char *file = strrchr(isoFile.name, '/');
-	char id[sizeof CdromId + 1];
+	char id[sizeof CdromId + 1], game[FACT_LEN];
 	snprintf(id, sizeof id, "%s", CdromId);
+	romInfoTitle(game, sizeof game);	/* "Final Fantasy IX (Disc 1)": the file name less its tags */
 	/* TODO(cheats): a fourth fact, "Cheats", when the state carries the CHT1 mark (misc.c stateExtWrite) */
-	const char *vals[] = { s.note, file ? file + 1 : isoFile.name, id };
+	const char *vals[] = { s.note, game, id };
 	const float tScale = (float)STD_FACTS_TITLE_PX / 24.0f, scale = (float)STD_FACTS_PX / 24.0f;
 	char buf[128];
 	snprintf(ssFacts.title, FACT_LEN, "%s", eng::fitText(m, s.text, tScale, b.titleRoom, buf, sizeof buf));
@@ -355,11 +355,11 @@ static void slotOpen(int i)
 	snprintf(vTitle, sizeof vTitle, "%s", s.text);
 
 	/* the facts, made once: when it was saved, the game, the disc ID */
-	const char *file = strrchr(isoFile.name, '/');
-	char id[sizeof CdromId + 1];
+	char id[sizeof CdromId + 1], game[FACT_LEN];
 	snprintf(id, sizeof id, "%s", CdromId);
+	romInfoTitle(game, sizeof game);
 	static const char *const keys[] = { "Saved:", "Game:", "Disc ID:" };
-	const char *vals[] = { s.note, file ? file + 1 : isoFile.name, id };
+	const char *vals[] = { s.note, game, id };
 	eng::ShotBox b;
 	eng::shotLayout(b);
 	eng::shotLines(menu::glue::METRICS, b, keys, vals, 3, vtext);
