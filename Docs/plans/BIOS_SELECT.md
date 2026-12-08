@@ -39,8 +39,16 @@ Not used, each named once per scan in the log (`BIOS folder: <file> not used: ..
 - files bigger than 512 KB: PS2 (4 MB) and PS3 (`ps1_rom.bin`) images. The emulator maps 512 KB and runs the
   BIOS up to its shell entry (`psxExecuteBios`, `0x80030000`); DuckStation needs a code patch to boot a PS2 image
   that way, and there is none here;
-- the PSP's image (`PSXONPSP660.bin`, 512 KB, known by its MD5): it has no shell, and no copy was there to test it;
 - `.bin`/`.rom` files of another size (text files are skipped without a line).
+
+The PSP's image (`PSXONPSP660.bin`, v4.5, MD5 `c53ca590...`, 512 KB) is used since Q88 (Monty, 2026-12-07): a known
+dump of every region (region-free), after each region's own dumps and before another region's (priority 90). It has
+no shell and no CD player. **Untested**: no copy was here. As far as the code goes: it is 512 KB, so `psxmem.c` maps
+it like any BIOS; `psxExecuteBios` runs it to its first jump into RAM. If that is the usual shell entry
+`0x80030000`, the fast boot (`BiosBootBypass`) works as with any BIOS; if not, the log says `non-standard BIOS
+detected`, there is no fast boot and the BIOS boots the disc itself (`LoadCdrom` leaves it alone), as PCSX-ReARMed
+does with any custom BIOS. Boot Through BIOS with no disc shows nothing (no shell). The log line of a pick ends with
+`(untested: the PSP's, no shell)`. Players dump it from their own PSP: https://www.reddit.com/r/PSP/wiki/biosdump/.
 
 The table's priorities (lower first, DuckStation's ranking):
 
@@ -51,6 +59,7 @@ The table's priorities (lower first, DuckStation's ranking):
 | 20 | SCPH-102 v4.4, v4.5 (E): extra region checks |
 | 30 | DTL-H1100 v2.2 (development BIOS) |
 | 50 | SCPH-1000 v1.0 (J): known bugs |
+| 90 | PSP v4.5 (`PSXONPSP660.bin`): every region, no shell, untested |
 
 Equal priority: the newer version, then the file name.
 

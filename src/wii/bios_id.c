@@ -49,8 +49,10 @@ static const bios_known_t known[] = {
 	{ "b9d9a0286c33dc6b7237bb13cd46fdee", "SCPH-7002", "4.1", E, 10 },
 	{ "b10f5e0e3d9eb60e5159690680b1e774", "SCPH-102", "4.4", E, 20 },
 	{ "de93caec13d1a141a40a79f5c86168d6", "SCPH-102", "4.5", E, 20 },
-	/* 512 KB but not used: no shell, never tested here */
-	{ "c53ca5908936d412331790f4426c6c33", "PSP", "4.5", -1, 0 },
+	/* The PSP's PS1 BIOS (PSXONPSP660.bin): region-free, no shell or CD player; after every region's own dumps.
+	 * Untested: no copy here. psxExecuteBios stops at its first jump into RAM; if that is not the shell entry
+	 * (0x80030000) there is no fast boot and the BIOS boots the disc itself ("non-standard BIOS detected"). */
+	{ "c53ca5908936d412331790f4426c6c33", "PSP", "4.5", BIOS_REGION_ANY, 90 },
 };
 
 static const bios_known_t *table = known;
@@ -283,10 +285,6 @@ int bios_scan(const char *dir, bios_file_t *list, int max, int *hashed)
 		bios_file_t f;
 		snprintf(f.file, sizeof f.file, "%s", name);
 		bios_identify(e->md5, e->ver, e->letter, &f);
-		if (f.kind == BIOS_ID_KNOWN && f.region < 0) {
-			say("BIOS folder: %s not used: the %s BIOS image (no shell; not tested here)", name, f.model);
-			continue;
-		}
 		if (n < max)
 			list[n++] = f;
 	}

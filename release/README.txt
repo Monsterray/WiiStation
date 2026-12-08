@@ -27,7 +27,10 @@ QUICK USAGE:
     BIOS of its own region (v3.0, SCPH-5500/5501/5502, first), else another
     region's; <game name>.bin is used first for that game. ISO Info shows which.
     An unlisted or patched BIOS works only as one game's own <game>.bin.
-    PS2, PS3 and PSP BIOS images are not used.
+    The PSP's PS1 BIOS (PSXONPSP660.bin, dumped from your own PSP, see
+    https://www.reddit.com/r/PSP/wiki/biosdump/) works for every region, after
+    a region's own BIOS; it has no start screen and is untested.
+    PS2 and PS3 BIOS images are not used.
  * Cheats: put DuckStation .cht files in /wiistation/cheats and turn them on in Current ISO > Cheats
     (none run with Official achievements unless OfficialCheats = 1; see Docs/guide/CHEATS.md)
  * Load the executable from the HBC or in the loader of your choice

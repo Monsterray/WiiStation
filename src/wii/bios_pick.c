@@ -17,8 +17,8 @@ static const int region_order[BIOS_REGIONS][BIOS_REGIONS] = {
 
 const char *bios_region_name(int region)
 {
-	static const char *const names[BIOS_REGIONS] = { "Japan", "USA", "Europe" };
-	return region >= 0 && region < BIOS_REGIONS ? names[region] : "?";
+	static const char *const names[BIOS_REGIONS + 1] = { "Japan", "USA", "Europe", "any region" };
+	return region >= 0 && region <= BIOS_REGION_ANY ? names[region] : "?";
 }
 
 int bios_disc_region(const char *serial, int pal)
@@ -74,12 +74,14 @@ static int better(const bios_file_t *a, const bios_file_t *b)
 	return strcmp(a->file, b->file) < 0;
 }
 
-/* The best known dump of region r, or NULL. A file not in the table (patched, a bad dump) is only its game's own. */
+/* The best known dump of region r (a region-free one ranks after r's own by its priority), or NULL. A file not in
+ * the table (patched, a bad dump) is only its game's own. */
 static const bios_file_t *best(const bios_file_t *files, int n, int r)
 {
 	const bios_file_t *b = NULL;
 	for (int i = 0; i < n; i++)
-		if (files[i].kind == BIOS_ID_KNOWN && files[i].region == r && (!b || better(&files[i], b)))
+		if (files[i].kind == BIOS_ID_KNOWN && (files[i].region == r || files[i].region == BIOS_REGION_ANY)
+			&& (!b || better(&files[i], b)))
 			b = &files[i];
 	return b;
 }
@@ -151,6 +153,10 @@ void bios_pick_reason(const bios_pick_t *p, char *buf, int len)
 		break;
 	default:
 		snprintf(buf, len, "BIOS: %s missing: no BIOS file for a %s disc", p->file, disc);
-		break;
+		return;
+	}
+	if (p->id.kind == BIOS_ID_KNOWN && p->id.region == BIOS_REGION_ANY) {   /* the PSP's: no copy was here to test it */
+		size_t n = strlen(buf);
+		snprintf(buf + n, len - n, " (untested: the PSP's, no shell)");
 	}
 }

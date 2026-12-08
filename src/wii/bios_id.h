@@ -7,8 +7,9 @@
  *      in the table (a bad dump, a patched BIOS): the version and region shown in ISO Info;
  *   3. else unknown.
  * Only a known dump (1) serves any game of its region; the others are only their own game's <game>.bin (bios_pick.h).
- * Bigger files (PS2 and PS3 images) and the PSP's image are not used: the emulator maps 512 KB and runs the BIOS
- * up to its shell (psxExecuteBios), which those never reach without a patch. Each is named in the log.
+ * Bigger files (PS2 and PS3 images) are not used: the emulator maps 512 KB and runs the BIOS up to its shell
+ * (psxExecuteBios), which those never reach without a patch. Each is named in the log. The PSP's image
+ * (PSXONPSP660.bin, 512 KB) is a known dump of every region, after each region's own (untested: no copy here).
  *
  * Reading 512 KB per file at every game load is slow on SD, so the folder keeps a cache, BIOS_ID_CACHE, with one
  * line per file: name, size, time, MD5 and the version text. Only a file that is new or whose size or time changed
@@ -27,7 +28,8 @@ extern "C" {
 enum { BIOS_ID_KNOWN, BIOS_ID_STRING, BIOS_ID_UNKNOWN };
 
 /* Priorities, lower first (DuckStation's ranking): the table gives 5 (v3.0, and v2.2 SCPH-5000), 10 (most),
- * 20 (SCPH-102, PAL v4.4/4.5: extra region checks), 30 (a development BIOS) and 50 (SCPH-1000 v1.0: bugs). */
+ * 20 (SCPH-102, PAL v4.4/4.5: extra region checks), 30 (a development BIOS), 50 (SCPH-1000 v1.0: bugs) and 90
+ * (the PSP's, region-free, no shell, untested). */
 #define BIOS_PRIO_STRING   60
 #define BIOS_PRIO_UNKNOWN  100
 
@@ -35,7 +37,7 @@ typedef struct {
 	const char *md5;       /* 32 lower-case hex digits */
 	const char *model;     /* "SCPH-5501" */
 	const char *version;   /* "3.0" */
-	int region;            /* BIOS_REGION_* (bios_pick.h); -1 for an image that is not used */
+	int region;            /* BIOS_REGION_* (bios_pick.h); BIOS_REGION_ANY for the region-free PSP image */
 	int priority;
 } bios_known_t;
 

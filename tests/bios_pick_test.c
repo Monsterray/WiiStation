@@ -353,7 +353,7 @@ int main(int argc, char **argv)
 		check(p.kind == GAME && !strcmp(p.file, "Crash.bin"), "but it is Crash's");
 	}
 
-	/* Files that are not used: other sizes (PS2 and PS3 images), the PSP's image */
+	/* Files that are not used: other sizes (PS2 and PS3 images) */
 	{
 		bios_pick_t p;
 		static unsigned char big[4 * 1024 * 1024];
@@ -362,13 +362,34 @@ int main(int argc, char **argv)
 		put_bytes("ps2.bin", big, sizeof big);
 		put_bytes("short.bin", big, 1000);
 		put_bytes("README.txt", "Put a BIOS here", 15);
-		put("psp.bin", "PSP 4.5");
 		pick("", U, &p);
-		check(p.kind == MISSING, "PS2, short and PSP images are not used");
+		check(p.kind == MISSING, "PS2 and short images are not used");
 		check(strstr(logged, "ps2.bin not used: 4194304 bytes") != NULL, "the log names the PS2 image");
 		check(strstr(logged, "short.bin not used: 1000 bytes") != NULL, "the log names the short file");
-		check(strstr(logged, "psp.bin not used: the PSP BIOS image") != NULL, "the log names the PSP image");
 		check(strstr(logged, "README") == NULL, "a text file is not named");
+	}
+
+	/* The PSP's image: every region's, after each region's own dumps, before another region's; "untested" */
+	{
+		bios_pick_t p;
+		char line[200], d[64];
+		bios_file_t f;
+		bios_known_override(NULL, 0);
+		bios_identify("c53ca5908936d412331790f4426c6c33", "", 0, &f);   /* the real table's MD5 */
+		bios_known_override(fake, fake_n);
+		check(f.kind == BIOS_ID_KNOWN && f.region == BIOS_REGION_ANY && !strcmp(f.model, "PSP"), "the PSP MD5 is a known dump");
+		bios_describe(&f, d, sizeof d);
+		check(!strcmp(d, "PSP v4.5 (any region)"), d);
+		for (int r = J; r <= E; r++)
+			expect("PSXONPSP660.bin=PSP_4.5", "", r, "PSXONPSP660.bin", OWN, BIOS_REGION_ANY);
+		expect("PSXONPSP660.bin=PSP_4.5 SCPH1001.BIN", "", U, "SCPH1001.BIN", OWN, U);       /* after the region's own */
+		expect("PSXONPSP660.bin=PSP_4.5 SCPH1000.BIN", "", J, "SCPH1000.BIN", OWN, J);       /* even v1.0 */
+		expect("PSXONPSP660.bin=PSP_4.5 SCPH1001.BIN", "", J, "PSXONPSP660.bin", OWN, BIOS_REGION_ANY);   /* before another region's */
+		expect("PSXONPSP660.bin=PSP_4.5 SCPH5501.BIN", "", E, "PSXONPSP660.bin", OWN, BIOS_REGION_ANY);
+		folder("PSXONPSP660.bin=PSP_4.5");
+		pick("", E, &p);
+		bios_pick_reason(&p, line, sizeof line);
+		check(!strcmp(line, "BIOS: PSXONPSP660.bin, PSP v4.5 (any region), for a Europe disc (untested: the PSP's, no shell)"), line);
 	}
 
 	/* The cache: only new or changed files are read */
