@@ -24,7 +24,7 @@
 #include "../libgui/Frame.h"
 #include "MenuTypes.h"
 
-namespace menu { namespace glue { class ActionMenu; } }
+namespace menu { class TextBox; namespace glue { class ActionMenu; } }
 
 class CurrentRomFrame : public menu::Frame
 {
@@ -33,9 +33,12 @@ public:
 	~CurrentRomFrame();
 	int logoSpot() const;
 	void drawChildren(menu::Graphics& gfx);
+	void turn(int dir);		/* the save slot (MENU_PLAN 1.7) */
+	void hideFrame();		/* frees the slot's picture */
 
 private:
 	menu::glue::ActionMenu *actions;
+	menu::TextBox *caption;	/* "< Slot 3 - today 14:44 >" under the picture */
 };
 
 #endif

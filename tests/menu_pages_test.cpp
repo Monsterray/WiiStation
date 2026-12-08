@@ -32,6 +32,8 @@ void Func_StateCycle() {}
 void Func_Screenshot() {}
 void Func_AchievementsList() {}
 void Func_Cheats() {}
+void Func_StatePicture() {}
+void stateSlotStep(int) {}
 
 /* the hooks the Settings tables name */
 void settingsClick(int) {}
@@ -205,7 +207,10 @@ static const SettingOption *lookup(const char *key)
 /* A problem the test knows and the owner has not decided on: it is listed, never silently passed. */
 struct KnownProblem { const char *page; int kind; const char *why; };
 static const KnownProblem KNOWN[] = {
-	{ NULL, PROB_PAST_EDGE, NULL },	/* no entry yet: the list ends at a NULL page after the last entry */
+	/* MENU_PLAN 3.4 sets the state buttons 148 wide: Load State (118 px), Save State and Screenshots (133 px) have
+	 * less than the rule's 16 px a side. Button draws them whole (it shrinks a label only past width - 8). */
+	{ "Current ISO", PROB_TEXT_WIDE, "3.4's 148 px state buttons" },
+	{ NULL, PROB_PAST_EDGE, NULL },	/* the list ends at a NULL page after the last entry */
 };
 
 static bool known(const char *page, int kind)
@@ -318,6 +323,11 @@ static FILE *focusDump;
 static float cxOf(const Control &c) { return c.rect.x + c.rect.w * 0.5f; }
 static float cyOf(const Control &c) { return c.rect.y + c.rect.h * 0.5f; }
 static const char *txtOf(const Control &c) { return c.text && *c.text ? c.text : "(no text)"; }
+/* two boxes share pixels (touching edges do not) */
+static bool meetsRect(const Rect &a, const Rect &b)
+{
+	return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
 
 static bool onLine(const Control &a, const Control &b)
 {
@@ -645,20 +655,17 @@ static void checkShippedPages(const char *root)
 			texts[k] = defs[m]->acts[k].text;
 		check(buildActionPage(*defs[m], texts, ap), "the action table fits the engine", defs[m]->name);
 		checkPage(ap.page, defs[m]->name);
-		if (m == 1) {	/* the hand-set links no rule can check: Save State -> Slot; and the column from the staggered Slot */
+		if (m == 1) {	/* design E (MENU_PLAN 3.4): the picture button and the geometry links around it */
 			static Layout lay;
 			layoutPage(ap.page, kFont, lay);
 			linkFocus(ap.page, lay);
-			const int swap = lay.slot[0][1], slot = lay.slot[3][1], save = lay.slot[4][0], cheats = lay.slot[5][1];
-			check(lay.c[slot].link[DIR_DOWN] == save && lay.c[swap].link[DIR_UP] != slot, "Slot Down is Save State (the nearest below), not a wrap to Swap CD", "Current ISO");
-			check(lay.c[swap].link[DIR_UP] == cheats && lay.c[cheats].link[DIR_DOWN] == swap, "Swap CD Up wraps to Cheats, Cheats Down to Swap CD", "Current ISO");
-			check(lay.c[save].link[DIR_LEFT] == slot && lay.c[save].link[DIR_RIGHT] == slot, "Save State Left and Right are Slot", "Current ISO");
-			{	/* the left column walked down from Restart Game, as the buttons press (columnStep): to Screenshot */
-				int at = lay.slot[0][0];
-				for (int k = 0; k < 5; k++)
-					at = columnStep(lay, at, DIR_DOWN);
-				check(at == lay.slot[5][0], "Down 5 times from Restart Game is Screenshot", "Current ISO");
-			}
+			const int restart = lay.slot[0][0], pic = lay.slot[CUR_ACTS[CUR_PIC_BUTTON].row][CUR_ACTS[CUR_PIC_BUTTON].slot],load = lay.slot[4][1];
+			bool clear = true;
+			for (int i = 0; i < lay.n; i++)
+				if (i != pic && lay.c[i].kind == CTRL_BUTTON && meetsRect(lay.c[i].rect, lay.c[pic].rect)) clear = false;
+			check(clear, "no other button enters the picture button", "Current ISO");
+			check(lay.c[restart].link[DIR_RIGHT] == pic && lay.c[pic].link[DIR_DOWN] == load,
+			      "Right from Restart Game is the picture, Down from the picture is Load State", "Current ISO");
 		}
 	}
 	/* Settings: every tab. Its seg texts name settings that must exist. */
@@ -956,7 +963,7 @@ int main(int argc, char **argv)
 			for (int k = 0; k < d.nActs; k++)
 			{
 				const ActionDef &a = d.acts[k];
-				check(a.text && *a.text && strlen(a.text) < 24, "a button has a text that fits its label", d.name);
+				check(a.text && (*a.text || a.h > 0.0f) && strlen(a.text) < 24, "a button has a text that fits its label (a picture button none)", d.name);
 				check(a.click != NULL, "a button has a function", a.text);
 				check(a.row >= 0 && a.row < d.nRows && a.slot >= 0 && a.slot < eng::MAX_SLOTS, "a button sits in a row and slot", a.text);
 				check(a.width > 0.0f, "a button has a width", a.text);
@@ -983,7 +990,7 @@ int main(int argc, char **argv)
 			}
 		}
 		check(!strcmp(MAIN_ACTS[MAIN_PLAY].text, "Play Game"), "MAIN_PLAY is the Play button", "Main");
-		check(!strncmp(CUR_ACTS[CUR_SLOT_BUTTON].text, "Slot", 4), "CUR_SLOT_BUTTON is the Slot button", "Current ISO");
+		check(CUR_ACTS[CUR_PIC_BUTTON].click == Func_StatePicture && CUR_ACTS[CUR_PIC_BUTTON].step, "CUR_PIC_BUTTON is the picture button", "Current ISO");
 	}
 	printf("pages: %d checks, %d failed\n", checks, failures);
 	return failures != 0;

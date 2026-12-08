@@ -744,7 +744,8 @@ int layoutPage(const Page &p, const Metrics &m, Layout &out)
 			total += r.actions[k].width;
 		x = r.x0 > 0 ? r.x0 : (MENU_W - total) / 2;
 		for (int k = 0; k < r.count; k++) {
-			out.slot[i][k] = addButton(out, ROLE_BUTTON, i, k, x, y + r.actions[k].dy, r.actions[k].width, BUTTON_H,
+			out.slot[i][k] = addButton(out, ROLE_BUTTON, i, k, x, y + r.actions[k].dy, r.actions[k].width,
+			                           r.actions[k].h > 0 ? r.actions[k].h : BUTTON_H,
 			                           r.actions[k].text, r.actions[k].lit, !isInactive(r, k));
 			x += r.actions[k].width + gap;
 		}

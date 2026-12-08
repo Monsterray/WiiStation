@@ -87,11 +87,15 @@ static void checkGrid(const Layout &lay, const Row *rows, const int (*cells)[2],
 
 /* A focus link can be walked back: Down then Up (Right then Left) returns to the row it started on, though
  * not always the same button (a row with another number or width of buttons picks its nearest). Tabs are
- * exempt: only the lit tab links to the first and last rows; so is a link set by hand (Page::overrides). Returns the links that break the rule. */
+ * exempt: only the lit tab links to the first and last rows; so is a link set by hand (Page::overrides), and a
+ * FOCUS_GEOMETRY page (rule D, the nearest box that way, is not two-way: Current ISO's Save MemCards Right is Load
+ * State, whose Left is Show ISO Info; free buttons have no row and passed anyway). Returns the links that break the rule. */
 static inline int checkSymmetry(const char *name, const Page &pg, const Layout &lay)
 {
 	static const int pairs[2][2] = { { DIR_DOWN, DIR_UP }, { DIR_RIGHT, DIR_LEFT } };
 	int bad = 0;
+	if (pg.focus == FOCUS_GEOMETRY)
+		return 0;
 	for (int i = 0; i < lay.n; i++) {
 		const Control &a = lay.c[i];
 		if (!a.focusable) continue;

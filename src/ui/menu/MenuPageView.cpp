@@ -373,18 +373,42 @@ ActionMenu::ActionMenu(Frame *owner, const ActionMenuDef &d, ButtonFunc back)
 	logProblems("ActionMenu", def.name, ap.page, lay);
 #endif
 
-	/* Each button's box, and so its Cursor range, is the engine's rectangle for its place. */
+	/* Each button's box, and so its Cursor range, is the engine's rectangle for its place. A button of another
+	 * height than the row's (ActionDef::h) is drawn in the standard style, which keeps any height (style A is 56). */
 	pool = new Pool(owner, def.nActs);
+	Button *stepB[MAX_ACTIONS];
+	int nStep = 0;
 	for (int k = 0; k < def.nActs; k++)
 	{
 		const ActionDef &a = def.acts[k];
 		if (lay.slot[a.row][a.slot] < 0)
 			continue;
 		const engine::Control &c = lay.c[lay.slot[a.row][a.slot]];
-		pool->button(engine::ROLE_BUTTON, a.row, a.slot, BTN_A_NRM, &labelPtr[k],
-		             c.rect.x, c.rect.y, c.rect.w, c.rect.h, a.click, back);
+		const bool tall = a.h > 0;
+		Button *b = pool->button(engine::ROLE_BUTTON, a.row, a.slot, tall ? BTN_STD : BTN_A_NRM, &labelPtr[k],
+		                         c.rect.x, c.rect.y, c.rect.w, c.rect.h, a.click, back);
+		if (b && tall)
+			b->setPlain(true);
+		if (b && a.step)
+		{
+			b->setNavData(&a);
+			stepB[nStep++] = b;
+		}
 	}
 	pool->link(lay);	/* the engine's links, handed to the buttons */
+	for (int k = 0; k < nStep; k++)
+		stepB[k]->setNavFunc(actionStep);	/* after link(): it replaces a FOCUS_ROWS page's column hook */
+}
+
+/* Left and Right on a button with ActionDef::step: the step, and the focus stays */
+bool ActionMenu::actionStep(Button *self, int direction)
+{
+	const ActionDef *a = static_cast<const ActionDef *>(self->getNavData());
+	const int dir = direction == Focus::DIRECTION_LEFT ? -1 : direction == Focus::DIRECTION_RIGHT ? 1 : 0;
+	if (!a || !a->step || !dir)
+		return false;
+	a->step(dir);
+	return true;
 }
 
 ActionMenu::~ActionMenu()

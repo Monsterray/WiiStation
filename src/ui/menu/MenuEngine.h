@@ -206,6 +206,7 @@ struct ActionButton {
 	 * arrows' room, measured by the engine; width is then not used. */
 	const char *const *values;
 	int                 nValues;
+	float               h;			/* an action menu's button: its height, 0 = grid::BUTTON_H (Current ISO's picture) */
 };
 
 struct Row {

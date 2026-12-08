@@ -142,6 +142,7 @@ public:
 private:
 	ActionMenu(const ActionMenu&);
 	ActionMenu &operator=(const ActionMenu&);
+	static bool actionStep(Button *self, int direction);	/* the NavFunc of a button with ActionDef::step */
 
 	const ActionMenuDef &def;
 	Pool *pool;

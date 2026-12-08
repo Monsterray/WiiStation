@@ -34,7 +34,7 @@ public:
 	Frame();
 	~Frame();
 	void showFrame();
-	void hideFrame();
+	virtual void hideFrame();	/* a frame that holds textures while shown frees them here (Current ISO's picture) */
 	void setEnabled(bool enable);
 	virtual void drawChildren(Graphics& gfx);
 	void remove(Component* component);

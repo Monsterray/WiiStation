@@ -6,8 +6,9 @@
  * and function names that the Wii build and the host test (tests/menu_pages_test.cpp) both compile.
  *
  * A button is one line: its text, what A does, its row and slot (column) in the row, its width and how far
- * below the row's top it sits (0 = at the top). A row says where its first button starts and the gap
- * between buttons. Add, move or rename a button here; the rows, the focus links and the cursor follow.
+ * below the row's top it sits (0 = at the top), and optionally its height (0 = the row's 56) and what Left and
+ * Right do on it (step: they step something, the focus stays). A row says where its first button starts and
+ * the gap between buttons. Add, move or rename a button here; the rows, the focus links and the cursor follow.
 **/
 
 #ifndef ACTIONPAGES_H
@@ -23,6 +24,8 @@ struct ActionDef
 	void		(*click)(void);
 	int			row, slot;
 	float		width, dy;
+	float		h;					/* 0 = grid::BUTTON_H; a taller button reaches into the rows under it */
+	void		(*step)(int dir);	/* Left (-1) and Right (+1) on this button, instead of moving the focus; NULL = none */
 };
 
 struct ActionRowDef { float x0, gap; };
@@ -38,6 +41,7 @@ struct ActionMenuDef
 	menu::engine::LogoSpot			logo;
 	const menu::engine::LinkOverride *links;	/* focus links the rule does not give */
 	int								nLinks;
+	menu::engine::FocusMode			focus;		/* FOCUS_ROWS (0, the default) or FOCUS_GEOMETRY (a free layout) */
 };
 
 #define ACTION_COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
@@ -74,7 +78,9 @@ static const ActionMenuDef MAIN_MENU =
 	36.0f, menu::engine::LOGO_SPOT_TOP, NULL, 0,	/* the last row ends at 452 */
 };
 
-/* ---- Current ISO: two columns on the first rows, then single buttons; the logo is bottom right ---- */
+/* ---- Current ISO (MENU_PLAN 3.4, design E): the game's buttons in a column on the left, the picked save
+ * slot's picture on the right (a button 264 x 200 over rows 0-3: A opens the slot, Left and Right step it),
+ * the state buttons under it; geometry focus; the logo is bottom right ---- */
 
 void Func_ShowRomInfo();
 void Func_ResetROM();
@@ -87,39 +93,35 @@ void Func_StateCycle();
 void Func_Screenshot();
 void Func_AchievementsList();
 void Func_Cheats();
+void Func_StatePicture();
+void stateSlotStep(int dir);
 
-enum { CUR_SLOT_BUTTON = 7 };	/* "Slot N": its text follows the slot */
+enum { CUR_PIC_BUTTON = 1 };	/* the slot's picture: CurrentRomFrame draws it inside this button */
 
 static const ActionDef CUR_ACTS[] =
-{	//	text				A does					row slot width   dy
-	{	"Restart Game",		Func_ResetROM,			0, 0, 230.0f,  0.0f },
-	{	"Swap CD",			Func_SwapCD,			0, 1, 230.0f,  0.0f },
-	{	"Load MemCards",	Func_LoadSave,			1, 0, 230.0f,  0.0f },
-	{	"Save MemCards",	Func_SaveGame,			1, 1, 230.0f,  0.0f },
-	{	"Show ISO Info",	Func_ShowRomInfo,		2, 0, 230.0f,  0.0f },
-	{	"Achievements",		Func_AchievementsList,	2, 1, 230.0f,  0.0f },
-	{	"Load State",		Func_LoadState,			3, 0, 220.0f,  0.0f },
-	{	"Slot 0",			Func_StateCycle,		3, 1, 120.0f, 30.0f },
-	{	"Save State",		Func_SaveState,			4, 0, 220.0f,  0.0f },
-	{	"Screenshot",		Func_Screenshot,		5, 0, 220.0f,  0.0f },
-	{	"Cheats",			Func_Cheats,			5, 1, 120.0f,  0.0f },
+{	//	text				A does					row slot width   dy     h      Left/Right
+	{	"Restart Game",		Func_ResetROM,			0, 0, 272.0f,  0.0f,   0.0f, NULL },
+	{	"",					Func_StatePicture,		0, 1, 264.0f,  0.0f, 200.0f, stateSlotStep },
+	{	"Swap CD",			Func_SwapCD,			1, 0, 272.0f,  0.0f,   0.0f, NULL },
+	{	"Load MemCards",	Func_LoadSave,			2, 0, 272.0f,  0.0f,   0.0f, NULL },
+	{	"Save MemCards",	Func_SaveGame,			3, 0, 272.0f,  0.0f,   0.0f, NULL },
+	{	"Show ISO Info",	Func_ShowRomInfo,		4, 0, 272.0f,  0.0f,   0.0f, NULL },
+	{	"Load State",		Func_LoadState,			4, 1, 148.0f,  0.0f,   0.0f, NULL },
+	{	"Save State",		Func_SaveState,			4, 2, 148.0f,  0.0f,   0.0f, NULL },
+	{	"Achievements",		Func_AchievementsList,	5, 0, 272.0f,  0.0f,   0.0f, NULL },
+	{	"All Slots",		Func_StateCycle,		5, 1, 148.0f,  0.0f,   0.0f, NULL },
+	{	"Screenshots",		Func_Screenshot,		5, 2, 148.0f,  0.0f,   0.0f, NULL },
+	{	"Cheats",			Func_Cheats,			6, 0, 272.0f,  0.0f,   0.0f, NULL },
 };
+/* Rows 60 apart from y 24; the left column at x 24, the picture at x 330 (gap 34), the state buttons from x 308 */
 static const ActionRowDef CUR_ROW_PLACE[] =
 {
-	{ 100.0f, 20.0f }, { 100.0f, 20.0f }, { 100.0f, 20.0f }, { 150.0f, 20.0f }, { 150.0f, 0.0f }, { 150.0f, 20.0f },
-};
-/* The two links the rule does not give: Save State Left and Right (the Slot button). Applied after the
- * rule. Up and Down are the rule's (the kept column), Slot's, Swap CD's and Cheats' included: Swap CD
- * Up wraps to Cheats and Cheats Down to Swap CD. */
-static const menu::engine::LinkOverride CUR_LINKS[] =
-{
-	{ 4, 0, menu::engine::DIR_LEFT,  3, 1 },
-	{ 4, 0, menu::engine::DIR_RIGHT, 3, 1 },
+	{ 24.0f, 34.0f }, { 24.0f, 0.0f }, { 24.0f, 0.0f }, { 24.0f, 0.0f }, { 24.0f, 12.0f }, { 24.0f, 12.0f }, { 24.0f, 0.0f },
 };
 static const ActionMenuDef CUR_MENU =
 {
 	"Current ISO", CUR_ACTS, ACTION_COUNT(CUR_ACTS), CUR_ROW_PLACE, ACTION_COUNT(CUR_ROW_PLACE),
-	60.0f, menu::engine::LOGO_SPOT_BOTTOM, CUR_LINKS, ACTION_COUNT(CUR_LINKS),
+	24.0f, menu::engine::LOGO_SPOT_BOTTOM, NULL, 0, menu::engine::FOCUS_GEOMETRY,
 };
 
 /* ---- The engine page of an action menu: the Wii's ActionMenu and the host test build it here ---- */
@@ -151,6 +153,7 @@ static inline bool buildActionPage(const ActionMenuDef &d, const char *const *te
 		b.text  = texts[k];
 		b.width = a.width;
 		b.dy    = a.dy;
+		b.h     = a.h;
 		if (a.slot + 1 > rowCount[a.row])
 			rowCount[a.row] = a.slot + 1;	/* a row holds slots 0 .. its last one */
 	}
@@ -165,7 +168,7 @@ static inline bool buildActionPage(const ActionMenuDef &d, const char *const *te
 	o.page.rows       = o.rows;
 	o.page.nRows      = d.nRows;
 	o.page.logo       = d.logo;
-	o.page.focus      = eng::FOCUS_ROWS;
+	o.page.focus      = d.focus;
 	o.page.rowY0      = d.rowY0;
 	o.page.overrides  = d.links;
 	o.page.nOverrides = d.nLinks;

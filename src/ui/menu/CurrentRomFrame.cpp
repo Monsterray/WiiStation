@@ -25,7 +25,10 @@
 #include "AchievementsFrame.h"
 #include "OptionsFrame.h"
 #include "SaveStatesFrame.h"
+#include "StatePic.h"
+#include <ctime>
 #include "../libgui/Button.h"
+#include "../libgui/TextBox.h"
 #include "../libgui/IPLFont.h"
 #include "../libgui/resources.h"
 #include "../libgui/FocusManager.h"
@@ -50,12 +53,18 @@ void Func_SetPlayGame();
 
 namespace eng = menu::engine;
 
-static menu::glue::ActionMenu *curMenu;
+/* The picked slot as the picture button shows it (StatePic.h), and the caption under it */
+static StateSlot curPic;
+static char captionText[48];
+static char *captionPtr = captionText;
 
 CurrentRomFrame::CurrentRomFrame()
 {
 	actions = new menu::glue::ActionMenu(this, CUR_MENU, Func_ReturnFromCurrentRomFrame);
-	curMenu = actions;
+	/* the caption: centred under the picture button, in the 40 px before the state buttons' row */
+	const menu::Button *pic = actions->button(CUR_PIC_BUTTON);
+	caption = new menu::TextBox(&captionPtr, pic->getX() + pic->getWidth() / 2, pic->getY() + pic->getHeight() + 20, 0.8f, true);
+	add(caption);
 	setDefaultFocus(actions->button(0));
 	setBackFunc(Func_ReturnFromCurrentRomFrame);
 	setEnabled(true);
@@ -65,7 +74,9 @@ int CurrentRomFrame::logoSpot() const { return CUR_MENU.logo; }
 
 CurrentRomFrame::~CurrentRomFrame()
 {
-	curMenu = NULL;
+	statePicFree(curPic);
+	remove(caption);
+	delete caption;
 	delete actions;
 }
 
@@ -112,11 +123,10 @@ extern "C" char mcd2Written;
 extern "C" int LoadState(int force);
 extern "C" int SaveState();
 extern "C" void savestates_select_slot(unsigned int s);
-extern "C" int StateExists(unsigned int slot);
 static void refreshStateSlot();
 static unsigned int which_slot = 0;
-/* Set whenever the slot, or what is in it, may have changed. drawChildren then opens the
- * file once to see. Without it the label would cost a file open on every frame. */
+/* Set whenever the slot, or what is in it, may have changed. drawChildren then reads the
+ * file once. Without it the picture would cost a file read on every frame. */
 static bool slotLabelStale = true;
 
 /* The card message for this outcome on nativeSaveDevice (fileBrowser.c's table) */
@@ -178,16 +188,15 @@ void Func_SaveState()
   slotLabelStale = true;
 }
 
-/* The game the label was made for: state files are named by CdromId (misc.c stateFilename). */
+/* The game the picture was read for: state files are named by CdromId (misc.c stateFilename). */
 static char slotLabelGame[sizeof CdromId];
 
-/* "Slot 3", or "Slot 3*" when that slot holds a state this build can read. */
+/* The picked slot's picture and its caption, "< Slot 3 - today 14:44 >" or "< Slot 4 - Empty >" */
 static void refreshStateSlot()
 {
-	char text[24];
-	snprintf(text, sizeof text, "Slot %u%s", which_slot, StateExists(which_slot) ? "*" : "");
-	if (curMenu)
-		curMenu->setText(CUR_SLOT_BUTTON, text);
+	statePicInfo(curPic, (int)which_slot, (long long)time(NULL));	/* frees the last slot's texture */
+	statePicLoad(curPic, (int)which_slot);
+	snprintf(captionText, sizeof captionText, "< %s - %s >", curPic.text, curPic.note);
 	memcpy(slotLabelGame, CdromId, sizeof slotLabelGame);
 	slotLabelStale = false;
 }
@@ -197,14 +206,41 @@ void CurrentRomFrame::drawChildren(menu::Graphics& gfx)
 	if (!isVisible()) return;
 	if (slotLabelStale || memcmp(slotLabelGame, CdromId, sizeof slotLabelGame)) refreshStateSlot();
 	menu::Frame::drawChildren(gfx);
+	/* the picture 2x (256 x 192) inset 4 px in its button, whose focus look is the frame around it */
+	const menu::Button *pic = actions->button(CUR_PIC_BUTTON);
+	statePicDraw(gfx, curPic, (int)pic->getX() + 4, (int)pic->getY() + 4, STATE_PIC_W * 2, STATE_PIC_H * 2);
 }
 
-/* The Slot button: the slot list, with each slot's picture and date (SaveStatesFrame.cpp). The name
- * is from when the button stepped through the slots; the host test (tests/menu_pages_test.cpp) has a
- * stub of that name. */
+void CurrentRomFrame::turn(int dir) { stateSlotStep(dir); }
+
+void CurrentRomFrame::hideFrame()
+{
+	statePicFree(curPic);
+	slotLabelStale = true;	/* read again when shown: a slot may have been saved or loaded meanwhile */
+	menu::Frame::hideFrame();
+}
+
+/* All Slots: the slot list, with each slot's picture and date (SaveStatesFrame.cpp). The name is from
+ * when the button stepped through the slots; the host test (tests/menu_pages_test.cpp) has a stub of it. */
 void Func_StateCycle()
 {
 	pMenuContext->setActiveFrame(MenuContext::FRAME_SAVESTATES, 0);
+}
+
+/* A on the picture: a filled slot opens its slot view; an empty one gets the game saved into it, as A on an
+ * empty slot of the list does (the slot view has nothing to show for it yet: MENU_PLAN 3.4 step 2) */
+void Func_StatePicture()
+{
+	if (curPic.exists || curPic.other)
+		stateSlotOpen(which_slot);
+	else
+		Func_SaveState();
+}
+
+/* Left / Right on the picture and Turn: the previous / next slot, 9 and 0 wrapping */
+void stateSlotStep(int dir)
+{
+	pickStateSlot((which_slot + (dir < 0 ? 9u : 1u)) % 10);
 }
 
 unsigned int currentStateSlot(void) { return which_slot; }

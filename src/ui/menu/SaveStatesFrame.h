@@ -3,7 +3,7 @@
  * The save-state slots of the loaded game as a standard titled List page (Docs/plans/MENU_PLAN.md
  * Part 3): ten rows, each with the slot's picture, its number and when it was saved, or "Empty".
  * The focused slot is in the facts strip under the list (its picture in the cover's place, when it was
- * saved, the game). Opened by Current ISO's Slot button.
+ * saved, the game). Opened by Current ISO's All Slots button.
  * A on an empty slot saves the game into it (the slot is picked, as Save State). A on a filled slot opens
  * StateSlotFrame (Q82): the picture large, the slot's facts and its actions (Load, Save over it, Back).
 **/
@@ -41,5 +41,7 @@ public:
 /* CurrentRomFrame.cpp: the slot Load State and Save State use, and choosing it from the list. */
 unsigned int currentStateSlot(void);
 void pickStateSlot(unsigned int slot);
+/* The slot view of a filled slot, opened from Current ISO's picture: its B and Save over it go back to Current ISO */
+void stateSlotOpen(unsigned int slot);
 
 #endif
