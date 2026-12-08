@@ -2474,6 +2474,87 @@ static void testStdFacts(void)
 	       failures == before ? "ok" : "FAILED");
 }
 
+/* The picture view (Q82: a save-state slot opened from its list): the panel under the title, the picture at a scale
+ * of the 128 x 96 state picture on its right, the facts on its left, and the actions row under it on the standard. */
+static void testShotView(void)
+{
+	const char *where = "Shot view";
+	const int before = failures;
+	ShotBox b;
+	shotLayout(b);
+
+	if (b.x0 < 24 || b.x1 > 616 || b.y0 < (int)STD_TITLE_Y + 12 || b.y0 >= b.y1)
+		fail(where, "the panel leaves 24..616 or reaches the title");
+	if (b.picW * 96 != b.picH * 128 || b.picW < 2 * 128)
+		fail(where, "the picture is not the state picture's 4:3, at least 2x");
+	if (b.picX < b.x0 + STD_SHOT_PAD || b.picX + b.picW > b.x1 - STD_SHOT_PAD + 1 || b.picY < b.y0 + STD_SHOT_PAD - 1 ||
+	    b.picY + b.picH > b.y1 - STD_SHOT_PAD + 1)
+		fail(where, "the picture is not inside the panel's padding");
+	if (b.textX < b.x0 || b.textR > b.picX - STD_SHOT_PAD || b.textR - b.textX < 150)
+		fail(where, "the text area overlaps the picture or is under 150 px");
+
+	/* the facts: keys on their first lines, values in one column after the widest key, a long name wrapped */
+	static const char *const keys[] = { "Saved:", "Game:", "Disc ID:" };
+	static const char *const vals[] = { "today 14:44", "Spyro the Dragon [NTSC-U] [SCUS-94228] (Greatest Hits).cue", "SCUS94228" };
+	ShotText t;
+	const int n = shotLines(kFont, b, keys, vals, 3, t);
+	const float s = (float)STD_SHOT_PX / 24.0f;
+	int keyed = 0;
+	if (n < 4 || n != t.n)
+		fail(where, "three facts with a long game name must give at least 4 lines");
+	if (t.valX < b.textX + fontWidth("Disc ID:", s, NULL) + STD_SHOT_KEY_GAP)
+		fail(where, "the values start before the widest key ends + STD_SHOT_KEY_GAP");
+	for (int i = 0; i < n; i++) {
+		const ShotLine &l = t.line[i];
+		keyed += l.key != NULL;
+		if (fontWidth(l.text, s, NULL) > b.textR - t.valX)
+			fail(where, "a value line is wider than the room left of the picture");
+		if (l.y < b.y0 || l.y + STD_SHOT_PX > b.y1)
+			fail(where, "a line is outside the panel");
+		if (i > 0 && l.y - t.line[i - 1].y < STD_SHOT_PITCH)
+			fail(where, "two lines are closer than STD_SHOT_PITCH");
+	}
+	if (keyed != 3 || !t.line[0].key || strcmp(t.line[0].key, "Saved:") || t.line[1].key == NULL || t.line[2].key != NULL)
+		fail(where, "each fact's key must be on its first line only (Game wraps to a second)");
+
+	/* the page: the slot as the title and Load, Save over it, Back as a centred Buttons row under the panel */
+	{
+		static const ActionButton acts[] = { {"Load", 0, false}, {"Save over it", 0, false}, {"Back", 0, false} };
+		Row row;
+		Page page;
+		Layout lay;
+		memset(&row, 0, sizeof row);
+		row.kind = ROW_BUTTONS;
+		row.count = 3;
+		row.actions = acts;
+		memset(&page, 0, sizeof page);
+		page.title = "Slot 3";
+		page.rows = &row;
+		page.nRows = 1;
+		page.rowY0 = (float)STD_SHOT_BTN_Y;
+		page.logo = LOGO_SPOT_BOTTOM;
+		page.focus = FOCUS_ROWS;
+		page.standard = DENSITY_REGULAR;
+		if (layOutLinked(page, lay, where)) {
+			float top = 1e9f, bottom = 0;
+			for (int c = 0; c < lay.n; c++)
+				if (lay.c[c].role == ROLE_BUTTON) {
+					if (lay.c[c].rect.y < top) top = lay.c[c].rect.y;
+					if (lay.c[c].rect.y + lay.c[c].rect.h > bottom) bottom = lay.c[c].rect.y + lay.c[c].rect.h;
+				}
+			if (top < (float)b.y1 + 12 || bottom > (float)STD_BODY_Y1)
+				fail(where, "the actions row must be 12 px under the panel and end in the body");
+			if (stdHas(page, lay, PROB_OVERLAP) || stdHas(page, lay, PROB_PAST_RIGHT) || stdHas(page, lay, PROB_PAST_EDGE) ||
+			    stdHas(page, lay, PROB_IN_STD_LOGO) || stdHas(page, lay, PROB_BTN_TOUCH))
+				fail(where, "the slot page overlaps, passes an edge, enters the logo or has touching buttons");
+			printf("  Shot view: panel %d,%d-%d,%d, picture %dx%d at %d,%d, %d lines, values from x %d, actions y %d-%d\n",
+			       b.x0, b.y0, b.x1, b.y1, b.picW, b.picH, b.picX, b.picY, n, t.valX, (int)top, (int)bottom);
+		}
+	}
+	printf("picture view (save-state slot): panel, 4:3 picture, facts lines, actions row ... %s\n",
+	       failures == before ? "ok" : "FAILED");
+}
+
 static void testStdStrip(void)
 {
 	const int before = failures;
@@ -2642,6 +2723,7 @@ int main(int argc, char **argv)
 	testStdExplorer();
 	testStdStrip();
 	testStdFacts();
+	testShotView();
 	testStdDim();
 	testStdListPic();
 	testStdRange();

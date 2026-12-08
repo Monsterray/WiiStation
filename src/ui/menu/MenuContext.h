@@ -74,7 +74,8 @@ public:
 		FRAME_CHEATS,
 		FRAME_CHEATVALUE,
 		FRAME_SAVESTATES,
-		FRAME_LAST = FRAME_SAVESTATES
+		FRAME_STATESLOT,
+		FRAME_LAST = FRAME_STATESLOT
 	};
 
 private:
@@ -97,6 +98,7 @@ private:
 	CheatsFrame *cheatsFrame;
 	CheatValueFrame *cheatValueFrame;
 	SaveStatesFrame *saveStatesFrame;
+	StateSlotFrame *stateSlotFrame;
 
 	/* Where focus goes on a Back: the button a screen was left by, and the submenu (tab) it
 	 * was left from. Set when the screen is left by a press; see enterFrame().

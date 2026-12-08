@@ -17,6 +17,7 @@
 #include <malloc.h>
 #include <sys/stat.h>
 #include "MenuGlue.h"
+#include "MenuPageView.h"
 #include "MenuContext.h"
 #include "MenuEngine.h"	/* before Button.h: its include guard is BUTTON_H, a name the engine uses */
 #include "SaveStatesFrame.h"
@@ -37,6 +38,9 @@ namespace eng = menu::engine;
 
 extern MenuContext *pMenuContext;
 extern GXTexRegion texCacheRegionS[8];	/* GraphicsGX.cpp: the menu's texture cache region */
+extern "C" void SysPrintf(const char *fmt, ...);
+void Func_LoadState();	/* CurrentRomFrame.cpp: Load State and Save State on the picked slot, with their messages */
+void Func_SaveState();
 
 enum { SLOTS = 10, PIC_W = 128, PIC_H = 96, PIC_RGB = PIC_W * PIC_H * 3, PIC_TEX = PIC_W * PIC_H * 2 };
 /* The focused slot's picture in the facts strip: the cover's place (STD_COVER_*), its full width, 4:3 */
@@ -165,17 +169,29 @@ static void ssBack()
 	pMenuContext->setActiveFrame(MenuContext::FRAME_CURRENTROM);
 }
 
+static SaveStatesFrame *ssFrame;
+static void slotOpen(int i);
+
+/* A on a slot: an empty one gets the game saved into it (picked first, as Save State), and the list shows it;
+ * a filled one (or a file from another build) opens the slot view (Q82) */
 static void ssPick(void *, int i)
 {
 	if (i < 0 || i >= SLOTS)
 		return;
+	if (slots[i].exists || slots[i].other)
+	{
+		slotOpen(i);
+		return;
+	}
 	pickStateSlot((unsigned)i);
-	ssBack();
+	Func_SaveState();
+	ssFrame->activateSubmenu(0);	/* read again: the new picture and time, focus on the slot */
 }
 
 SaveStatesFrame::SaveStatesFrame()
 {
 	memset(slots, 0, sizeof slots);
+	ssFrame = this;
 	ssView = new menu::glue::ListView(this, statesTitle, ssItem, ssPick, NULL, ssBack);
 	ssView->setPicture(ssRowPic);
 }
@@ -187,12 +203,16 @@ SaveStatesFrame::~SaveStatesFrame()
 	ssView = NULL;
 }
 
-void SaveStatesFrame::activateSubmenu(int)
+static int viewSlot = -1;		/* the slot the slot view shows */
+
+void SaveStatesFrame::activateSubmenu(int submenu)
 {
-	slotsRead();
+	const bool back = submenu == SUBMENU_BACK && viewSlot >= 0;
+	if (!back)
+		slotsRead();
 	ssView->setCount(SLOTS);
-	/* the page with the slot in use, focus on it */
-	const int cur = (int)currentStateSlot() % SLOTS;
+	/* the page with the slot in use (or the one just viewed), focus on it */
+	const int cur = back ? viewSlot : (int)currentStateSlot() % SLOTS;
 	eng::ListState &st = ssView->list();
 	st.top = cur - cur % st.slots;
 	st.focus = cur;
@@ -288,4 +308,112 @@ static void drawFacts(menu::Graphics &gfx, int focus)
 		t.val[c] = ssFacts.val[c];
 	}
 	menu::glue::factsText(b, t);
+}
+
+/*  The slot view (StateSlotFrame, Q82): a filled slot opened from the list  */
+
+static menu::glue::PageView *vview;
+static eng::Page vpage;
+static eng::Row vrow;
+static eng::ActionButton vacts[3];
+static char vTitle[16];
+static eng::ShotText vtext;
+enum { ACT_LOAD, ACT_SAVE, ACT_BACK };
+
+static void slotViewBack()
+{
+	pMenuContext->setActiveFrame(MenuContext::FRAME_SAVESTATES, SaveStatesFrame::SUBMENU_BACK);
+}
+
+static void slotAct(void *, int, int slot)
+{
+	const int i = viewSlot;
+	switch (slot)
+	{
+	case ACT_LOAD:		/* Load State on this slot (it asks first for a file from another build), then Current ISO */
+		pickStateSlot((unsigned)i);
+		Func_LoadState();
+		ssBack();
+		break;
+	case ACT_SAVE:		/* Save State over it, then the list read again with its new picture */
+		pickStateSlot((unsigned)i);
+		Func_SaveState();
+		pMenuContext->setActiveFrame(MenuContext::FRAME_SAVESTATES, 0);
+		break;
+	default:
+		slotViewBack();
+		break;
+	}
+}
+
+static void slotOpen(int i)
+{
+	viewSlot = i;
+	StateSlot &s = slots[i];
+	if (!s.read)
+		slotReadPicture(i);
+	snprintf(vTitle, sizeof vTitle, "%s", s.text);
+
+	/* the facts, made once: when it was saved, the game, the disc ID */
+	const char *file = strrchr(isoFile.name, '/');
+	char id[sizeof CdromId + 1];
+	snprintf(id, sizeof id, "%s", CdromId);
+	static const char *const keys[] = { "Saved:", "Game:", "Disc ID:" };
+	const char *vals[] = { s.note, file ? file + 1 : isoFile.name, id };
+	eng::ShotBox b;
+	eng::shotLayout(b);
+	eng::shotLines(menu::glue::METRICS, b, keys, vals, 3, vtext);
+
+	memset(&vrow, 0, sizeof vrow);
+	memset(vacts, 0, sizeof vacts);
+	vacts[ACT_LOAD].text = "Load";
+	vacts[ACT_SAVE].text = "Save over it";
+	vacts[ACT_BACK].text = "Back";
+	vrow.kind = eng::ROW_BUTTONS;
+	vrow.count = 3;
+	vrow.actions = vacts;
+	memset(&vpage, 0, sizeof vpage);
+	vpage.title = vTitle;
+	vpage.rows = &vrow;
+	vpage.nRows = 1;
+	vpage.rowY0 = (float)STD_SHOT_BTN_Y;	/* under the picture's panel */
+	vpage.logo = eng::LOGO_SPOT_BOTTOM;
+	vpage.focus = eng::FOCUS_ROWS;
+	vpage.standard = eng::DENSITY_REGULAR;
+
+	pMenuContext->setActiveFrame(MenuContext::FRAME_STATESLOT);
+	vview->hideAll();
+	if (!vview->show(vpage, false))
+		SysPrintf("StateSlotFrame: the page does not fit the menu engine\n");
+	pMenuContext->getFrame(MenuContext::FRAME_STATESLOT)->setDefaultFocus(vview->startButton());
+	menu::Focus::getInstance().clearPrimaryFocus();
+}
+
+StateSlotFrame::StateSlotFrame()
+{
+	vview = new menu::glue::PageView(this, slotAct, NULL, slotViewBack, "Slot");
+	setBackFunc(slotViewBack);
+	setEnabled(true);
+}
+
+StateSlotFrame::~StateSlotFrame()
+{
+	delete vview;
+	vview = NULL;
+}
+
+int StateSlotFrame::logoSpot() const { return eng::LOGO_SPOT_BOTTOM; }
+
+void StateSlotFrame::drawChildren(menu::Graphics &gfx)
+{
+	if (!isVisible())
+		return;
+	vview->update(vpage);
+	Frame::drawChildren(gfx);
+	eng::ShotBox b;
+	eng::shotLayout(b);
+	menu::glue::shotPanel(gfx, b);
+	if (viewSlot >= 0 && viewSlot < SLOTS)
+		drawPic(gfx, slots[viewSlot], b.picX, b.picY, b.picW, b.picH);	/* before the text: drawInit sets the font again */
+	menu::glue::shotText(b, vtext);
 }

@@ -94,6 +94,11 @@ struct FactsText {
 void factsPanel(Graphics &gfx, const engine::FactsBox &b);
 void factsText(const engine::FactsBox &b, const FactsText &t);
 
+/* The picture view (engine::shotLayout, a save-state slot): the panel, then its lines (engine::shotLines, made once
+ * when the view opens). The frame draws the picture at b.pic* between the two calls, as factsPanel / factsText. */
+void shotPanel(Graphics &gfx, const engine::ShotBox &b);
+void shotText(const engine::ShotBox &b, const engine::ShotText &t);
+
 /* The tab buttons, for every tabbed screen: -1 for a new press of the previous-tab button on any
  * controller, +1 for the next-tab button, 0 for neither. Previous / next: GameCube and HID pads
  * L / R, Classic and Wii U Pro L / R, a Wiimote's - / +, the GamePad's ZL / ZR, and an input

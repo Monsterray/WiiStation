@@ -1672,6 +1672,50 @@ int factsWrap(const Metrics &m, const FactsBox &b, const char *text, int from, c
 	                     FACTS_LINES - from);
 }
 
+void shotLayout(ShotBox &out)
+{
+	out.x0 = STD_SHOT_X0;	out.y0 = STD_SHOT_Y0;
+	out.x1 = STD_SHOT_X1;	out.y1 = STD_SHOT_Y1;
+	out.picW = STD_SHOT_PIC_W;
+	out.picH = STD_SHOT_PIC_H;
+	out.picX = STD_SHOT_X1 - STD_SHOT_PAD - STD_SHOT_PIC_W;
+	out.picY = STD_SHOT_Y0 + (STD_SHOT_Y1 - STD_SHOT_Y0 - STD_SHOT_PIC_H) / 2;
+	out.textX = STD_SHOT_X0 + STD_SHOT_PAD;
+	out.textY = out.picY;
+	out.textR = out.picX - STD_SHOT_PAD;
+}
+
+int shotLines(const Metrics &m, const ShotBox &b, const char *const keys[], const char *const vals[], int n, ShotText &out)
+{
+	const tf_font f = tfFont(m);
+	const float scale = (float)STD_SHOT_PX / FONT_H;
+	int keyW = 0;
+	for (int i = 0; i < n; i++)
+		if (keys[i] && measure(m, keys[i], scale) + 1 > keyW)
+			keyW = measure(m, keys[i], scale) + 1;
+	out.n = 0;
+	out.valX = b.textX + keyW + STD_SHOT_KEY_GAP;
+	const int room = b.textR - out.valX;
+	int y = b.textY;
+	for (int i = 0; i < n && room > 0; i++) {
+		char lines[STD_SHOT_VAL_LINES][SHOT_LINE_LEN];
+		const int k = tf_wrap_lines(&f, vals[i] ? vals[i] : "", scale, room, 0, &lines[0][0], SHOT_LINE_LEN,
+		                            STD_SHOT_VAL_LINES);
+		if (i > 0)
+			y += STD_SHOT_GAP;
+		for (int j = 0; j < (k > 0 ? k : 1); j++) {
+			if (out.n >= SHOT_LINES || y + STD_SHOT_PX > b.y1 - STD_SHOT_PAD)
+				return out.n;
+			ShotLine &l = out.line[out.n++];
+			l.key = j == 0 ? keys[i] : NULL;
+			l.y = y;
+			snprintf(l.text, sizeof l.text, "%s", k > 0 ? lines[j] : "");
+			y += STD_SHOT_PITCH;
+		}
+	}
+	return out.n;
+}
+
 const char *fitText(const Metrics &m, const char *text, float scale, int room, char *buf, int bufSize)
 {
 	const tf_font f = tfFont(m);

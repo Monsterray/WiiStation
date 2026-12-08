@@ -425,6 +425,29 @@ void factsText(const engine::FactsBox &b, const FactsText &t)
 	}
 }
 
+void shotPanel(Graphics &gfx, const engine::ShotBox &b)
+{
+	fill(gfx, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, (GXColor) {45,45,45,168});	/* the facts strip's panel */
+	fill(gfx, b.x0, b.y0, b.x1 - b.x0, 1, (GXColor) {255,255,255,40});
+}
+
+void shotText(const engine::ShotBox &b, const engine::ShotText &t)
+{
+	IplFont &font = IplFont::getInstance();
+	const float scale = (float)STD_SHOT_PX / 24.0f;
+	for (int i = 0; i < t.n; i++)
+	{
+		const engine::ShotLine &l = t.line[i];
+		if (l.key)
+		{	/* bold, as the Game Loaded box's keys */
+			font.drawInit((GXColor) {200,200,200,255});
+			font.drawStringBold(b.textX, l.y, (char*)l.key, scale, false);
+		}
+		font.drawInit((GXColor) {245,245,245,255});
+		font.drawString(t.valX, l.y, (char*)l.text, scale, false);
+	}
+}
+
 /* What the buttons do not draw: the folder icons, the arrow glyphs, the scroll thumb (to scale
  * between the arrows) and every text the layout holds (path, count, tag, note, title). */
 void ListView::drawOverlay(Graphics &gfx) const

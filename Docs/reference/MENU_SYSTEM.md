@@ -69,6 +69,11 @@ column asks `factsLayout(b, 1)` and its values run the strip's width), the game'
 ID under it (`Page::subtitle`), and a `PageView` with a Range row,
 whose "-" and "+" repeat while A is held (`PageView::heldMs`, `engine::rangeStep(row, dir, heldMs)` steps faster
 on a long hold). A script holds A with lower-case `a` in `menukeys`.
+The save-state slots (`SaveStatesFrame.cpp`) add pictures: a `ListView` whose rows have a picture box
+(`ListItem::pic`, `setPicture`), the facts strip in one column, and a filled slot opened big (`StateSlotFrame`):
+a `PageView` with the slot as the title and a Buttons row at `Page::rowY0`, over a panel laid out by
+`engine::shotLayout` and `shotLines` (the picture at 2.5x, the facts as "Key: value" lines) and drawn with
+`glue::shotPanel` and `shotText`.
 
 ## Where things live
 

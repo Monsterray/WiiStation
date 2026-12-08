@@ -79,6 +79,7 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 		  cheatsFrame(0),
 		  cheatValueFrame(0),
 		  saveStatesFrame(0),
+		  stateSlotFrame(0),
 		  activeIndex(0),
 		  activeSubmenu(0)
 {
@@ -110,6 +111,7 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 	cheatsFrame = new CheatsFrame();
 	cheatValueFrame = new CheatValueFrame();
 	saveStatesFrame = new SaveStatesFrame();
+	stateSlotFrame = new StateSlotFrame();
 
 	menu::Gui::getInstance().addFrame(mainFrame);
 	menu::Gui::getInstance().addFrame(fileBrowserFrame);
@@ -127,6 +129,7 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 	menu::Gui::getInstance().addFrame(cheatsFrame);
 	menu::Gui::getInstance().addFrame(cheatValueFrame);
 	menu::Gui::getInstance().addFrame(saveStatesFrame);
+	menu::Gui::getInstance().addFrame(stateSlotFrame);
 
 	menu::Focus::getInstance().setPointer(-1);
 
@@ -137,6 +140,7 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 
 MenuContext::~MenuContext()
 {
+	delete stateSlotFrame;
 	delete saveStatesFrame;
 	delete cheatValueFrame;
 	delete cheatsFrame;
@@ -498,6 +502,9 @@ void MenuContext::enterFrame(int frameIndex, int submenu)
 	case FRAME_SAVESTATES:
 		currentActiveFrame = saveStatesFrame;
 		break;
+	case FRAME_STATESLOT:
+		currentActiveFrame = stateSlotFrame;
+		break;
 	default:	/* 0: no screen yet (a game started by an autoboot, with the menu never shown) */
 		currentActiveFrame = NULL;
 		break;
@@ -585,6 +592,9 @@ menu::Frame* MenuContext::getFrame(int frameIndex)
 		break;
 	case FRAME_SAVESTATES:
 		pFrame = saveStatesFrame;
+		break;
+	case FRAME_STATESLOT:
+		pFrame = stateSlotFrame;
 		break;
 	}
 

@@ -3,8 +3,9 @@
  * The save-state slots of the loaded game as a standard titled List page (Docs/plans/MENU_PLAN.md
  * Part 3): ten rows, each with the slot's picture, its number and when it was saved, or "Empty".
  * The focused slot is in the facts strip under the list (its picture in the cover's place, when it was
- * saved, the game). Opened by Current ISO's Slot button;
- * A picks the slot that Load State and Save State use and goes back to Current ISO.
+ * saved, the game). Opened by Current ISO's Slot button.
+ * A on an empty slot saves the game into it (the slot is picked, as Save State). A on a filled slot opens
+ * StateSlotFrame (Q82): the picture large, the slot's facts and its actions (Load, Save over it, Back).
 **/
 
 #ifndef SAVESTATESFRAME_H
@@ -18,7 +19,21 @@ class SaveStatesFrame : public menu::Frame
 public:
 	SaveStatesFrame();
 	~SaveStatesFrame();
-	void activateSubmenu(int submenu);	/* reads the slots again (setActiveFrame(FRAME_SAVESTATES, 0)) */
+	/* 0: reads the slots again, focus on the slot in use (setActiveFrame(FRAME_SAVESTATES, 0));
+	 * SUBMENU_BACK: back from the slot view, what was read is kept and focus goes to that slot */
+	enum { SUBMENU_BACK = 1 };
+	void activateSubmenu(int submenu);
+	void drawChildren(menu::Graphics& gfx);
+};
+
+/* One filled slot, big (the Game Loaded box's look on the menu standard, engine::shotLayout): the page title is
+ * the slot, the panel holds the picture at 2.5x and the facts, and a Buttons row holds Load, Save over it, Back. */
+class StateSlotFrame : public menu::Frame
+{
+public:
+	StateSlotFrame();
+	~StateSlotFrame();
+	int logoSpot() const;
 	void drawChildren(menu::Graphics& gfx);
 };
 

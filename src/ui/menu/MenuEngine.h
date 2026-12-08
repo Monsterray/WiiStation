@@ -532,6 +532,23 @@ void factsLayout(FactsBox &out, int columns = 2);
  * lineSize bytes; returns the lines written (0 for an empty text). */
 enum { FACTS_LINES = 3 };
 int factsWrap(const Metrics &m, const FactsBox &b, const char *text, int from, char *out, int lineSize);
+
+/* The picture view (STD_SHOT_*, a save-state slot opened from its list): the panel, the picture's rectangle (right,
+ * STD_SHOT_PIC_W x STD_SHOT_PIC_H) and the text area left of it (textX .. textR, lines from textY). Pure numbers. */
+struct ShotBox {
+	int x0, y0, x1, y1;				/* the panel */
+	int picX, picY, picW, picH;		/* the picture */
+	int textX, textY, textR;		/* the facts: left, first line's top, right edge */
+};
+void shotLayout(ShotBox &out);
+/* n facts (keys[i], vals[i]) as the view's lines: a fact's first line has its key (at textX), every line its text
+ * from valX (the widest key at STD_SHOT_PX, bold: + 1 px, + STD_SHOT_KEY_GAP), a long value wrapped to textR in at
+ * most STD_SHOT_VAL_LINES lines; STD_SHOT_PITCH apart, STD_SHOT_GAP more between facts. Lines that would pass the
+ * panel's bottom are left out. Returns the line count. */
+enum { SHOT_LINES = 12, SHOT_LINE_LEN = 96 };
+struct ShotLine { const char *key; int y; char text[SHOT_LINE_LEN]; };
+struct ShotText { int n, valX; ShotLine line[SHOT_LINES]; };
+int shotLines(const Metrics &m, const ShotBox &b, const char *const keys[], const char *const vals[], int n, ShotText &out);
 /* `text` cut with "..." to room px at scale (the text itself when it fits; else buf, bufSize bytes). */
 const char *fitText(const Metrics &m, const char *text, float scale, int room, char *buf, int bufSize);
 /* `text` into out (size bytes): itself when it fits room px, else "..." and the longest tail that fits
