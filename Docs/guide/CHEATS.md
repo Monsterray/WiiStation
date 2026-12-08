@@ -23,6 +23,7 @@ then on the SD card. A game with more discs has one file for each disc.
 4. The rows below are the cheats of the game, in groups. Push A on a group to open or close it.
 5. Push A on a cheat to turn it on or off.
    - A cheat with options shows its options under it when it is on. Push A on an option to choose it.
+     The chosen option shows **Selected**.
    - A cheat with a number shows a **Value** row. Push A on it to open the Value page: push A on - or +
      to change the number by 1, and hold A to change it faster. B or **Done** keeps the number.
 6. The strip at the bottom shows the cheat's description, its state, its choices and how it runs

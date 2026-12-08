@@ -6,7 +6,7 @@
  *   Cheats                                     On      the Cheats setting (in memory, like any settings row)
  *   [] Adaman Hat Codes                                a group (engine::groupRows): A opens and closes it
  *        Select Ability 1                      On      a cheat: A turns it on or off (the enabled list)
- *             Auto-Potion                      On      its options while it is on: A picks one
+ *             Auto-Potion                Selected      its options while it is on: A picks one
  *   Spyro color changing codes 'RGB' RED       On
  *        Value                                 128     a range: A opens the Value page
  *   [facts strip: the focused row's name, state, choices, how it runs, its Description]
@@ -58,6 +58,7 @@ static int rowFirst, rowShown;		/* rows[] holds the shown rows rowFirst .. rowFi
 static unsigned gen;				/* bumped by every change: the facts are made again */
 
 static const char *const ON = "On", *const OFF = "Off";
+static const char *const SELECTED = "Selected";	/* the chosen option of a pick-one cheat (Q87) */
 /* The achievements block cheats (cheat_block, Q81): row 0 then reads "Cheats  Off: Official achievements" */
 static const char *const BLOCKED = "Off: Official achievements";
 
@@ -198,7 +199,7 @@ static void prepare(void *, eng::Page &page)
 			{
 				if (cht_option(bodyOf(lr.entry), lr.option, itemText[k], NAME_LEN, NULL) < 0)
 					snprintf(itemText[k], NAME_LEN, "Option %d", lr.option + 1);
-				it.value = ce.value == lr.option ? ON : NULL;
+				it.value = ce.value == lr.option ? SELECTED : NULL;
 			}
 			break;
 		}
