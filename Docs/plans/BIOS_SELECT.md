@@ -136,6 +136,33 @@ expected. **The default stays as it was: Force NTSC on gives a PAL disc the USA 
 one: USA, then Japan, then Europe). Limits: Dolphin, not a Wii (speeds are Dolphin's, with other Dolphins running on the PC);
 one minute per game; boot through the BIOS shell (`BootThruBios=1`) was not tested.
 
+### Q89: the same test on the real Wii (bench Wii, 2026-12-07)
+
+Same three discs (CHDs sent to the bench Wii's card, `sd:/wiistation/isos/`), the same input script (`q80_in.txt`), 3600
+vblanks each, `BiosDevice=1` (the real BIOS runs; without it the Wii runs the HLE BIOS, see below). Debug build of a8a2c4f7. Runs
+`q89b` (Force NTSC off, and on with the auto pick = USA BIOS; one chain, 6 games) and `q89c` (Force NTSC on, the PAL BIOS as a
+per-game `<game>.bin` in `sd:/wiistation/bios/`, put by the run and taken off again). The BIOS of each row is in tty.log
+("BIOS: ..."). VPS = 3600 / wall seconds. Sound: a Wii run has no audio capture; "SPU ran" = the SPU produced output
+(`spu=`/`out=` counters in perf.log, the same in all rows), nobody listened. Both verdicts OK, no hang.
+
+| Game (serial) | Force NTSC off: PAL v4.1 (SCPH-7002), auto pick | Force NTSC on: USA v2.2 (SCPH-1001), auto pick | Force NTSC on: PAL v4.1 (SCPH-7002), `<game>.bin` |
+|---|---|---|---|
+| Bishi Bashi Special (SLES-02537) | in play (bowling, "Game Over" intro), 49.9 VPS, load 43.3%, SPU ran | in play (bowling), 59.9 VPS, load 49.1%, SPU ran | in play (bowling, the same screen), 59.8 VPS, load 49.3%, SPU ran |
+| Micro Maniacs (SLES-01921) | character select, 49.8 VPS, load 69.9%, SPU ran | character select, 59.6 VPS, load 72.8%, SPU ran | character select, 59.7 VPS, load 73.0%, SPU ran |
+| WipEout 3 Special Edition (SCES-02845) | in a race, 49.7 VPS, load 53.7%, SPU ran | in a race, 59.5 VPS, load 57.8%, SPU ran | in a race, 59.5 VPS, load 57.8%, SPU ran |
+
+Runs: `.runs/q89b` (devwii job 20261207-170848-d7a584) and `.runs/q89c` (job 20261207-171803-1163fe) in the try/bios-id worktree.
+Result: as in Dolphin, with Force NTSC on the USA and the PAL BIOS are equal on the Wii. Same VPS and load to 0.3 points, same
+kernel string (region `A` or `E` only), every row in play or at a menu. For Bishi Bashi and WipEout 3 the end-of-run VRAM and SPU
+hashes are identical between the two BIOSes (the same frame); the Micro Maniacs select screen is animated and shuffles, so its
+hashes differ. **The US BIOS default holds on the hardware.** Limits: one minute per game, one run per cell, sound not heard,
+boot through the BIOS shell not tested.
+
+Odd: the first try (`q89a`, no `BiosDevice=1`, the HLE BIOS) stopped in Micro Maniacs, Force NTSC off, 19 s into the game:
+"assertion failed: psxbios.c:349: !(addr & 0x5f800000)" (debug build, crash report of the bench Wii, back to HBC by itself).
+The same game ran fine with the real BIOS in q89b. That is the HLE BIOS and not the BIOS pick; Bishi Bashi in that run was
+0.83x (Force NTSC off) and 1.00x (on), as above. Not filed as an issue (not part of this change).
+
 ## Before steps 2 and 3
 
 The function is `GetGameBios()` in `src/wii/biosSelect.cpp`, from upstream WiiSX.
