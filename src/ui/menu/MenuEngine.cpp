@@ -1682,7 +1682,8 @@ void shotLayout(ShotBox &out)
 	out.picX = STD_SHOT_X1 - STD_SHOT_PAD - STD_SHOT_PIC_W;
 	out.picY = STD_SHOT_Y0 + (STD_SHOT_Y1 - STD_SHOT_Y0 - STD_SHOT_PIC_H) / 2;
 	out.textX = STD_SHOT_X0 + STD_SHOT_PAD;
-	out.textY = out.picY;
+	out.titleY = out.picY;
+	out.textY = out.titleY + STD_SHOT_TITLE_PX + STD_SHOT_TITLE_GAP;
 	out.textR = out.picX - STD_SHOT_PAD;
 }
 

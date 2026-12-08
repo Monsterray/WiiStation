@@ -539,7 +539,8 @@ int factsWrap(const Metrics &m, const FactsBox &b, const char *text, int from, c
 struct ShotBox {
 	int x0, y0, x1, y1;				/* the panel */
 	int picX, picY, picW, picH;		/* the picture */
-	int textX, textY, textR;		/* the facts: left, first line's top, right edge */
+	int titleY;						/* the heading's top (at textX), level with the picture's top */
+	int textX, textY, textR;		/* the facts: left, first line's top (under the heading), right edge */
 };
 void shotLayout(ShotBox &out);
 /* n facts (keys[i], vals[i]) as the view's lines: a fact's first line has its key (at textX), every line its text
@@ -548,7 +549,7 @@ void shotLayout(ShotBox &out);
  * panel's bottom are left out. Returns the line count. */
 enum { SHOT_LINES = 12, SHOT_LINE_LEN = 96 };
 struct ShotLine { const char *key; int y; char text[SHOT_LINE_LEN]; };
-struct ShotText { int n, valX; ShotLine line[SHOT_LINES]; };
+struct ShotText { int n, valX; ShotLine line[SHOT_LINES]; const char *title; };	/* title: the heading, set by the caller */
 int shotLines(const Metrics &m, const ShotBox &b, const char *const keys[], const char *const vals[], int n, ShotText &out);
 /* `text` cut with "..." to room px at scale (the text itself when it fits; else buf, bufSize bytes). */
 const char *fitText(const Metrics &m, const char *text, float scale, int room, char *buf, int bufSize);

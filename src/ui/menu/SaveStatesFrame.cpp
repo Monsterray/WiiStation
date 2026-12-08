@@ -216,17 +216,19 @@ static void drawFacts(menu::Graphics &gfx, int focus)
 }
 
 /*  The slot view (StateSlotFrame, Q82, MENU_PLAN 3.4 page 3): a slot opened from the list, or from Current ISO's
- *  picture. A filled slot (or a file from another build) has Load State, Save State here and Delete; an empty one
- *  Save State here only. No Back button: B leaves, as on every page, and a fourth button does not fit beside the
- *  logo (612 px of buttons against 536). Turn steps the slot (9 and 0 wrap); B goes back where it came from.  */
+ *  picture. No page title: the slot's name heads the facts in the panel (Monty, 2026-12-08), so the panel starts
+ *  at the top. A filled slot (or a file from another build) has Load State and Save State here on one row and
+ *  Delete on the row under it; an empty one Save State here only. No Back button: B leaves, as on every page.
+ *  Turn steps the slot (9 and 0 wrap); B goes back where it came from.  */
 
 static menu::glue::PageView *vview;
 static eng::Page vpage;
-static eng::Row vrow;
 enum { ACT_LOAD, ACT_SAVE, ACT_DELETE, ACTS };
-static eng::ActionButton vacts[ACTS];
-static int vActOf[ACTS];	/* the action of each button of the row (the empty form has fewer) */
-static int vCount;			/* buttons in the row now */
+enum { VROWS = 2, VSLOTS = 2 };
+static eng::Row vrows[VROWS];
+static eng::ActionButton vacts[VROWS][VSLOTS];
+static int vActOf[VROWS][VSLOTS];	/* the action of each button (the empty form has fewer) */
+static int vRows, vCount[VROWS];	/* rows now, and buttons in each */
 static char vTitle[16];
 static eng::ShotText vtext;
 static const char *const ACT_TEXT[ACTS] = { "Load State", "Save State here", "Delete" };
@@ -259,28 +261,42 @@ static void slotShow(int act)
 	eng::ShotBox b;
 	eng::shotLayout(b);
 	eng::shotLines(menu::glue::METRICS, b, keys, vals, 3, vtext);
+	vtext.title = vTitle;
 
-	static const int FILLED[] = { ACT_LOAD, ACT_SAVE, ACT_DELETE }, EMPTY[] = { ACT_SAVE };
+	/* the rows: Load State + Save State here, then Delete; an empty slot: Save State here */
+	static const int FILLED[VROWS][VSLOTS] = { { ACT_LOAD, ACT_SAVE }, { ACT_DELETE, -1 } }, EMPTY[VROWS][VSLOTS] = { { ACT_SAVE, -1 }, { -1, -1 } };
 	const bool filled = s.exists || s.other;
-	const int *ids = filled ? FILLED : EMPTY;
-	vCount = filled ? 3 : 1;
-	int focus = 0;
-	memset(&vrow, 0, sizeof vrow);
+	const int (*ids)[VSLOTS] = filled ? FILLED : EMPTY;
+	int focusRow = 0, focusSlot = 0;
+	memset(vrows, 0, sizeof vrows);
 	memset(vacts, 0, sizeof vacts);
-	for (int k = 0; k < vCount; k++)
+	vRows = 0;
+	for (int r = 0; r < VROWS; r++)
 	{
-		vActOf[k] = ids[k];
-		vacts[k].text = ACT_TEXT[ids[k]];
-		if (ids[k] == act)
-			focus = k;
+		vCount[r] = 0;
+		for (int k = 0; k < VSLOTS && ids[r][k] >= 0; k++)
+		{
+			vActOf[r][k] = ids[r][k];
+			vacts[r][k].text = ACT_TEXT[ids[r][k]];
+			if (ids[r][k] == act)
+			{
+				focusRow = r;
+				focusSlot = k;
+			}
+			vCount[r]++;
+		}
+		if (vCount[r])
+		{
+			vrows[r].kind = eng::ROW_BUTTONS;
+			vrows[r].count = vCount[r];
+			vrows[r].actions = vacts[r];
+			vRows = r + 1;
+		}
 	}
-	vrow.kind = eng::ROW_BUTTONS;
-	vrow.count = vCount;
-	vrow.actions = vacts;
 	memset(&vpage, 0, sizeof vpage);
-	vpage.title = vTitle;
-	vpage.rows = &vrow;
-	vpage.nRows = 1;
+	vpage.title = NULL;					/* the slot's name is the panel's heading */
+	vpage.rows = vrows;
+	vpage.nRows = vRows;
 	vpage.rowY0 = (float)STD_SHOT_BTN_Y;	/* under the picture's panel */
 	vpage.logo = eng::LOGO_SPOT_BOTTOM;
 	vpage.focus = eng::FOCUS_ROWS;
@@ -289,23 +305,24 @@ static void slotShow(int act)
 	vview->hideAll();
 	if (!vview->show(vpage, false))
 		SysPrintf("StateSlotFrame: the page does not fit the menu engine\n");
-	pMenuContext->getFrame(MenuContext::FRAME_STATESLOT)->setDefaultFocus(focus ? vview->slotButton(0, focus) : vview->startButton());
+	pMenuContext->getFrame(MenuContext::FRAME_STATESLOT)->setDefaultFocus(vview->slotButton(focusRow, focusSlot));
 	menu::Focus::getInstance().clearPrimaryFocus();
 }
 
 /* The action of the focused button, or -1 */
 static int focusedAct(void)
 {
-	for (int k = 0; k < vCount; k++)
-		if (vview->slotButton(0, k)->getFocus())
-			return vActOf[k];
+	for (int r = 0; r < vRows; r++)
+		for (int k = 0; k < vCount[r]; k++)
+			if (vview->slotButton(r, k)->getFocus())
+				return vActOf[r][k];
 	return -1;
 }
 
-static void slotAct(void *, int, int slot)
+static void slotAct(void *, int row, int slot)
 {
 	const int i = viewSlot;
-	switch (slot >= 0 && slot < vCount ? vActOf[slot] : -1)
+	switch (row >= 0 && row < vRows && slot >= 0 && slot < vCount[row] ? vActOf[row][slot] : -1)
 	{
 	case ACT_LOAD:		/* Load State on this slot (it asks first for a file from another build), then Current ISO */
 		pickStateSlot((unsigned)i);

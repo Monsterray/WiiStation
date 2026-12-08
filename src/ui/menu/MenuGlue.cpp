@@ -401,6 +401,11 @@ void shotPanel(Graphics &gfx, const engine::ShotBox &b)
 void shotText(const engine::ShotBox &b, const engine::ShotText &t)
 {
 	IplFont &font = IplFont::getInstance();
+	if (t.title)
+	{	/* the heading: the slot's name, in place of a page title */
+		font.drawInit(MC_WHITE);
+		font.drawString(b.textX, b.titleY, (char*)t.title, (float)STD_SHOT_TITLE_PX / 24.0f, false);
+	}
 	const float scale = (float)STD_SHOT_PX / 24.0f;
 	for (int i = 0; i < t.n; i++)
 	{

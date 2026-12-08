@@ -4,7 +4,7 @@
 # Spyro the Dragon in play from the library state spyro9000; scripted saves to slots 0 (vblank 6000) and 1 (9100);
 # the menu at 9180 on Current ISO (slot 0 picked).
 #   pad 1: S joins on Restart Game; R: the picture (slot 0); R: slot 1; A: slot 1's view (Load State focused);
-#          R R: Delete; A: the question (Cancel focused); A: Cancel, slot 1 still filled; A: the question again;
+#          D: Delete (the row under Load State and Save State here); A: the question (Cancel focused); A: Cancel, slot 1 still filled; A: the question again;
 #          L: OK; A: deleted, the view shows slot 1 empty (Save State here only, focused).
 #   pad 2 (joins at 880, after pad 1; pads joined while another pad still walks get in its way): S, then Turn
 #          > > < < < < > > : slots 2, 3 (empty), 2, 1 (empty), 0 (filled: focus kept on Save State here), 9 (wrap),
@@ -17,7 +17,7 @@ state load spyro9000 30
 state save sd:/wiistation/savestates/SCUS94228.st0 6000
 state save sd:/wiistation/savestates/SCUS94228.st1 9100
 menuopen 9180 16
-menukeys 120 S . R . R . A . . R . R . A . . A . . . A . . L . A . . .
+menukeys 120 S . R . R . A . . D . . . A . . A . . . A . . L . A . . .
 menukeysp 1 880 S . > . . > . . < . . < . . < . . < . . > . . > . . B
 menukeysp 2 1540 S . A . . . A . . . . A . . . . . .
 menukeysp 3 2060 S . A . . . . B

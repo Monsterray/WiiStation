@@ -2483,8 +2483,10 @@ static void testShotView(void)
 	ShotBox b;
 	shotLayout(b);
 
-	if (b.x0 < 24 || b.x1 > 616 || b.y0 < (int)STD_TITLE_Y + 12 || b.y0 >= b.y1)
-		fail(where, "the panel leaves 24..616 or reaches the title");
+	if (b.x0 < 24 || b.x1 > 616 || b.y0 < 24 || b.y0 >= b.y1)
+		fail(where, "the panel leaves 24..616 or starts above y 24 (the page has no title)");
+	if (b.titleY < b.y0 + STD_SHOT_PAD - 1 || b.textY < b.titleY + STD_SHOT_TITLE_PX + STD_SHOT_TITLE_GAP)
+		fail(where, "the heading is not inside the panel's padding, or the facts start in it");
 	if (b.picW * 96 != b.picH * 128 || b.picW < 2 * 128)
 		fail(where, "the picture is not the state picture's 4:3, at least 2x");
 	if (b.picX < b.x0 + STD_SHOT_PAD || b.picX + b.picW > b.x1 - STD_SHOT_PAD + 1 || b.picY < b.y0 + STD_SHOT_PAD - 1 ||
@@ -2517,26 +2519,27 @@ static void testShotView(void)
 	if (keyed != 3 || !t.line[0].key || strcmp(t.line[0].key, "Saved:") || t.line[1].key == NULL || t.line[2].key != NULL)
 		fail(where, "each fact's key must be on its first line only (Game wraps to a second)");
 
-	/* the page: the slot as the title and a centred Buttons row under the panel: Load State, Save State here and
-	 * Delete for a filled slot, Save State here for an empty one (SaveStatesFrame.cpp slotShow; B leaves: a Back
-	 * as a fourth button would pass the logo) */
-	static const ActionButton filledActs[] = { {"Load State", 0, false}, {"Save State here", 0, false},
-	                                           {"Delete", 0, false} };
+	/* the page: no title (the slot's name heads the panel), centred Buttons rows under the panel: Load State and
+	 * Save State here, then Delete, for a filled slot; Save State here for an empty one (SaveStatesFrame.cpp
+	 * slotShow; B leaves, no Back button) */
+	static const ActionButton filledActs[] = { {"Load State", 0, false}, {"Save State here", 0, false} };
+	static const ActionButton deleteAct[] = { {"Delete", 0, false} };
 	static const ActionButton emptyActs[] = { {"Save State here", 0, false} };
 	for (int form = 0; form < 2; form++)
 	{
-		const ActionButton *acts = form ? emptyActs : filledActs;
-		Row row;
+		Row rows[2];
 		Page page;
 		Layout lay;
-		memset(&row, 0, sizeof row);
-		row.kind = ROW_BUTTONS;
-		row.count = form ? 1 : 3;
-		row.actions = acts;
+		memset(rows, 0, sizeof rows);
+		rows[0].kind = rows[1].kind = ROW_BUTTONS;
+		rows[0].count = form ? 1 : 2;
+		rows[0].actions = form ? emptyActs : filledActs;
+		rows[1].count = 1;
+		rows[1].actions = deleteAct;
 		memset(&page, 0, sizeof page);
-		page.title = "Slot 3";
-		page.rows = &row;
-		page.nRows = 1;
+		page.title = NULL;
+		page.rows = rows;
+		page.nRows = form ? 1 : 2;
 		page.rowY0 = (float)STD_SHOT_BTN_Y;
 		page.logo = LOGO_SPOT_BOTTOM;
 		page.focus = FOCUS_ROWS;

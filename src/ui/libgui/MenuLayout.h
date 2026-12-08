@@ -187,15 +187,18 @@
 #define STD_FACTS_VAL_W	156		/* the room of a value */
 #define STD_FACTS_N		  6
 
-/* The picture view (a filled save-state slot opened from its list, Q82): the Game Loaded box's look on the menu
- * standard. Under the page title a panel: the picture large on the right (the 128 x 96 state picture at 2.5x, 4:3),
- * the facts on the left as "Key: value" lines (bold keys, the values in one column after the widest key, a long
- * value wrapped under itself), then the actions as a centred Buttons row from STD_SHOT_BTN_Y (Page::rowY0). The
- * engine owns the boxes and the lines (shotLayout, shotLines); the frame draws. */
+/* The picture view (a save-state slot opened from its list or from Current ISO, Q82): the Game Loaded box's look on
+ * the menu standard. No page title: the panel starts at the top, with the picture large on the right (the 128 x 96
+ * state picture at 2.5x, 4:3) and on the left the slot's name as a heading (STD_SHOT_TITLE_PX), then the facts as
+ * "Key: value" lines (bold keys, the values in one column after the widest key, a long value wrapped under itself).
+ * Under it the actions, centred Buttons rows from STD_SHOT_BTN_Y (Page::rowY0): two rows of the Regular pitch fit
+ * the body. The engine owns the boxes and the lines (shotLayout, shotLines); the frame draws. */
 #define STD_SHOT_X0		 24
-#define STD_SHOT_Y0		 76
+#define STD_SHOT_Y0		 24
 #define STD_SHOT_X1		616
-#define STD_SHOT_Y1		356
+#define STD_SHOT_Y1		304
+#define STD_SHOT_TITLE_PX 20	/* the heading (the slot's name) at the top of the text area */
+#define STD_SHOT_TITLE_GAP 12	/* the heading's bottom to the first fact */
 #define STD_SHOT_PAD	 20		/* the picture and the text from the panel's edges, and the text from the picture */
 #define STD_SHOT_PIC_W	320
 #define STD_SHOT_PIC_H	240
@@ -204,7 +207,7 @@
 #define STD_SHOT_GAP	  6		/* more between two facts */
 #define STD_SHOT_KEY_GAP 10		/* the widest key to the values */
 #define STD_SHOT_VAL_LINES 3	/* a value's most lines; the last ends in "..." when it goes on */
-#define STD_SHOT_BTN_Y	368.0	/* the actions row's top, 12 under the panel */
+#define STD_SHOT_BTN_Y	316.0	/* the first actions row's top, 12 under the panel; the second ends at 422 */
 
 /* The ISO Info disc band (design I4, Docs/plans/MENU_FORMS_PLAN.md step 13): when the game has disc art, the round disc at the left
  * (STD_DISC_D px square: menu pixels are square on the TV in both screen modes), the game name large to its right with the
