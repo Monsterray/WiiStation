@@ -1467,6 +1467,17 @@ void perf_vblank_tick(void)
 		perf_report();     /* a scheduled dump marks the moment of interest: report the counters now, not 1800 presents later */
 		vtl_skip(gettime() - t);
 	}
+	{	/* "shotbench <vblank>": the screenshot grid's page load, timed once a boot (StatePic.cpp) */
+		extern unsigned autoinput_shotbench_vbl;
+		void shot_bench(void);
+		static int shotbench_done;
+		if (!shotbench_done && autoinput_shotbench_vbl && frame_counter >= autoinput_shotbench_vbl) {
+			uint64_t t = gettime();
+			shotbench_done = 1;
+			shot_bench();
+			vtl_skip(gettime() - t);
+		}
+	}
 }
 
 void perf_present_tick(unsigned long long present_us)

@@ -2,7 +2,8 @@
  * WiiStation - screenshot.c
  *
  * Saves the picture the PlayStation shows as a PNG file. The file goes to
- * sd:/wiistation/screenshots/<CdromId>_<n>.png, where n is the lowest free number.
+ * sd:/wiistation/screenshots/<CdromId>_<n>.png, where n is the lowest free number, and its 128 x 96
+ * thumbnail beside it as <CdromId>_<n>.thumb (the sidecar, screenshot.h), for the menu's screenshot grid.
  *
  * Two ways to take one:
  *  - The Screenshot button on the Current ROM page calls screenshot_save() from the menu.
@@ -18,6 +19,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>   /* strcasecmp */
 #include <sys/stat.h>
 #include <gccore.h>
 #include <ogc/lwp_watchdog.h>
@@ -29,6 +31,7 @@
 #include "ws_paths.h"   /* WS_SCREENSHOTS */
 #include "ws_file.h"    /* ws_mkdirs */
 #include "perf_prof.h"   /* perf_log_open: perf.log, or the play build's play.log */
+#include "../features/cover_art/cover_art.h"   /* cover_art_decode_rgb: a sidecar made from the PNG */
 
 #define SHOT_DIR WS_SCREENSHOTS
 
@@ -277,6 +280,62 @@ int screenshot_thumb(unsigned char *rgb)
 	return 0;
 }
 
+int screenshot_thumb_path(const char *png, char *out, unsigned size)
+{
+	size_t l = strlen(png);
+	if (l >= 4 && !strcasecmp(png + l - 4, ".png"))
+		l -= 4;
+	if (l + sizeof SHOT_THUMB_EXT > size)
+		return -1;
+	memcpy(out, png, l);
+	memcpy(out + l, SHOT_THUMB_EXT, sizeof SHOT_THUMB_EXT);
+	return 0;
+}
+
+/* rgb (SHOT_THUMB_BYTES) as png's sidecar. A write that fails leaves no sidecar, so no older one stays behind. */
+static int shot_thumb_write(const char *png, const unsigned char *rgb)
+{
+	char p[128];
+	FILE *f;
+	int ok;
+	if (screenshot_thumb_path(png, p, sizeof p) || !(f = fopen(p, "wb")))
+		return -1;
+	ok = fwrite(rgb, 1, SHOT_THUMB_BYTES, f) == SHOT_THUMB_BYTES;
+	ok = (fclose(f) == 0) && ok;
+	if (!ok)
+		remove(p);
+	return ok ? 0 : -1;
+}
+
+int screenshot_thumb_load(const char *png, unsigned char *rgb)
+{
+	char p[128];
+	FILE *f;
+	unsigned char *file;
+	size_t n;
+	unsigned i;
+	int ok;
+	if (!png || !rgb || screenshot_thumb_path(png, p, sizeof p))
+		return 0;
+	if ((f = fopen(p, "rb")) != NULL) {
+		ok = fread(rgb, 1, SHOT_THUMB_BYTES, f) == SHOT_THUMB_BYTES && fgetc(f) == EOF;
+		fclose(f);
+		if (ok)
+			return 1;
+	}
+	file = ws_file_read(png, 17, 4 * 1024 * 1024, &n, WS_FILE_MEM2);
+	if (!file)
+		return 0;
+	ok = cover_art_decode_rgb(file, n, rgb, SHOT_THUMB_W, SHOT_THUMB_H);
+	_mem2_free(file);
+	if (!ok)
+		return 0;
+	for (i = 0; i < SHOT_THUMB_BYTES; i++)	/* 5 bits a channel, as screenshot_save writes it */
+		rgb[i] = c5(rgb[i] >> 3);
+	shot_thumb_write(png, rgb);
+	return 2;
+}
+
 /* A PNG file made in one buffer around a deflate stream: buf holds the stream (idat_len bytes)
  * at buf + SHOT_PNG_HEAD; this writes the signature, IHDR and IDAT's header before it and the
  * IDAT CRC and IEND after it. Returns the file's length. */
@@ -321,7 +380,7 @@ int screenshot_save(char *name, unsigned size)
 	char file[40], path[96];
 	const char *id;
 	FILE *f;
-	int ok = 0, sync[4] = { 0, 0, 0, 0 };
+	int ok = 0, thumb = -1, sync[4] = { 0, 0, 0, 0 };
 	unsigned flat = 0, waited = shot_waited_last;
 	unsigned long flatcol = 0;
 	u64 t0 = gettime();
@@ -380,6 +439,16 @@ int screenshot_save(char *name, unsigned size)
 		remove(path);
 	if (ok && name && size)
 		snprintf(name, size, "%s", file);
+	if (ok) {	/* the grid's tile (screenshot.h): the same VRAM, already synced, boxed down; reuses the raw rows */
+		unsigned char *rgb = rawlen >= SHOT_THUMB_BYTES ? raw : _mem2_malloc(SHOT_THUMB_BYTES);
+		thumb = rgb ? 0 : -1;
+		if (rgb) {
+			shot_thumb_rows(rgb, sx, sy, w, h, rgb24);
+			thumb = shot_thumb_write(path, rgb);
+			if (rgb != raw)
+				_mem2_free(rgb);
+		}
+	}
 
 done:
 	_mem2_free(buf);
@@ -390,9 +459,10 @@ done:
 		if (lf) {
 			/* vbl=: a screenshot taken while a movie is recorded marks a moment to look at
 			 * (scripts/marks.py: the frame, a box drawn on it, a trace of that box) */
-			fprintf(lf, "screenshot: %s %s %ux%u at %u,%u %llu ms vbl=%u\n", ok ? "saved" : "FAILED",
+			fprintf(lf, "screenshot: %s %s %ux%u at %u,%u %llu ms vbl=%u thumb=%s\n", ok ? "saved" : "FAILED",
 			        ok ? file : "-", w, h, sx, sy,
-			        (unsigned long long)ticks_to_millisecs(diff_ticks(t0, gettime())), frame_counter);
+			        (unsigned long long)ticks_to_millisecs(diff_ticks(t0, gettime())), frame_counter,
+			        !ok ? "-" : thumb ? "FAILED" : "saved");
 			/* what the picture came from (OpenGX: tiles the renderer had drawn and not yet copied
 			 * into VRAM, tiles it could not copy, whether it keeps snapshots) and how flat it is: a
 			 * screenshot that is one colour with stale=0 or missed>0 was not synced */

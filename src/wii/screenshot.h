@@ -28,6 +28,20 @@ unsigned long screenshot_png_seal(unsigned char *buf, unsigned long idat_len, un
 #define SHOT_THUMB_H 96
 int screenshot_thumb(unsigned char *rgb);
 
+/* The thumbnail sidecar (MENU_PLAN 3.4, the screenshot grid): next to each screenshot <name>.png, <name>.thumb
+ * holds the same 128 x 96 picture as the state picture: SHOT_THUMB_BYTES of raw RGB, rows top to bottom, no
+ * header, each channel a 5-bit value widened to 8. screenshot_save writes it with the PNG (from VRAM, the picture
+ * screenshot_thumb makes). Nothing lists .thumb as a screenshot or a game; a file of another size is not a
+ * sidecar. Whatever deletes a screenshot deletes its sidecar too. */
+#define SHOT_THUMB_EXT ".thumb"
+#define SHOT_THUMB_BYTES (SHOT_THUMB_W * SHOT_THUMB_H * 3)
+/* png's sidecar name (".png" replaced, else ".thumb" added) in out. 0, or -1 when it does not fit. */
+int screenshot_thumb_path(const char *png, char *out, unsigned size);
+/* The thumbnail of the screenshot at png into rgb (SHOT_THUMB_BYTES): 1 read from its sidecar; 2 the sidecar was
+ * missing or damaged, so the PNG was decoded (once) and the sidecar written for next time; 0 neither (rgb is then
+ * not a picture). Menu or emulator thread; reads the card. */
+int screenshot_thumb_load(const char *png, unsigned char *rgb);
+
 /* Before the CPU reads all of psxVuw (a VRAM dump): OpenGX keeps its newest pixels in the EFB
  * until a read, so they are copied into psxVuw first. Other renderers draw into psxVuw. */
 void screenshot_sync_vram(void);

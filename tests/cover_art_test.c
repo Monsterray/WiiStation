@@ -90,6 +90,80 @@ static void cover_checks(const char *path, const char *tag)
 	printf("  %s %s mean %d %d %d, %d differing px\n", tag, path, ma[0], ma[1], ma[2], da);
 }
 
+static void be32(uint8_t *p, size_t v)
+{
+	p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v;
+}
+
+/* A w x h RGB PNG of rgb, its deflate stream in stored blocks (no compression). stb_image checks neither the
+ * CRCs nor the Adler-32, so they stay 0. */
+static uint8_t *make_png(const uint8_t *rgb, unsigned w, unsigned h, size_t *len)
+{
+	size_t row = 1 + 3 * (size_t)w, raw = h * row, z = 2 + raw + 5 * ((raw + 65534) / 65535) + 4, left, at = 0;
+	uint8_t *p = calloc(1, 8 + 25 + 12 + z + 12), *q = p, *rows = malloc(raw);
+	unsigned y;
+	if (!p || !rows) { free(p); free(rows); return NULL; }
+	for (y = 0; y < h; y++) {
+		rows[y * row] = 0;	/* filter: none */
+		memcpy(rows + y * row + 1, rgb + (size_t)y * 3 * w, 3 * (size_t)w);
+	}
+	memcpy(q, "\x89PNG\r\n\x1a\n", 8); q += 8;
+	be32(q, 13); memcpy(q + 4, "IHDR", 4); be32(q + 8, w); be32(q + 12, h);
+	q[16] = 8; q[17] = 2;	/* 8 bits, RGB; no interlace */
+	q += 25;
+	be32(q, z); memcpy(q + 4, "IDAT", 4); q += 8;
+	*q++ = 0x78; *q++ = 0x01;	/* zlib header */
+	for (left = raw; left; ) {
+		size_t n = left > 65535 ? 65535 : left;
+		*q++ = left == n;	/* the last block's flag; type 0, stored */
+		q[0] = (uint8_t)n; q[1] = (uint8_t)(n >> 8); q[2] = (uint8_t)~n; q[3] = (uint8_t)(~n >> 8); q += 4;
+		memcpy(q, rows + at, n); q += n; at += n; left -= n;
+	}
+	q += 4 + 4;	/* Adler-32, the CRC */
+	memcpy(q + 4, "IEND", 4); q += 12;
+	free(rows);
+	*len = (size_t)(q - p);
+	return p;
+}
+
+/* The screenshot thumbnail (cover_art_decode_rgb): a w x h picture boxed down to 128 x 96 gives each box's exact
+ * average, and the same pixels as cover_art_decode's RGB5A3 at 5 bits. */
+static void rgb_checks(unsigned w, unsigned h)
+{
+	static uint8_t pic[640 * 480 * 3], rgb[128 * 96 * 3];
+	static uint16_t tex[128 * 96];
+	unsigned x, y, bad = 0, bad5 = 0;
+	size_t n;
+	uint8_t *png;
+	char tag[40];
+	for (y = 0; y < h; y++)
+		for (x = 0; x < w; x++) {
+			uint8_t *p = pic + ((size_t)y * w + x) * 3;
+			p[0] = (uint8_t)(x * 255 / (w - 1)); p[1] = (uint8_t)(y * 255 / (h - 1)); p[2] = (uint8_t)((x * 7) ^ (y * 13));
+		}
+	snprintf(tag, sizeof tag, "%ux%u", w, h);
+	png = make_png(pic, w, h, &n);
+	check(png && cover_art_decode_rgb(png, n, rgb, 128, 96) == 1, "a PNG decodes to 128 x 96 RGB", tag);
+	check(png && cover_art_decode(png, n, tex, 128, 96) == 1, "the same PNG decodes to RGB5A3", tag);
+	for (y = 0; y < 96; y++)
+		for (x = 0; x < 128; x++) {
+			unsigned x0 = x * w / 128, x1 = (x + 1) * w / 128, y0 = y * h / 96, y1 = (y + 1) * h / 96, sx, sy, c;
+			const uint8_t *o = rgb + (y * 128 + x) * 3;
+			uint16_t t = tex[((y >> 2) * 32 + (x >> 2)) * 16 + (y & 3) * 4 + (x & 3)];
+			for (c = 0; c < 3; c++) {
+				unsigned long sum = 0;
+				for (sy = y0; sy < y1; sy++)
+					for (sx = x0; sx < x1; sx++)
+						sum += pic[((size_t)sy * w + sx) * 3 + c];
+				bad += o[c] != sum / ((y1 - y0) * (x1 - x0));
+			}
+			bad5 += t != (uint16_t)(0x8000 | (o[0] >> 3) << 10 | (o[1] >> 3) << 5 | (o[2] >> 3));
+		}
+	check(bad == 0, "every thumbnail pixel is its box's average", tag);
+	check(bad5 == 0, "the thumbnail at 5 bits is cover_art_decode's texture", tag);
+	free(png);
+}
+
 int main(int argc, char **argv)
 {
 	static uint16_t out[48 * 48];
@@ -104,6 +178,18 @@ int main(int argc, char **argv)
 	check(!cover_art_decode(junk, sizeof junk, out, 48, 0), "no height", "");
 	check(!cover_art_decode(junk, sizeof junk, out, 1024, 48), "output too big", "");
 	check(out[0] == 0x1234, "a failed decode leaves the output alone", "");
+
+	rgb_checks(640, 480);	/* screenshots are 256 to 640 wide: 5 x 5 boxes here, boxes of unequal sizes next */
+	rgb_checks(368, 240);
+	{
+		uint8_t rgb[12] = { 7 };
+		check(!cover_art_decode_rgb(NULL, 100, rgb, 2, 2), "rgb: no file", "");
+		check(!cover_art_decode_rgb(junk, sizeof junk, rgb, 2, 2), "rgb: garbage", "");
+		check(!cover_art_decode_rgb(png_head, sizeof png_head, rgb, 2, 2), "rgb: a PNG header and nothing else", "");
+		check(!cover_art_decode_rgb(junk, sizeof junk, rgb, 0, 2), "rgb: no width", "");
+		check(!cover_art_decode_rgb(junk, sizeof junk, rgb, 513, 2), "rgb: output too big", "");
+		check(rgb[0] == 7, "rgb: a failed decode leaves the output alone", "");
+	}
 
 	if (argc > 1) {
 		char idx[512], line[512], path[600], jpg[600] = "", png[600] = "";

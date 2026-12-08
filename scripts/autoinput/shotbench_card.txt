@@ -1,0 +1,5 @@
+# MENU_PLAN 3.4 step 3: shotbench.txt without the screenshots. Times a page of the screenshot grid from the 12 newest
+# PNGs already on the card (an earlier shotbench.txt run's), so a second build sees the same 12 files.
+#   python scripts/wii_run.py NAME --single scripts/autoinput/shotbench_card.txt --dol PATH
+shotbench 600
+labend 700

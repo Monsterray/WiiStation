@@ -53,6 +53,38 @@ int cover_art_decode(const uint8_t *file, size_t n, uint16_t *out, unsigned ow, 
 	return 1;
 }
 
+int cover_art_decode_rgb(const uint8_t *file, size_t n, uint8_t *rgb, unsigned ow, unsigned oh)
+{
+	int w, h, comp;
+	unsigned x, y, sx, sy, c;
+	uint8_t *px;
+	if (!file || !rgb || n < 16 || n > 0x7fffffffu || !ow || !oh || ow > MAX_OUT || oh > MAX_OUT)
+		return 0;
+	if (!stbi_info_from_memory(file, (int)n, &w, &h, &comp) || w < 1 || h < 1 || w > MAX_SIDE || h > MAX_SIDE)
+		return 0;
+	px = stbi_load_from_memory(file, (int)n, &w, &h, &comp, 3);
+	if (!px)
+		return 0;
+	for (y = 0; y < oh; y++) {	/* each output pixel the average of the box it covers, as ach_rgba_to_rgb5a3_box */
+		unsigned y0 = (unsigned)((uint32_t)y * h / oh), y1 = (unsigned)((uint32_t)(y + 1) * h / oh);
+		if (y1 <= y0) y1 = y0 + 1;
+		for (x = 0; x < ow; x++, rgb += 3) {
+			unsigned x0 = (unsigned)((uint32_t)x * w / ow), x1 = (unsigned)((uint32_t)(x + 1) * w / ow);
+			uint32_t sum[3] = { 0, 0, 0 }, cnt;
+			if (x1 <= x0) x1 = x0 + 1;
+			for (sy = y0; sy < y1; sy++)
+				for (sx = x0; sx < x1; sx++)
+					for (c = 0; c < 3; c++)
+						sum[c] += px[((size_t)sy * w + sx) * 3 + c];
+			cnt = (uint32_t)(y1 - y0) * (x1 - x0);
+			for (c = 0; c < 3; c++)
+				rgb[c] = (uint8_t)(sum[c] / cnt);
+		}
+	}
+	stbi_image_free(px);
+	return 1;
+}
+
 #ifdef HW_RVL
 #include "../../wii/ws_file.h"	/* ws_file_read */
 #define MAX_FILE (4 * 1024 * 1024)	/* a bigger file is not a cover of ours */

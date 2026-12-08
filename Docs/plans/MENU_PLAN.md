@@ -687,7 +687,11 @@ to Monty after each step):
 1. The Current ISO table, the shared pieces, the picture, the caption; Turn flips slots. Host test:
    `checkLayout` plus one line that no other button enters the picture rectangle.
 2. The Slot view and `StateDelete`. *Done 2026-12-08 (`try/current-iso-design`).*
-3. Sidecar thumbnails in `screenshot_save`.
+3. Sidecar thumbnails in `screenshot_save`. *Done 2026-12-08 (`try/current-iso-design`):* `<name>.thumb`, 36,864 B of
+   raw RGB (screenshot.h); `shotPicLoad` (StatePic) loads a tile and makes a missing sidecar once. Bench Wii, a page of 12
+   (`shotbench`, `scripts/autoinput/shotbench.txt`): PNGs 49-72 ms each, 676 ms; first pass making sidecars 1,422 ms;
+   from sidecars 24-26 ms each, 298 ms. For step 4: listing the folder with a stat per file took 1.3 s (421 PNGs), and
+   each open in that folder costs about 16 ms, so the grid should list without a stat per file.
 4. The grid.
 5. The Screenshot view and fullscreen.
 

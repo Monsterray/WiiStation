@@ -20,6 +20,11 @@ extern "C" {
  * 1: out is filled; 0: not a JPEG or PNG, damaged, too big, or out of memory (out untouched). */
 int cover_art_decode(const uint8_t *file, size_t n, uint16_t *out, unsigned ow, unsigned oh);
 
+/* The same picture boxed down to ow x oh plain RGB (3 bytes a pixel, rows top to bottom; any ow, oh from 1 to 512),
+ * each pixel the average of the source pixels its box covers (alpha ignored): the screenshot thumbnail
+ * (screenshot.c screenshot_thumb_load). 1: rgb is filled; 0: as cover_art_decode (rgb untouched). */
+int cover_art_decode_rgb(const uint8_t *file, size_t n, uint8_t *rgb, unsigned ow, unsigned oh);
+
 #ifdef HW_RVL
 /* Reads and decodes the file at path as a texture of ow x oh. 1: *out is the texture (linear filter,
  * clamped; load it with GX_LoadTexObjPreloaded into a region, outside GX_Begin/GX_End). 0: no such
