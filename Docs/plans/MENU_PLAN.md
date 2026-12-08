@@ -16,6 +16,8 @@ Docs/reference/MENU_SYSTEM.md.
   1.5-3.0% after; the explorer 6.4-6.7%).
 - Part 2 step 4 partly: the cheats list (Docs/plans/CHEATS_PLAN.md, nothing built) and the save-state slots as a
   List (the slot is still a Cycle button, `src/ui/menu/pages/ActionPages.h:101`).
+- Part 3 section 3.4 (2026-12-07): the Current ISO page is design E (picture of the picked slot at the right); the spec and
+  the build steps are there. Not built.
 - Part 3 pieces 1-3 open: save-state pictures. `GPU__getScreenPic` still returns -1
   (`src/wii/plugins.c:131`) and `SaveState` does not call it (`src/core/misc.c:781`).
 
@@ -587,3 +589,68 @@ Call it a day's work if the OpenGX readback behaves, two if it does not.
   when the slot changes, the same way the `Slot 3*` marker is rebuilt now.
 - A state written by an older build has zeros there. Drawing a black rectangle is fine;
   do not treat it as an error.
+
+### 3.4 The Current ISO page with pictures (design E, picked by Monty 2026-12-07)
+
+Monty looked at five mock-ups (A to E, plus today's page) at 640 x 480 and picked **E**: the game buttons in
+one column on the left, a big picture of the picked slot on the right. The mock-up (private page, with the
+rules below running in it) is at https://claude.ai/artifact/LKvVmrsSfY6tDyRPCueUAu. Build it on
+`try/state-pictures` (the Save States list, `ListItem::pic`, the 128 x 96 picture) and `try/cheats` (the Cheats
+button): merge those two first, or branch from both.
+
+**The page.** Still an action menu (`ActionMenu`, `FOCUS_ROWS`, the logo bottom right). Row pitch `ROW_DY` 60,
+`rowY0` 24, one table:
+
+| Row (y) | Left, x 24, w 272 | Right, from x 308, gap 12 |
+|---|---|---|
+| 0 (24) | Restart Game | (the picture, drawn by the frame) |
+| 1 (84) | Swap CD | (picture) |
+| 2 (144) | Load MemCards | (picture) |
+| 3 (204) | Save MemCards | (picture) |
+| 4 (264) | Show ISO Info | `< Slot 3 . today 14:44 >` w 308 |
+| 5 (324) | Achievements | Load State w 148, Save State w 148 |
+| 6 (384) | Cheats | Screenshots w 224 (stops short of the logo at x 542) |
+
+11 buttons (`ACTION_MAX` is 12, `MAX_SLOTS` 4, `MAX_ROWS` 9: no engine limit moves). Nothing is below y 440.
+The picture is the slot's own 128 x 96 drawn at 2x, 256 x 192, at x 334, y 40 (new `CUR_PIC_*` in
+`MenuLayout.h`). An empty slot draws a plain dark box, the text "Empty" is in the Slot button.
+
+**Behavior.**
+- The Slot button is the control of the picture: Left and Right step to the previous and next slot (wrap 9 to 0)
+  and the picture and the text follow; A opens the Save States list on that slot; Up and Down are the rule's.
+- The picture itself is not focusable (the mock-up made it so; a button does the same and the framework
+  already gives a button focus, A, text and links).
+- The list's A on a slot picks it and goes back to this page, where the slot is already shown blown up. So there
+  is **no separate Slot view page and no Delete** (the mock-up's Slot view is this page).
+- Load State and Save State act on the picked slot, as today. Screenshot moves to the Screenshots list (below).
+
+**Build, each step ships on its own** (ponytail: nothing new that the framework already has):
+1. *The table.* Rewrite `CUR_ACTS` / `CUR_ROW_PLACE` as above; delete `CUR_LINKS` (Save State's Left and Right
+   are the row's now). `CUR_SLOT_BUTTON` follows the new index. Host test: `sh tests/menu_engine/run.sh`
+   (`checkLayout`: edges, logo, overlaps) plus one new line that no button enters the `CUR_PIC_*` rectangle.
+2. *Left and Right on a button.* One new field in `ActionDef`, `void (*step)(int dir)`. `ActionMenu` gives that
+   button a `NavFunc` (`Button::setNavFunc`, the explorer rows' precedent, `FileBrowserFrame.cpp`): Left and
+   Right call `step(-1 / +1)` and return true (focus stays); Up and Down call `columnNav`. About 15 lines in
+   `MenuGlue.cpp`, and any action button can use it later. `Func_StateStep(int)` sets `which_slot`,
+   calls `savestates_select_slot`, marks the label stale.
+3. *The picture.* Move `picToTex`, `slotReadPicture` and the MEM2 texture out of `SaveStatesFrame.cpp` into one
+   small shared helper (`StatePic.cpp/.h`: load slot to a texture, free it); the list and this page both call it.
+   `CurrentRomFrame::drawChildren` already refreshes the slot label when it is stale: refresh the one texture
+   there too (24,576 B of MEM2, freed with the frame) and draw it with `gfx.drawImage`, as the facts strip draws
+   a cover. The Slot text is "Slot N . today 14:44" or "Slot N . Empty" (the time `StateSlotInfo` returns).
+4. *Screenshots list.* A `ListView` page copied from the Save States list (`AccountFrame` has the directory
+   listing, `cover_art_load` the PNG decode, `factsLayout` the strip). Rows: "Take Screenshot" first (calls
+   `Func_Screenshot`, then lists again), then `sd:/wiistation/screenshots/*.png`, newest first, with the file
+   time as the note. No picture on a row: decoding a 640 x 480 PNG per row costs too much on the Wii. The
+   focused file's picture is the facts strip's cover (48 x 48 slot, loaded after the focus rests, as the explorer
+   does). `Screenshots` on the page opens this list; B returns.
+5. *Optional, ask first:* a one-picture viewer for a screenshot (A on a file): one `Frame`, the PNG at 320 x 240
+   through `cover_art_load`, Left and Right for the previous and next file, B back. About 60 lines.
+
+**Skipped on purpose:** a tile grid for screenshots (a new control), a Slot view page, Delete for a state
+(add when asked), thumbnails on the screenshot rows (add if the decode is cheap enough when measured),
+a focusable picture.
+
+**Open (numbered for Monty):** Q94 the Slot button under the picture (not the picture) does Left and Right
+and A: yes? Q95 no Slot view page and no Delete: yes? Q96 Take Screenshot is the first row of the Screenshots
+list, not a button on the page: yes? Q97 viewer for screenshots (step 5) in the first version or later?
