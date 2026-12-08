@@ -351,8 +351,14 @@ bool MenuContext::isRunning()
 				setActiveFrame(FRAME_CONFIGUREBUTTONS, (int)autoinput_menupage - 40);   /* Configure Buttons, by virtual controller */
 			else if (autoinput_menupage == 66)   /* USB Pad Test */
 				setActiveFrame(FRAME_USBPADTEST, 0);
-			else if (autoinput_menupage == 67)   /* Account (a Mii's login) */
+			else if (autoinput_menupage == 67)   /* Account (a Mii's login): the first Mii's, as Players > Edit opens it */
+			{
 				setActiveFrame(FRAME_ACCOUNT, 0);
+				/* no Mii yet (they are read in a thread at start-up: menutour 18 67 waits on the Players
+				 * page first): the page stays empty, no title and no list */
+				if (players_count() > 0)
+					accountFrame_Open(players_get(0)->key, players_get(0)->name);
+			}
 			else if (autoinput_menupage == 68)   /* Current ISO > Cheats (a game with a .cht file) */
 				Func_Cheats();
 			else if (autoinput_menupage == 69)   /* Cheats > the Value page of the first range cheat */
