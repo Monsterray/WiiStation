@@ -23,6 +23,7 @@
 #include "MenuEngine.h"	/* before Button.h: its include guard is BUTTON_H, a name the engine uses */
 #include "CheatsFrame.h"
 #include "MainFrame.h"
+#include "RomInfo.h"
 #include "../libgui/Button.h"
 #include "../libgui/LoadingBar.h"
 #include "../libgui/MessageBox.h"
@@ -49,7 +50,7 @@ static cheat_index ix;
 static bool ixOpen;
 static menu::glue::ListView *view;
 static eng::ListState st;
-static char title[48];
+static char title[NAME_LEN], subtitle[24];	/* the game's name, and its disc ID under it (Q85) */
 static eng::ListItem items[SLOTS];
 static char itemText[SLOTS][NAME_LEN], itemValue[SLOTS][VALUE_LEN];
 static eng::ListRow rows[SLOTS];
@@ -142,8 +143,9 @@ static void choiceText(int e, char *out, int size)
 }
 
 /* Before every layout: the count, and the shown rows' items (index 0 is the Cheats setting, then the tree) */
-static void prepare(void *, eng::Page &)
+static void prepare(void *, eng::Page &page)
 {
+	page.subtitle = subtitle[0] ? subtitle : NULL;
 	const eng::GroupSpec g = groupSpec();
 	rowFirst = st.top > 0 ? st.top - 1 : 0;
 	const int all = eng::groupRows(g, rowFirst, rows, SLOTS);
@@ -505,7 +507,12 @@ void Func_Cheats()
 		menu::MessageBox::getInstance().setMessage(n < 0 ? "The cheats file could not be read" : "The cheats file has no cheats");
 		return;
 	}
-	snprintf(title, sizeof title, "Cheats for %s", serial);
+	/* the title: the game's name (the image's file name), cut to the screen; the disc ID under it */
+	char game[NAME_LEN], buf[NAME_LEN];
+	romInfoGame(game, sizeof game);
+	snprintf(title, sizeof title, "%s", eng::fitText(menu::glue::METRICS, game[0] ? game : "Cheats", eng::grid::TEXT_SCALE,
+	                                                 (int)(MENU_W - 2 * STD_LIST_X0), buf, sizeof buf));
+	snprintf(subtitle, sizeof subtitle, "%s", serial);
 	gen++;
 	facts.index = -1;
 	pMenuContext->setActiveFrame(MenuContext::FRAME_CHEATS);

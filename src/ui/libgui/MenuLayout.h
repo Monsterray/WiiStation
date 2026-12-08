@@ -98,6 +98,12 @@
 #define STD_TAB_PAD		 16
 #define STD_TAB_PAD_OWN	 16	/* tabs that cannot be equal: each its own text + 16 */
 #define STD_TITLE_Y		 44.0	/* centre of the centred title */
+#define STD_SUBTITLE_Y	 72.0	/* centre of the line under it (Page::subtitle) */
+#define STD_SUBTITLE_PX	 16		/* its size: the ISO Info band's lines */
+/* Header text on the menu's light background: a page title (libgui TextBox's label color) and the line under it
+ * (the ISO Info band's lines) */
+#define STD_TITLE_COLOR		{ 56, 56, 56, 255 }
+#define STD_SUBTITLE_COLOR	{ 60, 60, 60, 255 }
 
 /* One label edge on every form; it never moves. Labels end at it, right-aligned, and are at most
  * STD_LABEL_MAX_W wide (MENU_EDGE is not it: that is the screen's margin). */

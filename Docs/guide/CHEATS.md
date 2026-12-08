@@ -16,7 +16,8 @@ then on the SD card. A game with more discs has one file for each disc.
 ## 2. Turn cheats on
 
 1. Load the game.
-2. Open the menu, then **Current ISO > Cheats**.
+2. Open the menu, then **Current ISO > Cheats**. The page shows the name of the game, with its disc ID
+   under it.
 3. The first row, **Cheats**, is the switch for all cheats. Push A to set it to **On**.
    To keep it on after a restart, use Save Settings.
 4. The rows below are the cheats of the game, in groups. Push A on a group to open or close it.

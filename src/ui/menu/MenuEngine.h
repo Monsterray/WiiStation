@@ -362,6 +362,9 @@ struct Page {
 	/* Footer help: footer[i] is the help of row i (0-2 lines, either NULL), shown for the focused row
 	 * only, see layoutFooter. NULL = the page has none. Standard pages only. */
 	const FooterHelp *footer;
+	/* A second, smaller line centred under the title (the Cheats page: the disc ID under the game's name).
+	 * Standard pages with a title and no tabs only; NULL = none. The page cuts it to fit, as the title. */
+	const char      *subtitle;
 };
 
 /*  Layout output  */
@@ -383,7 +386,8 @@ enum CtrlRole {
 	ROLE_LIST_TAG,	/* an explorer row's format tag: right-aligned text, row = list row, slot = window slot */
 	ROLE_LIST_NOTE,	/* an explorer row's note, left of the tag */
 	ROLE_FOOTER,	/* a line of footer help (layoutFooter); never part of a Layout */
-	ROLE_LIST_VALUE	/* an option row's value (ListItem::value): right-aligned at the row's right end */
+	ROLE_LIST_VALUE,	/* an option row's value (ListItem::value): right-aligned at the row's right end */
+	ROLE_SUBTITLE	/* the line under a centred title (Page::subtitle), smaller (STD_SUBTITLE_*) */
 };
 
 enum TextAlign {

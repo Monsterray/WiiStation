@@ -470,7 +470,9 @@ void ListView::drawOverlay(Graphics &gfx) const
 		const engine::Control &c = lay.c[i];
 		if (c.kind != engine::CTRL_TEXT || !c.text)
 			continue;
-		font.drawInit(c.role == engine::ROLE_TITLE ? white :
+		/* the header's texts are on the light background, the rows' on the dark buttons */
+		font.drawInit(c.role == engine::ROLE_TITLE ? (GXColor) STD_TITLE_COLOR :
+		              c.role == engine::ROLE_SUBTITLE ? (GXColor) STD_SUBTITLE_COLOR :
 		              c.role == engine::ROLE_FREE_TEXT ? (GXColor) {40,40,40,255} : (GXColor) {200,200,200,255});
 		font.drawString((int)c.rect.x, (int)c.rect.y, (char*)c.text, c.scale, false);
 	}

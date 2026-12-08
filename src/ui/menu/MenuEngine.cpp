@@ -400,7 +400,7 @@ static void layoutListStd(Layout &out, const Metrics &m, const ListSpec &L, int 
  * refused here rather than written past its end. A row of buttons is its label and its buttons. */
 static int controlBound(const Page &p)
 {
-	int n = p.nTabs > 0 ? p.nTabs : (p.title ? 1 : 0);
+	int n = p.nTabs > 0 ? p.nTabs : (p.title ? 1 : 0) + (p.title && p.subtitle ? 1 : 0);
 	for (int i = 0; i < p.nRows; i++) {
 		const Row &r = p.rows[i];
 		switch (r.kind) {
@@ -469,6 +469,9 @@ static int layoutStandard(const Page &p, const Metrics &m, Layout &out)
 		}
 	} else if (p.title) {
 		out.title = addText(out, m, ROLE_TITLE, -1, 0, MENU_W / 2, (float)STD_TITLE_Y, ALIGN_CENTRE, TEXT_SCALE, p.title);
+		if (p.subtitle)
+			addText(out, m, ROLE_SUBTITLE, -1, 0, MENU_W / 2, (float)STD_SUBTITLE_Y, ALIGN_CENTRE,
+			        (float)STD_SUBTITLE_PX / FONT_H, p.subtitle);
 	}
 
 	for (int i = 0; i < p.nRows; i++) {

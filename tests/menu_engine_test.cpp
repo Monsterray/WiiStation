@@ -2236,6 +2236,37 @@ static void testListGroups(void)
 		}
 		if (stdHas(page, lay, PROB_OVERLAP) || stdHas(page, lay, PROB_PAST_RIGHT) || stdHas(page, lay, PROB_PAST_EDGE))
 			fail(where, "the grouped list overlaps or passes an edge");
+		for (int c = 0; c < lay.n; c++)
+			if (lay.c[c].role == ROLE_SUBTITLE)
+				fail(where, "a page with no subtitle has a ROLE_SUBTITLE control");
+
+		/* the Cheats page's title (Q85): the game's name, the disc ID on a smaller line under it, centred, above the list */
+		{
+			Layout sub;
+			page.title = "Final Fantasy IX (USA) (Disc 1)";
+			page.subtitle = "SLUS-01251";
+			if (!layOutLinked(page, sub, "Subtitle"))
+				return;
+			int si = -1, n = 0;
+			for (int c = 0; c < sub.n; c++)
+				if (sub.c[c].role == ROLE_SUBTITLE) { si = c; n++; }
+			const Control &t = sub.c[sub.title];
+			if (n != 1 || si < 0)
+				fail("Subtitle", "a page with a subtitle must have one ROLE_SUBTITLE control");
+			else {
+				const Control &s = sub.c[si];
+				if (s.kind != CTRL_TEXT || s.ax != (float)MENU_W / 2 || s.ay != (float)STD_SUBTITLE_Y || s.scale >= t.scale)
+					fail("Subtitle", "the subtitle must be a smaller text centred at (MENU_W / 2, STD_SUBTITLE_Y)");
+				if (s.rect.y < t.rect.y + t.rect.h || s.rect.y + s.rect.h > (float)STD_LIST_Y0)
+					fail("Subtitle", "the subtitle must be under the title and above the list");
+				printf("  Subtitle: title y %d-%d, subtitle y %d-%d, list from %d\n", (int)t.rect.y, (int)(t.rect.y + t.rect.h),
+				       (int)s.rect.y, (int)(s.rect.y + s.rect.h), (int)STD_LIST_Y0);
+			}
+			if (stdHas(page, sub, PROB_OVERLAP) || stdHas(page, sub, PROB_PAST_RIGHT) || stdHas(page, sub, PROB_PAST_EDGE))
+				fail("Subtitle", "the titled list with a subtitle overlaps or passes an edge");
+			page.title = "Cheats";
+			page.subtitle = NULL;
+		}
 		printf("  Groups: %d rows open; window from 8: textX", st.count);
 		for (int k = 0; k < st.slots && st.top + k < st.count; k++)
 			printf(" %d", (int)lay.c[lay.listItem[k]].textX);
