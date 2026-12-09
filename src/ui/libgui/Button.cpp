@@ -315,7 +315,7 @@ static void drawHalves(Graphics& gfx, float x, float y, float width, float heigh
 	gfx.drawImage(0, xm, y0, x1 - xm, y1 - y0, width/8.0, 0.0, 0.0, 1.0);
 }
 
-/* BUTTON_STANDARD: today's style A picture with square corners, cut into a 9-slice at one texel to one
+/* BUTTON_STANDARD and both style A styles: today's style A picture with square corners, cut into a 9-slice at one texel to one
  * pixel. The texture is 8 x 56: texels 0-1 are a faint glow, texel 2 is the 1 px dark border, texel 3 the
  * light edge, and from texel 4 on every column is the middle; row 0 is the top border, row 1 the light
  * edge, rows 2..50 the face (row 50 holds the cyan underline of a lit button), row 51 the bottom border and
@@ -466,10 +466,13 @@ void Button::drawComponent(Graphics& gfx)
 			drawQuarters(gfx, x, y, width, height);
 		}
 		break;
+	/* Style A is the same 8 x 56 art as the standard style: drawn the same way (drawSquare), so its border and
+	 * light edge fall on whole pixels too. drawHalves squeezed the 8 texels into 4 px, so the borders were a
+	 * blend in 4:3 and dropped out by position in 16:9 (the main menu and the message box buttons). */
 	case BUTTON_STYLEA_NORMAL:
 		if (getFocus())	focusImage->activateImage(GX_TEXMAP0);
 		else			normalImage->activateImage(GX_TEXMAP0);
-		drawHalves(gfx, x, y, width, height);
+		drawSquare(gfx, x, y, width, height);
 		break;
 	case BUTTON_STYLEA_SELECT:
 		if (selected)
@@ -482,7 +485,7 @@ void Button::drawComponent(Graphics& gfx)
 			if (getFocus())	focusImage->activateImage(GX_TEXMAP0);
 			else			normalImage->activateImage(GX_TEXMAP0);
 		}
-		drawHalves(gfx, x, y, width, height);
+		drawSquare(gfx, x, y, width, height);
 		break;
 	case BUTTON_STANDARD:
 		if (plain)

@@ -76,7 +76,7 @@ static constexpr GXColor MC_ROW_FOCUS   = { 92,  92, 100, 255};	/* the focused c
 static constexpr GXColor MC_ROW_FOCUS_LINE = { 61, 181, 204, 255};	/* the line under the focused letter */
 
 /* Message box and loading bar */
-static constexpr GXColor MC_BOX         = {100, 100, 100, 210};	/* the box of a message and of the loading bar */
+static constexpr GXColor MC_BOX         = {100, 100, 100, 230};	/* the box of a message and of the loading bar (was 210: the page showed through too much) */
 static constexpr GXColor MC_BOX_TRACK   = {  0,   0,   0, 210};	/* the loading bar's empty track */
 static constexpr GXColor MC_BOX_BAR     = {104, 125, 205, 210};	/* the loading bar's fill */
 static constexpr GXColor MC_NOTE_WARNING = {255, 210, 110, 255};	/* a message's note that starts "Warning" */

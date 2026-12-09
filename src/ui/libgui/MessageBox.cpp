@@ -98,10 +98,17 @@ static void wrapMessage()
 /* The Game Loaded box (setGameLoaded): a title, "Key: value" rows with the key bold and a long value wrapped under
  * the value column, plain note lines, and the disc picture on the right when there is one. Built once when the box
  * opens; drawMessageBox only draws it. */
-#define INFO_MAX_LINES 10
+#define INFO_MAX_LINES 12
 #define INFO_X 70			/* left edge of the keys */
-#define INFO_Y 124			/* top of the first line */
+#define INFO_Y 124			/* top of the first line, when the lines fit under it */
+#define INFO_Y_MIN 96		/* the highest the first line moves to make room: under the title */
+#define INFO_BOTTOM 372		/* the last line ends above this: 8 over the OK button (y 380) */
 #define INFO_LINE 22
+#define INFO_LINE_MIN 18	/* the tightest line step, for the most lines */
+#define INFO_TEXT_H 20		/* one line's height at INFO_SCALE */
+#define INFO_ROW_GAP 6		/* more space before each row but the first */
+#define INFO_NOTE_GAP 18	/* more space before the notes */
+#define INFO_TITLE_Y 66		/* the title's center: its 1.35 scale line is about 32 high, so it starts 20 under the box top (30) */
 #define INFO_SCALE 0.8f
 #define INFO_PIC_X 436
 #define INFO_PIC_Y 138
@@ -112,7 +119,7 @@ static bool infoMode = false;
 static int infoCount, infoValueX;
 struct InfoLine { char text[128]; char key[24]; unsigned char kind; };
 static InfoLine infoLines[INFO_MAX_LINES];
-enum { INFO_ROW_FIRST, INFO_ROW_MORE, INFO_NOTE_FIRST, INFO_NOTE };
+enum { INFO_ROW_FIRST, INFO_ROW_MORE, INFO_NOTE_FIRST, INFO_NOTE, INFO_NOTE_MORE };	/* NOTE_MORE: a wrapped note's next line */
 
 static void infoAdd(unsigned char kind, const char *key, const char *text)
 {
@@ -184,7 +191,7 @@ static void infoBuild(const char *text, bool pic)
 			char one[128], wrapped[256];
 			snprintf(one, sizeof one, "%.*s", n < 127 ? n : 127, p);
 			wrapInto(one, wrapped, sizeof wrapped, right - INFO_X, INFO_SCALE);
-			infoAddWrapped(first ? INFO_NOTE_FIRST : INFO_NOTE, INFO_NOTE, "", wrapped);
+			infoAddWrapped(first ? INFO_NOTE_FIRST : INFO_NOTE, INFO_NOTE_MORE, "", wrapped);
 			first = false;
 		}
 		if (!e) break;
@@ -466,16 +473,36 @@ void MessageBox::drawMessageBox(Graphics& gfx)
 		}
 		char title[] = "Game Loaded";
 		IplFont::getInstance().drawInit(tmpTextColor);
-		IplFont::getInstance().drawStringBold((int)(x + width/2), 46, title, INFO_TITLE_SCALE, true);
-		int ly = INFO_Y;
+		IplFont::getInstance().drawStringBold((int)(x + width/2), INFO_TITLE_Y, title, INFO_TITLE_SCALE, true);
+		/* The lines stay between the title and the OK button: the first line moves up from INFO_Y as far as
+		 * INFO_Y_MIN, then the lines close up, for a long name that wraps, a warning and a found save at once.
+		 * Always enough: 4 rows (romInfoGameLoaded) give at most 3 row gaps and 1 note gap, and 12 lines at
+		 * INFO_LINE_MIN take 11 * 18 + 36 + 20 = 254 of the 276 between INFO_Y_MIN and INFO_BOTTOM. */
+		int gaps = 0, ly = INFO_Y, step = INFO_LINE;
+		for (int i = 0; i < infoCount; i++)
+			gaps += (infoLines[i].kind == INFO_ROW_FIRST && i > 0) ? INFO_ROW_GAP : infoLines[i].kind == INFO_NOTE_FIRST ? INFO_NOTE_GAP : 0;
+		if (infoCount > 0)
+		{
+			const int need = (infoCount - 1) * step + gaps + INFO_TEXT_H;
+			if (ly + need > INFO_BOTTOM)
+				ly = INFO_BOTTOM - need < INFO_Y_MIN ? INFO_Y_MIN : INFO_BOTTOM - need;
+			if (infoCount > 1 && ly + need > INFO_BOTTOM)
+			{
+				step = (INFO_BOTTOM - ly - gaps - INFO_TEXT_H) / (infoCount - 1);
+				if (step < INFO_LINE_MIN) step = INFO_LINE_MIN;
+			}
+		}
+		bool warning = false;	/* a wrapped note's next lines keep its color */
 		for (int i = 0; i < infoCount; i++)
 		{
 			InfoLine &l = infoLines[i];
-			if (l.kind == INFO_ROW_FIRST && i > 0) ly += 6;
-			if (l.kind == INFO_NOTE_FIRST) ly += 18;
-			if (l.kind == INFO_NOTE_FIRST || l.kind == INFO_NOTE)
+			if (l.kind == INFO_ROW_FIRST && i > 0) ly += INFO_ROW_GAP;
+			if (l.kind == INFO_NOTE_FIRST) ly += INFO_NOTE_GAP;
+			if (l.kind == INFO_NOTE_FIRST || l.kind == INFO_NOTE || l.kind == INFO_NOTE_MORE)
 			{
-				GXColor note = !strncmp(l.text, "Warning", 7) ? MC_NOTE_WARNING : MC_NOTE;
+				if (l.kind != INFO_NOTE_MORE)
+					warning = !strncmp(l.text, "Warning", 7);
+				GXColor note = warning ? MC_NOTE_WARNING : MC_NOTE;
 				note.a = tmpTextColor.a;
 				IplFont::getInstance().setColor(note);
 				IplFont::getInstance().drawString(INFO_X, ly, l.text, INFO_SCALE, false);
@@ -487,7 +514,7 @@ void MessageBox::drawMessageBox(Graphics& gfx)
 					IplFont::getInstance().drawStringBold(INFO_X, ly, l.key, INFO_SCALE, false);
 				IplFont::getInstance().drawString(infoValueX, ly, l.text, INFO_SCALE, false);
 			}
-			ly += INFO_LINE;
+			ly += step;
 		}
 		drawChildren(gfx);
 		return;
