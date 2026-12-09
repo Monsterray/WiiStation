@@ -1,0 +1,355 @@
+/**
+ * WiiStation - ShotGridFrame.cpp
+ * The screenshot grid (ShotGridFrame.h, Docs/plans/MENU_PLAN.md 3.4 page 4). Twelve free buttons (glue::Editor) at
+ * the rectangles of pages/FreePages.h (shotGridRect), focus by the engine's geometry rule. Each button's face is the
+ * frame of its tile's picture, drawn inset over it as Current ISO's picture button, so a tile shows focus as every
+ * other button does.
+ *
+ * The items: 0 is Take Screenshot (screenshot_save, then the list again with the new one first), i > 0 the i-th
+ * newest screenshot (screenshot_list: the game's thumbnail pack, no folder listing). The window shows 12 items from
+ * gTop. Turn moves it a page (shotGridTurn); Down on the last row and Up on the first move it a row (gridNav,
+ * shotGridEdgeTop); the focus stays on its tile, or goes to the last tile when its own has nothing to show.
+ * A on a screenshot does nothing yet: the Screenshot view is step 5.
+ *
+ * Memory: one 128 x 96 texture (24,576 B of MEM2) per tile shown, at most 12 (295 KB), loaded a window at a time
+ * with one shotPicLoadPage (a row scroll loads only the new row) and freed when the page is left. The list is 2 KB.
+**/
+
+#include <cstdio>
+#include <cstring>
+#include <ctime>
+#include <sys/stat.h>
+#include "MenuContext.h"
+#include "MenuEngine.h"	/* before Button.h: its include guard is BUTTON_H, a name the engine uses */
+#include "ShotGridFrame.h"
+#include "MenuGlue.h"
+#include "MenuPageView.h"
+#include "StatePic.h"
+#include "RomInfo.h"	/* romInfoTitle: the game's name in the facts */
+#include "pages/FreePages.h"
+#include "../libgui/Button.h"
+#include "../libgui/FocusManager.h"
+#include "../libgui/MenuLayout.h"
+#include "../libgui/MessageBox.h"
+#include "../../wii/screenshot.h"
+
+extern "C" {
+#include "../../wii/ws_paths.h"
+#include "../../wii/fileBrowser/explorer_info.h"	/* ei_fact_size */
+#include "../../wii/fileBrowser/recent_list.h"		/* recent_when */
+extern char CdromId[10];	/* the screenshots are named by it (screenshot.c) */
+}
+
+namespace eng = menu::engine;
+
+extern MenuContext *pMenuContext;
+
+enum { SHOTS_MAX = 1022 };	/* the pack lists up to SHOT_PACK_MAX (shot_pack.h) */
+enum { FACT_LEN = 96 };
+/* The focused tile's picture in the facts strip: the cover's place (STD_COVER_*), its full width, 4:3 */
+enum { FACTS_PIC_H = STD_COVER_W * 3 / 4 };
+
+static unsigned short nums[SHOTS_MAX];	/* the screenshots' numbers, newest first */
+static int nShots;
+static int gTop;						/* the window's first item */
+static int loadedTop = -1;				/* the window tile[] holds pictures for; -1 none */
+static StateSlot tile[SHOT_GRID_TILES];
+static StateSlot noPic;					/* Take Screenshot's dark box */
+static menu::glue::Editor *grid;
+static char emptyText[] = "";
+static char *tileText[SHOT_GRID_TILES];
+static char pageText[32];
+/* The facts of item `item` (-1: none made), cut to fit when the focus moves to another item */
+static struct { int item; char title[FACT_LEN], val[STD_FACTS_N][FACT_LEN]; const char *key[STD_FACTS_N]; } gf = { -1, "", {""}, {} };
+
+static const char *gameId(void) { return CdromId[0] ? CdromId : "noid"; }	/* as screenshot_save names them */
+static int itemCount(void) { return nShots + 1; }
+
+static void gridList(void)
+{
+	nShots = screenshot_list(gameId(), nums, SHOTS_MAX, 0);
+	if (nShots < 0)
+		nShots = 0;
+}
+
+static void tilesFree(void)
+{
+	for (int k = 0; k < SHOT_GRID_TILES; k++)
+		statePicFree(tile[k]);
+	loadedTop = -1;
+}
+
+/* The pictures of the window at gTop: a row scroll moves the tiles it keeps and reads the new ones only; anything
+ * else reads the window again. One shotPicLoadPage (one open of the pack) either way. */
+static void tilesLoad(void)
+{
+	if (loadedTop == gTop)
+		return;
+	const int d = loadedTop < 0 ? SHOT_GRID_TILES : gTop - loadedTop;
+	const size_t sz = sizeof tile[0];
+	int from = 0, to = SHOT_GRID_TILES;	/* the window's tiles to read */
+	if (d > 0 && d < SHOT_GRID_TILES)
+	{
+		for (int k = 0; k < d; k++)
+			statePicFree(tile[k]);
+		memmove(tile, tile + d, (SHOT_GRID_TILES - d) * sz);
+		memset(tile + SHOT_GRID_TILES - d, 0, d * sz);
+		from = SHOT_GRID_TILES - d;
+	}
+	else if (d < 0 && -d < SHOT_GRID_TILES)
+	{
+		for (int k = SHOT_GRID_TILES + d; k < SHOT_GRID_TILES; k++)
+			statePicFree(tile[k]);
+		memmove(tile - d, tile, (SHOT_GRID_TILES + d) * sz);
+		memset(tile, 0, -d * sz);
+		to = -d;
+	}
+	else
+		tilesFree();
+	loadedTop = gTop;
+	int a = gTop + from, b = gTop + to;
+	if (a < 1)
+		a = 1;			/* item 0, Take Screenshot, has no picture */
+	if (b > itemCount())
+		b = itemCount();
+	if (a < b)
+		shotPicLoadPage(&tile[a - gTop], gameId(), &nums[a - 1], b - a, NULL);
+}
+
+/* The focused tile, or -1 */
+static int focusedTile(void)
+{
+	for (int k = 0; k < SHOT_GRID_TILES; k++)
+		if (grid->button(k)->getFocus())
+			return k;
+	return -1;
+}
+
+static bool gridNav(menu::Button *self, int direction);
+
+/* The window at gTop on the buttons: the tiles with an item shown, laid out and linked; a focus on a tile that has
+ * nothing now goes to the last one */
+static void gridApply(void)
+{
+	const int shown = shotGridShown(gTop, itemCount());
+	const int focus = focusedTile();
+	for (int k = 0; k < SHOT_GRID_TILES; k++)
+		grid->item(k).shown = k < shown;
+	grid->relayout(true);
+	for (int k = 0; k < SHOT_GRID_TILES; k++)
+		grid->button(k)->setNavFunc(gridNav);	/* after relayout: it replaces any hook linkControls gave */
+	snprintf(pageText, sizeof pageText, "page %d of %d", shotGridPageOf(gTop, itemCount()), shotGridPages(itemCount()));
+	gf.item = -1;
+	if (focus >= shown && shown > 0)
+	{
+		menu::Focus::getInstance().setReturnFocus(grid->button(shown - 1));
+		menu::Focus::getInstance().clearPrimaryFocus();
+	}
+}
+
+static void gridSetTop(int top)
+{
+	if (top == gTop)
+		return;
+	gTop = top;
+	gridApply();
+}
+
+/* Down on the last row, Up on the first: a row more that way when there is one (the explorer's fbRowNav) */
+static bool gridNav(menu::Button *self, int direction)
+{
+	const int dir = direction == menu::Focus::DIRECTION_DOWN ? 1 : direction == menu::Focus::DIRECTION_UP ? -1 : 0;
+	int k = 0;
+	while (k < SHOT_GRID_TILES && grid->button(k) != self)
+		k++;
+	if (!dir || k == SHOT_GRID_TILES)
+		return false;
+	const int top = shotGridEdgeTop(gTop, itemCount(), k, dir);
+	if (top < 0)
+		return false;
+	gridSetTop(top);
+	return true;
+}
+
+/* Take Screenshot: the paused game's picture (screenshot_save, as Current ISO's button did), then the list again
+ * from the first page, the new one first; the focus stays on Take Screenshot */
+static void takeScreenshot(void)
+{
+	char file[40];
+	if (screenshot_save(file, sizeof file) != 0)
+	{
+		menu::MessageBox::getInstance().setMessage("The screenshot could not be saved");
+		return;
+	}
+	gridList();
+	tilesFree();
+	gTop = 0;
+	gridApply();
+}
+
+static void gridClick(void *, int id)
+{
+	if (gTop + id == 0)
+		takeScreenshot();
+	/* a screenshot: its view is MENU_PLAN 3.4 step 5 */
+}
+
+static void gridBack()
+{
+	tilesFree();
+	pMenuContext->setActiveFrame(MenuContext::FRAME_CURRENTROM);	/* focus on Screenshots: the button it was left by */
+}
+
+ShotGridFrame::ShotGridFrame()
+{
+	setSharedFocus(true);	/* one focus on a page of pictures */
+	grid = new menu::glue::Editor(this, SHOT_GRID_TILES, 0, gridClick, NULL, gridBack);
+	for (int k = 0; k < SHOT_GRID_TILES; k++)
+	{
+		const FreeRect r = shotGridRect(k);
+		tileText[k] = emptyText;
+		/* the standard style keeps any height; plain: the face is the frame, as Current ISO's picture button */
+		grid->add(k, BTN_STD, &tileText[k], r.x, r.y, r.w, r.h)->setPlain(true);
+	}
+	gridApply();
+	setDefaultFocus(grid->button(0));
+	setBackFunc(gridBack);
+	setEnabled(true);
+}
+
+ShotGridFrame::~ShotGridFrame()
+{
+	tilesFree();
+	delete grid;
+	grid = NULL;
+}
+
+void ShotGridFrame::activateSubmenu(int)
+{
+	gridList();
+	tilesFree();
+	gTop = 0;
+	gridApply();
+}
+
+void ShotGridFrame::hideFrame()
+{
+	tilesFree();
+	menu::Frame::hideFrame();
+}
+
+void ShotGridFrame::turn(int dir) { gridSetTop(shotGridTurn(gTop, itemCount(), dir)); }
+
+/* The facts of item i: Take Screenshot (the game, how many), or a screenshot (when it was taken, the game, its file
+ * and size: one stat, when the focus comes to it) */
+static void factsMake(const eng::FactsBox &b, int i)
+{
+	const eng::Metrics &m = menu::glue::METRICS;
+	const float tScale = (float)STD_FACTS_TITLE_PX / 24.0f, scale = (float)STD_FACTS_PX / 24.0f;
+	char title[48], game[FACT_LEN], val[STD_FACTS_N][FACT_LEN], buf[128];
+	memset(val, 0, sizeof val);
+	memset(gf.key, 0, sizeof gf.key);
+	romInfoTitle(game, sizeof game);	/* "Final Fantasy IX (Disc 1)": the file name less its tags */
+	if (i == 0)
+	{
+		snprintf(title, sizeof title, "Take Screenshot");
+		gf.key[0] = "Game";
+		snprintf(val[0], FACT_LEN, "%s", game);
+		gf.key[1] = "Screenshots";
+		if (nShots)
+			snprintf(val[1], FACT_LEN, "%d", nShots);
+		else
+			snprintf(val[1], FACT_LEN, "None yet");
+	}
+	else
+	{
+		const unsigned n = nums[i - 1];
+		char path[128];
+		struct stat st;
+		snprintf(title, sizeof title, "Screenshot %u", n);
+		snprintf(val[3], FACT_LEN, "%s_%u.png", gameId(), n);
+		const bool there = ws_pathf(path, sizeof path, WS_SCREENSHOTS "/%s", val[3]) && !stat(path, &st);
+		if (there && st.st_mtime)
+		{
+			const time_t t = st.st_mtime;
+			struct tm tm;
+			char day[16] = "";
+			gmtime_r(&t, &tm);	/* the console keeps no time zone: recent_when counts UTC days too (StatePic.cpp) */
+			recent_when((long long)t, (long long)time(NULL), day, sizeof day);
+			snprintf(val[0], FACT_LEN, "%s %02d:%02d", day, tm.tm_hour, tm.tm_min);
+		}
+		else
+			snprintf(val[0], FACT_LEN, "%s", there ? "-" : "not on the card");
+		snprintf(val[1], FACT_LEN, "%s", game);
+		if (there)
+			ei_fact_size((unsigned)st.st_size, val[4], FACT_LEN);
+		else
+			snprintf(val[4], FACT_LEN, "-");
+		gf.key[0] = "Taken";
+		gf.key[1] = "Game";
+		gf.key[3] = "File";
+		gf.key[4] = "Size";
+	}
+	snprintf(gf.title, FACT_LEN, "%s", eng::fitText(m, title, tScale, b.titleRoom, buf, sizeof buf));
+	for (int c = 0; c < STD_FACTS_N; c++)
+		snprintf(gf.val[c], FACT_LEN, "%s", gf.key[c] ? eng::fitText(m, val[c], scale, b.cell[c].valRoom, buf, sizeof buf) : "");
+	gf.item = i;
+}
+
+void ShotGridFrame::drawChildren(menu::Graphics &gfx)
+{
+	if (!isVisible())
+		return;
+	tilesLoad();
+	Frame::drawChildren(gfx);
+
+	/* each tile's picture inset in its button; Take Screenshot a dark box with its name */
+	const int shown = shotGridShown(gTop, itemCount());
+	const float lScale = 16.0f / 24.0f;
+	for (int k = 0; k < shown; k++)
+	{
+		const FreeRect r = shotGridRect(k);
+		const int x = (int)r.x + SHOT_GRID_INSET, y = (int)r.y + SHOT_GRID_INSET;
+		if (gTop + k == 0)
+		{
+			statePicDraw(gfx, noPic, x, y, SHOT_GRID_PIC_W, SHOT_GRID_PIC_H);
+			const int cx = x + SHOT_GRID_PIC_W / 2, cy = y + SHOT_GRID_PIC_H / 2;
+			menu::glue::textCenter(cx, cy - 10, "Take", lScale, MC_WHITE);
+			menu::glue::textCenter(cx, cy + 10, "Screenshot", lScale, MC_WHITE);
+		}
+		else
+			statePicDraw(gfx, tile[k], x, y, SHOT_GRID_PIC_W, SHOT_GRID_PIC_H);
+	}
+
+	/* "page 1 of 3", right-aligned over the strip's right end */
+	const float pScale = (float)SHOT_GRID_PAGE_PX / 24.0f;
+	menu::glue::text(SHOT_GRID_PAGE_R - menu::glue::width(pageText, pScale), SHOT_GRID_PAGE_Y, pageText, pScale, MC_TEXT);
+
+	/* the facts strip: the focused tile's picture in the cover's place, its details */
+	eng::FactsBox b;
+	eng::factsLayout(b);
+	menu::glue::factsPanel(gfx, b);
+	const int k = focusedTile();
+	if (k < 0 || k >= shown)
+		return;
+	const int i = gTop + k;
+	if (i > 0 && tile[k].tex)	/* before the text: drawInit sets the font's texture again */
+		statePicDraw(gfx, tile[k], STD_COVER_X, STD_COVER_Y + (STD_COVER_H - FACTS_PIC_H) / 2, STD_COVER_W, FACTS_PIC_H);
+	if (gf.item != i)
+		factsMake(b, i);
+	menu::glue::FactsText t;
+	memset(&t, 0, sizeof t);
+	t.title = gf.title;
+	for (int c = 0; c < STD_FACTS_N; c++)
+	{
+		t.key[c] = gf.key[c];
+		t.val[c] = gf.val[c];
+	}
+	menu::glue::factsText(b, t);
+}
+
+/* Current ISO's Screenshots button */
+void Func_ScreenshotGrid()
+{
+	pMenuContext->setActiveFrame(MenuContext::FRAME_SHOTGRID, 0);
+}

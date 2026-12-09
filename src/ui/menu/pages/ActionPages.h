@@ -90,7 +90,7 @@ void Func_SaveGame();
 void Func_LoadState();
 void Func_SaveState();
 void Func_StateCycle();
-void Func_Screenshot();
+void Func_ScreenshotGrid();	/* ShotGridFrame.cpp: the screenshot grid */
 void Func_AchievementsList();
 void Func_Cheats();
 void Func_StatePicture();
@@ -110,7 +110,7 @@ static const ActionDef CUR_ACTS[] =
 	{	"Save State",		Func_SaveState,			4, 2, 148.0f,  0.0f,   0.0f, NULL },
 	{	"Achievements",		Func_AchievementsList,	5, 0, 272.0f,  0.0f,   0.0f, NULL },
 	{	"All Slots",		Func_StateCycle,		5, 1, 148.0f,  0.0f,   0.0f, NULL },
-	{	"Screenshots",		Func_Screenshot,		5, 2, 148.0f,  0.0f,   0.0f, NULL },
+	{	"Screenshots",		Func_ScreenshotGrid,	5, 2, 148.0f,  0.0f,   0.0f, NULL },
 	{	"Cheats",			Func_Cheats,			6, 0, 272.0f,  0.0f,   0.0f, NULL },
 };
 /* Rows 60 apart from y 24; the left column at x 24, the picture at x 326 (gap 30), the state buttons from x 308:

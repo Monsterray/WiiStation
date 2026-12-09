@@ -1,0 +1,46 @@
+# The screenshot grid (MENU_PLAN 3.4 step 4): Current ISO's Screenshots opens it; the facts follow the focus; Take
+# Screenshot adds a tile first; Turn pages; the row scroll; B back to Current ISO on Screenshots.
+#   bash scripts/wsx.sh run NAME --input tests/state_pictures/spyro_shot_grid.txt --secs 150 --env KEEP=100000 \
+#        --set PadAutoAssign=1
+# Spyro the Dragon in play from the library state spyro9000 (its vblank count is about 9000: earlier lines fire at
+# once); 20 screenshots in play (gcpress 70 = L+R+Z, the Shot combination of GameCube pad 1, which PadAutoAssign=1
+# gives port 1), one every 100 vblanks from 9100; the menu at 11200 on Current ISO. The grid then has 21 items (Take
+# Screenshot and 20 screenshots), 22 after Take Screenshot: 2 pages, the last window from item 12 (10 tiles).
+#   pad 1: S joins on Restart Game; D x5: Achievements; R R: All Slots, Screenshots; A: the grid (Take Screenshot
+#          focused, page 1 of 2); R R R: the three newest (the facts change); D: a tile of the middle row;
+#          U L L L: Take Screenshot; A: a new screenshot, first in the grid (focus stays on Take Screenshot).
+#   pad 2 (joins at 900; pad 1 ends at 780, and a pad that joins while another still walks gets in its way; the grid
+#          has one focus for all pads): > : page 2 (10 tiles), > : stays; < : page 1; R R R D D: the last tile (11);
+#          > : page 2, whose tile 11 is empty: the focus goes to tile 9; < : page 1, focus on tile 9.
+#   pad 3 (joins at 1500; pad 2 ends at 1392): D D D: the row scroll (windows from items 4, 8, 12), D: nothing more
+#          below; U U: the first row, U U: scrolls back (windows from 8, 4); B: Current ISO, focus on Screenshots.
+#   pad 4 (joins at 2160; pad 3 ends at 2064): S joins on Screenshots; A: the grid again (page 1, Take Screenshot
+#          focused); B: Current ISO.
+# Every character of a line, keys and spaces too, is 12 menu frames (a space is a pause, as '.'). A menukeys line holds
+# at most 63 CHARACTERS, spaces included (PadWiiSX.c %63[^\r\n]).
+state load spyro9000 30
+gcpress 9100 70
+gcpress 9200 70
+gcpress 9300 70
+gcpress 9400 70
+gcpress 9500 70
+gcpress 9600 70
+gcpress 9700 70
+gcpress 9800 70
+gcpress 9900 70
+gcpress 10000 70
+gcpress 10100 70
+gcpress 10200 70
+gcpress 10300 70
+gcpress 10400 70
+gcpress 10500 70
+gcpress 10600 70
+gcpress 10700 70
+gcpress 10800 70
+gcpress 10900 70
+gcpress 11000 70
+menuopen 11200 16
+menukeys 120 S D D D D D R R A . . R . R . R . D . U L L L A . . . .
+menukeysp 1 900 > . . > . . < . . R R R D D . > . . < . .
+menukeysp 2 1500 D . . D . . D . . D . . U U . U . . U . . B . .
+menukeysp 3 2160 S . A . . . . . B . .

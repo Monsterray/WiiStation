@@ -7,7 +7,7 @@
  * also keeps the next number, so a save opens no other screenshot (issue #22).
  *
  * Two ways to take one:
- *  - The Screenshot button on the Current ROM page calls screenshot_save() from the menu.
+ *  - The Take Screenshot tile of the menu's screenshot grid (ShotGridFrame.cpp) calls screenshot_save().
  *    The emulator is stopped there, and VRAM still holds the last picture drawn.
  *  - A button combination in a game only sets a request (screenshot_poll). The next vblank
  *    serves it (screenshot_vblank), when VRAM holds the picture on screen. With OpenGX it

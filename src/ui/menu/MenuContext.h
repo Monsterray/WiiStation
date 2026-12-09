@@ -40,6 +40,7 @@
 #include "DiscChangeFrame.h"
 #include "CheatsFrame.h"
 #include "SaveStatesFrame.h"
+#include "ShotGridFrame.h"
 
 #include "MenuTypes.h"
 
@@ -75,7 +76,8 @@ public:
 		FRAME_CHEATVALUE,
 		FRAME_SAVESTATES,
 		FRAME_STATESLOT,
-		FRAME_LAST = FRAME_STATESLOT
+		FRAME_SHOTGRID,
+		FRAME_LAST = FRAME_SHOTGRID
 	};
 
 private:
@@ -99,6 +101,7 @@ private:
 	CheatValueFrame *cheatValueFrame;
 	SaveStatesFrame *saveStatesFrame;
 	StateSlotFrame *stateSlotFrame;
+	ShotGridFrame *shotGridFrame;
 
 	/* Where focus goes on a Back: the button a screen was left by, and the submenu (tab) it
 	 * was left from. Set when the screen is left by a press; see enterFrame().

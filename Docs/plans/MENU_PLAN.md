@@ -711,7 +711,27 @@ to Monty after each step):
    A new screenshot (the 25th to 27th of the game) saves in 156-169 ms, flat; the old number search took 160 ms for
    the 13th and 356 ms for the 24th. Listing the folder again (`rescan`): 40 ms for 421 PNGs (no stat; with a
    stat per file 1.3 s).
-4. The grid.
+4. The grid. *Done 2026-12-08 (`try/current-iso-design`).* `ShotGridFrame.cpp` (`FRAME_SHOTGRID`), opened by
+   Current ISO's Screenshots (`Func_ScreenshotGrid`; the old `Func_Screenshot` message is gone). No title, no logo,
+   one focus for all pads. Twelve `Editor` free buttons, plain standard style, 140 x 108 at x 25 + 150 k, y 36 + 120 r
+   (x 25..615, y 36..384); the 128 x 96 picture is drawn inset 6 px, so the face is its frame. "page P of N" (12 px,
+   right edge 616, top 392) over the facts strip (`factsLayout`, two columns): Taken and Game, File and Size (one
+   stat when the focus comes to a tile), the tile's picture in the cover's place; Take Screenshot shows the game and
+   the count. The items are one list (0 = Take Screenshot, then `screenshot_list` newest first, no rescan); the
+   window starts on a row. Turn moves 12 and stops at the first and last window (the last is the one whose last row
+   holds the last item); Down on the last row and Up on the first scroll a row (a `NavFunc`, as the explorer's); a
+   focus on a tile left empty goes to the last tile (`setReturnFocus` + `clearPrimaryFocus`: the engine puts it there
+   on the next frame, so the facts strip is blank for that one frame). "page P" is the page of the window's last
+   tile, so the last window is page N (with 22 items the row-scrolled windows from items 4 and 8 also read "page 2
+   of 2"). Textures: one `shotPicLoadPage` per window change; a row scroll keeps 8 tiles and reads 4; all
+   freed on hide and on B. Take Screenshot calls `screenshot_save`, lists again and shows page 1 with the new one
+   first (a message only on failure). A on a screenshot does nothing until step 5. Rectangles and the paging math are
+   in `pages/FreePages.h` (`shotGrid*`), checked by `tests/menu_pages_test.cpp` (tiles in the strip's width, no
+   overlap, page line clear of the strip, the focus graph for 1..12 tiles, Turn / row scroll / page numbers for 1..100
+   items). Dolphin walk `tests/state_pictures/spyro_shot_grid.txt` (run `shotgrid_s4c`, 4 pads, 21 screenshots
+   saved): page 1 of 2, the facts follow the focus, Take Screenshot puts the new one first (count 20 to 21), Turn
+   to page 2 (10 tiles) and a second Turn stays, tile 11 to page 2 moves the focus to tile 9, the row scroll down
+   (windows 4, 8, 12, then nothing) and back up, B to Current ISO on Screenshots, the grid again on page 1.
 5. The Screenshot view and fullscreen.
 
 **Cost.** One MEM2 texture per picture shown (24,576 B for a 128 x 96, about 614 KB for a 640 x 480 screenshot,

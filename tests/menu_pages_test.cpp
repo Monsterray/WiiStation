@@ -29,7 +29,7 @@ void Func_SaveGame() {}
 void Func_LoadState() {}
 void Func_SaveState() {}
 void Func_StateCycle() {}
-void Func_Screenshot() {}
+void Func_ScreenshotGrid() {}
 void Func_AchievementsList() {}
 void Func_Cheats() {}
 void Func_StatePicture() {}
@@ -823,6 +823,97 @@ static void checkShippedPages(const char *root)
 				check(save >= 0 && builtin >= 0 && lay.c[builtin].link[DIR_LEFT] == save, "Built-in Left is Save", name);
 			}
 		}
+	}
+	/* The screenshot grid (ShotGridFrame.cpp, pages/FreePages.h): the tiles fit the screen and the facts strip's
+	 * width, overlap nothing, end above the page line, which ends above the strip; every window (1 to 12 tiles shown)
+	 * lays out with a sound focus graph; and the paging math (Turn, the row scroll, "page P of N"). */
+	{
+		const char *name = "Screenshot grid";
+		check(SHOT_GRID_PIC_W + 2 * SHOT_GRID_INSET == SHOT_GRID_W && SHOT_GRID_PIC_H + 2 * SHOT_GRID_INSET == SHOT_GRID_H,
+		      "a tile is its 128 x 96 picture and the inset", name);
+		for (int k = 0; k < SHOT_GRID_TILES; k++) {
+			const FreeRect a = shotGridRect(k);
+			check(a.x >= STD_FACTS_X0 && a.x + a.w <= STD_FACTS_X1, "a tile is inside the facts strip's width", name);
+			check(a.y >= MENU_EDGE && a.y + a.h + 4 <= SHOT_GRID_PAGE_Y, "a tile ends above the page line", name);
+			for (int j = 0; j < k; j++) {
+				const FreeRect b = shotGridRect(j);
+				check(a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h, "two tiles do not overlap", name);
+			}
+		}
+		check(SHOT_GRID_PAGE_Y + SHOT_GRID_PAGE_PX + 4 <= STD_FACTS_Y0 && SHOT_GRID_PAGE_R <= STD_FACTS_X1,
+		      "the page line is above the strip, at its right end", name);
+		check(STD_FACTS_Y1 <= MENU_BOTTOM, "the strip is on the screen", name);
+
+		static FreeButton fb[SHOT_GRID_TILES];
+		static char empty[] = "";
+		for (int shown = 1; shown <= SHOT_GRID_TILES; shown++) {
+			Page p;
+			memset(&p, 0, sizeof p);
+			memset(fb, 0, sizeof fb);
+			for (int k = 0; k < shown; k++) {
+				const FreeRect r = shotGridRect(k);
+				fb[k].text = empty; fb[k].x = r.x; fb[k].y = r.y; fb[k].w = r.w; fb[k].h = r.h;
+			}
+			p.logo = LOGO_SPOT_NONE;
+			p.focus = FOCUS_GEOMETRY;
+			p.freeButtons = fb; p.nFreeButtons = shown;
+			static Layout lay;
+			char nm[48];
+			snprintf(nm, sizeof nm, "Screenshot grid, %d tiles", shown);
+			check(layoutPage(p, kFont, lay) >= 0, "layoutPage accepts the page", nm);
+			linkFocus(p, lay);
+			check(checkSymmetry(nm, p, lay) == 0, "focus links are two-way", nm);
+			checkFocusGraph(p, lay, nm);
+			checkFocusSense(p, lay, nm);
+			if (shown == SHOT_GRID_TILES) {	/* the arrows move one tile in the grid, and stop at its edges */
+				for (int i = 0; i < lay.n; i++) {
+					if (lay.c[i].role != ROLE_FREE)
+						continue;
+					const int k = lay.c[i].slot, col = k % SHOT_GRID_COLS, row = k / SHOT_GRID_COLS;
+					const int want[DIR_COUNT] = { row > 0 ? k - SHOT_GRID_COLS : -1, row < SHOT_GRID_ROWS - 1 ? k + SHOT_GRID_COLS : -1,
+					                              col > 0 ? k - 1 : -1, col < SHOT_GRID_COLS - 1 ? k + 1 : -1 };
+					for (int d = 0; d < DIR_COUNT; d++) {
+						const int to = lay.c[i].link[d];
+						check((to < 0 ? -1 : lay.c[to].slot) == want[d], "an arrow moves to the next tile that way", nm);
+					}
+				}
+			}
+		}
+
+		/* the window math, for every count of items (Take Screenshot + 0 .. 99 screenshots) */
+		for (int count = 1; count <= 100; count++) {
+			const int max = shotGridMaxTop(count), pages = shotGridPages(count);
+			check(max % SHOT_GRID_COLS == 0 && max >= 0, "the last window starts a row", name);
+			check(max + shotGridShown(max, count) == count, "the last window shows the last item", name);
+			check(count <= SHOT_GRID_TILES ? max == 0 && pages == 1 : count - max > SHOT_GRID_TILES - SHOT_GRID_COLS,
+			      "the last window's rows are full but its last", name);
+			check(shotGridPageOf(0, count) == 1 && shotGridPageOf(max, count) == pages, "page 1 first, page N last", name);
+			int top = 0, turns = 0, last = 1;
+			while (turns < 200) {	/* Turn on: a page at a time to the last window, then it stays */
+				const int next = shotGridTurn(top, count, 1);
+				check(next == top || next == top + SHOT_GRID_TILES || next == max, "Turn moves a page, or to the last window", name);
+				check(shotGridPageOf(next, count) >= last, "the page number does not go back on a Turn on", name);
+				last = shotGridPageOf(next, count);
+				if (next == top)
+					break;
+				top = next;
+				turns++;
+			}
+			check(top == max && turns == (pages > 1 ? pages - 1 : 0), "Turn reaches the last window in pages - 1 steps", name);
+			while (top > 0 && turns < 400) { top = shotGridTurn(top, count, -1); turns++; }
+			check(top == 0, "Turn back reaches the first window", name);
+			check(shotGridTurn(0, count, -1) == 0, "Turn back stops at the first window", name);
+			for (int t = 0; t <= max; t += SHOT_GRID_COLS) {	/* the row scroll from every window */
+				for (int k = 0; k < SHOT_GRID_TILES; k++) {
+					const int down = shotGridEdgeTop(t, count, k, 1), up = shotGridEdgeTop(t, count, k, -1);
+					const bool lastRow = k >= SHOT_GRID_TILES - SHOT_GRID_COLS, firstRow = k < SHOT_GRID_COLS;
+					check(down == (lastRow && t < max ? t + SHOT_GRID_COLS : -1), "Down scrolls a row from the last row only", name);
+					check(up == (firstRow && t > 0 ? t - SHOT_GRID_COLS : -1), "Up scrolls a row from the first row only", name);
+				}
+			}
+		}
+		check(shotGridMaxTop(14) == 4 && shotGridShown(4, 14) == 10 && shotGridPages(14) == 2, "14 items: 2 pages, the last from item 4", name);
+		check(shotGridMaxTop(22) == 12 && shotGridShown(12, 22) == 10 && shotGridPageOf(4, 22) == 2, "22 items: the last window from item 12", name);
 	}
 	printf("shipped pages through the engine: %d checks\n", checks - before);
 }

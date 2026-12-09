@@ -36,7 +36,6 @@
 #include "../libgui/MessageBox.h"
 #include "../../wii/wiiSXconfig.h"
 #include "../../core/psxcommon.h"
-#include "../../wii/screenshot.h"
 #include "MenuGlue.h"
 #include "../../features/achievements/achievements.h"
 
@@ -260,19 +259,6 @@ void pickStateSlot(unsigned int slot)
 	which_slot = slot % 10;
 	savestates_select_slot(which_slot);
 	slotLabelStale = true;
-}
-
-/* Saves the picture on screen to screenshots/ on the SD card (screenshot.c) */
-void Func_Screenshot()
-{
-	char file[40];
-	char message[80];
-
-	if (screenshot_save(file, sizeof file) == 0)
-		sprintf(message, "Screenshot saved as screenshots/%s", file);
-	else
-		strcpy(message, "The screenshot could not be saved");
-	menu::MessageBox::getInstance().setMessage(message);
 }
 
 void Func_ReturnFromCurrentRomFrame()
