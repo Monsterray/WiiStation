@@ -27,7 +27,8 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # make's CURDIR is the physical path, which MSYS maps to /home/<user name with a space>/...
 if [[ "$(cd "$REPO_ROOT" && pwd -P)" == *" "* ]]; then
 	# devkitPro's make rules cannot quote CURDIR, so a checkout whose path has a space (the
-	# opencode worktrees under the user profile) builds in a space-free MIRROR of itself:
+	# user profile, as the old Temp\opencode worktrees were; worktrees under .claude/worktrees/ need
+	# no mirror) builds in a space-free MIRROR of itself:
 	# /tmp/wiistation-build-<hash of the path>, one per checkout, kept between builds. tar keeps
 	# file times, so make rebuilds only what changed (a one-file edit ~70 s instead of a full
 	# ~250 s rebuild every time: 2026-11-09 dev audit). Ignored saves, quarantine and build
