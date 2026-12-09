@@ -81,6 +81,7 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 		  saveStatesFrame(0),
 		  stateSlotFrame(0),
 		  shotGridFrame(0),
+		  shotViewFrame(0),
 		  activeIndex(0),
 		  activeSubmenu(0)
 {
@@ -114,6 +115,7 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 	saveStatesFrame = new SaveStatesFrame();
 	stateSlotFrame = new StateSlotFrame();
 	shotGridFrame = new ShotGridFrame();
+	shotViewFrame = new ShotViewFrame();
 
 	menu::Gui::getInstance().addFrame(mainFrame);
 	menu::Gui::getInstance().addFrame(fileBrowserFrame);
@@ -133,6 +135,7 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 	menu::Gui::getInstance().addFrame(saveStatesFrame);
 	menu::Gui::getInstance().addFrame(stateSlotFrame);
 	menu::Gui::getInstance().addFrame(shotGridFrame);
+	menu::Gui::getInstance().addFrame(shotViewFrame);
 
 	menu::Focus::getInstance().setPointer(-1);
 
@@ -143,6 +146,7 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 
 MenuContext::~MenuContext()
 {
+	delete shotViewFrame;
 	delete shotGridFrame;
 	delete stateSlotFrame;
 	delete saveStatesFrame;
@@ -518,6 +522,9 @@ void MenuContext::enterFrame(int frameIndex, int submenu)
 	case FRAME_SHOTGRID:
 		currentActiveFrame = shotGridFrame;
 		break;
+	case FRAME_SHOTVIEW:
+		currentActiveFrame = shotViewFrame;
+		break;
 	default:	/* 0: no screen yet (a game started by an autoboot, with the menu never shown) */
 		currentActiveFrame = NULL;
 		break;
@@ -611,6 +618,9 @@ menu::Frame* MenuContext::getFrame(int frameIndex)
 		break;
 	case FRAME_SHOTGRID:
 		pFrame = shotGridFrame;
+		break;
+	case FRAME_SHOTVIEW:
+		pFrame = shotViewFrame;
 		break;
 	}
 

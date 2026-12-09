@@ -9,10 +9,13 @@
  * newest screenshot (screenshot_list: the game's thumbnail pack, no folder listing). The window shows 12 items from
  * gTop. Turn moves it a page (shotGridTurn); Down on the last row and Up on the first move it a row (gridNav,
  * shotGridEdgeTop); the focus stays on its tile, or goes to the last tile when its own has nothing to show.
- * A on a screenshot does nothing yet: the Screenshot view is step 5.
+ * A on a screenshot opens the Screenshot view (ShotViewFrame, below: MENU_PLAN 3.4 page 5); B there comes back
+ * with the focus on the tile of the screenshot it showed last.
  *
  * Memory: one 128 x 96 texture (24,576 B of MEM2) per tile shown, at most 12 (295 KB), loaded a window at a time
  * with one shotPicLoadPage (a row scroll loads only the new row) and freed when the page is left. The list is 2 KB.
+ * The view: one 512 x 384 texture (393,216 B of MEM2) for the screenshot shown, freed on a Turn, a Delete and when
+ * the view is left; the grid's tiles are freed while the view is shown.
 **/
 
 #include <cstdio>
@@ -29,11 +32,13 @@
 #include "pages/FreePages.h"
 #include "../libgui/Button.h"
 #include "../libgui/FocusManager.h"
+#include "../libgui/GraphicsGX.h"
 #include "../libgui/MenuLayout.h"
 #include "../libgui/MessageBox.h"
 #include "../../wii/screenshot.h"
 
 extern "C" {
+#include "../../features/cover_art/cover_art.h"	/* cover_art_load_buf: the view's picture */
 #include "../../wii/ws_paths.h"
 #include "../../wii/fileBrowser/explorer_info.h"	/* ei_fact_size */
 #include "../../wii/fileBrowser/recent_list.h"		/* recent_when */
@@ -187,11 +192,14 @@ static void takeScreenshot(void)
 	gridApply();
 }
 
+static void shotViewOpen(int idx);
+
 static void gridClick(void *, int id)
 {
 	if (gTop + id == 0)
 		takeScreenshot();
-	/* a screenshot: its view is MENU_PLAN 3.4 step 5 */
+	else if (gTop + id <= nShots)
+		shotViewOpen(gTop + id - 1);
 }
 
 static void gridBack()
@@ -224,12 +232,25 @@ ShotGridFrame::~ShotGridFrame()
 	grid = NULL;
 }
 
-void ShotGridFrame::activateSubmenu(int)
+static int viewIdx = -1;	/* the Screenshot view's screenshot: its index in nums[], -1 none */
+
+void ShotGridFrame::activateSubmenu(int submenu)
 {
-	gridList();
+	gridList();		/* again on a back too: a Delete in the view made the list shorter */
 	tilesFree();
-	gTop = 0;
+	if (submenu != SUBMENU_BACK)
+	{
+		gTop = 0;
+		gridApply();
+		return;
+	}
+	/* back from the view: the tile of the screenshot it showed last (one shown after a Delete, or Take Screenshot
+	 * when none is left) */
+	const int item = viewIdx < 0 ? 0 : viewIdx < nShots ? viewIdx + 1 : nShots;
+	gTop = shotGridTopFor(gTop, itemCount(), item);
 	gridApply();
+	menu::Focus::getInstance().setReturnFocus(grid->button(item - gTop));
+	menu::Focus::getInstance().clearPrimaryFocus();
 }
 
 void ShotGridFrame::hideFrame()
@@ -338,6 +359,191 @@ void ShotGridFrame::drawChildren(menu::Graphics &gfx)
 		statePicDraw(gfx, tile[k], STD_COVER_X, STD_COVER_Y + (STD_COVER_H - FACTS_PIC_H) / 2, STD_COVER_W, FACTS_PIC_H);
 	if (gf.item != i)
 		factsMake(b, i);
+	menu::glue::FactsText t;
+	memset(&t, 0, sizeof t);
+	t.title = gf.title;
+	for (int c = 0; c < STD_FACTS_N; c++)
+	{
+		t.key[c] = gf.key[c];
+		t.val[c] = gf.val[c];
+	}
+	menu::glue::factsText(b, t);
+}
+
+/*  The Screenshot view (ShotViewFrame, MENU_PLAN 3.4 page 5): button 0 is the picture (plain: its face is the
+ *  picture's frame, SHOT_VIEW_INSET on all four sides), button 1 Delete beside its bottom edge (pages/FreePages.h
+ *  shotViewPicRect, shotViewDelRect); the facts strip as the grid's for that screenshot. viewIdx is the screenshot
+ *  (nums[], the list the grid read). Fullscreen hides Delete, so the picture keeps the one focus and A on it does
+ *  nothing there; B leaves fullscreen first, then the view.  */
+
+extern GXTexRegion texCacheRegionS[8];	/* GraphicsGX.cpp: the menu's texture cache region */
+
+enum { VIEW_PIC, VIEW_DELETE, VIEW_BUTTONS };
+static menu::glue::Editor *view;
+static char deleteText[] = "Delete";
+static char *viewText[VIEW_BUTTONS] = { emptyText, deleteText };
+static bool viewFull;			/* fullscreen */
+static StateSlot viewPic;		/* tex and obj only: SHOT_VIEW_TEX_W x SHOT_VIEW_TEX_H, cover_art_load_buf's buffer */
+
+static void shotName(char *name, unsigned size, int idx) { snprintf(name, size, "%s_%u.png", gameId(), (unsigned)nums[idx]); }
+
+static void viewFree(void)
+{
+	if (viewPic.tex)
+		cover_art_buf_free(viewPic.tex);
+	viewPic.tex = NULL;
+}
+
+/* viewIdx's PNG, decoded once to the one texture both sizes draw (none when it cannot be read: a dark box) */
+static void viewLoad(void)
+{
+	char name[40], path[128];
+	void *buf = NULL;
+	viewFree();
+	gf.item = -1;
+	if (viewIdx < 0 || viewIdx >= nShots)
+		return;
+	shotName(name, sizeof name, viewIdx);
+	if (ws_pathf(path, sizeof path, WS_SCREENSHOTS "/%s", name) &&
+	    cover_art_load_buf(path, &viewPic.obj, SHOT_VIEW_TEX_W, SHOT_VIEW_TEX_H, &buf))
+		viewPic.tex = (u16 *)buf;
+}
+
+/* Delete shown in the view, hidden in fullscreen */
+static void viewApply(void)
+{
+	view->item(VIEW_DELETE).shown = !viewFull;
+	view->relayout(true);
+}
+
+static void shotViewOpen(int idx)
+{
+	viewIdx = idx;
+	viewFull = false;
+	pMenuContext->setActiveFrame(MenuContext::FRAME_SHOTVIEW);	/* the grid's hideFrame frees its tiles first */
+	viewApply();
+	viewLoad();
+}
+
+static void viewBack()
+{
+	if (viewFull)	/* fullscreen is left by B only */
+	{
+		viewFull = false;
+		viewApply();
+		return;
+	}
+	viewFree();
+	pMenuContext->setActiveFrame(MenuContext::FRAME_SHOTGRID, ShotGridFrame::SUBMENU_BACK);
+}
+
+/* Delete: asks first (as a state's Delete), removes the PNG and its thumbnail, then shows the screenshot that took
+ * its place in the list (the next older; the one before when it was the last); none left: back to the grid */
+static void viewDelete(void)
+{
+	char name[40], path[128], ask[48];
+	struct stat st;
+	if (viewIdx < 0 || viewIdx >= nShots)
+		return;
+	snprintf(ask, sizeof ask, "Delete screenshot %u?", (unsigned)nums[viewIdx]);
+	if (!menu::MessageBox::getInstance().askMessage(ask))
+		return;
+	shotName(name, sizeof name, viewIdx);
+	const bool havePath = ws_pathf(path, sizeof path, WS_SCREENSHOTS "/%s", name);
+	if (havePath && remove(path) != 0 && !stat(path, &st))
+	{
+		menu::MessageBox::getInstance().setMessage("The screenshot could not be deleted");
+		return;
+	}
+	screenshot_thumb_forget(name);	/* the file is gone (or was already): the pack drops it */
+	gridList();
+	if (!nShots)
+	{
+		viewFree();
+		pMenuContext->setActiveFrame(MenuContext::FRAME_SHOTGRID, ShotGridFrame::SUBMENU_BACK);
+		return;
+	}
+	if (viewIdx >= nShots)
+		viewIdx = nShots - 1;
+	viewLoad();
+}
+
+static void viewClick(void *, int id)
+{
+	if (id == VIEW_PIC && !viewFull)
+	{
+		viewFull = true;
+		viewApply();
+	}
+	else if (id == VIEW_DELETE && !viewFull)
+		viewDelete();
+}
+
+ShotViewFrame::ShotViewFrame()
+{
+	setSharedFocus(true);
+	view = new menu::glue::Editor(this, VIEW_BUTTONS, 0, viewClick, NULL, viewBack);
+	const FreeRect p = shotViewPicRect(), d = shotViewDelRect();
+	view->add(VIEW_PIC, BTN_STD, &viewText[VIEW_PIC], p.x, p.y, p.w, p.h)->setPlain(true);
+	view->add(VIEW_DELETE, BTN_STD, &viewText[VIEW_DELETE], d.x, d.y, d.w, d.h);
+	viewApply();
+	setDefaultFocus(view->button(VIEW_PIC));
+	setBackFunc(viewBack);
+	setEnabled(true);
+}
+
+ShotViewFrame::~ShotViewFrame()
+{
+	viewFree();
+	delete view;
+	view = NULL;
+}
+
+void ShotViewFrame::hideFrame()
+{
+	viewFree();
+	viewFull = false;
+	menu::Frame::hideFrame();
+}
+
+/* Turn: the previous (newer) or next (older) screenshot, wrapping; fullscreen stays */
+void ShotViewFrame::turn(int dir)
+{
+	if (nShots <= 0 || viewIdx < 0)
+		return;
+	viewIdx = (viewIdx + (dir < 0 ? nShots - 1 : 1)) % nShots;
+	viewLoad();
+}
+
+void ShotViewFrame::drawChildren(menu::Graphics &gfx)
+{
+	if (!isVisible())
+		return;
+	if (viewFull)	/* the picture alone: black around it (a 16:9 screen), no buttons, no facts */
+	{
+		menu::glue::fill(gfx, -104, 0, 848, SHOT_FULL_H, MC_BLACK);
+		if (!viewPic.tex)
+			return;
+		GX_InvalidateTexRegion(&texCacheRegionS[0]);
+		GX_LoadTexObjPreloaded(&viewPic.obj, &texCacheRegionS[0], GX_TEXMAP0);
+		gfx.setColor(MC_WHITE);
+		gfx.setTEV(GX_MODULATE);
+		gfx.enableBlending(true);
+		gfx.drawImage(0, 0, 0, SHOT_FULL_W, SHOT_FULL_H, 0, 1, 0, 1);
+		return;
+	}
+	Frame::drawChildren(gfx);
+	const FreeRect r = shotViewPicRect();
+	statePicDraw(gfx, viewPic, STD_FACE_PIC_X((int)r.x, (int)r.w, SHOT_VIEW_PIC_W),
+	             STD_FACE_PIC_Y((int)r.y, (int)r.h, SHOT_VIEW_PIC_H), SHOT_VIEW_PIC_W, SHOT_VIEW_PIC_H);
+
+	eng::FactsBox b;
+	eng::factsLayout(b);
+	menu::glue::factsPanel(gfx, b);
+	if (viewIdx < 0 || viewIdx >= nShots)
+		return;
+	if (gf.item != viewIdx + 1)
+		factsMake(b, viewIdx + 1);
 	menu::glue::FactsText t;
 	memset(&t, 0, sizeof t);
 	t.title = gf.title;

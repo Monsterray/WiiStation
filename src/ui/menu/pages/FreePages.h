@@ -148,5 +148,48 @@ static inline int shotGridPageOf(int top, int count)
 	const int p = (top + SHOT_GRID_TILES - 1) / SHOT_GRID_TILES + 1, n = shotGridPages(count);
 	return p > n ? n : p;
 }
+/* Back from the Screenshot view on item `item`: the window kept when it still shows the item (a Delete may have made
+ * the list shorter), else the one whose first row holds it */
+static inline int shotGridTopFor(int top, int count, int item)
+{
+	top = shotGridClampTop(top, count);
+	if (item >= top && item < top + shotGridShown(top, count))
+		return top;
+	return shotGridClampTop(item, count);
+}
+
+/* The Screenshot view (MENU_PLAN 3.4 page 5, ShotViewFrame in ShotGridFrame.cpp): no title; the picture, 4:3, is one
+ * button whose face frames it inset SHOT_VIEW_INSET px on all four sides, with Delete beside its bottom edge (their
+ * bottoms level, STD_BTN_GAP apart), the two together as wide as the facts strip (x 24 .. 616); the strip under them.
+ * Delete is a separate button (its text + 32, MenuLayout.h STD_SEG_PAD_EQ), so the picture takes what is left:
+ * 456 x 342. The picture button (468 x 358) is as far from the screen's top as from the strip (27 px). The PNG is
+ * decoded once to one 512 x 384 texture (cover_art_load_buf; MEM2, 393,216 B) drawn at this size and at
+ * fullscreen (640 x 480, nothing else drawn). */
+#define SHOT_VIEW_PIC_W	456
+#define SHOT_VIEW_PIC_H	342
+#define SHOT_VIEW_INSET	  6
+#define SHOT_VIEW_W		STD_PIC_BTN_W(SHOT_VIEW_PIC_W, SHOT_VIEW_INSET)	/* 468 */
+#define SHOT_VIEW_H		STD_PIC_BTN_H(SHOT_VIEW_PIC_H, SHOT_VIEW_INSET)	/* 358 */
+#define SHOT_VIEW_X		STD_FACTS_X0									/* 24 */
+#define SHOT_VIEW_Y		((STD_FACTS_Y0 - SHOT_VIEW_H) / 2)				/* 27 */
+#define SHOT_VIEW_DEL_W	112
+#define SHOT_VIEW_DEL_H	 50		/* STD_REG_H */
+#define SHOT_VIEW_DEL_X	(SHOT_VIEW_X + SHOT_VIEW_W + 12)				/* 504 (STD_BTN_GAP) */
+#define SHOT_VIEW_DEL_Y	(SHOT_VIEW_Y + SHOT_VIEW_H - SHOT_VIEW_DEL_H)	/* 335 */
+#define SHOT_VIEW_TEX_W	512		/* the texture: cover_art_decode's largest side */
+#define SHOT_VIEW_TEX_H	384
+#define SHOT_FULL_W		640
+#define SHOT_FULL_H		480
+
+static inline FreeRect shotViewPicRect(void)
+{
+	const FreeRect r = { "Picture", (float)SHOT_VIEW_X, (float)SHOT_VIEW_Y, (float)SHOT_VIEW_W, (float)SHOT_VIEW_H };
+	return r;
+}
+static inline FreeRect shotViewDelRect(void)
+{
+	const FreeRect r = { "Delete", (float)SHOT_VIEW_DEL_X, (float)SHOT_VIEW_DEL_Y, (float)SHOT_VIEW_DEL_W, (float)SHOT_VIEW_DEL_H };
+	return r;
+}
 
 #endif

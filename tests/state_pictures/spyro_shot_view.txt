@@ -1,0 +1,40 @@
+# The Screenshot view (MENU_PLAN 3.4 step 5): A on a screenshot's tile opens it; Turn steps the screenshots; A on the
+# picture is fullscreen, Turn there too, B back to the view; Delete asks (Cancel, then OK); B to the grid on the tile.
+#   bash scripts/wsx.sh run NAME --input tests/state_pictures/spyro_shot_view.txt --secs 120 --env KEEP=100000 \
+#        --set PadAutoAssign=1
+# Spyro the Dragon in play from the library state spyro9000, 20 screenshots in play as spyro_shot_grid.txt (gcpress
+# 70 = L+R+Z, the Shot combination of GameCube pad 1), the menu at 11200 on Current ISO.
+#   pad 1: S joins on Restart Game; D x5: Achievements; R R: All Slots, Screenshots; A: the grid (Take Screenshot);
+#          R: the newest screenshot (20); A: its view; > : screenshot 19; < : screenshot 20 again.
+#   pad 2 (joins at 800; pad 1 ends at 708; the grid and the view have one focus for all pads): A: fullscreen;
+#          > : screenshot 19 fullscreen; B: the view, on 19.
+#   pad 3 (joins at 1150; pad 2 ends at 1076): R: Delete; A: the question; A: Cancel (its default), 19 stays;
+#          A: the question again; L A: OK, 19 is deleted and the view shows 18; B: the grid, focus on 18's tile
+#          (tile 2: 20 and 18 are the two newest now), no tile for 19.
+# Every character of a line, keys and spaces too, is 12 menu frames (a space is a pause, as '.'). A menukeys line holds
+# at most 63 CHARACTERS, spaces included (PadWiiSX.c %63[^\r\n]).
+state load spyro9000 30
+gcpress 9100 70
+gcpress 9200 70
+gcpress 9300 70
+gcpress 9400 70
+gcpress 9500 70
+gcpress 9600 70
+gcpress 9700 70
+gcpress 9800 70
+gcpress 9900 70
+gcpress 10000 70
+gcpress 10100 70
+gcpress 10200 70
+gcpress 10300 70
+gcpress 10400 70
+gcpress 10500 70
+gcpress 10600 70
+gcpress 10700 70
+gcpress 10800 70
+gcpress 10900 70
+gcpress 11000 70
+menuopen 11200 16
+menukeys 120 S D D D D D R R A . . R . A . . . > . . . < . . .
+menukeysp 1 800 A . . . > . . . B . . .
+menukeysp 2 1150 R . A . . A . . . A . . L A . . . B . . .

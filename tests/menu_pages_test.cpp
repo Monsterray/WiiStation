@@ -924,6 +924,67 @@ static void checkShippedPages(const char *root)
 		}
 		check(shotGridMaxTop(14) == 4 && shotGridShown(4, 14) == 10 && shotGridPages(14) == 2, "14 items: 2 pages, the last from item 4", name);
 		check(shotGridMaxTop(22) == 12 && shotGridShown(12, 22) == 10 && shotGridPageOf(4, 22) == 2, "22 items: the last window from item 12", name);
+		/* back from the view: the window that shows the item (kept when it still does) */
+		for (int count = 1; count <= 60; count++)
+			for (int top = 0; top <= shotGridMaxTop(count + 8); top += SHOT_GRID_COLS)
+				for (int item = 0; item < count; item++) {
+					const int t = shotGridTopFor(top, count, item);
+					check(t == shotGridClampTop(t, count) && item >= t && item < t + shotGridShown(t, count),
+					      "back from the view: a window that shows the item", name);
+					if (top <= shotGridMaxTop(count) && item >= top && item < top + shotGridShown(top, count))
+						check(t == top, "back from the view: the window kept when it shows the item", name);
+				}
+	}
+	/* The Screenshot view (ShotViewFrame, pages/FreePages.h): the picture 4:3, centered on its button's face with the
+	 * same gap on all four sides; Delete beside its bottom edge (bottoms level, the standard gap), wide enough for its
+	 * text; the two inside the facts strip's width, above the strip, the picture button as far from the top as from
+	 * the strip; the texture holds the picture at both sizes; the page lays out with a sound focus graph. */
+	{
+		const char *name = "Screenshot view";
+		const FreeRect p = shotViewPicRect(), d = shotViewDelRect();
+		check(SHOT_VIEW_PIC_W * 3 == SHOT_VIEW_PIC_H * 4 && SHOT_FULL_W * 3 == SHOT_FULL_H * 4 && SHOT_VIEW_TEX_W * 3 == SHOT_VIEW_TEX_H * 4,
+		      "the picture, fullscreen and the texture are 4:3", name);
+		check(SHOT_VIEW_TEX_W % 4 == 0 && SHOT_VIEW_TEX_H % 4 == 0 && SHOT_VIEW_TEX_W <= 512 && SHOT_VIEW_TEX_W >= SHOT_VIEW_PIC_W,
+		      "the texture is a GX size cover_art_decode makes, not smaller than the view's picture", name);
+		const int px = STD_FACE_PIC_X((int)p.x, (int)p.w, SHOT_VIEW_PIC_W), py = STD_FACE_PIC_Y((int)p.y, (int)p.h, SHOT_VIEW_PIC_H);
+		const int l = px - (int)p.x, r = (int)(p.x + p.w) - (px + SHOT_VIEW_PIC_W), t = py - (int)p.y;
+		const int b = (int)(p.y + p.h) - STD_BTN_SHADOW - (py + SHOT_VIEW_PIC_H);
+		check(l == SHOT_VIEW_INSET && r == l && t == l && b == l, "the picture is centered on its button's face, the same gap on all four sides", name);
+		check(p.x >= STD_FACTS_X0 && d.x + d.w <= STD_FACTS_X1 && p.y >= MENU_EDGE && d.y >= MENU_EDGE,
+		      "the picture and Delete are inside the facts strip's width", name);
+		check(p.y + p.h <= STD_FACTS_Y0 && d.y + d.h <= STD_FACTS_Y0, "the picture and Delete end above the facts strip", name);
+		check((int)p.y == STD_FACTS_Y0 - (int)(p.y + p.h), "the picture button is as far from the top as from the strip", name);
+		check(d.x >= p.x + p.w || p.x >= d.x + d.w || d.y >= p.y + p.h || p.y >= d.y + d.h, "Delete does not overlap the picture", name);
+		check(d.x - (p.x + p.w) == STD_BTN_GAP && d.y + d.h == p.y + p.h, "Delete is beside the picture's bottom edge, the standard gap away", name);
+		check(d.h == STD_REG_H && d.w >= kFont.width("Delete", 1.0f, NULL) + STD_SEG_PAD_EQ && (int)d.w % STD_STEP == 0,
+		      "Delete is a Regular button, its text + 32 wide", name);
+		check(d.x + d.w == STD_FACTS_X1, "the picture and Delete fill the strip's width (the picture as large as Delete leaves)", name);
+
+		static FreeButton fb[2];
+		static char empty[] = "", del[] = "Delete";
+		for (int shown = 1; shown <= 2; shown++) {	/* fullscreen: the picture alone; the view: and Delete */
+			Page pg;
+			memset(&pg, 0, sizeof pg);
+			memset(fb, 0, sizeof fb);
+			fb[0].text = empty; fb[0].x = p.x; fb[0].y = p.y; fb[0].w = p.w; fb[0].h = p.h;
+			fb[1].text = del; fb[1].x = d.x; fb[1].y = d.y; fb[1].w = d.w; fb[1].h = d.h;
+			pg.logo = LOGO_SPOT_NONE;
+			pg.focus = FOCUS_GEOMETRY;
+			pg.freeButtons = fb; pg.nFreeButtons = shown;
+			static Layout lay;
+			const char *nm = shown == 1 ? "Screenshot view, fullscreen" : "Screenshot view";
+			check(layoutPage(pg, kFont, lay) >= 0, "layoutPage accepts the page", nm);
+			linkFocus(pg, lay);
+			check(checkSymmetry(nm, pg, lay) == 0, "focus links are two-way", nm);
+			checkFocusGraph(pg, lay, nm);
+			checkFocusSense(pg, lay, nm);
+			if (shown == 2)
+				for (int i = 0; i < lay.n; i++)
+					if (lay.c[i].role == ROLE_FREE && lay.c[i].slot == 0) {
+						const int to = lay.c[i].link[DIR_RIGHT];
+						check(to >= 0 && lay.c[to].slot == 1, "Right on the picture goes to Delete", nm);
+					}
+		}
 	}
 	printf("shipped pages through the engine: %d checks\n", checks - before);
 }

@@ -77,7 +77,8 @@ public:
 		FRAME_SAVESTATES,
 		FRAME_STATESLOT,
 		FRAME_SHOTGRID,
-		FRAME_LAST = FRAME_SHOTGRID
+		FRAME_SHOTVIEW,
+		FRAME_LAST = FRAME_SHOTVIEW
 	};
 
 private:
@@ -102,6 +103,7 @@ private:
 	SaveStatesFrame *saveStatesFrame;
 	StateSlotFrame *stateSlotFrame;
 	ShotGridFrame *shotGridFrame;
+	ShotViewFrame *shotViewFrame;
 
 	/* Where focus goes on a Back: the button a screen was left by, and the submenu (tab) it
 	 * was left from. Set when the screen is left by a press; see enterFrame().

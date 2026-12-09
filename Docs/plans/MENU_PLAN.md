@@ -732,7 +732,26 @@ to Monty after each step):
    saved): page 1 of 2, the facts follow the focus, Take Screenshot puts the new one first (count 20 to 21), Turn
    to page 2 (10 tiles) and a second Turn stays, tile 11 to page 2 moves the focus to tile 9, the row scroll down
    (windows 4, 8, 12, then nothing) and back up, B to Current ISO on Screenshots, the grid again on page 1.
-5. The Screenshot view and fullscreen.
+5. The Screenshot view and fullscreen. *Done 2026-12-08 (`try/current-iso-design`).* `ShotViewFrame`
+   (`FRAME_SHOTVIEW`, in `ShotGridFrame.cpp`: it shares the grid's list and facts), A on a screenshot's tile. No
+   title, no logo, one focus. Two `Editor` buttons: the picture (plain, 468 x 358 at x 24, y 27; the picture 456 x
+   342 inset 6 on all four sides of the face) and Delete (112 x 50 at x 504, y 335: its bottom level with the
+   picture button's, 12 px right of it). Delete at the standard width (its text + 32) beside the picture inside the
+   strip's width leaves 456 x 342, not the 520 x 390 first guessed; the picture button is 27 px from the top and
+   from the strip. The facts strip as the grid's (Taken, Game, File, Size; title "Screenshot N"), no picture in
+   the cover's place. The PNG is decoded once (`cover_art_load_buf`) to one 512 x 384 RGB5A3 texture (393,216 B
+   MEM2) drawn at 456 x 342 and at 640 x 480; freed on a Turn, a Delete and on hide. A on the picture: fullscreen
+   (black under it for 16:9, nothing else drawn; Delete is hidden there, so A and the arrows do nothing); B leaves
+   fullscreen, then the view. Turn steps newer / older and wraps, in both modes. Delete asks "Delete screenshot
+   N?" (`askMessage`, Cancel the default), removes the PNG, `screenshot_thumb_forget`, lists again and shows the
+   one that took its place (the next older; the previous when it was the last; the grid on Take Screenshot when
+   none is left); focus stays on Delete. B to the grid (`SUBMENU_BACK`): the list read again, the window kept when
+   it still shows the screenshot (`shotGridTopFor`), focus on its tile. Host checks in `tests/menu_pages_test.cpp`
+   (4:3, equal gaps, Delete beside the bottom edge and wide enough, clear of the strip, the focus graph with and
+   without Delete, `shotGridTopFor` for 1..60 items). Dolphin walk `tests/state_pictures/spyro_shot_view.txt` (run
+   `shotview5`, 3 pads, 20 screenshots): the view on 20, Turn to 19 and back, fullscreen on 20 and Turn to 19 there,
+   B to the view on 19, Delete: Cancel keeps it, OK removes `SCUS94228_19.png` (19 PNGs left) and shows 18, B to the
+   grid with the focus on 18's tile (tile 2).
 
 **Cost.** One MEM2 texture per picture shown (24,576 B for a 128 x 96, about 614 KB for a 640 x 480 screenshot,
 one at a time); the grid holds up to 12 small ones.
