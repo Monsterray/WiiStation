@@ -134,11 +134,15 @@ ListView::ListView(Frame *owner, char *title, ItemFn item, PickFn pick, void *us
 		ctl[i] = control(i);
 		text[i] = emptyText;
 		const engine::Control &c = lay.c[ctl[i]];
-		button[i] = pool.button(engine::ROLE_FREE, -1, i, BTN_A_NRM, &text[i],
+		/* The rows (2 on) are BTN_STD with the plain art: the same picture as BTN_A_NRM, drawn as a 9-slice at
+		 * one texel to a pixel (Button.cpp drawSquare). Style A squeezed the 56 high texture into the 34 high
+		 * row, so the 1 px borders fell between pixels and came out faint or doubled row by row (issue #28). */
+		button[i] = pool.button(engine::ROLE_FREE, -1, i, i >= 2 ? BTN_STD : BTN_A_NRM, &text[i],
 		                        c.rect.x, c.rect.y, c.rect.w, c.rect.h, 0, back);
 		button[i]->setClickedCtx(click, this, i);
 		if (i >= 2)
 		{
+			button[i]->setPlain(true);
 			button[i]->setLabelMode(Button::LABEL_SCROLLONFOCUS);
 			button[i]->setNavData(this);
 			button[i]->setNavFunc(rowNav);		/* Left / Right turn the page (a frame's own hook calls it too) */
