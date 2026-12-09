@@ -269,8 +269,10 @@ unsigned autoinput_labend_vblank = 0;
 /* "shotbench <vblank> [fresh]": debug builds time loading a page of the screenshot grid then, once a boot
  * (StatePic.cpp shot_bench, perf.log "shotbench:" lines; called from perf_prof.c). fresh: the game's thumbnail
  * pack is deleted first, so the page is made from the PNGs again. */
+#ifdef PERF_PROF
 unsigned autoinput_shotbench_vbl = 0;
 int autoinput_shotbench_fresh = 0;
+#endif
 
 /* statetool_vblank, once per vblank: 1 when the game should stop for the menu now */
 int autoinput_menuopen_due(void)
@@ -468,6 +470,7 @@ void autoinput_load(void)
 				continue;
 			}
 			if (sscanf(line, "labend %u", &v) == 1) { autoinput_labend_vblank = v; continue; }
+#ifdef PERF_PROF
 			{
 				char word[8] = "";
 				if (sscanf(line, "shotbench %u %7s", &v, word) >= 1) {
@@ -476,6 +479,7 @@ void autoinput_load(void)
 					continue;
 				}
 			}
+#endif
 			if (sscanf(line, "achdump %u", &v) == 1) { statetool_achdump(v); continue; }
 			{
 				unsigned pad, fr;

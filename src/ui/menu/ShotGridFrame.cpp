@@ -70,9 +70,9 @@ static struct { int item; char title[FACT_LEN], val[STD_FACTS_N][FACT_LEN]; cons
 static const char *gameId(void) { return CdromId[0] ? CdromId : "noid"; }	/* as screenshot_save names them */
 static int itemCount(void) { return nShots + 1; }
 
-static void gridList(void)
+static void gridList(int rescan = 0)	/* rescan: the folder is listed again (PNGs copied onto the card by hand show) */
 {
-	nShots = screenshot_list(gameId(), nums, SHOTS_MAX, 0);
+	nShots = screenshot_list(gameId(), nums, SHOTS_MAX, rescan);
 	if (nShots < 0)
 		nShots = 0;
 }
@@ -236,7 +236,7 @@ static int viewIdx = -1;	/* the Screenshot view's screenshot: its index in nums[
 
 void ShotGridFrame::activateSubmenu(int submenu)
 {
-	gridList();		/* again on a back too: a Delete in the view made the list shorter */
+	gridList(submenu != SUBMENU_BACK);	/* again on a back too (a Delete in the view made the list shorter); a fresh entry rescans the folder */
 	tilesFree();
 	if (submenu != SUBMENU_BACK)
 	{
