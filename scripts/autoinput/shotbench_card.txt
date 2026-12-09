@@ -1,5 +1,11 @@
-# MENU_PLAN 3.4 step 3: shotbench.txt without the screenshots. Times a page of the screenshot grid from the 12 newest
-# PNGs already on the card (an earlier shotbench.txt run's), so a second build sees the same 12 files.
-#   python scripts/wii_run.py NAME --single scripts/autoinput/shotbench_card.txt --dol PATH
-shotbench 600
-labend 700
+# MENU_PLAN 3.4 step 3: times a page of the screenshot grid from the 12 newest screenshots of the running game already
+# on the card (an earlier shotbench.txt run's), then takes 3 new ones (their save time: perf.log "screenshot: saved").
+#   python scripts/wii_run.py NAME --single scripts/autoinput/shotbench_card.txt --dol PATH --set PadAutoAssign=1,ControllerType=0
+# fresh: the game's thumbnail pack is deleted first, so every run measures the same thing: "shotbench: list" makes it
+# from one listing of the folder, page pass 1 makes the 12 records from the PNGs and pass 2 reads them; the saves
+# then add theirs to the pack.
+shotbench 600 fresh
+gcpress 800 70
+gcpress 1000 70
+gcpress 1200 70
+labend 1400

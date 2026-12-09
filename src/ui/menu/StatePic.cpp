@@ -14,13 +14,13 @@ extern "C" {
 int StateSlotInfo(unsigned int slot, unsigned char *rgb, time_t *saved);	/* src/core/misc.c (misc.h) */
 #include "../../wii/mem2_manager.h"
 #include "../../wii/fileBrowser/recent_list.h"	/* recent_when: "today", "yesterday" or the date */
-#include "../../wii/screenshot.h"	/* screenshot_thumb_load: a screenshot's sidecar */
+#include "../../wii/screenshot.h"	/* screenshot_thumb_load, screenshot_thumbs: the thumbnail pack */
 }
 
 extern GXTexRegion texCacheRegionS[8];	/* GraphicsGX.cpp: the menu's texture cache region */
 
 enum { PIC_RGB = STATE_PIC_W * STATE_PIC_H * 3, PIC_TEX = STATE_PIC_W * STATE_PIC_H * 2 };
-static_assert(PIC_RGB == SHOT_THUMB_BYTES, "a screenshot's sidecar is a state picture");
+static_assert(PIC_RGB == SHOT_THUMB_BYTES, "a screenshot's thumbnail is a state picture");
 
 void statePicFree(StateSlot &s)
 {
@@ -108,6 +108,35 @@ int shotPicLoad(StateSlot &s, const char *path)
 	return got;
 }
 
+int shotPicLoadPage(StateSlot *s, const char *id, const unsigned short *nums, int n, unsigned char *how)
+{
+	enum { PAGE_MAX = 64 };
+	unsigned char *pic[PAGE_MAX] = {}, hw[PAGE_MAX] = {};
+	int got = 0;
+	if (n < 1 || n > PAGE_MAX)
+		return 0;
+	for (int i = 0; i < n; i++)
+	{
+		statePicFree(s[i]);
+		s[i].read = true;
+		if (how)
+			how[i] = 0;
+	}
+	unsigned char *buf = (unsigned char *)_mem2_memalign(32, (size_t)n * PIC_RGB);	/* aligned: the card reads into it */
+	if (!buf)
+		return 0;
+	screenshot_thumbs(id, nums, n, buf, pic, hw);
+	for (int i = 0; i < n; i++)
+		if (pic[i] && rgbToSlot(s[i], pic[i]))
+		{
+			got++;
+			if (how)
+				how[i] = hw[i];
+		}
+	_mem2_free(buf);
+	return got;
+}
+
 void statePicDraw(menu::Graphics &gfx, StateSlot &s, int x, int y, int w, int h)
 {
 	menu::glue::fill(gfx, x - 1, y - 1, w + 2, h + 2, MC_MID_GREY);
@@ -126,33 +155,24 @@ void statePicDraw(menu::Graphics &gfx, StateSlot &s, int x, int y, int w, int h)
 
 #ifdef PERF_PROF
 /* The probe "shotbench <vblank>" (input script, debug builds; perf_prof.c calls it once): how long a page of
- * the screenshot grid (MENU_PLAN 3.4, 12 tiles of 128 x 96) takes to load. The 12 newest PNGs of the screenshots
- * folder: through shotPicLoad twice (pass 1 makes missing sidecars, pass 2 reads them), then each PNG read, decoded
- * and boxed down to a 128 x 96 texture as cover_art_load_buf does it (the way without sidecars). perf.log gets one
- * "shotbench:" line per file and a total per pass. */
-#include <dirent.h>
+ * the screenshot grid (MENU_PLAN 3.4, 12 tiles of 128 x 96) takes to load, for the running game (CdromId).
+ * perf.log "shotbench:" lines: the list from the thumbnail pack (made from one folder listing when there is none),
+ * a page through shotPicLoadPage twice (pass 1 makes the records the pack lacks, pass 2 reads them), the same 12
+ * one by one through shotPicLoad (an open of the pack each), a list with rescan (the folder listed again), then
+ * each PNG read, decoded and boxed down to a 128 x 96 texture as cover_art_load_buf does it (the way without a
+ * pack). */
 #include <sys/stat.h>
-#include <cstring>
-#include <strings.h>
-#include <cstdlib>
 #include <ogc/lwp_watchdog.h>	/* gettime, diff_ticks, ticks_to_microsecs */
 extern "C" {
 #include "../../wii/ws_paths.h"
 #include "../../wii/ws_file.h"
 #include "../../wii/perf_prof.h"
 #include "../../features/cover_art/cover_art.h"
+extern char CdromId[10];
+extern int autoinput_shotbench_fresh;	/* PadWiiSX.c: "shotbench <vblank> fresh" */
 }
 
 enum { BENCH_N = 12 };
-struct BenchShot { char name[64]; long mtime; };
-
-static int benchNewest(const void *a, const void *b)
-{
-	const BenchShot *x = (const BenchShot *)a, *y = (const BenchShot *)b;
-	if (x->mtime != y->mtime)
-		return x->mtime < y->mtime ? 1 : -1;
-	return strcmp(y->name, x->name);
-}
 
 static unsigned long long benchUs(u64 t0, u64 t1) { return ticks_to_microsecs(diff_ticks(t0, t1)); }
 
@@ -161,56 +181,58 @@ extern "C" void shot_bench(void)
 	FILE *lf = perf_log_open();
 	if (!lf)
 		return;
-	BenchShot *all = (BenchShot *)_mem2_malloc(1024 * sizeof(BenchShot));
-	int n = 0;
+	const char *id = CdromId[0] ? CdromId : "noid";
+	char pak[128];
+	struct stat st;
+	const bool named = ws_pathf(pak, sizeof pak, WS_SCREENSHOT_THUMBS "/%s.pak", id);
+	if (named && autoinput_shotbench_fresh)	/* "shotbench <vblank> fresh": made from the PNGs again */
+		remove(pak);
+	const bool had = named && !stat(pak, &st);
+	unsigned short nums[BENCH_N];
 	u64 t0 = gettime();
-	DIR *d = all ? opendir(WS_SCREENSHOTS) : NULL;
-	struct dirent *e;
-	while (d && n < 1024 && (e = readdir(d)) != NULL)
-	{
-		size_t l = strlen(e->d_name);
-		struct stat st;
-		char path[128];
-		if (l < 5 || l >= sizeof all[0].name || strcasecmp(e->d_name + l - 4, ".png"))
-			continue;
-		if (!ws_pathf(path, sizeof path, WS_SCREENSHOTS "/%s", e->d_name) || stat(path, &st))
-			continue;
-		snprintf(all[n].name, sizeof all[n].name, "%s", e->d_name);
-		all[n++].mtime = (long)st.st_mtime;
-	}
-	if (d)
-		closedir(d);
-	u64 t1 = gettime();
-	if (n > 1)
-		qsort(all, n, sizeof *all, benchNewest);
-	const int k = n < BENCH_N ? n : BENCH_N;
-	fprintf(lf, "shotbench: list pngs=%d page=%d us=%llu (readdir + stat of every PNG)\n", n, k, benchUs(t0, t1));
+	const int k = screenshot_list(id, nums, BENCH_N, 0);
+	fprintf(lf, "shotbench: list id=%s page=%d fresh=%d pack_before=%d us=%llu (from the pack; no pack: one folder listing)\n",
+	        id, k, autoinput_shotbench_fresh, had ? (int)st.st_size : -1, benchUs(t0, gettime()));
 
-	/* The grid's path (shotPicLoad), twice: pass 1 makes the sidecars the screenshots lack (how=2), pass 2
-	 * reads them (how=1). The 12 textures stay until the pass ends, as a page does. */
+	/* The grid's path (shotPicLoadPage), twice: pass 1 makes the records the pack lacks (how=2), pass 2 reads them
+	 * (how=1). The 12 textures stay until the pass ends, as a page does. */
 	for (int pass = 1; pass <= 2; pass++)
 	{
 		StateSlot tile[BENCH_N] = {};
+		unsigned char how[BENCH_N] = {};
+		u64 a = gettime();
+		const int got = shotPicLoadPage(tile, id, nums, k, how);
+		const unsigned long long us = benchUs(a, gettime());
+		int made = 0, read = 0;
+		for (int i = 0; i < k; i++)
+			made += how[i] == 2, read += how[i] == 1;
+		for (int i = 0; i < k; i++)
+			statePicFree(tile[i]);
+		fprintf(lf, "shotbench: page pass=%d n=%d got=%d read=%d made=%d us=%llu\n", pass, k, got, read, made, us);
+	}
+	{	/* one at a time, as shotPicLoad: an open of the pack per tile */
+		StateSlot tile[BENCH_N] = {};
 		unsigned long long sum = 0, lo = ~0ULL, hi = 0;
-		int made = 0;
+		int read = 0;
 		for (int i = 0; i < k; i++)
 		{
 			char path[128];
-			ws_pathf(path, sizeof path, WS_SCREENSHOTS "/%s", all[i].name);
+			ws_pathf(path, sizeof path, WS_SCREENSHOTS "/%s_%u.png", id, (unsigned)nums[i]);
 			u64 a = gettime();
-			const int how = shotPicLoad(tile[i], path);
+			read += shotPicLoad(tile[i], path) == 1;
 			const unsigned long long us = benchUs(a, gettime());
 			sum += us;
-			made += how == 2;
 			if (us < lo) lo = us;
 			if (us > hi) hi = us;
-			fprintf(lf, "shotbench: thumb pass=%d %2d %s how=%d us=%llu\n", pass, i, all[i].name, how, us);
 		}
 		for (int i = 0; i < k; i++)
 			statePicFree(tile[i]);
-		fprintf(lf, "shotbench: thumb pass=%d total n=%d made=%d us=%llu min_us=%llu max_us=%llu\n", pass, k, made, sum,
-		        k ? lo : 0, hi);
+		fprintf(lf, "shotbench: single n=%d read=%d us=%llu min_us=%llu max_us=%llu\n", k, read, sum, k ? lo : 0, hi);
 	}
+	t0 = gettime();
+	const int k2 = screenshot_list(id, nums, BENCH_N, 1);
+	fprintf(lf, "shotbench: list rescan page=%d us=%llu (one readdir of the folder, no stat) pack_bytes=%d\n", k2,
+	        benchUs(t0, gettime()), named && !stat(pak, &st) ? (int)st.st_size : -1);
 
 	/* Before (today's path): the PNG read, decoded by stb_image and boxed down to RGB5A3 (cover_art_load_buf) */
 	void *tex[BENCH_N] = {};
@@ -220,7 +242,7 @@ extern "C" void shot_bench(void)
 		char path[128];
 		size_t len = 0;
 		GXTexObj obj;
-		ws_pathf(path, sizeof path, WS_SCREENSHOTS "/%s", all[i].name);
+		ws_pathf(path, sizeof path, WS_SCREENSHOTS "/%s_%u.png", id, (unsigned)nums[i]);
 		u64 a = gettime();
 		uint8_t *file = (uint8_t *)ws_file_read(path, 17, 4 * 1024 * 1024, &len, WS_FILE_MEM2);
 		u64 b = gettime();
@@ -241,16 +263,14 @@ extern "C" void shot_bench(void)
 		rsum += benchUs(a, b);
 		if (us < lo) lo = us;
 		if (us > hi) hi = us;
-		fprintf(lf, "shotbench: png %2d %s ok=%d bytes=%u read_us=%llu decode_us=%llu us=%llu\n", i, all[i].name, ok,
-		        (unsigned)len, benchUs(a, b), benchUs(b, c), us);
+		fprintf(lf, "shotbench: png %2d %s_%u ok=%d bytes=%u read_us=%llu decode_us=%llu us=%llu\n", i, id,
+		        (unsigned)nums[i], ok, (unsigned)len, benchUs(a, b), benchUs(b, c), us);
 	}
 	for (int i = 0; i < k; i++)
 		if (tex[i])
 			_mem2_free(tex[i]);
 	fprintf(lf, "shotbench: png total n=%d us=%llu read_us=%llu min_us=%llu max_us=%llu\n", k, sum, rsum,
 	        k ? lo : 0, hi);
-	if (all)
-		_mem2_free(all);
 	perf_log_close(lf);
 }
 #endif

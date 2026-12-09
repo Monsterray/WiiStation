@@ -59,6 +59,7 @@ extern "C" {
 /* SD-only folders ------------------------------------------------------------------------ */
 
 #define WS_SCREENSHOTS       WS_ROOT "screenshots"
+#define WS_SCREENSHOT_THUMBS WS_SCREENSHOTS "/thumbs"  /* one thumbnail pack per game: <CdromId>.pak (shot_pack.h) */
 #define WS_STATES_DIR        WS_ROOT "states/"        /* scripted test runs only (statetool.cpp); not in a release */
 
 /* Achievements: sd:/wiistation/achievements/ */

@@ -2,8 +2,9 @@
  * WiiStation - screenshot.c
  *
  * Saves the picture the PlayStation shows as a PNG file. The file goes to
- * sd:/wiistation/screenshots/<CdromId>_<n>.png, where n is the lowest free number, and its 128 x 96
- * thumbnail beside it as <CdromId>_<n>.thumb (the sidecar, screenshot.h), for the menu's screenshot grid.
+ * sd:/wiistation/screenshots/<CdromId>_<n>.png, n the game's next number, and its 128 x 96 thumbnail into
+ * the game's pack, screenshots/thumbs/<CdromId>.pak (shot_pack.h), for the menu's screenshot grid. The pack
+ * also keeps the next number, so a save opens no other screenshot (issue #22).
  *
  * Two ways to take one:
  *  - The Screenshot button on the Current ROM page calls screenshot_save() from the menu.
@@ -19,7 +20,9 @@
 
 #include <stdio.h>
 #include <string.h>
-#include <strings.h>   /* strcasecmp */
+#include <errno.h>
+#include <fcntl.h>     /* open: O_EXCL, a new file only */
+#include <unistd.h>    /* close */
 #include <sys/stat.h>
 #include <gccore.h>
 #include <ogc/lwp_watchdog.h>
@@ -31,7 +34,8 @@
 #include "ws_paths.h"   /* WS_SCREENSHOTS */
 #include "ws_file.h"    /* ws_mkdirs */
 #include "perf_prof.h"   /* perf_log_open: perf.log, or the play build's play.log */
-#include "../features/cover_art/cover_art.h"   /* cover_art_decode_rgb: a sidecar made from the PNG */
+#include "shot_pack.h"   /* the thumbnail pack */
+#include "../features/cover_art/cover_art.h"   /* cover_art_decode_rgb: a thumbnail made from the PNG */
 
 #define SHOT_DIR WS_SCREENSHOTS
 
@@ -280,60 +284,146 @@ int screenshot_thumb(unsigned char *rgb)
 	return 0;
 }
 
-int screenshot_thumb_path(const char *png, char *out, unsigned size)
+/* The pack of game id, its file open (made from one listing of the screenshots folder when it is missing or
+ * damaged; pf->f stays NULL when the card takes no file: then nothing is kept). *built (when not NULL) is 1 when
+ * the folder was listed. NULL: no memory. Ends with shot_pack_end. */
+static ShotPackFile *shot_pack_begin(const char *id, int *built)
 {
-	size_t l = strlen(png);
-	if (l >= 4 && !strcasecmp(png + l - 4, ".png"))
-		l -= 4;
-	if (l + sizeof SHOT_THUMB_EXT > size)
-		return -1;
-	memcpy(out, png, l);
-	memcpy(out + l, SHOT_THUMB_EXT, sizeof SHOT_THUMB_EXT);
-	return 0;
+	char path[128];
+	ShotPackFile *pf = _mem2_memalign(32, sizeof *pf);
+	if (built)
+		*built = 0;
+	if (!pf)
+		return NULL;
+	pf->f = NULL;
+	if (!ws_pathf(path, sizeof path, WS_SCREENSHOT_THUMBS "/%s.pak", id)) {
+		shot_pack_init(&pf->p);
+		return pf;
+	}
+	if (shot_pack_open(pf, path))
+		return pf;
+	shot_pack_scan(pf, SHOT_DIR, id);   /* no folder yet: an empty pack */
+	if (built)
+		*built = 1;
+	ws_mkdirs(WS_SCREENSHOT_THUMBS "/");
+	shot_pack_create(pf, path);
+	return pf;
 }
 
-/* rgb (SHOT_THUMB_BYTES) as png's sidecar. A write that fails leaves no sidecar, so no older one stays behind. */
-static int shot_thumb_write(const char *png, const unsigned char *rgb)
+static void shot_pack_end(ShotPackFile *pf)
 {
-	char p[128];
-	FILE *f;
-	int ok;
-	if (screenshot_thumb_path(png, p, sizeof p) || !(f = fopen(p, "wb")))
+	if (pf) {
+		shot_pack_close(pf);
+		_mem2_free(pf);
+	}
+}
+
+/* "<id>_<n>.png" (path or name) into id (size bytes) and n. 0, or -1 when it is no such name. */
+static int shot_split(const char *png, char *id, unsigned size, unsigned *n)
+{
+	const char *name = strrchr(png, '/'), *us;
+	size_t l;
+	name = name ? name + 1 : png;
+	if ((us = strrchr(name, '_')) == NULL || (l = (size_t)(us - name)) == 0 || l >= size)
 		return -1;
-	ok = fwrite(rgb, 1, SHOT_THUMB_BYTES, f) == SHOT_THUMB_BYTES;
-	ok = (fclose(f) == 0) && ok;
+	memcpy(id, name, l);
+	id[l] = 0;
+	return (*n = shot_name_num(name, id)) ? 0 : -1;
+}
+
+/* Screenshot n of game id decoded from its PNG and boxed down to the thumbnail. 1, or 0 (no such PNG, damaged) */
+static int shot_thumb_from_png(const char *id, unsigned n, unsigned char *rgb)
+{
+	char path[128];
+	unsigned char *file;
+	size_t len;
+	unsigned i;
+	int ok;
+	if (!ws_pathf(path, sizeof path, SHOT_DIR "/%s_%u.png", id, n) ||
+	    (file = ws_file_read(path, 17, 4 * 1024 * 1024, &len, WS_FILE_MEM2)) == NULL)
+		return 0;
+	ok = cover_art_decode_rgb(file, len, rgb, SHOT_THUMB_W, SHOT_THUMB_H);
+	_mem2_free(file);
 	if (!ok)
-		remove(p);
-	return ok ? 0 : -1;
+		return 0;
+	for (i = 0; i < SHOT_THUMB_BYTES; i++)	/* 5 bits a channel, as screenshot_save makes it */
+		rgb[i] = c5(rgb[i] >> 3);
+	return 1;
+}
+
+int screenshot_thumbs(const char *id, const unsigned short *nums, int n, unsigned char *buf, unsigned char **pic,
+                      unsigned char *how)
+{
+	ShotPackFile *pf;
+	int i, s = 0, got;
+	if (!id || !*id || !nums || n < 1 || n > (int)SHOT_PACK_PAGE || !buf || !pic || !how)
+		return 0;
+	if ((pf = shot_pack_begin(id, NULL)) == NULL) {
+		for (i = 0; i < n; i++)
+			pic[i] = NULL, how[i] = 0;
+		return 0;
+	}
+	got = shot_pack_read(pf, nums, n, buf, pic);
+	for (i = 0; i < n; i++) {
+		unsigned char *rgb;
+		int j;
+		how[i] = pic[i] ? 1 : 0;
+		if (pic[i])
+			continue;
+		for (;; s++) {   /* a place in buf no thumbnail holds */
+			rgb = buf + (size_t)s * SHOT_THUMB_BYTES;
+			for (j = 0; j < n && pic[j] != rgb; j++)
+				;
+			if (j == n)
+				break;
+		}
+		if (shot_thumb_from_png(id, nums[i], rgb)) {   /* made once, then kept in the pack */
+			pic[i] = rgb;
+			how[i] = 2;
+			got++;
+			shot_pack_put(pf, nums[i], rgb);
+		}
+	}
+	shot_pack_end(pf);
+	return got;
 }
 
 int screenshot_thumb_load(const char *png, unsigned char *rgb)
 {
-	char p[128];
-	FILE *f;
-	unsigned char *file;
-	size_t n;
-	unsigned i;
-	int ok;
-	if (!png || !rgb || screenshot_thumb_path(png, p, sizeof p))
+	char id[32];
+	unsigned short n;
+	unsigned num;
+	unsigned char *pic, how = 0;
+	if (!png || !rgb || shot_split(png, id, sizeof id, &num))
 		return 0;
-	if ((f = fopen(p, "rb")) != NULL) {
-		ok = fread(rgb, 1, SHOT_THUMB_BYTES, f) == SHOT_THUMB_BYTES && fgetc(f) == EOF;
-		fclose(f);
-		if (ok)
-			return 1;
-	}
-	file = ws_file_read(png, 17, 4 * 1024 * 1024, &n, WS_FILE_MEM2);
-	if (!file)
+	n = (unsigned short)num;
+	return screenshot_thumbs(id, &n, 1, rgb, &pic, &how) ? how : 0;
+}
+
+int screenshot_list(const char *id, unsigned short *nums, int max, int rescan)
+{
+	int built, n = 0;
+	ShotPackFile *pf;
+	if (!id || !*id || !nums || max < 1 || (pf = shot_pack_begin(id, &built)) == NULL)
 		return 0;
-	ok = cover_art_decode_rgb(file, n, rgb, SHOT_THUMB_W, SHOT_THUMB_H);
-	_mem2_free(file);
-	if (!ok)
+	if (rescan && !built)
+		shot_pack_scan(pf, SHOT_DIR, id);
+	n = shot_pack_newest(&pf->p, nums, max);
+	shot_pack_end(pf);
+	return n;
+}
+
+int screenshot_thumb_forget(const char *png)
+{
+	char id[32];
+	unsigned num;
+	int gone;
+	ShotPackFile *pf;
+	if (!png || shot_split(png, id, sizeof id, &num) || (pf = shot_pack_begin(id, NULL)) == NULL)
 		return 0;
-	for (i = 0; i < SHOT_THUMB_BYTES; i++)	/* 5 bits a channel, as screenshot_save writes it */
-		rgb[i] = c5(rgb[i] >> 3);
-	shot_thumb_write(png, rgb);
-	return 2;
+	gone = shot_pack_remove(&pf->p, num);
+	shot_pack_end(pf);
+	return gone;
 }
 
 /* A PNG file made in one buffer around a deflate stream: buf holds the stream (idat_len bytes)
@@ -380,7 +470,8 @@ int screenshot_save(char *name, unsigned size)
 	char file[40], path[96];
 	const char *id;
 	FILE *f;
-	int ok = 0, thumb = -1, sync[4] = { 0, 0, 0, 0 };
+	int ok = 0, thumb = -1, fd = -1, built = 0, sync[4] = { 0, 0, 0, 0 };
+	ShotPackFile *pf = NULL;
 	unsigned flat = 0, waited = shot_waited_last;
 	unsigned long flatcol = 0;
 	u64 t0 = gettime();
@@ -408,23 +499,25 @@ int screenshot_save(char *name, unsigned size)
 	if (compress2(out, &outlen, raw, rawlen, Z_BEST_SPEED) != Z_OK)
 		goto done;
 
-	/* The lowest free number for this game, so no file is overwritten */
+	/* The game's next number from its pack (issue #22: no probing of _1, _2, ...). O_EXCL never overwrites a
+	 * file: a PNG the pack did not know (copied onto the card) is listed and the number after it tried. */
 	id = CdromId[0] ? CdromId : "noid";
 	ws_mkdirs(SHOT_DIR "/");
-	for (n = 1; n < 10000; n++) {
-		FILE *probe;
-
+	pf = shot_pack_begin(id, &built);
+	for (n = pf ? pf->p.next : 1; n <= SHOT_PACK_NUM_MAX; n++) {
 		sprintf(file, "%s_%u.png", id, n);
 		if (!ws_pathf(path, sizeof path, SHOT_DIR "/%s", file))
 			break;
-		probe = fopen(path, "rb");
-		if (!probe)
+		if ((fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_TRUNC, 0666)) >= 0 || errno != EEXIST)
 			break;
-		fclose(probe);
+		if (pf)
+			shot_pack_add(&pf->p, n);
 	}
-	f = fopen(path, "wb");
-	if (!f)
+	if (fd < 0 || (f = fdopen(fd, "wb")) == NULL) {
+		if (fd >= 0)
+			close(fd);
 		goto done;
+	}
 	be32(ihdr, w);
 	be32(ihdr + 4, h);
 	ihdr[8] = 8;	/* bit depth */
@@ -439,18 +532,21 @@ int screenshot_save(char *name, unsigned size)
 		remove(path);
 	if (ok && name && size)
 		snprintf(name, size, "%s", file);
-	if (ok) {	/* the grid's tile (screenshot.h): the same VRAM, already synced, boxed down; reuses the raw rows */
+	if (ok && pf) {	/* the grid's tile into the pack: the same VRAM, already synced, boxed down; reuses the raw rows */
 		unsigned char *rgb = rawlen >= SHOT_THUMB_BYTES ? raw : _mem2_malloc(SHOT_THUMB_BYTES);
-		thumb = rgb ? 0 : -1;
 		if (rgb) {
 			shot_thumb_rows(rgb, sx, sy, w, h, rgb24);
-			thumb = shot_thumb_write(path, rgb);
+			thumb = shot_pack_put(pf, n, rgb);
 			if (rgb != raw)
 				_mem2_free(rgb);
 		}
 	}
 
 done:
+	if (pf && shot_pack_close(pf))
+		thumb = -1;
+	if (pf)
+		_mem2_free(pf);
 	_mem2_free(buf);
 	{
 		/* One line in perf.log: the file and what the save cost in emulator time */
@@ -459,10 +555,10 @@ done:
 		if (lf) {
 			/* vbl=: a screenshot taken while a movie is recorded marks a moment to look at
 			 * (scripts/marks.py: the frame, a box drawn on it, a trace of that box) */
-			fprintf(lf, "screenshot: %s %s %ux%u at %u,%u %llu ms vbl=%u thumb=%s\n", ok ? "saved" : "FAILED",
+			fprintf(lf, "screenshot: %s %s %ux%u at %u,%u %llu ms vbl=%u thumb=%s pack=%s\n", ok ? "saved" : "FAILED",
 			        ok ? file : "-", w, h, sx, sy,
 			        (unsigned long long)ticks_to_millisecs(diff_ticks(t0, gettime())), frame_counter,
-			        !ok ? "-" : thumb ? "FAILED" : "saved");
+			        !ok ? "-" : thumb ? "FAILED" : "saved", !pf ? "none" : built ? "listed" : "read");
 			/* what the picture came from (OpenGX: tiles the renderer had drawn and not yet copied
 			 * into VRAM, tiles it could not copy, whether it keeps snapshots) and how flat it is: a
 			 * screenshot that is one colour with stale=0 or missed>0 was not synced */

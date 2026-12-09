@@ -660,9 +660,10 @@ from what the framework has; where it has nothing, one small shared piece is add
    are real size, 128 x 96, 4 across by 3 down (12 a page); tile 0 is "Take Screenshot" (`Func_Screenshot`, then
    the grid refreshes), the rest are the files newest first. A `NavFunc` on the first and last tile row scrolls a
    row (the explorer's precedent); Turn moves a page of 12. The facts strip shows the focused tile's details.
-   Thumbnails come from a sidecar: `screenshot_save` also writes the 128 x 96 picture it already box-averages
-   (`screenshot_thumb`) next to the PNG, and a screenshot without one gets it the first time it is shown (one PNG
-   decode, once). The tile texture is the same code as the state picture (below).
+   Thumbnails come from the game's thumbnail pack: `screenshot_save` also writes the 128 x 96 picture it already
+   box-averages (`screenshot_thumb`) into it, and a screenshot without one gets it the first time it is shown (one
+   PNG decode, once). The list of tiles is `screenshot_list` (the pack's index, no folder listing), a page of 12 is
+   one `shotPicLoadPage`. The tile texture is the same code as the state picture (below).
 5. *Screenshot view.* A new frame: no title, the picture 4:3 as large as the bands allow (about 520 x 390, y 14 to
    404), the details in the facts strip (`factsLayout`: file name, date, size, the game). The PNG is decoded once
    (`cover_art_load`) to one MEM2 texture that serves both sizes. The picture is one `Editor` button: A makes it
@@ -687,11 +688,29 @@ to Monty after each step):
 1. The Current ISO table, the shared pieces, the picture, the caption; Turn flips slots. Host test:
    `checkLayout` plus one line that no other button enters the picture rectangle.
 2. The Slot view and `StateDelete`. *Done 2026-12-08 (`try/current-iso-design`).*
-3. Sidecar thumbnails in `screenshot_save`. *Done 2026-12-08 (`try/current-iso-design`):* `<name>.thumb`, 36,864 B of
-   raw RGB (screenshot.h); `shotPicLoad` (StatePic) loads a tile and makes a missing sidecar once. Bench Wii, a page of 12
-   (`shotbench`, `scripts/autoinput/shotbench.txt`): PNGs 49-72 ms each, 676 ms; first pass making sidecars 1,422 ms;
-   from sidecars 24-26 ms each, 298 ms. For step 4: listing the folder with a stat per file took 1.3 s (421 PNGs), and
-   each open in that folder costs about 16 ms, so the grid should list without a stat per file.
+3. Thumbnails in `screenshot_save`. *Done 2026-12-08 (`try/current-iso-design`).* First a sidecar per screenshot
+   (`<name>.thumb`, e03e420a); then, because each open in a folder of 421 PNGs costs 16-25 ms on the Wii, **one pack
+   per game**: `screenshots/thumbs/<CdromId>.pak` (`src/wii/shot_pack.h`). An 8 KB header (magic, version, count, the
+   next screenshot number, record slots, an FNV check) lists up to 1,022 screenshot numbers, each with its record
+   slot and the record's FNV sum; then fixed 36,864 B records (the state picture's 128 x 96 RGB, 72 sectors each).
+   A missing or damaged pack is made again from one listing of the folder (no stat); a file cut short keeps its
+   whole records; a record whose sum is wrong is made again from its PNG; a deleted screenshot's slot is reused
+   (`screenshot_thumb_forget`, for step 5). `screenshot_list` gives the numbers newest first (`rescan` lists the
+   folder again for PNGs copied by hand), `shotPicLoadPage` (StatePic) loads a page in one open with one read per
+   run of consecutive records, `shotPicLoad` one tile. The next number comes from the pack and the PNG is made with
+   `O_EXCL`, so a save opens no other screenshot (issue #22). Host test `tests/shot_pack_test.c`; Dolphin: the 14
+   records of a run (12 made from PNGs, 2 from VRAM) equal the PNGs' box averages byte for byte
+   (`scripts/shot_pack_check.py`).
+   Bench Wii, the same 12 Spyro screenshots (`shotbench <vblank> fresh`, `scripts/autoinput/shotbench_card.txt`):
+
+   | A page of 12 | PNGs | Sidecars | Pack |
+   |---|---|---|---|
+   | first time (thumbnails made) | 676 ms | 1,422 ms | 947 ms, plus 138 ms to make the pack from the folder |
+   | after | 676 ms | 298 ms | **72 ms** (one tile alone: 27-31 ms) |
+
+   A new screenshot (the 25th to 27th of the game) saves in 156-169 ms, flat; the old number search took 160 ms for
+   the 13th and 356 ms for the 24th. Listing the folder again (`rescan`): 40 ms for 421 PNGs (no stat; with a
+   stat per file 1.3 s).
 4. The grid.
 5. The Screenshot view and fullscreen.
 

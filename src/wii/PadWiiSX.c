@@ -266,9 +266,11 @@ static unsigned menuopen_page, menuopen_fired;   /* fired: the vblank of the lin
  * game stops and the run reports and goes back to HBC (GamecubeMain.cpp lab_game_exit). Plain data, so the reload
  * of the script when a menu resumes the game finds it again. */
 unsigned autoinput_labend_vblank = 0;
-/* "shotbench <vblank>": debug builds time loading a page of the screenshot grid then, once a boot
- * (StatePic.cpp shot_bench, perf.log "shotbench:" lines; called from perf_prof.c). */
+/* "shotbench <vblank> [fresh]": debug builds time loading a page of the screenshot grid then, once a boot
+ * (StatePic.cpp shot_bench, perf.log "shotbench:" lines; called from perf_prof.c). fresh: the game's thumbnail
+ * pack is deleted first, so the page is made from the PNGs again. */
 unsigned autoinput_shotbench_vbl = 0;
+int autoinput_shotbench_fresh = 0;
 
 /* statetool_vblank, once per vblank: 1 when the game should stop for the menu now */
 int autoinput_menuopen_due(void)
@@ -466,7 +468,14 @@ void autoinput_load(void)
 				continue;
 			}
 			if (sscanf(line, "labend %u", &v) == 1) { autoinput_labend_vblank = v; continue; }
-			if (sscanf(line, "shotbench %u", &v) == 1) { autoinput_shotbench_vbl = v; continue; }
+			{
+				char word[8] = "";
+				if (sscanf(line, "shotbench %u %7s", &v, word) >= 1) {
+					autoinput_shotbench_vbl = v;
+					autoinput_shotbench_fresh = !strcmp(word, "fresh");
+					continue;
+				}
+			}
 			if (sscanf(line, "achdump %u", &v) == 1) { statetool_achdump(v); continue; }
 			{
 				unsigned pad, fr;

@@ -149,6 +149,13 @@ t_cover_art() {
 	else echo "SKIP cover_art on the real covers: no ${GAME_LIBRARY:+$pack/}index.txt${GAME_LIBRARY:- (GAME_LIBRARY not set)}"; "$d/t"; fi
 }
 
+# The screenshot thumbnail pack (src/wii/shot_pack.c): names, the index, the header's checks, a file cut short, a
+# damaged record, slot reuse and the folder listing, on files in a scratch folder.
+t_shot_pack() {
+	"$cc" $CF -I"$root/tests/host/shim" -o "$d/t" "$root/tests/shot_pack_test.c" "$root/src/wii/shot_pack.c" || nobuild
+	mkdir "$d/w" && "$d/t" "$d/w"
+}
+
 # The serial reader (names, BOOT lines, every image layout, cue/toc/ccd/mds/m3u, PBP DISC_ID).
 t_disc_serial() {
 	"$cc" $CF -o "$d/t" "$root/tests/disc_serial_test.c" \
@@ -478,7 +485,7 @@ t_cheats() {
 SUITES="text_fit wide_text menu_engine menu_pages menu_colors explorer_info recent_list ws_file bios_pick mcd_io ws_paths button_files cover_index
 disc_serial cd_boot cd_formats focus_marks seats pointer_art next_disc m3u cdimg_util cdimg_util_posix psx_analog
 psx_trigger hid_layout sub_cache smb_cache config_parse players_recent dither gte_divider gte_fuzz texinval xa_zigzag
-clut_key cover_art resample menu_text_center disc_serial_py release_skeleton container_ab cheats"
+clut_key cover_art shot_pack resample menu_text_center disc_serial_py release_skeleton container_ab cheats"
 [ $# -gt 0 ] && SUITES="$*"
 
 ms() { echo $(( $(date +%s%N) / 1000000 )); }

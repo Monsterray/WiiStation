@@ -1,8 +1,10 @@
 # MENU_PLAN 3.4 step 3: how long a page of the screenshot grid (12 tiles of 128 x 96) takes to load on a Wii.
 #   python scripts/wii_run.py NAME --single scripts/autoinput/shotbench.txt --dol PATH --set PadAutoAssign=1,ControllerType=0
 # Spyro (the default --boot). 12 screenshots first (gcpress 70 = L+R+Z, the default combination of a GameCube pad),
-# then "shotbench" (debug builds) times the 12 newest PNGs of sd:/wiistation/screenshots: perf.log "shotbench:" lines.
-# shotbench_card.txt is the same without the screenshots: it times the 12 already on the card (an earlier run's).
+# then "shotbench ... fresh" (debug builds) deletes the game's thumbnail pack (sd:/wiistation/screenshots/thumbs/
+# <id>.pak) and times a page of the 12 newest: made again from the PNGs, then read. perf.log "shotbench:" lines.
+# Then 2 more screenshots, whose thumbnails come from VRAM: at the end the pack holds both kinds
+# (scripts/shot_pack_check.py compares each record with its PNG). shotbench_card.txt times the 12 already on the card.
 gcpress 900 70
 gcpress 1100 70
 gcpress 1300 70
@@ -15,5 +17,7 @@ gcpress 2500 70
 gcpress 2700 70
 gcpress 2900 70
 gcpress 3100 70
-shotbench 3300
-labend 3400
+shotbench 3300 fresh
+gcpress 3500 70
+gcpress 3700 70
+labend 3900
