@@ -798,6 +798,11 @@ abcheck)
 			[ -z "$w" ] || stampwhy="${stampwhy:+$stampwhy; }$w"
 		done
 	fi
+	# The HTTPS stack (build_ogc3/deps/ra_https) is ignored by git, so the stamps cannot see it: two DOLs with equal stamps can still be
+	# two configurations (GitHub issue #3). Said now; the result line below refuses PROVEN for it (with the cov references too).
+	if hw=$("$PYTHON" "$REPO/scripts/srctree.py" https "$bdol" "$ndol"); then :; else
+		[ -z "$hw" ] || echo "abcheck: note: $hw" >&2
+	fi
 	# abc_cov_make REVFULL SIDE: print the cov.json of the reference for REVFULL in $COV_LIB, making it when it is not there (the same
 	# maker for BASE and NEW: cov_ref_make); progress on stderr, 1 on failure
 	# The lock ($COV_LIB/.making) is taken BEFORE the worktree is created or checked out (audit 6: a refused second abcheck used to
@@ -826,6 +831,11 @@ abcheck)
 				if [ -z "${WSX_NO_WT_SCOPE:-}" ] && [ -f "$wts" ]; then "$PYTHON" -I "$wts" "$w" >&2 || true; fi
 			fi
 			git -C "$w" checkout -q --detach "$rfull" >&2 || return 1
+			# the HTTPS stack is ignored by git: without this copy the reference is built without it while the gate DOLs (built in
+			# $REPO) have it (issue #3); the same copy build.sh makes into its mirror
+			if [ -d "$REPO/build_ogc3/deps/ra_https" ]; then
+				mkdir -p "$w/build_ogc3/deps" && cp -rpu "$REPO/build_ogc3/deps/ra_https" "$w/build_ogc3/deps/" >&2 || return 1
+			fi
 		fi
 		echo "abcheck: making the $side coverage reference of ${r12} in $w (about 20-25 min; reused next time)" >&2
 		cov_ref_make "$rfull" "$w" "$cf" "$cb" "$cbk" >&2 || return 1
@@ -959,6 +969,9 @@ abcheck)
 			if [ -n "$inpfail" ]; then covrc=7; covwhy="$inpfail${covwhy:+; $covwhy}"; gw="$inpfail${gw:+; $gw}"; fi
 			# a DOL not built from the source of its revision says nothing about that revision (a stale NEW DOL passes every run check)
 			if [ -n "$stampwhy" ]; then covrc=7; covwhy="$stampwhy${covwhy:+; $covwhy}"; gw="$stampwhy"; fi
+			# both DOLs (and the cov references that judged them) must have the same HTTPS configuration (issue #3; srctree.py https)
+			httpswhy=$("$PYTHON" "$REPO/scripts/srctree.py" https "$bdol" "$ndol" "${covf:--}" "${ncargs[1]:--}")
+			if [ -n "$httpswhy" ]; then covrc=7; covwhy="$httpswhy${covwhy:+; $covwhy}"; gw="$httpswhy${gw:+; $gw}"; fi
 			if [ -n "$quick" ]; then   # never PROVEN, never exit 0
 				if [ -n "$gw" ]; then echo "RESULT: SAME, NOT PROVEN (quick, $qn games; $gw)"; exit 5; fi
 				echo "(a quick check only: the full proof is \`wsx.sh abcheck BASE_DOL NEW_DOL\` on ref_gate2.txt)"

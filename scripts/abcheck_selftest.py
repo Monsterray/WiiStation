@@ -26,6 +26,8 @@ What the LAST LINE and the exit code must be (the owner's bar: PROVEN only when 
   a frame sequence or drv difference                              RESULT: DIFFER                              1
   chain key: a change in scripts/runfiles/*, scripts/dolphin_run.sh, scripts/profile.sh or profiles/template/* changes it (a
     missing file too), a change in scripts/wsx.sh does not; audit 5's repro_settings ends NOT PROVEN, PROVEN after remaking
+  the HTTPS stack (issue #3, section https) in one DOL only, or in both DOLs but not in the BASE reference
+                                                                  NOT PROVEN (the builds differ in the HTTPS stack ...) 5
   light vs light, gate vs light, identical DOL bytes, no revs, usage error, two runs of different chains, a vblank that differs,
     an abcmp tool error: as before (SAME NOT PROVEN 5, INCOMPLETE 3, DIFFER 1, NO COMPARISON 2)
 Exit 0 when every case behaves, 1 otherwise (0 and a note when the real reference is missing).
@@ -731,6 +733,24 @@ try:
     case("NEW DOL stamped with a docs-only sibling's tree (same source): matches, PROVEN", 0, "RESULT: PROVEN", nstamp=ran_docs, env_extra=NC)
     g = case("a stamped revision that is a WORKTREE edit is its working tree", 5, "RESULT: SAME, NOT PROVEN (", brev="WORKTREE", bstamp="WORKTREE")
     check_true("  ... and no stamp complaint", g is None or "source stamp" not in g[1] and "built from source tree" not in g[1])
+    # ---- the HTTPS stack (issue #3): ignored by git, so not in the stamp; read from the DOLs (srctree.py https) and the references
+    section("https")
+    TLS = srctree.HTTPS_MARKER
+    HW = "the builds differ in the HTTPS stack"
+    case("HTTPS stack in the NEW DOL only: NOT PROVEN, named", 5, "RESULT: SAME, NOT PROVEN (" + HW, ndol=b"fake dol B" + TLS, env_extra=NC)
+    case("  ... and said before the runs", 5, "abcheck: note: " + HW, ndol=b"fake dol B" + TLS, env_extra=NC, anywhere=True)
+    case("HTTPS stack in both DOLs (references without a record of it): PROVEN", 0, "RESULT: PROVEN", bdol=b"fake dol A" + TLS, ndol=b"fake dol B" + TLS, env_extra=NC)
+    case("quick, HTTPS stack in the BASE DOL only: NOT PROVEN, exit 5", 5, "RESULT: SAME, NOT PROVEN (quick, 1 games; " + HW, quick=True, bdol=b"fake dol A" + TLS)
+    if not skipped():
+        bcov = "%s/cov/%s_cw_%s/cov.json" % (tmp, base[:12], cbk)
+        bj = json.load(open(bcov))
+        json.dump(dict(bj, build_config={"preset": "cov", "ra_https": "0"}), open(bcov, "w"))
+        try:
+            case("HTTPS stack in both DOLs, the BASE reference built without it: NOT PROVEN", 5, "BASE cov reference without",
+                 bdol=b"fake dol A" + TLS, ndol=b"fake dol B" + TLS, env_extra=NC)
+        finally:
+            json.dump(bj, open(bcov, "w"))
+    section(None)
     case("no revs given (coverage not judged)", 5, "coverage not judged: ABC_BASE_REV and ABC_NEW_REV are not set", brev=None, nrev=None)
     case("a vblank differs (gate)", 1, "RESULT: DIFFER", nrun={"mut": lambda rows: rows[5].__setitem__(8, 99)})   # field 8 = vram
     case("two runs of different chains", 3, "RESULT: INCOMPLETE", nrun={"chain": CHAIN.replace("100 Core=1", "90 Core=1"), "n": 95})

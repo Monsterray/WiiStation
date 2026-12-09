@@ -3,6 +3,11 @@
   srctree.py tree  REV|WORKTREE [--repo DIR]   print the tree id of a commit, or of the working tree (uncommitted edits included)
   srctree.py stamp DOL TREEID                  put TREEID at the end of the DOL (a stamp already there is replaced)
   srctree.py read  DOL                         print the stamp of the DOL; exit 1 when it has none
+  srctree.py https BASE_DOL NEW_DOL [BASE_COV|-] [NEW_COV|-]
+                                               the HTTPS stack (build_ogc3/deps/ra_https, ignored, so not in the stamp) of the two
+                                               gate DOLs and the two cov references: exit 1 with one reason line when two known
+                                               values differ, else 0; an unknown one (a cov.json without build_config.ra_https)
+                                               is a note on stderr
   srctree.py selftest
 
 The tree id is `git write-tree` of the files that can change the DOL: the same tree for a commit and for a checkout of it, whatever
@@ -12,6 +17,7 @@ with the id of the working tree it was built from; `wsx.sh abcheck` refuses PROV
 revision (ABC_BASE_REV, ABC_NEW_REV) that DOL stands for. The loaders read a DOL by its header, so bytes after the last section
 are ignored; the stamp is "\\nWSTREE1:" + the id + "\\n".
 """
+import json
 import os
 import re
 import shutil
@@ -88,6 +94,39 @@ def put_stamp(dol, tid):
         f.write(data + MAGIC + tid.encode() + b"\n")
 
 
+HTTPS_MARKER = b"WS-RA-TRANSPORT:curl+mbedtls"   # src/wii/ra_transport.c, only in the real (curl + Mbed TLS) transport; make_release.py checks it
+
+
+def dol_https(dol):
+    """"1" when the DOL has the HTTPS stack (the transport marker, or for a DOL older than the marker any "mbedtls" string), else "0" """
+    data = open(dol, "rb").read()
+    return "1" if HTTPS_MARKER in data or b"mbedtls" in data else "0"
+
+
+def cov_https(cov):
+    """a cov reference's build_config.ra_https (cov_report.py): "0", "1", or "unknown" (not recorded, or the file cannot be read)"""
+    try:
+        v = (json.load(open(cov)).get("build_config") or {}).get("ra_https")
+    except (OSError, ValueError, AttributeError):
+        return "unknown"
+    return v if v in ("0", "1") else "unknown"
+
+
+def https_check(base_dol, new_dol, base_cov=None, new_cov=None):
+    """(reason or "", [notes]): a reason when two known HTTPS configurations among the given sides differ (GitHub issue #3)"""
+    sides = [("BASE DOL", dol_https(base_dol)), ("NEW DOL", dol_https(new_dol))]
+    for name, f in (("BASE cov reference", base_cov), ("NEW cov reference", new_cov)):
+        if f and f != "-":
+            sides.append((name, cov_https(f)))
+    notes = ["%s: its HTTPS configuration was not recorded (build_config.ra_https), not compared" % n for n, v in sides if v == "unknown"]
+    known = [(n, v) for n, v in sides if v != "unknown"]
+    if len({v for _n, v in known}) < 2:
+        return "", notes
+    word = {"1": "with", "0": "without"}
+    return ("the builds differ in the HTTPS stack (build_ogc3/deps/ra_https): " + ", ".join("%s %s" % (n, word[v]) for n, v in known) +
+            "; build both sides from trees that both have it or both lack it (Docs/testing/TEST_METHOD.md)"), notes
+
+
 def selftest():
     fails = []
 
@@ -145,6 +184,27 @@ def selftest():
         check("the DOL's own bytes are kept", open(dol, "rb").read().startswith(b"DOLDATA" * 20))
         open(dol, "wb").write(b"DOLDATA" * 20 + MAGIC + b"zz" + b"\n")
         check("a damaged stamp reads as none", read_stamp(dol) is None)
+        # the HTTPS configuration (issue #3): the stack is ignored by git, so the stamp cannot see it
+        plain, tls, old = d + "/plain.dol", d + "/tls.dol", d + "/old.dol"
+        open(plain, "wb").write(b"DOLDATA" * 20)
+        open(tls, "wb").write(b"DOL" + HTTPS_MARKER + b"DATA")
+        open(old, "wb").write(b"DOL mbedtls_ssl_handshake DATA")   # an HTTPS DOL from before the marker
+        covs = {}
+        for k, v in (("c0", "0"), ("c1", "1"), ("cu", "unknown")):
+            covs[k] = d + "/%s.json" % k
+            json.dump({"build_config": {"preset": "cov", "ra_https": v}}, open(covs[k], "w"))
+        covs["none"] = d + "/none.json"
+        json.dump({"rev": "x"}, open(covs["none"], "w"))
+        check("https: DOL with the marker / an old one with mbedtls / one without", (dol_https(tls), dol_https(old), dol_https(plain)) == ("1", "1", "0"))
+        check("https: same configuration on both DOLs: no reason", https_check(tls, old)[0] == "")
+        why = https_check(plain, tls)[0]
+        check("https: BASE without, NEW with: a named reason", "BASE DOL without" in why and "NEW DOL with" in why and "ra_https" in why)
+        check("https: DOLs agree, a cov reference does not: a reason", "NEW cov reference without" in https_check(tls, tls, covs["c1"], covs["c0"])[0])
+        why, notes = https_check(plain, plain, covs["cu"], covs["none"])
+        check("https: unknown cov configurations are notes, not reasons", why == "" and len(notes) == 2)
+        check("https: '-' leaves a side out", https_check(tls, tls, "-", covs["c1"]) == ("", []))
+        check("https: the command exits 1 on a difference, 0 on none", main(["srctree.py", "https", plain, tls]) == 1 and
+              main(["srctree.py", "https", tls, tls, covs["c1"], "-"]) == 0)
     finally:
         shutil.rmtree(d, ignore_errors=True)
     print("srctree selftest: %s" % ("all ok" if not fails else "FAILED: " + ", ".join(fails)))
@@ -166,6 +226,13 @@ def main(argv):
         if len(argv) == 4 and argv[1] == "stamp":
             put_stamp(argv[2], argv[3])
             return 0
+        if 4 <= len(argv) <= 6 and argv[1] == "https":
+            why, notes = https_check(*argv[2:])
+            for n in notes:
+                print("srctree https: note: " + n, file=sys.stderr)
+            if why:
+                print(why)
+            return 1 if why else 0
         if len(argv) == 3 and argv[1] == "read":
             s = read_stamp(argv[2])
             if s:

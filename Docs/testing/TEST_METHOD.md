@@ -27,6 +27,8 @@ needs commits, not uncommitted edits).
 export WSX_RUNS=$PWD/.runs; mkdir -p .runs/dols
 # 1. build both DOLs with the gate preset (BASE once, in a work tree at BASE so your own tree is not touched)
 git worktree add ../base_wt <base commit>
+# when your tree has the HTTPS stack (ignored by git), give it to BASE too, or the two DOLs are two configurations
+[ ! -d build_ogc3/deps/ra_https ] || { mkdir -p ../base_wt/build_ogc3/deps && cp -rp build_ogc3/deps/ra_https ../base_wt/build_ogc3/deps/; }
 (cd ../base_wt && bash scripts/wsx.sh build debug gate && cp build/WiiSXRX_debug.dol "$OLDPWD/.runs/dols/BASE.dol")
 bash scripts/wsx.sh build debug gate && cp build/WiiSXRX_debug.dol .runs/dols/NEW.dol
 git worktree remove ../base_wt
@@ -41,6 +43,12 @@ Rules that bite:
   with the tree of `ABC_BASE_REV` / `ABC_NEW_REV` and will not say PROVEN for a stale or unstamped DOL (it names which side).
   Docs, and files in `scripts/`, `tests/` and the like that no Makefile or build script names (but not `build.sh`), are not in the id, so editing them does not stale a DOL.
 - Both DOLs need the same preset. `light` against `gate` can never be PROVEN.
+- Both DOLs, and the cov references, need the same HTTPS configuration: with the Official mode stack (`build_ogc3/deps/ra_https`,
+  from `scripts/build-ra-https.sh`) or both without it. It is ignored by git, so the stamp cannot see it: a fresh `git worktree add`
+  has none, and its DOL is about 1.2 MB smaller. abcheck reads it from the DOLs and the references' `build_config.ra_https`
+  (`scripts/srctree.py https`) and says `SAME, NOT PROVEN (the builds differ in the HTTPS stack ...)`. Copy the stack into the
+  BASE worktree (step 1); abcheck copies it into the worktree where it makes a reference. A reference already made without it
+  stays so: `COVBASE_REDO=1` makes it again.
 - Do not build or start another Dolphin while a chain runs (a build then takes 20 min, and the timing of the run changes).
 - Files git does not know yet (untracked, not ignored) are part of the build: commit or remove them.
 - Without `ABC_BASE_REV` and `ABC_NEW_REV` the games are compared but coverage is not judged: never PROVEN.
