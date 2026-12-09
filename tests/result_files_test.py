@@ -44,7 +44,7 @@ class Lists(unittest.TestCase):
     def test_wii_clean_lists(self):
         self.assertEqual(sorted(wii_clean.LOGS), sorted(["perf.log", "hb.log", "dvd.log", "tty.log", "lab.log", "atrace.log",
                                                          "ptrace.log", "vramio.log", "menu.log", "menu_crumb.log", "pcring.log",
-                                                         "emu.log", "smbtrace.log", "padtrace.csv", "quit.log"]))
+                                                         "emu.log", "crumb.log", "smbtrace.log", "padtrace.csv", "quit.log"]))
         self.assertEqual(sorted(wii_clean.DUMPS), sorted(["vram_*.bin", "vsig_*.bin", "vtl_*.bin", "hprof_*.bin", "aq_*.bin",
                                                           "xfb_*.bin"]))
 
@@ -64,7 +64,7 @@ CARD = ["perf.log", "menu.log", "menu_crumb.log", "vramio.log", "ptrace.log", "a
         "vram_01.bin", "vram_g01.bin", "vram_d1.bin", "vtl_01.bin", "vtl_99.bin", "vsig_01.bin", "aq_01.bin", "hprof_01.bin",
         "xfb_01.bin", "xfb_g02.bin", "frm_01.bin", "cov_01.bin", "xfb.bin.bak", "vram.bin.old", "hb.log.1",
         "debuglogs", "debuglogs/hb.log", "debuglogs/dvd.log", "debuglogs/vram_01.bin", "debuglogs/xfb_01.bin"]
-DOOMED = ["aq_01.bin", "atrace.log", "autoboot.txt", "autoboot.txt.disabled", "autoinput.txt", "crashtest.txt", "dvd.log",
+DOOMED = ["aq_01.bin", "atrace.log", "autoboot.txt", "autoboot.txt.disabled", "autoinput.txt", "crashtest.txt", "crumb.log", "dvd.log",
           "emu.log", "hangtest.txt", "hb.log", "hprof_01.bin", "lab.log", "menu.log", "menu_crumb.log", "none.txt",
           "padtrace.csv", "pcring.log", "perf.log", "ptrace.log", "quit.log", "settingsRX2022.cfg", "smbtrace.log", "tty.log",
           "vram.bin", "vram_01.bin", "vram_d1.bin", "vram_g01.bin", "vramio.log", "vsig_01.bin", "vtl_01.bin", "vtl_99.bin",
@@ -76,12 +76,19 @@ class Clean(unittest.TestCase):
         self.assertTrue((REPO / "scripts/autoinput/none.txt").is_file())   # an input-script copy: deleted
         self.assertEqual(wii_clean.doomed({n: 1 for n in CARD}), DOOMED)
 
+    def test_doomed_debuglogs(self):
+        """The play build's debuglogs/ (issue #2): the same run files go; what it keeps across boots stays."""
+        dbg = ["play.log", "play_old.log", "hb.log", "hb_old.log", "dvd.log", "vtl_20261019-153000.bin", "crumb.log",
+               "tty.log", "ptrace.log", "vtl_01.bin", "vsig_01.bin", "vram_g01.bin", "xfb_01.bin", "x.log"]
+        self.assertEqual(wii_clean.doomed_debuglogs({n: 1 for n in dbg}),
+                         ["crumb.log", "ptrace.log", "tty.log", "vram_g01.bin", "vsig_01.bin", "vtl_01.bin", "xfb_01.bin"])
+
 
 class PlayBuild(unittest.TestCase):
     def test_debug_files(self):
         play = [n for n in CARD if wii_lab.PLAY_DEBUG_FILE.fullmatch(n)]
         self.assertEqual(play, ["vramio.log", "ptrace.log", "atrace.log", "tty.log", "dvd.log", "hb.log", "xfb.bin", "vram.bin",
-                                "padtrace.csv", "vram_g01.bin", "vram_d1.bin", "vtl_01.bin", "vtl_99.bin", "vsig_01.bin",
+                                "padtrace.csv", "crumb.log", "vram_g01.bin", "vram_d1.bin", "vtl_01.bin", "vtl_99.bin", "vsig_01.bin",
                                 "xfb_01.bin", "xfb_g02.bin"])
 
 

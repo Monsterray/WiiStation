@@ -1,7 +1,8 @@
 """wii_clean.py [--dry-run] [--wii IP] -- take the test runs' files off the bench Wii's card.
 
-Deletes from sd:/wiistation only what wii_lab.py runs leave there: their logs (perf, hb, dvd,
-tty, lab, atrace, ptrace, vramio, ...), dumps (vram*, vsig_*, vtl_*, hprof_*, aq_*, xfb*.bin), run
+Deletes from sd:/wiistation, and from the play build's debuglogs/ (less the play.log, hb.log, dvd.log
+and vtl_<session>.bin it keeps there), only what wii_lab.py runs leave there: their logs (perf, hb, dvd,
+tty, lab, atrace, ptrace, vramio, crumb, ...), dumps (vram*, vsig_*, vtl_*, hprof_*, aq_*, xfb*.bin), run
 inputs (autoboot/autoinput, and input scripts that are copies of scripts/autoinput/*.txt),
 and stale files (settingsRX2022.cfg, smbtrace.log). settings.ini is never deleted (nor read:
 an SMB password may be in it); a run's settings are lab_settings.ini, which stays (only a lab run
@@ -10,10 +11,10 @@ reads it, and the next run replaces it). Saves, button configs
   python $WII_BENCH add --cwd <repo> -- \\
       python scripts/wii_clean.py
 """
-import fnmatch, os, pathlib, sys
+import fnmatch, os, pathlib, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from result_files import names, series  # noqa: E402
+from result_files import DEBUGLOGS, PLAY_KEPT, names, series  # noqa: E402
 from wii_targets import bench_wii, card_ls, hbc, parser, refuse_production  # noqa: E402
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
@@ -22,6 +23,11 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 NAMES = set(names("clean"))
 LOGS = [n for n in names("clean") if n.endswith((".log", ".csv"))]   # the ones WiiStation writes itself (wii_lab.py)
 DUMPS =[f"{prefix}_*.bin" for prefix, _, _ in series("clean")]
+# The play build (PERF_PLAY) writes the same run files in debuglogs/ (src/wii/play_log.c, WS_DEBUGLOGS); they go
+# from there too. What it keeps there across boots stays: play.log, hb.log, dvd.log (PLAY_KEPT), their _old copies
+# and one vtl_<session>.bin per game session ("vtl_20261019-153000.bin"; a chained run's vtl_NN.bin goes).
+PLAY_KEEP = {k.split("/", 1)[1] for k in PLAY_KEPT} | {"play.log", "play_old.log", "hb_old.log"}
+PLAY_SESSION_VTL = re.compile(r"vtl_(?!\d\d\.bin$)[\d-]+\.bin")   # fullmatch
 
 
 PENDING = pathlib.Path.home() / ".wiistation_pending_clean.json"   # {wii ip: [paths under sd:/wiistation]}
@@ -93,12 +99,28 @@ def doomed(files):
     return out
 
 
-def clean(wii, dry_run=False):
-    refuse_production(wii, "wii_clean.py")   # it deletes files: never on the production Wii
+def doomed_debuglogs(files):
+    """doomed() for a listing of debuglogs/: the same run files, less what the play build keeps there."""
+    return [n for n in doomed(files) if n not in PLAY_KEEP and not PLAY_SESSION_VTL.fullmatch(n)]
+
+
+def card_files(wii):
+    """{path under sd:/wiistation: size} of the root and of debuglogs/ ("debuglogs/NAME"), and the doomed paths.
+    None when the root cannot be listed; a missing debuglogs/ (not a play build) holds nothing."""
     files = card_ls(wii, "sd:/wiistation")
     if files is None:
+        return None, []
+    dbg = card_ls(wii, f"sd:/wiistation/{DEBUGLOGS}") or {}
+    gone = doomed(files) + [f"{DEBUGLOGS}/{n}" for n in doomed_debuglogs(dbg)]
+    files.update({f"{DEBUGLOGS}/{n}": s for n, s in dbg.items()})
+    return files, gone
+
+
+def clean(wii, dry_run=False):
+    refuse_production(wii, "wii_clean.py")   # it deletes files: never on the production Wii
+    files, gone = card_files(wii)
+    if files is None:
         sys.exit("hbc.py ls sd:/wiistation failed: nothing was deleted")
-    gone = doomed(files)
     total = sum(files[n] for n in gone)
     for name in gone:
         if dry_run:

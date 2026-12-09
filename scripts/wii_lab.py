@@ -54,6 +54,7 @@ BASE_SETTINGS = "gpuPlugin = 2\nFPS = 1\nPadType1 = 1\nPadAutoAssign = 0\n"
 RESULTS = result_files.names("lab")
 PLAY_DEBUG_FILE = result_files.PLAY_DEBUG_FILE
 PLAY_KEPT = result_files.PLAY_KEPT
+DEBUGLOGS = result_files.DEBUGLOGS
 AFTER_FAILURE = result_files.names("fail")
 AFTER_FAILURE_LIMIT = 4 * 1024 * 1024   # HBC 1.10 sent a 1.5 MB hb.log fine; old HBCs crashed on large gets
 
@@ -138,7 +139,10 @@ def protect_card(wii, names):
     if there:
         sys.exit(f"these are already on the card and a run replaces nothing: {', '.join(there)} "
                  "(a run that did not finish? look before taking them off by hand)")
-    CARD.update(wii=wii, before=set(sizes), ours=set(names) - {KEPT})
+    if DEBUGLOGS not in folders:   # the play build's folder: finish_card takes off what the run made there too
+        folders[DEBUGLOGS] = card_ls(wii, f"sd:/wiistation/{DEBUGLOGS}") or {}
+    CARD.update(wii=wii, before=set(sizes) | {f"{DEBUGLOGS}/{n}" for n in folders[DEBUGLOGS]},
+                ours=set(names) - {KEPT})
 
 
 def missing_isos(wii, isos):
@@ -166,7 +170,11 @@ def finish_card():
         # The names go in a pending record that the next job on this Wii, or scripts/wii_clean.py,
         # takes off first: the run's fixtures, and the logs WiiStation makes itself (lab.log,
         # quit.log ...) that were not on the card before and are not the player's.
-        left = sorted(CARD["ours"] | {n for n in wii_clean.LOGS if n not in CARD["before"]})
+        left = {n for n in wii_clean.LOGS if n not in CARD["before"]}
+        if any(n.startswith(DEBUGLOGS + "/") for n in CARD["ours"]):   # a play build writes them in debuglogs/
+            left |= {f"{DEBUGLOGS}/{n}" for n in wii_clean.LOGS
+                     if n not in wii_clean.PLAY_KEEP and f"{DEBUGLOGS}/{n}" not in CARD["before"]}
+        left = sorted(CARD["ours"] | left)
         wii_clean.record_pending(wii, left)
         print(f"WARNING: the Wii is not in HBC: {len(left)} run files are still on the card of {wii}. They are "
               f"recorded in {wii_clean.PENDING}; the next wii_lab.py or wii_clean.py job on this Wii "
@@ -176,6 +184,13 @@ def finish_card():
     new = set(after) - CARD["before"]
     gone = sorted(n for n in new if n in CARD["ours"] or n in wii_clean.doomed({n: after[n]}))
     nested = sorted(n for n in CARD["ours"] if "/" in n)   # not in the top-level listing
+    # the play build's debuglogs/: the run files it made there that the run did not ask for (crumb.log ...); what
+    # the play build keeps there (play.log, hb.log, dvd.log, vtl_<session>.bin) stays
+    dbg = card_ls(wii, f"sd:/wiistation/{DEBUGLOGS}") or {}
+    new_dbg = {f"{DEBUGLOGS}/{n}" for n in dbg} - CARD["before"] - CARD["ours"]
+    gone_dbg = sorted(set(f"{DEBUGLOGS}/{n}" for n in wii_clean.doomed_debuglogs(dbg)) & new_dbg)
+    new |= new_dbg
+    gone += gone_dbg
     failed = wii_clean.remove_paths(wii, gone + nested)
     left = sorted(new - set(gone))
     print(f"took off the run's {len(gone) + len(nested)} files" +

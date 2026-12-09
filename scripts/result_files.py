@@ -38,7 +38,7 @@ RESULT_FILES = [   # (name, tags): in the order wii_lab.py asks for them (lab)
     ("padtrace.csv", "sd:6 bench:8 clean play"),
     ("pcring.log", "sd:10 clean"),      # the interpreter's PC ring (psxinterpreter.c)
     ("emu.log", "bench:4 clean"),
-    ("crumb.log", "bench:9"),           # perf_prof.c's breadcrumbs ("crumbs" in an input script)
+    ("crumb.log", "bench:9 clean play"),   # perf_prof.c's breadcrumbs ("crumbs" in an input script)
     ("smbtrace.log", "clean"),
     ("quit.log", "clean"),
     # run inputs and stale files
@@ -97,4 +97,5 @@ def bench_names(games):
 
 
 PLAY_DEBUG_FILE =re.compile("(?:%s)" % "|".join([re.escape(n) for n in names("play")] + PLAY_PATTERNS))   # fullmatch
-PLAY_KEPT = tuple("debuglogs/" + n for n in names("kept"))
+DEBUGLOGS = "debuglogs"   # the play build's folder under sd:/wiistation (WS_DEBUGLOGS, src/wii/ws_paths.h)
+PLAY_KEPT = tuple(f"{DEBUGLOGS}/{n}" for n in names("kept"))

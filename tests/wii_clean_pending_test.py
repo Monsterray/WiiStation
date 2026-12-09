@@ -53,6 +53,7 @@ class CleanTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.pending = pathlib.Path(tmp.name) / "pending.json"
         for target, attr, value in ((wii_clean, "hbc", self.card.hbc), (wii_clean, "PENDING", self.pending),
+                                    (wii_clean, "card_ls", self.card.ls), (wii_clean, "refuse_production", lambda w, t: None),
                                     (wii_lab, "hbc", self.card.hbc), (wii_lab, "card_ls", self.card.ls),
                                     (wii_lab, "hbc_ready", lambda w, s: self.card.online)):
             patcher = mock.patch.object(target, attr, value)
@@ -159,6 +160,36 @@ class CleanTest(unittest.TestCase):
         self.assertTrue({"hb.log", "menu.log"} <= recorded)
         self.assertNotIn("save.mcd", recorded)   # it was there before the run
         self.assertNotIn("settings.ini", recorded)
+        self.assertFalse(any(n.startswith("debuglogs/") for n in recorded))   # not a play build: nothing there
+
+    # the play build's debuglogs/: its run files go, what it keeps across boots stays (issue #2)
+    PLAY_KEEPS = {"debuglogs/play.log": 1, "debuglogs/play_old.log": 1, "debuglogs/hb.log": 1, "debuglogs/hb_old.log": 1,
+                  "debuglogs/dvd.log": 1, "debuglogs/vtl_20261019-153000.bin": 1}
+    PLAY_RUN_FILES = {"debuglogs/crumb.log": 1, "debuglogs/vtl_01.bin": 1, "debuglogs/xfb_g01.bin": 1,
+                      "debuglogs/tty.log": 1}
+
+    def test_wii_clean_takes_run_files_off_debuglogs_too(self):
+        self.card.files.update({ROOT + n: c for n, c in {**self.PLAY_KEEPS, **self.PLAY_RUN_FILES,
+                                                          "perf.log": 1, "save.mcd": 1}.items()})
+        gone = wii_clean.clean(WII)
+        self.assertEqual(sorted(gone), sorted(["perf.log", *self.PLAY_RUN_FILES]))
+        self.assertEqual(set(self.card.files), {ROOT + n for n in [*self.PLAY_KEEPS, "save.mcd"]})
+
+    def test_a_play_run_takes_off_what_it_made_in_debuglogs(self):
+        self.card.files.update({ROOT + n: c for n, c in {**self.PLAY_KEEPS, **self.PLAY_RUN_FILES,
+                                                          "debuglogs/ptrace.log": 1, "autoboot.txt": 1}.items()})
+        before = {"debuglogs/play.log", "debuglogs/hb.log", "debuglogs/vtl_20261019-153000.bin"}
+        wii_lab.CARD.update(wii=WII, before=before, ours={"autoboot.txt", "debuglogs/ptrace.log"})
+        wii_lab.finish_card()
+        self.assertEqual(set(self.card.files), {ROOT + n for n in self.PLAY_KEEPS})   # dvd.log is new, and kept
+
+    def test_a_play_run_that_never_returns_records_its_debuglogs_files(self):
+        wii_lab.CARD.update(wii=WII, before={"debuglogs/play.log"}, ours={"autoboot.txt", "debuglogs/ptrace.log"})
+        self.card.online = False
+        wii_lab.finish_card()
+        recorded = set(wii_clean._pending_load()[WII])
+        self.assertTrue({"debuglogs/ptrace.log", "debuglogs/crumb.log", "debuglogs/tty.log"} <= recorded)
+        self.assertFalse({"debuglogs/play.log", "debuglogs/hb.log", "debuglogs/dvd.log"} & recorded)
 
 
 if __name__ == "__main__":
