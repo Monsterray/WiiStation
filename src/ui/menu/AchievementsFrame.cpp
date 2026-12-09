@@ -395,19 +395,19 @@ void drawTex(menu::Graphics &gfx, GXTexObj *obj, int x, int y, int w, int h, GXC
  * with the title's first letter (a Local set has no badges). earned: in colour; else dimmed. */
 void drawBadge(menu::Graphics &gfx, const achievement_entry_t &e, int x, int y, int size, bool earned)
 {
-	GXColor edge = MC_MID_GREY;
+	GXColor edge = MC_MID_GRAY;
 #ifdef HW_RVL
 	GXTexObj obj;
 	if (e.badge && e.badge[0] && ach_badge_get(e.badge, 0, &obj) == 1)
 	{
 		GX_InitTexObjFilterMode(&obj, GX_LINEAR, GX_LINEAR);	/* a copy: shown at another size than 64 px */
 		fill(gfx, x - 2, y - 2, size + 4, size + 4, edge);
-		drawTex(gfx, &obj, x, y, size, size, earned ? WHITE : MC_LIGHT_GREY);
+		drawTex(gfx, &obj, x, y, size, size, earned ? WHITE : MC_LIGHT_GRAY);
 		return;
 	}
 #endif
 	fill(gfx, x - 2, y - 2, size + 4, size + 4, edge);
-	fill(gfx, x, y, size, size, earned ? MC_BOOK_BADGE_NONE_EARNED : MC_GREYED);
+	fill(gfx, x, y, size, size, earned ? MC_BOOK_BADGE_NONE_EARNED : MC_GRAYED);
 	char letter[2] = { e.title && e.title[0] ? e.title[0] : '?', 0 };
 	float s = size / 44.0f;
 	text(x + (size - width(letter, 1.1f * s)) / 2, y + size / 2 - (int)(15 * s), letter, 1.1f * s, WHITE);
@@ -425,7 +425,7 @@ void drawArrow(menu::Graphics &gfx, int x, int y, int dir)
 
 void drawBar(menu::Graphics &gfx, int x, int y, int w, int h, int percent, GXColor c)
 {
-	fill(gfx, x, y, w, h, MC_LIGHT_GREY);
+	fill(gfx, x, y, w, h, MC_LIGHT_GRAY);
 	fill(gfx, x + 1, y + 1, w - 2, h - 2, MC_BOOK_BAR_TRACK);
 	if (percent > 0)
 	{
@@ -636,7 +636,7 @@ void AchievementsBoard::drawTabs(menu::Graphics &gfx)
 	 * so it joins the page with no line. A 4 px color edge follows each tab's slanted top. */
 	const int SL = 8, OVER = 3, BOT = 121, EDGE = 4;
 	const GXColor PAGE = MC_BOOK_PAGE;
-	const GXColor ACCENT[TABS] = { MC_BOOK_BLUE, MC_MID_GREY, MC_BOOK_TAB_GREEN, MC_MID_GREY };
+	const GXColor ACCENT[TABS] = { MC_BOOK_BLUE, MC_MID_GRAY, MC_BOOK_TAB_GREEN, MC_MID_GRAY };
 	/* the labels are built when a count changes, not every frame */
 	static struct { char line[48]; int count; float scale; } cache[TABS] = { { "", -2, 0 }, { "", -2, 0 }, { "", -2, 0 }, { "", -2, 0 } };
 
@@ -654,7 +654,7 @@ void AchievementsBoard::drawTabs(menu::Graphics &gfx)
 		if (!on)	/* 55% of the color, the rest page */
 			a = (GXColor){ (u8)((a.r * 55 + PAGE.r * 45) / 100), (u8)((a.g * 55 + PAGE.g * 45) / 100),
 				(u8)((a.b * 55 + PAGE.b * 45) / 100), 255 };
-		trap(gfx, x0, x1, y0, yb, SL, on ? MC_LIGHT_GREY : MC_BOOK_TAB_EDGE_OFF);
+		trap(gfx, x0, x1, y0, yb, SL, on ? MC_LIGHT_GRAY : MC_BOOK_TAB_EDGE_OFF);
 		trap(gfx, x0 + 1, x1 - 1, y0 + 1, on ? yb : yb - 1, SL, on ? PAGE : MC_BOOK_TAB_OFF);
 		if (on)
 			fill(gfx, x0 + 1, BOT - 2, x1 - x0 - 2, 5, PAGE);	/* no line where it meets the page */

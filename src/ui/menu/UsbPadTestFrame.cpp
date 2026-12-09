@@ -594,7 +594,7 @@ void UsbPadTestFrame::activateSubmenu(int submenu)
 
 void UsbPadBoard::paint(menu::Graphics &gfx)
 {
-	GXColor white = MC_WHITE, lit = MC_PADTEST_LIT, grey = MC_GREYED;
+	GXColor white = MC_WHITE, lit = MC_PADTEST_LIT, gray = MC_GRAYED;
 
 	gfx.setColor(white);
 	menu::Image *pad = menu::Resources::getInstance().getImage(menu::Resources::IMAGE_PSX_CONTROLLER);
@@ -637,7 +637,7 @@ void UsbPadBoard::paint(menu::Graphics &gfx)
 		font.drawString(320, 360, prog, 0.6f, true);
 	}
 	font.drawString(320, 385, line3, 0.55f, true);
-	font.drawInit(grey);
+	font.drawInit(gray);
 	if (state == ST_DONE || state > ST_REST)
 	{
 		char where[80];

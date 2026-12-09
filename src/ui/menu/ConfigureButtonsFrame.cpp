@@ -624,7 +624,7 @@ void ConfigureButtonsFrame::drawChildren(menu::Graphics &gfx)
 
 
 		GXColor controllerColors[7] = {	MC_PAD_BLUE, MC_PAD_RED, MC_PAD_GREEN, MC_PAD_YELLOW,
-										MC_PAD_LINES, MC_WHITE, MC_PAD_GREY };
+										MC_PAD_LINES, MC_WHITE, MC_PAD_GRAY };
 
 		//Draw PSX Controller
 		menu::Image* controllerIcon = NULL;

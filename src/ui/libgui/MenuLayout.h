@@ -191,7 +191,7 @@
  * the menu standard. No page title: the panel starts at the top, with the picture large on the right (the 128 x 96
  * state picture at 2.5x, 4:3) and on the left the slot's name as a heading (STD_SHOT_TITLE_PX), then the facts as
  * "Key: value" lines (bold keys, the values in one column after the widest key, a long value wrapped under itself).
- * Under it the actions, centred Buttons rows from STD_SHOT_BTN_Y (Page::rowY0): two rows of the Regular pitch fit
+ * Under it the actions, centered Buttons rows from STD_SHOT_BTN_Y (Page::rowY0): two rows of the Regular pitch fit
  * the body. The engine owns the boxes and the lines (shotLayout, shotLines); the frame draws. */
 #define STD_SHOT_X0		 24
 #define STD_SHOT_Y0		 24

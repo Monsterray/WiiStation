@@ -139,7 +139,7 @@ int shotPicLoadPage(StateSlot *s, const char *id, const unsigned short *nums, in
 
 void statePicDraw(menu::Graphics &gfx, StateSlot &s, int x, int y, int w, int h)
 {
-	menu::glue::fill(gfx, x - 1, y - 1, w + 2, h + 2, MC_MID_GREY);
+	menu::glue::fill(gfx, x - 1, y - 1, w + 2, h + 2, MC_MID_GRAY);
 	if (!s.tex)
 	{
 		menu::glue::fill(gfx, x, y, w, h, MC_EMPTY_BOX);	/* no picture: an empty frame */

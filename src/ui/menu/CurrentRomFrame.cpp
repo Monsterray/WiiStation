@@ -61,7 +61,7 @@ static menu::glue::ActionMenu *curActions;	/* the page's buttons, for stateFocus
 CurrentRomFrame::CurrentRomFrame()
 {
 	actions = curActions = new menu::glue::ActionMenu(this, CUR_MENU, Func_ReturnFromCurrentRomFrame);
-	/* the caption: centred under the picture button, between its face (the button less its shadow) and the state
+	/* the caption: centered under the picture button, between its face (the button less its shadow) and the state
 	 * buttons' row */
 	const menu::Button *pic = actions->button(CUR_PIC_BUTTON);
 	caption = new menu::TextBox(&captionPtr, pic->getX() + pic->getWidth() / 2, pic->getY() + pic->getHeight() - STD_BTN_SHADOW + 16,

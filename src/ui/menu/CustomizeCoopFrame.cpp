@@ -101,7 +101,7 @@ typedef char coop_names_match[NUM_INDICATORS == COOP_NUM_BUTTONS ? 1 : -1];
 /* The look of a button the player has (lit) and of one it has not (grey, still pressable):
  * focus, inactive, active, selected, label */
 static GXColor litColors[5]   = {MC_BTN_FOCUS_TINT, MC_COOP_UNLIT, MC_WHITE, MC_WHITE, MC_WHITE};
-static GXColor unlitColors[5] = {MC_BTN_FOCUS_TINT, MC_COOP_UNLIT, MC_COOP_UNLIT, MC_WHITE, MC_MID_GREY};
+static GXColor unlitColors[5] = {MC_BTN_FOCUS_TINT, MC_COOP_UNLIT, MC_COOP_UNLIT, MC_WHITE, MC_MID_GRAY};
 
 static char *buttonStrings[NUM_FRAME_BUTTONS];
 static char titleString[64];

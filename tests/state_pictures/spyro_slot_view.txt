@@ -1,17 +1,11 @@
-# The slot view (Q82): A on a filled slot opens it big; A on an empty slot saves into it.
+# The slot view (Q82): A on a filled slot's picture opens it big; no title, Load + Save on row 1, Delete on row 2, no Back (B leaves).
 #   bash scripts/wsx.sh run NAME --input tests/state_pictures/spyro_slot_view.txt --secs 150 --env KEEP=100000
 # Spyro the Dragon in play from the library state spyro9000; a scripted save to slot 3 at vblank 9120;
 # the menu at 9180 on Current ISO.
-#   pad 1: Slot: the list (focus on slot 0, empty); D D D to slot 3 and A: its view (Load focused); B: the list
-#          again on slot 3; U U U to slot 0 and A: saved into it; A: OK on the message.
-#   pad 2 (joins with S on the list, on slot 0): D D D and A: slot 3's view; R A: Save over it; A: OK; the list.
-#   pad 3 (joins on slot 3, where the list's focus is): A: slot 3's view (after Save over it); R R A: Back, the
-#          list on slot 3; A: the view; A on Load: loaded; A: OK, Current ISO.
-# A pad that joins starts on the list's focus (pad 2 on slot 0, pad 3 on slot 3).
-# Keys are spaced (a space is a 12-frame pause, as '.'). A menukeys line holds at most 63 keys (PadWiiSX.c).
+#   pad 1: S joins on Restart Game; R: the picture (slot 0); R R R: slot 3; A: its view (Load focused);
+#          R: Save; A: saved over it; A: OK, Current ISO; A: the view again; A on Load: loaded; A: OK, Current ISO.
+# Keys are spaced (a space is a 12-frame pause, as '.'). A menukeys line holds at most 63 characters (PadWiiSX.c).
 state load spyro9000 30
 state save sd:/wiistation/savestates/SCUS94228.st3 9120
 menuopen 9180 16
-menukeys 120 S . D D D D R A . . . D D D . A . . . B . . U U U . A . . . A
-menukeysp 1 900 S . D D D . A . . . . R . A . . . . A
-menukeysp 2 1420 S . A . . . . . . R . R . A . . . A . . . A . . . A
+menukeys 120 S . R . R . R . R . A . . R . A . . A . . A . . A

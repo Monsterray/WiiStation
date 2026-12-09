@@ -256,8 +256,8 @@ void ListView::apply(void)
 		b->clearLabelFocusColor();
 		if (c.dim)
 		{
-			b->setLabelColor(MC_GREYED);			/* Recent: its device is not there */
-			b->setLabelFocusColor(MC_ABSENT_FOCUS);	/* on the rose focus bar 160 grey did not read */
+			b->setLabelColor(MC_GRAYED);			/* Recent: its device is not there */
+			b->setLabelFocusColor(MC_ABSENT_FOCUS);	/* on the rose focus bar 160 gray did not read */
 		}
 		else if (c.folder)
 			b->setLabelColor(MC_FOLDER);

@@ -529,7 +529,7 @@ static void drawLetterStrip(menu::Graphics &gfx)
 		menu::glue::fill(gfx, x, y, w, h, k == cur ? MC_ROW_FOCUS : MC_ROW);
 		menu::glue::fill(gfx, x, y, w, 1, MC_PANEL_EDGE);
 		char s[2] = { eng::stripChar(k), 0 };
-		font.drawInit(have ? MC_WHITE : MC_GREYED);
+		font.drawInit(have ? MC_WHITE : MC_GRAYED);
 		font.drawString(x + w / 2, y + h / 2, s, scale, true);	/* centered = centered on y too (checked in a capture) */
 		if (k == cur)
 			menu::glue::fill(gfx, x + 3, y + 20, w - 6, 2, MC_ROW_FOCUS_LINE);
@@ -552,7 +552,7 @@ static void fbCoverDraw(menu::Graphics &gfx, const char *file, const char *recen
 	GXTexObj *obj;
 	if (!cover_cache_focus(file, recentSerial, STD_COVER_W, STD_COVER_H, &obj))
 		return;
-	menu::glue::fill(gfx, STD_COVER_X - 1, STD_COVER_Y - 1, STD_COVER_W + 2, STD_COVER_H + 2, MC_MID_GREY);
+	menu::glue::fill(gfx, STD_COVER_X - 1, STD_COVER_Y - 1, STD_COVER_W + 2, STD_COVER_H + 2, MC_MID_GRAY);
 	GX_InvalidateTexRegion(&texCacheRegionS[0]);			/* the font's region: other texels */
 	GX_LoadTexObjPreloaded(obj, &texCacheRegionS[0], GX_TEXMAP0);	/* outside Begin/End */
 	gfx.setColor(MC_WHITE);

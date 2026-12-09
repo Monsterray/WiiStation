@@ -82,7 +82,7 @@ void slot(menu::Graphics &gfx, int x, int y, int r)
 	ring(gfx, x, y + 2, 0, r + 2, MC_PLAYERS_WELL_SHADOW);
 	gfx.disableScissor();
 	ring(gfx, x, y, 0, r + 2, MC_PLAYERS_WELL_RIM);
-	ring(gfx, x, y + 1, 0, r, MC_LIGHT_GREY);
+	ring(gfx, x, y + 1, 0, r, MC_LIGHT_GRAY);
 }
 
 /* A PS1 controller socket, front on: three chambers with their pins, lit when in use. */
@@ -105,10 +105,10 @@ void socket(menu::Graphics &gfx, int x, int y, int w, int h, bool lit)
 /* The Official button: lit (gold) on the Mii that plays Official, no On/Off text. */
 void officialButton(menu::Graphics &gfx, const Rect &b, bool on, bool enabled, float scale)
 {
-	fill(gfx, b.x - 1, b.y - 1, b.w + 2, b.h + 2, enabled ? MC_PLAYERS_OFFICIAL_EDGE : MC_LIGHT_GREY);
-	fill(gfx, b.x, b.y, b.w, b.h, on ? GOLD : enabled ? MC_MID_GREY : MC_PLAYERS_OFFICIAL_OFF);
+	fill(gfx, b.x - 1, b.y - 1, b.w + 2, b.h + 2, enabled ? MC_PLAYERS_OFFICIAL_EDGE : MC_LIGHT_GRAY);
+	fill(gfx, b.x, b.y, b.w, b.h, on ? GOLD : enabled ? MC_MID_GRAY : MC_PLAYERS_OFFICIAL_OFF);
 	textMid(b.x + b.w / 2, b.y + b.h / 2 - (int)(6 * scale), "Official", scale,
-	        on ? DARK : enabled ? MC_PLAYERS_OFFICIAL_TEXT : MC_LIGHT_GREY);
+	        on ? DARK : enabled ? MC_PLAYERS_OFFICIAL_TEXT : MC_LIGHT_GRAY);
 }
 
 int seatPort(int seat) { return seat_port(seat); }
@@ -393,7 +393,7 @@ void PlayersBoard::drawCard(menu::Graphics &gfx, int c)
 
 	if (focused)
 		fill(gfx, r.x - 3, r.y - 3, r.w + 6, r.h + 6, RED);
-	fill(gfx, r.x, r.y, r.w, r.h, MC_LIGHT_GREY);
+	fill(gfx, r.x, r.y, r.w, r.h, MC_LIGHT_GRAY);
 	fill(gfx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, pad ? MC_PLAYERS_CARD_PAD : MC_PLAYERS_CARD);
 
 	if (big) {
@@ -543,7 +543,7 @@ void PlayersBoard::drawEdit(menu::Graphics &gfx)
 		fill(gfx, f.x - 3, f.y - 3, f.w + 6, f.h + 6, RED);
 
 	text(40, EDIT_ACCOUNT.y + 9, "RetroAchievements account", 0.65f, DARK, 280);
-	fill(gfx, EDIT_ACCOUNT.x, EDIT_ACCOUNT.y, EDIT_ACCOUNT.w, EDIT_ACCOUNT.h, MC_LIGHT_GREY);
+	fill(gfx, EDIT_ACCOUNT.x, EDIT_ACCOUNT.y, EDIT_ACCOUNT.w, EDIT_ACCOUNT.h, MC_LIGHT_GRAY);
 	fill(gfx, EDIT_ACCOUNT.x + 1, EDIT_ACCOUNT.y + 1, EDIT_ACCOUNT.w - 2, EDIT_ACCOUNT.h - 2, MC_PLAYERS_FIELD);
 	text(EDIT_ACCOUNT.x + 12, EDIT_ACCOUNT.y + 9, !linked ? "None: earns Local" : !strcmp(acc, "*") ? "This Wii's account" : acc,
 	     0.65f, linked ? DARK : MID, EDIT_ACCOUNT.w - 24);

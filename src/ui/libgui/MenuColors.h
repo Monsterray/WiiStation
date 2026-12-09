@@ -45,10 +45,10 @@ static constexpr GXColor MC_WHITE       = {255, 255, 255, 255};	/* text and glyp
 static constexpr GXColor MC_BLACK       = {  0,   0,   0, 255};	/* the EFB clear, the fade to black, GX state (fog, the backdrop's TEV constant) */
 static constexpr GXColor MC_TRANSPARENT = {  0,   0,   0,   0};	/* Graphics' color before anything sets one */
 
-/* Shared greys (Monty, 2026-12-08: one value for each group of close greys, the simplest that looks best) */
-static constexpr GXColor MC_MID_GREY    = {120, 120, 120, 255};	/* the frame of a picture (cover, save state, badge); the book's Locked tab edge; Co-Op's unlit label; Official on */
-static constexpr GXColor MC_LIGHT_GREY  = {150, 150, 150, 255};	/* a light edge (Players card and field, a progress bar, the chosen book tab); a disabled label or edge; a locked badge's tint */
-static constexpr GXColor MC_GREYED      = {160, 160, 160, 255};	/* a thing that is not there: a Recent row's missing device, a letter with no games, no badge, a pad test button off */
+/* Shared grays (Monty, 2026-12-08: one value for each group of close grays, the simplest that looks best) */
+static constexpr GXColor MC_MID_GRAY    = {120, 120, 120, 255};	/* the frame of a picture (cover, save state, badge); the book's Locked tab edge; Co-Op's unlit label; Official on */
+static constexpr GXColor MC_LIGHT_GRAY  = {150, 150, 150, 255};	/* a light edge (Players card and field, a progress bar, the chosen book tab); a disabled label or edge; a locked badge's tint */
+static constexpr GXColor MC_GRAYED      = {160, 160, 160, 255};	/* a thing that is not there: a Recent row's missing device, a letter with no games, no badge, a pad test button off */
 
 /* Text on the light background */
 static constexpr GXColor MC_TEXT        = { 40,  40,  40, 255};	/* dark text: titles, subtitles, free text, the footer's help, the ISO Info band, the book and Players */
@@ -57,9 +57,9 @@ static constexpr GXColor MC_TEXT_DIM    = { 90,  90,  90, 255};	/* second-rank t
 static constexpr GXColor MC_WARNING     = {184,  49,  47, 255};	/* a warning line (Players: a seated Mii is gone) */
 
 /* Text and marks on the dark rows and panels (the list rows, the facts strip, the shot panel): MC_WHITE for
- * labels and values, MC_GREYED for a thing that is not there */
+ * labels and values, MC_GRAYED for a thing that is not there */
 static constexpr GXColor MC_ROW_TEXT    = {200, 200, 200, 255};	/* a list's row texts, the facts strip's and shot panel's keys, a live scroll thumb */
-static constexpr GXColor MC_ABSENT_FOCUS = {235, 210, 210, 255};	/* the same row focused (160 grey did not read on the focus face) */
+static constexpr GXColor MC_ABSENT_FOCUS = {235, 210, 210, 255};	/* the same row focused (160 gray did not read on the focus face) */
 static constexpr GXColor MC_FOLDER      = {254, 213,  95, 255};	/* a folder row: its label and its icon */
 static constexpr GXColor MC_DEAD        = {110, 110, 110, 255};	/* a list's arrow or scroll thumb with nowhere to go */
 
@@ -102,7 +102,7 @@ static constexpr GXColor MC_STATUS_OFF  = {192, 192, 192, 192};	/* the input sta
 static constexpr GXColor MC_MAIN_BADGE_RING = {120,  78,   0, 255};
 static constexpr GXColor MC_MAIN_BADGE  = {255, 176,  32, 255};
 
-/* Co-Op: a button the player's controller does not have (grey, still pressable) */
+/* Co-Op: a button the player's controller does not have (gray, still pressable) */
 static constexpr GXColor MC_COOP_UNLIT  = { 90,  90,  90, 255};	/* its inactive and active face; also the lit ones' inactive face */
 
 /* Configure Buttons: the controller pictures */
@@ -111,12 +111,12 @@ static constexpr GXColor MC_PAD_RED     = {254,  32,  21, 255};
 static constexpr GXColor MC_PAD_GREEN   = {  8, 147,  48, 255};
 static constexpr GXColor MC_PAD_YELLOW  = {255, 192,   1, 255};
 static constexpr GXColor MC_PAD_LINES   = {150, 150, 255, 255};
-static constexpr GXColor MC_PAD_GREY    = { 80,  80,  80, 255};	/* the lines of the analog sensitivity box */
+static constexpr GXColor MC_PAD_GRAY    = { 80,  80,  80, 255};	/* the lines of the analog sensitivity box */
 
 /* USB pad test */
 static constexpr GXColor MC_PADTEST_LIT = {255, 200,   0, 255};	/* a pressed button */
 
-/* The achievements book (its tabs are a bluish grey set) */
+/* The achievements book (its tabs are a bluish gray set) */
 static constexpr GXColor MC_BOOK_GREEN  = { 44, 120,  58, 255};	/* the header's progress bar, "earned by" */
 static constexpr GXColor MC_BOOK_BLUE   = { 60, 110, 190, 255};	/* an achievement's progress bar; the In progress tab's color edge */
 static constexpr GXColor MC_BOOK_PAGE   = {238, 238, 238, 255};	/* the page under the tabs */
@@ -157,6 +157,6 @@ static constexpr GXColor MC_PLAYERS_FIELD = {200, 200, 200, 255};	/* the account
 static constexpr GXColor MC_PLAYERS_GROUP_BTN = { 90,  90,  90, 255};	/* a Co-Op card's "..." button */
 static constexpr GXColor MC_PLAYERS_OFFICIAL_EDGE = { 96,  96,  96, 255};	/* the Official button */
 static constexpr GXColor MC_PLAYERS_OFFICIAL_TEXT = {214, 214, 214, 255};
-static constexpr GXColor MC_PLAYERS_OFFICIAL_OFF = {172, 172, 172, 255};	/* the Official button, disabled (its edge and text: MC_LIGHT_GREY) */
+static constexpr GXColor MC_PLAYERS_OFFICIAL_OFF = {172, 172, 172, 255};	/* the Official button, disabled (its edge and text: MC_LIGHT_GRAY) */
 
 #endif

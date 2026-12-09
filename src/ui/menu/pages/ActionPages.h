@@ -118,7 +118,7 @@ static const ActionDef CUR_ACTS[] =
 	{	"Cheats",			Func_Cheats,			6, 0, 272.0f,  0.0f,   0.0f, NULL },
 };
 /* Rows 60 apart from y 24; the left column at x 24, the picture at x 326 (gap 30), the state buttons from x 308:
- * both centred on x 462 */
+ * both centered on x 462 */
 static const ActionRowDef CUR_ROW_PLACE[] =
 {
 	{ 24.0f, 30.0f }, { 24.0f, 0.0f }, { 24.0f, 0.0f }, { 24.0f, 0.0f }, { 24.0f, 12.0f }, { 24.0f, 12.0f }, { 24.0f, 0.0f },

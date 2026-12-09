@@ -43,7 +43,7 @@ int shotPicLoad(StateSlot &s, const char *path);
  * textures of s[0..n), as shotPicLoad. how (when not NULL) gets each tile's 0, 1 or 2. Returns the pictures.
  * Memory: n * 36,864 bytes of MEM2 while it reads (442 KB for 12), freed at once. */
 int shotPicLoadPage(StateSlot *s, const char *id, const unsigned short *nums, int n, unsigned char *how);
-/* The picture in a 1 px grey frame at x, y, w x h; a dark box when there is none */
+/* The picture in a 1 px gray frame at x, y, w x h; a dark box when there is none */
 void statePicDraw(menu::Graphics &gfx, StateSlot &s, int x, int y, int w, int h);
 
 #endif
