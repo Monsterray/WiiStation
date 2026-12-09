@@ -221,7 +221,8 @@ static char* iso_dirname(char *path)
  * WiiStation: a Joliet name is UCS-2 big-endian; libogc2 kept only the low byte of each unit, so
  * "e" with an acute accent (U+00E9) came out as the single byte 0xE9 and never matched the UTF-8
  * path every other device here uses ("Error opening directory" for such a folder). Convert to
- * UTF-8 (units up to U+FFFF: Joliet has no surrogates), cut at a whole character if the name
+ * UTF-8 (a surrogate pair, which IMAPI2 writes for characters past U+FFFF, becomes one 4-byte
+ * character; a lone surrogate stays 3 bytes as before), cut at a whole character if the name
  * would not fit ISO_MAXPATHLEN. Returns the length in bytes; dst is NUL-terminated.
  */
 static u32 ucs2be_to_utf8(const u8 *src, u32 units, char *dst)
@@ -230,6 +231,22 @@ static u32 ucs2be_to_utf8(const u8 *src, u32 units, char *dst)
 	for (u32 i = 0; i < units; i++)
 	{
 		u32 c = (src[i * 2] << 8) | src[i * 2 + 1];
+		if (c >= 0xD800 && c <= 0xDBFF && i + 1 < units)
+		{
+			u32 lo = (src[i * 2 + 2] << 8) | src[i * 2 + 3];
+			if (lo >= 0xDC00 && lo <= 0xDFFF)
+			{
+				if (n + 4 >= ISO_MAXPATHLEN)
+					break;
+				c = 0x10000 + ((c - 0xD800) << 10) + (lo - 0xDC00);
+				dst[n++] = 0xF0 | (c >> 18);
+				dst[n++] = 0x80 | ((c >> 12) & 0x3F);
+				dst[n++] = 0x80 | ((c >> 6) & 0x3F);
+				dst[n++] = 0x80 | (c & 0x3F);
+				i++;
+				continue;
+			}
+		}
 		u32 len = c < 0x80 ? 1 : c < 0x800 ? 2 : 3;
 		if (n + len >= ISO_MAXPATHLEN)
 			break;
