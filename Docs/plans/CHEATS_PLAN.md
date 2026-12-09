@@ -1,6 +1,6 @@
 # Cheat engine -- plan (for review, 2026-10-10)
 
-## Status (checked 2026-12-06 against develop 6ddf753b)
+## Status (checked 2026-12-08 against develop a9cb598c)
 
 Done 3 / partly 0 / open 1 / dropped 0.
 
@@ -30,11 +30,7 @@ Done 3 / partly 0 / open 1 / dropped 0.
 
 Open: 1 item
 
-**Status (2026-11-03): still nothing built.** No cheat engine or `.cht` reader in `src/wii/` (grep
-for gameshark and `.cht`; no commit adds one). It waits on the List and
-Range rows of `Docs/plans/MENU_PLAN.md`; List exists (ce8218c7), Range does not.
-
-Nothing built yet. Monty's brief (2026-10-09): do it like DuckStation, ship no cheats (say where to
+The plan below is as written before the build (2026-10-10, status of 2026-11-03: nothing built yet). Monty's brief (2026-10-09): do it like DuckStation, ship no cheats (say where to
 get them), and let the engine take new formats later. Research: `research/cheats/FINDINGS.md` in the research folder beside the projects.
 DuckStation's code is CC-BY-NC-ND: read for behaviour only; the engine is written from the public
 spec (`chtdb/cheat-format.txt`).

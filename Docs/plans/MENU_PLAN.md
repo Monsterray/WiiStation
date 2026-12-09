@@ -1,36 +1,39 @@
 # WiiStation menu plan: one standard for every screen
 
-## Status (checked 2026-12-06 against develop 6ddf753b)
+## Status (checked 2026-12-08 against develop a9cb598c)
 
-Done 13 / partly 1 / open 3 / dropped 1 (Part 1: the two open points of 1.5b and steps 1-7 of 1.6;
-Part 2: migration steps 1-6; Part 3: pieces 1-3).
+Done 17 / partly 0 / open 0 / dropped 1 (Part 1: the two open points of 1.5b and steps 1-7 of 1.6;
+Part 2: migration steps 1-6; Part 3: pieces 1-3), plus Part 3 section 3.4 steps 0-5, all done.
 
 Part 1 was built as Docs/plans/MENU_FORMS_PLAN.md steps 1-12, merged to develop (last merge 1b4b34ca).
 The Range row (`ROW_RANGE`, `rangeStep`) and List groups with option rows (`groupRows`, `ListItem::depth` and
 `value`) are in the engine since try/menu-next, with host tests (`tests/menu_engine_test.cpp` testStdRange,
-testListGroups). No page uses them yet: the cheats page is their first named user. How the menu is built:
+testListGroups). The cheats page (`CheatsFrame.cpp`) uses both. How the menu is built:
 Docs/reference/MENU_SYSTEM.md.
 
 - Part 1 step 1 done (try/bios-cpu, 2026-12-07): the menu's CPU per frame and page on the bench Wii, before and
   after the text-width change, is in MENU_FORMS_PLAN.md section 7 (Settings tabs 2.1-3.1% of a frame before,
   1.5-3.0% after; the explorer 6.4-6.7%).
-- Part 2 step 4 partly: the cheats list (Docs/plans/CHEATS_PLAN.md, nothing built) and the save-state slots as a
-  List (the slot is still a Cycle button, `src/ui/menu/pages/ActionPages.h:101`).
-- Part 3 section 3.4 (2026-12-07): the Current ISO page is design E (picture of the picked slot at the right); the spec and
-  the build steps are there. Built on `try/current-iso-design` (steps 0-5).
-- Part 3 pieces 1-3 open: save-state pictures. `GPU__getScreenPic` still returns -1
-  (`src/wii/plugins.c:131`) and `SaveState` does not call it (`src/core/misc.c:781`).
+- Part 2 step 4 done (2026-12-07, merged a6de13fb): the cheats list (`CheatsFrame.cpp`, Docs/plans/CHEATS_PLAN.md)
+  and the save-state slots as a List (`SaveStatesFrame.cpp`, with `ListItem::pic`).
+- Part 3 pieces 1-3 done (try/state-pictures, merged a6de13fb): see Part 3.
+- Part 3 section 3.4 done (try/current-iso-design, merged a9cb598c, 2026-12-08): the Current ISO page is design E
+  (the picked slot's picture at the right), the Slot view with Delete, the screenshot thumbnail pack, the
+  Screenshots grid and the Screenshot view. Menu colors are one palette, `src/ui/libgui/MenuColors.h`.
+- Known menu bugs are GitHub issues, not plan items: #17 (explorer Left), #19 (stale menu picture under OpenGX),
+  #21 (a stale Save States walk), #23 (grid facts strip blank for one frame), #24 (lower screen 1 px stretch).
 
 Files named without a folder are in `src/ui/menu/` (was `Gamecube/menu/`); `Button`, `IPLFont`,
 `CursorManager` and `MessageBox` are in `src/ui/libgui/`; `GamecubeMain.cpp` and `wiiSXconfig.h` are in
 `src/wii/`. See Docs/reference/SOURCE_LAYOUT.md.
 
-Open: 5 items
+Open: 0 items
 
 This file holds everything about the menus (merged 2026-11-04):
 - **Part 1** (below): the standard every screen follows, what the code does today and the work to get there.
 - **Part 2**: the menu framework plan of 2026-10-09 and what got built (steps 1-6, merge 50ee0b0b).
-- **Part 3**: save-state slots with pictures (was `SAVE_STATE_THUMBNAILS.md`; not built).
+- **Part 3**: save-state slots with pictures (was `SAVE_STATE_THUMBNAILS.md`; built) and the Current ISO
+  redesign (3.4, built).
 
 The cheats page is in `Docs/plans/CHEATS_PLAN.md`; it is built on this standard (it needs List groups
 and the Range row).
@@ -529,9 +532,11 @@ been screenshotted in Dolphin and used on the bench Wii.
 
 ## Part 3. Save-state slots with pictures (was SAVE_STATE_THUMBNAILS.md)
 
-**Status (2026-11-03): not built.** `GPU__getScreenPic` in `src/wii/plugins.c` still returns -1 and
-no `getScreenPic` exists in the GPU code (grep). The achievement unlock pictures (`ach_shot.c`) are
-a separate feature and do not fill the state file's picture area.
+**Status (2026-12-08): built** (try/state-pictures, merged a6de13fb). `GPU__getScreenPic` (`src/wii/plugins.c`)
+gives the 128 x 96 picture from `screenshot_thumb`; `SaveState` writes it at offset 33 (`statePicWrite`,
+`src/core/misc.c`); the menu draws it through `StatePic` (Save States list, Current ISO, Slot view). Saves made
+from the menu under OpenGX use the last EFB snapshot (`efb_before_stop`); a game that has made none yet shows
+stale VRAM (issue #19). The text below is the plan as written on 2026-11-03.
 
 The slot picker on the Current ROM screen says "Slot 3" and, since the last round, "Slot 3*"
 when that slot holds something. It cannot say *what* it holds. Ten slots per game and no way
@@ -557,7 +562,7 @@ in the 1 MB of emulated VRAM the visible picture starts, or how big it is.
 
 ### The three pieces
 
-**1. A way to ask the renderer for the picture.** **[open]**
+**1. A way to ask the renderer for the picture.** **[done a6de13fb]**
 
 Add to `gpu_t` in `gpu.h`:
 
@@ -576,11 +581,11 @@ state in a game, pull the 36,864 bytes out of the file with a script, and look a
 PNG on the PC. If it is blank under OpenGX and right under the software renderers, that is
 the answer, and the fix is to force a readback before capturing.
 
-**2. Call it.** **[open]** In `SaveState` (`src/core/misc.c`), where the zero buffer is written, call
+**2. Call it.** **[done a6de13fb]** In `SaveState` (`src/core/misc.c`), where the zero buffer is written, call
 `gpuPtr->getScreenPic()` into a 36,864-byte buffer and write that instead. A renderer that
 has nothing to give leaves it zeroed, which is what the file holds today, so nothing breaks.
 
-**3. Draw it.** **[open]** This is the fiddly part, because GX does not take a flat RGB buffer.
+**3. Draw it.** **[done a6de13fb]** This is the fiddly part, because GX does not take a flat RGB buffer.
 
 - Read the 36,864 bytes from the state file. They start at offset 33: 32 bytes of header,
   then one byte of `Config.HLE`. `StateExists` in `misc.c` already opens a slot's file and
