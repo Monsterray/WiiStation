@@ -347,193 +347,194 @@ try:
          env_extra=dict(NC, COV_BUILD_CMD="true", COV_WT=covnew), anywhere=True)
     # ---- one maker at a time: the lock $COV_LIB/.making holds the maker's Windows PID
     section("lock")
-    lock = tmp + "/cov/.making"
-    graves = lambda: glob.glob(lock + ".dead.*")
-    temps = lambda: glob.glob(lock + ".new.*")
-    LK = dict(NC, COV_BUILD_CMD="true", COV_WT=covnew)
-    os.makedirs(lock, exist_ok=True)
-    with open(lock + "/pid", "w") as f:
-        f.write(str(os.getpid()))   # this process: alive
-    case("another maker holds the lock (live PID): refused, NOT PROVEN, says so", 5, "another one is being made", nrev=ran2,
-         env_extra=dict(NC, COV_BUILD_CMD="true", COV_WT=covnew), anywhere=True)
-    check_true("  ... the lock of the live maker is left alone", open(lock + "/pid").read() == str(os.getpid()))
-    check_true("  ... and no folder of an unfinished lock (.making.new.*) is left behind by the refusal", not temps())
-    # audit 12, finding 2: a lock with no PID in it can no longer exist (it is built whole and renamed into place), so the one that does is a
-    # leftover (the older method's maker killed between its mkdir and the PID write, or a person's mkdir): taken over, not refused for ever
-    os.remove(lock + "/pid")
-    open(lock + "/stray", "w").write("x")   # not empty: an EMPTY folder is replaced by the rename itself (the next case)
-    case("a lock with no PID in it (a leftover: no maker can be in the middle of making one): taken over, not refused for ever", 5,
-         "taking over the lock of PID none", nrev=ran2, env_extra=LK, anywhere=True)
-    check_true("  ... the build ran and the lock is released", not os.path.exists(lock))
-    check_true("  ... the leftover is in a grave (.making.dead.none.<mtime of the folder>)", len(graves()) == 1 and glob.glob(lock + ".dead.none.*") == graves())
-    for g in graves():
-        shutil.rmtree(g)
-    os.makedirs(lock)               # the same, an EMPTY folder: the rename of the new lock onto it simply succeeds
-    case("an empty .making (the older method killed right after mkdir): the next maker takes it and builds", 5, "the cov build left no DOL/ELF", nrev=ran2,
-         env_extra=LK, anywhere=True)
-    check_true("  ... and the lock is released", not os.path.exists(lock))
-    os.makedirs(lock, exist_ok=True)
-    with open(lock + "/pid", "w") as f:
-        f.write("4194300")          # no such process
-    case("a lock left by a maker that is gone: taken over, the build runs (and fails here as faked)", 5, "taking over the lock of PID 4194300", nrev=ran2,
-         env_extra=dict(NC, COV_BUILD_CMD="true", COV_WT=covnew), anywhere=True)
-    check_true("  ... and the lock is released after the maker returns", not os.path.exists(lock))
-    check_true("  ... the dead lock is in exactly one grave (.making.dead.<PID>.<mtime>), no takeover folder or copy of the old methods exists, no unfinished lock is left",
-               len(graves()) == 1 and not glob.glob(lock + ".takeover*") and not glob.glob(lock + ".stale.*") and not temps())
-    for g in graves():
-        shutil.rmtree(g)
-    # audit 10, finding 2: nothing a killed maker leaves behind may block the next maker for ever
-    os.makedirs(lock + ".takeover")         # what the version before left behind when a taker was killed inside it
-    os.makedirs(lock, exist_ok=True)
-    with open(lock + "/pid", "w") as f:
-        f.write("4194300")
-    case("a leftover .making.takeover folder (a killed taker of the older method) does not block a takeover", 5, "taking over the lock of PID 4194300", nrev=ran2,
-         env_extra=dict(NC, COV_BUILD_CMD="true", COV_WT=covnew), anywhere=True)
-    check_true("  ... the build ran and the lock is released", not os.path.exists(lock))
-    shutil.rmtree(lock + ".takeover")
-    for g in graves():
-        shutil.rmtree(g)
-    os.makedirs(lock + ".dead.4194300.1")   # a grave of a taker killed after the rename, before it made its lock: the lock itself is free
-    case("a grave and no lock (the taker was killed between the rename and the new lock): the next maker takes the lock and builds", 5, "the cov build left no DOL/ELF", nrev=ran2,
-         env_extra=dict(NC, COV_BUILD_CMD="true", COV_WT=covnew), anywhere=True)
-    check_true("  ... and the lock is released", not os.path.exists(lock))
-    os.makedirs(lock)                       # the same PID died holding another lock later (PIDs are reused): the old grave has another mtime
-    with open(lock + "/pid", "w") as f:
-        f.write("4194300")
-    case("an old grave of the same PID but another lock instance does not block taking over this one", 5, "taking over the lock of PID 4194300", nrev=ran2,
-         env_extra=dict(NC, COV_BUILD_CMD="true", COV_WT=covnew), anywhere=True)
-    check_true("  ... the build ran and the lock is released", not os.path.exists(lock))
-    for g in graves():
-        shutil.rmtree(g)
-    os.makedirs(lock)                       # a maker that already took over THIS dead lock (its grave exists): we refuse, the lock stays
-    with open(lock + "/pid", "w") as f:
-        f.write("4194300")
-    grave = "%s.dead.4194300.%d" % (lock, int(os.stat(lock + "/pid").st_mtime))
-    os.makedirs(grave)                      # a real grave holds the moved lock, so it is not empty (a rename onto an EMPTY folder would succeed)
-    with open(grave + "/pid", "w") as f:
-        f.write("4194300")
-    case("the grave of this very dead lock exists (another maker took it over just now): refused, the lock is left alone", 5, "just now", nrev=ran2,
-         env_extra=dict(NC, COV_BUILD_CMD="true", COV_WT=covnew), anywhere=True)
-    check_true("  ... the lock folder and its PID file are untouched", open(lock + "/pid").read() == "4194300")
-    shutil.rmtree(lock)
-    for g in graves():
-        shutil.rmtree(g)
-    os.makedirs(lock, exist_ok=True)
-    with open(lock + "/pid", "w") as f:
-        f.write("4194300x")         # not a PID at all: no maker writes one, so it is no live maker's lock
-    case("a lock whose PID file is garbage: taken over like one with no PID (the grave name has no garbage in it)", 5, "taking over the lock of PID none", nrev=ran2,
-         env_extra=LK, anywhere=True)
-    check_true("  ... the build ran, the lock is released, the garbage is in one grave", not os.path.exists(lock) and len(graves()) == 1)
-    for g in graves():
-        shutil.rmtree(g)
-    # audit 12, finding 2: the unfinished locks (`.making.new.<PID>`) of makers that were killed block nobody and are pruned
-    me = os.getpid()
-    os.makedirs(lock + ".new.4194300")      # a maker killed after writing its PID into its own folder, before the rename
-    with open(lock + ".new.4194300/pid", "w") as f:
-        f.write("4194300")
-    os.makedirs(lock + ".new.%d" % me)      # the folder of a live maker (this process): not touched
-    with open(lock + ".new.%d/pid" % me, "w") as f:
-        f.write(str(me))
-    case("unfinished locks of dead makers do not block: the next maker builds", 5, "the cov build left no DOL/ELF", nrev=ran2, env_extra=LK, anywhere=True)
-    check_true("  ... the folder of the dead PID is pruned, the live maker's is left alone, the lock is released",
-               [os.path.basename(t) for t in temps()] == [".making.new.%d" % me] and not os.path.exists(lock))
-    old = os.stat(lock + ".new.%d" % me).st_mtime - 2 * 86400
-    os.utime(lock + ".new.%d" % me, (old, old))
-    case("  ... one more than a day old goes too, whatever its PID says (a reused PID)", 5, "the cov build left no DOL/ELF", nrev=ran2, env_extra=LK, anywhere=True)
-    check_true("  ... pruned", not temps())
-    # the lock a build runs under always has its PID (it is built whole): read from inside the build
-    case("the lock a running build holds has its PID in it from the first moment (the build reads it)", 5, "the cov build left no DOL/ELF", nrev=ran2,
-         env_extra=dict(NC, COV_WT=covnew, COV_BUILD_CMD='cat "$COV_LIB/.making/pid" > "$COV_LIB/seen_pid"; true'), anywhere=True)
-    check_true("  ... a number, written before the build started, and the lock is released afterwards",
-               open(tmp + "/cov/seen_pid").read().strip().isdigit() and not os.path.exists(lock))
-
-    # ---- audit 11, finding 1 and 3: a dead lock more than a day old (mv keeps its mtime), the race of two makers on it, the put-back
-    def aged_dead_lock():
+    if not skipped():   # issue #25: the set-up below writes the lock folder; with ABST_ONLY=<another section> skip it whole
+        lock = tmp + "/cov/.making"
+        graves = lambda: glob.glob(lock + ".dead.*")
+        temps = lambda: glob.glob(lock + ".new.*")
+        LK = dict(NC, COV_BUILD_CMD="true", COV_WT=covnew)
+        os.makedirs(lock, exist_ok=True)
+        with open(lock + "/pid", "w") as f:
+            f.write(str(os.getpid()))   # this process: alive
+        case("another maker holds the lock (live PID): refused, NOT PROVEN, says so", 5, "another one is being made", nrev=ran2,
+             env_extra=dict(NC, COV_BUILD_CMD="true", COV_WT=covnew), anywhere=True)
+        check_true("  ... the lock of the live maker is left alone", open(lock + "/pid").read() == str(os.getpid()))
+        check_true("  ... and no folder of an unfinished lock (.making.new.*) is left behind by the refusal", not temps())
+        # audit 12, finding 2: a lock with no PID in it can no longer exist (it is built whole and renamed into place), so the one that does is a
+        # leftover (the older method's maker killed between its mkdir and the PID write, or a person's mkdir): taken over, not refused for ever
+        os.remove(lock + "/pid")
+        open(lock + "/stray", "w").write("x")   # not empty: an EMPTY folder is replaced by the rename itself (the next case)
+        case("a lock with no PID in it (a leftover: no maker can be in the middle of making one): taken over, not refused for ever", 5,
+             "taking over the lock of PID none", nrev=ran2, env_extra=LK, anywhere=True)
+        check_true("  ... the build ran and the lock is released", not os.path.exists(lock))
+        check_true("  ... the leftover is in a grave (.making.dead.none.<mtime of the folder>)", len(graves()) == 1 and glob.glob(lock + ".dead.none.*") == graves())
+        for g in graves():
+            shutil.rmtree(g)
+        os.makedirs(lock)               # the same, an EMPTY folder: the rename of the new lock onto it simply succeeds
+        case("an empty .making (the older method killed right after mkdir): the next maker takes it and builds", 5, "the cov build left no DOL/ELF", nrev=ran2,
+             env_extra=LK, anywhere=True)
+        check_true("  ... and the lock is released", not os.path.exists(lock))
+        os.makedirs(lock, exist_ok=True)
+        with open(lock + "/pid", "w") as f:
+            f.write("4194300")          # no such process
+        case("a lock left by a maker that is gone: taken over, the build runs (and fails here as faked)", 5, "taking over the lock of PID 4194300", nrev=ran2,
+             env_extra=dict(NC, COV_BUILD_CMD="true", COV_WT=covnew), anywhere=True)
+        check_true("  ... and the lock is released after the maker returns", not os.path.exists(lock))
+        check_true("  ... the dead lock is in exactly one grave (.making.dead.<PID>.<mtime>), no takeover folder or copy of the old methods exists, no unfinished lock is left",
+                   len(graves()) == 1 and not glob.glob(lock + ".takeover*") and not glob.glob(lock + ".stale.*") and not temps())
+        for g in graves():
+            shutil.rmtree(g)
+        # audit 10, finding 2: nothing a killed maker leaves behind may block the next maker for ever
+        os.makedirs(lock + ".takeover")         # what the version before left behind when a taker was killed inside it
         os.makedirs(lock, exist_ok=True)
         with open(lock + "/pid", "w") as f:
             f.write("4194300")
-        old = os.stat(lock + "/pid").st_mtime - 2 * 86400
-        os.utime(lock + "/pid", (old, old))
-        os.utime(lock, (old, old))
-        return "%s.dead.4194300.%d" % (lock, int(old))
-    aged_dead_lock()
-    case("a dead lock more than a day old is taken over", 5, "taking over the lock of PID 4194300", nrev=ran2,
-         env_extra=dict(NC, COV_BUILD_CMD="true", COV_WT=covnew), anywhere=True)
-    check_true("  ... its grave is NOT pruned by the maker that made it (it protects the maker's lock from a slow second maker)", len(graves()) == 1)
-    for g in graves():
-        shutil.rmtree(g)
-    # the second maker: it read the same dead lock, was slow, and now runs its move (the build command runs while the first holds the lock)
-    grave = aged_dead_lock()
-    case("two makers on an aged dead lock: the slow one's move onto the same grave name is refused (the first one's lock is not moved)", 5,
-         "the cov build left no DOL/ELF", nrev=ran2, anywhere=True,
-         env_extra=dict(NC, GRAVE=grave, COV_WT=covnew,
-                        COV_BUILD_CMD='if mv -T "$COV_LIB/.making" "$GRAVE" 2>/dev/null; then touch "$COV_LIB/b_moved"; fi'))
-    check_true("  ... and the lock was not moved (the slow maker's mv found the grave)", not os.path.exists(tmp + "/cov/b_moved"))
-    for g in graves():
-        shutil.rmtree(g)
-    # the put-back: the lock is replaced by a live maker's between reading the PID and the move (a `tasklist` stand-in does it, exactly there)
-    shim = tmp + "/shim"
-    os.makedirs(shim)
-    with open(shim + "/tasklist", "w", newline="\n") as f:
-        f.write('#!/bin/bash\nif [ "$*" = "//FO CSV //NH //FI PID eq 4194300" ]; then\n'
-                '  rm -rf "$SHIM_LOCK"; mkdir "$SHIM_LOCK"; echo "$SHIM_LIVE" > "$SHIM_LOCK/pid"; exit 0\nfi\n'
-                'exec "$(cygpath -u "$SYSTEMROOT")/System32/tasklist.exe" "$@"\n')
-    aged_dead_lock()
-    case("the lock was replaced by a live maker's while we looked: put back, refused, the live maker's lock is intact", 5, "was taken by another maker just now", nrev=ran2,
-         env_extra=dict(NC, COV_BUILD_CMD="true", COV_WT=covnew, SHIM_LOCK=lock, SHIM_LIVE=str(os.getpid()),
-                        PATH=fwd(shim) + os.pathsep + env0.get("PATH", "")), anywhere=True)
-    check_true("  ... the live maker's lock (its PID file) is back where it was, in no grave",
-               os.path.isfile(lock + "/pid") and open(lock + "/pid").read().strip() == str(os.getpid()) and not graves())
-    shutil.rmtree(lock)
-    shutil.rmtree(shim)
+        case("a leftover .making.takeover folder (a killed taker of the older method) does not block a takeover", 5, "taking over the lock of PID 4194300", nrev=ran2,
+             env_extra=dict(NC, COV_BUILD_CMD="true", COV_WT=covnew), anywhere=True)
+        check_true("  ... the build ran and the lock is released", not os.path.exists(lock))
+        shutil.rmtree(lock + ".takeover")
+        for g in graves():
+            shutil.rmtree(g)
+        os.makedirs(lock + ".dead.4194300.1")   # a grave of a taker killed after the rename, before it made its lock: the lock itself is free
+        case("a grave and no lock (the taker was killed between the rename and the new lock): the next maker takes the lock and builds", 5, "the cov build left no DOL/ELF", nrev=ran2,
+             env_extra=dict(NC, COV_BUILD_CMD="true", COV_WT=covnew), anywhere=True)
+        check_true("  ... and the lock is released", not os.path.exists(lock))
+        os.makedirs(lock)                       # the same PID died holding another lock later (PIDs are reused): the old grave has another mtime
+        with open(lock + "/pid", "w") as f:
+            f.write("4194300")
+        case("an old grave of the same PID but another lock instance does not block taking over this one", 5, "taking over the lock of PID 4194300", nrev=ran2,
+             env_extra=dict(NC, COV_BUILD_CMD="true", COV_WT=covnew), anywhere=True)
+        check_true("  ... the build ran and the lock is released", not os.path.exists(lock))
+        for g in graves():
+            shutil.rmtree(g)
+        os.makedirs(lock)                       # a maker that already took over THIS dead lock (its grave exists): we refuse, the lock stays
+        with open(lock + "/pid", "w") as f:
+            f.write("4194300")
+        grave = "%s.dead.4194300.%d" % (lock, int(os.stat(lock + "/pid").st_mtime))
+        os.makedirs(grave)                      # a real grave holds the moved lock, so it is not empty (a rename onto an EMPTY folder would succeed)
+        with open(grave + "/pid", "w") as f:
+            f.write("4194300")
+        case("the grave of this very dead lock exists (another maker took it over just now): refused, the lock is left alone", 5, "just now", nrev=ran2,
+             env_extra=dict(NC, COV_BUILD_CMD="true", COV_WT=covnew), anywhere=True)
+        check_true("  ... the lock folder and its PID file are untouched", open(lock + "/pid").read() == "4194300")
+        shutil.rmtree(lock)
+        for g in graves():
+            shutil.rmtree(g)
+        os.makedirs(lock, exist_ok=True)
+        with open(lock + "/pid", "w") as f:
+            f.write("4194300x")         # not a PID at all: no maker writes one, so it is no live maker's lock
+        case("a lock whose PID file is garbage: taken over like one with no PID (the grave name has no garbage in it)", 5, "taking over the lock of PID none", nrev=ran2,
+             env_extra=LK, anywhere=True)
+        check_true("  ... the build ran, the lock is released, the garbage is in one grave", not os.path.exists(lock) and len(graves()) == 1)
+        for g in graves():
+            shutil.rmtree(g)
+        # audit 12, finding 2: the unfinished locks (`.making.new.<PID>`) of makers that were killed block nobody and are pruned
+        me = os.getpid()
+        os.makedirs(lock + ".new.4194300")      # a maker killed after writing its PID into its own folder, before the rename
+        with open(lock + ".new.4194300/pid", "w") as f:
+            f.write("4194300")
+        os.makedirs(lock + ".new.%d" % me)      # the folder of a live maker (this process): not touched
+        with open(lock + ".new.%d/pid" % me, "w") as f:
+            f.write(str(me))
+        case("unfinished locks of dead makers do not block: the next maker builds", 5, "the cov build left no DOL/ELF", nrev=ran2, env_extra=LK, anywhere=True)
+        check_true("  ... the folder of the dead PID is pruned, the live maker's is left alone, the lock is released",
+                   [os.path.basename(t) for t in temps()] == [".making.new.%d" % me] and not os.path.exists(lock))
+        old = os.stat(lock + ".new.%d" % me).st_mtime - 2 * 86400
+        os.utime(lock + ".new.%d" % me, (old, old))
+        case("  ... one more than a day old goes too, whatever its PID says (a reused PID)", 5, "the cov build left no DOL/ELF", nrev=ran2, env_extra=LK, anywhere=True)
+        check_true("  ... pruned", not temps())
+        # the lock a build runs under always has its PID (it is built whole): read from inside the build
+        case("the lock a running build holds has its PID in it from the first moment (the build reads it)", 5, "the cov build left no DOL/ELF", nrev=ran2,
+             env_extra=dict(NC, COV_WT=covnew, COV_BUILD_CMD='cat "$COV_LIB/.making/pid" > "$COV_LIB/seen_pid"; true'), anywhere=True)
+        check_true("  ... a number, written before the build started, and the lock is released afterwards",
+                   open(tmp + "/cov/seen_pid").read().strip().isdigit() and not os.path.exists(lock))
 
-    # ---- audit 6, finding 3: the lock is taken BEFORE the worktree is checked out; a tree that changes during the build writes no store
-    subprocess.run(["git", "-C", covnew, "checkout", "-q", "--detach", ran2], check=True)
-    os.makedirs(lock, exist_ok=True)
-    with open(lock + "/pid", "w") as f:
-        f.write(str(os.getpid()))   # a live maker is building in covnew (at ran2)
-    case("refused maker (live lock) for another NEW revision: NOT PROVEN", 5, "another one is being made", nrev=ran_docs,
-         env_extra=dict(NC, COV_BUILD_CMD="true", COV_WT=covnew), anywhere=True)
-    check_true("  ... and the worktree under the running build was NOT switched (HEAD still ran2)", git(covnew, "rev-parse", "HEAD") == ran2)
-    shutil.rmtree(lock)
-    ran2_store = "%s/cov/%s_cw_%s" % (tmp, ran2[:12], cbk)
-    case("a build that commits in its tree: no reference written, says so", 5, "changed during the build", nrev=ran2,
-         env_extra=dict(NC, COV_BUILD_CMD="git -c user.email=t@t -c user.name=t commit -q --allow-empty -m during", COV_WT=covnew), anywhere=True)
-    check_true("  ... no store was written", not os.path.exists(ran2_store))
-    check_true("  ... and the lock is released", not os.path.exists(lock))
-    case("a build that edits a tracked file: no reference written, says so", 5, "changed during the build", nrev=ran2,
-         env_extra=dict(NC, COV_BUILD_CMD="echo '// edit' >> cdrom.c", COV_WT=covnew), anywhere=True)
-    check_true("  ... no store was written", not os.path.exists(ran2_store))
-    subprocess.run(["git", "-C", covnew, "checkout", "-q", "--", "."], check=True)
-    case("a build that leaves an untracked source file: no reference written", 5, "changed during the build", nrev=ran2,
-         env_extra=dict(NC, COV_BUILD_CMD="echo 'int x;' > stray_selftest.c", COV_WT=covnew), anywhere=True)
-    check_true("  ... no store was written", not os.path.exists(ran2_store))
-    if os.path.exists(covnew + "/stray_selftest.c"):
-        os.remove(covnew + "/stray_selftest.c")
-    # audit 6, finding 4: two makers that start together on one lock: exactly one builds
-    def start(tag):
-        counter[0] += 1
-        runs = "%s/runs%d" % (tmp, counter[0])
-        os.makedirs(runs + "/dols")
-        for dol, nm in ((b"fake dol A", "base"), (b"fake dol B", "new")):
-            mkrun(runs, dol)
-            open("%s/dols/%s.dol" % (runs, nm), "wb").write(dol)
-        env = dict(env0, WSX_RUNS=runs, ABC_BASE_REV=base, ABC_NEW_REV=ran2, ABC_NEW_COV="1", COV_WT=covnew,
-                   COV_BUILD_CMD="sleep 8; true")
-        return subprocess.Popen([BASH, repo + "/scripts/wsx.sh", "abcheck", runs + "/dols/base.dol", runs + "/dols/new.dol", "t1.txt"],
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env, stdin=subprocess.DEVNULL)
-    os.makedirs(lock, exist_ok=True)
-    with open(lock + "/pid", "w") as f:
-        f.write("4194300")          # a dead maker's lock, seen by both makers
-    pa, pb = start("a"), start("b")
-    oa, ob = pa.communicate()[0], pb.communicate()[0]
-    built = sum("the cov build left no DOL/ELF" in o for o in (oa, ob))
-    refused = sum(("another one is being made" in o or "just now" in o) for o in (oa, ob))
-    check_true("two makers on one stale lock: exactly one builds, the other is refused (built %d, refused %d)" % (built, refused), built == 1 and refused == 1)
-    if not (built == 1 and refused == 1):
-        print(oa[-600:] + "\n----\n" + ob[-600:])
-    check_true("  ... the lock is released at the end, the dead lock is in exactly one grave (one winner), no takeover folder or copy of the old methods exists",
-               not os.path.exists(lock) and len(graves()) == 1 and not glob.glob(lock + ".takeover*") and not glob.glob(lock + ".stale.*"))
+        # ---- audit 11, finding 1 and 3: a dead lock more than a day old (mv keeps its mtime), the race of two makers on it, the put-back
+        def aged_dead_lock():
+            os.makedirs(lock, exist_ok=True)
+            with open(lock + "/pid", "w") as f:
+                f.write("4194300")
+            old = os.stat(lock + "/pid").st_mtime - 2 * 86400
+            os.utime(lock + "/pid", (old, old))
+            os.utime(lock, (old, old))
+            return "%s.dead.4194300.%d" % (lock, int(old))
+        aged_dead_lock()
+        case("a dead lock more than a day old is taken over", 5, "taking over the lock of PID 4194300", nrev=ran2,
+             env_extra=dict(NC, COV_BUILD_CMD="true", COV_WT=covnew), anywhere=True)
+        check_true("  ... its grave is NOT pruned by the maker that made it (it protects the maker's lock from a slow second maker)", len(graves()) == 1)
+        for g in graves():
+            shutil.rmtree(g)
+        # the second maker: it read the same dead lock, was slow, and now runs its move (the build command runs while the first holds the lock)
+        grave = aged_dead_lock()
+        case("two makers on an aged dead lock: the slow one's move onto the same grave name is refused (the first one's lock is not moved)", 5,
+             "the cov build left no DOL/ELF", nrev=ran2, anywhere=True,
+             env_extra=dict(NC, GRAVE=grave, COV_WT=covnew,
+                            COV_BUILD_CMD='if mv -T "$COV_LIB/.making" "$GRAVE" 2>/dev/null; then touch "$COV_LIB/b_moved"; fi'))
+        check_true("  ... and the lock was not moved (the slow maker's mv found the grave)", not os.path.exists(tmp + "/cov/b_moved"))
+        for g in graves():
+            shutil.rmtree(g)
+        # the put-back: the lock is replaced by a live maker's between reading the PID and the move (a `tasklist` stand-in does it, exactly there)
+        shim = tmp + "/shim"
+        os.makedirs(shim)
+        with open(shim + "/tasklist", "w", newline="\n") as f:
+            f.write('#!/bin/bash\nif [ "$*" = "//FO CSV //NH //FI PID eq 4194300" ]; then\n'
+                    '  rm -rf "$SHIM_LOCK"; mkdir "$SHIM_LOCK"; echo "$SHIM_LIVE" > "$SHIM_LOCK/pid"; exit 0\nfi\n'
+                    'exec "$(cygpath -u "$SYSTEMROOT")/System32/tasklist.exe" "$@"\n')
+        aged_dead_lock()
+        case("the lock was replaced by a live maker's while we looked: put back, refused, the live maker's lock is intact", 5, "was taken by another maker just now", nrev=ran2,
+             env_extra=dict(NC, COV_BUILD_CMD="true", COV_WT=covnew, SHIM_LOCK=lock, SHIM_LIVE=str(os.getpid()),
+                            PATH=fwd(shim) + os.pathsep + env0.get("PATH", "")), anywhere=True)
+        check_true("  ... the live maker's lock (its PID file) is back where it was, in no grave",
+                   os.path.isfile(lock + "/pid") and open(lock + "/pid").read().strip() == str(os.getpid()) and not graves())
+        shutil.rmtree(lock)
+        shutil.rmtree(shim)
+
+        # ---- audit 6, finding 3: the lock is taken BEFORE the worktree is checked out; a tree that changes during the build writes no store
+        subprocess.run(["git", "-C", covnew, "checkout", "-q", "--detach", ran2], check=True)
+        os.makedirs(lock, exist_ok=True)
+        with open(lock + "/pid", "w") as f:
+            f.write(str(os.getpid()))   # a live maker is building in covnew (at ran2)
+        case("refused maker (live lock) for another NEW revision: NOT PROVEN", 5, "another one is being made", nrev=ran_docs,
+             env_extra=dict(NC, COV_BUILD_CMD="true", COV_WT=covnew), anywhere=True)
+        check_true("  ... and the worktree under the running build was NOT switched (HEAD still ran2)", git(covnew, "rev-parse", "HEAD") == ran2)
+        shutil.rmtree(lock)
+        ran2_store = "%s/cov/%s_cw_%s" % (tmp, ran2[:12], cbk)
+        case("a build that commits in its tree: no reference written, says so", 5, "changed during the build", nrev=ran2,
+             env_extra=dict(NC, COV_BUILD_CMD="git -c user.email=t@t -c user.name=t commit -q --allow-empty -m during", COV_WT=covnew), anywhere=True)
+        check_true("  ... no store was written", not os.path.exists(ran2_store))
+        check_true("  ... and the lock is released", not os.path.exists(lock))
+        case("a build that edits a tracked file: no reference written, says so", 5, "changed during the build", nrev=ran2,
+             env_extra=dict(NC, COV_BUILD_CMD="echo '// edit' >> cdrom.c", COV_WT=covnew), anywhere=True)
+        check_true("  ... no store was written", not os.path.exists(ran2_store))
+        subprocess.run(["git", "-C", covnew, "checkout", "-q", "--", "."], check=True)
+        case("a build that leaves an untracked source file: no reference written", 5, "changed during the build", nrev=ran2,
+             env_extra=dict(NC, COV_BUILD_CMD="echo 'int x;' > stray_selftest.c", COV_WT=covnew), anywhere=True)
+        check_true("  ... no store was written", not os.path.exists(ran2_store))
+        if os.path.exists(covnew + "/stray_selftest.c"):
+            os.remove(covnew + "/stray_selftest.c")
+        # audit 6, finding 4: two makers that start together on one lock: exactly one builds
+        def start(tag):
+            counter[0] += 1
+            runs = "%s/runs%d" % (tmp, counter[0])
+            os.makedirs(runs + "/dols")
+            for dol, nm in ((b"fake dol A", "base"), (b"fake dol B", "new")):
+                mkrun(runs, dol)
+                open("%s/dols/%s.dol" % (runs, nm), "wb").write(dol)
+            env = dict(env0, WSX_RUNS=runs, ABC_BASE_REV=base, ABC_NEW_REV=ran2, ABC_NEW_COV="1", COV_WT=covnew,
+                       COV_BUILD_CMD="sleep 8; true")
+            return subprocess.Popen([BASH, repo + "/scripts/wsx.sh", "abcheck", runs + "/dols/base.dol", runs + "/dols/new.dol", "t1.txt"],
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env, stdin=subprocess.DEVNULL)
+        os.makedirs(lock, exist_ok=True)
+        with open(lock + "/pid", "w") as f:
+            f.write("4194300")          # a dead maker's lock, seen by both makers
+        pa, pb = start("a"), start("b")
+        oa, ob = pa.communicate()[0], pb.communicate()[0]
+        built = sum("the cov build left no DOL/ELF" in o for o in (oa, ob))
+        refused = sum(("another one is being made" in o or "just now" in o) for o in (oa, ob))
+        check_true("two makers on one stale lock: exactly one builds, the other is refused (built %d, refused %d)" % (built, refused), built == 1 and refused == 1)
+        if not (built == 1 and refused == 1):
+            print(oa[-600:] + "\n----\n" + ob[-600:])
+        check_true("  ... the lock is released at the end, the dead lock is in exactly one grave (one winner), no takeover folder or copy of the old methods exists",
+                   not os.path.exists(lock) and len(graves()) == 1 and not glob.glob(lock + ".takeover*") and not glob.glob(lock + ".stale.*"))
     section(None)
 
     # ---- exact binding: which reference abcheck uses. Stores: base (BASE-side), basedocs, and the NEW ones; none for baseplain
