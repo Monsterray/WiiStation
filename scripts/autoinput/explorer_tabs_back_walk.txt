@@ -1,0 +1,9 @@
+# Issue #17 (part 2): the explorer's L trigger steps the source tab back, round the end. From SD (the
+# ExplorerPages folder of explorer_lr_walk.txt): < Recent (round the end), < Network, < DVD, < USB (each says in a
+# box under Dolphin that it has nothing: A closes it), < SD.
+#   WSX_EXTRA_ISOS=.runs/fx_explorer_pages WSX_ISOS=ExplorerPages KEEP_FRAMES=1 \
+#     scripts/wsx.sh menu NAME --dol build/WiiSXRX_debug.dol --input scripts/autoinput/explorer_tabs_back_walk.txt --secs 30
+# Every character of menukeys is a 12-frame step (a space too) and the line keeps 63 characters: no spaces here.
+menupage 70
+menubrowse sd:/wiistation/isos/ExplorerPages
+menukeys 40 S..<.....<...A...<...A...<...A...<.....

@@ -348,7 +348,7 @@ Remote (one mapping per controller family, `FocusManager.cpp`). The code already
 - **Arrows move the focus. Turn changes what the screen shows, without moving the focus.**
 - What it steps is the screen's sibling: a Settings tab, an Options or list page, a save slot (Current ISO and the
   Slot view), a screenshot (the Screenshot view, fullscreen too), a page of tiles (the grid). Previous is L / -,
-  next is R / +.
+  next is R / +. (The explorer: the triggers step its source tab, - / + its page; below.)
 - On a screen with nothing to turn it does nothing, never something else.
 - One place reads it: `Gui::draw` reads the keys once a frame and calls the active frame's `turn(dir)`. A page
   never reads the pads for it (reading twice in a frame loses a press); a page that has nothing to turn does not
@@ -362,6 +362,16 @@ Remote (one mapping per controller family, `FocusManager.cpp`). The code already
   `ListView::rowNav`, the rows' NavFunc, calls `Focus::pressTurn`, which counts as a Turn press in that frame's
   `turnDir`. The tabs, the arrows and every other page are unchanged. Host tests: `menu_pages_test.cpp` lays out
   the explorer and the Account list (`engine::listViewPage`, first, middle and last page) through every focus check.
+- **The explorer's triggers step the source tab (Monty, 2026-12-08, issue #17):** on a list view with source tabs
+  (the explorer: SD, USB, DVD, Network, Recent) the shoulder triggers step the lit tab, previous / next, always
+  round the ends (as the tab row; the TabWrap setting does not apply), the same as A on that tab; there they no
+  longer turn the page. The triggers are every family's Turn keys except a Wii Remote's - and +: GameCube and HID
+  L / R, Classic and Wii U Pro L / R, the GamePad's ZL / ZR (`SrcKeys::trig`). A Wii Remote's - / + still turn the
+  page, and so do Left / Right on a row. Pages without tabs (Account, Cheats, Save States) keep the triggers as
+  Turn. How: Focus keeps the trigger presses apart from the other Turn presses; `Focus::turnByTrigger` is true when
+  this frame's Turn came from triggers only, and `ListView::turn` then calls the tab's `TabFn` with
+  `engine::tabStep(cur, n, dir, true)`. The cost: on a GameCube pad, a HID pad, a Wii U Pro and the GamePad the
+  explorer has no button that turns its page except D-pad Left / Right on a row (and the pointer on the arrows).
 
 ## Part 2. The framework plan as built (2026-10-09 .. 2026-11-03)
 

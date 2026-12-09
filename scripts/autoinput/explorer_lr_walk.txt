@@ -1,6 +1,7 @@
 # Issue #17: Left / Right on an explorer row turn the page (3 pages: 20 games, 8 + 8 + 4). Page 2, page 3, Right on the
 # last page (nothing), Down twice, Right again (nothing: focus stays on the third row), Left to page 2 and page 1, Left
-# on the first page (nothing), Down, Left (nothing: focus stays on the second row), Right to page 2, Turn (>) to page 3.
+# on the first page (nothing), Down, Left (nothing: focus stays on the second row), Right to page 2. (The triggers
+# step the source tab on the explorer: explorer_tabs_walk.txt.)
 # The folder (20 empty .iso files, listed only, never loaded):
 #   F=.runs/fx_explorer_pages/ExplorerPages; mkdir -p "$F"; for n in Ape Bushido Crash Destruction Echo Frogger Gex Hogs \
 #     Intelligent Jumping Klonoa Legend MediEvil Nightmare Oddworld Parappa Quake Rayman Spyro Tekken; do : > "$F/$n Test Game.iso"; done
@@ -9,4 +10,4 @@
 # Every character of menukeys is a 12-frame step (a space too) and the line keeps 63 characters: no spaces here.
 menupage 70
 menubrowse sd:/wiistation/isos/ExplorerPages
-menukeys 40 S..R..R..R..D.D..R..L..L..L..D..L..R..>...
+menukeys 40 S..R..R..R..D.D..R..L..L..L..D..L..R...

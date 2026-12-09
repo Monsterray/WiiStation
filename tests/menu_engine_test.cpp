@@ -881,12 +881,19 @@ static void testConfigureButtonStates(void)
 	       bad ? "FAILED" : "ok");
 }
 
-/* The tab buttons (L/R): tabStep goes round with wrap (TabWrap = 1), stops at the ends without. */
+/* The tab buttons (L/R): tabStep goes round with wrap (TabWrap = 1), stops at the ends without. The explorer's
+ * triggers (glue::ListView::turn, issue #17) always wrap: SD USB DVD Network Recent, Recent R = SD, SD L = Recent. */
 static void testTabStep(void)
 {
 	const int before = failures;
 	if (tabStep(4, 5, 1, true) != 0 || tabStep(0, 5, -1, true) != 4 || tabStep(2, 5, 1, true) != 3)
 		fail("tabs", "wrap: past the last tab is the first, before the first the last");
+	{	/* the explorer's five source tabs, all the way round each way */
+		int t = 0, back = 0;
+		for (int i = 0; i < 5; i++) { t = tabStep(t, 5, 1, true); back = tabStep(back, 5, -1, true); }
+		if (t != 0 || back != 0 || tabStep(0, 5, -1, true) != 4 || tabStep(3, 5, 1, true) != 4)
+			fail("tabs", "explorer triggers: five steps go round to SD, SD back is Recent");
+	}
 	if (tabStep(4, 5, 1, false) != 4 || tabStep(0, 5, -1, false) != 0 || tabStep(2, 5, -1, false) != 1)
 		fail("tabs", "no wrap: the ends stop");
 	if (tabStep(3, 5, 0, true) != 3 || tabStep(7, 5, 1, true) != 7 || tabStep(0, 0, 1, true) != 0)

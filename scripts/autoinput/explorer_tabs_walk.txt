@@ -1,0 +1,10 @@
+# Issue #17 (part 2): on the explorer the triggers step the source tab, always round the ends. From SD (the
+# ExplorerPages folder of explorer_lr_walk.txt): Right on a row to page 2 (D-pad Left / Right still turn the page),
+# then > USB, > DVD, > Network (each says in a box under Dolphin that it has nothing: A closes it), > Recent,
+# > SD (round the end), < Recent (round the other way). The way back: explorer_tabs_back_walk.txt.
+#   WSX_EXTRA_ISOS=.runs/fx_explorer_pages WSX_ISOS=ExplorerPages KEEP_FRAMES=1 \
+#     scripts/wsx.sh menu NAME --dol build/WiiSXRX_debug.dol --input scripts/autoinput/explorer_tabs_walk.txt --secs 30
+# Every character of menukeys is a 12-frame step (a space too) and the line keeps 63 characters: no spaces here.
+menupage 70
+menubrowse sd:/wiistation/isos/ExplorerPages
+menukeys 40 S..R..>...A...>...A...>...A...>.....>.....<.....

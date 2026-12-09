@@ -323,6 +323,16 @@ void ListView::turn(int dir)
 {
 	if (Focus::getInstance().sortPressed())	/* sort + a Turn key in one frame: the sort only (as before step 0) */
 		return;
+	if (nTabs > 0 && tabFn && Focus::getInstance().turnByTrigger())
+	{	/* a page with source tabs: the triggers step the lit tab, round the ends (as the tab row; not TabWrap) */
+		const int t = engine::tabStep(page.curTab, nTabs, dir, true);
+		if (t >= 0 && t < nTabs && t != page.curTab)
+		{
+			tabFn(user, t);
+			Focus::getInstance().clearPrimaryFocus();
+		}
+		return;
+	}
 	turn(dir, false);		/* + and - stop at the first and last page */
 	Focus::getInstance().clearPrimaryFocus();
 }
