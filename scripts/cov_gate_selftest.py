@@ -17,6 +17,9 @@ case controls what the source binding sees. The lines the cases change are picke
   - Makefile, lowercase .s, scripts/build.sh, scripts/tools_env.sh, a header with no code, a binary file -> NOT PROVEN, exit 3
   - docs, scripts/ tooling, tests/ non-source fixtures, tools/    -> ignored, exit 4; next to a ran line (with --new-cov): exit 0
   - a changed tests/t.c or tests/achievement_seed.c (C source anywhere counts, finding C)  -> NOT PROVEN, exit 3
+  - host tests (issue #8, section host_tests): tests/menu_engine/run.sh and the tests/ files it names -> "host-side code (host tests",
+    no effect on the result; one that DOL code #includes, or under a Makefile wildcard, is judged; a comment mention or another
+    Makefile's own tests/ folder does not count
   - a file listed in the reference's build_deps, a header included by uninstrumented deps/ code (note line) -> outside, exit 3
   - WORKTREE with an untracked .c, .s or Makefile                -> NOT PROVEN, exit 3; untracked docs only: exit 4
   Exact binding (fifth audit): a reference measured on any other revision than the one it stands for (BASE for --base-cov, NEW for
@@ -935,6 +938,31 @@ try:
     tcase("bypass is per line: a ppm line of cube_feed changed (the rate nudge): NOT PROVEN", {"src/plugins/dfsound/cube.c": CF0}, {"src/plugins/dfsound/cube.c": CF0.replace("g = 4;", "g = ppm * 2;")}, 3, BP)
     tcase("  ... the hz line of cube_feed (voice frequency from ppm)", {"src/plugins/dfsound/cube.c": CF0}, {"src/plugins/dfsound/cube.c": CF0.replace("g = 4;", "g = (1000000 + ppm) / 1000000;")}, 3, BP)
     tcase("  ... the recorded store next to it changed: PROVEN", {"src/plugins/dfsound/cube.c": CF0}, {"src/plugins/dfsound/cube.c": CF0.replace("g = 2;", "g = 3;")}, 0, "every changed line with code ran", BP)
+    # issue #8: host tests (tests/menu_engine/run.sh and the tests/ files it names) are host-side code, out of the judgment
+    section("host_tests")
+    RUNNER = ('here=$(cd "$(dirname "$0")" && pwd)\nroot=$(cd "$here/../.." && pwd)\n'
+              'cc -o "$d/x" "$root/tests/x_test.c" && "$d/x" "$root/tests/x_golden.txt"\n')
+    HT = {"tests/menu_engine/run.sh": RUNNER, "tests/x_test.c": "int main(void)\n{\n\treturn 0;\n}\n", "tests/x_golden.txt": "1 2 3\n"}
+    HF0 = "int g;\nvoid f(void)\n{\n\tg = 1;\n}\n"
+    HF1 = HF0.replace("g = 1;", "g = 2;")
+    HL = "host-side code (host tests"
+    hostline = lambda t: next((l for l in t[3][1].splitlines() if l.startswith(HL)), "") if t else ""
+    t = tcase("issue #8: ran line + a host test, its golden file and run.sh: PROVEN", {"foo.c": HF0}, dict(HT, **{"foo.c": HF1}), 0, HL, "OUTSIDE")
+    check_true("  ... and all three are listed as host tests", "3 file(s): tests/menu_engine/run.sh, tests/x_golden.txt, tests/x_test.c" in hostline(t), hostline(t))
+    tcase("issue #8: host tests alone: nothing to judge", {"foo.c": HF0}, HT, 4, HL, "NOT PROVEN")
+    t = tcase("issue #8: a host test that DOL code #includes is judged (its lines ran here)", {"foo.c": HF0},
+              dict(HT, **{"foo.c": '#include "tests/x_test.c"\n' + HF1}), 0, "EXERCISED     tests/x_test.c", "OUTSIDE")
+    check_true("  ... and it is not listed as a host test (its golden file is)", "x_test.c" not in hostline(t) and "x_golden.txt" in hostline(t), hostline(t))
+    CMT = "/* tests/x_test.c checks this */\n"
+    t = tcase("issue #8: a host test named only in a comment of DOL code stays one", {"foo.c": CMT + HF0}, dict(HT, **{"foo.c": CMT + HF1}), 0, HL, "OUTSIDE")
+    check_true("  ... and it is listed", "x_test.c" in hostline(t), hostline(t))
+    t = tcase("issue #8: a Makefile wildcard over tests/ keeps every tests/ file in the judgment", {"foo.c": HF0, "Makefile": "SRC += $(wildcard tests/*.c)\n"},
+              dict(HT, **{"foo.c": HF1}), 3, "OUTSIDE the method")
+    check_true("  ... and none is listed as a host test", not hostline(t), hostline(t))
+    tcase("issue #8: deps/z/Makefile's `-C tests/regression` is its own tests/ folder: host tests stay out",
+          {"foo.c": HF0, "deps/z/Makefile": "check:\n\t$(MAKE) -C tests/regression test\n"}, dict(HT, **{"foo.c": HF1}), 0, HL, "OUTSIDE")
+    tcase("issue #8: a tests/ file the runner does not name is judged as before", {"foo.c": HF0}, {"foo.c": HF1, "tests/y.c": "int y;\n"}, 0, "tests/y.c", HL)
+    section(None)
     section("a12resample")
     # audit 12: ALL of src/plugins/dfsound/resample.c is bypassed (audits 10, 11 and 12 each found another line that consumes the pinned ratio: the ppm math, `step`/`st`, the
     # output bound `n < max_out`, the chunk size). A gate build runs the resampler at the nominal ratio only; its real check is tests/resample_test.c.

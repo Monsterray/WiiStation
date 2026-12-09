@@ -928,12 +928,12 @@ abcheck)
 			"$PYTHON" "$REPO/scripts/cov_gate.py" "$ABC_BASE_REV" "$ABC_NEW_REV" --base-cov "$covf" ${ncargs[@]+"${ncargs[@]}"} --repo "$REPO" > "$det.cov.txt" 2>&1
 			covrc=$?
 			# the COVERAGE line and every note, NOT PROVEN / NOT EXERCISED / PARTLY and OUTSIDE line: none is lost
-			grep -E '^COVERAGE|^OUTSIDE|^ignored|^  note:|^  source binding|^  (base|new-side) reference used|NOT |PARTLY' "$det.cov.txt" || tail -n 3 "$det.cov.txt"
+			grep -E '^COVERAGE|^OUTSIDE|^ignored|^host-side|^  note:|^  source binding|^  (base|new-side) reference used|NOT |PARTLY' "$det.cov.txt" || tail -n 3 "$det.cov.txt"
 			echo "(coverage reference: $covf; details: $det.cov.txt)" >&2
 			case $covrc in
 				0) ;;
 				3) covwhy="changed code the reference did not fully run, or changed files outside the method (see COVERAGE lines)"
-				   if grep -q 'host-side code' "$det.cov.txt"; then covwhy="host-side code: the record cannot see its effect; $covwhy"; fi ;;
+				   if grep -q 'host-side code: the record' "$det.cov.txt"; then covwhy="host-side code: the record cannot see its effect; $covwhy"; fi ;;
 				4) covwhy="$(grep -m1 '^COVERAGE' "$det.cov.txt" | sed 's/^COVERAGE: //' | cut -c1-160)" ;;
 				5) covwhy="$(grep -m1 '^COVERAGE' "$det.cov.txt" | sed -e 's/^COVERAGE: not judged (\(.*\))$/coverage not judged: \1/' | cut -c1-260)" ;;
 				*) covwhy="the coverage gate failed (exit $covrc), see $det.cov.txt" ;;

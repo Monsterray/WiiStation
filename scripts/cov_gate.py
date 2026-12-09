@@ -22,7 +22,9 @@ that line, from the ELF line table; a block is the address range from one covera
 Per changed function it says EXERCISED, PARTLY (some changed lines ran), NOT EXERCISED, or NOT PROVEN. Changed files
 that can change the DOL but have no coverage data (Makefiles, assembly, data, linker scripts, build scripts, binary
 files, files with no line hunks) are NOT PROVEN as a whole ("OUTSIDE the method"); only files that cannot change the
-DOL are ignored (affects_dol() below; the list follows from how scripts/build.sh and src/wii/Makefile_Wii work).
+DOL are ignored (affects_dol() below; the list follows from how scripts/build.sh and src/wii/Makefile_Wii work). Host tests
+(host_test(): tests/ files only tests/menu_engine/run.sh uses, such as tests/seats_test.c and its golden file) are listed as
+"host-side code (host tests ...)" and take no part in the result.
 Exit codes: 0 = all changed code was executed and nothing is outside the method, 3 = not, 4 = nothing to judge (no
 difference between the revs, bad revs, or only files that cannot affect the DOL), 5 = not judged because the reference
 was measured on other source or has no line map: never a pass.
@@ -50,6 +52,7 @@ type, a macro after the parameters, a try block, a constructor's initializer lis
 """
 import difflib
 import json
+import posixpath
 import re
 import subprocess
 import sys
@@ -354,6 +357,97 @@ def referenced_many(paths):
             if n is None or f is None or parts[-1] in n or any(d + "/" in f for d in parts[:-1]):
                 hit[p] = True
     CTX["memo"].update(hit)
+
+
+# HOST TESTS (GitHub issue #8). tests/menu_engine/run.sh compiles host tests (tests/seats_test.c, tests/resample_test.c ...) with the
+# host compiler and reads their golden files; none of them is in the DOL. affects_dol() counts them (a .c file always counts, and a
+# tests/ file whose folder name some Makefile mentions counts too), so a change that adds a host test could never be PROVEN. host_test()
+# takes them out of the judgment, on its own stricter evidence, and affects_dol() (which source tree ids depend on) stays as it is.
+HOST_TEST_RUNNER = "tests/menu_engine/run.sh"
+_PATH_WORD = re.compile(r"[^\s\"'=,;<>|&]+")
+
+
+def _build_lines(rev, tokens, code_only):
+    """[(file, line text)] of the build inputs at rev that hold one of tokens (the search of _mentions()); None: the search failed"""
+    args = ["git", "-C", CTX["repo"], "grep", "-I", "-F", "-n"] + sum((["-e", t] for t in tokens), []) + ([] if rev == "WORKTREE" else [rev])
+    spec = BUILD_INPUTS[:len(MAKEFILE_GLOBS) + len(BUILD_SCRIPTS)] if code_only else BUILD_INPUTS
+    r = subprocess.run(args + ["--"] + spec, capture_output=True, text=True, errors="replace")
+    if r.returncode > 1:
+        return None
+    out = []
+    for ln in r.stdout.splitlines():
+        if rev != "WORKTREE":
+            ln = ln[len(rev) + 1:]
+        f, _n, text = ln.split(":", 2)
+        if _build_input(f):
+            out.append((f, text))
+    return out
+
+
+def _named_in_code(rev, name):
+    """True when a build input at rev names `name` outside a comment: in a C/C++ source or header its code_view() text (strings and
+    #include lines stay), in a Makefile or build script the part of a line before `#`, in any other build input (assembly, linker
+    script) anywhere. A failed search: True."""
+    hits = _build_lines(rev, [name], False)
+    if hits is None:
+        return True
+    for f in sorted({f for f, _t in hits}):
+        lines = [t for g, t in hits if g == f]
+        if f.endswith(C_EXT):
+            text = file_text(CTX["repo"], rev, f)
+            if text is None or any(name in s for s in code_view(text)):
+                return True
+        elif f in BUILD_SCRIPTS or f.rsplit("/", 1)[-1].startswith(("Makefile", "makefile", "GNUmakefile")) or f.endswith(".mk"):
+            if any(name in t.split("#", 1)[0] for t in lines):
+                return True
+        else:
+            return True
+    return False
+
+
+def _folder_named(rev, path):
+    """True when a Makefile or build script at rev names a folder above path (a wildcard over it) before any `#`. The path word around each
+    mention is resolved against the Makefile's own folder (deps/.../zstd/Makefile's `-C tests/regression` is its own tests/, not the
+    repository's); a word with a variable or a command in it, or a mention in a build script, counts whatever it says. A failed search: True."""
+    comps = path.split("/")[:-1]
+    tokens = [c + "/" for c in comps]
+    hits = _build_lines(rev, tokens, True)
+    if hits is None:
+        return True
+    for f, text in hits:
+        for w in _PATH_WORD.findall(text.split("#", 1)[0]):
+            if not any(t in w for t in tokens):
+                continue
+            if f in BUILD_SCRIPTS or "$" in w or "`" in w:
+                return True
+            w = re.sub(r"^-[A-Za-z]", "", w)   # -I../tests/x, -L...
+            r = posixpath.normpath(posixpath.join(posixpath.dirname(f), w))
+            r = re.split(r"[*?\[]", r, maxsplit=1)[0].rstrip("/")   # a wildcard: the folder before it
+            if not r or r == "." or path == r or path.startswith(r + "/"):
+                return True
+    return False
+
+
+def _runner_names(rev, path):
+    """True when the host-test runner at rev (tests/menu_engine/run.sh) names path (as `tests/x`, `$root/tests/x` ...)"""
+    text = file_text(CTX["repo"], rev, HOST_TEST_RUNNER)
+    return bool(text) and re.search(r"(?:(?<![\w./-])|(?<=root/))" + re.escape(path) + r"(?![\w.-])", text) is not None
+
+
+def host_test(path):
+    """True for a host test: a file under tests/ that only the host-test runner uses. All of: under tests/menu_engine/ or named by
+    tests/menu_engine/run.sh at one of the compared revisions; not in a reference's dependency set; at every compared revision no build
+    input names its file name outside a comment (`#include "../../tests/achievement_seed.c"` in ra_transport.c keeps that file in the
+    judgment), and no Makefile or build script names a folder above it. No repository set: False."""
+    p = path.replace("\\", "/")
+    if CTX["repo"] is None or not p.startswith("tests/") or p in DEP.get("all", ()):
+        return False
+    key = ("host_test", p)
+    if key not in CTX["memo"]:
+        revs = CTX["revs"]
+        CTX["memo"][key] = ((p.startswith("tests/menu_engine/") or any(_runner_names(r, p) for r in revs)) and
+                            not any(_named_in_code(r, p.rsplit("/", 1)[-1]) or _folder_named(r, p) for r in revs))
+    return CTX["memo"][key]
 
 
 def affects_dol(path):
@@ -1131,6 +1225,8 @@ def main():
     if not files:
         print("COVERAGE: no code changes between the revs given (check ABC_BASE_REV/ABC_NEW_REV)")
         sys.exit(4)
+    host = sorted(p for p in files if host_test(p))   # host tests: not in the DOL, out of the judgment (issue #8)
+    files = {p: d for p, d in files.items() if p not in host}
     for k in ("--base-cov", "--new-cov"):
         if opt[k]:
             # each reference must be a cov build of exactly the revision it stands for (BASE or NEW)
@@ -1157,9 +1253,10 @@ def main():
     ignored = sorted(p for p in files if not affects_dol(p))
     bad = [r for r in report if not r["status"].startswith("EXERCISED")]
     if as_json:
-        print(json.dumps({"changed_files": len(files), "report": report, "outside": outside, "ignored": ignored, "bad": len(bad)}, indent=1))
+        print(json.dumps({"changed_files": len(files) + len(host), "report": report, "outside": outside, "ignored": ignored, "host_tests": host,
+                          "bad": len(bad)}, indent=1))
     else:
-        print("changed files %d; functions touched %d" % (len(files), len(report)))
+        print("changed files %d; functions touched %d" % (len(files) + len(host), len(report)))
         for r in report:
             extra = ""
             if r["missed"]:
@@ -1192,6 +1289,9 @@ def main():
                 print("  (included by code without coverage instrumentation: %s)" % ", ".join(hit_u[:6]))
         if ignored:
             print("ignored (cannot change the DOL): %d file(s): %s" % (len(ignored), ", ".join(ignored[:6]) + (" ..." if len(ignored) > 6 else "")))
+        if host:
+            print("host-side code (host tests, not in the DOL; no effect on the result): %d file(s): %s" % (
+                len(host), ", ".join(host[:6]) + (" ..." if len(host) > 6 else "")))
         if not report and not outside:
             print("COVERAGE: no measurable code change (the changed files cannot affect the DOL, or no base coverage file was given); nothing proven")
         else:
