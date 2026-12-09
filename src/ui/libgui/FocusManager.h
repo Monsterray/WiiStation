@@ -82,6 +82,10 @@ public:
 	 * sort key. Both are 0 while actions are frozen. */
 	int turnDir() const { return turnNow; }
 	bool sortPressed() const { return sortNow; }
+	/* A direction press a page uses as Turn (the explorer rows' Left / Right, glue::ListView::rowNav): it counts as
+	 * a press of the previous (dir < 0) or next page key in this frame's turnDir, with the same rules (both = neither,
+	 * none while frozen). Called from a NavFunc during updateFocus. */
+	void pressTurn(int dir) { padTurn = dir; }
 	bool sharedNow() const;
 	/* A Wii Remote's pointer moved onto a button: that remote's focus goes there. False when it
 	 * cannot (a page change is pending). */
@@ -133,6 +137,7 @@ private:
 	u32 prevKeys[NUM_SRC];			/* each source's keys last frame */
 	u32 pageHeld[NUM_SRC];			/* each source's page keys last frame (prev, next, sort) */
 	int turnNow;
+	int padTurn;					/* pressTurn's direction, until the page keys are read */
 	bool sortNow;
 	Component* srcOwner[NUM_SRC];	/* each source's own focus */
 	bool srcShown[NUM_SRC];			/* false: no marker until it presses or moves again */

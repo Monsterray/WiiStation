@@ -1382,18 +1382,10 @@ static void expCheckLinks(const char *where, const Page &page, const Layout &lay
 		if (prevC >= 0 && (lay.c[c].link[DIR_UP] != prevC || lay.c[prevC].link[DIR_DOWN] != c))
 			fail(where, "two neighbouring rows are not linked Up and Down");
 		prevC = c;
-		/* the arrows are in the scroll column right of the rows: Left from a row goes nowhere (it used to land
-		 * right of the row), Right goes to the arrow nearer in height */
-		{
-			const bool hp = prev >= 0 && lay.c[prev].focusable, hn = next >= 0 && lay.c[next].focusable;
-			const float cyr = lay.c[c].rect.y + lay.c[c].rect.h * 0.5f;
-			const float dp = hp ? fabsf(lay.c[prev].rect.y + lay.c[prev].rect.h * 0.5f - cyr) : 1e9f;
-			const float dn = hn ? fabsf(lay.c[next].rect.y + lay.c[next].rect.h * 0.5f - cyr) : 1e9f;
-			if (lay.c[c].link[DIR_LEFT] != -1)
-				fail(where, "Left from a row has a link (the arrows are on its right)");
-			if ((hp || hn) && lay.c[c].link[DIR_RIGHT] != (dp <= dn ? prev : next))
-				fail(where, "Right from a row does not go to the arrow nearer in height");
-		}
+		/* Left and Right on a row turn the page (glue::ListView::rowNav, issue #17): no link, so focus never
+		 * moves sideways off a row */
+		if (lay.c[c].link[DIR_LEFT] != -1 || lay.c[c].link[DIR_RIGHT] != -1)
+			fail(where, "Left or Right from a row has a link (they turn the page)");
 	}
 	/* the arrows keep their links while inactive (focus stays on one after A turns the page) */
 	if (prev < 0 || next < 0) { fail(where, "an arrow is missing"); return; }

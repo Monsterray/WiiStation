@@ -20,7 +20,8 @@ Docs/reference/MENU_SYSTEM.md.
 - Part 3 section 3.4 done (try/current-iso-design, merged a9cb598c, 2026-12-08): the Current ISO page is design E
   (the picked slot's picture at the right), the Slot view with Delete, the screenshot thumbnail pack, the
   Screenshots grid and the Screenshot view. Menu colors are one palette, `src/ui/libgui/MenuColors.h`.
-- Known menu bugs are GitHub issues, not plan items: #17 (explorer Left), #19 (stale menu picture under OpenGX),
+- Known menu bugs are GitHub issues, not plan items: #17 (explorer Left; fixed on try/explorer-lr-page: Left and
+  Right on a list row turn the page, 1.7), #19 (stale menu picture under OpenGX),
   #21 (a stale Save States walk), #23 (grid facts strip blank for one frame), #24 (lower screen 1 px stretch).
 
 Files named without a folder are in `src/ui/menu/` (was `Gamecube/menu/`); `Button`, `IPLFont`,
@@ -352,6 +353,15 @@ Remote (one mapping per controller family, `FocusManager.cpp`). The code already
 - One place reads it: `Gui::draw` reads the keys once a frame and calls the active frame's `turn(dir)`. A page
   never reads the pads for it (reading twice in a frame loses a press); a page that has nothing to turn does not
   override `turn`.
+- **The list views' rows (Monty, 2026-12-08, issue #17):** on the explorer-density lists (the explorer, Account,
+  Cheats, Save States: `glue::ListView`), Left and Right pressed on a row are Turn too: Left the previous page,
+  Right the next, the same as L / R (the sort + Turn rule, focus on the new page's first row). On the first page
+  Left does nothing, on the last page Right does nothing (focus stays on its row). One page per press: they do not
+  repeat while held (Up and Down still do). Focus never moves sideways off a row: a row has no Left or Right link
+  (`linkList`); the "^" and "v" arrows keep their own links and are reached with the pointer. How:
+  `ListView::rowNav`, the rows' NavFunc, calls `Focus::pressTurn`, which counts as a Turn press in that frame's
+  `turnDir`. The tabs, the arrows and every other page are unchanged. Host tests: `menu_pages_test.cpp` lays out
+  the explorer and the Account list (`engine::listViewPage`, first, middle and last page) through every focus check.
 
 ## Part 2. The framework plan as built (2026-10-09 .. 2026-11-03)
 
@@ -447,7 +457,8 @@ focus-rules page (A today, B keep the column, C remembered column, D nearest in 
 - **Free-layout pages (FOCUS_GEOMETRY: Configure Buttons, Co-Op): rule D**, the nearest button in the
   direction (the gap between the boxes plus twice the sideways offset of the centres), which may leave
   the line.
-- Lists (the explorer, the Players board and the Achievements book) keep their own rules.
+- Lists (the explorer, the Players board and the Achievements book) keep their own rules. The explorer-density
+  lists: Up and Down move along the rows, Left and Right on a row turn the page (1.7, issue #17).
 
 How it works: `linkFocus` makes the static links (the "most under" button; `pickColumn`). The memory is
 `engine::columnStep`, called by the buttons as they are pressed (`menu::glue::columnNav`, a NavFunc that

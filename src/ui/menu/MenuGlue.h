@@ -153,8 +153,8 @@ void appendBounded(char *dst, size_t dstSize, const char *src);
 struct PageInput { bool sort; };
 PageInput readInput(void);
 
-/* A list page (Prev / Next arrows and STD_LIST_ROWS item buttons, explorer density): the engine
- * page, the layout, the buttons, their focus links and the click handlers, written once. The frame
+/* A list page (Prev / Next arrows and STD_LIST_ROWS item buttons, explorer density; engine::listViewPage):
+ * the engine page, the layout, the buttons, their focus links and the click handlers, written once. The frame
  * supplies the items, what a pick does and what B does, and calls update() before its components
  * draw and drawOverlay() after them. A titled list (Account) needs nothing more; the explorer adds
  * source tabs (setTabs), its own list state (useState), a hook that sets the page's texts and lit
@@ -193,6 +193,11 @@ public:
 	/* Turn (the frame's Frame::turn): the previous / next page, stopping at the first and last
 	 * (the hook's own way with setHooks); the focus starts again on the new page. */
 	void turn(int dir);
+	/* The NavFunc of the item rows (issue #17): Left and Right on a row are Turn (previous / next page, through
+	 * Focus::pressTurn, so turn(dir) runs as for L / R, focus then on the new page's first row); the first page's
+	 * Left and the last page's Right do nothing. One page per press: Left and Right do not repeat while held.
+	 * Up and Down: false (the links). A frame that sets its own NavFunc on the rows calls this from it. */
+	static bool rowNav(Button *self, int direction);
 	/* After the components: folder icons, pictures, arrows, scroll thumb, texts. */
 	void drawOverlay(Graphics &gfx) const;
 

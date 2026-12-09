@@ -89,7 +89,9 @@ static void checkGrid(const Layout &lay, const Row *rows, const int (*cells)[2],
  * not always the same button (a row with another number or width of buttons picks its nearest). Tabs are
  * exempt: only the lit tab links to the first and last rows; so is a link set by hand (Page::overrides), and a
  * FOCUS_GEOMETRY page (rule D, the nearest box that way, is not two-way: Current ISO's Save MemCards Right is Load
- * State, whose Left is Show ISO Info; free buttons have no row and passed anyway). Returns the links that break the rule. */
+ * State, whose Left is Show ISO Info; free buttons have no row and passed anyway), and the explorer's page arrows
+ * (only the pointer reaches them: their links lead into the list one way, a row's Left/Right turn the page).
+ * Returns the links that break the rule. */
 static inline int checkSymmetry(const char *name, const Page &pg, const Layout &lay)
 {
 	static const int pairs[2][2] = { { DIR_DOWN, DIR_UP }, { DIR_RIGHT, DIR_LEFT } };
@@ -98,7 +100,7 @@ static inline int checkSymmetry(const char *name, const Page &pg, const Layout &
 		return 0;
 	for (int i = 0; i < lay.n; i++) {
 		const Control &a = lay.c[i];
-		if (!a.focusable) continue;
+		if (!a.focusable || (a.role == ROLE_LIST_PAGE && pg.standard == DENSITY_EXPLORER)) continue;
 		for (int k = 0; k < 2; k++) {
 			const int b = a.link[pairs[k][0]];
 			if (b < 0 || a.role == ROLE_TAB || lay.c[b].role == ROLE_TAB) continue;

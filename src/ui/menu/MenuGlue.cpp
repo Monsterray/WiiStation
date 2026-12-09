@@ -124,25 +124,9 @@ ListView::ListView(Frame *owner, char *title, ItemFn item, PickFn pick, void *us
 	: frame(owner), pool(owner, BUTTONS + MAX_TABS), st(&own), itemFn(item), pickFn(pick), tabFn(NULL),
 	  prepareFn(NULL), turnFn(NULL), pictureFn(NULL), user(userData), backFn(back), nTabs(0)
 {
-	memset(&spec, 0, sizeof spec);
 	memset(&lay, 0, sizeof lay);		/* if the first layout fails, controls 0 are inert */
 	own.count = 0; own.slots = SLOTS; own.top = 0; own.focus = -1;
-	spec.state = st;
-	spec.mode = engine::LIST_PAGED;
-	spec.prev.text = "^";
-	spec.next.text = "v";
-	memset(&row, 0, sizeof row);
-	row.kind = engine::ROW_LIST;
-	row.list = &spec;
-	memset(&page, 0, sizeof page);
-	page.rows = &row;
-	page.nRows = 1;
-	page.logo = engine::LOGO_SPOT_NONE;		/* the rows and the tabs use the logo's corners */
-	page.focus = engine::FOCUS_ROWS;
-	page.standard = engine::DENSITY_EXPLORER;
-	page.title = title;			/* centered; NULL with tabs */
-	spec.item = itemFn;
-	spec.ctx = user;
+	engine::listViewPage(page, row, spec, st, title, itemFn, user);	/* the title centered; NULL with tabs */
 
 	layout();					/* an empty list: every button is drawn inactive, at its box */
 	for (int i = 0; i < BUTTONS; i++)
@@ -154,7 +138,11 @@ ListView::ListView(Frame *owner, char *title, ItemFn item, PickFn pick, void *us
 		                        c.rect.x, c.rect.y, c.rect.w, c.rect.h, 0, back);
 		button[i]->setClickedCtx(click, this, i);
 		if (i >= 2)
+		{
 			button[i]->setLabelMode(Button::LABEL_SCROLLONFOCUS);
+			button[i]->setNavData(this);
+			button[i]->setNavFunc(rowNav);		/* Left / Right turn the page (a frame's own hook calls it too) */
+		}
 	}
 	apply();
 	frame->setDefaultFocus(button[2]);
@@ -337,6 +325,19 @@ void ListView::turn(int dir)
 		return;
 	turn(dir, false);		/* + and - stop at the first and last page */
 	Focus::getInstance().clearPrimaryFocus();
+}
+
+bool ListView::rowNav(Button *self, int direction)
+{
+	const ListView *v = (const ListView*)self->getNavData();
+	const int dir = direction == Focus::DIRECTION_LEFT ? -1 : direction == Focus::DIRECTION_RIGHT ? 1 : 0;
+	if (!v || !dir)
+		return false;
+	engine::ListState t = *v->st;		/* the first page's Left and the last page's Right do nothing */
+	engine::listTurn(t, dir, false);
+	if (t.top != v->st->top)
+		Focus::getInstance().pressTurn(dir);	/* Turn this frame: Frame::turn, then turn(dir) as for L / R */
+	return true;
 }
 
 PageInput ListView::update(void)

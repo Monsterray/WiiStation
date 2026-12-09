@@ -877,9 +877,11 @@ static void linkRows(const Page &p, Layout &lay)
 	}
 }
 
-/* A list's rule (the file browser's): LIST_PAGED's items go up and down round the window and skip
- * the inactive ones, as the file browser has always wrapped. Left and Right go to Prev and Next, and each of those goes back
- * to the window's first item. Only focus targets are linked. */
+/* A list's rule: LIST_PAGED's items go up and down the window and skip the inactive ones. Left and
+ * Right go to Prev and Next, and each of those goes back to the window's first item. The explorer
+ * (DENSITY_EXPLORER, issue #17): a row has no Left or Right link; Left and Right on a row turn the page
+ * as Turn does (glue::ListView::rowNav), so its arrows are reached by the pointer only. Only focus
+ * targets are linked. */
 static void linkList(const Page &p, Layout &lay)
 {
 	const ListSpec *L;
@@ -904,22 +906,13 @@ static void linkList(const Page &p, Layout &lay)
 
 	for (int j = 0; j < n; j++) {
 		Control &c = lay.c[A[j]];
-		/* the explorer: the scroll arrows sit to the right of the rows, so Left from a row has nothing to
-		 * go to, and Right goes to the arrow nearer in height ("^" over the upper rows, "v" over the lower) */
-		const bool scrollCol = p.standard == DENSITY_EXPLORER && (prev >= 0 || next >= 0);
+		const bool explorer = p.standard == DENSITY_EXPLORER;
 		/* No wrap: Down on the last row and Up on the first have no link (the explorer's
 		 * first row gets the lit tab in linkListTabs) */
 		c.link[DIR_UP]   = j > 0 ? A[j - 1] : -1;
 		c.link[DIR_DOWN] = j + 1 < n ? A[j + 1] : -1;
-		c.link[DIR_LEFT]  = prev;
-		c.link[DIR_RIGHT] = next;
-		if (scrollCol) {
-			const float cyr = c.rect.y + c.rect.h * 0.5f;
-			const float dp = prev >= 0 ? fabsf(lay.c[prev].rect.y + lay.c[prev].rect.h * 0.5f - cyr) : 1e9f;
-			const float dn = next >= 0 ? fabsf(lay.c[next].rect.y + lay.c[next].rect.h * 0.5f - cyr) : 1e9f;
-			c.link[DIR_LEFT]  = -1;
-			c.link[DIR_RIGHT] = dp <= dn ? prev : next;
-		}
+		c.link[DIR_LEFT]  = explorer ? -1 : prev;
+		c.link[DIR_RIGHT] = explorer ? -1 : next;
 	}
 
 	/* A page button's own links are kept while it is inactive: focus stays on Next after the last
@@ -1406,8 +1399,10 @@ int checkLayout(const Page &p, const Metrics &m, const Layout &lay, Problem *out
 			}
 		}
 	}
+	/* except the explorer's page arrows: no link leads to them (Left and Right on a row turn the page
+	 * themselves), the pointer reaches them (linkList) */
 	for (int i = 0; i < lay.n; i++)
-		if (lay.c[i].focusable && !seen[i])
+		if (lay.c[i].focusable && !seen[i] && !(lay.c[i].role == ROLE_LIST_PAGE && p.standard == DENSITY_EXPLORER))
 			note(out, maxOut, np, PROB_UNREACHABLE, i, -1);
 
 	return np;
@@ -1430,6 +1425,27 @@ void listTurn(ListState &s, int delta, bool wrap)
 	}
 	s.top = p * slots;
 	s.focus = s.top;
+}
+
+void listViewPage(Page &page, Row &row, ListSpec &spec, ListState *st, const char *title, ListItemFn item, void *ctx)
+{
+	memset(&spec, 0, sizeof spec);
+	spec.state = st;
+	spec.mode = LIST_PAGED;
+	spec.item = item;
+	spec.ctx = ctx;
+	spec.prev.text = "^";
+	spec.next.text = "v";
+	memset(&row, 0, sizeof row);
+	row.kind = ROW_LIST;
+	row.list = &spec;
+	memset(&page, 0, sizeof page);
+	page.rows = &row;
+	page.nRows = 1;
+	page.logo = LOGO_SPOT_NONE;		/* the rows and the tabs use the logo's corners */
+	page.focus = FOCUS_ROWS;
+	page.standard = DENSITY_EXPLORER;
+	page.title = title;
 }
 
 /* The group parts of a name (at most GROUP_MAX_DEPTH: deeper separators stay in the leaf) and the leaf */

@@ -471,6 +471,11 @@ int columnStep(const Layout &lay, int from, int dir);
  * page out again. */
 void listTurn(ListState &s, int delta, bool wrap);
 
+/* The page of a glue::ListView (the explorer, Account, Cheats, Save States), so the host tests lay out the
+ * same one: one ROW_LIST, LIST_PAGED with the "^" and "v" arrows, DENSITY_EXPLORER, FOCUS_ROWS, no logo, the
+ * title centered (NULL on a page with tabs). The caller owns page, row, spec and st, and sets the tabs. */
+void listViewPage(Page &page, Row &row, ListSpec &spec, ListState *st, const char *title, ListItemFn item, void *ctx);
+
 /* A Range row's value after a press: dir -1 ("-") or +1 ("+") from its value, held to lo .. lo + count - 1
  * (no wrap; a value out of range starts from lo, as the row shows it). heldMs: how long A has been held on the
  * button (0 for a press; the view repeats the press while A is held, at the list repeat's timing). The step is
@@ -609,7 +614,8 @@ enum ProblemKind {
 	PROB_IN_LOGO,		/* a control reaches the logo's box */
 	PROB_PAST_EDGE,		/* a control comes within MENU_EDGE of an edge, or is off screen */
 	PROB_TEXT_WIDE,		/* a button's label is wider than the button */
-	PROB_UNREACHABLE,	/* a focusable control cannot be reached from the default focus */
+	PROB_UNREACHABLE,	/* a focusable control cannot be reached from the default focus (the explorer's page
+	                 	 * arrows may: Left and Right on a row turn the page, the pointer reaches them) */
 	PROB_BAD_LINK,		/* a link points at a control that is not focusable */
 	/* Standard pages only (Page::standard != DENSITY_OFF); the old checks above apply to every page,
 	 * except IN_LOGO, which uses the standard's own box there. */

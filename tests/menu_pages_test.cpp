@@ -226,8 +226,9 @@ static bool known(const char *page, int kind)
  *  - a link goes to a focusable control on its side of the source, or wraps round to the far side
  *    when nothing lies on its side;
  *  - a link is never missing while a focusable control lies strictly on that side (no dead end), except
- *    off a list item, whose Left/Right belong to the list;
- *  - every focusable control can be reached from the default by following links. */
+ *    off a list item, whose Left/Right belong to the list (on the explorer's list they turn the page);
+ *  - every focusable control can be reached from the default by following links, except the explorer's
+ *    page arrows, which only the pointer reaches (a row's Left/Right do what they do, issue #17). */
 static void checkFocusGraph(const Page &p, const Layout &lay, const char *name)
 {
 	bool pressable = false, any = false;
@@ -294,7 +295,7 @@ static void checkFocusGraph(const Page &p, const Layout &lay, const char *name)
 		for (int i = 0; i < lay.n; i++) {
 			char what[160];
 			snprintf(what, sizeof what, "'%s' is reachable from the default focus", lay.c[i].text);
-			if (lay.c[i].focusable)
+			if (lay.c[i].focusable && !(lay.c[i].role == ROLE_LIST_PAGE && p.standard == DENSITY_EXPLORER))
 				check(seen[i], what, name);
 		}
 	}
@@ -446,7 +447,8 @@ static void checkFocusSense(const Page &p, const Layout &lay, const char *name)
 		for (int d = 0; d < DIR_COUNT; d++) {
 			const int t = S.link[d];
 			const bool horiz = d == DIR_LEFT || d == DIR_RIGHT;
-			if (horiz && S.role == ROLE_LIST_ITEM) continue;		/* a list item's Left/Right are its page buttons */
+			/* a list item's Left/Right are its page buttons; on the explorer they turn the page and are no link */
+			if (horiz && S.role == ROLE_LIST_ITEM && p.standard != DENSITY_EXPLORER) continue;
 			const bool fromFirst = firstLine >= 0 && S.role != ROLE_TAB && onLine(S, lay.c[firstLine]);
 			if (d == DIR_UP && fromFirst && (t < 0 || lay.c[t].role != ROLE_TAB)) {
 				sense(p, lay, name, s, d, t, "e: Up from the first row does not reach the tab row");
@@ -635,6 +637,84 @@ static bool segLitHost(const SetSeg &, int) { return false; }
 static const SettingOption *segSettingHost(const SetSeg &g)
 {
 	return g.key ? lookup(g.key) : NULL;
+}
+
+/* A list view's items: the explorer's folders and games (tag, note), the Account list's names. */
+struct HostItem { const char *text; bool folder; const char *tag, *note; };
+static const HostItem EXPLORER_ITEMS[] = {
+	{ "..", true, NULL, NULL }, { "Favorites", true, NULL, NULL }, { "Japan", true, NULL, NULL },
+	{ "Ape Escape", false, "CHD", NULL }, { "Crash Bandicoot 3", false, "BIN", NULL },
+	{ "Final Fantasy VII", false, "CHD", "3 discs" }, { "Final Fantasy VIII", false, "PBP", "4 discs" },
+	{ "Gex", false, "CUE", NULL }, { "Gran Turismo 2", false, "CHD", "2 discs" }, { "MediEvil", false, "ISO", NULL },
+	{ "Metal Gear Solid", false, "CHD", "2 discs" }, { "Spyro the Dragon", false, "ECM", NULL },
+	{ "Spyro 2", false, "ISO", NULL }, { "Tekken 3", false, "BIN", NULL }, { "Tomb Raider", false, "CUE", NULL },
+	{ "Vagrant Story", false, "CHD", NULL }, { "Wipeout 2097", false, "PBP", "12 Mar" }, { "Xenogears", false, "CHD", "2 discs" },
+	{ "Yu-Gi-Oh! Forbidden Memories", false, "BIN", NULL }, { "Zero Divide", false, "ISO", NULL },
+};
+static const HostItem ACCOUNT_ITEMS[] = {
+	{ "None: earn Local", false, NULL, NULL }, { "alpha", false, NULL, NULL }, { "bravo", false, NULL, NULL },
+	{ "charlie", false, NULL, NULL }, { "delta", false, NULL, NULL }, { "echo", false, NULL, NULL },
+	{ "foxtrot", false, NULL, NULL }, { "golf", false, NULL, NULL }, { "hotel", false, NULL, NULL },
+	{ "india", false, NULL, NULL }, { "juliett", false, NULL, NULL }, { "kilo", false, NULL, NULL },
+	{ "lima", false, NULL, NULL }, { "mike", false, NULL, NULL }, { "november", false, NULL, NULL },
+	{ "oscar", false, NULL, NULL }, { "papa", false, NULL, NULL }, { "This Wii's account", false, NULL, NULL },
+};
+
+static void hostListItem(void *ctx, int index, ListItem &out)
+{
+	const HostItem &e = ((const HostItem *)ctx)[index];
+	out.text = e.text;
+	out.folder = e.folder;
+	out.tag = e.tag;
+	out.note = e.note;
+}
+
+static void checkListViews(void)
+{
+	static const Tab TABS[] = { { "SD", 0.0f }, { "USB", 0.0f }, { "DVD", 0.0f }, { "Network", 0.0f }, { "Recent", 0.0f } };
+	static const struct { const char *name, *title; const HostItem *items; int count; bool tabs; } VIEWS[] = {
+		{ "Explorer", NULL, EXPLORER_ITEMS, (int)(sizeof EXPLORER_ITEMS / sizeof EXPLORER_ITEMS[0]), true },
+		{ "Account", "Account for Mii 1", ACCOUNT_ITEMS, (int)(sizeof ACCOUNT_ITEMS / sizeof ACCOUNT_ITEMS[0]), false },
+	};
+	for (unsigned v = 0; v < sizeof VIEWS / sizeof VIEWS[0]; v++) {
+		const int pages = (VIEWS[v].count + STD_LIST_ROWS - 1) / STD_LIST_ROWS;
+		check(pages >= 3, "the list has a first, a middle and a last page", VIEWS[v].name);
+		for (int pg = 0; pg < pages; pg++) {
+			static Page page;
+			static Row row;
+			static ListSpec spec;
+			static ListState st;
+			static Layout lay;
+			char nm[64];
+			st.count = VIEWS[v].count; st.slots = STD_LIST_ROWS; st.top = pg * STD_LIST_ROWS; st.focus = -1;
+			listViewPage(page, row, spec, &st, VIEWS[v].title, hostListItem, (void *)VIEWS[v].items);
+			if (VIEWS[v].tabs) {
+				page.tabs = TABS;
+				page.nTabs = (int)(sizeof TABS / sizeof TABS[0]);
+				page.curTab = pg % page.nTabs;
+			}
+			snprintf(nm, sizeof nm, "%s, page %d of %d", VIEWS[v].name, pg + 1, pages);
+			checkPage(page, nm);
+			if (layoutPage(page, kFont, lay) < 0)
+				continue;
+			linkFocus(page, lay);
+			int rows = 0;
+			for (int k = 0; k < STD_LIST_ROWS; k++) {
+				const int c = lay.listItem[k];
+				if (c < 0 || !lay.c[c].focusable)
+					continue;
+				rows++;
+				check(lay.c[c].link[DIR_LEFT] == -1 && lay.c[c].link[DIR_RIGHT] == -1,
+				      "Left and Right on a row link nowhere (they turn the page, #17)", nm);
+			}
+			check(rows == (st.count - st.top < STD_LIST_ROWS ? st.count - st.top : STD_LIST_ROWS), "every item of the page is a row", nm);
+			const int prev = lay.slot[lay.list][0], next = lay.slot[lay.list][1];
+			check(prev >= 0 && next >= 0 && lay.c[prev].focusable == (pg > 0) && lay.c[next].focusable == (pg + 1 < pages),
+			      "^ is live past the first page, v before the last", nm);
+			check(prev >= 0 && lay.c[prev].link[DIR_DOWN] == lay.listItem[0] && next >= 0 && lay.c[next].link[DIR_LEFT] >= 0 &&
+			      lay.c[lay.c[next].link[DIR_LEFT]].role == ROLE_LIST_ITEM, "the arrows keep their links into the list", nm);
+		}
+	}
 }
 
 static void checkShippedPages(const char *root)
@@ -1004,6 +1084,11 @@ static void checkShippedPages(const char *root)
 					}
 		}
 	}
+	/* The list views (glue::ListView: the explorer, Account, Cheats, Save States), built by engine::listViewPage as
+	 * the Wii builds them: the explorer with its five source tabs, the Account list with its title, each on its
+	 * first, a middle and its last page. The same checks as every page (layout, links, focus sense), and issue #17:
+	 * Left and Right on a row link nowhere (glue::ListView::rowNav turns the page), the arrows keep theirs. */
+	checkListViews();
 	printf("shipped pages through the engine: %d checks\n", checks - before);
 }
 

@@ -1,0 +1,12 @@
+# Issue #17: Left / Right on an Account list row turn the page (None + 16 accounts = 3 pages: 8 + 8 + 1).
+# Players > pick up a Mii > Edit slot > Account list. Right to page 2, page 3, Right on the last page (nothing),
+# Down (nothing: one row), Left to page 2, page 1, Left on the first page (nothing: focus stays on its row), then
+# R and L (the triggers) still turn the page here (no tabs), B back.
+# The card: a copy of tests/fixtures/players_accounts plus achievements/ra/acct01..acct14.ini (User=acctNN):
+#   rm -rf .runs/fx_accounts; cp -r tests/fixtures/players_accounts .runs/fx_accounts
+#   for i in 01 02 03 04 05 06 07 08 09 10 11 12 13 14; do printf 'User=acct%s\n' $i > .runs/fx_accounts/achievements/ra/acct$i.ini; done
+#   KEEP_FRAMES=1 scripts/wsx.sh menu NAME --dol build/WiiSXRX_debug.dol --input scripts/autoinput/account_lr_walk.txt --sd .runs/fx_accounts --secs 30
+# Every character of menukeys is a 12-frame step (a space too) and the line keeps 63 characters: no spaces here.
+1 0000
+menupage 18
+menukeys 60 A..D..A..A.....R..R..R..D..L..L..L..>..<..B..

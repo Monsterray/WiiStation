@@ -255,6 +255,7 @@ Focus::Focus()
 		  repNext(0)
 {
 	turnNow = 0;
+	padTurn = 0;
 	sortNow = false;
 	for (int s=0; s<NUM_SRC; s++) {
 		prevKeys[s] = 0;
@@ -458,6 +459,8 @@ void Focus::updateFocus()
 			press |= held & ~pageHeld[s];
 			pageHeld[s] = held;
 		});
+		press |= padTurn < 0 ? KEY_PREV : padTurn > 0 ? KEY_NEXT : 0;	/* an explorer row's Left / Right (pressTurn) */
+		padTurn = 0;
 		if (freezeAction)
 			press = 0;
 		const int turnKeys = press & (KEY_PREV | KEY_NEXT);

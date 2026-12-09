@@ -282,9 +282,12 @@ static void fbTab(void *, int t)
 
 /* Down on the last row, or Up on the first, with more items beyond: the list moves by ONE row and
  * the focus stays on the same button (the engine's link would wrap round the window, or go to the
- * tab row). At the true ends nothing is done here, so the wrap and Up-to-tab stay as they were. */
+ * tab row). At the true ends nothing is done here, so the wrap and Up-to-tab stay as they were. Left and
+ * Right turn the page, as on every list view (ListView::rowNav). */
 static bool fbRowNav(menu::Button *self, int direction)
 {
+	if (direction == menu::Focus::DIRECTION_LEFT || direction == menu::Focus::DIRECTION_RIGHT)
+		return menu::glue::ListView::rowNav(self, direction);
 	const int slot = fbView ? fbView->itemRow(self) : -1;
 	if (slot < 0 || !dir_entries || romFolderList)
 		return false;
