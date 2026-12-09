@@ -354,7 +354,7 @@ static float right_x;         /* where the pop-ups end: EDGE short of the right 
 
 static void shapes_begin(void)
 {
-	gx_ovl_flat_begin(0, 479, ortho_l, ortho_r, 1);   /* alpha blended */
+	gx_ovl_flat_begin(0, 480, ortho_l, ortho_r, 1);   /* alpha blended */
 }
 
 static inline void vtx(float x, float y, u32 c)
@@ -392,7 +392,7 @@ static void slant(float x0, float x1, float y0, float y1, float lean, u32 c0, u3
 static void clip_to(float x0, float y0, float x1, float y1)
 {
 	GXRModeObj *m = gx_tv_mode();
-	float sx = m->fbWidth / (ortho_r - ortho_l), sy = m->efbHeight / 479.0f;
+	float sx = m->fbWidth / (ortho_r - ortho_l), sy = m->efbHeight / 480.0f;
 	int l = (int)((x0 - ortho_l) * sx), t = (int)(y0 * sy);
 	int r = (int)((x1 - ortho_l) * sx + 0.5f), b = (int)(y1 * sy + 0.5f);
 	if (l < 0) l = 0;
@@ -416,7 +416,7 @@ static void draw_dither(float x0, float y0, float x1, float y1)
 {
 	static int ready;
 	GXRModeObj *m = gx_tv_mode();
-	float sx = m->fbWidth / (ortho_r - ortho_l) / 4, sy = m->efbHeight / 479.0f / 4;
+	float sx = m->fbWidth / (ortho_r - ortho_l) / 4, sy = m->efbHeight / 480.0f / 4;
 	float s0 = (x0 - ortho_l) * sx, s1 = (x1 - ortho_l) * sx, t0 = y0 * sy, t1 = y1 * sy;
 	if (!ready) {
 		int i;
@@ -955,13 +955,13 @@ static void overlay_begin(void)
 {
 	/* the whole picture, in the same coordinates as IPLFont (16:9 pillarbox: 4:3 in the middle) */
 	ortho_l = screenMode == SCREENMODE_16x9_PILLARBOX ? -104 : 0;
-	ortho_r = screenMode == SCREENMODE_16x9_PILLARBOX ? 743 : 639;
-	/* The ortho spans the whole EFB, so ortho_r + 1 is the right edge of what the TV shows: the
+	ortho_r = screenMode == SCREENMODE_16x9_PILLARBOX ? 744 : 640;
+	/* The ortho spans the whole EFB, so ortho_r is the right edge of what the TV shows: the
 	 * game fills it in every mode but the soft plugins' 16:9 pillarbox (and its bars are black
 	 * too). The margin is the same share of the width as 16 px of a 640 wide picture; counted
 	 * from the 4:3 picture's edge (640) it left OpenGX's Force 16:9 pop-ups 14 % of the screen
 	 * short of the edge (user, real Wii, 2026-10-29). */
-	right_x = ortho_r + 1 - EDGE * (ortho_r + 1 - ortho_l) / 640.0f;
+	right_x = ortho_r - EDGE * (ortho_r - ortho_l) / 640.0f;
 	gx_ovl_viewport_full();
 	shapes_begin();
 }

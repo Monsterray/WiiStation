@@ -744,8 +744,12 @@ void Graphics::loadModelView()
 
 void Graphics::loadOrthographic()
 {
-	if(screenMode)	guOrtho(currentProjectionMtx, 0, 479, -104, 743, 0, 700);
-	else			guOrtho(currentProjectionMtx, 0, 479, 0, 639, 0, 700);
+	/* One menu unit is one EFB pixel: 0..480 (and 0..640, or 848 units from -104 in 16:9) are the
+	 * edges of the 640 x 480 viewport, so a whole-unit rectangle covers whole pixels. The old
+	 * 0..479 / 0..639 put every unit at 480/479 of a pixel: the lower screen sat up to a pixel low,
+	 * 1 px lines snapped to the next row and textured edges blurred over two (issue #24). */
+	if(screenMode)	guOrtho(currentProjectionMtx, 0, 480, -104, 744, 0, 700);
+	else			guOrtho(currentProjectionMtx, 0, 480, 0, 640, 0, 700);
 	GX_LoadProjectionMtx(currentProjectionMtx, GX_ORTHOGRAPHIC);
 }
 

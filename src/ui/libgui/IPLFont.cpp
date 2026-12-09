@@ -42,7 +42,7 @@ extern "C" {
 extern GXTexRegion texCacheRegionS[8];
 #include "../../plugins/gpu/lib/gx_overlay.h"   /* gx_tv_mode: the mode on the TV (the class's own vmode is never set) */
 /* the ortho drawInit loaded: the picture's left and right edge in the menu's 640-wide units */
-static float pjL = 0, pjR = 639;
+static float pjL = 0, pjR = 640;
 
 namespace menu {
 
@@ -368,13 +368,13 @@ void IplFont::drawInit(GXColor fontColor)
     GX_LoadPosMtxImm(GXmodelView2D,GX_PNMTX0);
     if((screenMode && menuActive) || screenMode == SCREENMODE_16x9_PILLARBOX)
     {
-        pjL = -104; pjR = 743;
+        pjL = -104; pjR = 744;
     }
     else
     {
-        pjL = 0; pjR = 639;
+        pjL = 0; pjR = 640;
     }
-    guOrtho(GXprojection2D, 0, 479, pjL, pjR, 0, 700);
+    guOrtho(GXprojection2D, 0, 480, pjL, pjR, 0, 700);   /* a unit is a pixel (GraphicsGX.cpp loadOrthographic) */
     GX_LoadProjectionMtx(GXprojection2D, GX_ORTHOGRAPHIC);
 //    GX_SetViewport (0, 0, vmode->fbWidth, vmode->efbHeight, 0, 1);
 
@@ -485,8 +485,8 @@ __inline int IplFont::getCharCode(const wchar_t wChar) {
  *
  * The 24 px glyphs drawn at 0.4 to 0.8 of their size and sampled bilinearly from the 24 px atlas
  * take every second or third texel and skip the rest: strokes break into dots and gaps (it looks
- * dithered). And where a vertex lands between pixels, as most do in the 640 x 479 ortho (a unit
- * is 640/639 of a pixel), the rest blurs. So a string below scale 1.0 is drawn from glyphs
+ * dithered). And where a vertex lands between pixels (a scaled pen, Force 16:9's 848 units on
+ * 640 pixels, the 240p modes' half height), the rest blurs. So a string below scale 1.0 is drawn from glyphs
  * reduced once, by area, to the pixels it will cover (the EFB's: Force 16:9 squeezes them to 3/4
  * of the width, the 240p modes halve their height), one texel for one pixel, each at a whole
  * pixel and sampled nearest. The reduced sets are kept per size, up to SMALL_SETS. */
@@ -599,8 +599,8 @@ bool IplFont::drawSmall(int x, int y, const wchar_t *txt, int n, float scale)
 
     if (!m || n <= 0 || !(scale > 0.0f) || scale >= 1.0f)
         return false;
-    kx = m->fbWidth / (pjR - pjL);          /* EFB pixels per unit across, and down (y is 0..479) */
-    ky = m->efbHeight / 479.0f;
+    kx = m->fbWidth / (pjR - pjL);          /* EFB pixels per unit across, and down (y is 0..480) */
+    ky = m->efbHeight / 480.0f;
     pw = (int)(CH_FONT_WIDTH * scale * kx + 0.5f);
     ph = (int)(CH_FONT_HEIGHT * scale * ky + 0.5f);
     if (pw < 3 || ph < 3 || pw > SMALL_MAX || ph > SMALL_MAX)
