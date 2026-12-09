@@ -74,13 +74,14 @@ static int better(const bios_file_t *a, const bios_file_t *b)
 	return strcmp(a->file, b->file) < 0;
 }
 
-/* The best known dump of region r (a region-free one ranks after r's own by its priority), or NULL. A file not in
- * the table (patched, a bad dump) is only its game's own. */
+/* The best known dump of region r (a region-free one ranks after r's own by its priority), or NULL; r -1: the best
+ * last-choice one (OpenBIOS). A file not in the table (patched, a bad dump) is only its game's own. */
 static const bios_file_t *best(const bios_file_t *files, int n, int r)
 {
 	const bios_file_t *b = NULL;
 	for (int i = 0; i < n; i++)
-		if (files[i].kind == BIOS_ID_KNOWN && (files[i].region == r || files[i].region == BIOS_REGION_ANY)
+		if (files[i].kind == BIOS_ID_KNOWN && (r < 0 ? files[i].priority >= BIOS_PRIO_LAST
+				: files[i].priority < BIOS_PRIO_LAST && (files[i].region == r || files[i].region == BIOS_REGION_ANY))
 			&& (!b || better(&files[i], b)))
 			b = &files[i];
 	return b;
@@ -132,6 +133,12 @@ void bios_pick(const char *dir, const char *game_file, int region, int (*exists)
 			return;
 		}
 
+	/* 3b. A last-choice BIOS (OpenBIOS), when no dump of any region is there (Monty, Q115, 2026-12-09) */
+	if ((f = best(files, n, -1))) {
+		pick_set(out, f->file, BIOS_PICK_OTHER, f->region, f);
+		return;
+	}
+
 	/* 4. None */
 	pick_set(out, region_files[region], BIOS_PICK_MISSING, region, NULL);
 }
@@ -155,8 +162,9 @@ void bios_pick_reason(const bios_pick_t *p, char *buf, int len)
 		snprintf(buf, len, "BIOS: %s missing: no BIOS file for a %s disc", p->file, disc);
 		return;
 	}
-	if (p->id.kind == BIOS_ID_KNOWN && p->id.region == BIOS_REGION_ANY) {   /* the PSP's: no copy was here to test it */
+	if (p->id.kind == BIOS_ID_KNOWN && p->id.region == BIOS_REGION_ANY) {   /* no copy was here to test these */
 		size_t n = strlen(buf);
-		snprintf(buf + n, len - n, " (untested: the PSP's, no shell)");
+		snprintf(buf + n, len - n, !strcmp(p->id.model, "PSP") ? " (untested: the PSP's, no shell)"
+			: !strcmp(p->id.model, "OpenBIOS") ? " (untested: a free replacement BIOS, the last choice)" : " (untested)");
 	}
 }

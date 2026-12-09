@@ -31,7 +31,9 @@ QUICK USAGE:
     https://www.reddit.com/r/PSP/wiki/biosdump/) works for every region, after
     a region's own BIOS; it has no start screen and is untested.
     The 512 KB PS1 BIOS of a PS2 (v5.0) works for its region after the
-    console BIOS (untested); 4 MB PS2 and PS3 images are not used.
+    console BIOS, the PS3's 512 KB ps1_rom.bin for every region like the
+    PSP's; OpenBIOS (free) only when no other BIOS is there. All untested;
+    4 MB PS2 and PS3 images are not used.
  * Cheats: put DuckStation .cht files in /wiistation/cheats and turn them on in Current ISO > Cheats
     (none run with Official achievements unless OfficialCheats = 1; see Docs/guide/CHEATS.md)
  * Load the executable from the HBC or in the loader of your choice

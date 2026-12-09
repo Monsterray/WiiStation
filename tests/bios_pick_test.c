@@ -399,6 +399,62 @@ int main(int argc, char **argv)
 		check(!strcmp(line, "BIOS: PSXONPSP660.bin, PSP v4.5 (any region), for a Europe disc (untested: the PSP's, no shell)"), line);
 	}
 
+	/* The PS3's 512 KB ps1_rom.bin: every region's (Q114), before the PSP's (same priority, newer) */
+	{
+		bios_file_t f;
+		char d[64];
+		bios_known_override(NULL, 0);
+		bios_identify("81bbe60ba7a3d1cea1d48c14cbcc647b", "", 0, &f);
+		bios_known_override(fake, fake_n);
+		bios_describe(&f, d, sizeof d);
+		check(f.kind == BIOS_ID_KNOWN && f.region == BIOS_REGION_ANY && !strcmp(d, "PS3 v5.0 (any region)"), d);
+		expect("ps1_rom.bin=PS3_5.0 PSXONPSP660.bin=PSP_4.5", "", J, "ps1_rom.bin", OWN, BIOS_REGION_ANY);
+		expect("ps1_rom.bin=PS3_5.0 SCPH5502.BIN", "", E, "SCPH5502.BIN", OWN, E);
+	}
+
+	/* OpenBIOS: known by "OpenBIOS" at 0x78 (any build), used only when no dump of any region is there (Q115) */
+	{
+		bios_pick_t p;
+		char md5[33], ver[8], letter, line[200], d[64];
+		bios_file_t f;
+		bios_hash(pattern("an OpenBIOS build", "OpenBIOS", 0x78), BIOS_SIZE, md5, ver, &letter);
+		check(letter == 'O' && !ver[0], "the OpenBIOS mark at 0x78 is found in memory");
+		bios_identify(md5, ver, letter, &f);
+		bios_describe(&f, d, sizeof d);
+		check(f.kind == BIOS_ID_KNOWN && f.region == BIOS_REGION_ANY && f.priority == BIOS_PRIO_LAST
+			&& !strcmp(d, "OpenBIOS (any region)"), d);
+		bios_hash(pattern("not it", "OpenBIOS", 0x79), BIOS_SIZE, md5, ver, &letter);
+		check(letter != 'O', "the mark one byte off is not OpenBIOS");
+		folder("");
+		put_bytes("openbios.bin", pattern("an OpenBIOS build", "OpenBIOS", 0x78), BIOS_SIZE);
+		pick("", U, &p);
+		checks++;
+		if (strcmp(p.file, "openbios.bin") || p.kind != OTHER) {
+			fails++;
+			printf("FAIL: OpenBIOS alone: got %s kind %d\n", p.file, p.kind);
+		}
+		bios_pick_reason(&p, line, sizeof line);
+		check(!strcmp(line, "BIOS: openbios.bin, OpenBIOS (any region), for a USA disc: no USA BIOS (untested: a free replacement BIOS, the last choice)"), line);
+		const char *after[][2] = { { "SCPH1000.BIN", "SCPH1000.BIN" }, { "SCPH5502.BIN", "SCPH5502.BIN" }, { "PSXONPSP660.bin", "PSXONPSP660.bin" } };
+		for (int i = 0; i < 3; i++) {
+			folder(i == 2 ? "PSXONPSP660.bin=PSP_4.5" : after[i][0]);
+			put_bytes("openbios.bin", pattern("an OpenBIOS build", "OpenBIOS", 0x78), BIOS_SIZE);
+			pick("", U, &p);
+			checks++;
+			if (strcmp(p.file, after[i][1])) {
+				fails++;
+				printf("FAIL: OpenBIOS ranked before %s: got %s\n", after[i][0], p.file);
+			}
+		}
+		/* the cache keeps the mark: a second scan reads no file and still knows it */
+		folder("");
+		put_bytes("openbios.bin", pattern("an OpenBIOS build", "OpenBIOS", 0x78), BIOS_SIZE);
+		pick("", J, &p);
+		pick("", J, &p);
+		check(!strcmp(p.file, "openbios.bin"), "OpenBIOS from the cache");
+		wipe();
+	}
+
 	/* The cache: only new or changed files are read */
 	{
 		char path[320];

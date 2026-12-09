@@ -57,6 +57,10 @@ static const bios_known_t known[] = {
 	 * Untested: no copy here. psxExecuteBios stops at its first jump into RAM; if that is not the shell entry
 	 * (0x80030000) there is no fast boot and the BIOS boots the disc itself ("non-standard BIOS detected"). */
 	{ "c53ca5908936d412331790f4426c6c33", "PSP", "4.5", BIOS_REGION_ANY, 90 },
+	/* The PS3's 512 KB ps1_rom.bin (v5.0 06/23/03 A; MD5 from the RetroBIOS pack): region-free like the PSP's (Monty,
+	 * Q114, 2026-12-09), untested. Equal priority: the newer version first, so it goes before the PSP's. The 4 MB
+	 * ps1_rom.bin of later PS3 firmware stays unused. */
+	{ "81bbe60ba7a3d1cea1d48c14cbcc647b", "PS3", "5.0", BIOS_REGION_ANY, 90 },
 };
 
 static const bios_known_t *table = known;
@@ -84,6 +88,14 @@ static void say(const char *fmt, ...)
 	vsnprintf(line, sizeof line, fmt, ap);
 	va_end(ap);
 	bios_log(line);
+}
+
+/* OpenBIOS (pcsx-redux's free BIOS) signs every build with "OpenBIOS" at 0x78 (DuckStation reads the same mark); its
+ * MD5 changes with each build. Marked with letter 'O' (no version). */
+#define OPENBIOS_AT 0x78
+static int is_openbios(const unsigned char *p, unsigned long n)
+{
+	return n >= OPENBIOS_AT + 8 && !memcmp(p + OPENBIOS_AT, "OpenBIOS", 8);
 }
 
 /* "System ROM Version 4.1 12/16/97 E" in p[n]: "4.1" and 'E' */
@@ -129,6 +141,10 @@ void bios_hash(const unsigned char *data, unsigned long size, char md5[33], char
 	ver[0] = 0;
 	*letter = 0;
 	find_version(data, size, ver, letter);
+	if (is_openbios(data, size)) {
+		ver[0] = 0;
+		*letter = 'O';
+	}
 }
 
 /* The file in chunks (no 512 KB buffer in MEM1), the version text looked for across chunk ends too */
@@ -148,8 +164,10 @@ static int hash_file(const char *path, char md5[33], char ver[8], char *letter)
 	*letter = 0;
 	while ((n = fread(buf + keep, 1, CHUNK, f)) > 0) {
 		md5_append(&st, buf + keep, (int)n);
+		if (!total && is_openbios(buf, n))   /* the first chunk starts at the file's start (keep is 0) */
+			*letter = 'O';
 		total += n;
-		if (!ver[0])
+		if (!ver[0] && *letter != 'O')
 			find_version(buf, keep + n, ver, letter);
 		const unsigned long have = keep + n, next = have < KEEP ? have : KEEP;
 		memmove(buf, buf + have - next, next);
@@ -173,6 +191,14 @@ void bios_identify(const char *md5, const char *ver, char letter, bios_file_t *f
 			f->kind = BIOS_ID_KNOWN;
 			return;
 		}
+	if (letter == 'O') {   /* OpenBIOS: any build, any region, only when no dump of any region is there */
+		snprintf(f->model, sizeof f->model, "OpenBIOS");
+		f->version[0] = 0;
+		f->region = BIOS_REGION_ANY;
+		f->priority = BIOS_PRIO_LAST;
+		f->kind = BIOS_ID_KNOWN;
+		return;
+	}
 	f->model[0] = 0;
 	snprintf(f->version, sizeof f->version, "%s", ver ? ver : "");
 	f->region = letter == 'J' ? J : letter == 'A' ? U : letter == 'E' ? E : -1;
@@ -182,7 +208,9 @@ void bios_identify(const char *md5, const char *ver, char letter, bios_file_t *f
 
 void bios_describe(const bios_file_t *f, char *buf, int len)
 {
-	if (f->kind == BIOS_ID_KNOWN)
+	if (f->kind == BIOS_ID_KNOWN && !f->version[0])
+		snprintf(buf, len, "%s (%s)", f->model, bios_region_name(f->region));
+	else if (f->kind == BIOS_ID_KNOWN)
 		snprintf(buf, len, "%s v%s (%s)", f->model, f->version, bios_region_name(f->region));
 	else if (f->kind == BIOS_ID_STRING && f->region >= 0)
 		snprintf(buf, len, "v%s (%s), not a known dump", f->version, bios_region_name(f->region));

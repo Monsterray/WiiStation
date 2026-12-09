@@ -29,8 +29,10 @@ enum { BIOS_ID_KNOWN, BIOS_ID_STRING, BIOS_ID_UNKNOWN };
 
 /* Priorities, lower first (DuckStation's ranking): the table gives 5 (v3.0, and v2.2 SCPH-5000), 10 (most),
  * 20 (SCPH-102, PAL v4.4/4.5: extra region checks), 30 (a development BIOS), 50 (SCPH-1000 v1.0: bugs) and 90
- * (the PSP's, region-free, no shell, untested). */
+ * (the PSP's and the PS3's, region-free, untested). OpenBIOS (BIOS_PRIO_LAST) is used only when no dump of any region
+ * is there. */
 #define BIOS_PRIO_STRING   60
+#define BIOS_PRIO_LAST     95
 #define BIOS_PRIO_UNKNOWN  100
 
 typedef struct {
