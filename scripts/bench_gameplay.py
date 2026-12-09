@@ -207,9 +207,9 @@ def main():
     a=p.parse_args()
     if a.command=='prepare':
         bench_smoke.prepare(a.dol,a.client,a.bundle)
-        sources={'profile.json':a.profile,'play.txt':a.input,'disc.cue':a.cue,'bench_gameplay.py':Path(__file__),
-                 'chain_table.py':Path(__file__).with_name('chain_table.py'),'vtl_view.py':Path(__file__).with_name('vtl_view.py'),
-                 'result_files.py':Path(__file__).with_name('result_files.py')}
+        # this script, vtl_view.py and every scripts/ module they import (chain_table, cliutil, result_files ...)
+        sources={'profile.json':a.profile,'play.txt':a.input,'disc.cue':a.cue,
+                 **bench_smoke.frozen_scripts(__file__,Path(__file__).with_name('vtl_view.py'))}
         m=json.loads((a.bundle/'manifest.json').read_text())
         for name,src in sources.items():
             shutil.copy2(src,a.bundle/name);m['inputs'][name]={'sha256':bench_smoke.digest(a.bundle/name)}

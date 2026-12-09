@@ -5,6 +5,7 @@ Inspired by Wii64's wii_release_check.py. Uses the installed HBC client and
 outbound connections only; never writes settings, saves, or autoboot files.
 """
 import argparse
+import ast
 import hashlib
 import importlib.util
 import json
@@ -22,9 +23,33 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+SCRIPTS = Path(__file__).resolve().parent
+
+
+def frozen_scripts(*scripts):
+    """{name: path} of SCRIPTS and of every scripts/ module they import, directly or through each other (an import
+    inside a function too). A frozen bundle runs from its own folder with nothing else on sys.path, so it must hold
+    them all: wii_targets imports tools, chain_table imports cliutil (issue #10)."""
+    found, todo = {}, [Path(s).resolve() for s in scripts]
+    while todo:
+        path = todo.pop()
+        if path.name in found:
+            continue
+        found[path.name] = path
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"), str(path))):
+            if isinstance(node, ast.Import):
+                mods = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+                mods = [node.module]
+            else:
+                continue
+            todo += [p for p in (SCRIPTS / (m.split(".")[0] + ".py") for m in mods) if p.is_file()]
+    return found
+
+
 def prepare(dol, client, bundle):
     sources = {"boot.dol": dol, "boot.elf": dol.with_suffix(".elf"),
-               "hbc.py": client, "bench_smoke.py": Path(__file__).resolve()}
+               "hbc.py": client, **frozen_scripts(__file__)}
     for source in sources.values():
         if not source.is_file():
             raise RuntimeError(f"Missing input: {source}")
@@ -39,8 +64,8 @@ def prepare(dol, client, bundle):
 
 def verify(bundle):
     manifest = json.loads((bundle / "manifest.json").read_text())
-    for name in ("boot.dol", "boot.elf", "hbc.py", "bench_smoke.py"):
-        if digest(bundle / name) != manifest["inputs"][name]["sha256"]:
+    for name, item in manifest["inputs"].items():   # also the frozen helper scripts (frozen_scripts)
+        if digest(bundle / name) != item["sha256"]:
             raise RuntimeError(f"Frozen input changed: {name}")
 
 

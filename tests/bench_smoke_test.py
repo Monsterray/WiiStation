@@ -110,6 +110,19 @@ class SmokeTests(unittest.TestCase):
             (bundle / "boot.dol").write_bytes(b"changed")
             with self.assertRaisesRegex(RuntimeError, "changed"):
                 bench.verify(bundle)
+            (bundle / "boot.dol").write_bytes(b"fixture")
+            (bundle / "tools.py").write_bytes(b"changed")   # a frozen helper is checked too
+            with self.assertRaisesRegex(RuntimeError, "tools.py"):
+                bench.verify(bundle)
+
+    def test_bundle_holds_every_imported_helper(self):
+        """Issue #10: a bundle runs from its own folder, so it holds the scripts/ modules it imports, also
+        through each other (wii_targets -> tools, chain_table -> cliutil)."""
+        self.assertEqual(set(bench.frozen_scripts(bench.SCRIPTS / "bench_smoke.py")),
+                         {"bench_smoke.py", "wii_targets.py", "tools.py"})
+        self.assertLessEqual({"bench_achievement_games.py", "bench_smoke.py", "chain_table.py", "cliutil.py",
+                              "result_files.py", "wii_targets.py", "tools.py"},
+                             set(bench.frozen_scripts(bench.SCRIPTS / "bench_achievement_games.py")))
 
 
 if __name__ == "__main__":

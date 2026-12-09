@@ -278,12 +278,14 @@ def main():
     args = parser.parse_args()
     if args.command == "prepare":
         bench_smoke.prepare(args.dol, args.client, args.bundle)
-        for source in (Path(__file__), Path(__file__).with_name("chain_table.py"),
-                       Path(__file__).with_name("result_files.py"), args.fixture / "fixture.bin", args.fixture / "fixture.cue"):
+        # this script and every scripts/ module it imports (chain_table, cliutil, result_files, wii_targets,
+        # tools ...): "run" imports them from the bundle, never from the checkout
+        sources = [*bench_smoke.frozen_scripts(__file__).values(), args.fixture / "fixture.bin", args.fixture / "fixture.cue"]
+        for source in sources:
             shutil.copy2(source, args.bundle / source.name)
         manifest = json.loads((args.bundle / "manifest.json").read_text())
-        for name in ("bench_achievement_games.py", "chain_table.py", "result_files.py", "fixture.bin", "fixture.cue"):
-            manifest["inputs"][name] = {"sha256": bench_smoke.digest(args.bundle / name)}
+        for source in sources:   # bench_smoke.prepare's own entries (bench_smoke.py, wii_targets.py ...) stay
+            manifest["inputs"].setdefault(source.name, {"sha256": bench_smoke.digest(args.bundle / source.name)})
         (args.bundle / "manifest.json").write_text(json.dumps(manifest, indent=2))
         return
     wii = bench_wii("bench_achievement_games.py")
