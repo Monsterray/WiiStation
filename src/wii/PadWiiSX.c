@@ -863,6 +863,7 @@ int autoinput_sticks(int port, unsigned char st[4])
 }
 
 extern volatile int stop;
+extern volatile int stop_menu;   /* GamecubeMain.cpp: this stop is for the menu (go() menu_stop_wait) */
 
 // Use to invoke func on the mapped controller with args
 #define DO_CONTROL(Control,func,args...) \
@@ -916,7 +917,7 @@ long PAD__readPort1(PadDataS* ppad)
 #endif
 	if(virtualControllers[Control].inUse)
 		if(DO_CONTROL(Control, GetKeys, (BUTTONS*)&PAD_1, virtualControllers[Control].config))
-			stop = 1;
+			stop = stop_menu = 1;
 
 
     autoinput_record(0, ~PAD_1.btns.All & 0xFFFF);
@@ -960,7 +961,7 @@ long PAD__readPort2(PadDataS* ppad)
 #endif
 	if(virtualControllers[Control].inUse)
 		if(DO_CONTROL(Control, GetKeys, (BUTTONS*)&PAD_2, virtualControllers[Control].config))
-			stop = 1;
+			stop = stop_menu = 1;
 
 
     autoinput_record(1, ~PAD_2.btns.All & 0xFFFF);

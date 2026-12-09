@@ -245,6 +245,7 @@ char romDirSD[CONFIG_STRING_SIZE], romDirUSB[CONFIG_STRING_SIZE], romDirSMB[CONF
 char menuFont[CONFIG_STRING_SIZE];   /* MenuFont = "Name": sd:/wiistation/fonts/Name.dat replaces the built-in menu font */
 
 volatile int stop = 0;   /* set by ScanPADSandReset and ShutdownWii, polled by the CPU loop and the removal code */
+volatile int stop_menu = 0;   /* with stop: the player asked for the menu (combination, Reset, a script's menuopen); go() reads it */
 bool needInitCpu = true;
 
 /* The button texts of the settings in OPTIONS, as the menus show them: choices[value - min]. */
@@ -1063,7 +1064,7 @@ void ScanPADSandReset(u32 dummy)
 	padNeedScan = wpadNeedScan = 1;
 	hidPadNeedScan = 1;
 	if(!((*(u32*)0xCC003000)>>16))
-		stop = 1;
+		stop = stop_menu = 1;
 	hbc_home_retrace();   /* `hbc.py exit` from the PC: the game comes back to the menu */
 }
 
@@ -2392,11 +2393,25 @@ static void playLogGo(const char *what)
 extern "C" {
 //System Functions
 extern "C" void GL_flip05Drop(void);
+int gpu_menu_stop_wait(int menu);		/* src/plugins/gpu/gles/gpuPlugin.c */
 void applyCopyFilter(void);			/* libgui/GraphicsGX.cpp: Deflicker, Deflicker Level */
 void filterTourStart(void);
 void filterTourStop(void);
+
+/* The CPU loop returned. A stop for the menu under OpenGX may run the game on to its next frame, so
+ * that the menu's state picture and screenshot find the displayed buffer (issue #19,
+ * gpu_menu_stop_wait). 1: go on. Every other stop is taken at once. */
+static int menu_stop_wait(void)
+{
+	int menu = stop_menu;
+
+	stop_menu = 0;   /* the combination sets it again while it is held */
+	return gpuPlugin == OPEN_GX && !ws_shutdown && gpu_menu_stop_wait(menu);
+}
+
 void go(void) {
 	Config.PsxOut = 0;
+	stop_menu = 0;
 	/* A stop left over from the last stretch is dropped, but a scripted request that came due while the game
 	 * booted (a chain's State=, due at vblank 1, inside the boot before this loop) keeps its stop: the CPU loop
 	 * returns at once and statetool_service carries it out. Clearing it here left the request waiting for the
@@ -2463,7 +2478,7 @@ void go(void) {
 	do {
 		psxCpu->Execute();
 		achievements_flush();
-	} while (statetool_service());
+	} while (statetool_service() || menu_stop_wait());
 	perf_cov_window(0);
 	ach_shot_flush();           /* the unlock pictures of this stretch are files before the book can show them */
 	ach_toast_menu_opened();    /* a pop-up on screen: the menu opens the book on its achievement */

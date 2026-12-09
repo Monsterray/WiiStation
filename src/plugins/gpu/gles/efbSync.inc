@@ -118,7 +118,14 @@ static EfbSnap *efb_inflight;
 static volatile int efb_inflight_done;
 static u16      efb_token = 0x5100;
 static int      efb_learned;          /* auto: a read needed history it did not have */
+static int      efb_no_learn;         /* the read is the menu's picture (gpu_screenshot_sync): a miss teaches nothing */
 static unsigned efb_misses;           /* GX tiles a read could not recover */
+/* A stop for the menu waits for the game's next frame (gpu_menu_stop_wait, issue #19): snapshots
+ * on until the displayed buffer can be pictured, at most EFB_PIC_WAIT_VBLANKS */
+#define EFB_PIC_WAIT_VBLANKS 6
+static int      efb_pic_wait;         /* vblanks left; 0 = not waiting */
+static int      efb_pic_waited;       /* vblanks this wait has lasted (perf.log menustop:) */
+static int      efb_pic_gaveup;       /* this stop waited its vblanks out: no second wait */
 /* Texture pages (64 halfwords by 256 lines: 16 columns, 2 rows) holding a tile stamped GX
  * and not synced since: a textured primitive on a clean page costs one test */
 static unsigned efb_page_dirty[2];
@@ -146,11 +153,11 @@ static int efb_mode(void)
     return EFB_MODE_AUTO;
 }
 
-/* snapshots at presents and at buffer switches */
+/* snapshots at presents and at buffer switches (and while a stop for the menu waits for a frame) */
 static int efb_history_on(void)
 {
     int m = efb_mode();
-    return m == EFB_MODE_ON || (m == EFB_MODE_AUTO && efb_learned);
+    return m == EFB_MODE_ON || (m == EFB_MODE_AUTO && (efb_learned || efb_pic_wait));
 }
 
 /* ---- geometry ------------------------------------------------------------------------- */
@@ -883,7 +890,7 @@ static int efb_sync(int x, int y, int w, int h)
     if (missed)
     {
         efb_misses += missed;
-        if (efb_mode() == EFB_MODE_AUTO && !efb_learned)
+        if (efb_mode() == EFB_MODE_AUTO && !efb_learned && !efb_no_learn)
             efb_learned = 1;   /* from now on, keep the history this read did not have */
     }
     /* vramio C1: a = tiles that were stale, b = tiles no snapshot could fill;
@@ -892,6 +899,47 @@ static int efb_sync(int x, int y, int w, int h)
     perf_vram_event(0xC2, x, y, w, h, w * h ? (int)(100u * (unsigned)merged / (unsigned)(w * h)) : 0, need_live);
     efb_last_merged = merged;
     return merged;
+}
+
+/* Would efb_sync(x, y, w, h) miss tiles now? Nothing is copied or marked: a tile GX drew is
+ * recoverable when a snapshot (finished or in flight) taken after its last GX write covers it,
+ * or when it lies in live (a read copies live on demand, and efb_before_stop copies it at a
+ * stop). Mini captures are not counted: efb_sync drops them first. */
+static int efb_would_miss(int x, int y, int w, int h)
+{
+    int tx0, ty0, tx1, ty1, tx, ty, i;
+
+    if (w <= 0 || h <= 0 || efb_mode() == EFB_MODE_OFF)
+        return 0;
+    if (x + w > 1024 || y + h > 512)   /* a wrapped rect: each part on its own, as efb_sync */
+    {
+        int a = x + w > 1024 ? 1024 - x : w, b = y + h > 512 ? 512 - y : h;
+        return efb_would_miss(x, y, a, b) ||
+               (x + w > 1024 && efb_would_miss(0, y, x + w - 1024, b)) ||
+               (y + h > 512 && efb_would_miss(x, 0, a, y + h - 512)) ||
+               (x + w > 1024 && y + h > 512 && efb_would_miss(0, 0, x + w - 1024, y + h - 512));
+    }
+    efb_tiles(x, y, x + w, y + h, &tx0, &ty0, &tx1, &ty1);
+    for (ty = ty0; ty < ty1; ty++)
+        for (tx = tx0; tx < tx1; tx++)
+        {
+            int ok = 0;
+            if (efb_gx[ty][tx] <= efb_cpu[ty][tx])
+                continue;
+            if (efb_live_set &&
+                tx * EFB_TILE < efb_live.x + efb_live.w && (tx + 1) * EFB_TILE > efb_live.x &&
+                ty * EFB_TILE < efb_live.y + efb_live.h && (ty + 1) * EFB_TILE > efb_live.y)
+                continue;
+            for (i = 0; i < EFB_SNAPS && !ok; i++)
+                ok = (efb_snap[i].valid || efb_snap[i].pending) && efb_snap[i].seq >= efb_gx[ty][tx] &&
+                     tx * EFB_TILE < efb_snap[i].g.x + efb_snap[i].g.w &&
+                     (tx + 1) * EFB_TILE > efb_snap[i].g.x &&
+                     ty * EFB_TILE < efb_snap[i].g.y + efb_snap[i].g.h &&
+                     (ty + 1) * EFB_TILE > efb_snap[i].g.y;
+            if (!ok)
+                return 1;
+        }
+    return 0;
 }
 
 /* A textured primitive is about to sample (SetRenderMode, gpuPrim.c): if the texels it
@@ -993,6 +1041,7 @@ static void efb_reset(void)
     efb_live_gx = efb_live_saved = 0;
     efb_seq_is_gx = 0;
     efb_learned = 0;
+    efb_pic_wait = efb_pic_gaveup = 0;
     efb_misses = 0;
     efb_page_dirty[0] = efb_page_dirty[1] = 0;
 }

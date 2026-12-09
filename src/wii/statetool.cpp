@@ -39,6 +39,7 @@ extern "C" {
 #include "ws_paths.h"   /* WS_STATES_DIR, WS_ROOT */
 #include "perf_prof.h"   /* perf_log_open */
 	extern volatile int stop;
+	extern volatile int stop_menu;   /* GamecubeMain.cpp: this stop is for the menu (go() menu_stop_wait) */
 	extern u32 frame_counter;
 	extern unsigned chain_stop_vbl;
 	extern int state_quiet;
@@ -286,7 +287,7 @@ void statetool_vblank(void)
 		return;
 	}
 	if (autoinput_menuopen_due()) {   /* "menuopen": no request is due, so the menu comes up */
-		stop = 1;
+		stop = stop_menu = 1;
 		return;
 	}
 	for (i = 0; i < nreq; i++)

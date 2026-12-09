@@ -485,7 +485,80 @@ void GL_flip05Drop(void)
 {
  flip05Pending = 0;
  displayOnPending = 0;
+ efb_pic_wait = efb_pic_gaveup = 0;   /* the stop is taken: the next one may wait again */
  efb_before_stop();
+}
+
+/* Issue #19. With EfbSync auto and no history yet, a double-buffered game's displayed buffer is in
+ * no snapshot: its pixels were in the EFB until the next frame was drawn over them. A stop in the
+ * middle of that frame left the menu's state picture and screenshot of the displayed buffer with the
+ * stale VRAM (the game's fill), and the miss turned history on for good (a GX copy per frame, about
+ * 1 ms of GP time on a Wii). So a stop for the menu (menu: the menu combination, Reset, a script's
+ * menuopen) runs the game on until the displayed buffer can be pictured -- the next present with
+ * snapshots on, or live moved onto it -- at most EFB_PIC_WAIT_VBLANKS (gpu_pic_wait_vblank), and
+ * nothing is learned. Not taken: the XFB (the TV picture) is YUV, carries the FPS text and the
+ * deflicker, the menu draws into the same XFBs, and Dolphin keeps it out of RAM by default; and
+ * snapshots at every present until a picture is wanted are the 1 ms a frame this avoids.
+ * go() (GamecubeMain.cpp) calls this each time the CPU loop returns. 1: stop cleared, run on. */
+extern volatile int stop;   /* GamecubeMain.cpp */
+void PSX_display_rect(int *x, int *y, int *w, int *h, int *rgb24);   /* src/plugins/gpu/lib/oldGpu.c */
+
+static int efb_display_would_miss(void)
+{
+    int x, y, w, h, rgb24;
+
+    PSX_display_rect(&x, &y, &w, &h, &rgb24);
+    if (rgb24 || (STATUSREG & GPUSTATUS_RGB24))   /* 24-bit frames are CPU uploads: no snapshot is taken of them */
+        return 0;
+    if (w < 1 || w > 640) w = 320;   /* as screenshot.c shot_geometry */
+    if (h < 1 || h > 512) h = 240;
+    return efb_would_miss(x & 1023, y & 511, w, h);
+}
+
+int gpu_menu_stop_wait(int menu)
+{
+    if (!menu || efb_pic_gaveup)
+    {   /* another stop (a script's, the chain's end, shutdown), or the wait is over */
+        efb_pic_wait = 0;
+        return 0;
+    }
+    if (!efb_pic_wait)
+    {
+        if (efb_mode() != EFB_MODE_AUTO || efb_learned || !efb_display_would_miss())
+            return 0;   /* the picture is there: the usual stop (history on or off, nothing to wait for) */
+        efb_pic_wait = EFB_PIC_WAIT_VBLANKS;
+        efb_pic_waited = 0;
+    }
+    stop = 0;   /* armed, or the combination still held while it waits */
+    return 1;
+}
+
+/* Each vblank, after its present: the stop a waiting menu stop was held back for */
+static void gpu_pic_wait_vblank(void)
+{
+    int ready;
+
+    if (!efb_pic_wait)
+        return;
+    efb_pic_waited++;
+    ready = !efb_display_would_miss();
+    if (!ready && --efb_pic_wait > 0)
+        return;
+#ifdef PERF_PROF
+    {   /* perf.log: how long the stop waited, and whether the picture is there (picture=0: gave up) */
+        FILE *lf = perf_log_open();
+        if (lf)
+        {
+            fprintf(lf, "menustop: waited=%d vblanks picture=%d vblank=%u\n",
+                    efb_pic_waited, ready, (unsigned)frame_counter);
+            perf_log_close(lf);
+        }
+    }
+#endif
+    if (!ready)
+        efb_pic_gaveup = 1;   /* no frame came: stop as before (the picture misses, nothing is learned) */
+    efb_pic_wait = 0;
+    stop = 1;
 }
 
 /* Frame Skip (setting SkipFrames -> UseFrameSkip), at each frame boundary: every
@@ -1274,6 +1347,7 @@ else if(usFirstPos==1)                                // initial updates (after 
 #endif
     if (frame_counter - lastPresentVbl >= IDLE_VBL && ach_toast_animating())
         OverlayToastIdle();
+    gpu_pic_wait_vblank();   /* a stop for the menu waiting for this frame (issue #19) */
 }
 
 ////////////////////////////////////////////////////////////////////////
@@ -3288,6 +3362,7 @@ gpu_t glesGpu = {
 /* Screenshots (src/wii/screenshot.c): the GX-drawn pixels of a VRAM rect go into psxVuw
  * before the picture is read. This is the copy every VRAM read makes (efb_sync). */
 static int shot_stats[4];   /* the last gpu_screenshot_sync: tiles, tiles GX had drawn, tiles it could not fill, history on */
+extern char menuActive;     /* GamecubeMain.cpp: the menu is up (the game stopped) */
 int gpu_screenshot_sync(int x, int y, int w, int h)
 {
     int r, tx0, ty0, tx1, ty1, tx, ty, stale = 0;
@@ -3299,7 +3374,9 @@ int gpu_screenshot_sync(int x, int y, int w, int h)
             if (efb_gx[ty][tx] > efb_cpu[ty][tx])
                 stale++;
     efb_sync_from = 3;
+    efb_no_learn = menuActive;   /* the menu's picture: a miss there is no read of the game's (issue #19) */
     r = efb_sync(x, y, w, h);
+    efb_no_learn = 0;
     efb_sync_from = 0;
     shot_stats[0] = (tx1 - tx0) * (ty1 - ty0);
     shot_stats[1] = stale;

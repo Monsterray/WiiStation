@@ -150,6 +150,7 @@ static u32 analog_due[10];
 
 extern void SysPrintf(char *fmt, ...);
 extern volatile int stop;
+extern volatile int stop_menu;   /* GamecubeMain.cpp: this stop is for the menu (go() menu_stop_wait) */
 
 /* Controller type, later do this by a Variable in the GUI */
 //extern char controllerType = 0; // 0 = standard, 1 = analog (analog fails on old games)
@@ -571,7 +572,7 @@ static void UpdateState (const int pad) //Note: pad = a port 0..1 or a multitap 
 		miscButton = coop_get_keys(pad, (BUTTONS*)&PAD_Data, &any);
 		global.isConnected[pad] = any || (script_port(pad) >= 0 && autoinput_active(script_port(pad)));
 		if (miscButton == 1)
-			stop = 1;
+			stop = stop_menu = 1;
 		else if (pad == 0)
 			frameLimit[0] = (miscButton == 0 ? frameLimit[1] : 0);
 	}
@@ -601,7 +602,7 @@ static void UpdateState (const int pad) //Note: pad = a port 0..1 or a multitap 
 		 * not been checked against hardware, and guessing would be worse than leaving it. */
 #endif
 		if (miscButton == 1)
-			stop = 1;
+			stop = stop_menu = 1;
 		else if (Control == 0 || Control == seat_base(0))   /* port 1, or its multitap's slot A */
 			frameLimit[0] = (miscButton == 0 ? frameLimit[1] : 0);
 	}

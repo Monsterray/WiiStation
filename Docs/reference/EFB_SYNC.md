@@ -83,6 +83,26 @@ A line in `database.c` `gpu_game_fixes[]` with the game's IDs and the flags, and
   cases (the DC2 move strips, the "rebuild from snapshot" upload path) are replaced by the
   general model.
 
+## Pictures from the menu (issue #19, 2026-12-08)
+
+The menu's Save State picture (`screenshot_thumb`) and Take Screenshot (`screenshot_save`) read the
+DISPLAYED buffer. With auto and no history yet, a double-buffered game's displayed buffer is in no
+snapshot: the game stopped while it drew the next frame over the EFB. Crash 3 at vblank 1200
+(`statepic: ... stale=480 missed=480`, all black), and the miss turned history on for good.
+
+- A stop for the menu (the menu combination, Reset, a script's `menuopen`: `stop_menu` beside `stop`)
+  goes back into the CPU loop when the displayed buffer would miss tiles (`gpu_menu_stop_wait`,
+  `efb_would_miss`): snapshots are on while it waits, and the stop is taken at the first vblank the
+  displayed buffer can be pictured (the next present, or live moved onto it), at most 6 vblanks.
+  perf.log `menustop: waited=N vblanks picture=1` (0 = it gave up: the old picture, nothing learned).
+- A menu-time picture sync (`menuActive`) does not set `efb_learned`. The in-game screenshot still
+  learns (it waits for that history), and so do scripted save states.
+- Inert when history is on (database fix, learned, `EfbSync=1`), with `EfbSync=2`, for 24-bit
+  displays, and when nothing would miss (single buffer, the displayed buffer is live).
+- Not taken: the XFB as the picture (YUV 4:2:2 with the FPS text and the deflicker, the menu draws
+  into the same three XFBs, and Dolphin keeps XFB copies out of RAM by default); snapshots at every
+  present until a picture is wanted (the cost auto avoids).
+
 ## Logs
 
 `vramio.log`: `C1` a = tiles GX drew in the rect, b = tiles no snapshot could fill; `C2`
