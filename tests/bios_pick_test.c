@@ -209,7 +209,7 @@ int main(int argc, char **argv)
 		check(!strcmp(md5, "900150983cd24fb0d6963f7d28e17f72"), "md5(abc)");
 		bios_hash((const unsigned char *)"", 0, md5, ver, &letter);
 		check(!strcmp(md5, "d41d8cd98f00b204e9800998ecf8427e"), "md5()");
-		check(n >= 24, "the table has the 24 retail dumps");
+		check(n >= 26, "the table has the 24 console dumps and the 2 PS2 ones");
 		for (int i = 0; i < n; i++) {
 			int ok = strlen(t[i].md5) == 32 && strspn(t[i].md5, "0123456789abcdef") == 32;
 			for (int k = 0; k < i; k++)
@@ -227,6 +227,13 @@ int main(int argc, char **argv)
 		bios_identify("b9d9a0286c33dc6b7237bb13cd46fdee", "", 0, &f);
 		bios_describe(&f, d, sizeof d);
 		check(f.kind == BIOS_ID_KNOWN && f.region == E && !strcmp(d, "SCPH-7002 v4.1 (Europe)"), d);
+		/* The PS2's PS1 BIOS: a known dump of its region, ranked after the consoles' */
+		bios_identify("d8f485717a5237285e4d7c5f881b7f32", "", 0, &f);
+		bios_describe(&f, d, sizeof d);
+		check(f.kind == BIOS_ID_KNOWN && f.region == J && f.priority > 50 && !strcmp(d, "PS2 v5.0 (Japan)"), d);
+		bios_identify("71f50ef4f4e17c163c78908e16244f7d", "", 0, &f);
+		bios_describe(&f, d, sizeof d);
+		check(f.kind == BIOS_ID_KNOWN && f.region == E && !strcmp(d, "PS2 SCPH-30003 v5.0 (Europe)"), d);
 	}
 	make_fake_table();
 

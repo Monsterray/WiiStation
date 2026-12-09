@@ -49,6 +49,10 @@ static const bios_known_t known[] = {
 	{ "b9d9a0286c33dc6b7237bb13cd46fdee", "SCPH-7002", "4.1", E, 10 },
 	{ "b10f5e0e3d9eb60e5159690680b1e774", "SCPH-102", "4.4", E, 20 },
 	{ "de93caec13d1a141a40a79f5c86168d6", "SCPH-102", "4.5", E, 20 },
+	/* The 512 KB PS1 BIOS of a PlayStation 2 (TOSEC v5.0; MD5s from the RetroBIOS pack, checked 2026-12-09; the
+	 * 4 MB PS2 images stay unused). Untested here, like the PSP's: after the region's console dumps. */
+	{ "d8f485717a5237285e4d7c5f881b7f32", "PS2", "5.0", J, 80 },
+	{ "71f50ef4f4e17c163c78908e16244f7d", "PS2 SCPH-30003", "5.0", E, 80 },
 	/* The PSP's PS1 BIOS (PSXONPSP660.bin): region-free, no shell or CD player; after every region's own dumps.
 	 * Untested: no copy here. psxExecuteBios stops at its first jump into RAM; if that is not the shell entry
 	 * (0x80030000) there is no fast boot and the BIOS boots the disc itself ("non-standard BIOS detected"). */

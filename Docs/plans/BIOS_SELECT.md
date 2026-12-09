@@ -36,7 +36,8 @@ BIOS`.
 
 Not used, each named once per scan in the log (`BIOS folder: <file> not used: ...`):
 
-- files bigger than 512 KB: PS2 (4 MB) and PS3 (`ps1_rom.bin`) images. The emulator maps 512 KB and runs the
+- files bigger than 512 KB: PS2 (4 MB) and PS3 (`ps1_rom.bin`, 4 MB) images. The 512 KB PS1 BIOS cut from a PS2
+  (v5.0, J and E) is a known dump since 2026-12-09 (priority 80, untested). The emulator maps 512 KB and runs the
   BIOS up to its shell entry (`psxExecuteBios`, `0x80030000`); DuckStation needs a code patch to boot a PS2 image
   that way, and there is none here;
 - `.bin`/`.rom` files of another size (text files are skipped without a line).
@@ -59,6 +60,7 @@ The table's priorities (lower first, DuckStation's ranking):
 | 20 | SCPH-102 v4.4, v4.5 (E): extra region checks |
 | 30 | DTL-H1100 v2.2 (development BIOS) |
 | 50 | SCPH-1000 v1.0 (J): known bugs |
+| 80 | PS2 v5.0 (J), PS2 SCPH-30003 v5.0 (E): the 512 KB PS1 BIOS of a PS2, untested (MD5s from the RetroBIOS pack) |
 | 90 | PSP v4.5 (`PSXONPSP660.bin`): every region, no shell, untested |
 
 Equal priority: the newer version, then the file name.
