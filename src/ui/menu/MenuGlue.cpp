@@ -333,6 +333,8 @@ void ListView::click(void *self, int tag)
 
 void ListView::turn(int dir)
 {
+	if (Focus::getInstance().sortPressed())	/* sort + a Turn key in one frame: the sort only (as before step 0) */
+		return;
 	turn(dir, false);		/* + and - stop at the first and last page */
 	Focus::getInstance().clearPrimaryFocus();
 }
