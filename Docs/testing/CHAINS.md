@@ -2,10 +2,10 @@
 
 `scripts/chains/` holds the chain files that `wsx.sh chain`, `wii_lab.py` and `wii_run.py` run: one file, one or more
 games in one boot, each with its own settings and input script (format: `.claude/skills/wiistation-diagnostics/references/measuring.md`; every script reads chain files through `scripts/chainfile.py`, which follows WiiStation's own parser).
-This page sorts the 210 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
+This page sorts the 267 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
 in docs and scripts, use counts in `baselines/bench.sqlite`, every game checked against the library).
 
-Nothing here is to be deleted: the investigation records are kept as the exact setup behind a past result.
+Nothing here is to be deleted: the investigation records are kept as the exact setup behind a past result. New chains go into the matching table; `tests/chains_doc_test.py` checks that every file in `scripts/chains` has one row.
 
 ## Rules for a new chain
 
@@ -19,7 +19,7 @@ Nothing here is to be deleted: the investigation records are kept as the exact s
 - A chain whose TV pictures (`xfb <vblank>` lines) are to be judged carries a `# verdict: xfb_flat [--max-flat F] [--per-game K]` comment line: `run_verdict.py` then runs `scripts/xfb_flat.py` and says CHECK on a flat picture.
 - `python scripts/library_check.py` checks that every game a chain names is in the library.
 
-## Standing suites and regression checks (32)
+## Standing suites and regression checks (35)
 
 Run these when a change touches their area; the skill and AGENTS.md name most of them.
 
@@ -27,14 +27,14 @@ Run these when a change touches their area; the skill and AGENTS.md name most of
 |---|---|---|---|
 | `all` | 11 | Every game in the shared sync folder, 3600 vblanks (one emulated minute) each. | Docs/plans/PERFORMANCE_PLAN.md, measuring.md, scripts/wsx.sh +1 |
 | `ape_wii_demo` | 1 | Ape title demo on any Wii (dev or LRWii): same pad on port 1 everywhere (scripted) |  |
-| `bios_formats` | 11 | Every disc format with the real BIOS (BootThruBios), formats.txt's nine Frogger copies plus | case-studies.md |
+| `bios_formats` | 12 | Every disc format with the real BIOS (BootThruBios), formats.txt's nine Frogger copies plus | case-studies.md |
 | `carry` | 4 | Emulator state carried from one game into the next (root counters, SPU, SIO, pads). | baselines/chain_carry_20260922/notes.md, baselines/chain_carry_20260922_pre/notes.md, case-studies.md +1 |
 | `cd_ab` | 16 | The CD settings on a Wii: four games that read the disc hard, each with a 16, 64 and | SETTINGS.md, measuring.md |
 | `crashtest` | 1 | Crash-report check: a DSI on purpose at vblank 600 (debug build), as the 2026-09-29 Lightrec crash. | scripts/wii_clean.py |
 | `ctr_demo` | 1 | CTR left alone: intro, title, then the attract demos. 2.5 minutes. | Docs/plans/GAMES_TO_GET.md, Docs/reference/STP_BIT15.md, case-studies.md |
 | `ctr_tiger_attract` | 1 | CTR left alone (no input): intro, menu, then the attract demos Crash Cove, Roo's Tubes and | Docs/guide/GX_QUALITY.md, Docs/reference/STP_BIT15.md, unattended-run.md |
 | `ff7x3` | 3 | FF7 three times in one boot: the three rows must match (state carried between games). | baselines/chain_ff7x3_20260922/notes.md, case-studies.md, measuring.md |
-| `formats` | 8 | Frogger in every disc format WiiStation loads (scripts/disc_convert.py), 1800 vblanks each, no input | Docs/reference/ACHIEVEMENTS.md, case-studies.md |
+| `formats` | 9 | Frogger in every disc format WiiStation loads (scripts/disc_convert.py), 1800 vblanks each, no input | Docs/reference/ACHIEVEMENTS.md, case-studies.md |
 | `gpu_carry` | 3 | GPU plugin state carried from one game into the next. FF7 booted after Medievil made no | case-studies.md, measuring.md |
 | `gte_testall` | 1 | ps1-tests gte/test-all alone (real-PS1 log: $PS1_TESTS/ref/gte_test-all.psx.log). | test-roms.md |
 | `gte_testall_int` | 1 | ps1-tests gte/test-all on the interpreter (Core=1); real-PS1 log $PS1_TESTS/ref/gte_test-all.psx.log. | test-roms.md |
@@ -50,6 +50,8 @@ Run these when a change touches their area; the skill and AGENTS.md name most of
 | `ps1tests` | 10 | JaCzekanski ps1-tests ($PS1_TESTS, build-158): CPU, timer, DMA, GTE tests whose | CONTRIBUTING.md, Docs/plans/ACCURACY.md, Docs/reference/BACKENDS.md +4 |
 | `ps1tests_gpu` | 44 | JaCzekanski ps1-tests GPU tests that have a real-PS1 result ($PS1_TESTS/bin/gpu/<t>/): | Docs/plans/ACCURACY.md, SETTINGS.md, scripts/ps1tests_gpu_check.py +1 |
 | `ps1tests_gpu_modes` | 56 | The ps1tests_gpu.txt tests under the other two SoftGpuMode values (1 Hi-Fi, 2 Fast) of | test-roms.md |
+| `quick_gate` | 9 | The A/B gate's quick set: 9 games of `ref_gate2` chosen by scripts/quick_pick.py; it holds 84.4% of the blocks the full chain runs, in about a third of its host time. | Docs/testing/TEST_METHOD.md, Docs/testing/TEST_METHOD_DESIGN.md, scripts/wsx.sh +3 |
+| `ref_gate2` | 30 | The A/B gate's full reference set, chosen by scripts/cov_pick.py from block coverage (Docs/testing/TEST_METHOD_DESIGN.md). | scripts/quick_pick.py, scripts/quick_hosttime.py, scripts/wsx.sh +3 |
 | `replay3` | 2 | The user's 2026-09-30 sessions, first 3 minutes each: a replay-exactness check | Docs/plans/ACCURACY.md, Docs/research/ACHIEVEMENTS_NOTES.md, Docs/reference/BACKENDS.md +4 |
 | `replay_rest` | 3 | FF7, Ape Escape, Crash Bash recordings (from play.txt): main vs phase 2 replay A/B | Docs/plans/ACCURACY.md, Docs/research/ACHIEVEMENTS_NOTES.md, Docs/reference/BACKENDS.md +3 |
 | `boot_smoke` | 4 | Boot smoke test: The Game of Life, SpongeBob SuperSponge and Toy Story 2 (once "black") show a picture, and Chef's Luv Shack gets past PRESS START; per-game dump files. `bash tests/boot_smoke/run.sh`. | unattended-run.md, tests/boot_smoke/check.py |
@@ -59,7 +61,7 @@ Run these when a change touches their area; the skill and AGENTS.md name most of
 | `thread_check` | 8 | Thread leak check: eight games of 10 s, read-ahead on (2026-09-30). |  |
 | `three` | 3 | One game of each kind, 3600 vblanks each, about 3.5 minutes: 3D (Spyro, with its | Docs/plans/PERFORMANCE_PLAN.md, Docs/history/LIBOGC3_PLAN.md, measuring.md |
 
-## Reusable checks no doc names yet (41)
+## Reusable checks no doc names yet (52)
 
 Short A/B or feature checks worth running again. `ctr_vs4`, `ctr_1p_4p` and `ctr_vs4_rep` (4-player CTR on a multitap,
 with `scripts/autoinput/ctr_vs4.txt`, `ctr_a1.txt` and `ctr_vs4_rep.txt`) came back from the deleted `ws-ctr-4p` and
@@ -67,6 +69,9 @@ with `scripts/autoinput/ctr_vs4.txt`, `ctr_a1.txt` and `ctr_vs4_rep.txt`) came b
 
 | Chain | Games | What it is for | Cited by |
 |---|---|---|---|
+| `ach_boards_hw` | 1 | Local leaderboards on the dev Wii: the Dolphin recipe of scripts/autoinput/ach_boards.txt as a chain line. |  |
+| `ach_local_gex3` | 1 | Local mode (`Achievements=4`) with a disc RetroAchievements does not know (Gex 3): expects the on-screen message "Local: disc not on RA". |  |
+| `ach_local_mii` | 2 | Local mode on the bench Wii with a Mii seated on port 1, an SD game, then an SMB game. |  |
 | `ach_official_spyro` | 1 | Official mode, Spyro only (spectator): the set, presence, boards, board 0's scores and the first badge (achdump) |  |
 | `analog_regress` | 4 | AnalogAuto check (Analog pad): Ape Escape (locks analog itself), Spyro (44h itself), MediEvil (never 44h: the new switch), Gex 3 (same). |  |
 | `ape_attract` | 1 | Ape Escape idle attract demo (Spike chases a monkey): grass tearing (user 2026-11-01) |  |
@@ -83,17 +88,25 @@ with `scripts/autoinput/ctr_vs4.txt`, `ctr_a1.txt` and `ctr_vs4_rep.txt`) came b
 | `decode_switch_off` | 12 | Decode-ahead (5.13.0) under game switches: MediEvil's opening video (streamed, XA) from a |  |
 | `dsp_ab` | 8 | The CPU sound path (SoundDriver=0, SDL) and the DSP path (1, AESND) on the same game, |  |
 | `ff7_dump450` | 1 | *(no comment in the file)* |  |
+| `ff9_hle` | 1 | FF9 disc 1 on the HLE BIOS (it hung in `_card_wait`); needs the FF9 card; verdict with `tests/card_io/check.py`. |  |
+| `ff9_hle_smb` | 1 | `ff9_hle` with the game from the share. |  |
+| `fill_regress` | 4 | GP0 02 fill regression (GlesGpu `primBlkFill`): games that fill before, during and after flips; run a build before and after a change, then `wsx.sh compare`. |  |
 | `frameskip_ab` | 4 | Frame Skip (SkipFrames) on OpenGX: off and on, same game, same boot. Two heavy games: |  |
 | `frameskip_off` | 2 | Frame Skip off must not change anything: run this under main's DOL and the Frame Skip DOL, |  |
 | `gte_ab` | 4 | GTE-heavy games, for an A/B of two builds that differ only in gte.c (one job per DOL). |  |
+| `hle_card_regress` | 4 | Games that use the memory card, on the HLE BIOS: each must still boot past its card check (`tests/card_io` checks the card calls themselves). |  |
 | `hprof_games` | 4 | whole-game CPU profile on the bench Wii (hprof, no windows), 2026-10-21 |  |
 | `limiter_ab` | 4 | The frame limiter spinning (0) against sleeping on a timer alarm (1), same game, same boot. |  |
-| `dvd_all` | 17 | Every format copy and game from the real DVD ("dvd:" mount), real BIOS, about 60 s each. |  |
+| `dvd_all` | 20 | Every format copy and game from the real DVD ("dvd:" mount), real BIOS, about 60 s each. |  |
 | `dvd2_all` | 10 | Test disc 2 (WS_TEST2_AUDIO, `scripts/dvd_stage.py 2` + `dvd_iso.py`): CD audio, PBPs (FF8's is over 2 GiB), XA, odd and long Joliet names. LRWii drive only. `sd2_all` is the same games from SD. | scripts/make_dvd_chains.py |
 | `dvd3_all` | 3 | Test disc 3 (WS_TEST3_MULTI): FF9 as four raw discs named by an .m3u, Micro Machines V3, Toy Story 2. LRWii drive only. `sd3_all` is the same games from SD. | scripts/make_dvd_chains.py |
+| `dvd_gex2` | 1 | Gex 2 on DVD, real BIOS, about 60 s. Generated by scripts/make_dvd_chains.py. | scripts/make_dvd_chains.py |
+| `sd_all` | 20 | Every format copy and game on SD, real BIOS, about 60 s each. Generated by scripts/make_dvd_chains.py. | scripts/make_dvd_chains.py |
 | `sd2_all` | 10 | The SD reference for `dvd2_all`. | scripts/make_dvd_chains.py |
 | `sd3_all` | 3 | The SD reference for `dvd3_all`. | scripts/make_dvd_chains.py |
+| `sd_gex2` | 1 | Gex 2 on SD, real BIOS, about 60 s. Generated by scripts/make_dvd_chains.py. | scripts/make_dvd_chains.py |
 | `sd_bios_ref` | 3 | The card reference for `smb_bios_a`: the same games from SD through the real BIOS. |  |
+| `sens` | 3 | Sensitivity test of the A/B gate (Docs/history/TEST_METHOD_HISTORY.md): SPU activity, Soft GPU rectangles, CD+SPU (Medievil CHD). |  |
 | `smb_bios_a` | 7 | Games from the share through the real BIOS, set A (2026-11-15). Compare with `sd_bios_ref`. |  |
 | `smb_bios_b` | 7 | The same, set B. |  |
 | `smb_bios_c` | 5 | The same, set C: more disc formats. |  |
@@ -109,7 +122,7 @@ with `scripts/autoinput/ctr_vs4.txt`, `ctr_a1.txt` and `ctr_vs4_rep.txt`) came b
 | `spyro_determinism` | 4 | Spyro to vblank 600 four times in one boot: twice with the CD read-ahead thread, twice |  |
 | `usb_read` | 1 | USB storage still mounts and reads with the USB pad reader started before the usb: mount |  |
 
-## Area tests cited by a doc (85)
+## Area tests cited by a doc (105)
 
 Tests for one area (achievements, bit 15, GX quality, CD, formats, PBP, light gun, Tiger Temple, ...). The doc named in the
 last column holds the result; keep the chain so that result can be reproduced.
@@ -117,6 +130,7 @@ last column holds the result; keep the chain so that result can be reproduced.
 | Chain | Games | What it is for | Cited by |
 |---|---|---|---|
 | `ach_book_bench` | 1 | The unlock pictures on the bench Wii (src/features/achievements/ach_shot.c): Spyro's attract demo with the book's set (tests/fixtures/ach_book), | Docs/reference/ACHIEVEMENTS.md, scripts/autoinput/ach_book_bench.txt, tests/fixtures/ach_book/Tests/AchBook/set.txt |
+| `ach_cards` | 11 | The failure cards through the real login and set load: 11 loads of one game, each against its own answer of a fake server. | Docs/reference/ACHIEVEMENTS.md, scripts/ach_cards_check.py, tests/ach_cards_test.c |
 | `ach_cost` | 4 | Achievement costs on the bench Wii: Spyro's attract demo with achievements off, then with the | Docs/research/ACHIEVEMENTS_NOTES.md |
 | `ach_cost_517` | 6 | What the achievement system costs, 5.17.0 (2026-10-24): Spyro's attract demo and CTR's | Docs/research/ACHIEVEMENTS_NOTES.md, scripts/autoinput/ach_banner.txt |
 | `ach_cost_official` | 4 | Achievement costs on the bench Wii: Spyro's attract demo with achievements off, then with the | Docs/research/ACHIEVEMENTS_NOTES.md |
@@ -155,14 +169,26 @@ last column holds the result; keep the chain so that result can be reproduced.
 | `bit15_oracle` | 8 | The bit-15 oracle (Docs/reference/STP_BIT15.md section 11): each game to the same vblank under Soft Fast | Docs/reference/STP_BIT15.md, case-studies.md, scripts/bit15_cmp.py +1 |
 | `bit15_pics` | 9 | Bit-15 pictures (Docs/reference/STP_BIT15.md): CTR's intro blur, Ape Escape's pause and a fade, Spyro's | Docs/reference/STP_BIT15.md, scripts/autoinput/bit15_ctr.txt, test-roms.md |
 | `bm_trace` | 1 | Bomberman explosions under OpenGX, traced (bm_trace.txt = the user movie + trace lines) | scripts/build.sh |
+| `card_io` | 2 | `tests/card_io`: the BIOS card file calls on the real BIOS, then on the HLE BIOS; `tests/card_io/run.sh` compares the two result tables. | SETUP.md, scripts/autoinput/card_io_bios.txt, src/core/psxbios.c +7 |
 | `cd_audit` | 16 | CD audit (2026-10-21): every Frogger format, 1500 vblanks each; per game the cdpf: line must show the read/decode-ahead working (reads>0,... | Docs/testing/TEST_REGIMEN.md |
 | `cd_hash_check` | 5 | CD hash check: the same disc as CUE, PBP (level 10), 32-frame CHD, CBN and MDS; vsig cd/cdn must now match too | REVIEW.md |
+| `cd_rate` | 4 | CD rate per step: the same SD cue game four times; the cdwatch lines (sectors per 60 vblanks) must match in every step. | Docs/reference/DISC_CHANGE.md |
 | `cd_settings_ab` | 8 | CD settings A/B (2026-10-21): CdBuffer 16/64/256 KB and CdPrefetch off on the CUE; CdChdHunks 2/4/8 on the 32-frame CHD; fastLoad on. Eac... | Docs/testing/TEST_REGIMEN.md |
 | `chain_memory` | 6 | Memory between games: each game closes back to the same memory (perf.log gameclose:), the same game twice included | Docs/plans/PARKED_BUGS.md |
 | `chd_max` | 8 | Max-compression CHDs (chdman 0.289: default; cdlz,cdzl,cdfl,cdzs at 8 and 32 frames a hunk) against the original image; vsig_cmp pairs | Docs/testing/TEST_REGIMEN.md |
 | `crash_pause` | 1 | the user's Crash Bash session with two pauses and a minigame (2026-10-01) |  |
 | `crashbash_dump` | 1 | *(no comment in the file)* | Docs/plans/GAMES_TO_GET.md |
 | `ctr_tiger_attract_skip` | 1 | ctr_tiger_attract.txt with Frame Skip on: does skipping help Tiger Temple (GPU-bound, ~12 fps at vblanks 29340-29609 on the bench Wii, 5.... | Docs/reference/STP_BIT15.md |
+| `dc_ff9d2` | 1 | FF9 disc 2 loaded on its own with the dc_ff9d2 input (disc change prompt tests). | this page (Disc change prompt, below) |
+| `dc_ff9d3` | 1 | FF9 disc 3 loaded on its own with the mash input (disc change prompt tests). | this page (Disc change prompt, below) |
+| `dc_ff9m3u` | 5 | Playlists: the prompt lists the playlist's discs, not the folder's (full path, `..\`, leading slash, bare name; an 8-disc list). | Docs/reference/DISC_CHANGE.md, scripts/m3u_fixture.sh |
+| `dc_ff9prompt` | 5 | The disc change prompt on FF9 disc 1 answered four ways: a state saved before the game asks, then steps that load it. | Docs/reference/DISC_CHANGE.md |
+| `dc_ff9swap` | 1 | A disc swap on FF9 disc 1 (disc change prompt tests). | Docs/reference/DISC_CHANGE.md |
+| `dc_ff9swap2` | 1 | A second disc swap on FF9 disc 1 (disc change prompt tests). | this page (Disc change prompt, below) |
+| `dc_fp` | 9 | Disc-change detector false positives: games that play, pause, load and fade in ways a disc request looks like must never ask. | this page (Disc change prompt, below) |
+| `dc_hw_m3u` | 4 | Hardware: the share's first game (the wait for the share), then both playlists on the SD card. | Docs/reference/DISC_CHANGE.md, scripts/autoinput/dc_hw_save.txt |
+| `dc_hw_prompt` | 3 | Hardware: the prompt on a game from the share, Ask answered R A and Auto answering for itself. | scripts/autoinput/dc_hw_save.txt |
+| `dc_two` | 2 | Two discs (FF9, FF8) loaded one after the other with the mash input (disc change prompt tests). | this page (Disc change prompt, below) |
 | `dino2_readback` | 1 | The user's Dino Crisis 2 session (a picture read back from VRAM somewhere in it) | Docs/testing/TEST_REGIMEN.md |
 | `ff7_green` | 1 | FF7 opening: the green frame at the start of the opening video (Docs/plans/PARKED_BUGS.md); dump every frame | Docs/plans/PARKED_BUGS.md |
 | `ff8_boot` | 2 | FF8 disc 1 opening: OpenGX against Soft (the publisher screen, then black) | Docs/plans/PARKED_BUGS.md |
@@ -172,6 +198,7 @@ last column holds the result; keep the chain so that result can be reproduced.
 | `format_cost_rayman` | 2 | Rayman CUE (51 tracks) vs CHD on the bench Wii (speed preset): the cost of reading each format | Docs/testing/TEST_REGIMEN.md |
 | `format_cost_rayman_pbp` | 3 | Rayman CUE (51 tracks) vs CHD vs PBP (PSXPackager level 5, built from source) on the bench Wii (speed preset): the cost of reading each f... | Docs/testing/TEST_REGIMEN.md |
 | `format_study` | 6 | format study (2026-10-21): the same game in two formats, guest compared with vsig_cmp.py | Docs/testing/TEST_REGIMEN.md |
+| `gpu_fill` | 2 | GP0 02 fill placement (`tests/gpu_fill`: build, run and check with `tests/gpu_fill/run.sh`); needs `XFB_RAM=1` under Dolphin. | SETUP.md, tests/gpu_fill/run.sh |
 | `gun_reticle` | 4 | The light gun reticle and the Wii Remote LEDs (Docs/testing/GUN_MOUSE_TESTING.md). Needs a profile | Docs/plans/GAMES_TO_GET.md, Docs/testing/GUN_MOUSE_TESTING.md |
 | `gx_aa_ab` | 2 | 240p without and with GxColor=2 (AA), the same intro moment: xfb_01/02 base, xfb_03/04 AA. | Docs/guide/GX_QUALITY.md, scripts/autoinput/gx_ctr_aa4.txt |
 | `gx_aa_ctr3` | 4 | GxColor=2 after the same settings sequence as hw_gx_quality rows 3-6 (GxTexMin=3, GxColor=1 in | Docs/guide/GX_QUALITY.md, scripts/autoinput/gx_ctr_aa3.txt |
@@ -183,6 +210,7 @@ last column holds the result; keep the chain so that result can be reproduced.
 | `lc34` | 5 | The mdec region (LockedCache bit 4) on and off, same game, same boot, in Dolphin. |  |
 | `lc_mdec_ab` | 2 | MDEC locked cache on the bench Wii: FF7 (opening FMV) with LockedCache 0 and 4 (try/lc-step34) | Docs/reference/LOCKED_CACHE.md |
 | `limiter_debt_ab` | 2 | The frame limiter's debt bound: 12.5 ms (0) against 125 ms (1), same boot. Spyro's attract | SETTINGS.md |
+| `missing_track` | 2 | A cue whose FILE is missing must fail the load with a message naming the file; the next game, a good one, must still load and run. | scripts/run_verdict.py |
 | `newgames_boot` | 12 | boot test of the games added 2026-10-21: 40 s each, no input (formats: cue, multi-track cue, ccd+sub) | Docs/testing/TEST_REGIMEN.md |
 | `pbp_frogger_cbn` | 1 | PBP study: Frogger CBN, idle 90 s, against the CUE (is the CD-DA delay a compressed-image thing?) | Docs/plans/PARKED_BUGS.md |
 | `pbp_frogger_chd` | 1 | PBP study: Frogger CHD, idle 90 s, against the CUE (is the CD-DA delay a compressed-image thing?) | Docs/plans/PARKED_BUGS.md |
@@ -192,7 +220,12 @@ last column holds the result; keep the chain so that result can be reproduced.
 | `pbp_study_a` | 10 | PBP study (2026-10-21): each PBP made from source-built PSXPackager right after its original; guest compare with vsig_cmp (pairs 01/02, 0... | Docs/testing/TEST_REGIMEN.md |
 | `pbp_study_ff8` | 9 | PBP study: the 4-disc FF8 PBP (2.2 GB) booted at each disc (Disc=N), each right after that disc's own image | Docs/testing/TEST_REGIMEN.md |
 | `play_cost` | 7 | The play build's probe cost against release (Docs/guide/DEBUG_PLAY.md): three games with the frame | Docs/guide/DEBUG_PLAY.md, probes.md |
+| `ref_gate2.hosttime` | - | Not a chain: host seconds per game of a gate run of `ref_gate2`, the table `scripts/quick_hosttime.py` reads (measured 2026-11-23). | scripts/quick_hosttime.py, scripts/quick_pick.py |
 | `sd_speed` | 2 | SD card speed: io_ab.txt's SD games (Ape Escape; Spyro with a save-state round trip), no SMB/USB | Docs/history/LIBOGC3_PLAN.md |
+| `serial_a` | 10 | Serial-id matrix part A (Dolphin): every Frogger reader boots with cdrom id SLUS00506 and the Custom set is found by that id. | scripts/loader_fixtures.py |
+| `serial_b` | 11 | Serial-id matrix part B (Dolphin): cdrom id per reader and game, the Custom set found by serial where it lists it. | scripts/loader_fixtures.py |
+| `serial_w_cus` | 5 | Serial-id on the bench Wii: Custom set by serial, a lying-name `.cbin` sent (`LF-SERIAL-LIE`). | scripts/loader_fixtures.py |
+| `serial_w_off` | 12 | Serial-id on the bench Wii: Official mode (spectator), hash id per reader; not run on a Wii yet. | scripts/loader_fixtures.py |
 | `shot_crash3` | 1 | *(no comment in the file)* | unattended-run.md |
 | `shot_lvl1` | 1 | finish_lvl1_wii (user, 2026-11-01, recorded with GpuTiming=1 FrameRate=1) with the user's picture settings |  |
 | `softmodes_play` | 12 | Soft Fast (gpuPlugin=0) under SoftGpuMode 0 Accurate, 1 Hi-Fi, 2 Fast: the user's recordings | scripts/softmode_cmp.py, test-roms.md |
@@ -202,7 +235,7 @@ last column holds the result; keep the chain so that result can be reproduced.
 | `tiger_temple_spots` | 1 | Tiger Temple: the sampling profiler over the two short slow spots only (Dolphin: instructions) | dolphin-pitfalls.md |
 | `tobal2_boot` | 1 | Tobal 2: 640x480i, must still render under OpenGX | Docs/plans/PARKED_BUGS.md |
 
-## Investigation records (59)
+## Investigation records (75)
 
 One-off runs from a finished investigation; no doc names them. Kept as the setup of the result, not for reuse.
 
@@ -255,14 +288,14 @@ One-off runs from a finished investigation; no doc names them. Kept as the setup
 
 | Chain | Games | What it is for | Cited by |
 |---|---|---|---|
-| `cd_fixes` | 5 | CD fixes: Spyro 2 CCD (reference) vs the same disc as a cdrdao .toc with interleaved subchannel (read-ahead on, off), and Frogger picked... |  |
+| `cd_fixes` | 6 | CD fixes: Spyro 2 CCD (reference) vs the same disc as a cdrdao .toc with interleaved subchannel (read-ahead on, off), and Frogger picked... |  |
 | `cdh_cbn` | 1 | CD hash, one format per run (the hash counts across a chain) |  |
 | `cdh_chd` | 1 | CD hash, one format per run (the hash counts across a chain) |  |
 | `cdh_cue` | 1 | CD hash, one format per run (the hash counts across a chain) |  |
 | `cdh_pbp` | 1 | CD hash, one format per run (the hash counts across a chain) |  |
 | `mds_only` | 1 | Frogger MDS only, read-ahead off (cd_audit: it stopped booting) |  |
 | `mmv3_probe` | 1 | *(no comment in the file)* |  |
-| `pbp_level0` | 2 | PBP level 0 (every block stored): Frogger CUE, then its level-0 PBP, then the level-9 one; guest compare 01/02, 01/03 (cdriso.c stored bl... |  |
+| `pbp_level0` | 3 | PBP level 0 (every block stored): Frogger CUE, then its level-0 PBP, then the level-9 one; guest compare 01/02, 01/03 (cdriso.c stored bl... |  |
 | `pbp_medievil_cue` | 1 | PBP study: MediEvil CUE, idle 90 s (demo/FMV), against its other format |  |
 | `pbp_medievil_pbp` | 1 | PBP study: MediEvil PBP, idle 90 s (demo/FMV), against its other format |  |
 
@@ -284,6 +317,29 @@ One-off runs from a finished investigation; no doc names them. Kept as the setup
 | `tiger_temple_7k` | 2 | Tiger Temple race, first 7000 vblanks (the slow stretch 6173-6758), GxMask 0 vs 1: GPU profile |  |
 | `tiger_temple_mask` | 2 | The user's Tiger Temple race (CTR), OpenGX: GxMask Accurate vs Fast on the bench Wii (speed, bit-15 cost) |  |
 | `tiger_temple_trace` | 1 | Tiger Temple: primitive traces of a fast frame and the worst slow stretch (Dolphin) |  |
+
+### Movie integration runs (2026-11-18)
+
+Every recorded movie in five sets, each with achievements off (`_off`) and on (`_ach`, spectator), and four for the living-room Wii. `gen_movies_1118.py` wrote the sets; the runs are over.
+
+| Chain | Games | What it is for | Cited by |
+|---|---|---|---|
+| `movies_A_ach` | 5 | Integration run, movie set A, achievements on (`Achievements=3 AchievementSpectator=1`). |  |
+| `movies_A_off` | 5 | Integration run, movie set A, achievements off. |  |
+| `movies_B_ach` | 5 | Integration run, movie set B, achievements on (`Achievements=3 AchievementSpectator=1`). |  |
+| `movies_B_off` | 5 | Integration run, movie set B, achievements off. |  |
+| `movies_C_ach` | 5 | Integration run, movie set C, achievements on (`Achievements=3 AchievementSpectator=1`). |  |
+| `movies_C_off` | 5 | Integration run, movie set C, achievements off. |  |
+| `movies_D_ach` | 4 | Integration run, movie set D, achievements on (`Achievements=3 AchievementSpectator=1`). |  |
+| `movies_D_off` | 4 | Integration run, movie set D, achievements off. |  |
+| `movies_E_ach` | 3 | Integration run, movie set E, achievements on (`Achievements=3 AchievementSpectator=1`). |  |
+| `movies_E_off` | 3 | Integration run, movie set E, achievements off. |  |
+| `movies_LR1a_off` | 5 | Integration movies for the living-room Wii (achievements off), games on its card. |  |
+| `movies_LR1b_off` | 4 | Integration movies for the living-room Wii (achievements off), games on its card. |  |
+| `movies_LR2_off` | 4 | Integration movies for the living-room Wii (achievements off), games on its card. |  |
+| `movies_LR3_off` | 3 | Integration movies for the living-room Wii (achievements off), games on its card. |  |
+| `movies_pilot_ach` | 1 | Pilot: the Official spectator login check. |  |
+| `gen_movies_1118.py` | - | Not a chain: the script that wrote the `movies_*` files (`gen_movies_1118.py ACH`). |  |
 
 ## Found in the 2026-11-09 audit
 

@@ -566,7 +566,8 @@ void psxRcntUpdate()
     }
 
     if ((cycle - rcnts[4].cycleStart) >= rcnts[4].cycle) {
-        /* The whole audio mixer runs here, once per frame, inside the rcnt
+        /* The whole audio mixer runs here, every 46080 cycles (60 samples,
+         * ~735 times a second, 12 per NTSC frame), inside the rcnt
          * callback -- i.e. inside a CPU slice. Timed so it can be separated
          * from scheduler cost in the profile. */
         unsigned long long spu_t0 = perf_now_ticks();

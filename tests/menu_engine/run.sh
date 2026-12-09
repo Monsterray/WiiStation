@@ -79,7 +79,7 @@ t_menu_pages() {
 
 # The menu's colors are names in src/ui/libgui/MenuColors.h: no GXColor written with numbers anywhere else in
 # src/ui/menu or src/ui/libgui (the list goes through a file, relative to the root: the root can have spaces, and a
-# Windows build of the test cannot open the shell's /c/... paths).
+# Windows build of the test cannot open the shell's MSYS-style paths).
 t_menu_colors() {
 	"$cc" $CF -o "$d/t" "$root/tests/menu_colors_test.c" || nobuild
 	(cd "$root" && find src/ui/menu src/ui/libgui -type f \( -name '*.c' -o -name '*.cpp' -o -name '*.h' \)) | sort > "$d/files.txt"
