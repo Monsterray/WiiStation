@@ -266,13 +266,17 @@ def memory_check(log):
         print('MEMORY WARNING: ' + w)
 
 
+def results_log(run):
+    """The run's results file: debuglogs/play.log when the run has one (the play build, Docs/guide/DEBUG_PLAY.md,
+    writes its perf lines there and no perf.log), else perf.log (which may not exist)."""
+    play = os.path.join(run, 'debuglogs', 'play.log')
+    return play if os.path.isfile(play) else os.path.join(run, 'perf.log')
+
+
 def main():
     need(sys.argv, 2, "chain_table.py RUN_DIR [--csv OUT.csv] [--detail GROUP]")
     run = sys.argv[1]
-    log = os.path.join(run, 'perf.log')
-    play = os.path.join(run, 'debuglogs', 'play.log')   # the play build (Docs/guide/DEBUG_PLAY.md) writes there
-    if os.path.isfile(play):
-        log = play
+    log = results_log(run)
     if not os.path.isfile(log):
         sys.exit('%s: no perf.log -- the run collected nothing (guest died '
                  'before its first report, or collection failed)' % log)

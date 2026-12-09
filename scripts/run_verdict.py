@@ -10,7 +10,7 @@ written last and is what `wsx.sh wait NAME` waits for.
   status OK        nothing looks wrong (run_triage.triggers() found nothing, and every picture check the
                    chain asked for with a `# verdict: xfb_flat [--max-flat F] [--per-game K]` line passed)
   status CHECK     the run finished but something looks wrong: the reasons follow, file:line
-  status NO-RESULTS  no perf.log, or no game reached its perf block
+  status NO-RESULTS  no perf.log (a play build: no debuglogs/play.log), or no game reached its perf block
   status DIFFERS   (with --base) frames or audio are not the same as the base run's
   status WII-LOST  (wii_run.py only, through write_verdict) the queue job never finished or the Wii did not come back
 
@@ -37,7 +37,7 @@ from pathlib import Path
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import chainfile  # noqa: E402
-from chain_table import END, games, row  # noqa: E402
+from chain_table import END, games, results_log, row  # noqa: E402
 from audio_silence import judge, silences  # noqa: E402
 from run_triage import read_rc, triggers  # noqa: E402
 
@@ -50,9 +50,9 @@ def short_name(rom):
 
 def run_expectations(d):
     """A single run's `#expect REGEX` / `#expect !REGEX` lines, comments of its input script (copied to autoinput.txt
-    in the run folder): each must match a line of perf.log, a `!` one none. Not a lab menu walk (menu.log): its
-    expectations are about the walk's own report (menu_expectations)."""
-    ai, log = os.path.join(d, 'autoinput.txt'), os.path.join(d, 'perf.log')
+    in the run folder): each must match a line of perf.log (debuglogs/play.log for a play build), a `!` one none.
+    Not a lab menu walk (menu.log): its expectations are about the walk's own report (menu_expectations)."""
+    ai, log = os.path.join(d, 'autoinput.txt'), results_log(d)
     if not os.path.isfile(ai) or not os.path.isfile(log) or os.path.isfile(os.path.join(d, 'menu.log')):
         return []
     wants = re.findall(r'^#expect\s+(!?)(.*\S)', Path(ai).read_text(encoding='utf-8', errors='replace'), re.M)
@@ -64,8 +64,9 @@ def run_expectations(d):
 def chain_parts(d):
     """(wants, parts) of a chain run: wants [(game number, "!"-or-"", regex)] from the chain file's `#expect` lines, which
     sit above the game line they are about (the line the WiiStation parser skips as a comment); parts {game number:
-    its lines of perf.log, plus its skipped messages from tty.log}. None when the run has no chain.txt."""
-    cf, log = os.path.join(d, 'chain.txt'), os.path.join(d, 'perf.log')
+    its lines of perf.log (debuglogs/play.log for a play build), plus its skipped messages from tty.log}. None when
+    the run has no chain.txt."""
+    cf, log = os.path.join(d, 'chain.txt'), results_log(d)
     if not os.path.isfile(cf):
         return None
     wants = [(g.n, neg, rx) for g in chainfile.parse(cf) for neg, rx in g.expects]
@@ -155,10 +156,7 @@ def menu_expectations(d, menu):
 
 def game_rows(d):
     """[(name, vblanks, speed or None)] for a chain; [] for a single run without chain lines."""
-    log = os.path.join(d, 'perf.log')
-    play = os.path.join(d, 'debuglogs', 'play.log')
-    if os.path.isfile(play):
-        log = play
+    log = results_log(d)
     if not os.path.isfile(log):
         return None
     out = []

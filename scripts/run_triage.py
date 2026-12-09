@@ -26,13 +26,13 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from chain_table import END_PREFIX, ends, games, row  # noqa: E402
+from chain_table import END_PREFIX, ends, games, results_log, row  # noqa: E402
 from run_summary import read_wav  # noqa: E402
 
 LLM = [sys.executable, os.path.join(HERE, "llm.py")]
 # the tails sent to the server: (file, lines kept)
 TAILS = [("run.log", 60), ("dolphin.log", 60), ("tty.log", 60), ("perf.log", 40),
-         ("lab.log", 30), ("lastlog.txt", 40), ("crash.txt", 80)]
+         ("debuglogs/play.log", 40), ("lab.log", 30), ("lastlog.txt", 40), ("crash.txt", 80)]
 # case-sensitive on purpose: "Crash Bash" and "CRASH BANDICOOT" are game names, not crashes
 HIT = re.compile(r"\b(fatal|FATAL|panic|PANIC|hang|hung|crash|CRASH|crashed|DSI|ISI|fault|FAULT|"
                  r"Unknown instruction|GFX FIFO|refusing|no results after)\b"
@@ -98,7 +98,8 @@ def triggers(d, rc):
     out = []
     if rc not in (None, 0):
         out.append(f"exit code {rc}")
-    for name in ("run.log", "dolphin.log", "tty.log", "lab.log", "perf.log", "lastlog.txt", "crash.txt"):
+    for name in ("run.log", "dolphin.log", "tty.log", "lab.log", "perf.log", "debuglogs/play.log",
+                 "lastlog.txt", "crash.txt"):
         p = os.path.join(d, name)
         if not os.path.isfile(p):
             continue
@@ -111,9 +112,9 @@ def triggers(d, rc):
                         first = f"{name}:{i}: {line.strip()[:110]}"
         if first:
             out.append(f"{first} ({hits} such lines)")
-    perf = os.path.join(d, "perf.log")
+    perf = results_log(d)   # a play-build run writes debuglogs/play.log and no perf.log
     if not os.path.isfile(perf):
-        out.append("no perf.log")
+        out.append("no perf.log (nor debuglogs/play.log)")
     else:
         text = open(perf, encoding="utf-8", errors="replace").read()
         if END_PREFIX in text:
@@ -126,7 +127,7 @@ def triggers(d, rc):
                 if not row(b, vbl):
                     out.append(f"no perf block for game {n} ({rom})")
         elif not re.search(r"^wall:", text, re.M):
-            out.append("no perf block (no wall: line in perf.log)")
+            out.append(f"no perf block (no wall: line in {os.path.basename(perf)})")
     try:
         wv = read_wav(d, 3.0, 400.0)
     except Exception:
