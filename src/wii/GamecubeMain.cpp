@@ -170,7 +170,7 @@ volatile char ws_shutdown = 0;   /* set by the menu thread and ShutdownWii, poll
 char nativeSaveDevice;
 char saveStateDevice;
 char autoSave;
-signed char autoSaveLoaded = 0;
+signed char autoSaveLoaded = NATIVESAVEDEVICE_NONE;   /* no save found yet (0 is SD) */
 char screenMode = 0;
 char videoMode = 0;
 char fileSortMode = 1;
