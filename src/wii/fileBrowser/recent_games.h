@@ -19,7 +19,8 @@ int recent_games_loaded(void);
 /* Reads the file again. */
 void recent_games_load(void);
 /* A game was just loaded from path: record it (with the disc, serial, achievement set of the game now
- * loaded). Never fails loudly: no card folder, a full card or a read-only card leave the old file. */
+ * loaded). Never fails loudly: no card folder, a full card or a read-only card leave the old file.
+ * A lab run records it in memory only: recent.ini is not written. */
 void recent_games_record(const char *path);
 /* The record of the row whose path is name, or NULL. */
 const recent_entry *recent_games_find(const char *name);

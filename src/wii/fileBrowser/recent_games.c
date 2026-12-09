@@ -6,7 +6,7 @@
 #include "recent_games.h"
 #include "../ws_paths.h"	/* WS_ROOT */
 #include "../ws_file.h"		/* ws_mkdirs: recent.ini's folder */
-#include "../lab_net.h"		/* lab_active: no recovery of recent.ini in a lab run */
+#include "../lab_net.h"		/* lab_active: no recovery, and no write, of recent.ini in a lab run */
 #include "../wiiSXconfig.h"	/* saveStateDevice */
 #include "../../core/cdriso.h"	/* cdrIsoMultidiskCount, cdrIsoMultidiskSelect */
 #include "../../features/achievements/achievements.h"	/* the set result stored in the record */
@@ -74,7 +74,10 @@ void recent_games_record(const char *path)
 	                          e.hash, achievements_count(), achievements_loading());
 	recent_games_load();						/* an unknown set keeps what an older entry knew */
 	recent_keep_known(&e, &fbRecent);
-	if (recent_add(&fbRecent, &e) == 0)
+	/* Not in a lab run: it skips the recovery of recent.ini (recent_games_load), so an earlier failed
+	 * rename can have left the only complete copy in recent.ini.tmp, and ws_atomic_open would truncate
+	 * it. A run leaves the player's Recent record alone; its row is only in memory. */
+	if (recent_add(&fbRecent, &e) == 0 && !lab_active())
 	{
 		ws_mkdirs(RECENT_FILE);		/* sd:/wiistation: exists in practice; an error here is no matter */
 		recent_save(&fbRecent, RECENT_FILE);
