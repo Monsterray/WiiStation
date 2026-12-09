@@ -32,7 +32,7 @@ whose `onInput()` takes one input step per frame. A Board keeps today's look whe
    focus moves and presses, with hold-to-repeat (`ListRepeat.h`). B is Back from every controller.
    Then `Input::assignControllers` re-runs the port auto-assignment every 15 frames.
 3. **Draw.** The background, each frame's `drawChildren` (a view's `update()` reads the page keys,
-   `glue::readInput`: L/R turn tabs or pages, Z/1/ZR/R1 sort), the logo, focus marks, the
+   `glue::readInput` reads only the sort keys, Z/1/ZR/R1; Turn (L/R, tabs or pages) goes through `Focus`, one read a frame in `Gui::draw`, and `Frame::turn`), the logo, focus marks, the
    achievement notice, a MessageBox or loading bar, and the pointers.
 
 Nothing is laid out per frame: a page is laid out when it is shown or its contents change.
@@ -71,9 +71,12 @@ whose "-" and "+" repeat while A is held (`PageView::heldMs`, `engine::rangeStep
 on a long hold). A script holds A with lower-case `a` in `menukeys`.
 The save-state slots (`SaveStatesFrame.cpp`) add pictures: a `ListView` whose rows have a picture box
 (`ListItem::pic`, `setPicture`), the facts strip in one column, and a filled slot opened big (`StateSlotFrame`):
-a `PageView` with the slot as the title and a Buttons row at `Page::rowY0`, over a panel laid out by
+a `PageView` with no title ("Slot N" heads the facts in the panel) and Buttons rows Load + Save and Delete at `Page::rowY0`, over a panel laid out by
 `engine::shotLayout` and `shotLines` (the picture at 2.5x, the facts as "Key: value" lines) and drawn with
 `glue::shotPanel` and `shotText`.
+The screenshot grid (`FRAME_SHOTGRID`) and the Screenshot view (`FRAME_SHOTVIEW`) are in `ShotGridFrame.cpp`: the grid is a
+4 x 3 page of picture tiles (the first is Take Screenshot), opened by Current ISO's Screenshots; A on a tile opens the view
+(the picture, Delete, the facts strip).
 
 ## Where things live
 

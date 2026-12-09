@@ -17,7 +17,7 @@ Docs/reference/MENU_SYSTEM.md.
 - Part 2 step 4 partly: the cheats list (Docs/plans/CHEATS_PLAN.md, nothing built) and the save-state slots as a
   List (the slot is still a Cycle button, `src/ui/menu/pages/ActionPages.h:101`).
 - Part 3 section 3.4 (2026-12-07): the Current ISO page is design E (picture of the picked slot at the right); the spec and
-  the build steps are there. Not built.
+  the build steps are there. Built on `try/current-iso-design` (steps 0-5).
 - Part 3 pieces 1-3 open: save-state pictures. `GPU__getScreenPic` still returns -1
   (`src/wii/plugins.c:131`) and `SaveState` does not call it (`src/core/misc.c:781`).
 
@@ -629,7 +629,7 @@ from what the framework has; where it has nothing, one small shared piece is add
 
    | Row (y) | Left | Right |
    |---|---|---|
-   | 0 (24) | Restart Game | the picture, a button 272 x 208 at x 326 (gap 30) |
+   | 0 (24) | Restart Game | the picture, a button 272 x 212 at x 326 (gap 30) |
    | 1-3 (84-204) | Swap CD, Load MemCards, Save MemCards | (the picture's box) |
    | 4 (264) | Show ISO Info | Load State w 148, Save State w 148 (from x 308, gap 12) |
    | 5 (324) | Achievements | All Slots w 148, Screenshots w 148 |
@@ -651,9 +651,9 @@ from what the framework has; where it has nothing, one small shared piece is add
    it came from.
    *As built (step 2):* the Q82 view kept (`engine::shotLayout`: the facts left, the picture 320 x 240 right). No
    page title (Monty, 2026-12-08): "Slot 3" heads the facts in the panel, so the panel starts at y 24; under it two
-   Buttons rows, Load State and Save State here, then Delete. No Back button: pages have none, B leaves. An empty slot, and A on an empty slot's picture in Current
-   ISO, shows Save State here only. Delete asks "Delete the state in slot 3?", then the view shows the slot empty
-   (focus on Save State here). Load State and Save State here go back where the view came from, as before; to
+   Buttons rows: Load and Save on one row, Delete below. The buttons are "Load", "Save" and "Delete". No Back button: pages have none, B leaves. An empty slot, and A on an empty slot's picture in Current
+   ISO, shows Save only. Delete asks "Delete the state in slot 3?", then the view shows the slot empty
+   (focus on Save). Load and Save go back where the view came from, as before; to
    Current ISO with focus on the picture (it used to land on Restart Game).
    Turn keeps the focused action when the new slot's form has it; from Current ISO it picks the slot too.
 4. *Screenshots grid.* A new frame on `Editor` (free buttons at the author's rectangles, the geometry rule). Tiles
@@ -713,8 +713,8 @@ to Monty after each step):
    stat per file 1.3 s).
 4. The grid. *Done 2026-12-08 (`try/current-iso-design`).* `ShotGridFrame.cpp` (`FRAME_SHOTGRID`), opened by
    Current ISO's Screenshots (`Func_ScreenshotGrid`; the old `Func_Screenshot` message is gone). No title, no logo,
-   one focus for all pads. Twelve `Editor` free buttons, plain standard style, 140 x 108 at x 25 + 150 k, y 36 + 120 r
-   (x 25..615, y 36..384); the 128 x 96 picture is drawn inset 6 px, so the face is its frame. "page P of N" (12 px,
+   one focus for all pads. Twelve `Editor` free buttons, plain standard style, 140 x 112 at x 25 + 150 k, y 36 + 120 r
+   (x 25..615, y 36..388); the 128 x 96 picture is drawn inset 6 px, so the face is its frame. "page P of N" (12 px,
    right edge 616, top 392) over the facts strip (`factsLayout`, two columns): Taken and Game, File and Size (one
    stat when the focus comes to a tile), the tile's picture in the cover's place; Take Screenshot shows the game and
    the count. The items are one list (0 = Take Screenshot, then `screenshot_list` newest first, no rescan); the
@@ -753,7 +753,7 @@ to Monty after each step):
    B to the view on 19, Delete: Cancel keeps it, OK removes `SCUS94228_19.png` (19 PNGs left) and shows 18, B to the
    grid with the focus on 18's tile (tile 2).
 
-**Cost.** One MEM2 texture per picture shown (24,576 B for a 128 x 96, about 614 KB for a 640 x 480 screenshot,
+**Cost.** One MEM2 texture per picture shown (24,576 B for a 128 x 96; a screenshot in the view uses one 512 x 384 RGB5A3 texture, 393,216 B,
 one at a time); the grid holds up to 12 small ones.
 
 **Skipped on purpose:** a focusable caption, a Slot view without Delete, tile sizes other than 128 x 96 (a tile

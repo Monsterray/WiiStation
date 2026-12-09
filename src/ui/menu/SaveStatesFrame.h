@@ -5,8 +5,7 @@
  * The focused slot is in the facts strip under the list (its picture in the cover's place, when it was
  * saved, the game). Opened by Current ISO's All Slots button.
  * A on an empty slot saves the game into it (the slot is picked, as Save State). A on a filled slot opens
- * StateSlotFrame (Q82): the picture large, the slot's facts and its actions (Load State, Save State here,
- * Delete).
+ * StateSlotFrame (Q82): the picture large, the slot's facts and its actions (Load, Save, Delete).
 **/
 
 #ifndef SAVESTATESFRAME_H
@@ -28,9 +27,9 @@ public:
 	void turn(int dir);		/* the list's pages */
 };
 
-/* One slot, big (the Game Loaded box's look on the menu standard, engine::shotLayout): the page title is the slot,
- * the panel holds the picture at 2.5x and the facts, and a Buttons row holds Load State, Save State here and Delete
- * for a filled slot, Save State here for an empty one (B leaves). Delete asks first, then shows the slot empty.
+/* One slot, big (the Game Loaded box's look on the menu standard, engine::shotLayout): no page title,
+ * the panel holds "Slot N", the picture at 2.5x and the facts, and Buttons rows hold Load + Save, then Delete
+ * for a filled slot, Save for an empty one (B leaves). Delete asks first, then shows the slot empty.
  * Turn steps the slot (9 and 0 wrap). */
 class StateSlotFrame : public menu::Frame
 {
@@ -45,9 +44,9 @@ public:
 /* CurrentRomFrame.cpp: the slot Load State and Save State use, and choosing it from the list. */
 unsigned int currentStateSlot(void);
 void pickStateSlot(unsigned int slot);
-/* After a switch to Current ISO: its focus on the picture (the slot view's Load State and Save State here) */
+/* After a switch to Current ISO: its focus on the picture (the slot view's Load and Save) */
 void stateFocusPicture();
-/* The slot view, opened from Current ISO's picture (a filled or an empty slot): its B, Load State and Save State
+/* The slot view, opened from Current ISO's picture (a filled or an empty slot): its B, Load and Save
  * here go back to Current ISO */
 void stateSlotOpen(unsigned int slot);
 

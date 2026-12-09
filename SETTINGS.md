@@ -279,7 +279,7 @@ The choices are Off and a short list for each controller type. The default is:
 - Wii Classic Controller, Wii U Pro Controller and Wii U GamePad: L+R+ZL.
 - Wiimote with Nunchuk, or Wiimote alone: A+B+1.
 
-Press the combination in a game to save the picture on screen. The file goes to `sd:/wiistation/screenshots/`. Each press saves one picture. The Current ROM page has a Screenshot button that does the same.
+Press the combination in a game to save the picture on screen. The file goes to `sd:/wiistation/screenshots/`. Each press saves one picture. The Current ROM page has a Screenshots button that opens the screenshot grid; a screenshot is taken there with the Take Screenshot tile (the in-game combination is unchanged).
 
 A screenshot combination never contains a menu combination. Configure Buttons refuses a screenshot choice that contains the exit or fast-forward combination, and it refuses an exit or fast-forward choice that lies inside the screenshot combination, because either one would open the menu or fast-forward first.
 
