@@ -157,6 +157,20 @@ static inline int shotGridTopFor(int top, int count, int item)
 		return top;
 	return shotGridClampTop(item, count);
 }
+/* A window of `shown` tiles with the focus on tile `focused` (-1: none): the tile the focus must go to because its own
+ * has nothing now (the last shown), or -1 when it stays */
+static inline int shotGridRefocus(int focused, int shown)
+{
+	return focused >= shown && shown > 0 ? shown - 1 : -1;
+}
+/* The tile the facts strip shows: the focused one; while no shown tile has the focus (gridApply moved it, and the
+ * engine sets it at its next update) the tile it goes to, `pending`, so the strip is not blank for that frame. -1: none */
+static inline int shotGridFactsTile(int focused, int pending, int shown)
+{
+	if (focused >= 0 && focused < shown)
+		return focused;
+	return pending >= 0 && pending < shown ? pending : -1;
+}
 
 /* The Screenshot view (MENU_PLAN 3.4 page 5, ShotViewFrame in ShotGridFrame.cpp): no title; the picture, 4:3, is one
  * button whose face frames it inset SHOT_VIEW_INSET px on all four sides, with Delete beside its bottom edge (their

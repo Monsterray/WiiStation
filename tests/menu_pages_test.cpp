@@ -934,6 +934,24 @@ static void checkShippedPages(const char *root)
 					if (top <= shotGridMaxTop(count) && item >= top && item < top + shotGridShown(top, count))
 						check(t == top, "back from the view: the window kept when it shows the item", name);
 				}
+		/* a Turn or a row scroll onto a window that leaves the focused tile empty (#23): the focus goes to the last tile,
+		 * and in the frame before the engine sets it (no tile focused) the facts strip shows that tile, not nothing */
+		for (int count = 1; count <= 60; count++)
+			for (int top = 0; top <= shotGridMaxTop(count); top += SHOT_GRID_COLS) {
+				const int shown = shotGridShown(top, count);
+				for (int k = 0; k < SHOT_GRID_TILES; k++) {
+					const int to = shotGridRefocus(k, shown);
+					const int lands = to >= 0 ? to : k;	/* the tile the focus is on once the engine has updated */
+					check(k < shown ? to == -1 : to == shown - 1, "the focus stays on a shown tile, else goes to the last", name);
+					check(lands >= 0 && lands < shown, "the focus lands on a shown tile", name);
+					/* the frame between: the focus still on tile k (kept or hidden) or on none */
+					const int between = shotGridFactsTile(to >= 0 ? -1 : k, to, shown);
+					check(between == lands, "the facts strip shows the tile the focus lands on, in the frame before too", name);
+					check(shotGridFactsTile(k, to, shown) == lands, "a focus left on the hidden tile: the facts show the pending one", name);
+					check(shotGridFactsTile(lands, -1, shown) == lands, "once the focus lands: its tile", name);
+				}
+			}
+		check(shotGridFactsTile(-1, -1, 12) == -1 && shotGridFactsTile(-1, 5, 4) == -1, "no focus, nothing pending (or not shown): no facts", name);
 	}
 	/* The Screenshot view (ShotViewFrame, pages/FreePages.h): the picture 4:3, centered on its button's face with the
 	 * same gap on all four sides; Delete beside its bottom edge (bottoms level, the standard gap), wide enough for its

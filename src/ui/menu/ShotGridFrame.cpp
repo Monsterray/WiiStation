@@ -132,12 +132,25 @@ static int focusedTile(void)
 
 static bool gridNav(menu::Button *self, int direction);
 
+/* The tile the focus was sent to (setReturnFocus): the engine sets it at its next update, so until then no tile has
+ * the focus and the facts strip shows this one (shotGridFactsTile, #23). -1 none; drawChildren clears it once the
+ * focus is on a shown tile. */
+static int pendingTile = -1;
+
+/* Sends the focus to tile k at the engine's next update */
+static void gridFocusTile(int k)
+{
+	pendingTile = k;
+	menu::Focus::getInstance().setReturnFocus(grid->button(k));
+	menu::Focus::getInstance().clearPrimaryFocus();
+}
+
 /* The window at gTop on the buttons: the tiles with an item shown, laid out and linked; a focus on a tile that has
  * nothing now goes to the last one */
 static void gridApply(void)
 {
 	const int shown = shotGridShown(gTop, itemCount());
-	const int focus = focusedTile();
+	const int to = shotGridRefocus(focusedTile(), shown);
 	for (int k = 0; k < SHOT_GRID_TILES; k++)
 		grid->item(k).shown = k < shown;
 	grid->relayout(true);
@@ -145,11 +158,8 @@ static void gridApply(void)
 		grid->button(k)->setNavFunc(gridNav);	/* after relayout: it replaces any hook linkControls gave */
 	snprintf(pageText, sizeof pageText, "page %d of %d", shotGridPageOf(gTop, itemCount()), shotGridPages(itemCount()));
 	gf.item = -1;
-	if (focus >= shown && shown > 0)
-	{
-		menu::Focus::getInstance().setReturnFocus(grid->button(shown - 1));
-		menu::Focus::getInstance().clearPrimaryFocus();
-	}
+	if (to >= 0)
+		gridFocusTile(to);
 }
 
 static void gridSetTop(int top)
@@ -249,13 +259,13 @@ void ShotGridFrame::activateSubmenu(int submenu)
 	const int item = viewIdx < 0 ? 0 : viewIdx < nShots ? viewIdx + 1 : nShots;
 	gTop = shotGridTopFor(gTop, itemCount(), item);
 	gridApply();
-	menu::Focus::getInstance().setReturnFocus(grid->button(item - gTop));
-	menu::Focus::getInstance().clearPrimaryFocus();
+	gridFocusTile(item - gTop);
 }
 
 void ShotGridFrame::hideFrame()
 {
 	tilesFree();
+	pendingTile = -1;
 	menu::Frame::hideFrame();
 }
 
@@ -347,12 +357,16 @@ void ShotGridFrame::drawChildren(menu::Graphics &gfx)
 	const float pScale = (float)SHOT_GRID_PAGE_PX / 24.0f;
 	menu::glue::text(SHOT_GRID_PAGE_R - menu::glue::width(pageText, pScale), SHOT_GRID_PAGE_Y, pageText, pScale, MC_TEXT);
 
-	/* the facts strip: the focused tile's picture in the cover's place, its details */
+	/* the facts strip: the focused tile's picture in the cover's place, its details (the pending tile's while the
+	 * focus is on its way there) */
 	eng::FactsBox b;
 	eng::factsLayout(b);
 	menu::glue::factsPanel(gfx, b);
-	const int k = focusedTile();
-	if (k < 0 || k >= shown)
+	const int focused = focusedTile();
+	if (focused >= 0 && focused < shown)
+		pendingTile = -1;	/* the focus has landed */
+	const int k = shotGridFactsTile(focused, pendingTile, shown);
+	if (k < 0)
 		return;
 	const int i = gTop + k;
 	if (i > 0 && tile[k].tex)	/* before the text: drawInit sets the font's texture again */
