@@ -326,7 +326,8 @@ static void drawHalves(Graphics& gfx, float x, float y, float width, float heigh
  * the texel centers; only the face between them is stretched. The outer pixel of each strip repeats one
  * border texel, so the corner pixels are as dark as the sides (the texture's corner texel is rounded). Whole pixels throughout, no overlap
  * (an overlap would blend the border over the face instead of over the background), so touching
- * segments meet exactly. */
+ * segments meet exactly. Across, "pixel" is an EFB pixel, not a menu unit: in 16:9 the strips are placed on
+ * whole pixels of the 848-unit-wide screen (Graphics::snapX), so they cover a pixel wherever the button stands. */
 static void drawSquare(Graphics& gfx, float x, float y, float width, float height)
 {
 	const int x0 = (int)x, x1 = (int)(x + width), y0 = (int)y, y1 = (int)(y + height);
@@ -336,9 +337,13 @@ static void drawSquare(Graphics& gfx, float x, float y, float width, float heigh
 		drawHalves(gfx, x, y, width, height);
 		return;
 	}
+	/* The columns go on whole EFB pixels, not whole units: in 16:9 a unit is 0.755 px, so a 1-unit
+	 * column covered a pixel centre only for some x and the border dropped out (issue #29). In 4:3
+	 * p is 1 and L, R are x0, x1: the same quads as before. */
+	const float p = gfx.pixelW(), L = gfx.snapX((float)x0), R = gfx.snapX((float)x1);
 	const float sB = 2.5f / 8.0f, sL = 3.5f / 8.0f;    /* the border column and the light edge column */
 	const float T = 1.0f / 56.0f;
-	/* a band: tex rows r0..r1 over py..py+ph; ts is a row to repeat for the border column, or -1 */
+	/* a band: tex rows r0..r1 over py..py+ph */
 	struct Band { int r0, r1, py, ph; };
 	const Band bands[3] = {
 		{ 0, 2, y0, 2 },
@@ -348,22 +353,22 @@ static void drawSquare(Graphics& gfx, float x, float y, float width, float heigh
 	for (int b = 0; b < 3; b++)
 	{
 		const Band &B = bands[b];
-		const float ta = B.r0 * T, tb = B.r1 * T;
+		const float ta = B.r0 * T, tb = B.r1 * T, py = (float)B.py, ph = (float)B.ph;
 		for (int side = 0; side < 2; side++)
 		{
-			const int bx = side ? x1 - 1 : x0, lx = side ? x1 - 2 : x0 + 1;   /* border column, light column */
+			const float bx = side ? R - p : L, lx = side ? R - 2 * p : L + p;   /* border column, light column */
 			if (b == 0)
-				gfx.drawImage(0, bx, B.py, 1, B.ph, sB, sB, 1.5f * T, 1.5f * T);
+				gfx.drawImageF(0, bx, py, p, ph, sB, sB, 1.5f * T, 1.5f * T);
 			else if (b == 1)
-				gfx.drawImage(0, bx, B.py, 1, B.ph, sB, sB, ta, tb);
+				gfx.drawImageF(0, bx, py, p, ph, sB, sB, ta, tb);
 			else
 			{
-				gfx.drawImage(0, bx, B.py, 1, 3, sB, sB, 50.5f * T, 50.5f * T);   /* rows 49-51: border */
-				gfx.drawImage(0, bx, B.py + 3, 1, 4, sB, sB, 52.0f * T, 56.0f * T);
+				gfx.drawImageF(0, bx, py, p, 3, sB, sB, 50.5f * T, 50.5f * T);   /* rows 49-51: border */
+				gfx.drawImageF(0, bx, py + 3, p, 4, sB, sB, 52.0f * T, 56.0f * T);
 			}
-			gfx.drawImage(0, lx, B.py, 1, B.ph, sL, sL, ta, tb);
+			gfx.drawImageF(0, lx, py, p, ph, sL, sL, ta, tb);
 		}
-		gfx.drawImage(0, x0 + 2, B.py, w - 4, B.ph, 1.0, 1.0, ta, tb);
+		gfx.drawImageF(0, L + 2 * p, py, R - L - 4 * p, ph, 1.0, 1.0, ta, tb);
 	}
 }
 

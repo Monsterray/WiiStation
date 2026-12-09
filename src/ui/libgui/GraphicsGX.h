@@ -50,6 +50,12 @@ public:
 	/* A filled triangle in the current color; the corners are in pixels. */
 	void fillTriangle(int x1, int y1, int x2, int y2, int x3, int y3);
 	void drawImage(int textureId, int x, int y, int width, int height, float s1, float s2, float t1, float t2);
+	/* drawImage at fractional menu units, for edges placed on whole EFB pixels (snapX) */
+	void drawImageF(int textureId, float x, float y, float width, float height, float s1, float s2, float t1, float t2);
+	/* x moved to the nearest EFB pixel edge, and the width of one EFB pixel, in menu units (one unit is
+	 * one pixel in 4:3; in 16:9 the 848 units from -104 span the 640 pixels; issue #29) */
+	float snapX(float x) const;
+	float pixelW() const { return orthoW / 640.0f; }
 	void drawLine(int x1, int y1, int x2, int y2);
 	void drawCircle(int x, int y, int radius, int numSegments);
 	void fillRing(int x, int y, int inner, int outer, int numSegments);   /* inner 0: a disc */
@@ -77,6 +83,7 @@ private:
 	void *xfb[3];
 	float depth, transparency;
 	float viewportWidth, viewportHeight;
+	float orthoL, orthoW;	/* the projection loadOrthographic set: left edge and width in units */
 	FloatStack depthStack, transparencyStack;
 	GXColor currentColor[4], appliedColor[4];
 	Mtx currentModelViewMtx;

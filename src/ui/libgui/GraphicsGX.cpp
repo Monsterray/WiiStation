@@ -485,7 +485,9 @@ Graphics::Graphics(GXRModeObj *rmode)
 		  depth(1.0f),
 		  transparency(1.0f),
 		  viewportWidth(640.0f),
-		  viewportHeight(480.0f)
+		  viewportHeight(480.0f),
+		  orthoL(0.0f),
+		  orthoW(640.0f)
 {
 //	printf("Graphics constructor\n");
 
@@ -748,8 +750,9 @@ void Graphics::loadOrthographic()
 	 * edges of the 640 x 480 viewport, so a whole-unit rectangle covers whole pixels. The old
 	 * 0..479 / 0..639 put every unit at 480/479 of a pixel: the lower screen sat up to a pixel low,
 	 * 1 px lines snapped to the next row and textured edges blurred over two (issue #24). */
-	if(screenMode)	guOrtho(currentProjectionMtx, 0, 480, -104, 744, 0, 700);
-	else			guOrtho(currentProjectionMtx, 0, 480, 0, 640, 0, 700);
+	if(screenMode)	{ orthoL = -104; orthoW = 848; }
+	else			{ orthoL = 0; orthoW = 640; }
+	guOrtho(currentProjectionMtx, 0, 480, orthoL, orthoL + orthoW, 0, 700);
 	GX_LoadProjectionMtx(currentProjectionMtx, GX_ORTHOGRAPHIC);
 }
 
@@ -853,6 +856,30 @@ void Graphics::drawImage(int textureId, int x, int y, int width, int height, flo
 		GX_Color4u8(appliedColor[3].r, appliedColor[3].g, appliedColor[3].b, appliedColor[3].a);
 		GX_TexCoord2f32(s1,t2);
 	GX_End();
+}
+
+void Graphics::drawImageF(int textureId, float x, float y, float width, float height, float s1, float s2, float t1, float t2)
+{
+	GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
+		GX_Position3f32(x, y, depth);
+		GX_Color4u8(appliedColor[0].r, appliedColor[0].g, appliedColor[0].b, appliedColor[0].a);
+		GX_TexCoord2f32(s1,t1);
+		GX_Position3f32(x + width, y, depth);
+		GX_Color4u8(appliedColor[1].r, appliedColor[1].g, appliedColor[1].b, appliedColor[1].a);
+		GX_TexCoord2f32(s2,t1);
+		GX_Position3f32(x + width, y + height, depth);
+		GX_Color4u8(appliedColor[2].r, appliedColor[2].g, appliedColor[2].b, appliedColor[2].a);
+		GX_TexCoord2f32(s2,t2);
+		GX_Position3f32(x, y + height, depth);
+		GX_Color4u8(appliedColor[3].r, appliedColor[3].g, appliedColor[3].b, appliedColor[3].a);
+		GX_TexCoord2f32(s1,t2);
+	GX_End();
+}
+
+float Graphics::snapX(float x) const
+{
+	const float k = orthoW / 640.0f;
+	return orthoL + floorf((x - orthoL) / k + 0.5f) * k;
 }
 
 void Graphics::drawLine(int x1, int y1, int x2, int y2)
