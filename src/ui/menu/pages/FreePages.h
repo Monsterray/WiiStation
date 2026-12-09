@@ -75,9 +75,11 @@ static const FreeRect COOP_RECT[COOP_INDICATORS] =
 };
 
 /* The screenshot grid (Docs/plans/MENU_PLAN.md 3.4 page 4, ShotGridFrame.cpp): no title, 4 x 3 tiles, each a button
- * whose face frames a 128 x 96 picture inset SHOT_GRID_INSET px (as Current ISO's picture button), then the
- * "page 1 of 3" line right-aligned at the facts strip's right edge, then the facts strip (STD_FACTS_*, y 412).
- * Tiles 140 x 108, 10 apart across (x 25 .. 615) and 12 down (y 36 .. 384); the page line's top is at y 392.
+ * whose face frames a 128 x 96 picture inset SHOT_GRID_INSET px on all four sides (the face is the button less its
+ * shadow, STD_PIC_BTN_H in MenuLayout.h; as Current ISO's picture button), then the "page 1 of 3" line right-aligned
+ * at the facts strip's right edge, then the facts strip (STD_FACTS_*, y 412). Tiles 140 x 112 (a 108 face and its
+ * shadow), 10 apart across (x 25 .. 615) and 120 a row (y 36 .. 388: 12 px from a face to the next row's, 4 of them
+ * the shadow); the page line's top is at y 392.
  * The items are one list: item 0 is Take Screenshot, item i > 0 the i-th newest screenshot. The window shows
  * SHOT_GRID_TILES items from `top`, a multiple of SHOT_GRID_COLS; tile k shows item top + k. */
 #define SHOT_GRID_COLS	 4
@@ -86,12 +88,12 @@ static const FreeRect COOP_RECT[COOP_INDICATORS] =
 #define SHOT_GRID_PIC_W	128
 #define SHOT_GRID_PIC_H	 96
 #define SHOT_GRID_INSET	  6
-#define SHOT_GRID_W		(SHOT_GRID_PIC_W + 2 * SHOT_GRID_INSET)	/* 140 */
-#define SHOT_GRID_H		(SHOT_GRID_PIC_H + 2 * SHOT_GRID_INSET)	/* 108 */
+#define SHOT_GRID_W		STD_PIC_BTN_W(SHOT_GRID_PIC_W, SHOT_GRID_INSET)	/* 140 */
+#define SHOT_GRID_H		STD_PIC_BTN_H(SHOT_GRID_PIC_H, SHOT_GRID_INSET)	/* 112 */
 #define SHOT_GRID_X0	 25
 #define SHOT_GRID_Y0	 36
 #define SHOT_GRID_DX	(SHOT_GRID_W + 10)
-#define SHOT_GRID_DY	(SHOT_GRID_H + 12)
+#define SHOT_GRID_DY	(SHOT_GRID_H + 8)	/* 120, as before the shadow was counted */
 #define SHOT_GRID_PAGE_R  616	/* the page line's right edge: the facts strip's */
 #define SHOT_GRID_PAGE_Y  392	/* its top; 12 px text, clear of the strip at 412 */
 #define SHOT_GRID_PAGE_PX  12

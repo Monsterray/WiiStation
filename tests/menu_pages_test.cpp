@@ -829,8 +829,18 @@ static void checkShippedPages(const char *root)
 	 * lays out with a sound focus graph; and the paging math (Turn, the row scroll, "page P of N"). */
 	{
 		const char *name = "Screenshot grid";
-		check(SHOT_GRID_PIC_W + 2 * SHOT_GRID_INSET == SHOT_GRID_W && SHOT_GRID_PIC_H + 2 * SHOT_GRID_INSET == SHOT_GRID_H,
-		      "a tile is its 128 x 96 picture and the inset", name);
+		check(SHOT_GRID_PIC_W + 2 * SHOT_GRID_INSET == SHOT_GRID_W && SHOT_GRID_PIC_H + 2 * SHOT_GRID_INSET + STD_BTN_SHADOW == SHOT_GRID_H,
+		      "a tile is its 128 x 96 picture, the inset and the face's shadow", name);
+		/* a picture centered on a button's face (the button less its shadow): the same gap on all four sides */
+		struct { int bx, by, bw, bh, pw, ph; const char *what; } pics[] = {
+			{ 25, 36, SHOT_GRID_W, SHOT_GRID_H, SHOT_GRID_PIC_W, SHOT_GRID_PIC_H, "Screenshot grid" },
+			{ 326, 24, (int)CUR_ACTS[CUR_PIC_BUTTON].width, (int)CUR_ACTS[CUR_PIC_BUTTON].h, CUR_PIC_W, CUR_PIC_H, "Current ISO" },
+		};
+		for (const auto &p : pics) {
+			const int px = STD_FACE_PIC_X(p.bx, p.bw, p.pw), py = STD_FACE_PIC_Y(p.by, p.bh, p.ph);
+			const int l = px - p.bx, r = p.bx + p.bw - (px + p.pw), t = py - p.by, b = p.by + p.bh - STD_BTN_SHADOW - (py + p.ph);
+			check(l == r && l == t && l == b, "the picture is centered on its button's face, the same gap on all four sides", p.what);
+		}
 		for (int k = 0; k < SHOT_GRID_TILES; k++) {
 			const FreeRect a = shotGridRect(k);
 			check(a.x >= STD_FACTS_X0 && a.x + a.w <= STD_FACTS_X1, "a tile is inside the facts strip's width", name);

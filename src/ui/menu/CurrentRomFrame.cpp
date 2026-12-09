@@ -61,9 +61,11 @@ static menu::glue::ActionMenu *curActions;	/* the page's buttons, for stateFocus
 CurrentRomFrame::CurrentRomFrame()
 {
 	actions = curActions = new menu::glue::ActionMenu(this, CUR_MENU, Func_ReturnFromCurrentRomFrame);
-	/* the caption: centred under the picture button, in the 32 px before the state buttons' row */
+	/* the caption: centred under the picture button, between its face (the button less its shadow) and the state
+	 * buttons' row */
 	const menu::Button *pic = actions->button(CUR_PIC_BUTTON);
-	caption = new menu::TextBox(&captionPtr, pic->getX() + pic->getWidth() / 2, pic->getY() + pic->getHeight() + 16, 0.8f, true);
+	caption = new menu::TextBox(&captionPtr, pic->getX() + pic->getWidth() / 2, pic->getY() + pic->getHeight() - STD_BTN_SHADOW + 16,
+	                            0.8f, true);
 	add(caption);
 	setDefaultFocus(actions->button(0));
 	setBackFunc(Func_ReturnFromCurrentRomFrame);
@@ -207,10 +209,13 @@ void CurrentRomFrame::drawChildren(menu::Graphics& gfx)
 	if (!isVisible()) return;
 	if (slotLabelStale || memcmp(slotLabelGame, CdromId, sizeof slotLabelGame)) refreshStateSlot();
 	menu::Frame::drawChildren(gfx);
-	/* the picture 2x (256 x 192) inset 8 px in its 272 x 208 button: the button's own face, focused or not, is
-	 * the frame around it, so the picture shows focus as every other button does */
+	/* the picture 2x (256 x 192) centered on the face of its 272 x 212 button, 8 px in on all four sides: the
+	 * button's own face, focused or not, is the frame around it, so the picture shows focus as every other button does */
+	static_assert(CUR_PIC_W == STATE_PIC_W * 2 && CUR_PIC_H == STATE_PIC_H * 2, "Current ISO's picture is the state picture 2x");
 	const menu::Button *pic = actions->button(CUR_PIC_BUTTON);
-	statePicDraw(gfx, curPic, (int)pic->getX() + 8, (int)pic->getY() + 8, STATE_PIC_W * 2, STATE_PIC_H * 2);
+	const int bx = (int)pic->getX(), by = (int)pic->getY();
+	statePicDraw(gfx, curPic, STD_FACE_PIC_X(bx, (int)pic->getWidth(), CUR_PIC_W), STD_FACE_PIC_Y(by, (int)pic->getHeight(), CUR_PIC_H),
+	             CUR_PIC_W, CUR_PIC_H);
 }
 
 void CurrentRomFrame::turn(int dir) { stateSlotStep(dir); }

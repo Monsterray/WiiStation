@@ -303,13 +303,14 @@ void ShotGridFrame::drawChildren(menu::Graphics &gfx)
 	tilesLoad();
 	Frame::drawChildren(gfx);
 
-	/* each tile's picture inset in its button; Take Screenshot a dark box with its name */
+	/* each tile's picture centered on its button's face (SHOT_GRID_INSET on all four sides); Take Screenshot a dark
+	 * box with its name */
 	const int shown = shotGridShown(gTop, itemCount());
 	const float lScale = 16.0f / 24.0f;
 	for (int k = 0; k < shown; k++)
 	{
 		const FreeRect r = shotGridRect(k);
-		const int x = (int)r.x + SHOT_GRID_INSET, y = (int)r.y + SHOT_GRID_INSET;
+		const int x = STD_FACE_PIC_X((int)r.x, (int)r.w, SHOT_GRID_PIC_W), y = STD_FACE_PIC_Y((int)r.y, (int)r.h, SHOT_GRID_PIC_H);
 		if (gTop + k == 0)
 		{
 			statePicDraw(gfx, noPic, x, y, SHOT_GRID_PIC_W, SHOT_GRID_PIC_H);

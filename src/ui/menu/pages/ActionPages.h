@@ -79,7 +79,7 @@ static const ActionMenuDef MAIN_MENU =
 };
 
 /* ---- Current ISO (MENU_PLAN 3.4, design E): the game's buttons in a column on the left, the picked save
- * slot's picture on the right (a button 272 x 208 over rows 0-3: A opens the slot, Left and Right step it),
+ * slot's picture on the right (a button 272 x 212 over rows 0-3: A opens the slot, Left and Right step it),
  * the state buttons under it; geometry focus; the logo is bottom right ---- */
 
 void Func_ShowRomInfo();
@@ -97,11 +97,15 @@ void Func_StatePicture();
 void stateSlotStep(int dir);
 
 enum { CUR_PIC_BUTTON = 1 };	/* the slot's picture: CurrentRomFrame draws it inside this button */
+/* the picture: the 128 x 96 state picture 2x (StatePic.h), inset 8 px on all four sides of the button's face, so the
+ * button is 272 x 212 (a 208 face and its shadow, STD_PIC_BTN_H in MenuLayout.h) */
+enum { CUR_PIC_W = 256, CUR_PIC_H = 192, CUR_PIC_INSET = 8 };
 
 static const ActionDef CUR_ACTS[] =
 {	//	text				A does					row slot width   dy     h      Left/Right
 	{	"Restart Game",		Func_ResetROM,			0, 0, 272.0f,  0.0f,   0.0f, NULL },
-	{	"",					Func_StatePicture,		0, 1, 272.0f,  0.0f, 208.0f, stateSlotStep },
+	{	"",					Func_StatePicture,		0, 1, (float)STD_PIC_BTN_W(CUR_PIC_W, CUR_PIC_INSET), 0.0f,
+		(float)STD_PIC_BTN_H(CUR_PIC_H, CUR_PIC_INSET), stateSlotStep },
 	{	"Swap CD",			Func_SwapCD,			1, 0, 272.0f,  0.0f,   0.0f, NULL },
 	{	"Load MemCards",	Func_LoadSave,			2, 0, 272.0f,  0.0f,   0.0f, NULL },
 	{	"Save MemCards",	Func_SaveGame,			3, 0, 272.0f,  0.0f,   0.0f, NULL },

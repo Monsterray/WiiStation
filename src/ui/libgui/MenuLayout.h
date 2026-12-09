@@ -240,6 +240,18 @@
 #define STD_CYCLES_PRE	  8.0	/* between a small cycle's prefix and its button */
 #define STD_CYCLES_GAP	 16.0	/* between two small cycles */
 
+/* A standard button's face (Button.cpp drawSquare: the 8 x 56 texture 9-sliced at one texel to one pixel, so these
+ * hold at every size, focused or not): the 1 px dark outline is the button's first and last column, its first row
+ * and the row STD_BTN_SHADOW + 1 up from its bottom; the STD_BTN_SHADOW rows under that are the face's soft shadow.
+ * The face a player sees is the button less those rows, so a picture in a button is centered on the face
+ * (STD_FACE_PIC_X/Y), and a button that frames a picture with the same gap on all four sides is the picture plus
+ * twice the inset wide and STD_BTN_SHADOW taller than that (STD_PIC_BTN_W/H). */
+#define STD_BTN_SHADOW	  4
+#define STD_FACE_PIC_X(bx, bw, pw)	((bx) + ((bw) - (pw)) / 2)
+#define STD_FACE_PIC_Y(by, bh, ph)	((by) + ((bh) - STD_BTN_SHADOW - (ph)) / 2)
+#define STD_PIC_BTN_W(pw, inset)	((pw) + 2 * (inset))
+#define STD_PIC_BTN_H(ph, inset)	((ph) + 2 * (inset) + STD_BTN_SHADOW)
+
 /* Footer help for the focused row: 0-2 lines, 13 px, from x 24 to x 556. */
 #define STD_HELP_PX		 13.0
 #define STD_HELP_X0		 24.0
