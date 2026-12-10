@@ -28,6 +28,9 @@
 #include "../libgui/CursorManager.h"
 #include "../libgui/InputManager.h"
 #include "../../wii/gc_input/controller.h"
+#ifdef PERF_PROF
+#include "pages/PlaygroundPages.h"   /* PG_MENUPAGE, PG_COUNT: the Playground's menupage numbers */
+#endif
 
 extern bool AutobootBios;      /* GamecubeMain.cpp: autoboot.txt said "BIOS" */
 extern bool AutobootSmbBench;  /* GamecubeMain.cpp: the chain line said SmbBench=1 */
@@ -136,6 +139,13 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 	menu::Gui::getInstance().addFrame(stateSlotFrame);
 	menu::Gui::getInstance().addFrame(shotGridFrame);
 	menu::Gui::getInstance().addFrame(shotViewFrame);
+#ifdef PERF_PROF
+	for (int v = 0; v <= FRAME_PLAYGROUND_LAST - FRAME_PLAYGROUND; v++)
+	{
+		playgroundFrame[v] = new PlaygroundFrame(v);
+		menu::Gui::getInstance().addFrame(playgroundFrame[v]);
+	}
+#endif
 
 	menu::Focus::getInstance().setPointer(-1);
 
@@ -146,6 +156,10 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 
 MenuContext::~MenuContext()
 {
+#ifdef PERF_PROF
+	for (int v = 0; v <= FRAME_PLAYGROUND_LAST - FRAME_PLAYGROUND; v++)
+		delete playgroundFrame[v];
+#endif
 	delete shotViewFrame;
 	delete shotGridFrame;
 	delete stateSlotFrame;
@@ -383,6 +397,10 @@ bool MenuContext::isRunning()
 				if (!labShareRc)
 					Func_LoadFromSamba();
 			}
+#ifdef PERF_PROF
+			else if (autoinput_menupage >= PG_MENUPAGE && autoinput_menupage < PG_MENUPAGE + PG_COUNT)
+				playground_open((int)autoinput_menupage - PG_MENUPAGE);   /* the Playground: 80 its index, 81-88 its sub-pages */
+#endif
 			else if (autoinput_menupage == 90)
 				ExitToLoaderNow();   /* Main > Quit, answered Yes */
 		}
@@ -525,7 +543,14 @@ void MenuContext::enterFrame(int frameIndex, int submenu)
 	case FRAME_SHOTVIEW:
 		currentActiveFrame = shotViewFrame;
 		break;
-	default:	/* 0: no screen yet (a game started by an autoboot, with the menu never shown) */
+	default:
+#ifdef PERF_PROF
+		if (frameIndex >= FRAME_PLAYGROUND && frameIndex <= FRAME_PLAYGROUND_LAST)
+		{
+			currentActiveFrame = playgroundFrame[frameIndex - FRAME_PLAYGROUND];
+			break;
+		}
+#endif	/* 0: no screen yet (a game started by an autoboot, with the menu never shown) */
 		currentActiveFrame = NULL;
 		break;
 	}
@@ -621,6 +646,12 @@ menu::Frame* MenuContext::getFrame(int frameIndex)
 		break;
 	case FRAME_SHOTVIEW:
 		pFrame = shotViewFrame;
+		break;
+	default:
+#ifdef PERF_PROF
+		if (frameIndex >= FRAME_PLAYGROUND && frameIndex <= FRAME_PLAYGROUND_LAST)
+			pFrame = playgroundFrame[frameIndex - FRAME_PLAYGROUND];
+#endif
 		break;
 	}
 

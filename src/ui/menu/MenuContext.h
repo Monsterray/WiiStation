@@ -41,6 +41,7 @@
 #include "CheatsFrame.h"
 #include "SaveStatesFrame.h"
 #include "ShotGridFrame.h"
+#include "PlaygroundFrame.h"	/* debug builds only */
 
 #include "MenuTypes.h"
 
@@ -78,7 +79,12 @@ public:
 		FRAME_STATESLOT,
 		FRAME_SHOTGRID,
 		FRAME_SHOTVIEW,
-		FRAME_LAST = FRAME_SHOTVIEW
+#ifdef PERF_PROF
+		FRAME_PLAYGROUND,		/* the Playground's frames, one per view (PgView, pages/PlaygroundPages.h) */
+		FRAME_PLAYGROUND_LAST = FRAME_PLAYGROUND + 3,
+#endif
+		FRAME_END,
+		FRAME_LAST = FRAME_END - 1
 	};
 
 private:
@@ -104,6 +110,9 @@ private:
 	StateSlotFrame *stateSlotFrame;
 	ShotGridFrame *shotGridFrame;
 	ShotViewFrame *shotViewFrame;
+#ifdef PERF_PROF
+	PlaygroundFrame *playgroundFrame[FRAME_PLAYGROUND_LAST - FRAME_PLAYGROUND + 1];
+#endif
 
 	/* Where focus goes on a Back: the button a screen was left by, and the submenu (tab) it
 	 * was left from. Set when the screen is left by a press; see enterFrame().
