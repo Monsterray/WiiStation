@@ -41,29 +41,24 @@ Each view kind is a frame of its own (four `PlaygroundFrame`s), because a `ListV
 
 ## Button styles
 
-`menu::Button` (`src/ui/libgui/Button.h`) has four styles. Playground: **Button Styles** (81).
-
-| Style | Purpose | Where it is used | Use it for |
-|---|---|---|---|
-| `BUTTON_DEFAULT` (`BTN_DEFAULT`) | The old light button: a white face, a red tint when focused | No page. Only `MessageBox`'s unused `buttonImage` | Nothing new. See "Inconsistencies" |
-| `BUTTON_STYLEA_NORMAL` (`BTN_A_NRM`) | The dark button with no lit look. Always 56 px high | Message box buttons; `ActionMenu` columns (Main, Current ISO); ListView page arrows; Configure Buttons mappings; Configure Input port and slot | Older free layouts only. New pages use `STANDARD` |
-| `BUTTON_STYLEA_SELECT` (`BTN_A_SEL`) | The same art with a lit look (a blue line under the label). Always 56 px high | ListView source tabs (the explorer); Customize Co-Op; Configure Input's mode | Older free layouts only |
-| `BUTTON_STANDARD` (`BTN_STD`) | The menu standard (MENU_PLAN 1.2): style A art at any height | PageView rows and tabs (Settings, Options pages); ListView rows (explorer, Account, Cheats); the Current ISO picture; the shot grid; Configure Buttons' cycles | Every new button |
-
-`STANDARD` has two looks besides its default (selectable) one:
+`menu::Button` (`src/ui/libgui/Button.h`) has one style, the menu standard (MENU_PLAN 1.2): the dark 8 x 56 art
+drawn as a 9-slice with square corners at any height. The constructor takes no style; the button keeps the height
+it is given. (Style A and the light DEFAULT button were removed on 2026-12-09: Style A drew the same art and only
+forced 56 px; no page used DEFAULT.) Playground: **Button Styles** (81) shows its three looks, one row each.
 
 | Look | Set with | Purpose | Where it is used |
 |---|---|---|---|
-| STANDARD plain | `setPlain(true)` | The normal-button art: an action or a cycle, never lit | PageView action buttons (Buttons rows); Configure Buttons' plain buttons |
-| STANDARD arrows | `setArrows(true)` | An arrow at each end: a cycle that steps through its values | PageView Cycle rows (the engine sizes the button so the label clears the arrows) |
+| Selectable (the default) | nothing | A choice: lit (a blue line under the label) when `setSelected(true)` | PageView choice rows and tabs; ListView tabs (the explorer's sources); Customize Co-Op; Configure Input's mode |
+| Plain | `setPlain(true)` | The normal-button art: an action, never lit | Message box buttons; `ActionMenu` columns (Main, Current ISO); PageView action buttons (Buttons rows); ListView rows and page arrows; Configure Buttons' mappings and plain buttons; the Current ISO picture; the shot grid |
+| Arrows | `setArrows(true)` | An arrow at each end: a cycle that steps through its values | PageView Cycle rows (the engine sizes the button so the label clears the arrows) |
 
 ### States
 
 | State | How it is set | What it looks like |
 |---|---|---|
 | Normal | (default) | The face |
-| Focused | the focus (`FocusManager`) | The focus face (reddish on the dark styles, red tint on DEFAULT) |
-| Lit | `setSelected(true)` | A blue line under the label. `STYLEA_NORMAL` and STANDARD plain ignore it |
+| Focused | the focus (`FocusManager`) | The focus face (reddish) |
+| Lit | `setSelected(true)` | A blue line under the label. The plain look ignores it |
 | Lit + Focused | both | The focus face with the line |
 | Inactive | `setActive(false)` | A gray tint and a gray label; it never takes focus (`canTakeFocus` = visible and active) |
 
@@ -118,9 +113,8 @@ Playground: **Lists and Tabs** (85).
 |---|---|---|
 | ListView (`glue::ListView`, `MenuGlue.h`) | A list of 34 px rows that touch, eight to a page | Load from SD / USB / SMB (the explorer); Account; Cheats |
 | List row kinds (`engine::ListItem`) | A folder (yellow, with an icon), `..`, a dimmed row, a tag (`CHD`), a note (`4 discs`), a depth (a group and its entries), a value, a picture | The explorer (folders, tags, notes, dimmed Recent rows); Cheats (groups, values); save-state slots (pictures) |
-| Page arrows | `STYLEA_NORMAL` arrow buttons at each end of the scroll column | Every ListView with more than one page |
-| ListView tabs | Source tabs, `STYLEA_SELECT`, the current one lit | The explorer (SD, USB, DVD, Network, Recent) |
-| PageView tabs | Tabs of a PageView, `STANDARD` | The Settings tabs |
+| Page arrows | Plain arrow buttons at each end of the scroll column | Every ListView with more than one page |
+| Tabs | `glue::Pool::tab`, one tab button for both views: the selectable look, `STD_TAB_H` (52 px), the current one lit | ListView: the explorer's sources (SD, USB, DVD, Network, Recent). PageView: the Settings tabs |
 
 Use a ListView for anything that can be longer than a page. Use a PageView for settings.
 
@@ -164,16 +158,15 @@ There is one font (`IplFont`, 24 px glyphs). A size is a scale: px / 24. Playgro
 
 ## Inconsistencies found
 
-The Playground made these visible. None is fixed yet.
+The Playground made these visible. 1 to 3 were fixed on 2026-12-09 (branch try/std-buttons):
 
-1. **`BUTTON_DEFAULT` is unused.** No page uses it. Only `MessageBox`'s unused `buttonImage` names it.
-   Co-Op takes its look with `setButtonColors` on a `STYLEA_SELECT` button. Its Normal look (a white
-   label on a light face) does not read on the light backdrop. A candidate to remove.
-2. **Style A and STANDARD are the same art.** They differ only in height (style A forces 56 px) and in
-   `setStyle`'s quirks. `STYLEA_NORMAL` is STANDARD plain at 56 px; `STYLEA_SELECT` is STANDARD at 56 px.
-3. **Two kinds of tabs.** ListView tabs are `STYLEA_SELECT` (56 px); PageView tabs are `STANDARD`
-   (`STD_TAB_H`, 52 px).
-4. **Message box buttons are placed by hand.** `MessageBox` positions its own `STYLEA_NORMAL` buttons and
+1. ~~**`BUTTON_DEFAULT` is unused.**~~ Removed with `setStyle`. Its images (`IMAGE_DEFAULT_BUTTON`,
+   `IMAGE_DEFAULT_BUTTONFOCUS`) stay: `MessageBox`'s `buttonImage` draws the box itself
+   (`MessageBox.cpp`, the frame), and `LoadingBar` draws its box with them too.
+2. ~~**Style A and STANDARD are the same art.**~~ Style A is gone: every button is the standard button
+   (plain where Style A had no lit look), at the height its page gives it.
+3. ~~**Two kinds of tabs.**~~ ListView and PageView tabs are both `glue::Pool::tab` (`STD_TAB_H`, 52 px).
+4. **Message box buttons are placed by hand.** `MessageBox` positions its own plain buttons and
    keeps its own focus table, outside the engine.
 5. **No pressed state.** A button looks the same while A is held.
 6. **Cycle arrows take no room.** `setArrows` draws the arrows over the label's ends; only the engine's

@@ -406,10 +406,9 @@ hashes in UploadScreen, OpenGX texel checks). The pattern to grep for is a loop 
   besides 1..10. The hook re-reads the script: a read before the SD card was mounted (the
   power-on controller assignment asks for scripted ports) found nothing and was kept, and
   every `menupage` silently did nothing (fixed 2026-10-04).
-- **Style-A buttons (BTN_A_NRM/BTN_A_SEL) make themselves 56 high in their constructor**,
-  whatever height they are given; a smaller row overlaps the next until `setBounds()` gives
-  the height back. Labels are not clipped: text wider than its button runs over the edge.
-  `setAutoSize(BTN_FIT_WIDTH)` + `setBounds()` fits a button to its label (+28 px).
+- **One button style since 2026-12-09** (Style A and DEFAULT removed): `Button(label, x, y, w, h)`
+  keeps the height it is given (Style A forced 56). A centered label too wide for its button is
+  drawn smaller. `setAutoSize(BTN_FIT_WIDTH)` + `setBounds()` fits a button to its label (+ padding).
 - The Settings, Options and action pages are tables in `src/ui/menu/pages/*.h`; the host tests
   (`sh tests/menu_engine/run.sh`) check them and the engine's layout rules. ConfigureInputFrame lays
   itself out in code (layoutTables) and is checked by screenshot only.
@@ -424,8 +423,8 @@ hashes in UploadScreen, OpenGX texel checks). The pattern to grep for is a loop 
 - **Button sizing is CSS-like (5.4.2):** `setPadding(all | v,h | t,r,b,l)` (default 10/16,
   was 8/14 as the totals 16/28 of the removed `setAutoSizePadding`), `setMinWidth`,
   `setMaxWidth` (a label too wide for the max is drawn smaller). Fitted widths are whole
-  even pixels: style-A images are two mirrored halves and a fractional x or width shows a
-  seam down the middle. Configure Buttons fits its mapping buttons every frame
+  even pixels: the button art is a 9-slice (two mirrored halves below 8 x 14 px), and a
+  fractional x or width shows a seam. Configure Buttons fits its mapping buttons every frame
   (fitMappingButtons): min = table width, max = half the free space to a neighbour beside it.
   `menupage 40..65` photographs it per virtual controller.
 

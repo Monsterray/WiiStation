@@ -264,8 +264,8 @@ Limit, 3 audio Yes/No, 5/6/58/64/65/66, Test USB Pad) because `menuclick` names 
   USB Pad Test, the menu's MEM1/MEM2 use (`Docs/reference/MEMORY_MAP.md`).
 
 **Hazards (audit):**
-- `Button` forces height 56 for style A (`Button.cpp:75,82`); every free-button frame calls `setBounds`
-  after the constructor to undo it. The standard's 40 and 30 high rows need `Button` to take any height.
+- ~~`Button` forces height 56 for style A~~ Gone (2026-12-09, try/std-buttons): Style A was removed, and the one
+  button style keeps the height it is given.
 - Pointer on hidden buttons: no hazard; `CursorManager.cpp:158,163` skips a component that is not
   visible and a button that is not active.
 - The focus loop guard exists (`Button.cpp` ~383-420: FOCUS_MAX_SKIP 32, FOCUS_MAX_DEPTH 16).
