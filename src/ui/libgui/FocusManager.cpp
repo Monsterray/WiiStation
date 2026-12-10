@@ -497,113 +497,11 @@ void Focus::updateFocus()
 #endif
 }
 
-/* A small icon in front of a tile's label (none yet: drawTile takes NULL) */
-struct MarkIcon
-{
-	int w;
-	void (*draw)(Graphics &gfx, int x, int y, int h, GXColor ink);
-};
-
-#define TILE_H      16		/* 640x480 menu pixels */
-#define TILE_PAD    4
-#define TILE_SCALE  0.8f
-#define TILE_ABOVE  7		/* how far the tile reaches above the button's top edge */
-
-static void tileBox(Graphics &gfx, int x, int y, int w, int h, GXColor c)
-{
-	gfx.setColor(c);
-	gfx.fillRect(x, y, w, h);
-}
-
-/* The state the boxes need. The label's drawInit changes it (projection, vertex setup), so it is set
- * again before every tile: the second tile of a frame lost its box (2026-11-15). */
-static void boxState(Graphics &gfx)
-{
-	gfx.enableBlending(true);
-	gfx.setTEV(GX_PASSCLR);
-	gfx.setDepth(-10.0f);
-	gfx.newModelView();
-	gfx.loadModelView();
-	gfx.loadOrthographic();
-}
-
-/* The tile of a marker: a colored box with a 1 px dark outline and the label, and room for the icon.
- * right is its RIGHT edge, y its top. Returns its width. */
-static int drawTile(Graphics &gfx, int right, int y, const MarkColor &mc, char *label, const MarkIcon *icon)
-{
-	boxState(gfx);
-	IplFont &font = IplFont::getInstance();
-	const int iw = icon ? icon->w + 1 : 0;
-	const int w = font.getStringWidth(label, TILE_SCALE) + 2 * TILE_PAD + iw;
-	const int x = right - w;
-	const GXColor edge = MC_MARK_INK;
-	const GXColor fill = {mc.r, mc.g, mc.b, 255};
-	const GXColor ink = mc.dark ? MC_MARK_INK : MC_WHITE;
-
-	tileBox(gfx, x, y, w, TILE_H, edge);
-	tileBox(gfx, x + 1, y + 1, w - 2, TILE_H - 2, fill);
-	if (icon && icon->draw)
-		icon->draw(gfx, x + TILE_PAD, y, TILE_H, ink);
-	font.drawInit(ink);
-	font.drawString(x + TILE_PAD + iw + (w - 2 * TILE_PAD - iw) / 2, y + TILE_H / 2, label, TILE_SCALE, true);
-	return w;
-}
-
 int Focus::seatOf(int source, char label[4])
 {
 	const int kind = source < SRC_WII ? MARK_GC : source < SRC_WUPC ? MARK_WII : source < SRC_HID ? MARK_WUPC :
 		source < SRC_DRC ? MARK_HID : MARK_DRC;
 	return pad_menu_seat(kind, source & 3, label);
-}
-
-int Focus::drawSeatTile(Graphics &gfx, int right, int y, int player, char *label)
-{
-	if (player < 0 || player >= MARK_COLORS) player = 0;
-	return drawTile(gfx, right, y, markColors[player], label, NULL);
-}
-
-/* The corner tiles: each button with at least one focus gets one tile per controller at its
- * top-right corner, half above the top edge, chained leftward from the highest player to the
- * lowest, 1 px apart. (The buttons light themselves: Button::draw reads getFocus().) */
-void Focus::drawMarks(Graphics &gfx)
-{
-	if (shared || !currentFrame) return;
-
-	Component *done[NUM_SRC];
-	int ndone = 0;
-	for (int s=0; s<NUM_SRC; s++)
-	{
-		Component *c = srcOwner[s];
-		if (!srcShown[s] || !c || c->getType() != Component::TYPE_BUTTON || !c->isVisible())
-			continue;
-		bool seen = false;
-		for (int j=0; j<ndone; j++) seen |= done[j] == c;
-		if (seen) continue;
-		done[ndone++] = c;
-
-		struct Mark { int player, src; char label[4]; } mark[NUM_SRC];
-		int n = 0;
-		for (int t=0; t<NUM_SRC; t++)
-		{
-			if (!srcShown[t] || srcOwner[t] != c) continue;
-			mark[n].src = t;
-			mark[n].player = seatOf(t, mark[n].label);
-			n++;
-		}
-		for (int a = 1; a < n; a++)		/* by player number (no seat first), then by source */
-			for (int j = a; j > 0 && (mark[j-1].player > mark[j].player ||
-			     (mark[j-1].player == mark[j].player && mark[j-1].src > mark[j].src)); j--)
-			{
-				const Mark tmp = mark[j-1];
-				mark[j-1] = mark[j];
-				mark[j] = tmp;
-			}
-		Button *b = static_cast<Button*>(c);
-		int right = (int)(b->getX() + b->getWidth()) - 3;
-		const int y = (int)b->getY() - TILE_ABOVE;
-		for (int j = n - 1; j >= 0; j--)
-			right -= drawTile(gfx, right, y, markColors[mark[j].player], mark[j].label, NULL) + 1;
-	}
 }
 
 /* Runs a press on target. NULL means the frame itself (its Back func). */

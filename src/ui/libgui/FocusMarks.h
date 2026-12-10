@@ -1,7 +1,7 @@
-/* FocusMarks.h - the pure part of the per-controller menu markers: the player colors, the
- * seat arithmetic, the focus carry and Turn. No libogc in here, so a host test can run it (C and
- * C++). The drawing is Focus::drawMarks (FocusManager.cpp); the seat lookup is pad_menu_seat
- * (PlugPAD.c).
+/* FocusMarks.h - the pure part of the menu's per-controller input: the player colors and the seat
+ * arithmetic the pointers show (each hand in its seat color with its seat number, Cursor::drawCursor;
+ * the corner tiles per controller are gone since 2026-12-09), the focus carry and Turn. No libogc in
+ * here, so a host test can run it (C and C++). The seat lookup is pad_menu_seat (PlugPAD.c).
  *
  * Player number = the seat's place in seat order 1A,1B,1C,1D,2A,2B,2C,2D, where a port that is
  * not a multitap is one seat: no multitap, port 1 = player 1 and port 2 = player 2; multitap on

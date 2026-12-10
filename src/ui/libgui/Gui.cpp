@@ -163,7 +163,7 @@ void Gui::draw()
 	}
 //	menuLogo->drawComponent(*gfx);
 	menuLogo->draw(*gfx);
-	Focus::getInstance().drawMarks(*gfx);
+	/* no corner tiles per controller (2026-12-09): each pointer shows its seat number, a focused button its highlight */
 	/* the notice leaves its own GX state (vertex format 7, no texgen, its own matrices): the
 	 * MessageBox, LoadingBar and cursor below draw through Graphics, which needs drawInit's */
 	if (noticeHook && noticeHook())

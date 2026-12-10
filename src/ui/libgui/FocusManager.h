@@ -99,12 +99,10 @@ public:
 	void notePress(int source) { if (source >= 0 && source < NUM_SRC) lastSource = source; }
 	/* The menu opens anew (the game stopped): the last press belonged to a seat that may be unplugged now. */
 	void forgetPresses() { lastSource = -1; }
-	/* The corner tiles of the buttons that have a focus (multi-focus mode only) */
-	void drawMarks(Graphics& gfx);
-	/* A source's seat: the player 1..8 (0 = none) and its label ("1", "1A", "-") */
+	/* A source's seat: the player 1..8 (0 = none) and its label ("1", "1A", "-"): the color and number of its pointer.
+	 * (The corner tiles that showed each controller's focus are gone, 2026-12-09: a focused button shows its own
+	 * highlight; Button::draw reads getFocus.) */
 	static int seatOf(int source, char label[4]);
-	/* One seat tile, as the corner tiles are drawn, with its right edge at right and top at y */
-	static int drawSeatTile(Graphics& gfx, int right, int y, int player, char* label);
 	bool actionIsBack() const;
 	/* The press running is the pointer's (a pointing remote's A or B), not a pad's */
 	bool actionIsPointer() const { return actionSrc >= 0 && actionSrc == pointerSrc; }
