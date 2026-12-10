@@ -163,9 +163,11 @@ def analyze(tty, warm=1):
 # ("KD src= dir= sel= shown= on=") is checked against it, a wrong start fails loudly instead of pressing into the wrong page.
 # flow: (tour page or None, enter (frame, sub), parent frame, pad keys, pointer keys, pointer start: the button the pointer is on)
 FLOWS = {
-    # Settings > General: a pad's focus starts on the System tab: Down to Advanced, Achievements, Memory.
-    # The pointer is on HLE (row 2): Up to Advanced, then the same two Rights
-    "memory": (1, (7, 4), 4, ["DD", "DR", "DR", "A"], ["DU", "DR", "DR", "A"], "HLE"),
+    # Settings > System: a pad's focus starts on the System tab, the last tab on the right: Down keeps the column
+    # (rule C, MENU_PLAN 5) and lands on Memory, the right end of the Advanced, Achievements, Memory row.
+    # No pointer keys: a pointer that has not moved since the page opened takes no focus (hover), so a Classic starts on
+    # System like a pad (seen 2026-12-10 on e6e44008 and after: the first KD is on System, not under the centred pointer)
+    "memory": (1, (7, 4), 4, ["DD", "A"], None, None),
     # Main has no tour page: from Load ISO, Down to Current ISO, Settings, Players. The pointer hovers nothing: a pad's keys
     "players": (None, (11, 0), 1, ["DD", "DD", "DD", "A"], None, None),
     # Current ISO: a pad starts on Restart Game: Load MemCards, Show ISO Info. The pointer is already on Show ISO Info
