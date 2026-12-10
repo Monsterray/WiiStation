@@ -179,13 +179,107 @@ static void sheet(const PaArt *art, const char *path, int bg, const char *parts)
 	printf("wrote %s\n", path);
 }
 
+/* The seats a pointer can show: label and player color. No multitap: "1", "2"; a multitap on port 1: "1A".."1D" and
+ * port 2 is player 5; two multitaps: "2A".."2D" too; "-": a remote with no seat (gray). */
+static const struct { const char *label; int player; } seat_list[] = {
+	{ "1", 1 }, { "2", 2 }, { "1A", 1 }, { "1B", 2 }, { "1C", 3 }, { "1D", 4 },
+	{ "2", 5 }, { "2A", 5 }, { "2B", 6 }, { "2C", 7 }, { "2D", 8 }, { "-", 0 } };
+#define SEATS (int)(sizeof seat_list / sizeof seat_list[0])
+
+/* Pixels of a hand within reach of its seat color and not near the gray of the hand: the number on its back */
+static int ink_pixels(const uint8_t *rgba, int n, const MarkColor *mc)
+{
+	int count = 0;
+	for (int i = 0; i < n; i++) {
+		const uint8_t *o = rgba + (size_t)i * 4;
+		int d = abs(o[0] - mc->r) + abs(o[1] - mc->g) + abs(o[2] - mc->b);
+		int gray = abs(o[0] - o[1]) + abs(o[1] - o[2]) < 12;
+		if (o[3] > 200 && d < 60 && !gray) count++;
+	}
+	return count;
+}
+
+/* The seat number (pa_hand): every seat's number is on the pointing hand and on the fist; the Menu's art uses its own
+ * numbers for "1" and "2", our glyphs for "1A".."2D" and "-"; the built-in art always our glyphs. Each seat's point and
+ * fist go to dir as PNGs (2x, on the Menu's gray), and one sheet of them all. */
+static void check_seats(const PaArt *art, const char *dir, const char *tag)
+{
+	static const int poses[2] = { PA_POINT, PA_GRAB };
+	const int S = 2, CW = (int)(art->pose[0].w * art->scale * S) + 8, CH = (int)(art->pose[0].h * art->scale * S) + 8;
+	const int W = CW * SEATS, H = CH * 2;
+	uint8_t *sheetpx = (uint8_t *)malloc((size_t)W * H * 3);
+	char path[512];
+
+	CHECK(pa_menu_digit(art, "1") == (art->menu ? 1 : 0));
+	CHECK(pa_menu_digit(art, "2") == (art->menu ? 2 : 0));
+	CHECK(pa_menu_digit(art, "1A") == 0 && pa_menu_digit(art, "-") == 0 && pa_menu_digit(art, "") == 0);
+	CHECK(pa_menu_digit(art, "0") == 0 && pa_menu_digit(art, "5") == 0 && pa_menu_digit(art, NULL) == 0);
+	for (int i = 0; i < W * H * 3; i++) sheetpx[i] = 128;
+	for (int s = 0; s < SEATS; s++) {
+		const MarkColor *mc = &markColors[seat_list[s].player];
+		for (int k = 0; k < 2; k++) {
+			const PaPose *p = &art->pose[poses[k]];
+			const int n = p->w * p->h;
+			uint8_t *bare = (uint8_t *)malloc((size_t)n * 4), *hand = (uint8_t *)malloc((size_t)n * 4);
+			uint8_t *flat = (uint8_t *)malloc((size_t)n * 3);
+
+			pa_compose(p, mc->r, mc->g, mc->b, bare);
+			pa_hand(art, &font, poses[k], seat_list[s].label, mc->r, mc->g, mc->b, hand);
+			if (seat_list[s].player) {	/* the number shows: more of the seat color than the bare hand has */
+				const int more = ink_pixels(hand, n, mc) - ink_pixels(bare, n, mc);
+				if (more < 12) printf("  seat %s pose %d: only %d more pixels of its color\n", seat_list[s].label, poses[k], more);
+				CHECK(more >= 12);
+			} else
+				CHECK(memcmp(bare, hand, (size_t)n * 4) != 0);	/* "-" on the gray hand */
+			{	/* the label never moves the hand: coverage is the same as the bare one's */
+				int same = 1;
+				for (int i = 0; i < n; i++) same &= bare[i * 4 + 3] == hand[i * 4 + 3];
+				CHECK(same);
+			}
+			pa_hand(art, NULL, poses[k], "1A", mc->r, mc->g, mc->b, hand);	/* no font: no label, no crash */
+			CHECK(memcmp(bare, hand, (size_t)n * 4) == 0);
+			pa_hand(art, &font, poses[k], seat_list[s].label, mc->r, mc->g, mc->b, hand);
+			for (int i = 0; i < n; i++)
+				for (int c = 0; c < 3; c++)
+					flat[i * 3 + c] = (uint8_t)((hand[i * 4 + c] * hand[i * 4 + 3] + 128 * (255 - hand[i * 4 + 3])) / 255);
+			if (dir) {
+				uint8_t *big = (uint8_t *)malloc((size_t)n * 3 * S * S);
+				for (int y = 0; y < p->h * S; y++)
+					for (int x = 0; x < p->w * S; x++)
+						memcpy(big + ((size_t)y * p->w * S + x) * 3, flat + ((size_t)(y / S) * p->w + x / S) * 3, 3);
+				snprintf(path, sizeof path, "%s/%s_seat%s_p%d_%s.png", dir, tag, seat_list[s].label[0] == '-' ? "none" : seat_list[s].label,
+				         seat_list[s].player, k ? "fist" : "point");
+				write_png(path, big, p->w * S, p->h * S);
+				free(big);
+			}
+			for (int y = 0; y < (int)(p->h * art->scale * S); y++)
+				for (int x = 0; x < (int)(p->w * art->scale * S); x++) {
+					int sx = (int)(x / (art->scale * S)), sy = (int)(y / (art->scale * S));
+					if (sx >= p->w || sy >= p->h || x + 4 >= CW || y + 4 >= CH) continue;
+					memcpy(sheetpx + ((size_t)(k * CH + 4 + y) * W + s * CW + 4 + x) * 3, flat + ((size_t)sy * p->w + sx) * 3, 3);
+				}
+			free(bare); free(hand); free(flat);
+		}
+	}
+	if (dir) {
+		snprintf(path, sizeof path, "%s/%s_seats.png", dir, tag);
+		write_png(path, sheetpx, W, H);
+		printf("wrote %s (and a PNG per seat and pose)\n", path);
+	}
+	free(sheetpx);
+}
+
 static void check_art(const PaArt *art, int menu)
 {
 	CHECK(art->menu == menu);
 	CHECK(art->scale > 0.5f && art->scale < 1.5f);
-	/* the hand: the finger always, the fist only for A held, never the open hand */
-	CHECK(pa_pose_for(0) == PA_POINT && pa_pose_for(1) == PA_GRAB);
-	CHECK(pa_pose_for(0) != PA_OPEN && pa_pose_for(1) != PA_OPEN);
+	/* the hand: the finger always, the fist only while A and B are both held (a drag), never the open hand; a click
+	 * (A or B alone) does not change it */
+	CHECK(pa_pose_for(0, 0) == PA_POINT && pa_pose_for(1, 1) == PA_GRAB);
+	CHECK(pa_pose_for(1, 0) == PA_POINT && pa_pose_for(0, 1) == PA_POINT);
+	for (int a = 0; a < 2; a++)
+		for (int b = 0; b < 2; b++)
+			CHECK(pa_pose_for(a, b) != PA_OPEN);
 	/* one hotspot for every pose: the fingertip's, so the pointer does not move on a click */
 	{
 		int hx = -1, hy = -1;
@@ -244,12 +338,19 @@ int main(void)
 	char why[80];
 	PaArt art;
 	const char *env = getenv("WS_CURSOR_ASH");
+	const char *shots = getenv("WS_POINTER_SHOTS") ? getenv("WS_POINTER_SHOTS") : ".runs/pointers/seats";
 	uint8_t *blob = slurp("src/ui/libgui/resources/Hand.bin", &n);
 	uint8_t *ash;
 	size_t an = 0;
 
 	setvbuf(stdout, NULL, _IONBF, 0);
 	crc_init();
+	/* where the art is looked for: HBC 1.16.2's folder first, the old one as the fallback */
+	{
+		static const char *const paths[PA_MENU_NPATHS] = PA_MENU_PATHS;
+		CHECK(!strcmp(paths[0], "sd:/wiimenu/pointer/cursor.ash"));
+		CHECK(!strcmp(paths[PA_MENU_NPATHS - 1], "sd:/mii/cursor.ash"));
+	}
 	{
 		size_t fn = 0;
 		uint8_t *fb = slurp("src/ui/libgui/resources/SeatFont.bin", &fn);
@@ -266,6 +367,7 @@ int main(void)
 		printf("built-in hands:\n");
 		CHECK(pa_load_builtin(&art, blob, n, why, sizeof why) == 0);
 		check_art(&art, 0);
+		check_seats(&art, shots, "builtin");
 		sheet(&art, ".runs/pointers/fallback_sheet.png", 90, NULL);
 		pa_free(&art);
 		CHECK(pa_load_builtin(&art, blob, n / 2, why, sizeof why) != 0);
@@ -300,7 +402,16 @@ int main(void)
 	} else {
 		printf("Wii Menu hands (%zu bytes):\n", an);
 		CHECK(pa_load_menu(&art, ash, an, why, sizeof why) == 0);
-		if (!failures) { check_art(&art, 1); sheet(&art, ".runs/pointers/menu_sheet.png", 90, ".runs/pointers/parts"); pa_free(&art); }
+		if (!failures) {
+			check_art(&art, 1);
+			for (int k = 0; k < PA_MENU_DIGITS; k++)
+				CHECK(art.digit[k] != NULL);	/* the Menu's numbers 1..4 (defcursor_final_p1..p4) */
+			check_seats(&art, shots, "menu");
+			sheet(&art, ".runs/pointers/menu_sheet.png", 90, ".runs/pointers/parts");
+			pa_free(&art);
+			for (int k = 0; k < PA_MENU_DIGITS; k++)
+				CHECK(art.digit[k] == NULL);
+		}
 		robust(ash, an);
 		free(ash);
 	}

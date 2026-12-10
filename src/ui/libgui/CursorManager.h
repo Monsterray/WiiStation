@@ -71,16 +71,17 @@ private:
 	 * the button it is over takes that remote's focus (Focus::pointAt). The shared pages use
 	 * the single cursor below, as before. */
 	void updateMulti();
-	/* The pointer hands (PointerArt.h): the Wii Menu's own when HBC saved sd:/mii/cursor.ash, else the
-	 * built-in ones. The art is read on the first draw (the SD card is mounted by then). A hand is
-	 * made the first time it is drawn, and kept: pose x seat color (0 = gray, 1..8) x with or without
-	 * the seat label baked on its palm (a shared page draws no label). It is made again only when the
-	 * label changes (a multitap plugged in). */
+	/* The pointer hands (PointerArt.h): the Wii Menu's own when HBC saved its cursor.ash (PA_MENU_PATHS:
+	 * sd:/wiimenu/pointer, then the old sd:/mii), else the built-in ones. The art is read on the first
+	 * draw (the SD card is mounted by then). A hand is made the first time it is drawn, and kept: pose x
+	 * seat color (0 = gray, 1..8) x with or without the seat number baked on its back (pa_hand: the
+	 * Menu's own 1 and 2, else our glyphs). It is made again only when the label changes (a multitap
+	 * plugged in). */
 	void loadArt();
 	Image* handImage(int color, int pose, const char* label);
 	void drawPointer(Graphics& gfx, float x, float y, float rot, int pose, int color, const char* label);
 	float multiX[4], multiY[4], multiRot[4];
-	bool multiValid[4], multiAHeld[4];
+	bool multiValid[4], multiAHeld[4], multiBHeld[4];	/* A and B held: the fist (pa_pose_for) */
 	Component *multiHover[4];
 
 	/* One made hand: the picture, the texture it samples (MEM2, owned here) and the label on it */
@@ -99,7 +100,7 @@ private:
 	HandSlot hands[MARK_COLORS][PA_POSES][2];
 	float cursorX, cursorY, cursorRot;
 	Component *foundComponent, *hoverOverComponent;
-	bool pressed, aHeld, frameSwitch, clearInput, freezeAction;
+	bool pressed, aHeld, bHeld, frameSwitch, clearInput, freezeAction;
 	int buttonsPressed, previousButtonsPressed[4], activeChan;
 };
 

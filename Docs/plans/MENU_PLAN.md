@@ -142,6 +142,10 @@ pad, Wii Remote, Wii Remote with a Nunchuk or a Classic Controller plugged in, o
   Input: the one shared focus stays shown after a pad press, it does not flash for a frame). One state does both:
   `Focus::padFocusShown()` is set by a pad's press on a shared page and cleared by the pointer's own press or a page change;
   `Focus::setPointer` keeps the focus shown while it is set, and the Players board draws its own marks from it too.
+- **Pointer hands carry the seat number (2026-12-09).** Each hand carries its seat number on its back: Menu's own 1
+  and 2 digits when the Wii Menu art is on the card, else the built-in glyphs. The hand art is looked up in this
+  order: `sd:/wiimenu/pointer/cursor.ash`, then `sd:/mii/cursor.ash`, then the built-in hands. The fist shows only
+  while A and B are both held (a drag); A or B alone (a click) keeps the pointing hand.
 - Breaking the code makes them fail: the unjoined Back removed, the Classic B removed, and the old early return on a shared
   page (`.runs/mbr_k1_*`, `.runs/mbr_p0_*`); for `--pb`, Back that never waits for the release (`drag_then_tap` and
   `leave_while_held`), a left button not counted (`leave_while_held`) and a pad mark hidden while a pointer is shown

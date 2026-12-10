@@ -328,6 +328,10 @@ void pa_free(PaArt *art)
 		free(art->pose[i].px);
 		art->pose[i].px = NULL;
 	}
+	for (i = 0; i < PA_MENU_DIGITS; i++) {
+		free(art->digit[i]);
+		art->digit[i] = NULL;
+	}
 }
 
 static int load_tex(const uint8_t *u8, size_t n, const char *name, uint8_t **ia, uint8_t **al,
@@ -388,8 +392,8 @@ int pa_load_menu(PaArt *art, const uint8_t *file, size_t n, char *why, size_t ca
 		"defcursor_final64_a.tpl", "defcursor_final64_c.tpl", "defcursor_final64_b.tpl" };
 	static const char *const shade[PA_POSES] = {
 		"defcursor_sd_a.tpl", "defcursor_sd_c.tpl", "defcursor_sd_b.tpl" };
-	/* the pointing positions in the 64 px textures (the fingertip, the middle of the fist; the
-	 * open hand's palm) */
+	/* the pointing positions in the 64 px textures, in pose order: the fingertip (_a), the open
+	 * hand's palm (_c), the middle of the fist (_b) */
 	static const int hot[PA_POSES][2] = { { 22, 8 }, { 29, 30 }, { 32, 37 } };
 	uint8_t *u8 = NULL, *fi = NULL, *fa = NULL, *wash = NULL;
 	size_t u8n = 0;
@@ -438,6 +442,29 @@ int pa_load_menu(PaArt *art, const uint8_t *file, size_t n, char *why, size_t ca
 			fail(why, cap, "out of memory");
 			goto done;
 		}
+	}
+	/* The Menu's numbered hands: defcursor_final_p1..p4 are the fade with the player number in black, washed over
+	 * the hand as p0 is, so the number comes out in the seat color on the back of every pose. Without one, that
+	 * number is drawn with our glyphs (pa_label). */
+	for (i = 0; i < PA_MENU_DIGITS; i++) {
+		char name[32];
+		uint8_t *di = NULL, *da = NULL, *plane;
+		int dw = 0, dh = 0, y;
+
+		snprintf(name, sizeof name, "defcursor_final_p%d.tpl", i + 1);
+		if (!load_tex(u8, u8n, name, &di, &da, &dw, &dh)) {
+			continue;
+		}
+		plane = (uint8_t *)calloc((size_t)MENU_CANVAS * MENU_CANVAS, 1);
+		if (plane) {
+			fade_plane(di, dw, dh, wash);	/* wash is free to reuse: every pose has its copy */
+			for (y = 0; y < MENU_TEX; y++) {
+				memcpy(plane + (size_t)y * MENU_CANVAS, wash + (size_t)y * MENU_TEX, MENU_TEX);
+			}
+		}
+		art->digit[i] = plane;
+		free(di);
+		free(da);
 	}
 	art->scale = (float)MENU_PANE / MENU_TEX;
 	art->menu = 1;
@@ -629,7 +656,8 @@ void pa_label(const PaFont *font, const PaPose *pose, const char *text, int r, i
 
 /* ---- color and layout ---------------------------------------------------------------------- */
 
-void pa_compose(const PaPose *pose, int r, int g, int b, uint8_t *rgba)
+/* m: the wash plane to use instead of the pose's own (w*h), or NULL */
+static void compose(const PaPose *pose, const uint8_t *m, int r, int g, int b, uint8_t *rgba)
 {
 	const int c[3] = { r, g, b };
 	int i, k, count = pose->w * pose->h;
@@ -637,15 +665,46 @@ void pa_compose(const PaPose *pose, int r, int g, int b, uint8_t *rgba)
 	for (i = 0; i < count; i++) {
 		const uint8_t *s = pose->px + (size_t)i * 4;
 		uint8_t *o = rgba + (size_t)i * 4;
-		int ah = s[1], sa = s[3], ao = ah + sa * (255 - ah) / 255;
+		int ah = s[1], sa = s[3], ao = ah + sa * (255 - ah) / 255, mi = m ? m[i] : s[2];
 
 		for (k = 0; k < 3; k++) {
-			int wash = (255 * (255 - s[2]) + c[k] * s[2]) / 255;
+			int wash = (255 * (255 - mi) + c[k] * mi) / 255;
 			int col = s[0] * wash / 255;
 
 			o[k] = (uint8_t)(ao ? col * ah / ao : 0);
 		}
 		o[3] = (uint8_t)ao;
+	}
+}
+
+void pa_compose(const PaPose *pose, int r, int g, int b, uint8_t *rgba)
+{
+	compose(pose, NULL, r, g, b, rgba);
+}
+
+int pa_menu_digit(const PaArt *art, const char *label)
+{
+	int n;
+
+	if (!art || !label || label[0] < '1' || label[0] > '0' + PA_MENU_DIGITS || label[1]) {
+		return 0;
+	}
+	n = label[0] - '0';
+	return art->digit[n - 1] ? n : 0;
+}
+
+void pa_hand(const PaArt *art, const PaFont *font, int pose, const char *label, int r, int g, int b, uint8_t *rgba)
+{
+	const PaPose *p = &art->pose[pose];
+	const int n = pa_menu_digit(art, label);
+
+	if (n) {
+		compose(p, art->digit[n - 1], r, g, b, rgba);	/* the digit planes are a menu canvas, as every menu pose */
+		return;
+	}
+	compose(p, NULL, r, g, b, rgba);
+	if (font && label && label[0]) {
+		pa_label(font, p, label, r, g, b, rgba);
 	}
 }
 
@@ -673,9 +732,9 @@ void pa_to_gx(const uint8_t *rgba, int w, int h, uint8_t *out)
 
 /* ---- which hand, and where it hangs ---------------------------------------------------------- */
 
-int pa_pose_for(int a_held)
+int pa_pose_for(int a_held, int b_held)
 {
-	return a_held ? PA_GRAB : PA_POINT;
+	return a_held && b_held ? PA_GRAB : PA_POINT;
 }
 
 void pa_anchor(const PaArt *art, int *hx, int *hy)

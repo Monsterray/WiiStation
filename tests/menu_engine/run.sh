@@ -255,7 +255,7 @@ t_seats() {
 # PC; that file is Nintendo's and is never in the repository). Contact sheets go to .runs/pointers/.
 t_pointer_art() {
 	"$cc" $CF -I "$root/src/ui/libgui" -o "$d/t" "$root/tests/pointer_art_test.c" "$root/src/ui/libgui/PointerArt.c" || nobuild
-	(cd "$root" && mkdir -p .runs/pointers/parts && GAME_LIBRARY="$GAME_LIBRARY" "$d/t")
+	(cd "$root" && mkdir -p .runs/pointers/parts .runs/pointers/seats && GAME_LIBRARY="$GAME_LIBRARY" "$d/t")
 }
 
 # The next-disc lookup (the other discs of the playing game; real library names, the share's layout).
