@@ -10,6 +10,7 @@
 #include "../src/ui/menu/pages/SettingsPages.h"
 #include "../src/ui/menu/pages/ActionPages.h"
 #include "../src/ui/menu/pages/FreePages.h"
+#include "../src/ui/menu/pages/PlaygroundPages.h"
 
 #include "menu_engine/font_metrics.h"
 
@@ -903,6 +904,114 @@ static void checkShippedPages(const char *root)
 				check(save >= 0 && builtin >= 0 && lay.c[builtin].link[DIR_LEFT] == save, "Built-in Left is Save", name);
 			}
 		}
+	}
+	/* The Playground (pages/PlaygroundPages.h, debug builds only): its PageView sub-pages through the engine, the index
+	 * reaching every sub-page, Turn, the two Editor pages (focus graph, nothing overlaps, inside the screen) and the list
+	 * on each of its pages. */
+	{
+		const char *name = "Playground";
+		static PgBuilt pb;
+		int views = 0;
+		for (int sub = 0; sub < PG_COUNT; sub++) {
+			if (PG_VIEW[sub] != PGV_PAGE)
+				continue;
+			views++;
+			check(buildPlaygroundPage(sub, PG_STATE0, pb), "a PageView sub-page builds", PG_TITLES[sub]);
+			checkPage(pb.page, PG_TITLES[sub]);
+		}
+		check(views == 4, "four sub-pages are PageView pages", name);
+		check(!buildPlaygroundPage(PG_STYLES, PG_STATE0, pb), "an Editor sub-page is not built as a PageView page", name);
+		unsigned seen = 0;
+		for (int r = 0; r < PG_INDEX_ROWS; r++)
+			for (int c = 0; c < 2; c++)
+				if (PG_INDEX_GO[r][c] >= 0) {
+					check(PG_INDEX_TEXT[r][c] != NULL, "an index button has a text", name);
+					seen |= 1u << PG_INDEX_GO[r][c];
+				}
+		check(seen == (1u << PG_COUNT) - 2u, "the index opens every sub-page", name);
+		check(pgTurn(PG_FONTS, 1) == PG_STYLES && pgTurn(PG_STYLES, -1) == PG_FONTS && pgTurn(PG_INDEX, 1) == PG_STYLES &&
+		      pgTurn(PG_ROWS, 1) == PG_COMPACT, "Turn steps the sub-pages and wraps, past the index", name);
+		/* the Rows page's states: every value of each row lays out */
+		for (int v = 0; v < 4; v++) {
+			PgState s = PG_STATE0;
+			s.toggle = v & 1; s.choice = v % 3; s.cycle = v; s.range = v * 33; s.flags = (unsigned)v * 3u;
+			s.cards[0] = v % 3; s.cards[1] = (v + 1) % 3; s.yesNo = v & 1; s.device = v == 2 ? 3 : v;
+			buildPlaygroundPage(PG_ROWS, s, pb);
+			checkPage(pb.page, "Rows: Regular (other values)");
+			buildPlaygroundPage(PG_COMPACT, s, pb);
+			checkPage(pb.page, "Rows: Compact (other values)");
+		}
+		for (int pg = 0; pg < 2; pg++) {
+			static FreeButton fb[PG_STYLE_ROWS * PG_STYLE_COLS + PG_OPT_COUNT];
+			static Layout lay;
+			Page p;
+			memset(&p, 0, sizeof p);
+			memset(fb, 0, sizeof fb);
+			int n = 0;
+			const char *nm = PG_TITLES[pg == 0 ? PG_STYLES : PG_OPTIONS];
+			if (pg == 0) {
+				for (int r = 0; r < PG_STYLE_ROWS; r++)
+					for (int c = 0; c < PG_STYLE_COLS; c++) {
+						if (c == PGS_FOCUSED || c == PGS_LIT_FOCUSED)
+							continue;	/* the pinned samples are not the Editor's */
+						const FreeRect fr = pgStyleRect(r, c);
+						fb[n].text = fr.name; fb[n].x = fr.x; fb[n].y = fr.y; fb[n].w = fr.w; fb[n].h = fr.h;
+						fb[n].inactive = c == PGS_INACTIVE;
+						n++;
+					}
+			} else {
+				for (int i = 0; i < PG_OPT_COUNT; i++, n++) {
+					const FreeRect &fr = PG_OPTS[i].r;
+					fb[n].text = fr.name; fb[n].x = fr.x; fb[n].y = fr.y; fb[n].h = fr.h;
+					fb[n].w = fr.w > 0.0f ? fr.w : (float)stdStepWidth(kFont, fr.name, 32);	/* fitted to the label on the Wii */
+					fb[n].inactive = PG_OPTS[i].kind == PGO_FADED;
+				}
+			}
+			p.title = PG_TITLES[pg == 0 ? PG_STYLES : PG_OPTIONS];
+			p.titleY = PG_TITLE_Y;
+			p.logo = LOGO_SPOT_NONE;
+			p.focus = FOCUS_GEOMETRY;
+			p.freeButtons = fb; p.nFreeButtons = n;
+			check(layoutPage(p, kFont, lay) >= 0, "layoutPage accepts the page", nm);
+			linkFocus(p, lay);
+			check(checkSymmetry(nm, p, lay) == 0, "focus links are two-way", nm);
+			checkFocusGraph(p, lay, nm);
+			checkFocusSense(p, lay, nm);
+			bool apart = true, inside = true;
+			for (int a = 0; a < n; a++) {
+				const Rect ra = { fb[a].x, fb[a].y, fb[a].w, fb[a].h };
+				inside = inside && ra.x >= MENU_EDGE && ra.y >= MENU_EDGE && ra.x + ra.w <= MENU_W - MENU_EDGE && ra.y + ra.h <= MENU_H - MENU_EDGE;
+				for (int b = a + 1; b < n; b++) {
+					const Rect rb = { fb[b].x, fb[b].y, fb[b].w, fb[b].h };
+					if (meetsRect(ra, rb)) apart = false;
+				}
+			}
+			check(apart, "no two buttons overlap", nm);
+			check(inside, "every button is inside the screen's margin", nm);
+		}
+		{	/* the pinned samples and the captions stay clear of the live buttons' columns */
+			const FreeRect last = pgStyleRect(PG_STYLE_ROWS - 1, PG_STYLE_COLS - 1);
+			check(last.x + last.w <= MENU_W - MENU_EDGE && last.y + last.h <= MENU_H - MENU_EDGE, "the style grid fits the screen", "Button Styles");
+			bool fit = true;
+			for (int r = 0; r < PG_STYLE_ROWS; r++)
+				fit = fit && PG_CAPTION_X + (float)kFont.width(PG_STYLE_NAMES[r], PG_CAPTION_SCALE, kFont.ctx) < PG_STYLE_X0 - 4.0f;
+			check(fit, "every style name fits left of the grid", "Button Styles");
+		}
+		for (int pg = 0; pg < 3; pg++) {
+			static Page page;
+			static Row row;
+			static ListSpec spec;
+			static ListState st;
+			char nm[64];
+			st.count = PG_ITEM_COUNT; st.slots = STD_LIST_ROWS; st.top = pg * STD_LIST_ROWS; st.focus = -1;
+			listViewPage(page, row, spec, &st, NULL, pgListItem, NULL);
+			page.tabs = PG_LIST_TABS;
+			page.nTabs = PG_LIST_TAB_COUNT;
+			page.curTab = pg;
+			snprintf(nm, sizeof nm, "Lists and Tabs, page %d of 3", pg + 1);
+			checkPage(page, nm);
+		}
+		check((PG_ITEM_COUNT + STD_LIST_ROWS - 1) / STD_LIST_ROWS == 3, "the list has three pages", name);
 	}
 	/* The screenshot grid (ShotGridFrame.cpp, pages/FreePages.h): the tiles fit the screen and the facts strip's
 	 * width, overlap nothing, end above the page line, which ends above the strip; every window (1 to 12 tiles shown)
