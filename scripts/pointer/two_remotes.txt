@@ -1,0 +1,10 @@
+# dsu_pointer steps: two remotes. On the main menu (one shared pointer) both aim, then remote 1
+# opens Players (a page with a focus per controller: a hand per remote) and both aim again.
+# wsx.sh menu NAME --dol DOL --pointer scripts/pointer/two_remotes.txt --secs 34
+17 remote=1 aim=150,120
++0.5 remote=2 aim=480,330
++2 remote=1 aim=415,242
++1 press A
++2 remote=1 aim=160,160
++0 remote=2 aim=470,300
++3 remote=2 move=420,360

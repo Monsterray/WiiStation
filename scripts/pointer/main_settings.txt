@@ -1,0 +1,5 @@
+# dsu_pointer steps: remote 1 aims at the main menu's Settings button and presses A (the page opens).
+# Times are seconds after Dolphin connects; the menu is up at about 14 s (debug DOL).
+# wsx.sh menu NAME --dol DOL --pointer scripts/pointer/main_settings.txt --secs 30
+17 remote=1 aim=415,182
++1.5 press A
