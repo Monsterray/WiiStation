@@ -1,0 +1,20 @@
+# dsu_pointer steps: a held pointer B is no Back while the remote's pointer is off the screen (Q14, 2026-12-10).
+# Remote 1 opens Settings, holds B over nothing, the pointer leaves the screen and comes back, leaves again and A joins
+# there (a drag's A+B), both let go off the screen: Settings stays. Then B again, the pointer leaves, B let go off the
+# screen: Back to the main menu (letting go off the screen is a let-go). The old rule went Back at the first "hide".
+# wsx.sh menu NAME --dol DOL --pointer scripts/pointer/b_offscreen.txt --secs 34
+17 aim=415,182
++1.5 press A
++2.0 aim=320,300
++0.6 hold B
++0.5 hide
++1.0 show
++1.0 hide
++0.5 hold A
++0.6 release
++0.6 show
++2.0 hold B
++0.5 hide
++1.0 release
++1.5 show
++0.5 aim=600,120

@@ -187,10 +187,12 @@ static inline unsigned mark_key_edge(unsigned cur, unsigned prev, unsigned strip
 
 /* A pointer's B waits (input rework step 5, every page): B alone is Back, but B is usually the first of an A+B drag's
  * two buttons, and a B that turns into A+B is no Back. So a B that goes down alone waits (*wait = 1) and is the Back
- * press on the frame it is let go, or the frame its pointer leaves the screen (aimed 0), with no A between; A joining
- * it ends the wait with no press. press: mark_pointer_press's presses this frame; held: the remote's A / B now.
- * Returns the presses that count now (1 A, 2 B: the waiting B). */
-static inline unsigned mark_pointer_wait(unsigned press, unsigned held, int aimed, unsigned char *wait)
+ * press on the frame it is let go with no A between; A joining it ends the wait with no press. The pointer leaving
+ * the screen does not end the wait (Monty, Q14, 2026-12-10): a held B is no Back until it is let go, on the screen or
+ * off it, and an A that joins it off the screen is still a drag's. A remote that is gone (present 0: no longer
+ * connected) drops its wait with no press: it let nothing go. press: mark_pointer_press's presses this frame; held:
+ * the remote's A / B now. Returns the presses that count now (1 A, 2 B: the waiting B). */
+static inline unsigned mark_pointer_wait(unsigned press, unsigned held, int present, unsigned char *wait)
 {
 	if (press & 2u) {		/* B went down alone: it waits */
 		*wait = 1;
@@ -198,11 +200,11 @@ static inline unsigned mark_pointer_wait(unsigned press, unsigned held, int aime
 	}
 	if (!*wait)
 		return press;
-	if (held & 1u) {		/* A joined it: a drag, no Back */
+	if (!present || (held & 1u)) {	/* gone, or A joined it (a drag): no Back */
 		*wait = 0;
 		return press;
 	}
-	if (!(held & 2u) || !aimed) {	/* let go, or the pointer left the screen: the Back */
+	if (!(held & 2u)) {		/* let go, on the screen or off it: the Back */
 		*wait = 0;
 		return press | 2u;
 	}
@@ -213,12 +215,14 @@ static inline unsigned mark_pointer_wait(unsigned press, unsigned held, int aime
  * (mark_pointer_press; none when cleared: the first frame after the menu's input was cleared, a page change, so a
  * button held across it is no press on the new page), its B as mark_pointer_wait lets it through (wait[4]: each
  * remote's waiting B, kept by the caller; cleared drops them), and its A / B let go. A remote that is not aimed has an
- * event only when its waiting B runs (it left the screen). held, down, up: each remote's A / B (1 A, 2 B).
+ * event only when its waiting B runs (let go off the screen: the Back, with that B's release). held, down, up: each
+ * remote's A / B (1 A, 2 B); present: the remotes connected (bit n; aimed is a part of it).
  * Every aimed remote's press counts, not only the hover owner's: two remotes pressing on one frame are two presses,
  * each on what its own pointer is over (mark_in_box). Returns how many remotes have one (out[0..n-1]). */
 typedef struct { int chan; unsigned press, release; } MarkPtrEvent;
-static inline int mark_pointer_events(unsigned aimed, const unsigned char held[4], const unsigned char down[4],
-				      const unsigned char up[4], int cleared, unsigned char wait[4], MarkPtrEvent out[4])
+static inline int mark_pointer_events(unsigned present, unsigned aimed, const unsigned char held[4],
+				      const unsigned char down[4], const unsigned char up[4], int cleared, unsigned char wait[4],
+				      MarkPtrEvent out[4])
 {
 	int n = 0;
 	for (int i = 0; i < 4; i++) {
@@ -228,8 +232,8 @@ static inline int mark_pointer_events(unsigned aimed, const unsigned char held[4
 		if (!on && !wait[i])
 			continue;
 		const unsigned press = mark_pointer_wait(on && !cleared ? mark_pointer_press(held[i], down[i]) : 0, held[i],
-							 on, &wait[i]);
-		const unsigned release = on ? up[i] & 3u : 0;
+							 (present & (1u << i)) != 0, &wait[i]);
+		const unsigned release = on ? up[i] & 3u : (press & 2u) ? up[i] & 2u : 0;
 		if (!press && !release)
 			continue;
 		out[n].chan = i;
@@ -319,10 +323,21 @@ static inline int mark_hand_for(const MarkHand h[MARK_HANDS], int seat, int chan
 }
 
 /* The hand art's fist (PointerArt pa_pose_for): the hand holds something it took with A+B (a Players Mii). An empty
- * hand, a click, A+B over nothing and an item of A alone (the explorer's thumb) keep the pointing hand. */
+ * hand, a click, A+B over nothing (unless PointerFist: mark_hand_fist_shown) and an item of A alone (the explorer's
+ * thumb) keep the pointing hand. */
 static inline int mark_hand_fist(const MarkHand *h)
 {
 	return h && h->kind != MARK_HAND_EMPTY && h->hold == 3u;
+}
+
+/* The fist the cursor draws for a remote (Cursor::drawCursor): mark_hand_fist, and with the PointerFist setting on
+ * (fist_empty 1) also an empty hand whose A and B are both held (held: 1 A, 2 B), A+B over nothing. Off (0, the
+ * default): only a hand that carries what it took with A+B (Monty, Q12, 2026-12-10: "easy to turn on or off"). */
+static inline int mark_hand_fist_shown(const MarkHand *h, unsigned held, int fist_empty)
+{
+	if (h && h->kind != MARK_HAND_EMPTY)
+		return mark_hand_fist(h);
+	return fist_empty && (held & 3u) == 3u;
 }
 
 /* The seats changed (the auto-assignment can move a remote to another seat): each full hand moves with its remote to

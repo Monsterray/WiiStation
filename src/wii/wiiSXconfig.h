@@ -504,6 +504,7 @@ enum numMultitaps
 };
 
 extern char tabWrap;   /* TabWrap: L/R past the last tab go to the first (menu::glue::PageView::turn) */
+extern char pointerFist;   /* PointerFist: 1 = the menu pointer makes a fist for A+B over nothing too (FocusMarks.h mark_hand_fist_shown) */
 extern char cheatsSetting;   /* Cheats: 0 = no game loads its cheats (src/features/cheats/cheats_wii.c) */
 extern char officialCheats;  /* OfficialCheats: 1 = cheats may run in Official achievements mode (settings file only) */
 

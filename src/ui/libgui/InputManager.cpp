@@ -468,8 +468,10 @@ void Input::fillEvents()
 			continue;
 		u32 strip = 0;
 #ifdef HW_RVL
-		if (s >= SRC_WII && s < SRC_WUPC && ptr[s - SRC_WII].aimed)
-			strip = WPAD_BUTTON_A | WPAD_BUTTON_B;	/* an aimed remote's own A and B are its pointer's */
+		/* an aimed remote's own A and B are its pointer's, and so are they while its B waits off the screen (an A that
+		 * joins it there is a drag's, no Select; its B let go there is the pointer's Back: mark_pointer_wait) */
+		if (s >= SRC_WII && s < SRC_WUPC && (ptr[s - SRC_WII].aimed || bWait[s - SRC_WII]))
+			strip = WPAD_BUTTON_A | WPAD_BUTTON_B;
 #endif
 		char label[4];
 		int seat = -1;
@@ -489,11 +491,14 @@ void Input::fillEvents()
 	}
 #ifdef HW_RVL
 	unsigned char held[4], down[4], up[4];
+	unsigned present = 0;
 	for (int i = 0; i < 4; i++)
 	{
 		held[i] = ptr[i].held;
 		down[i] = ptr[i].down;
 		up[i] = ptr[i].up;
+		if (wiiPad[i].err == WPAD_ERR_NONE)
+			present |= 1u << i;
 	}
 	/* A clear waits for a remote to be aimed: its press then is the first one the new page could see */
 	const bool cleared = ptrClear && aimedBits;
@@ -501,7 +506,7 @@ void Input::fillEvents()
 		ptrClear = false;
 	dragClear = cleared;	/* nor a drag starts on that frame */
 	MarkPtrEvent pe[4];
-	const int n = mark_pointer_events(aimedBits, held, down, up, cleared, bWait, pe);
+	const int n = mark_pointer_events(present, aimedBits, held, down, up, cleared, bWait, pe);
 	for (int j = 0; j < n; j++)
 	{
 		const Pointer &p = ptr[pe[j].chan];	/* a remote that left the screen: where it last pointed */
@@ -510,7 +515,7 @@ void Input::fillEvents()
 		const int rk = ((pe[j].release & PTR_A) ? EV_SELECT : 0) | ((pe[j].release & PTR_B) ? EV_BACK : 0);
 #ifdef PERF_PROF   /* scripts/menu_back_real.py players_b: why a waiting pointer B ran (every B press is one) */
 		if (pk & EV_BACK)
-			SysPrintf("PB why=%s chan=%d\n", p.aimed ? "released" : "left", pe[j].chan);
+			SysPrintf("PB why=%s chan=%d\n", p.aimed ? "released" : "offscreen", pe[j].chan);	/* B let go on / off the screen */
 #endif
 		if (pk) addEvent(EV_PRESS, pk, 0, true, src, p.seat, p.x, p.y);
 		if (rk) addEvent(EV_RELEASE, rk, 0, true, src, p.seat, p.x, p.y);

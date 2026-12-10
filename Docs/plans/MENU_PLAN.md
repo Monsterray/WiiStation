@@ -150,7 +150,8 @@ pad, Wii Remote, Wii Remote with a Nunchuk or a Classic Controller plugged in, o
   and 2 digits when the Wii Menu art is on the card, else the built-in glyphs. The hand art is looked up in this
   order: `sd:/wiimenu/pointer/cursor.ash`, then `sd:/mii/cursor.ash`, then the built-in hands. The fist shows only
   while the hand carries something it took with A+B, a Players Mii (`mark_hand_fist`). A click, A+B over nothing and
-  the explorer's scroll thumb (taken with A alone) keep the pointing hand.
+  the explorer's scroll thumb (taken with A alone) keep the pointing hand; the `PointerFist` setting (Q12, off by
+  default) makes A+B over nothing a fist too.
 - Breaking the code made them fail (on the build with the join gate): the Back of a controller that had not joined
   removed, the Classic B removed, and the old early return on a shared
   page (`.runs/mbr_k1_*`, `.runs/mbr_p0_*`); for `--pb`, Back that never waits for the release (`drag_then_tap` and
@@ -421,8 +422,11 @@ How the menu reads its controllers now. The pure rules are in `src/ui/libgui/Foc
   the focus back from the D-pad. Every aimed remote presses its own target: `Cursor::updateCursor` runs each pointer
   event on what that remote's pointer is over, so two remotes on one frame are two presses.
 - **A pointer's B waits.** B is often the first button of an A+B drag. A B that goes down alone waits, and is Back on
-  the frame it is let go or its pointer leaves the screen, with no A between. If A joins it, it is a drag and no Back
-  (`mark_pointer_wait`). An A that goes down while B is held is no Select (`mark_pointer_press`).
+  the frame it is let go with no A between, on the screen or off it. The pointer leaving the screen does not end the
+  wait (Q14, Monty 2026-12-10): an A that joins it there is still a drag's, and the remote's A and B stay the
+  pointer's, not keys, while it waits. If A joins it, it is a drag and no Back (`mark_pointer_wait`); a page change or
+  a remote that disconnects drops the wait with no Back. An A that goes down while B is held is no Select
+  (`mark_pointer_press`).
 - **The framework drag, one per remote** (`Input::stepDrags`, on the focused frame). When a remote's A and B go down
   together, or its A alone (`mark_drag_buttons`), the frame says what its pointer picks up there (`Frame::dragAt`).
   The item follows that remote until one of those buttons is let go (`Frame::dragEnd` at the pointer), or goes back
@@ -433,7 +437,9 @@ How the menu reads its controllers now. The pure rules are in `src/ui/libgui/Foc
   them). `mark_hand_for` picks the hand a remote steps: the one it carries in, else its seat's, else its own when
   another remote fills that seat's hand. `stepDrags` is the only writer; the cursor and the pages read it, and nobody
   keeps a copy. When the auto-assignment moves a remote to another seat, its full hand moves with it
-  (`mark_hands_reseat`). The hand shows the fist only while it carries something taken with A+B (`mark_hand_fist`).
+  (`mark_hands_reseat`). The hand shows the fist only while it carries something taken with A+B (`mark_hand_fist`);
+  with `PointerFist` = 1 (System > Advanced > Input, "A+B Fist"; Q12, off by default) also while A and B are held over
+  nothing (`mark_hand_fist_shown`).
 - **Seats, numbers and labels** (`pad_menu_seat`, `PlugPAD.c`). A seat's player number is its place in seat order:
   port 1's seats, then port 2's (`mark_places`, `mark_player`). A plain port is one seat ("1", "2"), a multitap four
   ("1A".."2D"), a Co-Op port one per player ("P1".."P8", `mark_coop_label`). So with three Co-Op players on port 1,

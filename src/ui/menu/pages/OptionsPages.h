@@ -130,6 +130,10 @@ static const SetRow INPUT_ROWS[] =
 {
 	ROW_RADIO("SioTiming", NULL),
 	ROW_ACTION_H("USB Pad", "Test", Func_UsbPadTestAdvanced, "Shows what a USB controller sends, button by button, and logs it to usbpad.log.", NULL),	/* the USB Pad Test page (UsbPadTestFrame.cpp) */
+	/* the menu pointer's fist for A+B over nothing (Q12; the cursor reads it each frame) */
+	ROW_RADIO_H("PointerFist", NULL,
+		"On: the pointer hand makes a fist while A and B are held, even over nothing.",
+		"Off: only while it carries something it took with A+B (a Mii)."),
 #ifdef PERF_PROF
 	ROW_ACTION_H("Playground", "Open", Func_Playground, "Debug builds only: every menu widget in every state.", NULL),
 #endif

@@ -15,8 +15,8 @@
  *  - Fallback: the Homebrew Channel's hands (GPL v2), built into the program (Hand.bin).
  *
  * Poses in use: PA_POINT, and PA_GRAB (the fist) only while the hand carries something it took with A+B,
- * a Players Mii (FocusMarks.h mark_hand_fist). A click, A+B over nothing and an item taken with A alone
- * keep PA_POINT. PA_OPEN is loaded but never shown. Every hand carries its seat number on its back (pa_hand). */
+ * a Players Mii (FocusMarks.h mark_hand_fist). A click, A+B over nothing (unless the PointerFist setting:
+ * mark_hand_fist_shown) and an item taken with A alone keep PA_POINT. PA_OPEN is loaded but never shown. Every hand carries its seat number on its back (pa_hand). */
 
 #ifndef POINTERART_H
 #define POINTERART_H
@@ -73,8 +73,8 @@ void pa_font_free(PaFont *font);
  * glyphs, sized and placed like the Wii Menu's player numbers. */
 void pa_label(const PaFont *font, const PaPose *pose, const char *text, int r, int g, int b, uint8_t *rgba);
 
-/* The hand to draw: the fist while the hand holds something it took with A+B (fist: FocusMarks.h mark_hand_fist, a
- * Players Mii being carried), else the pointing hand, also for a click and for A+B over nothing. The open hand is
+/* The hand to draw: the fist while the hand holds something it took with A+B (fist: FocusMarks.h mark_hand_fist_shown, a
+ * Players Mii being carried; with PointerFist also A+B over nothing), else the pointing hand, also for a click. The open hand is
  * never used. */
 int pa_pose_for(int fist);
 /* The canvas pixel that sits on the screen point, the same for every pose (the pointing hand's

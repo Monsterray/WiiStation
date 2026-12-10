@@ -212,10 +212,11 @@ def analyze_flow(tty, flow, start):
 
 
 # The Players board (PlayersFrame.cpp) with a remote aimed at the screen. The debug build logs "PD drag" (a framework
-# drag began, InputManager.cpp), "PB why=released|left" (a waiting pointer B ran), "PM mark=" (whose focus mark the board
-# draws: 0 the pointer's only, 1 the pad's too) and every page change.
+# drag began, InputManager.cpp), "PB why=released|offscreen" (a waiting pointer B ran: let go on / off the screen),
+# "PM mark=" (whose focus mark the board draws: 0 the pointer's only, 1 the pad's too) and every page change.
 #  - A pointer B waits for the A of a drag (every page since input rework step 5, mark_pointer_wait); let go with no A it
-#    is a Back; a pointer that leaves while it waits counts as let go. Driven on the wmptr remote, whose pointer starts at
+#    is a Back. The pointer leaving the screen does not end the wait (Q14, 2026-12-10): B let go off the screen is the
+#    Back, an A that joins it off the screen is a drag's (no Back). Driven on the wmptr remote, whose pointer starts at
 #    x 320, y 191.
 #  - A pad's press, with the remote aimed, draws the pad's focus mark as well (gc kind: a pad plus a remote that points).
 # scenario: (kind, steps, the events the page must log in order: only the kinds named here are compared). A step is a pause in
@@ -226,9 +227,15 @@ PB_SCENARIOS = {
     # B and A held together are a drag: no Back. B tapped afterwards over the same spot is a Back.
     "drag_then_tap": ("wmptr", [("CL", PB_X), ("CD", PB_Y), 1.0, ("B", 1), 0.3, ("A", 1), 0.6, ("A", 0), ("B", 0), 2.0, ("B", 1), 0.15, ("B", 0), 2.0, ("CL", 0), ("CD", 0)],
                       ["PD", "PB released", "LEFT"]),
-    # B held, the pointer moves off the screen (full left): the B counts as let go, the Back runs while B is still down.
-    "leave_while_held": ("wmptr", [("CL", PB_X), ("CD", PB_Y), 1.0, ("B", 1), 0.3, ("CL", 1), 3.0, ("CL", 0), ("CD", 0), ("B", 0), 2.0],
-                         ["PB left", "LEFT"]),
+    # B held, the pointer moves off the screen (full left) and back: still no Back; then off again and B let go there:
+    # the Back (Q14: leaving the screen is no let-go; letting go off the screen is).
+    "leave_while_held": ("wmptr", [("CL", PB_X), ("CD", PB_Y), 1.0, ("B", 1), 0.3, ("CL", 1), 1.5, ("CL", PB_X), 1.5,
+                                   ("CL", 1), 1.0, ("B", 0), 2.0, ("CL", 0), ("CD", 0)],
+                         ["PB offscreen", "LEFT"]),
+    # B held, the pointer leaves the screen, A joins it there (a drag's A+B), both let go off the screen, back on: no Back
+    "join_while_off": ("wmptr", [("CL", PB_X), ("CD", PB_Y), 1.0, ("B", 1), 0.3, ("CL", 1), 1.0, ("A", 1), 0.5, ("A", 0),
+                                 ("B", 0), 1.0, ("CL", PB_X), 2.0, ("CL", 0), ("CD", 0)],
+                       []),
     # a pad's Down while the remote is aimed: the pad's mark appears (a Dolphin screenshot of it goes to the run folder)
     "pad_mark": ("gc", [1.0, ("DD", 1), 0.15, ("DD", 0), 1.0, ("TOUCH", 1), 0.3, ("TOUCH", 0), 1.0],
                  ["PM 0", "PM 1"]),
@@ -242,7 +249,7 @@ def analyze_pb(tty, scenario):
     """(ok, why): after the scenario's tour page opened, the events of the scenario's kinds happen in its order and no others."""
     want = PB_SCENARIOS[scenario][2]
     frame = PB_SCENARIOS[scenario][4] if len(PB_SCENARIOS[scenario]) > 4 else PLAYERS_FRAME
-    kinds = {w.split()[0] for w in want} | {"LEFT"}
+    kinds = {w.split()[0] for w in want} | {"LEFT", "PB"}   # a pointer Back nobody expected is always a failure
     lines = Path(tty).read_text(errors="replace").splitlines() if Path(tty).exists() else []
     got, seen_tp = [], False
     for l in lines:
