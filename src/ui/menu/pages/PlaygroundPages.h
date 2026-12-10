@@ -141,7 +141,7 @@ static const char *const PG_POPUP_LABEL[PGP_COUNT] = { "Message box", "Game Load
 static const char *const PG_POPUP_MSG[2] = { "Message", "Ask" };
 static const char *const PG_POPUP_SHOW[1] = { "Show" };
 static const char *const PG_POPUPS_HELP[PGP_COUNT][2] = {
-	{ "Message: a box with OK (at most 12 lines). Ask: a Yes / No question.", "The answer shows in the last row." },
+	{ "Message: a box with OK (at most 12 lines). Ask: a question, OK or Cancel.", "The answer shows in the last row." },
 	{ "The box after a game loads, with the longest texts it gets.", NULL },
 	{ "A message with no button that fades by itself.", NULL },
 	{ "The black notice card (an achievement note) over the page.", NULL },

@@ -109,7 +109,7 @@ static void popup(int row, int slot)
 		if (slot == 0)
 			box.setMessage("A message box with OK.\nIt holds at most 12 lines.\nOK or B closes it.");
 		else
-			st.answer = box.askMessage("A question with two answers.\nPick Yes or No: the answer shows on the page.") ? "Yes" : "No";
+			st.answer = box.askMessage("A question with two answers.\nPick OK or Cancel: the answer shows on the page.") ? "OK" : "Cancel";
 		break;
 	case PGP_LOADED:
 		box.setGameLoaded(LOADED_TEXT, NULL);
