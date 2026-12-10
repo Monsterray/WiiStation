@@ -76,6 +76,9 @@ private:
 	void loadArt();
 	Image* handImage(int color, int pose, const char* label);
 	void drawPointer(Graphics& gfx, float x, float y, float rot, int pose, int color, const char* label);
+	/* The last resort when there is no hand to draw (no art loaded, or no memory for its texture): an arrow of GX
+	 * triangles in the seat color, with the seat label on a tag below it. Needs no texture. */
+	void drawArrow(Graphics& gfx, float x, float y, float rot, int color, const char* label);
 	Component *multiHover[4];
 
 	/* One made hand: the picture, the texture it samples (MEM2, owned here) and the label on it */

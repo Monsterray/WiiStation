@@ -28,6 +28,7 @@
 #include "IPLFont.h"
 #include "Frame.h"
 #include "FocusMarks.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -89,6 +90,10 @@ void Cursor::loadArt()
 	char why[96] = "no cursor.ash in sd:/wiimenu/pointer or sd:/mii";
 
 	artTried = true;
+#ifdef POINTER_TEST_NO_ART   /* a test build only (wsx.sh build debug "<light's flags> -DPOINTER_TEST_NO_ART"): the drawn arrow */
+	SysPrintf("pointers: no hands (POINTER_TEST_NO_ART): the drawn arrow\n");
+	return;
+#endif
 	for (int k = 0; k < PA_MENU_NPATHS && !artOk; k++)
 	{
 		FILE *f = fopen(paths[k], "rb");
@@ -332,7 +337,11 @@ bool Cursor::pointerBox(const CursorEntry &entry, float box[4])
 void Cursor::drawPointer(Graphics& gfx, float x, float y, float rot, int pose, int color, const char* label)
 {
 	Image *image = handImage(color, pose, label);
-	if (!image) return;
+	if (!image)
+	{
+		drawArrow(gfx, x, y, rot, color, label);
+		return;
+	}
 	const PaPose &p = art.pose[pose];
 
 	gfx.enableBlending(true);
@@ -350,6 +359,61 @@ void Cursor::drawPointer(Graphics& gfx, float x, float y, float rot, int pose, i
 
 	image->activateImage(GX_TEXMAP0);
 	gfx.drawImage(0, 0, 0, (int)(p.w * art.scale + 0.5f), (int)(p.h * art.scale + 0.5f), 0.0, 1.0, 0.0, 1.0);
+}
+
+/* The arrow, tip at (0,0), in menu pixels: a head and a tail (two triangles), each as a white outline 2 px wide
+ * and the seat color inside it. */
+static const s8 arrowEdge[3][3][2] = {
+	{{-2, -5}, {-2, 27}, {21, 18}},
+	{{4, 20}, {12, 16}, {19, 30}}, {{4, 20}, {19, 30}, {11, 34}}
+};
+static const s8 arrowFill[3][3][2] = {
+	{{0, 0}, {0, 24}, {17, 17}},
+	{{6, 19}, {10, 17}, {16, 29}}, {{6, 19}, {16, 29}, {12, 31}}
+};
+
+void Cursor::drawArrow(Graphics& gfx, float x, float y, float rot, int color, const char* label)
+{
+	if (color < 0 || color >= MARK_COLORS) color = 0;
+	const MarkColor &mc = markColors[color];
+	const GXColor white = MC_WHITE;
+	GXColor seat = MC_WHITE;	/* the seat color (FocusMarks.h markColors) */
+	seat.r = mc.r;
+	seat.g = mc.g;
+	seat.b = mc.b;
+
+	gfx.enableBlending(true);
+	gfx.setTEV(GX_PASSCLR);
+	gfx.setDepth(-10.0f);
+	gfx.newModelView();
+	gfx.rotate(rot);
+	gfx.translateApply(x, y, 0.0f);
+	gfx.loadModelView();
+	gfx.loadOrthographic();
+	gfx.setColor(white);
+	for (int t = 0; t < 3; t++)
+		gfx.fillTriangle(arrowEdge[t][0][0], arrowEdge[t][0][1], arrowEdge[t][1][0], arrowEdge[t][1][1],
+				 arrowEdge[t][2][0], arrowEdge[t][2][1]);
+	gfx.setColor(seat);
+	for (int t = 0; t < 3; t++)
+		gfx.fillTriangle(arrowFill[t][0][0], arrowFill[t][0][1], arrowFill[t][1][0], arrowFill[t][1][1],
+				 arrowFill[t][2][0], arrowFill[t][2][1]);
+	if (!label || !label[0])
+		return;
+
+	/* The seat label on a tag in the seat color, below the arrow (where (4,40) of the arrow lands after the turn),
+	 * upright */
+	const float a = rot * (float)M_PI / 180.0f, lx = 4.0f, ly = 40.0f;
+	const int cx = (int)(x + lx * cosf(a) - ly * sinf(a)), cy = (int)(y + lx * sinf(a) + ly * cosf(a));
+	const int w = 8 + 9 * (int)strlen(label);
+	gfx.newModelView();
+	gfx.loadModelView();
+	gfx.setColor(white);
+	gfx.fillRect(cx - w / 2 - 1, cy - 9, w + 2, 18);
+	gfx.setColor(seat);
+	gfx.fillRect(cx - w / 2, cy - 8, w, 16);
+	IplFont::getInstance().drawInit(mc.dark ? MC_MARK_INK : MC_WHITE);
+	IplFont::getInstance().drawString(cx, cy, (char*)label, 0.6f, true);
 }
 
 void Cursor::drawCursor(Graphics& gfx)
