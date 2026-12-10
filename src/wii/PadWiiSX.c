@@ -208,7 +208,7 @@ int autoinput_padsweep_fast = 0;   /* "padsweep <vblank> fast": controller-GC.c'
  * 15 is Current ISO > Achievements, the list of the loaded game's set (with no game: its
  * "No achievement set" line). 16 Current ISO, 17 its ISO Info page, 19 its save-state slots. 20 Configure Input, 21..36 Customize Co-Op, 40..65 Configure
  * Buttons, 66 USB Pad Test, 67 Account, 68 Current ISO > Cheats, 69 the Value page of its first range cheat,
- * 70 Load from SD, 71 Load from SMB, 72 Load from DVD, 90 Quit (MenuContext.cpp).
+ * 70 Load from SD, 71 Load from SMB, 72 Load from DVD, 80 the Playground (debug builds), 81-88 its sub-pages, 90 Quit (MenuContext.cpp).
  * 0 leaves the menu alone.
  *
  * "menuclick <name> <n> [frame]": press one button of the Settings tabs at that menu frame

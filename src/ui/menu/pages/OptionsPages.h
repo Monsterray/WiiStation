@@ -38,6 +38,9 @@ void Func_AchievementsMode(void);	/* OptionsFrame.cpp: the cycle runs in display
 void applyVideoGamma(void);			/* src/ui/libgui/GraphicsGX.cpp */
 extern "C" void applyCopyFilter(void);	/* src/ui/libgui/GraphicsGX.cpp */
 void Func_UsbPadTestAdvanced(void);	/* UsbPadTestFrame.cpp */
+#ifdef PERF_PROF
+void Func_Playground(void);	/* PlaygroundFrame.cpp (debug builds) */
+#endif
 void pluginsEnter(void);
 void pluginsLeave(void);
 void isoInfoEnter(void);	/* the ISO Info disc band: loads the disc picture, if the pack has one */
@@ -127,6 +130,9 @@ static const SetRow INPUT_ROWS[] =
 {
 	ROW_RADIO("SioTiming", NULL),
 	ROW_ACTION_H("USB Pad", "Test", Func_UsbPadTestAdvanced, "Shows what a USB controller sends, button by button, and logs it to usbpad.log.", NULL),	/* the USB Pad Test page (UsbPadTestFrame.cpp) */
+#ifdef PERF_PROF
+	ROW_ACTION_H("Playground", "Open", Func_Playground, "Debug builds only: every menu widget in every state.", NULL),
+#endif
 };
 
 /* Advanced Graphics is one page, two columns (OptPage::columns): Dithering takes a whole line, then the
