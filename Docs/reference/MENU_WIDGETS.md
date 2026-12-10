@@ -95,7 +95,7 @@ A PageView row is a label at `STD_LABEL_EDGE` and controls in the control column
 
 | Row kind | Purpose | Where it is used | Use it for |
 |---|---|---|---|
-| Toggle (`ROW_TOGGLE`) | One button that shows its value; a press flips it | No shipped page today (the Playground only) | An on/off setting with one name |
+| Toggle (`ROW_TOGGLE`) | Its two names as touching segments, the current one lit; a press flips it. It looks like a two-value Choice | No shipped page today (the Playground only) | An on/off setting |
 | Choice (`ROW_CHOICE`) | Every value at once, the current one lit | Settings tabs; Options pages (radio rows) | 2 to 4 values that each fit |
 | Flags (`ROW_BUTTONS`, toggle marks) | Separate buttons, each lit when on | Settings rows whose buttons are each their own setting | Settings that are on or off on their own |
 | Cycle (`ROW_CYCLE`) | One button with arrows; steps and wraps | Settings tabs and Options pages (`SEG_CYCLE*`) | More values than a Choice holds |
@@ -180,5 +180,7 @@ The Playground made these visible. None is fixed yet.
    width keeps them apart.
 7. **`LABEL_LEFT` and `LABEL_SCROLL` are unused.** Only `LABEL_SCROLLONFOCUS` (list rows) and
    `LABEL_CENTER` are used.
-8. **The loading bar moves the focus.** After `LoadingBar::close`, the page's focus is back on its
+8. **`ROW_TOGGLE`'s comment is stale.** `MenuEngine.h` says "one button reading names[value]"; the
+   standard layout (`MenuEngine.cpp`, "Toggle = its names as segments") draws two segments.
+9. **The loading bar moves the focus.** After `LoadingBar::close`, the page's focus is back on its
    first button (the walk shows it). After a message box, the focus stays on the button that opened it.
