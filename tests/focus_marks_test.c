@@ -1,5 +1,6 @@
-/* Host test of the menu's per-controller marker table (src/ui/libgui/FocusMarks.h): the player
- * number and label of a seat, the colors, and Turn.   focus_marks_test        exit status = failed checks */
+/* Host test of the menu's per-controller input table (src/ui/libgui/FocusMarks.h): the player number,
+ * label and color of a seat (each pointer's hand), Turn, which remotes draw a pointer, and the Players
+ * board's drags.   focus_marks_test        exit status = failed checks */
 #include "../src/ui/libgui/FocusMarks.h"
 
 #include <stdio.h>
@@ -71,6 +72,47 @@ int main(void)
 		CHECK(mark_turn(0, 0, 0, &k) == 0 && k == 0);		/* nothing pressed */
 		CHECK(mark_turn(1, 0, 1, &k) == 0 && k == 0);		/* a page key and a row the other way: neither */
 		CHECK(mark_turn(0, 1, 1, &k) == 1 && k == 0);		/* the same way from both: the page (not the tab) */
+	}
+
+	/* The remote that runs the page: the first one aimed at the screen */
+	CHECK(mark_pointer_chan(0) == -1);
+	CHECK(mark_pointer_chan(1) == 0);
+	CHECK(mark_pointer_chan(0xf) == 0);	/* four aimed: remote 1 */
+	CHECK(mark_pointer_chan(0xc) == 2);	/* 1 and 2 not aimed: remote 3 */
+	CHECK(mark_pointer_chan(0x8) == 3);
+
+	/* Which remotes draw a pointer (2026-12-09): one everywhere (the first aimed), every aimed one on the Players board
+	 * (a pointer each), so each person sees where to put their Mii */
+	CHECK(mark_pointers(0, 0) == 0 && mark_pointers(0, 1) == 0);
+	CHECK(mark_pointers(0xf, 0) == 0x1);		/* four aimed, an ordinary page: one hand */
+	CHECK(mark_pointers(0xa, 0) == 0x2);		/* remotes 2 and 4: remote 2's */
+	CHECK(mark_pointers(0xf, 1) == 0xf);		/* the Players board: four hands */
+	CHECK(mark_pointers(0xa, 1) == 0xa);		/* remotes 2 and 4: both */
+	CHECK(mark_pointers(0xf0, 1) == 0);		/* no channel past the fourth */
+	for (unsigned a = 0; a < 16; a++) {
+		unsigned one = mark_pointers(a, 0), each = mark_pointers(a, 1);
+		CHECK((one & (one - 1)) == 0);		/* never two hands on an ordinary page */
+		CHECK((one & ~each) == 0);		/* the page's own remote has a hand in both */
+		CHECK(each == a);
+	}
+
+	/* The Players board's drags, one per remote, at the same time (A+B held on a Mii; let go drops it) */
+	{
+		int hand[4] = { -1, -1, -1, -1 }, mii = 99;
+		CHECK(mark_drag_step(hand, 0, 1, 0, 5, &mii) == MARK_DRAG_NONE && mii == -1);	/* A+B not held */
+		CHECK(mark_drag_step(hand, 0, 1, 1, -1, &mii) == MARK_DRAG_NONE);		/* held over nothing */
+		CHECK(mark_drag_step(hand, 0, 0, 1, 5, &mii) == MARK_DRAG_NONE);		/* not aimed */
+		CHECK(mark_drag_step(hand, 0, 1, 1, 5, &mii) == MARK_DRAG_TAKE && mii == 5 && hand[0] == 5);
+		CHECK(mark_drag_step(hand, 1, 1, 1, 5, &mii) == MARK_DRAG_NONE && hand[1] == -1);	/* player 2 cannot take player 1's Mii */
+		CHECK(mark_drag_step(hand, 1, 1, 1, 7, &mii) == MARK_DRAG_TAKE && hand[1] == 7);	/* ...but its own, at the same time */
+		CHECK(mark_drag_step(hand, 0, 1, 1, 7, &mii) == MARK_DRAG_NONE && hand[0] == 5);	/* still holding: no swap */
+		CHECK(mark_drag_step(hand, 1, 1, 0, 7, &mii) == MARK_DRAG_DROP && mii == 7 && hand[1] == -1);	/* player 2 lets go */
+		CHECK(hand[0] == 5);								/* player 1 still holds theirs */
+		CHECK(mark_drag_step(hand, 0, 0, 1, -1, &mii) == MARK_DRAG_LOST && mii == 5 && hand[0] == -1);	/* off screen: back */
+		CHECK(mark_drag_step(hand, 2, 1, 1, 5, &mii) == MARK_DRAG_TAKE && hand[2] == 5);	/* free again: anyone takes it */
+		CHECK(mark_drag_step(hand, 3, 1, 1, 9, &mii) == MARK_DRAG_TAKE);
+		CHECK(mark_drag_step(hand, 3, 1, 0, -1, &mii) == MARK_DRAG_DROP && mii == 9);
+		CHECK(mark_drag_step(hand, 4, 1, 1, 1, &mii) == MARK_DRAG_NONE && mark_drag_step(hand, -1, 1, 1, 1, &mii) == MARK_DRAG_NONE);
 	}
 
 	printf("focus_marks: %d checks, %d failed\n", checks, failed);

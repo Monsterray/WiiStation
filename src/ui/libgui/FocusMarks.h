@@ -1,6 +1,7 @@
 /* FocusMarks.h - the pure part of the menu's per-controller input: the player colors and the seat
  * arithmetic the pointers show (each hand in its seat color with its seat number, Cursor::drawCursor;
- * the corner tiles per controller are gone since 2026-12-09), the focus carry and Turn. No libogc in
+ * the corner tiles per controller are gone since 2026-12-09), the focus carry, Turn, which remotes
+ * draw a pointer and the Players board's drags. No libogc in
  * here, so a host test can run it (C and C++). The seat lookup is pad_menu_seat (PlugPAD.c).
  *
  * Player number = the seat's place in seat order 1A,1B,1C,1D,2A,2B,2C,2D, where a port that is
@@ -67,6 +68,54 @@ static inline int mark_turn(int key_prev, int key_next, int row_dir, int *by_key
 	const int dir = prev == next ? 0 : prev ? -1 : 1;
 	*by_key = dir != 0 && row_dir == 0;
 	return dir;
+}
+
+/* The Wii Remote whose pointer runs the page: the first channel aimed at the screen (aimed: bit n = channel n). -1
+ * none. */
+static inline int mark_pointer_chan(unsigned aimed)
+{
+	for (int i = 0; i < 4; i++)
+		if (aimed & (1u << i))
+			return i;
+	return -1;
+}
+
+/* Which remotes draw a pointer (bit n = channel n). each: the page gives every aimed remote its own (the Players board:
+ * each person sees where to put their Mii); else only mark_pointer_chan's, and the other remotes keep their D-pad
+ * focus. Each pointer shows its remote's seat number on the back of the hand. Not wired in yet: the menu input
+ * rework's pointer table will use it. */
+static inline unsigned mark_pointers(unsigned aimed, int each)
+{
+	const int first = mark_pointer_chan(aimed);
+	if (each)
+		return aimed & 0xfu;
+	return first < 0 ? 0u : 1u << first;
+}
+
+/* One remote's drag on a page with a pointer each (the Players board), one frame. hand[4]: the Mii in each remote's hand
+ * (-1 none). ch: this remote; aimed: its pointer is on screen; ab: A and B both held; under: the Mii under its pointer
+ * (-1 none). A Mii in another remote's hand cannot be taken, so two players never hold one Mii. *mii: the Mii taken,
+ * dropped or lost. Returns MARK_DRAG_NONE, MARK_DRAG_TAKE (picked up), MARK_DRAG_DROP (let go: the caller puts it where
+ * the pointer is) or MARK_DRAG_LOST (the pointer left the screen: the Mii goes back). Not wired in yet (the rework's
+ * framework drag). */
+enum { MARK_DRAG_NONE = 0, MARK_DRAG_TAKE, MARK_DRAG_DROP, MARK_DRAG_LOST };
+static inline int mark_drag_step(int hand[4], int ch, int aimed, int ab, int under, int *mii)
+{
+	*mii = -1;
+	if (ch < 0 || ch > 3)
+		return MARK_DRAG_NONE;
+	if (hand[ch] >= 0 && (!aimed || !ab)) {
+		*mii = hand[ch];
+		hand[ch] = -1;
+		return aimed ? MARK_DRAG_DROP : MARK_DRAG_LOST;
+	}
+	if (hand[ch] >= 0 || !aimed || !ab || under < 0)
+		return MARK_DRAG_NONE;
+	for (int i = 0; i < 4; i++)
+		if (i != ch && hand[i] == under)
+			return MARK_DRAG_NONE;
+	hand[ch] = *mii = under;
+	return MARK_DRAG_TAKE;
 }
 
 #endif
