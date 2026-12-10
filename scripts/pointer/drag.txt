@@ -1,0 +1,13 @@
+# dsu_pointer steps: a drag. Remote 1 opens Players, holds A+B on the first Mii coin (the hand
+# turns to the fist and picks the coin up), carries it to port 1's seat and lets go (the Mii sits).
+# wsx.sh menu NAME --dol DOL --pointer scripts/pointer/drag.txt --secs 30
+17 aim=415,242
++1.5 press A
++2.5 aim=50,306
++0.6 hold A+B
++0.5 move=80,270
++0.3 move=115,225
++0.3 move=150,185
++0.3 move=175,155
++1.0 release
++1.5 aim=600,120
