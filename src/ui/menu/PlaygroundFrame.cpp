@@ -204,7 +204,6 @@ enum {
 	ED_LABELS = ED_LBL_OPT + PG_OPT_CAPTION_COUNT
 };
 static const int LIVE_COL[3] = { PGS_NORMAL, PGS_LIT, PGS_INACTIVE };
-static const int STYLE_OF[PG_STYLE_ROWS] = { BTN_DEFAULT, BTN_A_NRM, BTN_A_SEL, BTN_STD, BTN_STD, BTN_STD };
 static menu::glue::Editor *editor;
 static menu::Button *pinned[PG_STYLE_ROWS][2];		/* the Focused and Lit + Focused samples */
 static char labelText[] = "Label";
@@ -221,11 +220,11 @@ static char edTitle[32];
 static GXColor coopColors[5] = { MC_BTN_FOCUS_TINT, MC_COOP_UNLIT, MC_COOP_UNLIT, MC_WHITE, MC_MID_GRAY };
 static GXColor fadedColors[5] = { MC_WHITE, MC_BTN_FADED, MC_WHITE, MC_WHITE, MC_WHITE };
 
-/* STANDARD's other looks: row 4 the plain (action) art, row 5 the plain art with a cycle's arrows */
+/* The row's look: the select art, the plain (action) art, or the plain art with a cycle's arrows */
 static void styleLook(menu::Button *b, int row)
 {
-	b->setPlain(row >= 4);
-	b->setArrows(row == 5);
+	b->setPlain(row != PG_LOOK_SELECT);
+	b->setArrows(row == PG_LOOK_ARROWS);
 }
 
 /* A press on a live style button flips its lit state, so each style's lit look can be seen focused too. */
@@ -243,19 +242,18 @@ static void editorMake(menu::Frame *f)
 	editor = new menu::glue::Editor(f, ED_BUTTONS, ED_LABELS, editorClick, NULL, pgBack);
 	for (int r = 0; r < PG_STYLE_ROWS; r++)
 	{
-		char **text = r == 5 ? &cyclePtr : &labelPtr;
+		char **text = r == PG_LOOK_ARROWS ? &cyclePtr : &labelPtr;
 		for (int k = 0; k < 3; k++)
 		{
 			const FreeRect fr = pgStyleRect(r, LIVE_COL[k]);
-			styleLook(editor->add(r * 3 + k, STYLE_OF[r], text, fr.x, fr.y, fr.w, fr.h), r);
+			styleLook(editor->add(r * 3 + k, BTN_STD, text, fr.x, fr.y, fr.w, fr.h), r);
 		}
 		for (int k = 0; k < 2; k++)
 		{
 			/* a sample, not a control: added to the frame only, so no focus link or pointer box reaches it; its focus is
 			 * set here and nothing takes it (the focus clears only the buttons it gave focus to) */
 			const FreeRect fr = pgStyleRect(r, k ? PGS_LIT_FOCUSED : PGS_FOCUSED);
-			menu::Button *b = new menu::Button(STYLE_OF[r], text, fr.x, fr.y, fr.w, fr.h);
-			b->setBounds(fr.x, fr.y, fr.w, fr.h);	/* style A makes itself 56 high */
+			menu::Button *b = new menu::Button(BTN_STD, text, fr.x, fr.y, fr.w, fr.h);
 			styleLook(b, r);
 			b->setActive(true);
 			b->setSelected(k == 1);
@@ -301,8 +299,7 @@ static void editorMake(menu::Frame *f)
 			b->setLabelScissor(8);
 			break;
 		case PGO_COOP:
-			b->setStyle(BTN_A_SEL);
-			b->setBounds(o.r.x, o.r.y, o.r.w, o.r.h);
+			b->setPlain(false);		/* Co-Op's buttons have the select art */
 			b->setButtonColors(coopColors);
 			break;
 		case PGO_FADED:

@@ -248,13 +248,12 @@ static inline bool buildPlaygroundPage(int sub, const PgState &s, PgBuilt &o)
 
 /* ---- The Editor sub-pages: buttons at their own rectangles (pages/FreePages.h's FreeRect) ---- */
 
-/* Button Styles: a grid of the four styles (and STANDARD's two looks) by the five states. The Focused and Lit + Focused
- * columns are samples pinned in focus; the rest are live buttons. */
-enum { PG_STYLE_ROWS = 6, PG_STYLE_COLS = 5 };
+/* Button Styles: the one button style's three looks (selectable, plain, arrows) by the five states. The Focused and
+ * Lit + Focused columns are samples pinned in focus; the rest are live buttons. */
+enum { PG_STYLE_ROWS = 3, PG_STYLE_COLS = 5 };
 enum { PGS_NORMAL, PGS_FOCUSED, PGS_LIT, PGS_LIT_FOCUSED, PGS_INACTIVE };
-static const char *const PG_STYLE_NAMES[PG_STYLE_ROWS] = {
-	"DEFAULT", "STYLEA_NORMAL", "STYLEA_SELECT", "STANDARD", "STANDARD plain", "STANDARD arrows"
-};
+enum { PG_LOOK_SELECT, PG_LOOK_PLAIN, PG_LOOK_ARROWS };	/* the rows */
+static const char *const PG_STYLE_NAMES[PG_STYLE_ROWS] = { "STANDARD", "STANDARD plain", "STANDARD arrows" };
 static const char *const PG_STATE_NAMES[PG_STYLE_COLS] = { "Normal", "Focused", "Lit", "Lit + Focused", "Inactive" };
 #define PG_STYLE_X0		160.0f
 #define PG_STYLE_DX		 92.0f
