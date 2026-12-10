@@ -34,10 +34,9 @@ public:
 	Frame* getCurrentFrame();
 	void setCurrentFrame(Frame* frame);
 	/* The remote that owns the hover (a source, SRC_WII + channel; -1 none aimed; Input::pointerOwner, the rule is
-	 * mark_hover_owner): the Cursor runs its pointer. The A and B of every aimed remote are the Cursor's (a press
-	 * makes its remote the owner), so updateFocus leaves them to it. Every other controller presses the focus. */
+	 * mark_hover_owner): its pointer moves the focus (hover). updateFocus runs the key events (Input::event); the
+	 * pointer events (every aimed remote's A and B) are the Cursor's. */
 	void setPointer(int source);
-	int pointerSource() const { return pointerSrc; }
 	/* The owner's pointer is over button (NULL: over none). take (mark_hover_takes): the focus goes to that button. A
 	 * hidden focus is shown then. False when it cannot (a page change is pending). */
 	bool hover(Component* button, bool take);
@@ -46,15 +45,15 @@ public:
 	bool padFocusShown() const { return padShown; }
 	/* The component that has the one focus (NULL none), lit or not */
 	Component* focused() const { return primaryFocusOwner; }
-	void clearInputData();
 	void clearPrimaryFocus();
 	void setFreezeAction(bool freezeAction);
 	/* A list calls this every frame it is on screen: Up and Down held then repeat (menu/MenuEngine.h
 	 * has the timing). Cleared after each updateFocus. */
 	void setListRepeat(bool on) { listRepeat = on; }
-	/* Runs a press on target: the focused button, or the one under the Wii pointer; NULL means
-	 * the frame itself. While it runs, actionIsBack() and actionTarget() say what was pressed. */
-	Component* pressOn(Component* target, int direction, int buttons, int source = -1);
+	/* Runs a press on target: the focused button, or the one under a remote's pointer; NULL means
+	 * the frame itself. While it runs, actionIsBack() and actionTarget() say what was pressed.
+	 * at: a pointer's press (or the owner's hover, buttons 0), where that remote points; NULL a key's. */
+	Component* pressOn(Component* target, int direction, int buttons, int source = -1, const float *at = NULL);
 	/* The controllers the menu reads, each a "source" (one device on one channel). They all drive one focus. */
 	enum { SRC_GC = 0, SRC_WII = 4, SRC_WUPC = 8, SRC_HID = 12, SRC_DRC = 16, NUM_SRC = 17 };
 	/* One source as the menu reads it now: its held keys (cur) with the left stick folded into the
@@ -105,8 +104,11 @@ public:
 	 * highlight; Button::draw reads getFocus.) */
 	static int seatOf(int source, char label[4]);
 	bool actionIsBack() const;
-	/* The press running is the pointer's (a pointing remote's A or B), not a pad's */
-	bool actionIsPointer() const { return actionSrc >= 0 && actionSrc == pointerSrc; }
+	/* The press running is a pointer's (an aimed remote's A or B, or the owner's hover), not a key's; actionPoint:
+	 * where that remote points (each remote's own: two remotes pressing on one frame are two presses) */
+	bool actionIsPointer() const { return actionPtr; }
+	int actionSource() const { return actionSrc; }	/* the controller of the press running (SRC_*), -1 none */
+	void actionPoint(int *x, int *y) const { *x = (int)actionX; *y = (int)actionY; }
 	Component* actionTarget() const;
 	/* The button the next frame switch gives focus to. MenuContext sets it on a Back. */
 	void setReturnFocus(Component* component);
@@ -139,9 +141,9 @@ private:
 	bool hoverOn;			/* the owner's pointer is over the focused button */
 	bool pressedSinceOpen;		/* a controller pressed since the menu opened */
 	void showFocus();		/* lights or hides the focus: shown, and with a remote aimed only under its pointer or after a key */
-	bool pressed, frameSwitch, clearInput, freezeAction;
-	int buttonsPressed, previousButtonsPressed;
-	u32 prevKeys[NUM_SRC];			/* each source's keys last frame */
+	bool frameSwitch, freezeAction;
+	bool actionPtr;			/* the press running is a pointer's, at (actionX, actionY) */
+	float actionX, actionY;
 	u32 pageHeld[NUM_SRC];			/* each source's page keys last frame (prev, next, sort) */
 	int turnNow;
 	bool turnKey;					/* turnNow came from the page keys only (not pressTurn) */

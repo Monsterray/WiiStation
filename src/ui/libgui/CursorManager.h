@@ -30,9 +30,10 @@ namespace menu {
 class Cursor
 {
 public:
+	/* Once a frame, after Input::refreshInput: the hover owner's pointer moves the focus, and every pointer press
+	 * (Input's pointer events) runs on what that remote points at */
 	void updateCursor();
 	void drawCursor(Graphics& gfx);
-	void setCursorFocus(Component* component);
 	void addComponent(Frame* frame, Component* component, float x1, float x2, float y1, float y2);
 	void removeComponent(Frame* frame, Component* component);
 	/* Sets the box of a component that is not a Button, the only kind that keeps one here. A
@@ -40,7 +41,6 @@ public:
 	void moveComponent(Frame* frame, Component* component, float x1, float x2, float y1, float y2);
 	void setCurrentFrame(Frame* frame);
 	Frame* getCurrentFrame();
-	void clearInputData();
 	void clearCursorFocus();
 	void setFreezeAction(bool freezeAction);
 	static Cursor& getInstance()
@@ -63,6 +63,7 @@ private:
 	/* The box the pointer can hit: false when the component is hidden or, for a Button,
 	 * inactive. A Button gives its current box; anything else gives the stored one. */
 	bool pointerBox(const CursorEntry &entry, float box[4]);
+	void hoverOn(Component* component, int source, const float at[2]);
 	/* The pointer hands (PointerArt.h): the Wii Menu's own when HBC saved its cursor.ash (PA_MENU_PATHS:
 	 * sd:/wiimenu/pointer, then the old sd:/mii), else the built-in ones. The art is read on the first
 	 * draw (the SD card is mounted by then). A hand is made the first time it is drawn, and kept: pose x
@@ -92,10 +93,9 @@ private:
 	HandSlot hands[MARK_COLORS][PA_POSES][2];
 	Component *hoverOverComponent;	/* a component that is no Button, lit while the pointer is on it */
 	Component *lastHit;		/* the Button under the owner's pointer last frame (mark_hover_takes) */
-	bool frameSwitch, clearInput, freezeAction;
+	bool frameSwitch, freezeAction;
 	bool hidden;			/* clearCursorFocus: no hands until the next updateCursor */
-	bool hitButton;			/* this frame's pointer is on a Button */
-	int buttonsPressed, activeChan;	/* buttonsPressed: the owner's presses this frame (mark_pointer_press); activeChan: the owner */
+	bool hitButton;			/* this frame's owner's pointer is on a Button */
 };
 
 } //namespace menu 

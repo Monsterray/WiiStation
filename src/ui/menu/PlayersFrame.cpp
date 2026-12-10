@@ -170,9 +170,10 @@ class PlayersBoard : public menu::glue::Board
 public:
 	PlayersBoard() { pendingTurn = 0; memset(img, 0, sizeof img); memset(serial, 0, sizeof serial); memset(imgSrc, 0, sizeof imgSrc); reset(); }
 	~PlayersBoard() { for (int i = 0; i < PLAYERS_MAX; i++) delete img[i]; }
-	void reset() { page = 0; focus = 0; onCards = false; onEdit = false; card = 0; held = -1; dragging = false; pointer = false; backPending = false; ptrChan = -1; coop = -1; checked = false; editKey[0] = 0; editRow = 0; }
+	void reset() { page = 0; focus = 0; onCards = false; onEdit = false; card = 0; held = -1; dragging = false; pointer = false; backPending = false; backChan = 0; ptrChan = -1; coop = -1; checked = false; editKey[0] = 0; editRow = 0; }
 	menu::Component *updateFocus(int direction, int buttonsPressed);
 	void turn(int dir) { pendingTurn = dir; }   /* the page turns when the board paints (not while a Mii's settings show) */
+	void input(const menu::Input &in);
 
 private:
 	void paint(menu::Graphics &gfx);
@@ -184,6 +185,7 @@ private:
 	int coop;                        /* the port whose Co-Op players are shown, -1 the ports */
 	bool onCards, onEdit, dragging, pointer;
 	bool backPending;             /* a pointer B went down over a coin or card: a Back unless A joins it as a drag before B is let go */
+	int backChan;                    /* the remote whose B waits (backPending) */
 	int ptrChan;                     /* the remote the pointer is, -1 none */
 	char editKey[PLAYERS_KEY];       /* the Mii whose player settings show, "" the board */
 	int editRow;                     /* the settings' focus: 0 the account, 1 Official */
@@ -207,7 +209,7 @@ private:
 	void leaveCoop() { card = coop == 1 && padType[0] == PADTYPE_MULTITAP ? 4 : coop; coop = -1; }
 	void drawCoin(menu::Graphics &gfx, int i, int x, int y, int size, u8 alpha);
 	void drawCard(menu::Graphics &gfx, int c);
-	void readPointer();
+	void pressPoint(int *x, int *y) const;   /* where a press points: a pointer's own, else the hover owner's pointer */
 	void turnPage(int d) { int p = page + d; if (p >= 0 && p < pages()) { page = p; focus = 0; } }
 	bool editAt(int x, int y) const { int dx = x - EDIT_X, dy = y - EDIT_Y; return players_count() > 0 && dx * dx + dy * dy <= (EDIT_R + 4) * (EDIT_R + 4); }
 	void openEdit(int mii);
@@ -449,24 +451,28 @@ void PlayersBoard::drawCard(menu::Graphics &gfx, int c)
 	}
 }
 
-/* The pointer this frame: where, and A+B held to drag. */
-void PlayersBoard::readPointer()
+/* The input step (PlayersFrame::input), before the board is drawn: the hover owner's pointer (where, and A+B held to
+ * drag), and a pointer B that waits for the A of a drag. */
+void PlayersBoard::input(const menu::Input &in)
 {
-	const menu::Input &in = menu::Input::getInstance();
-	const int src = menu::Focus::getInstance().pointerSource();   /* the remote that owns the hover (mark_hover_owner) */
-	ptrChan = src >= menu::Focus::SRC_WII && src < menu::Focus::SRC_WII + 4 ? src - menu::Focus::SRC_WII : -1;
+	layout();
+	ptrChan = in.pointerOwner();   /* the remote that owns the hover (mark_hover_owner) */
 	pointer = ptrChan >= 0;
 	const unsigned btns = pointer ? in.pointer(ptrChan).held : 0;
-	/* B over a coin or card waits for the A of a drag (A+B held, rarely on one frame); let go with no A it was a Back.
-	 * A pointer that left the screen counts as let go. */
-	if (backPending && (btns & menu::Input::PTR_A))
-		backPending = false;
-	else if (backPending && !(btns & menu::Input::PTR_B)) {
+	/* B over a coin or card waits for the A of a drag (A+B held, rarely on one frame) on the remote that pressed it; let
+	 * go with no A it was a Back. That pointer leaving the screen counts as let go. */
+	if (backPending) {
+		const menu::Input::Pointer &bp = in.pointer(backChan);
+		const unsigned bb = bp.aimed ? bp.held : 0;
+		if (bb & menu::Input::PTR_A)
+			backPending = false;
+		else if (!(bb & menu::Input::PTR_B)) {
 #ifdef PERF_PROF   /* scripts/menu_back_real.py players_b: why the waiting B ran */
-		SysPrintf("PB why=%s\n", pointer ? "released" : "left");
+			SysPrintf("PB why=%s\n", bp.aimed ? "released" : "left");
 #endif
-		backPending = false;
-		pointerBack();
+			backPending = false;
+			pointerBack();
+		}
 	}
 	if (!pointer) {
 		dragging = false;
@@ -564,9 +570,11 @@ menu::Component *PlayersBoard::updateEdit(int direction, bool a, bool b)
 		editKey[0] = 0;
 		return this;
 	}
-	if (pointer)
-		editRow = EDIT_ACCOUNT.in(px, py) ? 0 : EDIT_OFFICIAL.in(px, py) ? 1 : -1;
-	else if (direction == menu::Focus::DIRECTION_UP)
+	if (pointer || menu::Focus::getInstance().actionIsPointer()) {
+		int x, y;
+		pressPoint(&x, &y);
+		editRow = EDIT_ACCOUNT.in(x, y) ? 0 : EDIT_OFFICIAL.in(x, y) ? 1 : -1;
+	} else if (direction == menu::Focus::DIRECTION_UP)
 		editRow = 0;
 	else if (direction == menu::Focus::DIRECTION_DOWN)
 		editRow = 1;
@@ -584,7 +592,6 @@ menu::Component *PlayersBoard::updateEdit(int direction, bool a, bool b)
 void PlayersBoard::paint(menu::Graphics &gfx)
 {
 	layout();
-	readPointer();
 #ifdef PERF_PROF   /* whose focus mark the board draws, when it changes: 0 the pointer's only, 1 the pad's too, 2 no remote aimed (scripts/menu_back_real.py --pb) */
 	{
 		static int lastMark = -1;
@@ -711,6 +718,16 @@ void PlayersBoard::pointerBack()
 	else Func_ReturnFromPlayers();
 }
 
+void PlayersBoard::pressPoint(int *x, int *y) const
+{
+	if (menu::Focus::getInstance().actionIsPointer())
+		menu::Focus::getInstance().actionPoint(x, y);
+	else {
+		*x = px;
+		*y = py;
+	}
+}
+
 /* Presses, from the pointer (direction 0) and from the pads. Always this: B never falls
  * through to the frame unless it means Back. */
 menu::Component *PlayersBoard::updateFocus(int direction, int buttonsPressed)
@@ -720,21 +737,26 @@ menu::Component *PlayersBoard::updateFocus(int direction, int buttonsPressed)
 	if (editKey[0])
 		return updateEdit(direction, a, b);
 
-	if (menu::Focus::getInstance().actionIsPointer() && ptrChan >= 0) {   /* the pointing remote's own press, not a pad's */
-		const bool aHeld = (menu::Input::getInstance().pointer(ptrChan).held & menu::Input::PTR_A) != 0;
-		int k = coinAt(px, py), c = cardAt(px, py);
-		if (b && !aHeld && !dragging) {   /* B anywhere: put back, leave Co-Op, Back */
+	const menu::Focus &fm = menu::Focus::getInstance();
+	if (fm.actionIsPointer()) {   /* a pointer's own press (each remote's, where it points), not a key's */
+		int x, y;
+		fm.actionPoint(&x, &y);
+		int k = coinAt(x, y), c = cardAt(x, y);
+		if (b && !dragging) {   /* B anywhere: put back, leave Co-Op, Back (a pointer's B with A held is no press) */
 			/* A drag is A+B held on a Mii, and the two rarely land on one frame: over a coin or
-			 * card the B waits (readPointer) to see whether the A follows. Over empty space it goes at once. */
+			 * card the B waits (input) to see whether that remote's A follows. Over empty space it goes at once. */
 #ifdef PERF_PROF
-			SysPrintf("PW at=%d,%d coin=%d card=%d\n", px, py, k, c);   /* where a pointer B went down */
+			SysPrintf("PW at=%d,%d coin=%d card=%d\n", x, y, k, c);   /* where a pointer B went down */
 #endif
-			if (k >= 0 || c >= 0) backPending = true;
+			if (k >= 0 || c >= 0) {
+				backPending = true;
+				backChan = (fm.actionSource() - menu::Focus::SRC_WII) & 3;
+			}
 			else pointerBack();
 		} else if (a && !b) {
-			int o = officialAt(px, py);
+			int o = officialAt(x, y);
 			if (o >= 0 && held < 0) snprintf(playersOfficial, sizeof playersOfficial, "%s", playerSeat[seats[o]]);   /* one is on */
-			else if (editAt(px, py) && held >= 0) openEdit(held);
+			else if (editAt(x, y) && held >= 0) openEdit(held);
 			else if (c >= 0 && isGroup(seats[c])) openCoop(seats[c]);
 			else if (k >= 0 && held < 0) { held = page * PER_PAGE + k; onCards = true; card = 0; }   /* click, then click a seat */
 			else if (c >= 0 && held >= 0) { seatOn(c, held); held = -1; onCards = false; }
@@ -826,6 +848,12 @@ void PlayersFrame::activateSubmenu(int submenu)
 }
 
 void PlayersFrame::turn(int dir) { board->turn(dir); }
+
+void PlayersFrame::input(const menu::Input &in)
+{
+	if (isVisible())
+		board->input(in);
+}
 
 void PlayersFrame::drawChildren(menu::Graphics &gfx)
 {

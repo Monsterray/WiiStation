@@ -141,6 +141,9 @@ void Gui::draw()
 		if (Frame *f = Focus::getInstance().getCurrentFrame())
 			f->turn(dir);
 	Input::getInstance().assignControllers();
+	/* The pages' own input steps (Frame::input), before anything is drawn */
+	for (FrameList::const_iterator it = frameList.begin(); it != frameList.end(); ++it)
+		(*it)->input(Input::getInstance());
 	//Update time??
 
 #ifdef WII

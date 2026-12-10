@@ -147,6 +147,51 @@ static inline unsigned mark_pointer_press(unsigned held, unsigned down)
 	return r;
 }
 
+/* Input events (input rework step 4): Input::refreshInput turns each frame's controllers into press and release events
+ * that carry the controller and its seat; the focus, the cursor and the pages' input steps read only those. */
+
+/* A controller's keys that went down this frame (its keys now: cur, last frame: prev), less strip (an aimed remote's
+ * own A and B: pointer presses, never key presses). For the keys let go, swap cur and prev. *dir: the one D-pad
+ * direction among them (mask: its D-pad bits; two at once are none): 0 none, 1 left, 2 right, 3 down, 4 up (as
+ * Focus::DIRECTION_*). 0: no event. */
+static inline unsigned mark_key_edge(unsigned cur, unsigned prev, unsigned strip, unsigned mask, unsigned left,
+				     unsigned right, unsigned down, unsigned up, int *dir)
+{
+	const unsigned d = cur & ~prev & ~strip, m = d & mask;
+	*dir = !m ? 0 : m == left ? 1 : m == right ? 2 : m == down ? 3 : m == up ? 4 : 0;
+	return d;
+}
+
+/* One frame's pointer events, in channel order: for each aimed remote (bit n of aimed) its A and B pressed
+ * (mark_pointer_press; none when cleared: the first frame after the menu's input was cleared, a page change, so a
+ * button held across it is no press on the new page) and let go. held, down, up: each remote's A / B (1 A, 2 B).
+ * Every aimed remote's press counts, not only the hover owner's: two remotes pressing on one frame are two presses,
+ * each on what its own pointer is over (mark_in_box). Returns how many remotes have one (out[0..n-1]). */
+typedef struct { int chan; unsigned press, release; } MarkPtrEvent;
+static inline int mark_pointer_events(unsigned aimed, const unsigned char held[4], const unsigned char down[4],
+				      const unsigned char up[4], int cleared, MarkPtrEvent out[4])
+{
+	int n = 0;
+	for (int i = 0; i < 4; i++) {
+		if (!(aimed & (1u << i)))
+			continue;
+		const unsigned press = cleared ? 0 : mark_pointer_press(held[i], down[i]), release = up[i] & 3u;
+		if (!press && !release)
+			continue;
+		out[n].chan = i;
+		out[n].press = press;
+		out[n].release = release;
+		n++;
+	}
+	return n;
+}
+
+/* The cursor's hit test: (x, y) strictly inside a box (x0, x1, y0, y1) */
+static inline int mark_in_box(const float box[4], float x, float y)
+{
+	return x > box[0] && x < box[1] && y > box[2] && y < box[3];
+}
+
 /* A remote's pointer x on the menu. libogc gives 0..640 (WPAD_SetVRes); a 16:9 menu (wide) is 848 units wide from -104,
  * so the same aim lands on the same spot of the picture. The menu's only copy of this conversion (Input::refreshInput). */
 static inline float mark_pointer_x(float ir_x, int wide)

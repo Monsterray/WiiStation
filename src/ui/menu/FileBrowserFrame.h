@@ -32,6 +32,7 @@ public:
 	void drawChildren(menu::Graphics& gfx);
 	void activateSubmenu(int submenu);
 	void turn(int dir);		/* the list's pages (fbTurn) */
+	void input(const menu::Input &in);	/* the letter strip: the C stick, pointer clicks, the thumb drag */
 
 	enum FilebrowserMode
 	{

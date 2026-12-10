@@ -54,6 +54,11 @@ public:
 	 * dir -1 (previous: L, Wii Remote -) or +1 (next: R, +). Pages never read the pads for it. A frame with
 	 * nothing to turn does not override it (a MessageBox or LoadingBar neither: Turn does nothing under them). */
 	virtual void turn(int dir) {};
+	/* The page's input step (input rework step 4): Gui::draw calls it on every frame once a frame, after the focus and
+	 * the cursor ran this frame's events and before anything is drawn. A page that handles the pointer or the
+	 * controllers itself (a board's hover and drag, the explorer's letter strip) does it here, from in (its events
+	 * and its pointer table), never in its draw. A frame that is not shown does nothing. */
+	virtual void input(const Input &in) {};
 	/* Where the logo goes on this frame: a menu::engine::LogoSpot value (0 none, 1 top right, 2 bottom
 	 * right), the logo field of its page table. A frame with no engine page, or a page that gives the
 	 * logo no room, keeps 0. (An int: MenuEngine.h must not be pulled in by every frame.) */

@@ -448,50 +448,44 @@ static bool fbTrack(int *y0, int *y1)
 	return true;
 }
 
-/* The pointer: A on a letter, A on the thumb and move, A in the track beside the thumb. */
-static void fbPollPointer(void)
+/* The pointer (Input's pointer events): each remote's A press on a letter, on the thumb (then the thumb follows that
+ * remote while it holds A), or in the track beside the thumb, at that remote's own pointer. */
+static void fbPointerInput(const menu::Input &in)
 {
 #ifdef HW_RVL
-	static bool prevA, dragging;
-	static int grab;
-	const menu::Input &in = menu::Input::getInstance();
-	const int chan = in.pointerOwner();
-	if (chan < 0)
-	{
-		dragging = false;
-		prevA = false;
-		return;
-	}
-	const menu::Input::Pointer &p = in.pointer(chan);
-	const int px = (int)p.x, py = (int)p.y;
-	const bool a = (p.held & menu::Input::PTR_A) != 0;
-	const bool edge = a && !prevA;
-	prevA = a;
-	if (!a)
-	{
-		dragging = false;
-		return;
+	static int dragChan = -1, grab;
+	if (dragChan >= 0)
+	{	/* the drag ends when its remote lets go of A or leaves the screen */
+		const menu::Input::Pointer &p = in.pointer(dragChan);
+		if (!p.aimed || !(p.held & menu::Input::PTR_A))
+			dragChan = -1;
 	}
 	int y0, y1;
 	if (!fbTrack(&y0, &y1))
 		return;
-	if (edge)
+	for (int e = 0; e < in.eventCount(); e++)
 	{
+		const menu::Input::Event &ev = in.event(e);
+		if (!ev.pointer || ev.kind != menu::Input::EV_PRESS || !(ev.keys & menu::Input::EV_SELECT))
+			continue;
+		const int px = (int)ev.x, py = (int)ev.y, chan = ev.source - menu::Focus::SRC_WII;
+		if (chan == dragChan)
+			dragChan = -1;
 		const int cell = eng::stripHit(px, py);
 		if (cell >= 0)
 		{
 			if (fbStripMask & (1u << cell))
 				fbJumpToCell(cell);
-			return;
+			continue;
 		}
 		if (px >= (int)STD_SCROLL_X && px < (int)(STD_SCROLL_X + STD_SCROLL_W) && py >= y0 && py < y1)
 		{
 			const eng::Thumb th = eng::scrollThumb(FB_LIST, y0, y1);
 			if (!th.live)
-				return;
+				continue;
 			if (py >= th.y && py < th.y + th.h)
 			{
-				dragging = true;
+				dragChan = chan;
 				grab = py - th.y;
 			}
 			else
@@ -502,15 +496,18 @@ static void fbPollPointer(void)
 			}
 		}
 	}
-	else if (dragging)
+	if (dragChan < 0)
+		return;
+	/* the thumb follows its remote (not on the frame it was grabbed: the press is that frame's) */
+	for (int e = 0; e < in.eventCount(); e++)
+		if (in.event(e).pointer && in.event(e).kind == menu::Input::EV_PRESS && in.event(e).source == menu::Focus::SRC_WII + dragChan)
+			return;
+	const int top = eng::scrollDragPage(FB_LIST, y0, y1, (int)in.pointer(dragChan).y - grab) * FB_LIST.slots;
+	if (top != FB_LIST.top)
 	{
-		const int top = eng::scrollDragPage(FB_LIST, y0, y1, py - grab) * FB_LIST.slots;
-		if (top != FB_LIST.top)
-		{
-			FB_LIST.top = top;
-			fileBrowserFrame_FillPage();
-			menu::Focus::getInstance().clearPrimaryFocus();
-		}
+		FB_LIST.top = top;
+		fileBrowserFrame_FillPage();
+		menu::Focus::getInstance().clearPrimaryFocus();
 	}
 #endif
 }
@@ -950,12 +947,18 @@ static void fbPumpInfo(void)
 
 void FileBrowserFrame::turn(int dir) { fbView->turn(dir); }
 
+void FileBrowserFrame::input(const menu::Input &in)
+{
+	if (!isVisible())
+		return;
+	fbPollCStick();		/* the letter strip: C stick steps, pointer clicks, thumb drag */
+	fbPointerInput(in);
+}
+
 void FileBrowserFrame::drawChildren(menu::Graphics &gfx)
 {
 	if(isVisible())
 	{
-		fbPollCStick();		/* the letter strip: C stick steps, pointer clicks, thumb drag */
-		fbPollPointer();
 		/* the sort key changes the order (Turn comes through turn(), the view's fbTurn) */
 		const menu::glue::PageInput in = fbView->update();
 		if (in.sort)

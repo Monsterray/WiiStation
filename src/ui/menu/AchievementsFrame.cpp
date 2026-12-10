@@ -463,10 +463,11 @@ public:
 	menu::Component *updateFocus(int direction, int buttonsPressed);
 	void enter(unsigned jump);
 	void turn(int dir);		/* the next or previous player's book */
+	void input(const menu::Input &in);
 
 private:
 	void paint(menu::Graphics &gfx);
-	void readPointer();
+	void pressPoint(int *x, int *y) const;
 	Rect tabRect(int t) const { return (Rect){ LIST_X + t * TAB_DX, TAB_Y, TAB_W, TAB_H }; }
 	int tabAt(int x, int y) const;
 	int rowAt(int x, int y) const;
@@ -503,16 +504,34 @@ void AchievementsBoard::enter(unsigned jump)
 	clampSel();
 }
 
-/* A pointer's place on the picture: the same coordinates as the menu's (widescreen shifts them) */
-void AchievementsBoard::readPointer()
+/* The input step (AchievementsFrame::input): where the hover owner's pointer is on the picture (the same coordinates as
+ * the menu's; widescreen shifts them), and the list row it is over is the chosen one */
+void AchievementsBoard::input(const menu::Input &in)
 {
-	const menu::Input &in = menu::Input::getInstance();
 	const int chan = in.pointerOwner();
 	pointer = chan >= 0;
 	if (!pointer)
 		return;
 	px = (int)in.pointer(chan).x;
 	py = (int)in.pointer(chan).y;
+	if (achievements_count() && !detail && tab != TAB_BOARDS)
+	{	/* the pointer chooses what it is over */
+		int r = rowAt(px, py);
+		if (r >= 0 && r != sel[tab])
+			sel[tab] = r;
+	}
+}
+
+/* Where a press points: a pointer's own (each remote's), else the hover owner's pointer (a pad's A on the list) */
+void AchievementsBoard::pressPoint(int *x, int *y) const
+{
+	if (menu::Focus::getInstance().actionIsPointer())
+		menu::Focus::getInstance().actionPoint(x, y);
+	else
+	{
+		*x = px;
+		*y = py;
+	}
 }
 
 int AchievementsBoard::tabAt(int x, int y) const
@@ -551,6 +570,9 @@ void AchievementsBoard::step(int d)
 menu::Component *AchievementsBoard::updateFocus(int direction, int buttonsPressed)
 {
 	bool a = buttonsPressed & menu::Focus::ACTION_SELECT, b = buttonsPressed & menu::Focus::ACTION_BACK;
+	const bool ptr = pointer || menu::Focus::getInstance().actionIsPointer();
+	int x, y;
+	pressPoint(&x, &y);
 	if (b)
 	{
 		if (detail)
@@ -561,7 +583,7 @@ menu::Component *AchievementsBoard::updateFocus(int direction, int buttonsPresse
 	}
 	if (!achievements_count())	/* nothing to list: when achievements are off, A opens their settings */
 	{
-		if (a && achievementsEnabled == ACH_OFF && (!pointer || OFF_BTN.in(px, py)))
+		if (a && achievementsEnabled == ACH_OFF && (!ptr || OFF_BTN.in(x, y)))
 			pMenuContext->setActiveFrame(MenuContext::FRAME_OPTIONS, OptionsFrame::PAGE_ACHIEVEMENTS);
 		return this;
 	}
@@ -577,7 +599,7 @@ menu::Component *AchievementsBoard::updateFocus(int direction, int buttonsPresse
 	else if (direction == menu::Focus::DIRECTION_DOWN) step(1);
 	else if (a)
 	{
-		int t = pointer ? tabAt(px, py) : -1, r = pointer ? rowAt(px, py) : -1;
+		int t = ptr ? tabAt(x, y) : -1, r = ptr ? rowAt(x, y) : -1;
 		if (t >= 0)
 			setTab(t);
 		else
@@ -736,12 +758,6 @@ void AchievementsBoard::drawList(menu::Graphics &gfx)
 		static const char *const EMPTY[3] = { "Nothing is in progress", "Nothing is locked", "Nothing earned yet" };
 		textCenter(320, 250, EMPTY[tab], 0.8f, MID);
 		return;
-	}
-	if (pointer)	/* the pointer chooses what it is over */
-	{
-		int r = rowAt(px, py);
-		if (r >= 0 && r != sel[tab])
-			sel[tab] = r;
 	}
 	for (int v = 0; v < ROWS_VIS && topRow[tab] + v < n; v++)
 		drawRow(gfx, v, topRow[tab] + v);
@@ -960,7 +976,6 @@ void AchievementsBoard::paint(menu::Graphics &gfx)
 {
 	char hint[128];
 	unsigned count = achievements_count();
-	readPointer();
 	if (!count)
 	{
 		if (achievementsEnabled == ACH_OFF)
@@ -1066,6 +1081,12 @@ void AchievementsFrame::activateSubmenu(int submenu)
 }
 
 void AchievementsFrame::turn(int dir) { theBoard->turn(dir); }
+
+void AchievementsFrame::input(const menu::Input &in)
+{
+	if (isVisible())
+		theBoard->input(in);
+}
 
 void AchievementsFrame::drawChildren(menu::Graphics &gfx)
 {

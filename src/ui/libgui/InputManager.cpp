@@ -42,6 +42,11 @@ Input::Input()
 {
 	memset(ptr, 0, sizeof ptr);
 	memset(anchor, 0, sizeof anchor);
+	memset(prevKeys, 0, sizeof prevKeys);
+	nEvents = 0;
+	keyClear = ptrClear = true;	/* the first frame's held buttons are no presses */
+	keyStale = false;
+	vertHeld = 0;
 	aimedBits = 0;
 	activeBits = 0;
 	ownerChan = -1;
@@ -184,6 +189,95 @@ void Input::refreshInput()
 #endif
 #endif
 	fillSeats();
+	fillEvents();
+}
+
+static_assert(Focus::NUM_SRC == 17, "Input::prevKeys holds one entry per Focus source");
+static_assert(Focus::DIRECTION_LEFT == 1 && Focus::DIRECTION_RIGHT == 2 && Focus::DIRECTION_DOWN == 3 &&
+	      Focus::DIRECTION_UP == 4, "mark_key_edge's directions are Focus's");
+
+void Input::addEvent(int kind, int keys, int dir, bool pointer, int source, int seat, float x, float y)
+{
+	if (nEvents >= MAX_EVENTS)
+		return;
+	Event &e = events[nEvents++];
+	e.kind = (u8)kind;
+	e.keys = (u8)keys;
+	e.dir = (u8)dir;
+	e.pointer = pointer;
+	e.source = (s8)source;
+	e.seat = (s8)seat;
+	e.x = x;
+	e.y = y;
+}
+
+/* This frame's events: each controller's keys against last frame's (mark_key_edge), then the pointers' A and B
+ * (mark_pointer_events). After clearInputData the keys held now count as held before: no key event this frame. */
+void Input::fillEvents()
+{
+	nEvents = 0;
+	vertHeld = 0;
+	const bool clear = keyClear;
+	keyClear = false;
+	keyStale = false;
+	Focus::SrcKeys k;
+	for (int s = 0; s < Focus::NUM_SRC; s++)
+	{
+		if (!Focus::srcHeld(s, k))
+			continue;
+		if (!vertHeld)
+		{	/* Up or Down held alone on this controller */
+			const u32 g = k.cur & k.mask;
+			vertHeld = g == k.up ? Focus::DIRECTION_UP : g == k.down ? Focus::DIRECTION_DOWN : 0;
+		}
+		const u32 prev = prevKeys[s];
+		prevKeys[s] = k.cur;
+		if (clear || k.cur == prev)
+			continue;
+		u32 strip = 0;
+#ifdef HW_RVL
+		if (s >= Focus::SRC_WII && s < Focus::SRC_WUPC && ptr[s - Focus::SRC_WII].aimed)
+			strip = WPAD_BUTTON_A | WPAD_BUTTON_B;	/* an aimed remote's own A and B are its pointer's */
+#endif
+		char label[4];
+		int seat = -1;
+		for (int kind = EV_PRESS; kind <= EV_RELEASE; kind++)
+		{
+			int dir;
+			const u32 edge = kind == EV_PRESS ?
+				mark_key_edge(k.cur, prev, strip, k.mask, k.left, k.right, k.down, k.up, &dir) :
+				mark_key_edge(prev, k.cur, strip, k.mask, k.left, k.right, k.down, k.up, &dir);
+			if (!edge)
+				continue;
+			if (seat < 0)
+				seat = Focus::seatOf(s, label);
+			addEvent(kind, ((edge & k.a) ? EV_SELECT : 0) | ((edge & k.b) ? EV_BACK : 0), dir, false, s, seat, 0, 0);
+		}
+	}
+#ifdef HW_RVL
+	unsigned char held[4], down[4], up[4];
+	for (int i = 0; i < 4; i++)
+	{
+		held[i] = ptr[i].held;
+		down[i] = ptr[i].down;
+		up[i] = ptr[i].up;
+	}
+	/* A clear waits for a remote to be aimed: its press then is the first one the new page could see */
+	const bool cleared = ptrClear && aimedBits;
+	if (aimedBits)
+		ptrClear = false;
+	MarkPtrEvent pe[4];
+	const int n = mark_pointer_events(aimedBits, held, down, up, cleared, pe);
+	for (int j = 0; j < n; j++)
+	{
+		const Pointer &p = ptr[pe[j].chan];
+		const int src = Focus::SRC_WII + pe[j].chan;
+		const int pk = ((pe[j].press & PTR_A) ? EV_SELECT : 0) | ((pe[j].press & PTR_B) ? EV_BACK : 0);
+		const int rk = ((pe[j].release & PTR_A) ? EV_SELECT : 0) | ((pe[j].release & PTR_B) ? EV_BACK : 0);
+		if (pk) addEvent(EV_PRESS, pk, 0, true, src, p.seat, p.x, p.y);
+		if (rk) addEvent(EV_RELEASE, rk, 0, true, src, p.seat, p.x, p.y);
+	}
+#endif
 }
 
 /* The pointer table, from this frame's scan: where each remote points, in menu coordinates, and its A and B. A
@@ -333,8 +427,8 @@ PADStatus* Input::getPad()
 
 void Input::clearInputData()
 {
-	Focus::getInstance().clearInputData();
-	Cursor::getInstance().clearInputData();
+	keyClear = keyStale = true;
+	ptrClear = true;
 }
 
 } //namespace menu

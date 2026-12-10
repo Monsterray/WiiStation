@@ -237,11 +237,11 @@ Focus::Focus()
 		  padShown(false),
 		  hoverOn(false),
 		  pressedSinceOpen(false),
-		  pressed(false),
 		  frameSwitch(true),
-		  clearInput(true),
 		  freezeAction(false),
-		  buttonsPressed(0),
+		  actionPtr(false),
+		  actionX(0),
+		  actionY(0),
 		  focusList(0),
 		  primaryFocusOwner(0),
 		  secondaryFocusOwner(0),
@@ -257,10 +257,8 @@ Focus::Focus()
 	turnKey = false;
 	padTurn = 0;
 	sortNow = false;
-	for (int s=0; s<NUM_SRC; s++) {
-		prevKeys[s] = 0;
+	for (int s=0; s<NUM_SRC; s++)
 		pageHeld[s] = 0;
-	}
 }
 
 Focus::~Focus()
@@ -324,47 +322,29 @@ void Focus::updateFocus()
 		showFocus();
 	}
 
-	if(clearInput)
+	/* The key presses of this frame (Input's events; an aimed remote's A and B are the Cursor's). A page change since
+	 * they were made (a pointer press in the Cursor), or by one of them: the rest were not meant for the new page. */
+	Input &in = Input::getInstance();
+	const int repHeld = in.heldVertical();
+	bool changed = in.takeKeyClear();
+	for (int e = 0; e < in.eventCount(); e++)
 	{
-		forEachSource([this](int s, const SrcKeys &k) { prevKeys[s] = k.cur; });
-		clearInput = false;
-	}
-
-#ifdef HW_RVL
-	const unsigned aimed = Input::getInstance().aimedMask();
-#endif
-	int repHeld = 0;
-	bool changed = false;
-	SrcKeys k;
-	for (int s=0; s<NUM_SRC; s++)
-	{
-		if (!srcHeld(s, k)) continue;
-		if (!repHeld)
-		{	/* Up or Down held on this controller */
-			const u32 g = k.cur & k.mask;
-			repHeld = g == k.up ? DIRECTION_UP : g == k.down ? DIRECTION_DOWN : 0;
-		}
-		if (k.cur == prevKeys[s]) continue;
-		u32 down = (k.cur ^ prevKeys[s]) & k.cur;
-		prevKeys[s] = k.cur;
-#ifdef HW_RVL
-		if (s >= SRC_WII && s < SRC_WUPC && (aimed & (1u << (s - SRC_WII))))
-			down &= ~(u32)(WPAD_BUTTON_A | WPAD_BUTTON_B);   /* the Cursor runs an aimed remote's own A and B */
-#endif
+		const Input::Event &ev = in.event(e);
+		if (ev.pointer || ev.kind != Input::EV_PRESS)
+			continue;
 		if (changed || freezeAction) continue;	/* the page changed: a press in the same frame was not meant for the new page, dropped */
 
-		const u32 d = down & k.mask;
-		const int focusDirection = d == k.left ? DIRECTION_LEFT : d == k.right ? DIRECTION_RIGHT :
-			d == k.down ? DIRECTION_DOWN : d == k.up ? DIRECTION_UP : DIRECTION_NONE;
+		const int s = ev.source;
+		const int focusDirection = ev.dir;
 		int buttonsDown = 0;
-		if (down & k.a) buttonsDown |= ACTION_SELECT;
-		if (down & k.b) buttonsDown |= ACTION_BACK;
+		if (ev.keys & Input::EV_SELECT) buttonsDown |= ACTION_SELECT;
+		if (ev.keys & Input::EV_BACK) buttonsDown |= ACTION_BACK;
 #ifdef PERF_PROF
 		if (focusDirection != DIRECTION_NONE || (buttonsDown & ACTION_SELECT))
 			SysPrintf("KD src=%d dir=%d sel=%d shown=%d on=\"%s\"\n", s, focusDirection, (buttonsDown & ACTION_SELECT) ? 1 : 0, shown ? 1 : 0,
 				primaryFocusOwner && primaryFocusOwner->getType() == Component::TYPE_BUTTON ? static_cast<Button*>(primaryFocusOwner)->getText() : "-");
 #endif
-		const int act = mark_key_press(shown, down != 0, (buttonsDown & ACTION_BACK) != 0);
+		const int act = mark_key_press(shown, 1, (buttonsDown & ACTION_BACK) != 0);	/* a key event: some key went down */
 		if (act != MARK_KEY_NONE)
 			pressedSinceOpen = true;
 		if (act == MARK_KEY_SHOW)
@@ -443,18 +423,26 @@ int Focus::seatOf(int source, char label[4])
 }
 
 /* Runs a press on target. NULL means the frame itself (its Back func). */
-Component* Focus::pressOn(Component* target, int direction, int buttons, int source)
+Component* Focus::pressOn(Component* target, int direction, int buttons, int source, const float *at)
 {
 	if (!target && !currentFrame)
 		return NULL;
 	bool prevBack = actionBack;
 	Component* prevOwner = actionOwner;
 	const int prevSrc = actionSrc;
+	const bool prevPtr = actionPtr;
+	const float prevX = actionX, prevY = actionY;
 	actionSrc = source;
-	if (buttons && direction == DIRECTION_NONE && source >= 0 && source == pointerSrc) padShown = false;   /* the pointer's own press */
+	actionPtr = at != NULL;
+	if (at)
+	{
+		actionX = at[0];
+		actionY = at[1];
+	}
+	if (buttons && at) padShown = false;   /* a pointer's own press: the ring goes where the pointer is */
 #ifdef PERF_PROF   /* every B a controller delivers, once, from the pointer or a pad (the page it changes is the EF line, MenuContext.cpp): scripts/menu_back_real.py */
 	if ((buttons & ACTION_BACK) && source >= 0)
-		SysPrintf("BD src=%d shown=%d shared=1 ptr=%d\n", source, shown ? 1 : 0, source == pointerSrc ? 1 : 0);
+		SysPrintf("BD src=%d shown=%d shared=1 ptr=%d\n", source, shown ? 1 : 0, at ? 1 : 0);
 #endif
 	actionBack = (buttons & ACTION_BACK) != 0;
 	actionOwner = target;
@@ -463,6 +451,9 @@ Component* Focus::pressOn(Component* target, int direction, int buttons, int sou
 	actionBack = prevBack;
 	actionOwner = prevOwner;
 	actionSrc = prevSrc;
+	actionPtr = prevPtr;
+	actionX = prevX;
+	actionY = prevY;
 	return result;
 }
 
@@ -511,11 +502,6 @@ void Focus::setPointer(int source)
 {
 	pointerSrc = source;
 	showFocus();
-}
-
-void Focus::clearInputData()
-{
-	clearInput = true;
 }
 
 void Focus::clearPrimaryFocus()

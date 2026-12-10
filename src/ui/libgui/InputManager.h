@@ -47,7 +47,38 @@ public:
 	const WiiDRCData* getWiiDRC();
 #endif
 	PADStatus* getPad();
+	/* A page change: the keys and pointer buttons held now are no presses on the new page. The events made this frame
+	 * are dropped (takeKeyClear) and the next frame's are made against what is held now. */
 	void clearInputData();
+	/* The cursor's page changed: the pointers' buttons held now are no presses (only the pointers') */
+	void clearPointerPresses() { ptrClear = true; }
+
+	/* This menu frame's input events, made once by refreshInput, in this order: one key event per controller that
+	 * pressed (EV_PRESS) or let go (EV_RELEASE) a key, by source; then one pointer event per aimed remote that pressed
+	 * or let go A or B (mark_pointer_events), by channel. The focus (key events), the cursor (pointer presses) and the
+	 * pages' input steps (Frame::input) read them; nothing else in the menu reads a key's edge. An aimed remote's A
+	 * and B are pointer events, never key events. */
+	enum { EV_PRESS = 1, EV_RELEASE = 2 };
+	enum { EV_SELECT = 1, EV_BACK = 2 };
+	struct Event
+	{
+		u8 kind;		/* EV_PRESS or EV_RELEASE */
+		u8 keys;		/* EV_SELECT (A), EV_BACK (B); a key event may have neither (another key: it shows the focus) */
+		u8 dir;			/* a key event's one D-pad direction (Focus::DIRECTION_*, mark_key_edge), 0 none */
+		bool pointer;		/* a pointer event: an aimed remote's A / B, at (x, y) */
+		s8 source;		/* the controller: Focus::SRC_* + channel (a pointer: SRC_WII + its remote) */
+		s8 seat;		/* its player 1..8, 0 none (pad_menu_seat) */
+		float x, y;		/* a pointer event: where it points (menu coordinates) */
+	};
+	int eventCount() const { return nEvents; }
+	const Event& event(int i) const { return events[i]; }
+	/* clearInputData was called after this frame's events were made (a press in the cursor changed the page): the key
+	 * events are not for the page shown now. Focus::updateFocus asks once a frame, before it reads them; then the next
+	 * frame's events are made as usual (against this frame's keys, which count as held before the change). */
+	bool takeKeyClear() { const bool c = keyStale; keyStale = false; if (c) keyClear = false; return c; }
+	/* Up or Down held alone on a controller now (the first in source order; Focus::DIRECTION_UP / _DOWN), 0 none:
+	 * the lists' hold-to-repeat */
+	int heldVertical() const { return vertHeld; }
 
 	/* GameCube pad chan (0-3): held buttons with the input script's presses for that pad
 	 * ("menukeys" pad 1, "menukeysp" pads 2-4), new presses, and a stick (main or C). */
@@ -81,9 +112,8 @@ public:
 		char label[4];		/* that seat's label: "1", "2", "1A".."2D", "-" */
 	};
 	const Pointer& pointer(int chan) const { return ptr[chan & 3]; }
-	unsigned aimedMask() const { return aimedBits; }	/* bit n: remote n is aimed */
 	/* The remote that owns the hover (mark_hover_owner: the one that last moved or pressed), -1 none aimed. Its pointer
-	 * moves the one focus and runs the pages' pointer handling; every aimed remote draws its hand. */
+	 * moves the one focus and the pages' hover; every aimed remote draws its hand and presses what it points at. */
 	int pointerOwner() const { return ownerChan; }
 	/* The owner's pointer moved (mark_pointer_moved) or pressed A or B this frame */
 	bool ownerActive() const { return ownerChan >= 0 && (activeBits & (1u << ownerChan)); }
@@ -100,7 +130,17 @@ private:
 	void initHid();
 	void fillPointers();
 	void fillSeats();
+	void fillEvents();
+	void addEvent(int kind, int keys, int dir, bool pointer, int source, int seat, float x, float y);
 	Pointer ptr[4];
+	enum { MAX_EVENTS = 48 };	/* 17 sources and 4 remotes, a press and a release each */
+	Event events[MAX_EVENTS];
+	int nEvents;
+	u32 prevKeys[17];		/* each source's keys last frame (Focus::NUM_SRC) */
+	bool keyClear;			/* clearInputData: the next events are made against the keys held then */
+	bool keyStale;			/* clearInputData since this frame's events were made (takeKeyClear) */
+	bool ptrClear;			/* clearInputData / clearPointerPresses: no pointer press until a remote is aimed again */
+	int vertHeld;
 	unsigned aimedBits;
 	unsigned activeBits;		/* bit n: remote n moved or pressed this frame */
 	int ownerChan;

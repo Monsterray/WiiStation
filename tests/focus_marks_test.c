@@ -132,6 +132,56 @@ int main(void)
 	CHECK(mark_pointer_press(3, 3) == 0);		/* both on one frame */
 	CHECK(mark_pointer_press(1, 0) == 0 && mark_pointer_press(3, 0) == 0);	/* held, nothing new */
 
+	/* Input's key events: the keys that went down (mark_key_edge), the one D-pad direction among them. A GameCube pad's
+	 * D-pad: left 1, right 2, down 4, up 8 (mask 0xf); A 0x100, B 0x200 */
+	{
+		int dir = -1;
+		CHECK(mark_key_edge(0x100, 0, 0, 0xf, 1, 2, 4, 8, &dir) == 0x100 && dir == 0);	/* A */
+		CHECK(mark_key_edge(0x101, 0x100, 0, 0xf, 1, 2, 4, 8, &dir) == 1 && dir == 1);	/* Left while A held */
+		CHECK(mark_key_edge(0x8, 0, 0, 0xf, 1, 2, 4, 8, &dir) == 8 && dir == 4);	/* Up */
+		CHECK(mark_key_edge(0x5, 0, 0, 0xf, 1, 2, 4, 8, &dir) == 5 && dir == 0);	/* two directions at once: none */
+		CHECK(mark_key_edge(0x104, 0x104, 0, 0xf, 1, 2, 4, 8, &dir) == 0 && dir == 0);	/* held, nothing new */
+		CHECK(mark_key_edge(0, 0x100, 0, 0xf, 1, 2, 4, 8, &dir) == 0);			/* let go: no press */
+		CHECK(mark_key_edge(0x100, 0, 0x100, 0xf, 1, 2, 4, 8, &dir) == 0);		/* an aimed remote's A: the pointer's */
+		CHECK(mark_key_edge(0x102, 0, 0x100, 0xf, 1, 2, 4, 8, &dir) == 2 && dir == 2);	/* ...its D-pad still a key */
+		CHECK(mark_key_edge(0x101, 0, 0, 0xf, 1, 2, 4, 8, &dir) == 0x101 && dir == 1);	/* held 0x101, now 0, swapped: what was let go */
+	}
+
+	/* Input's pointer events: every aimed remote's press, each on its own (the two-press rule), in channel order */
+	{
+		unsigned char held[4] = { 0, 0, 0, 0 }, down[4] = { 0, 0, 0, 0 }, up[4] = { 0, 0, 0, 0 };
+		MarkPtrEvent ev[4];
+		CHECK(mark_pointer_events(0xf, held, down, up, 0, ev) == 0);			/* nothing pressed */
+		held[0] = down[0] = 1;			/* remote 1: A */
+		held[2] = down[2] = 1;			/* remote 3: A on the same frame */
+		CHECK(mark_pointer_events(0x5, held, down, up, 0, ev) == 2);
+		CHECK(ev[0].chan == 0 && ev[0].press == 1 && ev[1].chan == 2 && ev[1].press == 1);	/* two presses, not only the owner's */
+		CHECK(mark_pointer_events(0x1, held, down, up, 0, ev) == 1 && ev[0].chan == 0);	/* remote 3 not aimed: its A is a key */
+		CHECK(mark_pointer_events(0x5, held, down, up, 1, ev) == 0);			/* the frame after a page change: no press */
+		held[2] = 3;				/* remote 3 holds B as well: A+B, a drag, no Select */
+		CHECK(mark_pointer_events(0x5, held, down, up, 0, ev) == 1 && ev[0].chan == 0);
+		held[0] = down[0] = 0;
+		up[0] = 1;				/* remote 1 lets go of A: a release, even right after a page change */
+		CHECK(mark_pointer_events(0x1, held, down, up, 1, ev) == 1 && ev[0].press == 0 && ev[0].release == 1);
+		held[1] = down[1] = 2;			/* remote 2: B */
+		CHECK(mark_pointer_events(0x2, held, down, up, 0, ev) == 1 && ev[0].chan == 1 && ev[0].press == 2);
+
+		/* Each press lands on what its own remote points at: remote 1 over the left button, remote 3 over the right */
+		const float left[4] = { 100, 200, 100, 140 }, right[4] = { 300, 400, 100, 140 };
+		const float x[4] = { 150, 0, 350, 0 }, y[4] = { 120, 0, 120, 0 };
+		held[0] = down[0] = 1;
+		held[2] = down[2] = 1;
+		up[0] = 0;
+		const int n = mark_pointer_events(0x5, held, down, up, 0, ev);
+		CHECK(n == 2);
+		for (int k = 0; k < n; k++) {
+			const int c = ev[k].chan;
+			CHECK(mark_in_box(c == 0 ? left : right, x[c], y[c]));
+			CHECK(!mark_in_box(c == 0 ? right : left, x[c], y[c]));
+		}
+		CHECK(!mark_in_box(left, 100, 120) && !mark_in_box(left, 150, 140));	/* the edges are outside */
+	}
+
 	/* The Players board's drags, one per remote, at the same time (A+B held on a Mii; let go drops it) */
 	{
 		int hand[4] = { -1, -1, -1, -1 }, mii = 99;
