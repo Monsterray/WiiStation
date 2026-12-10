@@ -30,6 +30,7 @@
 #include "../libgui/InputStatusBar.h"
 #include "../libgui/resources.h"
 #include "../libgui/FocusManager.h"
+#include "../libgui/InputManager.h"
 #include "../libgui/CursorManager.h"
 #include "../libgui/MessageBox.h"
 #include "../../features/achievements/achievements.h"
@@ -249,7 +250,7 @@ static void waitForARelease()
 	{
 		buttonHeld = 0;
 		menu::Gui::getInstance().draw();
-		menu::Focus::forEachSource([&](int, const menu::Focus::SrcKeys &k) {
+		menu::Input::forEachSource([&](int, const menu::Input::SrcKeys &k) {
 			if (k.cur & k.a) buttonHeld++;
 		});
 	}

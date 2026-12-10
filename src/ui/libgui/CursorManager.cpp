@@ -200,7 +200,7 @@ void Cursor::updateCursor()
 	{
 		const Input::Pointer &p = in.pointer(i);
 		const float at[2] = { p.x, p.y };
-		focus.setPointer(Focus::SRC_WII + i);
+		focus.setPointer(Input::SRC_WII + i);
 		hitButton = false;
 		bool hit = false;
 		for (std::vector<CursorEntry>::iterator it = cursorList.begin(); it != cursorList.end(); ++it)
@@ -209,10 +209,10 @@ void Cursor::updateCursor()
 			if (currentFrame != (*it).frame || !pointerBox(*it, box) || !mark_in_box(box, p.x, p.y))
 				continue;
 			hit = true;
-			hoverOn((*it).comp, Focus::SRC_WII + i, at);
+			hoverOn((*it).comp, Input::SRC_WII + i, at);
 			if (frameSwitch) break;
 		}
-		if (!hit) hoverOn(currentFrame, Focus::SRC_WII + i, at);
+		if (!hit) hoverOn(currentFrame, Input::SRC_WII + i, at);
 		if (!hitButton)
 		{
 			lastHit = NULL;

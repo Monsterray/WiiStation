@@ -18,6 +18,7 @@
  *
 **/
 #include <stdio.h>
+#include <math.h>
 #include <ogc/machine/processor.h>
 
 #include "InputManager.h"
@@ -45,6 +46,8 @@ Input::Input()
 	memset(anchor, 0, sizeof anchor);
 	memset(prevKeys, 0, sizeof prevKeys);
 	nEvents = 0;
+	selHeld = false;
+	stripNow = stripHeld = stripFrames = 0;
 	keyClear = ptrClear = true;	/* the first frame's held buttons are no presses */
 	keyStale = false;
 	dragClear = false;
@@ -197,11 +200,229 @@ void Input::refreshInput()
 #endif
 	fillSeats();
 	fillEvents();
+	fillStrip();
 }
 
-static_assert(Focus::NUM_SRC == 17, "Input::prevKeys holds one entry per Focus source");
 static_assert(Focus::DIRECTION_LEFT == 1 && Focus::DIRECTION_RIGHT == 2 && Focus::DIRECTION_DOWN == 3 &&
 	      Focus::DIRECTION_UP == 4, "mark_key_edge's directions are Focus's");
+
+/* The menu with the stick as well as the D-pad (2026-09-23). A stick pushed past STICK_ON of
+ * its full travel reads as that D-pad direction until it falls back under STICK_OFF: the gap
+ * stops a stick resting near the edge from flickering, and a thumb resting on the stick, or a
+ * worn stick's drift, stays well under STICK_ON. The larger axis wins, so a diagonal gives one
+ * direction; a held stick is one press, as a held D-pad is. Each device's result is ORed into
+ * its own D-pad bits, so everything below treats the stick exactly as the D-pad. */
+#define STICK_ON  0.60f
+#define STICK_OFF 0.35f
+enum { STICK_UP = 1, STICK_DOWN = 2, STICK_LEFT = 4, STICK_RIGHT = 8 };
+
+/* x right +, y up +, each -1..1 of full travel. held: this stick's direction last time. */
+static int stickDirection(float x, float y, int *held)
+{
+	float ax = x < 0 ? -x : x, ay = y < 0 ? -y : y;
+	float m = ax > ay ? ax : ay;
+	int dir = 0;
+
+	if (m >= STICK_ON)
+		dir = ax > ay ? (x > 0 ? STICK_RIGHT : STICK_LEFT) : (y > 0 ? STICK_UP : STICK_DOWN);
+	else if (m >= STICK_OFF)
+		dir = *held;
+	*held = dir;
+	return dir;
+}
+
+static u32 stickBits(int dir, u32 up, u32 down, u32 left, u32 right)
+{
+	return (dir & STICK_UP ? up : 0) | (dir & STICK_DOWN ? down : 0) |
+	       (dir & STICK_LEFT ? left : 0) | (dir & STICK_RIGHT ? right : 0);
+}
+
+bool Input::srcStick(int s, bool right, float *x, float *y)
+{
+	const int i = s & 3;
+	Input &in = Input::getInstance();
+	int rx, ry;
+
+	if (s < SRC_WII)
+	{
+		in.padStick(i, right, &rx, &ry);
+		*x = rx / (right ? GC_CSTICK_FULL : GC_MAIN_FULL);
+		*y = ry / (right ? GC_CSTICK_FULL : GC_MAIN_FULL);
+		return true;
+	}
+#ifdef HW_RVL
+	if (s < SRC_WUPC)
+	{	/* A Wii joystick reports angle (degrees, 0 = up, clockwise) and magnitude (0..1) */
+		const WPADData *w = &in.getWpad()[i];
+		const joystick_t *j = NULL;
+		if (w->err != WPAD_ERR_NONE)
+			return false;
+		if (w->exp.type == WPAD_EXP_CLASSIC)
+			j = right ? &w->exp.classic.rjs : &w->exp.classic.ljs;
+		else if (w->exp.type == WPAD_EXP_NUNCHUK && !right)
+			j = &w->exp.nunchuk.js;
+		if (!j)
+			return false;
+		const float a = j->ang * 3.14159265f / 180.0f;
+		*x = j->mag * sinf(a);
+		*y = j->mag * cosf(a);
+		return true;
+	}
+	if (s < SRC_HID)
+	{	/* No connection test: libwupc's stick reads return 0 for a channel with no pad */
+		in.wupcStick(i, right, &rx, &ry);
+		*x = rx / PSX_WUPC_FULL;
+		*y = ry / PSX_WUPC_FULL;
+		return true;
+	}
+	if (s < SRC_DRC)
+	{
+		const PADStatus *p = in.hidPad(i);
+		if (!p)
+			return false;
+		*x = right ? p->substickX / GC_CSTICK_FULL : p->stickX / GC_MAIN_FULL;
+		*y = right ? p->substickY / GC_CSTICK_FULL : p->stickY / GC_MAIN_FULL;
+		return true;
+	}
+	if (s == SRC_DRC)
+	{	/* WiiDRC_ScanPads copies the I2C buffer whether or not the GamePad is connected, so
+		 * its sticks can hold stale values (the game driver, controller-WiiDRC.c, tests the same) */
+		if (!in.drcConnected())
+			return false;
+		in.drcStick(right, &rx, &ry);
+		*x = rx / PSX_DRC_FULL;
+		*y = ry / PSX_DRC_FULL;
+		return true;
+	}
+#endif
+	return false;
+}
+
+/* Each family's letter-strip push, as each had it before the families shared one reader: the
+ * GameCube C stick 48 and the USB pad's 43 raw steps (half a step below, as the test is "more
+ * than"), the Classic Controller 0.45. The Wii U Pro Controller and the GamePad had no letter strip
+ * stick: half travel. Indexed by family (source / 4). */
+static const float STRIP_PUSH[] = {
+	47.5f / GC_CSTICK_FULL,   /* SRC_GC */
+	0.45f,                    /* SRC_WII: the Classic Controller's right stick */
+	0.5f,                     /* SRC_WUPC */
+	42.5f / GC_CSTICK_FULL,   /* SRC_HID */
+	0.5f,                     /* SRC_DRC */
+};
+
+/* The left stick as a D-pad direction (STICK_*), with each source's own hysteresis */
+static int stickDpad(int s)
+{
+	static int held[Input::NUM_SRC];
+	float x, y;
+	if (!Input::srcStick(s, false, &x, &y))
+		return held[s] = 0;
+	return stickDirection(x, y, &held[s]);
+}
+
+bool Input::srcHeld(int s, SrcKeys &k)
+{
+	const int i = s & 3;
+	Input &in = Input::getInstance();
+
+	k.prev = k.next = k.sort = 0;
+	if (s < SRC_WII)
+	{
+		k.cur = in.padHeld(i);
+		k.mask = 0xf;
+		k.left = PAD_BUTTON_LEFT; k.right = PAD_BUTTON_RIGHT; k.down = PAD_BUTTON_DOWN; k.up = PAD_BUTTON_UP;
+		k.a = PAD_BUTTON_A; k.b = PAD_BUTTON_B;
+		k.prev = PAD_TRIGGER_L; k.next = PAD_TRIGGER_R; k.sort = PAD_TRIGGER_Z;
+	}
+#ifdef HW_RVL
+	else if (s < SRC_WUPC)
+	{
+		const WPADData *w = &in.getWpad()[i];
+		k.cur = w->err == WPAD_ERR_NONE ? w->btns_h : 0;
+		k.a = WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A;
+		k.b = WPAD_BUTTON_B | WPAD_CLASSIC_BUTTON_B;
+		if (w->exp.type == WPAD_EXP_CLASSIC)
+		{
+			k.mask = 0xc0030000;
+			k.left = WPAD_CLASSIC_BUTTON_LEFT; k.right = WPAD_CLASSIC_BUTTON_RIGHT;
+			k.down = WPAD_CLASSIC_BUTTON_DOWN; k.up = WPAD_CLASSIC_BUTTON_UP;
+		}
+		else
+		{
+			k.mask = 0xf00;
+			k.left = WPAD_BUTTON_LEFT; k.right = WPAD_BUTTON_RIGHT;
+			k.down = WPAD_BUTTON_DOWN; k.up = WPAD_BUTTON_UP;
+		}
+		k.prev = WPAD_BUTTON_MINUS | WPAD_CLASSIC_BUTTON_FULL_L;
+		k.next = WPAD_BUTTON_PLUS | WPAD_CLASSIC_BUTTON_FULL_R;
+		k.sort = WPAD_BUTTON_1 | WPAD_CLASSIC_BUTTON_ZR;
+	}
+	else if (s < SRC_HID)
+	{
+		k.cur = in.wupcHeld(i);
+		k.mask = 0xc0030000;
+		k.left = WPAD_CLASSIC_BUTTON_LEFT; k.right = WPAD_CLASSIC_BUTTON_RIGHT;
+		k.down = WPAD_CLASSIC_BUTTON_DOWN; k.up = WPAD_CLASSIC_BUTTON_UP;
+		k.a = WPAD_CLASSIC_BUTTON_A; k.b = WPAD_CLASSIC_BUTTON_B;
+		k.prev = WPAD_CLASSIC_BUTTON_FULL_L; k.next = WPAD_CLASSIC_BUTTON_FULL_R; k.sort = WPAD_CLASSIC_BUTTON_ZR;
+	}
+	else if (s < SRC_DRC)
+	{
+		const PADStatus *p = in.hidPad(i);
+		k.cur = p ? p->button : 0;
+		k.mask = 0x0F;
+		k.left = PAD_BUTTON_LEFT; k.right = PAD_BUTTON_RIGHT; k.down = PAD_BUTTON_DOWN; k.up = PAD_BUTTON_UP;
+		k.a = PAD_BUTTON_A; k.b = PAD_BUTTON_B;
+		k.prev = PAD_TRIGGER_L; k.next = PAD_TRIGGER_R; k.sort = PAD_TRIGGER_R1;
+	}
+	else if (s == SRC_DRC)
+	{
+		k.cur = in.drcHeld();
+		k.mask = 0x0F00;
+		k.left = WIIDRC_BUTTON_LEFT; k.right = WIIDRC_BUTTON_RIGHT; k.down = WIIDRC_BUTTON_DOWN; k.up = WIIDRC_BUTTON_UP;
+		k.a = WIIDRC_BUTTON_A; k.b = WIIDRC_BUTTON_B;
+		k.prev = WIIDRC_BUTTON_ZL; k.next = WIIDRC_BUTTON_ZR;
+	}
+#endif
+	else
+		return false;
+	/* The stick in this family's D-pad bits (a Nunchuk's in the Wii Remote's, a Classic's in its own) */
+	k.cur |= stickBits(stickDpad(s), k.up, k.down, k.left, k.right);
+	return true;
+}
+
+int Input::seatOf(int source, char label[4])
+{
+	const int kind = source < SRC_WII ? MARK_GC : source < SRC_WUPC ? MARK_WII : source < SRC_HID ? MARK_WUPC :
+		source < SRC_DRC ? MARK_HID : MARK_DRC;
+	return pad_menu_seat(kind, source & 3, label);
+}
+
+/* The letter strip's step (stripStep): the first source whose right stick is past its family's push, edge-triggered
+ * with a repeat while held (20 frames, then every 6). Once a menu frame, whatever page is shown. */
+void Input::fillStrip()
+{
+	int dir = 0;
+	for (int s = 0; s < NUM_SRC && !dir; s++)
+	{
+		float x, y;
+		if (!srcStick(s, true, &x, &y))
+			continue;
+		const float push = STRIP_PUSH[s / 4];
+		if (x > push) dir = 1; else if (x < -push) dir = -1;
+	}
+	stripNow = 0;
+	if (!dir)
+		stripHeld = stripFrames = 0;
+	else if (dir != stripHeld)
+	{
+		stripHeld = dir;
+		stripFrames = 0;
+		stripNow = dir;
+	}
+	else if (++stripFrames >= 20 && (stripFrames - 20) % 6 == 0)
+		stripNow = dir;
+}
 
 void Input::addEvent(int kind, int keys, int dir, bool pointer, int source, int seat, float x, float y)
 {
@@ -224,15 +445,18 @@ void Input::fillEvents()
 {
 	nEvents = 0;
 	vertHeld = 0;
+	selHeld = false;
 	const bool clear = keyClear;
 	keyClear = false;
 	keyStale = false;
 	dragClear = false;
-	Focus::SrcKeys k;
-	for (int s = 0; s < Focus::NUM_SRC; s++)
+	SrcKeys k;
+	for (int s = 0; s < NUM_SRC; s++)
 	{
-		if (!Focus::srcHeld(s, k))
+		if (!srcHeld(s, k))
 			continue;
+		if (k.cur & k.a)
+			selHeld = true;
 		if (!vertHeld)
 		{	/* Up or Down held alone on this controller */
 			const u32 g = k.cur & k.mask;
@@ -244,7 +468,7 @@ void Input::fillEvents()
 			continue;
 		u32 strip = 0;
 #ifdef HW_RVL
-		if (s >= Focus::SRC_WII && s < Focus::SRC_WUPC && ptr[s - Focus::SRC_WII].aimed)
+		if (s >= SRC_WII && s < SRC_WUPC && ptr[s - SRC_WII].aimed)
 			strip = WPAD_BUTTON_A | WPAD_BUTTON_B;	/* an aimed remote's own A and B are its pointer's */
 #endif
 		char label[4];
@@ -258,8 +482,9 @@ void Input::fillEvents()
 			if (!edge)
 				continue;
 			if (seat < 0)
-				seat = Focus::seatOf(s, label);
-			addEvent(kind, ((edge & k.a) ? EV_SELECT : 0) | ((edge & k.b) ? EV_BACK : 0), dir, false, s, seat, 0, 0);
+				seat = seatOf(s, label);
+			addEvent(kind, ((edge & k.a) ? EV_SELECT : 0) | ((edge & k.b) ? EV_BACK : 0) | ((edge & k.prev) ? EV_PREV : 0) |
+				 ((edge & k.next) ? EV_NEXT : 0) | ((edge & k.sort) ? EV_SORT : 0), dir, false, s, seat, 0, 0);
 		}
 	}
 #ifdef HW_RVL
@@ -280,7 +505,7 @@ void Input::fillEvents()
 	for (int j = 0; j < n; j++)
 	{
 		const Pointer &p = ptr[pe[j].chan];	/* a remote that left the screen: where it last pointed */
-		const int src = Focus::SRC_WII + pe[j].chan;
+		const int src = SRC_WII + pe[j].chan;
 		const int pk = ((pe[j].press & PTR_A) ? EV_SELECT : 0) | ((pe[j].press & PTR_B) ? EV_BACK : 0);
 		const int rk = ((pe[j].release & PTR_A) ? EV_SELECT : 0) | ((pe[j].release & PTR_B) ? EV_BACK : 0);
 #ifdef PERF_PROF   /* scripts/menu_back_real.py players_b: why a waiting pointer B ran (every B press is one) */

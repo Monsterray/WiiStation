@@ -21,6 +21,7 @@
 #include "MenuPageView.h"
 #include "../libgui/MenuLayout.h"
 #include "../libgui/FocusManager.h"
+#include "../libgui/InputManager.h"
 #include "../libgui/resources.h"
 #include "../libgui/IPLFont.h"
 #include "../libgui/GraphicsGX.h"
@@ -269,9 +270,7 @@ void PageView::repeatRange(const engine::Page &page)
 		ranges = page.rows[r].kind == engine::ROW_RANGE;
 	if (!ranges)
 		return;				/* nothing to repeat: the pads are not read again */
-	bool held = false;
-	Focus::forEachSource([&held](int, const Focus::SrcKeys &k) { if (k.cur & k.a) held = true; });
-	if (!held)
+	if (!Input::getInstance().selectHeld())	/* A held on any controller (Input reads them once a frame) */
 	{
 		repArmed = true;
 		repRow = -1;

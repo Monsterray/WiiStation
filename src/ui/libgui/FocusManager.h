@@ -33,7 +33,7 @@ public:
 	void removeComponent(Component* component);
 	Frame* getCurrentFrame();
 	void setCurrentFrame(Frame* frame);
-	/* The remote that owns the hover (a source, SRC_WII + channel; -1 none aimed; Input::pointerOwner, the rule is
+	/* The remote that owns the hover (a source, Input::SRC_WII + channel; -1 none aimed; Input::pointerOwner, the rule is
 	 * mark_hover_owner): its pointer moves the focus (hover). updateFocus runs the key events (Input::event); the
 	 * pointer events (every aimed remote's A and B) are the Cursor's. */
 	void setPointer(int source);
@@ -54,38 +54,11 @@ public:
 	 * the frame itself. While it runs, actionIsBack() and actionTarget() say what was pressed.
 	 * at: a pointer's press (or the owner's hover, buttons 0), where that remote points; NULL a key's. */
 	Component* pressOn(Component* target, int direction, int buttons, int source = -1, const float *at = NULL);
-	/* The controllers the menu reads, each a "source" (one device on one channel). They all drive one focus. */
-	enum { SRC_GC = 0, SRC_WII = 4, SRC_WUPC = 8, SRC_HID = 12, SRC_DRC = 16, NUM_SRC = 17 };
-	/* One source as the menu reads it now: its held keys (cur) with the left stick folded into the
-	 * D-pad, where its D-pad (mask, left..up), A and B sit in them, and its page keys: the previous
-	 * and next tab and the sort key (0 when the family has none). Every menu reader of the
-	 * controllers goes through srcHeld, srcStick and forEachSource; nothing else lists the families. */
-	struct SrcKeys
-	{
-		u32 cur, mask, left, right, down, up, a, b, prev, next, sort;
-	};
-	/* false: no such source in this build (the GameCube build has only the GameCube pads). A
-	 * GameCube pad's keys include an input script's menukeys/menukeysp; a Wii Remote with an error
-	 * and a USB pad while none is connected hold nothing. */
-	static bool srcHeld(int source, SrcKeys &k);
-	/* A source's left stick, or its right (C) stick: x right +, y up +, each -1..1 of full travel.
-	 * false when the source has no such stick now (a Wii Remote without a Classic Controller has no
-	 * right stick, with neither Nunchuk nor Classic no stick at all). */
-	static bool srcStick(int source, bool right, float *x, float *y);
-	/* How far (of full travel) the right stick goes before it steps the file list's letter strip */
-	static float srcStripPush(int source);
-	/* f(source, keys) for every source this build has */
-	template <class F> static void forEachSource(F f)
-	{
-		SrcKeys k;
-		for (int s = 0; s < NUM_SRC; s++)
-			if (srcHeld(s, k)) f(s, k);
-	}
-	/* The page keys pressed this frame, read once in updateFocus from every controller (a press is a new hold):
-	 * turnDir -1 previous / +1 next / 0 neither or both (Gui::draw hands it to the focused frame's turn), and the
-	 * sort key. Both are 0 while actions are frozen. */
+	/* The page keys pressed this frame, read once in updateFocus from the key events (Input::EV_PREV / EV_NEXT /
+	 * EV_SORT): turnDir -1 previous / +1 next / 0 neither or both (Gui::draw hands it to the focused frame's turn), and
+	 * the sort key. Both are 0 while actions are frozen, and after a page change in the frame (as the other keys). */
 	int turnDir() const { return turnNow; }
-	/* This frame's Turn came from the page keys only (SrcKeys::prev / next of any controller: L / R, ZL / ZR, a Wii
+	/* This frame's Turn came from the page keys only (Input::SrcKeys::prev / next of any controller: L / R, ZL / ZR, a Wii
 	 * Remote's - / +; not pressTurn): an explorer page with source tabs steps its lit tab with them
 	 * (glue::ListView::turn); a row's Left / Right still turns its page (mark_turn, FocusMarks.h). */
 	bool turnByPageKey() const { return turnKey; }
@@ -96,18 +69,14 @@ public:
 	void pressTurn(int dir) { padTurn = dir; }
 	/* A press that did not come through updateFocus (a pointer click): the focus shows on the pages after it
 	 * (mark_focus_shown) */
-	void notePress(int source) { if (source >= 0 && source < NUM_SRC) pressedSinceOpen = true; }
+	void notePress(int source) { if (source >= 0) pressedSinceOpen = true; }	/* source: Input::SRC_* + channel */
 	/* The menu opens anew (the game stopped): its focus is hidden until a controller presses. */
 	void forgetPresses() { pressedSinceOpen = false; }
-	/* A source's seat: the player 1..8 (0 = none) and its label ("1", "1A", "-"): the color and number of its pointer.
-	 * (The corner tiles that showed each controller's focus are gone, 2026-12-09: a focused button shows its own
-	 * highlight; Button::draw reads getFocus.) */
-	static int seatOf(int source, char label[4]);
 	bool actionIsBack() const;
 	/* The press running is a pointer's (an aimed remote's A or B, or the owner's hover), not a key's; actionPoint:
 	 * where that remote points (each remote's own: two remotes pressing on one frame are two presses) */
 	bool actionIsPointer() const { return actionPtr; }
-	int actionSource() const { return actionSrc; }	/* the controller of the press running (SRC_*), -1 none */
+	int actionSource() const { return actionSrc; }	/* the controller of the press running (Input::SRC_*), -1 none */
 	void actionPoint(int *x, int *y) const { *x = (int)actionX; *y = (int)actionY; }
 	Component* actionTarget() const;
 	/* The button the next frame switch gives focus to. MenuContext sets it on a Back. */
@@ -144,7 +113,6 @@ private:
 	bool frameSwitch, freezeAction;
 	bool actionPtr;			/* the press running is a pointer's, at (actionX, actionY) */
 	float actionX, actionY;
-	u32 pageHeld[NUM_SRC];			/* each source's page keys last frame (prev, next, sort) */
 	int turnNow;
 	bool turnKey;					/* turnNow came from the page keys only (not pressTurn) */
 	int padTurn;					/* pressTurn's direction, until the page keys are read */

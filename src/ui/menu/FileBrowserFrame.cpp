@@ -415,27 +415,6 @@ static void fbStripStep(int dir)
 		fbRecentSetFilter(-1);		/* Recent: stepping back past the first letter clears the filter */
 }
 
-/* The right (C) stick of any controller, edge-triggered with a repeat while held (20 frames, then every 6).
- * Each family's push is its own (Focus::srcStripPush). */
-static void fbPollCStick(void)
-{
-	int dir = 0;
-	for (int s = 0; s < menu::Focus::NUM_SRC && !dir; s++)
-	{
-		float x, y;
-		if (!menu::Focus::srcStick(s, true, &x, &y))
-			continue;
-		const float push = menu::Focus::srcStripPush(s);
-		if (x > push) dir = 1; else if (x < -push) dir = -1;
-	}
-	static int held, frames;
-	if (!dir) { held = 0; frames = 0; return; }
-	if (dir != held) { held = dir; frames = 0; fbStripStep(dir); return; }
-	frames++;
-	if (frames >= 20 && (frames - 20) % 6 == 0)
-		fbStripStep(dir);
-}
-
 /* The scroll track's ends (below the Prev arrow, above the Next arrow); false when there is no list. */
 static bool fbTrack(int *y0, int *y1)
 {
@@ -955,7 +934,9 @@ void FileBrowserFrame::input(const menu::Input &in)
 {
 	if (!isVisible())
 		return;
-	fbPollCStick();		/* the letter strip: C stick steps, pointer clicks, thumb drag */
+	/* the letter strip: the right (C) stick's steps (Input::stripStep), pointer clicks, thumb drag */
+	if (const int dir = in.stripStep())
+		fbStripStep(dir);
 	fbPointerInput(in);
 }
 

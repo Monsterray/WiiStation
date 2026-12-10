@@ -61,14 +61,17 @@ public:
 	 * pages' input steps (Frame::input) read them; nothing else in the menu reads a key's edge. An aimed remote's A
 	 * and B are pointer events, never key events. */
 	enum { EV_PRESS = 1, EV_RELEASE = 2 };
-	enum { EV_SELECT = 1, EV_BACK = 2 };
+	/* A key event's keys: A, B, and the page keys (SrcKeys prev / next / sort: Focus::updateFocus makes Turn and the
+	 * sort of them) */
+	enum { EV_SELECT = 1, EV_BACK = 2, EV_PREV = 4, EV_NEXT = 8, EV_SORT = 16 };
 	struct Event
 	{
 		u8 kind;		/* EV_PRESS or EV_RELEASE */
-		u8 keys;		/* EV_SELECT (A), EV_BACK (B); a key event may have neither (another key: it shows the focus) */
+		u8 keys;		/* EV_SELECT (A), EV_BACK (B), EV_PREV / EV_NEXT / EV_SORT (a key event); a key event may have
+					 * none of them (another key: it shows the focus) */
 		u8 dir;			/* a key event's one D-pad direction (Focus::DIRECTION_*, mark_key_edge), 0 none */
 		bool pointer;		/* a pointer event: an aimed remote's A / B, at (x, y) */
-		s8 source;		/* the controller: Focus::SRC_* + channel (a pointer: SRC_WII + its remote) */
+		s8 source;		/* the controller: Input::SRC_* + channel (a pointer: SRC_WII + its remote) */
 		s8 seat;		/* its player 1..16, 0 none (pad_menu_seat) */
 		float x, y;		/* a pointer event: where it points (menu coordinates) */
 	};
@@ -81,6 +84,42 @@ public:
 	/* Up or Down held alone on a controller now (the first in source order; Focus::DIRECTION_UP / _DOWN), 0 none:
 	 * the lists' hold-to-repeat */
 	int heldVertical() const { return vertHeld; }
+	/* A held on any controller now (SrcKeys::a; an aimed remote's A too): a Range row's hold-to-repeat
+	 * (PageView::repeatRange) */
+	bool selectHeld() const { return selHeld; }
+	/* The explorer's letter strip this frame: -1 a step left, +1 right, 0 none. Any controller's right (C) stick pushed
+	 * past its family's push is a step when it goes over, then a repeat after 20 frames and every 6 while it stays */
+	int stripStep() const { return stripNow; }
+
+	/* The controllers the menu reads, each a "source" (one device on one channel). They all drive one focus. */
+	enum { SRC_GC = 0, SRC_WII = 4, SRC_WUPC = 8, SRC_HID = 12, SRC_DRC = 16, NUM_SRC = 17 };
+	/* One source as the menu reads it now: its held keys (cur) with the left stick folded into the
+	 * D-pad, where its D-pad (mask, left..up), A and B sit in them, and its page keys: the previous
+	 * and next tab and the sort key (0 when the family has none). Input is the menu's only decoder of
+	 * the controller families (srcHeld, srcStick); the focus and the pages read its events and queries. */
+	struct SrcKeys
+	{
+		u32 cur, mask, left, right, down, up, a, b, prev, next, sort;
+	};
+	/* false: no such source in this build (the GameCube build has only the GameCube pads). A
+	 * GameCube pad's keys include an input script's menukeys/menukeysp; a Wii Remote with an error
+	 * and a USB pad while none is connected hold nothing. */
+	static bool srcHeld(int source, SrcKeys &k);
+	/* A source's left stick, or its right (C) stick: x right +, y up +, each -1..1 of full travel.
+	 * false when the source has no such stick now (a Wii Remote without a Classic Controller has no
+	 * right stick, with neither Nunchuk nor Classic no stick at all). */
+	static bool srcStick(int source, bool right, float *x, float *y);
+	/* f(source, keys) for every source this build has, read now (MainFrame's wait for A to be let go, which draws
+	 * frames of its own) */
+	template <class F> static void forEachSource(F f)
+	{
+		SrcKeys k;
+		for (int s = 0; s < NUM_SRC; s++)
+			if (srcHeld(s, k)) f(s, k);
+	}
+	/* A source's seat: the player (0 = none) and its label ("1", "1A", "P1", "-"): the color and number of its
+	 * pointer (pad_menu_seat) */
+	static int seatOf(int source, char label[4]);
 
 	/* GameCube pad chan (0-3): held buttons with the input script's presses for that pad
 	 * ("menukeys" pad 1, "menukeysp" pads 2-4), new presses, and a stick (main or C). */
@@ -150,12 +189,15 @@ private:
 	void fillPointers();
 	void fillSeats();
 	void fillEvents();
+	void fillStrip();
 	void addEvent(int kind, int keys, int dir, bool pointer, int source, int seat, float x, float y);
 	Pointer ptr[4];
 	enum { MAX_EVENTS = 48 };	/* 17 sources and 4 remotes, a press and a release each */
 	Event events[MAX_EVENTS];
 	int nEvents;
-	u32 prevKeys[17];		/* each source's keys last frame (Focus::NUM_SRC) */
+	u32 prevKeys[NUM_SRC];		/* each source's keys last frame */
+	bool selHeld;			/* selectHeld */
+	int stripNow, stripHeld, stripFrames;	/* stripStep; the direction held and for how many frames since it went over */
 	bool keyClear;			/* clearInputData: the next events are made against the keys held then */
 	bool keyStale;			/* clearInputData since this frame's events were made (takeKeyClear) */
 	bool ptrClear;			/* clearInputData / clearPointerPresses: no pointer press until a remote is aimed again */
