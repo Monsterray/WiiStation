@@ -264,7 +264,7 @@ static const char *const PG_STATE_NAMES[PG_STYLE_COLS] = { "Normal", "Focused", 
 #define PG_STYLE_H		 44.0f
 #define PG_CAPTION_X	 20.0f
 #define PG_CAPTION_SCALE 0.55f
-#define PG_STATE_Y		 76.0f		/* the column captions' centre */
+#define PG_STATE_Y		 76.0f		/* the column captions' center */
 #define PG_TITLE_Y		 40.0f
 static inline FreeRect pgStyleRect(int row, int col)
 {
@@ -280,7 +280,8 @@ enum PgOptKind {
 	PGO_LEFT,		/* LABEL_LEFT */
 	PGO_SCROLL,		/* LABEL_SCROLL: a long label always moves */
 	PGO_SCROLLFOCUS,	/* LABEL_SCROLLONFOCUS: moves while focused (the explorer's rows) */
-	PGO_HEIGHT,		/* a STANDARD button at its own height */
+	PGO_HEIGHT,		/* a STANDARD button at a standard height: Regular 50, Compact 40, a list row 34 (MenuLayout.h; the label
+	 			 * keeps its size, so nothing smaller: 28 is a readout's height, and the label stood out of a 28 px button) */
 	PGO_PICTURE,	/* a button that frames a picture (Current ISO) */
 	PGO_COOP,		/* setButtonColors: Co-Op's unlit button */
 	PGO_FADED		/* setButtonColors: Disc Change's disc in the drive (inactive, faded) */
@@ -297,13 +298,13 @@ static const PgOpt PG_OPTS[] = {
 	{ PGO_SCROLLFOCUS, { "This label scrolls while focused",     460.0f, 212.0f, 140.0f, 44.0f } },
 	{ PGO_HEIGHT,      { "50",                                   160.0f, 268.0f,  80.0f, 50.0f } },
 	{ PGO_HEIGHT,      { "40",                                   252.0f, 268.0f,  80.0f, 40.0f } },
-	{ PGO_HEIGHT,      { "28",                                   344.0f, 268.0f,  80.0f, 28.0f } },
+	{ PGO_HEIGHT,      { "34",                                   344.0f, 268.0f,  80.0f, 34.0f } },
 	{ PGO_PICTURE,     { "",                                     160.0f, 330.0f, (float)STD_PIC_BTN_W(PG_PIC_W, PG_PIC_INSET), (float)STD_PIC_BTN_H(PG_PIC_H, PG_PIC_INSET) } },
 	{ PGO_COOP,        { "Co-Op unlit",                          160.0f, 410.0f, 140.0f, 40.0f } },
 	{ PGO_FADED,       { "Disc in drive",                        312.0f, 410.0f, 140.0f, 40.0f } },
 };
 enum { PG_OPT_COUNT = (int)(sizeof PG_OPTS / sizeof PG_OPTS[0]) };
-/* The row captions of Button Options: text and the top of its row (the caption is centred on a 44 px row) */
+/* The row captions of Button Options: text and the top of its row (the caption is centered on a 44 px row) */
 struct PgCaption { const char *text; float y; };
 static const PgCaption PG_OPT_CAPTIONS[] = {
 	{ "Fit width", 100.0f }, { "Max width", 156.0f }, { "Label modes", 212.0f }, { "Heights", 268.0f },

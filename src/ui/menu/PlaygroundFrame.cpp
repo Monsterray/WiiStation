@@ -209,6 +209,10 @@ static menu::glue::Editor *editor;
 static menu::Button *pinned[PG_STYLE_ROWS][2];		/* the Focused and Lit + Focused samples */
 static char labelText[] = "Label";
 static char *labelPtr = labelText;
+/* the arrows row: a cycle's short value. The arrows take no room of their own (the engine sizes a cycle button for
+ * them), so "Label" touched both arrows in the 84 px cell */
+static char cycleText[] = "Low";
+static char *cyclePtr = cycleText;
 static char *edText[ED_LABELS];
 static char *optText[PG_OPT_COUNT];
 static char edTitle[32];
@@ -239,17 +243,18 @@ static void editorMake(menu::Frame *f)
 	editor = new menu::glue::Editor(f, ED_BUTTONS, ED_LABELS, editorClick, NULL, pgBack);
 	for (int r = 0; r < PG_STYLE_ROWS; r++)
 	{
+		char **text = r == 5 ? &cyclePtr : &labelPtr;
 		for (int k = 0; k < 3; k++)
 		{
 			const FreeRect fr = pgStyleRect(r, LIVE_COL[k]);
-			styleLook(editor->add(r * 3 + k, STYLE_OF[r], &labelPtr, fr.x, fr.y, fr.w, fr.h), r);
+			styleLook(editor->add(r * 3 + k, STYLE_OF[r], text, fr.x, fr.y, fr.w, fr.h), r);
 		}
 		for (int k = 0; k < 2; k++)
 		{
 			/* a sample, not a control: added to the frame only, so no focus link or pointer box reaches it; its focus is
 			 * set here and nothing takes it (the focus clears only the buttons it gave focus to) */
 			const FreeRect fr = pgStyleRect(r, k ? PGS_LIT_FOCUSED : PGS_FOCUSED);
-			menu::Button *b = new menu::Button(STYLE_OF[r], &labelPtr, fr.x, fr.y, fr.w, fr.h);
+			menu::Button *b = new menu::Button(STYLE_OF[r], text, fr.x, fr.y, fr.w, fr.h);
 			b->setBounds(fr.x, fr.y, fr.w, fr.h);	/* style A makes itself 56 high */
 			styleLook(b, r);
 			b->setActive(true);
@@ -437,6 +442,9 @@ void PgBoard::paint(menu::Graphics &gfx)
 {
 	namespace g = menu::glue;
 	g::textCenter(320, (int)STD_TITLE_Y, PG_TITLES[shownSub], 1.0f, MC_TEXT);
+	/* a light page under the samples: the backdrop is dark at the bottom, where the dark texts did not read.
+	 * y 76-438: clear of the hint bar at 442. */
+	g::fill(gfx, 16, 76, 608, 362, MC_BOOK_PAGE);
 	if (shownSub == PG_COLORS)
 	{
 		for (int i = 0; i < NUM_COLORS; i++)
@@ -445,7 +453,8 @@ void PgBoard::paint(menu::Graphics &gfx)
 			g::fill(gfx, x, y, 38, 18, MC_TEXT);			/* the edge */
 			g::fill(gfx, x + 1, y + 1, 36, 16, MC_WHITE);	/* a see-through color shows over white */
 			g::fill(gfx, x + 1, y + 1, 36, 16, COLORS[i].c);
-			g::text(x + 46, y + 2, COLORS[i].name, 0.55f, MC_TEXT, 150);
+			/* 0.5: the longest name (MC_BTN_INACTIVE_FACE) touched its value at 0.55 */
+			g::text(x + 46, y + 2, COLORS[i].name, 0.5f, MC_TEXT, 146);
 			g::text(x + 200, y + 3, rgba[i], 0.45f, MC_TEXT_DIM, 86);
 		}
 	}
@@ -455,7 +464,8 @@ void PgBoard::paint(menu::Graphics &gfx)
 		for (int i = 0; i < NUM_FONTS; i++)
 		{
 			const float scale = FONTS[i].px / 24.0f;
-			g::text(24, y, FONTS[i].name, 0.5f, MC_TEXT_DIM, 236);
+			/* the 12 px caption centered on its sample's line */
+			g::text(24, y + (int)((FONTS[i].px - 12.0f) / 2), FONTS[i].name, 0.5f, MC_TEXT_DIM, 236);
 			if (FONTS[i].bold)
 				g::textBold(270, y, "Aa Bb 0123 Settings", scale, MC_TEXT);
 			else
