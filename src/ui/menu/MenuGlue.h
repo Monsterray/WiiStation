@@ -118,10 +118,14 @@ public:
 
 	/* Makes a button (new Button with exactly these arguments, active, click and return set),
 	 * adds it to the frame and gives the Cursor the same box. Returns it. The frame's component
-	 * list order is the order of these calls. A button of style A is made 56 high: a caller that
-	 * wants another height calls setBounds on the result. */
+	 * list order is the order of these calls. */
 	Button *button(engine::CtrlRole role, int row, int slot, int style, char **text, float x, float y, float w, float h,
 	               ButtonFunc click, ButtonFunc ret);
+
+	/* Tab t of a page: the one tab button of PageView and ListView alike (the standard button, kept under
+	 * ROLE_TAB, slot t), with B = ret and A = click(ctx, tag). It has no box until placeButton puts it on the
+	 * engine's tab (STD_TAB_Y, STD_TAB_H); the engine's state lights the current one. */
+	Button *tab(int t, char **text, ButtonFunc ret, ButtonCtxFunc click, void *ctx, int tag);
 
 	/* The button kept for (role, row, slot), or NULL. */
 	Button *at(engine::CtrlRole role, int row, int slot) const;
@@ -174,7 +178,7 @@ public:
 
 	enum { SLOTS = STD_LIST_ROWS, BUTTONS = 2 + SLOTS, MAX_TABS = 6 };	/* 0 Prev, 1 Next, then the item rows */
 
-	/* Set up once, after the constructor. Tabs are BTN_A_SEL buttons after the item buttons; the
+	/* Set up once, after the constructor. Tabs are Pool::tab buttons after the item buttons; the
 	 * page's curTab is lit. useState: the list's top, count and focus live in the frame's state. */
 	void setTabs(const engine::Tab *tabs, int n, TabFn fn);
 	void setHooks(PrepareFn prepare, TurnFn turn);

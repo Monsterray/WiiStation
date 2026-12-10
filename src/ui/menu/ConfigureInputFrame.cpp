@@ -77,36 +77,36 @@ static char ciStrings[42][15] =
  * The box fields come last. The table fills only the fields before them. */
 struct CiButton
 {
-	int				buttonStyle;
+	bool			plain;			/* the plain (action) art; false: the select art, lit when current */
 	char*			buttonString;
 	float			x, y, width, height;
 };
 
 /* Buttons 0..21 are listed here (clicks: ciClick). The Co-Op buttons 22..69 are filled in by layoutTables. */
 static CiButton ciButtons[NUM_FRAME_BUTTONS] =
-{	//	style		string
-	{	BTN_A_SEL,	ciStrings[5] },		/* Automatic */
-	{	BTN_A_SEL,	ciStrings[6] },		/* Manual */
-	{	BTN_A_NRM,	ciStrings[11] },	/* 2, 3: port type */
-	{	BTN_A_NRM,	ciStrings[11] },
-	{	BTN_A_NRM,	ciStrings[11] },	/* 4..11: multitap slot type */
-	{	BTN_A_NRM,	ciStrings[11] },
-	{	BTN_A_NRM,	ciStrings[11] },
-	{	BTN_A_NRM,	ciStrings[11] },
-	{	BTN_A_NRM,	ciStrings[11] },
-	{	BTN_A_NRM,	ciStrings[11] },
-	{	BTN_A_NRM,	ciStrings[11] },
-	{	BTN_A_NRM,	ciStrings[11] },
-	{	BTN_A_NRM,	ciStrings[12] },	/* 12, 13: port number */
-	{	BTN_A_NRM,	ciStrings[12] },
-	{	BTN_A_NRM,	ciStrings[12] },	/* 14..21: multitap slot number */
-	{	BTN_A_NRM,	ciStrings[12] },
-	{	BTN_A_NRM,	ciStrings[12] },
-	{	BTN_A_NRM,	ciStrings[12] },
-	{	BTN_A_NRM,	ciStrings[12] },
-	{	BTN_A_NRM,	ciStrings[12] },
-	{	BTN_A_NRM,	ciStrings[12] },
-	{	BTN_A_NRM,	ciStrings[12] },
+{	//	plain	string
+	{	false,	ciStrings[5] },		/* Automatic */
+	{	false,	ciStrings[6] },		/* Manual */
+	{	true,	ciStrings[11] },	/* 2, 3: port type */
+	{	true,	ciStrings[11] },
+	{	true,	ciStrings[11] },	/* 4..11: multitap slot type */
+	{	true,	ciStrings[11] },
+	{	true,	ciStrings[11] },
+	{	true,	ciStrings[11] },
+	{	true,	ciStrings[11] },
+	{	true,	ciStrings[11] },
+	{	true,	ciStrings[11] },
+	{	true,	ciStrings[11] },
+	{	true,	ciStrings[12] },	/* 12, 13: port number */
+	{	true,	ciStrings[12] },
+	{	true,	ciStrings[12] },	/* 14..21: multitap slot number */
+	{	true,	ciStrings[12] },
+	{	true,	ciStrings[12] },
+	{	true,	ciStrings[12] },
+	{	true,	ciStrings[12] },
+	{	true,	ciStrings[12] },
+	{	true,	ciStrings[12] },
+	{	true,	ciStrings[12] },
 };
 
 /* One label of the page. layoutTables sets its position (x, y).
@@ -160,8 +160,7 @@ static void coopCustomize(int port, int k)
  * centred on TAB_LABEL_CX, buttons from TAB_BUTTON_X, TAB_GAP apart); below it two port
  * columns side by side, each headed by its PSX Port label and that port's type and number,
  * then the multitap slots or the Co-Op players of that port. No logo on this frame: it needs the
- * room (activateSubmenu hides it). Style-A buttons make themselves 56 high in their
- * constructor, so every button gets these bounds again afterwards (setBounds). */
+ * room (activateSubmenu hides it). */
 #define CI_ROW_Y(r)		(20.0f + 62.0f * (r))		/* 0: Pad Assignment */
 #define CI_ROW_H		56.0f
 #define CI_PORTLABEL_Y	98.0f		/* PSX Port N, centred on its column */
@@ -203,7 +202,7 @@ static void layoutTables(void)
 			for (int c = 0; c < 3; c++)
 			{
 				CiButton &b = ciButtons[COOP_BTN(p, k, c)];
-				b.buttonStyle = BTN_A_NRM;
+				b.plain = true;
 				b.buttonString = ciStrings[c == 1 ? 19 : 12];
 				setRect(COOP_BTN(p, k, c), CI_COL_X(p) + coopX[c], CI_COOP_Y(k), coopW[c], CI_COOP_H);
 			}
@@ -231,13 +230,12 @@ ConfigureInputFrame::ConfigureInputFrame()
 {
 	setSharedFocus(true);
 	layoutTables();
-	/* made, given their click and return, added and put in the Cursor with the table's box; a style-A button
-	 * makes itself 56 high whatever it is given, so the editor gives every one its own bounds back */
+	/* made, given their click and return, added and put in the Cursor with the table's box */
 	ciEd = new menu::glue::Editor(this, NUM_FRAME_BUTTONS, NUM_FRAME_TEXTBOXES, ciClick, NULL,
 	                              Func_ReturnFromConfigureInputFrame);
 	for (int i = 0; i < NUM_FRAME_BUTTONS; i++)
-		ciEd->add(i, ciButtons[i].buttonStyle, &ciButtons[i].buttonString,
-		          ciButtons[i].x, ciButtons[i].y, ciButtons[i].width, ciButtons[i].height);
+		ciEd->add(i, BTN_STD, &ciButtons[i].buttonString,
+		          ciButtons[i].x, ciButtons[i].y, ciButtons[i].width, ciButtons[i].height)->setPlain(ciButtons[i].plain);
 
 	/* Automatic and Manual take their width from their label, as the Settings
 	 * tabs' buttons do, Manual TAB_GAP after Automatic. Their rectangles are then the page's. */

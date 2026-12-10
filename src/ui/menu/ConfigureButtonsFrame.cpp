@@ -117,48 +117,47 @@ static char TITLE_STRING[64] = "Gamecube Pad 1 to PSX Port 1 Mapping";
 struct ConfigButtonInfo
 {
 	menu::Button	*button;
-	int				buttonStyle;
 	char*			buttonString;
 	ButtonFunc		clickedFunc;
 } FRAME_BUTTONS[NUM_FRAME_BUTTONS] =
-{ //	button	buttonStyle buttonString	clickFunc (the rectangle is CB_RECT[i], pages/FreePages.h)
-	{	NULL,	BTN_STD,	TITLE_STRING,	Func_NextPad  }, // The pad, a Cycle (Next Pad)
-	{	NULL,	BTN_STD,	FRAME_STRINGS[1],	Func_DefaultConfig  }, // Built-in: the shipped mapping
-	{	NULL,	BTN_STD,	FRAME_STRINGS[2],	Func_ToggleConfigSlot  }, // The slot, a Cycle
-	{	NULL,	BTN_STD,	FRAME_STRINGS[3],	Func_LoadConfig  }, // Load Config
-	{	NULL,	BTN_STD,	FRAME_STRINGS[4],	Func_SaveConfig  }, // Save Config
+{ //	button	buttonString	clickFunc (the rectangle is CB_RECT[i], pages/FreePages.h)
+	{	NULL,	TITLE_STRING,	Func_NextPad  }, // The pad, a Cycle (Next Pad)
+	{	NULL,	FRAME_STRINGS[1],	Func_DefaultConfig  }, // Built-in: the shipped mapping
+	{	NULL,	FRAME_STRINGS[2],	Func_ToggleConfigSlot  }, // The slot, a Cycle
+	{	NULL,	FRAME_STRINGS[3],	Func_LoadConfig  }, // Load Config
+	{	NULL,	FRAME_STRINGS[4],	Func_SaveConfig  }, // Save Config
 
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[5],	NULL  }, // Menu combination (CB_MAP)
+	{	NULL,	FRAME_STRINGS[5],	NULL  }, // Menu combination (CB_MAP)
 
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[6],	NULL  }, // L1 (CB_MAP, as every NULL handler below)
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[7],	NULL  }, // L2
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[8],	NULL  }, // Select
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[9],	NULL  }, // Start
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[10],	NULL  }, // R1
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[11],	NULL  }, // R2
+	{	NULL,	FRAME_STRINGS[6],	NULL  }, // L1 (CB_MAP, as every NULL handler below)
+	{	NULL,	FRAME_STRINGS[7],	NULL  }, // L2
+	{	NULL,	FRAME_STRINGS[8],	NULL  }, // Select
+	{	NULL,	FRAME_STRINGS[9],	NULL  }, // Start
+	{	NULL,	FRAME_STRINGS[10],	NULL  }, // R1
+	{	NULL,	FRAME_STRINGS[11],	NULL  }, // R2
 
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[12],	NULL  }, // D-up
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[13],	NULL  }, // D-left
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[14],	NULL  }, // D-right
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[15],	NULL  }, // D-down
+	{	NULL,	FRAME_STRINGS[12],	NULL  }, // D-up
+	{	NULL,	FRAME_STRINGS[13],	NULL  }, // D-left
+	{	NULL,	FRAME_STRINGS[14],	NULL  }, // D-right
+	{	NULL,	FRAME_STRINGS[15],	NULL  }, // D-down
 
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[16],	NULL  }, // Triangle
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[17],	NULL  }, // Square
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[18],	NULL  }, // Circle
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[19],	NULL  }, // Cross
+	{	NULL,	FRAME_STRINGS[16],	NULL  }, // Triangle
+	{	NULL,	FRAME_STRINGS[17],	NULL  }, // Square
+	{	NULL,	FRAME_STRINGS[18],	NULL  }, // Circle
+	{	NULL,	FRAME_STRINGS[19],	NULL  }, // Cross
 
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[20],	NULL  }, // Analog Stick L
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[21],	NULL  }, // Analog Stick R
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[22],	Func_ToggleInvertYL  }, // Toggle Analog Invert Y L
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[23],	Func_ToggleInvertYR  }, // Toggle Analog Invert Y R
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[24],	NULL  }, // L3
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[25],	NULL  }, // R3
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[31],	Func_SensPlus  }, // Stick Sensitivity +
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[28],	Func_SensMinus  }, // Stick Sensitivity -
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[32],	NULL  }, // Fast-forward combination
-	{	NULL,	BTN_STD,	FRAME_STRINGS[35],	Func_ToggleGunMouse  }, // Light Gun Off | On, a Cycle (Wiimote only)
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[36],	NULL  }, // Screenshot combination
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[38],	NULL  }, // ANALOG button combination
+	{	NULL,	FRAME_STRINGS[20],	NULL  }, // Analog Stick L
+	{	NULL,	FRAME_STRINGS[21],	NULL  }, // Analog Stick R
+	{	NULL,	FRAME_STRINGS[22],	Func_ToggleInvertYL  }, // Toggle Analog Invert Y L
+	{	NULL,	FRAME_STRINGS[23],	Func_ToggleInvertYR  }, // Toggle Analog Invert Y R
+	{	NULL,	FRAME_STRINGS[24],	NULL  }, // L3
+	{	NULL,	FRAME_STRINGS[25],	NULL  }, // R3
+	{	NULL,	FRAME_STRINGS[31],	Func_SensPlus  }, // Stick Sensitivity +
+	{	NULL,	FRAME_STRINGS[28],	Func_SensMinus  }, // Stick Sensitivity -
+	{	NULL,	FRAME_STRINGS[32],	NULL  }, // Fast-forward combination
+	{	NULL,	FRAME_STRINGS[35],	Func_ToggleGunMouse  }, // Light Gun Off | On, a Cycle (Wiimote only)
+	{	NULL,	FRAME_STRINGS[36],	NULL  }, // Screenshot combination
+	{	NULL,	FRAME_STRINGS[38],	NULL  }, // ANALOG button combination
 };
 
 struct TextBoxInfo
@@ -247,9 +246,8 @@ ConfigureButtonsFrame::ConfigureButtonsFrame()
 	cbEd->setWrap(true);		/* the old table wrapped at the screen edges */
 	for (int i = 0; i < NUM_FRAME_BUTTONS; i++)
 	{
-		/* the table's rectangle is the button's, the Cursor's and the layout's (style A makes itself 56 high; the
-		 * table's rows are 40 apart in places) */
-		FRAME_BUTTONS[i].button = cbEd->add(i, FRAME_BUTTONS[i].buttonStyle, &FRAME_BUTTONS[i].buttonString,
+		/* the table's rectangle is the button's, the Cursor's and the layout's */
+		FRAME_BUTTONS[i].button = cbEd->add(i, BTN_STD, &FRAME_BUTTONS[i].buttonString,
 										CB_RECT[i].x, CB_RECT[i].y, CB_RECT[i].w, CB_RECT[i].h);
 		if (isMapping(i))
 		{
@@ -271,7 +269,7 @@ ConfigureButtonsFrame::ConfigureButtonsFrame()
 	{
 		if (i == 0 || i == 2 || i == 29)	/* the pad, the slot and Light Gun: Cycles */
 			FRAME_BUTTONS[i].button->setArrows(true);
-		else if (i == 1 || i == 3 || i == 4)	/* Built-in, Load, Save: plain actions */
+		else	/* Built-in, Load, Save and the mappings: plain actions */
 			FRAME_BUTTONS[i].button->setPlain(true);
 	}
 	FRAME_TEXTBOXES[0].textBox->setVisible(false);

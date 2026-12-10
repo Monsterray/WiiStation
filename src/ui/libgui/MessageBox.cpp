@@ -202,7 +202,6 @@ static void infoBuild(const char *text, bool pic)
 struct ButtonInfo
 {
 	menu::Button	*button;
-	int				buttonStyle;
 	char*			buttonString;
 	float			x;
 	float			y;
@@ -215,10 +214,10 @@ struct ButtonInfo
 	ButtonFunc		clickedFunc;
 	ButtonFunc		returnFunc;
 } FRAME_BUTTONS[NUM_FRAME_BUTTONS] =
-{ //	button	buttonStyle	buttonString		x		y		width	height	Up	Dwn	Lft	Rt	clickFunc				returnFunc
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[0],	220.0,	380.0,	200.0,	56.0,	-1,	-1,	-1,	-1,	Func_MessageBoxCancel,	Func_MessageBoxCancel }, // OK
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[0],	145.0,	380.0,	150.0,	56.0,	-1,	-1,	 2,	 2,	Func_MessageBoxOK,		Func_MessageBoxCancel }, // OK (OK/Cancel)
-	{	NULL,	BTN_A_NRM,	FRAME_STRINGS[1],	345.0,	380.0,	150.0,	56.0,	-1,	-1,	 1,	 1,	Func_MessageBoxCancel,	Func_MessageBoxCancel }, // Cancel (OK/Cancel)
+{ //	button	buttonString		x		y		width	height	Up	Dwn	Lft	Rt	clickFunc				returnFunc
+	{	NULL,	FRAME_STRINGS[0],	220.0,	380.0,	200.0,	56.0,	-1,	-1,	-1,	-1,	Func_MessageBoxCancel,	Func_MessageBoxCancel }, // OK
+	{	NULL,	FRAME_STRINGS[0],	145.0,	380.0,	150.0,	56.0,	-1,	-1,	 2,	 2,	Func_MessageBoxOK,		Func_MessageBoxCancel }, // OK (OK/Cancel)
+	{	NULL,	FRAME_STRINGS[1],	345.0,	380.0,	150.0,	56.0,	-1,	-1,	 1,	 1,	Func_MessageBoxCancel,	Func_MessageBoxCancel }, // Cancel (OK/Cancel)
 };
 
 MessageBox::MessageBox()
@@ -234,10 +233,14 @@ MessageBox::MessageBox()
 	buttonImage = Resources::getInstance().getImage(Resources::IMAGE_DEFAULT_BUTTON);
 	buttonFocusImage = Resources::getInstance().getImage(Resources::IMAGE_DEFAULT_BUTTONFOCUS);
 
+	/* the standard button, plain: OK and Cancel are actions, never lit */
 	for (int i = 0; i < NUM_FRAME_BUTTONS; i++)
-		FRAME_BUTTONS[i].button = new menu::Button(FRAME_BUTTONS[i].buttonStyle, &FRAME_BUTTONS[i].buttonString, 
-										FRAME_BUTTONS[i].x, FRAME_BUTTONS[i].y, 
+	{
+		FRAME_BUTTONS[i].button = new menu::Button(BTN_STD, &FRAME_BUTTONS[i].buttonString,
+										FRAME_BUTTONS[i].x, FRAME_BUTTONS[i].y,
 										FRAME_BUTTONS[i].width, FRAME_BUTTONS[i].height);
+		FRAME_BUTTONS[i].button->setPlain(true);
+	}
 
 	for (int i = 0; i < NUM_FRAME_BUTTONS; i++)
 	{

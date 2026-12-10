@@ -50,9 +50,8 @@ PageView::PageView(Frame *owner, ActFn actFn, void *userData, ButtonFunc back, c
 	for (int t = 0; t < nTabs; t++)
 	{
 		tabString[t] = emptyStr;
-		/* BTN_A_SEL, as the Settings tabs: the current one stays lit. The pointer's box is set by show(). */
-		tabW[t] = pool->button(engine::ROLE_TAB, -1, t, BTN_A_SEL, &tabString[t], 0.0f, 0.0f, 0.0f, 0.0f, 0, back);
-		tabW[t]->setClickedCtx(click, this, -(t + 1));
+		/* the tab button the explorer's tabs are too (Pool::tab). The pointer's box is set by show(). */
+		tabW[t] = pool->tab(t, &tabString[t], back, click, this, -(t + 1));
 	}
 
 	for (int i = 0; i < nRows; i++)
@@ -77,7 +76,7 @@ PageView::PageView(Frame *owner, ActFn actFn, void *userData, ButtonFunc back, c
 			r.btnString[c] = emptyStr;
 			r.marks[c] = 0;
 			/* The art is set when the page is shown: it follows the button's role there. */
-			r.btn[c] = pool->button(engine::ROLE_BUTTON, i, c, BTN_A_NRM, &r.btnString[c], 0.0f, 0.0f, 0.0f, 0.0f, 0, back);
+			r.btn[c] = pool->button(engine::ROLE_BUTTON, i, c, BTN_STD, &r.btnString[c], 0.0f, 0.0f, 0.0f, 0.0f, 0, back);
 			r.btn[c]->setClickedCtx(click, this, rowTag(i, c));
 		}
 	}
@@ -190,8 +189,6 @@ bool PageView::show(const engine::Page &page, bool engineLit)
 		switch (c.role)
 		{
 		case engine::ROLE_TAB:
-			tabW[c.slot]->setStyle(BTN_STD);
-			tabW[c.slot]->setPlain(false);
 			placeButton(tabW[c.slot], c, false);
 			tabW[c.slot]->setSelected(c.selected);
 			break;
@@ -221,7 +218,6 @@ bool PageView::show(const engine::Page &page, bool engineLit)
 			Button *b = rowW[c.row].btn[c.slot];
 			const int marks = rowW[c.row].marks[c.slot];
 			rowW[c.row].btnString[c.slot] = (char*)c.text;
-			b->setStyle(BTN_STD);
 			b->setPlain(!(marks & TOGGLE));
 			b->setArrows(page.rows[c.row].kind == engine::ROW_CYCLE || (marks & CYCLE));
 			placeButton(b, c, engineLit);
@@ -231,7 +227,6 @@ bool PageView::show(const engine::Page &page, bool engineLit)
 		{
 			Button *b = rowW[c.row].btn[c.slot];
 			rowW[c.row].btnString[c.slot] = (char*)c.text;
-			b->setStyle(BTN_STD);
 			b->setPlain(rowW[c.row].marks[c.slot] & FLAT);
 			b->setArrows(false);
 			placeButton(b, c, engineLit);
@@ -373,8 +368,8 @@ ActionMenu::ActionMenu(Frame *owner, const ActionMenuDef &d, ButtonFunc back)
 	logProblems("ActionMenu", def.name, ap.page, lay);
 #endif
 
-	/* Each button's box, and so its Cursor range, is the engine's rectangle for its place. A button of another
-	 * height than the row's (ActionDef::h) is drawn in the standard style, which keeps any height (style A is 56). */
+	/* Each button's box, and so its Cursor range, is the engine's rectangle for its place: the row's 56, or a
+	 * taller button's own height (ActionDef::h). Every one is the standard button, plain (an action). */
 	pool = new Pool(owner, def.nActs);
 	Button *stepB[MAX_ACTIONS];
 	int nStep = 0;
@@ -384,10 +379,9 @@ ActionMenu::ActionMenu(Frame *owner, const ActionMenuDef &d, ButtonFunc back)
 		if (lay.slot[a.row][a.slot] < 0)
 			continue;
 		const engine::Control &c = lay.c[lay.slot[a.row][a.slot]];
-		const bool tall = a.h > 0;
-		Button *b = pool->button(engine::ROLE_BUTTON, a.row, a.slot, tall ? BTN_STD : BTN_A_NRM, &labelPtr[k],
+		Button *b = pool->button(engine::ROLE_BUTTON, a.row, a.slot, BTN_STD, &labelPtr[k],
 		                         c.rect.x, c.rect.y, c.rect.w, c.rect.h, a.click, back);
-		if (b && tall)
+		if (b)
 			b->setPlain(true);
 		if (b && a.step)
 		{
@@ -463,8 +457,6 @@ Button *Editor::add(int id, int style, char **text, float x, float y, float w, f
 	i.shown = i.active = true; i.lit = false;
 	i.b = pool->button(engine::ROLE_FREE, -1, id, style, text, x, y, w, h, NULL, backFn);
 	i.b->setClickedCtx(click, this, id);
-	/* style A makes itself 56 high; the author's rectangle is the one */
-	i.b->setBounds(x, y, w, h);
 	return i.b;
 }
 

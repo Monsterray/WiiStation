@@ -69,6 +69,14 @@ Button *Pool::button(engine::CtrlRole role, int row, int slot, int style, char *
 	return b;
 }
 
+Button *Pool::tab(int t, char **text, ButtonFunc ret, ButtonCtxFunc click, void *ctx, int tag)
+{
+	Button *b = button(engine::ROLE_TAB, -1, t, BTN_STD, text, 0.0f, 0.0f, 0.0f, 0.0f, 0, ret);
+	if (b)
+		b->setClickedCtx(click, ctx, tag);
+	return b;
+}
+
 bool columnNav(Button *self, int direction)
 {
 	const engine::Layout *lay = static_cast<const engine::Layout *>(self->getNavData());
@@ -134,15 +142,13 @@ ListView::ListView(Frame *owner, char *title, ItemFn item, PickFn pick, void *us
 		ctl[i] = control(i);
 		text[i] = emptyText;
 		const engine::Control &c = lay.c[ctl[i]];
-		/* The rows (2 on) are BTN_STD with the plain art: the same picture as BTN_A_NRM, drawn as a 9-slice at
-		 * one texel to a pixel (Button.cpp drawSquare). Style A squeezed the 56 high texture into the 34 high
-		 * row, so the 1 px borders fell between pixels and came out faint or doubled row by row (issue #28). */
-		button[i] = pool.button(engine::ROLE_FREE, -1, i, i >= 2 ? BTN_STD : BTN_A_NRM, &text[i],
+		/* The arrows and the rows are the standard button, plain: an action, never lit */
+		button[i] = pool.button(engine::ROLE_FREE, -1, i, BTN_STD, &text[i],
 		                        c.rect.x, c.rect.y, c.rect.w, c.rect.h, 0, back);
 		button[i]->setClickedCtx(click, this, i);
+		button[i]->setPlain(true);
 		if (i >= 2)
 		{
-			button[i]->setPlain(true);
 			button[i]->setLabelMode(Button::LABEL_SCROLLONFOCUS);
 			button[i]->setNavData(this);
 			button[i]->setNavFunc(rowNav);		/* Left / Right turn the page (a frame's own hook calls it too) */
@@ -168,11 +174,10 @@ void ListView::setTabs(const engine::Tab *tabs, int n, TabFn fn)
 	page.nTabs = nTabs;
 	for (int t = 0; t < nTabs; t++)
 	{
-		/* BTN_A_SEL, as the Settings tabs: the current one stays lit. A tab acts on A; moving
+		/* the Settings tabs' button (Pool::tab): the current one stays lit. A tab acts on A; moving
 		 * across them only moves the focus. The box comes from the layout (apply). */
 		tabText[t] = (char*)tabs[t].text;
-		tabB[t] = pool.button(engine::ROLE_TAB, -1, t, BTN_A_SEL, &tabText[t], 0.0f, 0.0f, 0.0f, 0.0f, 0, backFn);
-		tabB[t]->setClickedCtx(click, this, BUTTONS + t);
+		tabB[t] = pool.tab(t, &tabText[t], backFn, click, this, BUTTONS + t);
 	}
 	relayout();
 }
