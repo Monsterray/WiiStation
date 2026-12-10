@@ -2,7 +2,8 @@
 """menu_compare.py -- the comparison half of `wsx.sh menu`: did two WiiStation menu runs draw
 the same frames, and did a scripted walk move the menu? Stdlib + PIL.
 
-  menu_compare.py compare RUN_A [RUN_B] --out DIR [--page | --input WALK]
+  menu_compare.py compare RUN_A [RUN_B] --out DIR [--page | --input WALK] [--wide]
+      --wide   the runs were 16:9 (ScreenMode != 0): the logo masks follow the wide menu.
       --page   one picture each: the LAST still picture of each run (the first frame of the
                last stretch of at least STILL frames that do not change, masks aside). The page
                opens a few frames after boot, so the boot screen and the main menu are earlier
@@ -40,13 +41,14 @@ from PIL import Image, ImageChops, ImageDraw  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LAYOUT = os.path.join(REPO, 'src', 'ui', 'libgui', 'MenuLayout.h')
+WIDE = False                 # set by --wide: the runs were 16:9 (ScreenMode != 0)
 PAD = 12                     # dump pixels of margin around each logo box
 STILL = 3                    # frames that must stay unchanged to count as a still picture
 MOVE_PX = 200                # a change above this is a menu movement. Flicker is under 20 px. A focus
                              # change on a small button can be under 2000 px (4 of 28 Configure Buttons
                              # moves were missed at 2000, 2026-10-11).
 WIIMOTES = ('Wiimote1', 'Wiimote2', 'Wiimote3', 'Wiimote4')
-USAGE = ("menu_compare.py compare RUN_A [RUN_B] --out DIR [--page | --input WALK]  |  "
+USAGE = ("menu_compare.py compare RUN_A [RUN_B] --out DIR [--page | --input WALK] [--wide]  |  "
          "menu_compare.py ini-off WIIMOTE_INI")
 
 
@@ -56,8 +58,9 @@ def fail(msg, code=3):
 
 
 @functools.lru_cache(maxsize=None)
-def masks_for(width, height):
-    """Rectangles (x0, y0, x1, y1), x1/y1 exclusive, that a comparison ignores."""
+def masks_for(width, height, wide=False):
+    """Rectangles (x0, y0, x1, y1), x1/y1 exclusive, that a comparison ignores. wide: a 16:9 run
+    (ScreenMode != 0), whose screen shows menu x -104..744 (GraphicsGX.cpp orthoL/orthoW)."""
     try:
         with open(LAYOUT, encoding='utf-8', errors='replace') as f:
             text = f.read()
@@ -66,13 +69,14 @@ def masks_for(width, height):
     c = {m.group(1): float(m.group(2))
          for m in re.finditer(r'^\s*#define\s+(\w+)\s+(-?\d+(?:\.\d+)?)', text, re.M)}
     try:
-        sx, sy = width / c['MENU_W'], height / c['MENU_H']
+        left, span = (-104, 848) if wide else (0, c['MENU_W'])
+        sx, sy = width / span, height / c['MENU_H']
         hw, hh = c['MENU_LOGO_W'] / 2, c['MENU_LOGO_H'] / 2
         spots = [(c['LOGO_MAIN_X'], c['LOGO_MAIN_Y']), (c['LOGO_PAGE_X'], c['LOGO_PAGE_Y'])]
     except KeyError as e:
         sys.exit(f"MenuLayout.h: {e.args[0]} not found")
-    logo = [(math.floor((x - hw) * sx) - PAD, math.floor((y - hh) * sy) - PAD,
-             math.ceil((x + hw) * sx) + PAD, math.ceil((y + hh) * sy) + PAD) for x, y in spots]
+    logo = [(math.floor((x - hw - left) * sx) - PAD, math.floor((y - hh) * sy) - PAD,
+             math.ceil((x + hw - left) * sx) + PAD, math.ceil((y + hh) * sy) + PAD) for x, y in spots]
     return tuple([FPS_OVERLAY] + logo)
 
 
@@ -91,7 +95,7 @@ def diff(a, b):
     r, g, bl = ImageChops.difference(a, b).split()
     m = ImageChops.lighter(ImageChops.lighter(r, g), bl)   # per pixel: largest channel step
     draw = ImageDraw.Draw(m)
-    for x0, y0, x1, y1 in masks_for(*a.size):
+    for x0, y0, x1, y1 in masks_for(*a.size, WIDE):
         draw.rectangle((x0, y0, x1 - 1, y1 - 1), fill=0)
     h = m.histogram()
     return sum(h[1:]), max((i for i, n in enumerate(h) if n), default=0)
@@ -303,7 +307,9 @@ def ini_off(path):
 def main():
     if len(sys.argv) < 2:
         return fail("usage: " + USAGE)
-    pos, opts = parse_opts(sys.argv, valued=('--out', '--input'), bools=('--page',))
+    pos, opts = parse_opts(sys.argv, valued=('--out', '--input'), bools=('--page', '--wide'))
+    global WIDE
+    WIDE = bool(opts.get('--wide'))
     if not pos:
         return fail("usage: " + USAGE)
     if pos[0] == 'ini-off':

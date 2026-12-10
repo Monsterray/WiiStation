@@ -705,6 +705,8 @@ menu)
 		menu_run "menu_${name}_b" "$dolB"
 		cmp_args+=("$RUNS/menu_${name}_b")
 	fi
+	# A 16:9 run (ScreenMode != 0) draws the menu squeezed: the logo masks must follow it.
+	case ",$msets," in *,ScreenMode=[1-9]*) flag+=(--wide) ;; esac
 	"$PYTHON" "$REPO/scripts/menu_compare.py" compare "${cmp_args[@]}" --out "$out" "${flag[@]}"
 	rc=$?
 	# Frames are ~1 GB a run: dropped after the compare (before_after images stay); KEEP_FRAMES=1 keeps them.
