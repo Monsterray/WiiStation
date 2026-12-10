@@ -175,6 +175,14 @@ public:
 	const MarkHand& hand(int slot) const { return hands[slot < 0 || slot >= MARK_HANDS ? 0 : slot]; }
 	/* The hand remote chan carries something in, NULL when it carries nothing */
 	const MarkHand* handOf(int chan) const { const int s = mark_hand_of(hands, chan); return s >= 0 ? &hands[s] : NULL; }
+	/* A key controller's hand (Q13): what a controller (source, Input::SRC_* + channel; Focus::actionSource of a key
+	 * press) picked with its keys, in its seat's hand (mark_key_hand_slot; chan -1, no pointer). The page that picks
+	 * writes it: keyTake puts item there (false: that hand holds something, or another hand holds item: mark_hand_key_take),
+	 * keyDrop empties it (seated or put back). keyHand: what it holds, NULL nothing. A page change empties them
+	 * (stepDrags). */
+	const MarkHand* keyHand(int source) const;
+	bool keyTake(int source, int kind, int item);
+	void keyDrop(int source);
 	static Input& getInstance()
 	{
 		static Input obj;

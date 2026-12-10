@@ -693,6 +693,30 @@ void Input::clearPointerPresses()
 	memset(bWait, 0, sizeof bWait);	/* a B waiting on the old page is no Back on the new one */
 }
 
+static int keySlot(int source)
+{
+	char label[4];
+	return source < 0 ? -1 : mark_key_hand_slot(Input::seatOf(source, label));
+}
+
+const MarkHand* Input::keyHand(int source) const
+{
+	const int s = keySlot(source);
+	return s >= 0 && hands[s].kind != MARK_HAND_EMPTY && hands[s].chan < 0 ? &hands[s] : NULL;
+}
+
+bool Input::keyTake(int source, int kind, int item)
+{
+	return mark_hand_key_take(hands, keySlot(source), kind, item) != 0;
+}
+
+void Input::keyDrop(int source)
+{
+	const int s = keySlot(source);
+	if (s >= 0 && hands[s].chan < 0)
+		hands[s].kind = MARK_HAND_EMPTY;
+}
+
 /* The framework drag, once a frame after the cursor and the focus ran this frame's events and before the pages' input
  * steps (Gui::draw). frame: the focused frame. */
 void Input::stepDrags(Frame *frame)
@@ -702,10 +726,11 @@ void Input::stepDrags(Frame *frame)
 	for (int s = 0; s < MARK_HANDS; s++)
 		hands[s].fresh = 0;
 	if (clear || frame != dragFrame)
-	{	/* a page change: every hand puts its item back where it came from */
+	{	/* a page change: every hand puts its item back where it came from. A clear on the same page (the first remote
+		 * aimed after a change) drops only the pointers' drags: a pad's pick stays (keyTake). */
 		for (int s = 0; s < MARK_HANDS; s++)
 		{
-			if (hands[s].kind == MARK_HAND_EMPTY)
+			if (hands[s].kind == MARK_HAND_EMPTY || (frame == dragFrame && hands[s].chan < 0))
 				continue;
 			const MarkHand h = hands[s];
 			hands[s].kind = MARK_HAND_EMPTY;

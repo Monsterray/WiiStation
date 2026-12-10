@@ -641,9 +641,13 @@ Mock-ups A-E were shown in the chat; the owner chose **D**, with subtle PS1 port
   gold rim**. Without the face models a coin shows the name's initial. A seated coin is dimmed
   and wears its port in a tag under it. The focused coin's name and progress show on one line under the strip.
 - **Input**: Wii Remote pointer, hold A+B on a coin, drop it on a card (on a taken card the
-  two swap; back on the strip unseats). A pad: A on a coin picks it up and the focus goes to
-  the cards (arrows choose), A seats it, B puts it back; on a card A picks its Mii up, B
-  makes the seat Guest. Up from the strip's top row goes to the cards.
+  two swap; back on the strip unseats). A pointer's A alone picks no Mii (Q13, 2026-12-10): it
+  presses the Official button and opens a Co-Op card. A pad: A on a coin picks it up into that
+  pad's seat's hand and the focus goes to the cards (arrows choose), A seats it, B puts it back;
+  only that seat's controller can (a Mii another player holds cannot be picked). On a card A picks
+  its Mii up, B makes the seat Guest. Up from the strip's top row goes to the cards. The board
+  shows the Mii of the controller that pressed last in the focused card's well (or the Edit slot),
+  and a picked coin stays bright in the strip.
 - No plugs: a plug-and-cable mock-up was fun but too silly.
 - **Co-Op** (5.18.1, the owner's call): a Co-Op port's card is a group, a coin well per
   player and a "..." button. A, a click or a dropped coin opens the same screen with a card
