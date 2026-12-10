@@ -222,12 +222,9 @@ void DiscChangeFrame::arm()
 	deadline = gettime() + millisecs_to_ticks(COUNTDOWN_SECS * 1000);
 	if (chain_discprompt()[0])   /* a chain line's scripted answer */
 	{
-		/* While the focus is hidden a controller's first press only shows it on the default button (mark_key_press,
-		 * FocusMarks.h), except B, which is Back. A person's first press has the same effect, so the script starts with one that
-		 * moves nothing and its keys mean what they say: "R.A" is Right, then A. */
-		char keys[64];
-		snprintf(keys, sizeof keys, "U.%s", chain_discprompt());
-		menu_script_start(keys, SCRIPT_DELAY_FRAMES);
+		/* The focus is lit on the default button when the page opens and every key acts (mark_focus_shown, FocusMarks.h):
+		 * the keys mean what they say, "R.A" is Right, then A */
+		menu_script_start(chain_discprompt(), SCRIPT_DELAY_FRAMES);
 	}
 }
 

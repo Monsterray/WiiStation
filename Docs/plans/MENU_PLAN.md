@@ -118,8 +118,8 @@ Focus is the salmon fill; the current value is the cyan underline (as today).
 
 **B is Back, from every controller, on every page** (2026-11-19). It does not need a focused button, a
 lit focus, or a button on the page: a readout page (Memory, ISO Info, SPU) has none. A key's B goes to the focused
-button's Back, else the frame's Back function (`Button::doReturn` for a button with no Back of its own). While the
-focus is still hidden, B is Back at once; any other first press only shows the focus (`mark_key_press`). A Wii Remote
+button's Back, else the frame's Back function (`Button::doReturn` for a button with no Back of its own). The focus is
+lit as soon as a page opens and every key press acts, B included (Q7, 2026-12-10). A Wii Remote
 aimed at the screen sends its own A and B as pointer events, not key events: the Cursor presses them on what that
 pointer is over, and its B waits for a possible A+B (section 1.8).
 
@@ -164,10 +164,10 @@ pad, Wii Remote, Wii Remote with a Nunchuk or a Classic Controller plugged in, o
 - Last full pass when the join gate was removed (input rework step 3): the tour (19 pages; pad joined and unjoined,
   remote, Nunchuk, Classic and pointer joined: 6 runs, all pages left on the first B), the three flows for all five
   controllers (15 runs) and the three `--pb` scenarios. Most scripted walks in `scripts/autoinput` start with a harmless
-  first press (`S`, Start): on a page reached from code (`menupage`, `menuopen`) the focus is hidden and the first press
-  only shows it, as for a player. With the one focus on every page, `account_walk`, `account_lr_walk`, `ach_book_reseat`,
-  `cb_combo_walk` and `dc_hw_browse` start with `S` too (733345d7). Two have no first press, by design: `menu_b_back`
-  presses B first (B is Back while the focus is hidden) and `ach_book_back` is a button combination. `menu_quit_keys`
+  first press (`S`, Start): until Q7 (2026-12-10) a page reached from code (`menupage`, `menuopen`) opened with the focus
+  hidden and the first press only showed it. Start moves and presses nothing, so the walks keep it and their timing
+  (`state_box` had a Down there and has an `S` now; the disc prompt's script lost its leading Up).
+  `menu_b_back` presses B first and `ach_book_back` is a button combination. `menu_quit_keys`
   ends in Quit, which leaves no `tty.log`, so its check is that the run ends by itself after the Quit (about 42 s): in both
   the old and the new build Dolphin then reports `Unknown instruction 00000000` at an address in the heap, after
   libogc's `exit()` has written SYSCONF and closed ES. That is the exit with no loader stub in a Dolphin DOL run; whether
@@ -412,10 +412,10 @@ How the menu reads its controllers now. The pure rules are in `src/ui/libgui/Foc
   any controller: a Range row's repeat), `stripStep` (the explorer's letter strip: any right or C stick past its
   family's push, then a repeat), `pointer`, `pointerOwner`. After a page change (`clearInputData`) the keys held
   then are no presses on the new page.
-- **One focus.** Every controller moves and presses the same focus. It is hidden when the menu opens. While it is
-  hidden, B is Back at once and any other first press only shows it (`mark_key_press`). After a page change it is
-  lit when the page has a place for it and either a Back returned it or a controller pressed since the menu opened
-  (`mark_focus_shown`). Turn and sort come from the page keys of the key events, once a frame (`mark_turn`, 1.7).
+- **One focus.** Every controller moves and presses the same focus. It is lit as soon as a page opens, on the button
+  a Back returned it to or the page's default (`mark_focus_shown`; a page with no place for it gives a key's press to
+  the page), and every key press acts: no first press only shows it (Q7, Monty 2026-12-10: "show it"). With a remote
+  aimed its ring shows only under the pointer or after a key (`Focus::showFocus`). Turn and sort come from the page keys of the key events, once a frame (`mark_turn`, 1.7).
 - **Pointers.** With several remotes aimed, the remote that last moved or pressed owns the hover (`mark_hover_owner`;
   a press beats a move; ties go to the lowest channel; open question Q6). Its pointer moves the focus to the button
   under it only when it comes onto that button, moves or presses (`mark_hover_takes`): a pointer at rest does not take

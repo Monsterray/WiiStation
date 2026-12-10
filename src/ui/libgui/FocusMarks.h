@@ -1,7 +1,6 @@
 /* FocusMarks.h - the pure part of the menu's input: the player colors and the seat arithmetic the
  * pointers show (every aimed remote's hand in its seat color with its seat number, Cursor::drawCursor;
- * the corner tiles per controller are gone since 2026-12-09), the one focus (shown after a page change,
- * a key's first press), Turn, which remote owns the hover, a pointer's presses (B waits for an A+B), the
+ * the corner tiles per controller are gone since 2026-12-09), the one focus (lit when a page opens), Turn, which remote owns the hover, a pointer's presses (B waits for an A+B), the
  * framework drag, one per remote, and the hands it fills, keyed by seat. No libogc in
  * here, so a host test can run it (C and C++). The seat lookup is pad_menu_seat (PlugPAD.c).
  *
@@ -73,26 +72,15 @@ static inline void mark_coop_label(char out[4], int player)
 }
 
 /* The menu has one focus (input rework step 3, 2026-12-09): every controller moves it and presses it, and a pointer
- * over a button moves it there. The menu opens with it hidden; the first press of any controller only shows it. */
+ * over a button moves it there. It is lit as soon as a page opens, and every key press acts: no first press only shows
+ * it (Monty, Q7, 2026-12-10: "show it"). With a remote aimed its ring shows only under the pointer or after a key
+ * (Focus::showFocus), as before. */
 
-/* After a page change, whether the focus is lit on the new page: the page has a place for it (has_target), and either
- * a Back returns it to the button the page was left by (returned) or a controller pressed since the menu opened
- * (pressed). Else it stays hidden until a press. */
-static inline int mark_focus_shown(int pressed, int returned, int has_target)
+/* After a page change, whether the focus is lit on the new page: the page has a place for it (has_target: a Back's
+ * button, else the page's default). A page with none (a readout, the loading bar) gives a key's press to the page. */
+static inline int mark_focus_shown(int has_target)
 {
-	return has_target && (returned || pressed);
-}
-
-/* What a controller's key press does to the one focus (Focus::updateFocus). shown: the focus is lit (a pointer aimed
- * can hide its ring; it is still shown); any: a key went down; b: that was B. */
-enum { MARK_KEY_NONE = 0, MARK_KEY_SHOW, MARK_KEY_BACK, MARK_KEY_PRESS };
-static inline int mark_key_press(int shown, int any, int b)
-{
-	if (!any)
-		return MARK_KEY_NONE;
-	if (shown)
-		return MARK_KEY_PRESS;		/* move it, or press the button it is on */
-	return b ? MARK_KEY_BACK : MARK_KEY_SHOW;	/* B is Back on every page; any other first press only shows it */
+	return has_target != 0;
 }
 
 /* One frame's Turn (Focus::updateFocus, MENU_PLAN 1.7). key_prev / key_next: a page key pressed this frame on any

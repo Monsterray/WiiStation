@@ -104,18 +104,10 @@ int main(void)
 		for (s = p + 1; s < 9; s++)
 			CHECK(memcmp(&markColors[p], &markColors[s], 3) != 0);
 
-	/* A page change (one focus, 2026-12-09): lit on the new page after a press, or when a Back returns it */
-	CHECK(mark_focus_shown(1, 0, 1));
-	CHECK(mark_focus_shown(0, 1, 1));		/* a Back from code returns it to its button */
-	CHECK(!mark_focus_shown(0, 0, 1));		/* the menu just opened, nobody pressed: hidden */
-	CHECK(!mark_focus_shown(1, 1, 0));		/* no place to put it */
-
-	/* A key press on the one focus: the first only shows it, B is Back at once, then presses move and press */
-	CHECK(mark_key_press(0, 0, 0) == MARK_KEY_NONE && mark_key_press(1, 0, 0) == MARK_KEY_NONE);
-	CHECK(mark_key_press(0, 1, 0) == MARK_KEY_SHOW);	/* a direction, A or Start while hidden: shows it only */
-	CHECK(mark_key_press(0, 1, 1) == MARK_KEY_BACK);	/* B while hidden: the page's Back */
-	CHECK(mark_key_press(1, 1, 0) == MARK_KEY_PRESS);
-	CHECK(mark_key_press(1, 1, 1) == MARK_KEY_PRESS);	/* B on a lit button: its own Back */
+	/* A page change (Q7, 2026-12-10): the focus is lit as soon as the page opens, whoever pressed; only a page with no
+	 * place for it has none */
+	CHECK(mark_focus_shown(1));
+	CHECK(!mark_focus_shown(0));
 
 	/* Turn (2026-12-09): every page key (L / R, ZL / ZR, a Wii Remote's - / +) is a page-key Turn, which steps the
 	 * explorer's source tab; an explorer row's Left / Right (pressTurn) is a Turn that turns its page */

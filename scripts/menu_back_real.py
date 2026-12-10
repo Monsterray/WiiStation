@@ -17,9 +17,8 @@ apart) and this script presses B on the controller under test every 1.5 s:
   other     another controller (the "mover", a pad of the other family) presses Down just before, so the
             tested controller's B is its first press on the page, on the one shared focus the mover moved
   same      the tested controller presses Down first, then B
-(The old names "unjoined" and "joined" still work.) Every controller drives one shared focus: a page opened before
-any press since the menu opened hides it until the first press, which only shows it (B is Back even then); after
-that every page shows it on entry. The debug build logs every B a controller delivers ("BD src= shown= shared=1
+(The old names "unjoined" and "joined" still work.) Every controller drives one shared focus, lit on every page as
+soon as it opens, and every key press acts (Q7, 2026-12-10; before, the first press since the menu opened only showed it). The debug build logs every B a controller delivers ("BD src= shown= shared=1
 ptr=": shown, the focus was lit), every key that moves or presses the focus ("KD src= ..."), whether the page
 changed ("EF frame= sub= back=1" is a page left by a Back), and each tour page ("TP page="). Per page the FIRST B
 after the page opened must leave it; a page with no B at all fails too (the press never arrived). Exit 0 all runs
@@ -152,8 +151,8 @@ def analyze(tty, warm=1):
 # The real flow, the way a person gets there: a tour opens the parent page only, then the tested controller
 # presses its way in (moves, A) and presses B.
 # frames: MenuContext.h FrameIndices (1 Main, 3 Current ISO, 4 Settings, 7 Options, 11 Players), subs: OptionsFrame.h (4 Memory, 9 ISO Info)
-# Where the keys start depends on the controller family. With a pad (GameCube pad, Classic Controller) the focus is hidden until the
-# first press, which only shows it (a Down); a Wii Remote with its pointer on (Wii Remote, Nunchuk, pointer) has
+# Where the keys start depends on the controller family. With a pad (GameCube pad, Classic Controller) the focus is lit on the
+# page's default button and the first press moves it (Q7); a Wii Remote with its pointer on (Wii Remote, Nunchuk, pointer) has
 # already taken the focus to the button under the pointer (Focus::hover), and its first press moves from there. The
 # pointer sits at the screen centre in these runs, so that button is fixed per page; the first KD line of the run
 # ("KD src= dir= sel= shown= on=") is checked against it, a wrong start fails loudly instead of pressing into the wrong page.
@@ -175,7 +174,7 @@ def flow_keys(kind, flow):
     _, _, _, pad, pointer, on = FLOWS[flow]
     if kind in POINTER and pointer:
         return pointer, (1, on)
-    return ["DD"] + pad, (0, None)   # the press that shows the focus, then the keys
+    return pad, (1, None)   # the focus is lit when the page opens (Q7): the keys from the first
 
 
 def analyze_flow(tty, flow, start):

@@ -43,7 +43,6 @@ Focus::Focus()
 		  shown(false),
 		  padShown(false),
 		  hoverOn(false),
-		  pressedSinceOpen(false),
 		  frameSwitch(true),
 		  freezeAction(false),
 		  actionPtr(false),
@@ -116,13 +115,12 @@ void Focus::updateFocus()
 			target = returned ? returnFocus : currentFrame->getDefaultFocus();
 		}
 		primaryFocusOwner = target;
-		/* Lit on the new page when a press brought it up (or any press since the menu opened: a deferred switch
-		 * from code, a script) or a Back returns it; else hidden until a press */
-		shown = mark_focus_shown(pressedSinceOpen, returned, target != NULL);
+		/* Lit as soon as the page opens (Q7); a page with no place for it has none */
+		shown = mark_focus_shown(target != NULL);
 		returnFocus = NULL;
 		frameSwitch = false;
 #ifdef PERF_PROF
-		SysPrintf("FC pressed=%d shown=%d\n", pressedSinceOpen ? 1 : 0, shown ? 1 : 0);   /* the focus after a page change, for the focus probes */
+		SysPrintf("FC shown=%d\n", shown ? 1 : 0);   /* the focus after a page change, for the focus probes */
 #endif
 		showFocus();
 	}
@@ -151,18 +149,8 @@ void Focus::updateFocus()
 			SysPrintf("KD src=%d dir=%d sel=%d shown=%d on=\"%s\"\n", s, focusDirection, (buttonsDown & ACTION_SELECT) ? 1 : 0, shown ? 1 : 0,
 				primaryFocusOwner && primaryFocusOwner->getType() == Component::TYPE_BUTTON ? static_cast<Button*>(primaryFocusOwner)->getText() : "-");
 #endif
-		const int act = mark_key_press(shown, 1, (buttonsDown & ACTION_BACK) != 0);	/* a key event: some key went down */
-		if (act != MARK_KEY_NONE)
-			pressedSinceOpen = true;
-		if (act == MARK_KEY_SHOW)
-		{
-			shown = true;		/* the first press only shows the focus */
-			padShown = true;
-			showFocus();
-		}
-		else if (act == MARK_KEY_BACK)
-			pressOn(primaryFocusOwner, DIRECTION_NONE, ACTION_BACK, s);	/* unlit: a Button runs its Back and stays unlit; none: the frame's */
-		else if (act == MARK_KEY_PRESS && (focusDirection != DIRECTION_NONE || buttonsDown))
+		/* Every key press acts (Q7): it moves the focus or presses the button it is on; with no button, the page */
+		if (focusDirection != DIRECTION_NONE || buttonsDown)
 		{
 			/* With a remote aimed the ring may be hidden (showFocus); a key shows it again, and it stays shown until the
 			 * pointer takes the focus (hover) */

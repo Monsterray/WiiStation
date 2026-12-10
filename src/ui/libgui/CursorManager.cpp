@@ -234,7 +234,6 @@ void Cursor::updateCursor()
 		if (ev.keys & Input::EV_BACK) buttons |= Focus::ACTION_BACK;
 		if (freezeAction || !buttons)
 			continue;
-		focus.notePress(ev.source);
 		const float at[2] = { ev.x, ev.y };
 		bool hit = false;
 		for (size_t k = 0; k < cursorList.size() && !frameSwitch; k++)

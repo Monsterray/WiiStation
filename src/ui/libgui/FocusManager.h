@@ -67,11 +67,6 @@ public:
 	 * a press of the previous (dir < 0) or next page key in this frame's turnDir, with the same rules (both = neither,
 	 * none while frozen). Called from a NavFunc during updateFocus. */
 	void pressTurn(int dir) { padTurn = dir; }
-	/* A press that did not come through updateFocus (a pointer click): the focus shows on the pages after it
-	 * (mark_focus_shown) */
-	void notePress(int source) { if (source >= 0) pressedSinceOpen = true; }	/* source: Input::SRC_* + channel */
-	/* The menu opens anew (the game stopped): its focus is hidden until a controller presses. */
-	void forgetPresses() { pressedSinceOpen = false; }
 	bool actionIsBack() const;
 	/* The press running is a pointer's (an aimed remote's A or B, or the owner's hover), not a key's; actionPoint:
 	 * where that remote points (each remote's own: two remotes pressing on one frame are two presses) */
@@ -105,10 +100,9 @@ private:
 	Focus();
 	~Focus();
 	int pointerSrc, actionSrc;
-	bool shown;			/* the focus is lit (mark_focus_shown, mark_key_press); a pointer may hide its ring */
+	bool shown;			/* the focus is lit (mark_focus_shown, a pointer's hover); a pointer may hide its ring */
 	bool padShown;
 	bool hoverOn;			/* the owner's pointer is over the focused button */
-	bool pressedSinceOpen;		/* a controller pressed since the menu opened */
 	void showFocus();		/* lights or hides the focus: shown, and with a remote aimed only under its pointer or after a key */
 	bool frameSwitch, freezeAction;
 	bool actionPtr;			/* the press running is a pointer's, at (actionX, actionY) */
