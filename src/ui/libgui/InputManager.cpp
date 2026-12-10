@@ -388,6 +388,12 @@ bool Input::srcHeld(int s, SrcKeys &k)
 		return false;
 	/* The stick in this family's D-pad bits (a Nunchuk's in the Wii Remote's, a Classic's in its own) */
 	k.cur |= stickBits(stickDpad(s), k.up, k.down, k.left, k.right);
+#ifdef HW_RVL
+	/* A remote aimed at the screen is a pointer: its D-pad, the Nunchuk's stick with it, moves no focus (Q9) */
+	if (s >= SRC_WII && s < SRC_WUPC && k.left == WPAD_BUTTON_LEFT &&
+	    (mark_remote_strip(in.ptr[i].aimed, 0) & MARK_STRIP_DPAD))
+		k.cur &= ~k.mask;
+#endif
 	return true;
 }
 
@@ -469,8 +475,10 @@ void Input::fillEvents()
 		u32 strip = 0;
 #ifdef HW_RVL
 		/* an aimed remote's own A and B are its pointer's, and so are they while its B waits off the screen (an A that
-		 * joins it there is a drag's, no Select; its B let go there is the pointer's Back: mark_pointer_wait) */
-		if (s >= SRC_WII && s < SRC_WUPC && (ptr[s - SRC_WII].aimed || bWait[s - SRC_WII]))
+		 * joins it there is a drag's, no Select; its B let go there is the pointer's Back: mark_pointer_wait). Its D-pad
+		 * is out of k.cur while it is aimed (srcHeld). */
+		if (s >= SRC_WII && s < SRC_WUPC &&
+		    (mark_remote_strip(ptr[s - SRC_WII].aimed, bWait[s - SRC_WII]) & MARK_STRIP_AB))
 			strip = WPAD_BUTTON_A | WPAD_BUTTON_B;
 #endif
 		char label[4];

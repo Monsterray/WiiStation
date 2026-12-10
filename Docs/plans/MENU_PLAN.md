@@ -121,7 +121,7 @@ lit focus, or a button on the page: a readout page (Memory, ISO Info, SPU) has n
 button's Back, else the frame's Back function (`Button::doReturn` for a button with no Back of its own). The focus is
 lit as soon as a page opens and every key press acts, B included (Q7, 2026-12-10). A Wii Remote
 aimed at the screen sends its own A and B as pointer events, not key events: the Cursor presses them on what that
-pointer is over, and its B waits for a possible A+B (section 1.8).
+pointer is over, and its B waits for a possible A+B (section 1.8). Its D-pad works only while it is not aimed (Q9).
 
 **Decided (Monty, 2026-11-20): B on the Players page.** A pad's B on a filled seat empties that seat and stays on the page;
 the pointer's B (a Wii Remote aimed at the screen) leaves the page from any card. This is the one place where B is not Back
@@ -136,7 +136,9 @@ pad, Wii Remote, Wii Remote with a Nunchuk or a Classic Controller plugged in, o
   reports on how many pages that order arrived. A pointer takes the focus to the button it hovers, so `other` is run for
   the pad only.
 - **Flows**, the way a person gets there (A presses, then B): Settings > General > Memory, Current ISO > Show ISO Info
-  and Main > Players, for all five controllers. The pad Players flow runs with a remote aimed at the screen.
+  and Main > Players, for all five controllers. The pad Players flow runs with a remote aimed at the screen. Since Q9
+  (2026-12-10) the Wii Remote and Nunchuk types point away from the screen (Dolphin's `IR/Hide`), so they are key
+  controllers, and the pointer type runs only the flows it presses without its D-pad (ISO Info).
 - **The Players board with a remote aimed** (`--pb`): `drag_then_tap` (a drag that ends on a coin, then a tap on Back:
   the drag must not leave the page; Back runs only after the press is released), `leave_while_held` (the pointer leaves
   the button while held: no Back) and `pad_mark` (a pad press shows the shared focus mark beside the pointer's
@@ -408,6 +410,11 @@ How the menu reads its controllers now. The pure rules are in `src/ui/libgui/Foc
   (`EV_PRESS` / `EV_RELEASE`; keys `EV_SELECT`, `EV_BACK`, `EV_PREV`, `EV_NEXT`, `EV_SORT`; one D-pad direction,
   `mark_key_edge`), then one pointer event per aimed remote that pressed or let go A or B, with where it points.
   Each event carries its controller (`source`) and its seat. An aimed remote's own A and B are pointer events only.
+- **A remote is a pointer while aimed, a key controller while not** (Q9, Monty 2026-12-10: "the D-pad works when not
+  pointed at the screen"; `mark_remote_strip`). Aimed at the screen, its D-pad (and a Nunchuk's stick, which counts as
+  it) is out of its keys on every page (`Input::srcHeld`): no key event, no list repeat. Pointed away, its D-pad, A and
+  B are keys like a pad's (A and B stay the pointer's while its B waits, below). Its page keys (-, +, 1: Turn and
+  sort) work either way. A Classic Controller's keys are its own and always keys.
   Nothing else reads a key's edge. The queries: `heldVertical` (the lists' hold-to-repeat), `selectHeld` (A held on
   any controller: a Range row's repeat), `stripStep` (the explorer's letter strip: any right or C stick past its
   family's push, then a repeat), `pointer`, `pointerOwner`. After a page change (`clearInputData`) the keys held

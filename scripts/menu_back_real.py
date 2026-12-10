@@ -30,7 +30,9 @@ Dolphin's Extension expression): an extension that is already attached when the 
 handshaken by libogc (WPAD_Probe stays 0 and the remote's buttons arrive as a plain Wii Remote), a hot-plugged one is. The debug build
 logs "WX chan= exp=" when libogc's extension changes: 1 Nunchuk, 2 Classic. The pointer types, and a pad flow, keep a remote
 connected with its pointer on screen. "other" is not run for them: the pointer takes the focus to the button it
-hovers, so the mover's Down would not decide where the focus is.
+hovers, so the mover's Down would not decide where the focus is. The Wii Remote and Nunchuk types point away from the
+screen (Dolphin's IR/Hide held): an aimed remote's D-pad moves no focus (Q9, 2026-12-10), so they test the remote as a
+key controller; wmptr tests its pointer.
 """
 import argparse
 import re
@@ -89,6 +91,8 @@ def controllers(kind):
         m = {"Buttons/B": "Circle", "Buttons/A": "Cross", "D-Pad/Up": "`Pad N`", "D-Pad/Down": "`Pad S`", "D-Pad/Right": "`Pad E`"}
         if kind == "wmptr":   # the pointer on, centered: the remote reports a valid IR position
             m.update({"IR/Up": "`Right Y+`", "IR/Down": "`Right Y-`", "IR/Left": "`Right X-`", "IR/Right": "`Right X+`"})
+        else:   # pointed away (IR hidden): its D-pad, A and B are keys (Q9: an aimed remote's D-pad moves nothing)
+            m["IR/Hide"] = "1"
         wiimote = wm(1, m, ext=1 if kind == "nunchuk" else None)
     for n in (2, 3, 4):
         gc += pad(n, {})
@@ -152,7 +156,8 @@ def analyze(tty, warm=1):
 # presses its way in (moves, A) and presses B.
 # frames: MenuContext.h FrameIndices (1 Main, 3 Current ISO, 4 Settings, 7 Options, 11 Players), subs: OptionsFrame.h (4 Memory, 9 ISO Info)
 # Where the keys start depends on the controller family. With a pad (GameCube pad, Classic Controller) the focus is lit on the
-# page's default button and the first press moves it (Q7); a Wii Remote with its pointer on (Wii Remote, Nunchuk, pointer) has
+# page's default button and the first press moves it (Q7), and so with a Wii Remote pointed away (Wii Remote, Nunchuk); one with
+# its pointer on (pointer, Classic: Dolphin puts it at the screen centre) has
 # already taken the focus to the button under the pointer (Focus::hover), and its first press moves from there. The
 # pointer sits at the screen centre in these runs, so that button is fixed per page; the first KD line of the run
 # ("KD src= dir= sel= shown= on=") is checked against it, a wrong start fails loudly instead of pressing into the wrong page.
@@ -166,7 +171,7 @@ FLOWS = {
     # Current ISO: a pad starts on Restart Game: Load MemCards, Show ISO Info. The pointer is already on Show ISO Info
     "iso": (16, (7, 9), 3, ["DD", "DD", "A"], ["A"], "Show ISO Info"),
 }
-POINTER = ("wm", "nunchuk", "wmptr", "classic")
+POINTER = ("wmptr", "classic")   # aimed at the screen; wm and nunchuk point away (IR/Hide)
 
 
 def flow_keys(kind, flow):
@@ -415,6 +420,9 @@ def main():
         if kind not in TYPES:
             sys.exit(f"unknown type {kind}; one of {', '.join(TYPES)}")
         for flow in filter(None, a.flows.split(",")):
+            if kind == "wmptr" and any(k.startswith("D") for k in flow_keys(kind, flow)[0]):
+                print(f"== {kind} flow {flow}: not run, an aimed remote's D-pad moves nothing (Q9)")
+                continue
             ok &= run_flow(a, kind, flow)
         for mode in ([] if a.flows else a.modes.split(",")):
             mode = MODE_ALIASES.get(mode, mode)

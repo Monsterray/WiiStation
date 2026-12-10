@@ -158,6 +158,17 @@ static inline unsigned mark_pointer_press(unsigned held, unsigned down)
 	return r;
 }
 
+/* A Wii Remote is a pointer while it is aimed at the screen and a key controller while it is not (Q9, Monty 2026-12-10:
+ * "the D-pad works when not pointed at the screen"). What it keeps from the keys (Input::srcHeld, Input::fillEvents):
+ * aimed, its A and B (its pointer's presses) and its D-pad, with a Nunchuk's stick that counts as it (no focus moves
+ * under a pointer, on any page); not aimed, nothing, except its A and B while its B waits off the screen
+ * (mark_pointer_wait). Its other keys (the page keys -, +, 1) stay keys. A Classic Controller's keys are its own. */
+enum { MARK_STRIP_AB = 1, MARK_STRIP_DPAD = 2 };
+static inline unsigned mark_remote_strip(int aimed, int waiting)
+{
+	return (aimed || waiting ? MARK_STRIP_AB : 0u) | (aimed ? MARK_STRIP_DPAD : 0u);
+}
+
 /* Input events (input rework step 4): Input::refreshInput turns each frame's controllers into press and release events
  * that carry the controller and its seat; the focus, the cursor and the pages' input steps read only those. */
 

@@ -186,9 +186,15 @@ int main(void)
 		CHECK(mark_key_edge(0x104, 0x104, 0, 0xf, 1, 2, 4, 8, &dir) == 0 && dir == 0);	/* held, nothing new */
 		CHECK(mark_key_edge(0, 0x100, 0, 0xf, 1, 2, 4, 8, &dir) == 0);			/* let go: no press */
 		CHECK(mark_key_edge(0x100, 0, 0x100, 0xf, 1, 2, 4, 8, &dir) == 0);		/* an aimed remote's A: the pointer's */
-		CHECK(mark_key_edge(0x102, 0, 0x100, 0xf, 1, 2, 4, 8, &dir) == 2 && dir == 2);	/* ...its D-pad still a key */
+		CHECK(mark_key_edge(0x102, 0, 0x100, 0xf, 1, 2, 4, 8, &dir) == 2 && dir == 2);	/* a strip of A only: the D-pad a key */
 		CHECK(mark_key_edge(0x101, 0, 0, 0xf, 1, 2, 4, 8, &dir) == 0x101 && dir == 1);	/* held 0x101, now 0, swapped: what was let go */
 	}
+
+	/* A Wii Remote is a pointer while aimed, a key controller while not (Q9): aimed, its A, B and D-pad are not keys */
+	CHECK(mark_remote_strip(1, 0) == (MARK_STRIP_AB | MARK_STRIP_DPAD));
+	CHECK(mark_remote_strip(1, 1) == (MARK_STRIP_AB | MARK_STRIP_DPAD));
+	CHECK(mark_remote_strip(0, 0) == 0);			/* not aimed: every key a key, the D-pad moves the focus */
+	CHECK(mark_remote_strip(0, 1) == MARK_STRIP_AB);	/* its B waits off the screen: A and B the pointer's, the D-pad a key */
 
 	/* A pointer's B waits (step 5, every page): Back when let go with no A between; A joining it is a drag, no Back */
 	{
