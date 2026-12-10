@@ -6,8 +6,8 @@
  * used. tests/menu_colors_test.c (host suite menu_colors) fails when a GXColor literal appears
  * anywhere else in src/ui/menu or src/ui/libgui.
  *
- * FOCUS IS NOT A COLOR. A focused button shows its focus face (Button, BUTTON_STANDARD: the
- * focus image, IMAGE_STYLEA_BUTTONFOCUS), so every focused thing on a page looks the same. A
+ * FOCUS IS NOT A COLOR. A focused button shows its focus face (Button: the focus image,
+ * IMAGE_STYLEA_BUTTONSELECTOFFFOCUS or IMAGE_STYLEA_BUTTONFOCUS when plain), so every focused thing on a page looks the same. A
  * custom-drawn thing that takes focus is made a Button (as Current ISO's picture is), or draws
  * one of the named focus marks below (MC_FOCUS_FRAME on the light pages, MC_ROW_FOCUS on the
  * dark strips). Never a color of its own.
@@ -83,10 +83,8 @@ static constexpr GXColor MC_NOTE_WARNING = {255, 210, 110, 255};	/* a message's 
 static constexpr GXColor MC_NOTE        = {170, 230, 170, 255};	/* a message's other notes */
 
 /* Button looks (focus, inactive, active, selected, label: Button::setButtonColors) */
-static constexpr GXColor MC_BTN_FOCUS_TINT = {255, 100, 100, 255};	/* BUTTON_DEFAULT's focus tint (the old style; Co-Op's buttons) */
-static constexpr GXColor MC_BTN_INACTIVE = {255, 255, 255,  70};	/* BUTTON_DEFAULT, inactive */
-static constexpr GXColor MC_BTN_ACTIVE  = {255, 255, 255, 130};	/* BUTTON_DEFAULT, active */
-static constexpr GXColor MC_BTN_INACTIVE_FACE = {200, 200, 200, 255};	/* the styled buttons, inactive (Button, Disc Change) */
+static constexpr GXColor MC_BTN_FOCUS_TINT = {255, 100, 100, 255};	/* Co-Op's buttons: a red tint over the focus face */
+static constexpr GXColor MC_BTN_INACTIVE_FACE = {200, 200, 200, 255};	/* a button, inactive (Button, Disc Change) */
 static constexpr GXColor MC_BTN_FADED   = {255, 255, 255,  90};	/* Disc Change: the disc in the drive, a label not a choice */
 static constexpr GXColor MC_BTN_ARROW   = {225, 225, 225, 255};	/* the cycle arrows of an active value button */
 

@@ -28,7 +28,7 @@
 
 namespace menu {
 
-Button::Button(int style, char** label, float x, float y, float width, float height)
+Button::Button(int /* style: BUTTON_STANDARD */, char** label, float x, float y, float width, float height)
 		: active(false),
 		  selected(false),
 		  arrows(false),
@@ -40,7 +40,6 @@ Button::Button(int style, char** label, float x, float y, float width, float hei
 		  selectedImage(0),
 		  selectedFocusImage(0),
 		  buttonText(label),
-		  buttonStyle(style),
 		  labelMode(LABEL_CENTER),
 		  labelScissor(0),
 		  labelInsetRight(-1),
@@ -69,65 +68,24 @@ Button::Button(int style, char** label, float x, float y, float width, float hei
 		  ctxData(0),
 		  ctxTag(0)
 {
-						//Focus color			Inactive color		  Active color			Selected color		  Label color
-	GXColor colors[5] = {MC_BTN_FOCUS_TINT, MC_BTN_INACTIVE, MC_BTN_ACTIVE, MC_WHITE, MC_WHITE};
+	/* the faces show focus and state themselves: no tint (focus, inactive, active, selected, label) */
+	GXColor colors[5] = {MC_WHITE, MC_BTN_INACTIVE_FACE, MC_WHITE, MC_WHITE, MC_WHITE};
 
 	setType(TYPE_BUTTON);
-	setImages();
-	if (buttonStyle != BUTTON_DEFAULT)
-	{	/* the styled faces show focus and state themselves: no tint */
-		colors[0] = MC_WHITE;
-		colors[1] = MC_BTN_INACTIVE_FACE;
-		colors[2] = MC_WHITE;
-	}
+	/* the select set, and the plain set for a button that is not a choice (setPlain) */
+	Resources &res = Resources::getInstance();
+	setNormalImage(res.getImage(Resources::IMAGE_STYLEA_BUTTONSELECTOFF));
+	setFocusImage(res.getImage(Resources::IMAGE_STYLEA_BUTTONSELECTOFFFOCUS));
+	setSelectedImage(res.getImage(Resources::IMAGE_STYLEA_BUTTONSELECTON));
+	setSelectedFocusImage(res.getImage(Resources::IMAGE_STYLEA_BUTTONSELECTONFOCUS));
+	plainImage = res.getImage(Resources::IMAGE_STYLEA_BUTTON);
+	plainFocusImage = res.getImage(Resources::IMAGE_STYLEA_BUTTONFOCUS);
 
 	setButtonColors(colors);
 }
 
 Button::~Button()
 {
-}
-
-/* The images (and the 56 high) of the current style. */
-void Button::setImages()
-{
-	switch(buttonStyle)
-	{
-	case BUTTON_DEFAULT:
-		setNormalImage(Resources::getInstance().getImage(Resources::IMAGE_DEFAULT_BUTTON));
-		setFocusImage(Resources::getInstance().getImage(Resources::IMAGE_DEFAULT_BUTTONFOCUS));
-		setSelectedImage(Resources::getInstance().getImage(Resources::IMAGE_DEFAULT_BUTTONFOCUS));
-		break;
-	case BUTTON_STYLEA_NORMAL:
-		setNormalImage(Resources::getInstance().getImage(Resources::IMAGE_STYLEA_BUTTON));
-		setFocusImage(Resources::getInstance().getImage(Resources::IMAGE_STYLEA_BUTTONFOCUS));
-		this->height = 56;
-		break;
-	case BUTTON_STYLEA_SELECT:
-		setNormalImage(Resources::getInstance().getImage(Resources::IMAGE_STYLEA_BUTTONSELECTOFF));
-		setFocusImage(Resources::getInstance().getImage(Resources::IMAGE_STYLEA_BUTTONSELECTOFFFOCUS));
-		setSelectedImage(Resources::getInstance().getImage(Resources::IMAGE_STYLEA_BUTTONSELECTON));
-		setSelectedFocusImage(Resources::getInstance().getImage(Resources::IMAGE_STYLEA_BUTTONSELECTONFOCUS));
-		this->height = 56;
-		break;
-	case BUTTON_STANDARD:
-		/* today's art: the select set, and the normal set for a button that is not a choice */
-		setNormalImage(Resources::getInstance().getImage(Resources::IMAGE_STYLEA_BUTTONSELECTOFF));
-		setFocusImage(Resources::getInstance().getImage(Resources::IMAGE_STYLEA_BUTTONSELECTOFFFOCUS));
-		setSelectedImage(Resources::getInstance().getImage(Resources::IMAGE_STYLEA_BUTTONSELECTON));
-		setSelectedFocusImage(Resources::getInstance().getImage(Resources::IMAGE_STYLEA_BUTTONSELECTONFOCUS));
-		plainImage = Resources::getInstance().getImage(Resources::IMAGE_STYLEA_BUTTON);
-		plainFocusImage = Resources::getInstance().getImage(Resources::IMAGE_STYLEA_BUTTONFOCUS);
-		break;
-	}
-}
-
-void Button::setStyle(int style)
-{
-	if (style == buttonStyle || style == BUTTON_DEFAULT)
-		return;
-	buttonStyle = style;
-	setImages();
 }
 
 void Button::setActive(bool activeBool)
@@ -292,21 +250,11 @@ void Button::setSelectedFocusImage(Image *image)
 #define SCROLL_PAUSE 1.5f   /* seconds the label stays at its beginning, and at its end */
 #define SCROLL_SPEED 45.0f  /* pixels a second (of the 640 wide menu) */
 
-/* A button's picture is its image mirrored into quarters (or halves) that meet at the middle.
+/* A button too small for the 9-slice (drawSquare): its image mirrored into halves that meet at the middle.
  * Each edge is cut to a whole pixel once and both quads share it: with a float x (a row of
  * three 165 wide buttons is centered on a half pixel) the quads' own truncations
  * (int)(x + width / 2) and (int)x + (int)(width / 2) differ by one, which left a column of
  * the background showing through the middle of the button. */
-static void drawQuarters(Graphics& gfx, float x, float y, float width, float height)
-{
-	const int x0 = (int)x, xm = (int)(x + width / 2), x1 = (int)(x + width);
-	const int y0 = (int)y, ym = (int)(y + height / 2), y1 = (int)(y + height);
-	gfx.drawImage(0, x0, y0, xm - x0, ym - y0, 0.0, width/16.0, 0.0, height/16.0);
-	gfx.drawImage(0, xm, y0, x1 - xm, ym - y0, width/16.0, 0.0, 0.0, height/16.0);
-	gfx.drawImage(0, x0, ym, xm - x0, y1 - ym, 0.0, width/16.0, height/16.0, 0.0);
-	gfx.drawImage(0, xm, ym, x1 - xm, y1 - ym, width/16.0, 0.0, height/16.0, 0.0);
-}
-
 static void drawHalves(Graphics& gfx, float x, float y, float width, float height)
 {
 	const int x0 = (int)x, xm = (int)(x + width / 2), x1 = (int)(x + width);
@@ -315,7 +263,7 @@ static void drawHalves(Graphics& gfx, float x, float y, float width, float heigh
 	gfx.drawImage(0, xm, y0, x1 - xm, y1 - y0, width/8.0, 0.0, 0.0, 1.0);
 }
 
-/* BUTTON_STANDARD and both style A styles: today's style A picture with square corners, cut into a 9-slice at one texel to one
+/* The button's picture (the old style A art) with square corners, cut into a 9-slice at one texel to one
  * pixel. The texture is 8 x 56: texels 0-1 are a faint glow, texel 2 is the 1 px dark border, texel 3 the
  * light edge, and from texel 4 on every column is the middle; row 0 is the top border, row 1 the light
  * edge, rows 2..50 the face (row 50 holds the cyan underline of a lit button), row 51 the bottom border and
@@ -452,62 +400,24 @@ void Button::drawComponent(Graphics& gfx)
 	gfx.loadModelView();
 	gfx.loadOrthographic();
 
-	switch (buttonStyle)
+	if (plain)
 	{
-	case BUTTON_DEFAULT:
-//	gfx.fillRect(x, y, width, height);
-		normalImage->activateImage(GX_TEXMAP0);
-		drawQuarters(gfx, x, y, width, height);
-
-		if (selected)
-		{
-			gfx.setColor(selectedColor);
-			if(selectedImage) selectedImage->activateImage(GX_TEXMAP0);
-			drawQuarters(gfx, x, y, width, height);
-		}
-		break;
-	/* Style A is the same 8 x 56 art as the standard style: drawn the same way (drawSquare), so its border and
-	 * light edge fall on whole pixels too. drawHalves squeezed the 8 texels into 4 px, so the borders were a
-	 * blend in 4:3 and dropped out by position in 16:9 (the main menu and the message box buttons). */
-	case BUTTON_STYLEA_NORMAL:
+		if (getFocus())	plainFocusImage->activateImage(GX_TEXMAP0);
+		else			plainImage->activateImage(GX_TEXMAP0);
+	}
+	else if (selected)
+	{
+		if (getFocus())	selectedFocusImage->activateImage(GX_TEXMAP0);
+		else			selectedImage->activateImage(GX_TEXMAP0);
+	}
+	else
+	{
 		if (getFocus())	focusImage->activateImage(GX_TEXMAP0);
 		else			normalImage->activateImage(GX_TEXMAP0);
-		drawSquare(gfx, x, y, width, height);
-		break;
-	case BUTTON_STYLEA_SELECT:
-		if (selected)
-		{
-			if (getFocus())	selectedFocusImage->activateImage(GX_TEXMAP0);
-			else			selectedImage->activateImage(GX_TEXMAP0);
-		}
-		else
-		{
-			if (getFocus())	focusImage->activateImage(GX_TEXMAP0);
-			else			normalImage->activateImage(GX_TEXMAP0);
-		}
-		drawSquare(gfx, x, y, width, height);
-		break;
-	case BUTTON_STANDARD:
-		if (plain)
-		{
-			if (getFocus())	plainFocusImage->activateImage(GX_TEXMAP0);
-			else			plainImage->activateImage(GX_TEXMAP0);
-		}
-		else if (selected)
-		{
-			if (getFocus())	selectedFocusImage->activateImage(GX_TEXMAP0);
-			else			selectedImage->activateImage(GX_TEXMAP0);
-		}
-		else
-		{
-			if (getFocus())	focusImage->activateImage(GX_TEXMAP0);
-			else			normalImage->activateImage(GX_TEXMAP0);
-		}
-		drawSquare(gfx, x, y, width, height);
-		if (arrows)
-			drawArrows(gfx, x, y, width, height, active ? MC_BTN_ARROW : inactiveColor);
-		break;
 	}
+	drawSquare(gfx, x, y, width, height);
+	if (arrows)
+		drawArrows(gfx, x, y, width, height, active ? MC_BTN_ARROW : inactiveColor);
 
 	if (buttonText)
 	{

@@ -24,9 +24,6 @@
 //#include "GuiTypes.h"
 #include "Component.h"
 
-#define BTN_DEFAULT menu::Button::BUTTON_DEFAULT
-#define BTN_A_NRM menu::Button::BUTTON_STYLEA_NORMAL
-#define BTN_A_SEL menu::Button::BUTTON_STYLEA_SELECT
 #define BTN_STD menu::Button::BUTTON_STANDARD
 
 typedef void (*ButtonFunc)( void );
@@ -38,19 +35,16 @@ namespace menu {
 class Button : public Component
 {
 public:
+	/* style is BUTTON_STANDARD (BTN_STD), the only style. The button keeps the height it is given. */
 	Button(int style, char** label, float x, float y, float width, float height);
 	~Button();
 	void setActive(bool active);
 	bool getActive();
 	void setSelected(bool selected);
-	/* BUTTON_STANDARD: a cycle button shows an arrow at each end (Docs/plans/MENU_PLAN.md 1.3). */
+	/* A cycle button shows an arrow at each end (Docs/plans/MENU_PLAN.md 1.3). */
 	void setArrows(bool arrows) { this->arrows = arrows; }
-	/* BUTTON_STANDARD: draw the style A normal-button art (a cycle, an action) instead of the selectable one. */
+	/* Draw the plain art (an action, a cycle: never lit) instead of the selectable one. */
 	void setPlain(bool plain) { this->plain = plain; }
-	/* Changes the style after construction, between BUTTON_STYLEA_NORMAL, BUTTON_STYLEA_SELECT and
-	 * BUTTON_STANDARD (the images the constructor sets for each). For one widget that is shown
-	 * on a standard page and on an older one (OptionsFrame). Not for BUTTON_DEFAULT. */
-	void setStyle(int style);
 	void setReturn(ButtonFunc returnFn);
 	void doReturn();
 	void setClicked(ButtonFunc clickedFn);
@@ -136,17 +130,14 @@ public:
 
 	enum ButtonStyle
 	{
-		BUTTON_DEFAULT=0,
-		BUTTON_STYLEA_NORMAL,
-		BUTTON_STYLEA_SELECT,
-		/* The menu standard (Docs/plans/MENU_PLAN.md 1.2): today's style A art (the same images, colors and
-		 * label), square corners and any height (the constructor keeps the height it is given; style A
-		 * forces 56). The images are the select set, or the normal set after setPlain(true). */
+		/* The menu standard (Docs/plans/MENU_PLAN.md 1.2), the one button style: the dark 8 x 56 art drawn as a
+		 * 9-slice with square corners at any height. The images are the select set, or the plain set after
+		 * setPlain(true). (Style A and the light DEFAULT button were removed 2026-12-09: Style A drew the
+		 * same art and only forced 56 px; no page used DEFAULT.) */
 		BUTTON_STANDARD
 	};
 
 private:
-	void setImages();
 	Component* followFocus(int direction, int buttonsPressed);
 	bool active, selected, arrows, plain;
 	Image	*plainImage;
@@ -156,7 +147,7 @@ private:
 	Image	*selectedImage;
 	Image	*selectedFocusImage;
 	char** buttonText;
-	int buttonStyle, labelMode, labelScissor, labelInsetRight;
+	int labelMode, labelScissor, labelInsetRight;
 	bool labelFocusSet;		/* setLabelFocusColor was called: labelFocusColor shows while focused */
 	GXColor labelFocusColor;
 	NavFunc navFunc;
