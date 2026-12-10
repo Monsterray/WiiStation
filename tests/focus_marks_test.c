@@ -17,30 +17,81 @@ static int label_is(int port, int slot, int tap, const char *want)
 	return strcmp(l, want) == 0;
 }
 
+/* One remote's frame of Input::stepDrags: its hand (mark_hand_for), and what it picks up when its drag buttons go down
+ * together (pick: what is under its pointer, NULL nothing) */
+static int drag_frame(MarkHand h[MARK_HANDS], int chan, int seat, int aimed, unsigned held, unsigned down,
+		      const MarkHand *pick, MarkHand *out)
+{
+	const int full = mark_hand_of(h, chan), slot = mark_hand_for(h, seat, chan);
+	MarkHand take;
+	memset(&take, 0, sizeof take);
+	int ab;
+	if (full >= 0)
+		ab = (held & h[full].hold) == h[full].hold;
+	else {
+		const unsigned b = aimed ? mark_drag_buttons(held, down) : 0;
+		ab = b != 0;
+		if (b && pick) {
+			take = *pick;
+			take.chan = (signed char)chan;
+			take.hold = (unsigned char)b;
+		}
+	}
+	return mark_hand_step(h, slot, aimed, ab, &take, out);
+}
+
+static void hands_empty(MarkHand h[MARK_HANDS])
+{
+	memset(h, 0, sizeof(MarkHand) * MARK_HANDS);
+}
+
 int main(void)
 {
 	int p, s;
 
+	/* The places port 1 takes: a plain port 1, a multitap 4, a Co-Op port its players (1..8) */
+	CHECK(mark_places(0, 0) == 1 && mark_places(1, 0) == 4);
+	CHECK(mark_places(0, 3) == 3 && mark_places(0, 8) == 8 && mark_places(0, 9) == 8 && mark_places(1, 2) == 2);
+
 	/* No multitap: port 1 is player 1, port 2 is player 2; labels "1" and "2" */
-	CHECK(mark_player(0, 0, 0) == 1);
-	CHECK(mark_player(0, 1, 0) == 2);
+	CHECK(mark_player(mark_places(0, 0), 0, 0) == 1);
+	CHECK(mark_player(mark_places(0, 0), 1, 0) == 2);
 	CHECK(label_is(0, 0, 0, "1") && label_is(1, 0, 0, "2"));
 
 	/* A multitap on port 1 only: its slots are players 1..4, the plain port 2 is player 5 */
 	for (s = 0; s < 4; s++)
-		CHECK(mark_player(1, 0, s) == s + 1);
-	CHECK(mark_player(1, 1, 0) == 5);
+		CHECK(mark_player(mark_places(1, 0), 0, s) == s + 1);
+	CHECK(mark_player(mark_places(1, 0), 1, 0) == 5);
 	CHECK(label_is(0, 0, 1, "1A") && label_is(0, 3, 1, "1D"));
 	CHECK(label_is(1, 0, 0, "2"));
 
 	/* A multitap on both: 1A..1D = 1..4, 2A..2D = 5..8 */
 	for (s = 0; s < 4; s++)
-		CHECK(mark_player(1, 1, s) == 5 + s);
+		CHECK(mark_player(mark_places(1, 0), 1, s) == 5 + s);
 	CHECK(label_is(1, 0, 1, "2A") && label_is(1, 3, 1, "2D"));
 
 	/* A multitap on port 2 only: port 1 is player 1, slots 2A..2D are players 2..5 */
 	for (s = 0; s < 4; s++)
-		CHECK(mark_player(0, 1, s) == 2 + s);
+		CHECK(mark_player(mark_places(0, 0), 1, s) == 2 + s);
+
+	/* Co-Op on port 1 with three players: P1..P3 are players 1..3 (each its own number, label and color), a plain
+	 * port 2 is player 4. Co-Op on port 2 after a plain port 1: its players are 2.. */
+	{
+		char l[4];
+		for (s = 0; s < 3; s++) {
+			CHECK(mark_player(mark_places(0, 3), 0, s) == s + 1);
+			mark_coop_label(l, s);
+			CHECK(l[0] == 'P' && l[1] == '1' + s && !l[2]);
+		}
+		CHECK(mark_player(mark_places(0, 3), 1, 0) == 4);
+		CHECK(mark_player(mark_places(0, 0), 1, 0) == 2 && mark_player(mark_places(0, 0), 1, 7) == 9);
+		mark_coop_label(l, 7);
+		CHECK(!strcmp(l, "P8"));
+		/* Co-Op on both, eight each: players 1..16, colors round after 8 */
+		CHECK(mark_player(mark_places(0, 8), 1, 7) == 16);
+		CHECK(mark_color(0) == 0 && mark_color(1) == 1 && mark_color(8) == 8 && mark_color(9) == 1 && mark_color(16) == 8);
+		CHECK(mark_color(mark_player(mark_places(0, 3), 0, 0)) != mark_color(mark_player(mark_places(0, 3), 0, 1)));
+	}
 
 	/* The colors differ; index 0 (no seat) is the gray */
 	CHECK(markColors[0].r == markColors[0].g && markColors[0].g == markColors[0].b);
@@ -302,6 +353,66 @@ int main(void)
 		for (int i = 0; i < MARK_HANDS; i++)
 			full += h[i].kind != MARK_HAND_EMPTY;
 		CHECK(full == 2);								/* nothing lost on the way */
+	}
+
+	/* Two Wii Remotes on one Co-Op port (2026-12-10 audit: both were seat 1, so they shared hand 0 and the one with its
+	 * buttons up dropped the other's Mii): each Co-Op player has its own seat, so its own hand */
+	{
+		const int places0 = mark_places(0, 2);					/* Co-Op on port 1, two players */
+		const int s0 = mark_player(places0, 0, 0), s1 = mark_player(places0, 0, 1);
+		CHECK(s0 == 1 && s1 == 2 && mark_hand_slot(s0, 0) != mark_hand_slot(s1, 1));
+		CHECK(mark_color(s0) != mark_color(s1));
+		const MarkHand mii5 = { MARK_HAND_MII, 0, 0, 0, 5, -30, -30, 100, 200 };
+		const MarkHand mii7 = { MARK_HAND_MII, 0, 0, 0, 7, -30, -30, 300, 200 };
+		MarkHand h[MARK_HANDS], out;
+
+		/* Both drag at once (A+B on the same frame), remote 0 lets go first */
+		for (int order = 0; order < 2; order++) {
+			hands_empty(h);
+			CHECK(drag_frame(h, 0, s0, 1, 3, 3, &mii5, &out) == MARK_DRAG_TAKE);
+			CHECK(drag_frame(h, 1, s1, 1, 3, 3, &mii7, &out) == MARK_DRAG_TAKE);
+			CHECK(mark_hand_of(h, 0) == 0 && mark_hand_of(h, 1) == 1 && h[0].item == 5 && h[1].item == 7);
+			for (int f = 0; f < 3; f++) {						/* carried a while: nothing moves */
+				CHECK(drag_frame(h, 0, s0, 1, 3, 0, NULL, &out) == MARK_DRAG_NONE);
+				CHECK(drag_frame(h, 1, s1, 1, 3, 0, NULL, &out) == MARK_DRAG_NONE);
+			}
+			const int first = order, second = 1 - order, seat1 = first ? s1 : s0, seat2 = first ? s0 : s1;
+			CHECK(drag_frame(h, first, seat1, 1, 2, 0, NULL, &out) == MARK_DRAG_DROP && out.chan == first &&
+			      out.item == (first ? 7 : 5));
+			CHECK(drag_frame(h, second, seat2, 1, 3, 0, NULL, &out) == MARK_DRAG_NONE);	/* the other still carries */
+			CHECK(mark_hand_of(h, second) >= 0 && h[mark_hand_of(h, second)].item == (second ? 7 : 5));
+			CHECK(drag_frame(h, first, seat1, 1, 0, 0, NULL, &out) == MARK_DRAG_NONE);	/* idle now */
+			CHECK(drag_frame(h, second, seat2, 1, 0, 0, NULL, &out) == MARK_DRAG_DROP && out.chan == second);
+			CHECK(mark_hand_of(h, 0) == -1 && mark_hand_of(h, 1) == -1);
+		}
+
+		/* B first, then A (the usual order), a frame apart on each remote, remote 1 before remote 0 */
+		hands_empty(h);
+		CHECK(drag_frame(h, 1, s1, 1, 2, 2, &mii7, &out) == MARK_DRAG_NONE);
+		CHECK(drag_frame(h, 0, s0, 1, 2, 2, &mii5, &out) == MARK_DRAG_NONE);
+		CHECK(drag_frame(h, 1, s1, 1, 3, 1, &mii7, &out) == MARK_DRAG_TAKE);
+		CHECK(drag_frame(h, 0, s0, 1, 3, 1, &mii5, &out) == MARK_DRAG_TAKE);
+		CHECK(h[0].item == 5 && h[1].item == 7);
+
+		/* One carries while the other is idle (buttons up, aimed or not): the idle one never drops it */
+		hands_empty(h);
+		CHECK(drag_frame(h, 0, s0, 1, 3, 3, &mii5, &out) == MARK_DRAG_TAKE);
+		for (int f = 0; f < 4; f++) {
+			CHECK(drag_frame(h, 1, s1, f & 1, 0, 0, NULL, &out) == MARK_DRAG_NONE);
+			CHECK(drag_frame(h, 0, s0, 1, 3, 0, NULL, &out) == MARK_DRAG_NONE && h[0].item == 5 && h[0].chan == 0);
+		}
+		CHECK(drag_frame(h, 1, s1, 1, 1, 1, &mii5, &out) == MARK_DRAG_NONE);	/* A alone on it: not an A item, and taken */
+		CHECK(drag_frame(h, 1, s1, 1, 3, 2, &mii5, &out) == MARK_DRAG_NONE);	/* A+B on the carried Mii: still remote 0's */
+		CHECK(h[0].chan == 0 && mark_hand_of(h, 1) == -1);
+
+		/* The old numbering (both remotes seat 1): the idle remote still cannot drop the other's item, and both can
+		 * carry (the second in its own hand) */
+		hands_empty(h);
+		CHECK(drag_frame(h, 0, 1, 1, 3, 3, &mii5, &out) == MARK_DRAG_TAKE && mark_hand_of(h, 0) == 0);
+		CHECK(drag_frame(h, 1, 1, 1, 0, 0, NULL, &out) == MARK_DRAG_NONE && h[0].kind == MARK_HAND_MII);
+		CHECK(mark_hand_for(h, 1, 1) == MARK_SEATS + 1);
+		CHECK(drag_frame(h, 1, 1, 1, 3, 3, &mii7, &out) == MARK_DRAG_TAKE && mark_hand_of(h, 1) == MARK_SEATS + 1);
+		CHECK(drag_frame(h, 1, 1, 1, 0, 0, NULL, &out) == MARK_DRAG_DROP && out.item == 7 && h[0].item == 5);
 	}
 
 	printf("focus_marks: %d checks, %d failed\n", checks, failed);

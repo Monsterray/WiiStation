@@ -33,6 +33,9 @@ static inline int seat_port(int wv)
  * gives it; 0 for a port and a Co-Op player */
 static inline int seat_slot(int wv) { return seat_is_tap(wv) ? (wv - 2) % SEAT_TAP_SLOTS : 0; }
 
+/* A Co-Op seat's player 0..7 (COOP_VC); 0 for a port and a multitap slot */
+static inline int seat_coop_player(int wv) { return seat_is_coop(wv) ? (wv - SEAT_FIRST_COOP) % SEAT_COOP_MAX : 0; }
+
 /* The player LED a controller on this seat lights, 0..3 = LED 1..4: the port, the multitap slot,
  * the Co-Op player (players 5..8 light 1..4 again). PlugPAD.c assign_controller. */
 static inline int seat_led(int wv)

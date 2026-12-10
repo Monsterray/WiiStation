@@ -319,12 +319,13 @@ void assign_controller(int wv, controller_t* type, int wp){
 }
 
 /* The PlayStation seat the menu's marker of a physical controller shows (libgui/FocusMarks.h):
- * its player number 1..8 and label ("1", "2", "1A".."2D"), or 0 and "-" when it drives no
- * seat. kind is a MARK_* value, chan its channel (GC pad, Wii Remote, Wii U Pro, HID pad). A
- * Co-Op controller shows the port it drives: Co-Op has no seat letters. */
+ * its player number (mark_player: its place in seat order, 1..16) and label ("1", "2",
+ * "1A".."2D", a Co-Op player "P1".."P8"), or 0 and "-" when it drives no seat. kind is a MARK_*
+ * value, chan its channel (GC pad, Wii Remote, Wii U Pro, HID pad). Every seat has its own
+ * number, a Co-Op player too, so two controllers never share a pointer hand (Input::stepDrags). */
 int pad_menu_seat(int kind, int chan, char label[4])
 {
-	int wv;
+	int wv, places0;
 
 	for (wv = 0; wv < NUM_VIRTUAL_CONTROLLERS; wv++) {
 		const virtualControllers_t *vc = &virtualControllers[wv];
@@ -347,8 +348,13 @@ int pad_menu_seat(int kind, int chan, char label[4])
 #endif
 		if (!hit)
 			continue;
+		places0 = mark_places(padType[0] == PADTYPE_MULTITAP, padType[0] == PADTYPE_COOP ? coopPlayers[0] : 0);
+		if (seat_is_coop(wv)) {
+			mark_coop_label(label, seat_coop_player(wv));
+			return mark_player(places0, seat_port(wv), seat_coop_player(wv));
+		}
 		mark_label(label, seat_port(wv), seat_slot(wv), seat_is_tap(wv));
-		return mark_player(padType[0] == PADTYPE_MULTITAP, seat_port(wv), seat_slot(wv));
+		return mark_player(places0, seat_port(wv), seat_slot(wv));
 	}
 	label[0] = '-';
 	label[1] = 0;

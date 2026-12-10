@@ -322,7 +322,8 @@ u32 coop_buttons_parse(const char *list);
 void coop_buttons_format(u32 mask, char *out, int size);
 controller_t *assign_port_as(int wv, int type, int w);   /* PlugPAD.c */
 /* PlugPAD.c: the seat shown by the menu marker of a physical controller (kind: MARK_* in
- * libgui/FocusMarks.h): player number 1..8 and label, or 0 and "-" for no seat */
+ * libgui/FocusMarks.h): player number (1..16, its own per seat, a Co-Op player's too) and label,
+ * or 0 and "-" for no seat */
 int pad_menu_seat(int kind, int chan, char label[4]);
 /* PlugPAD.c: the Wii Remote channel that is the light gun or mouse of seat wv (0..9), or -1 */
 int pad_gun_chan(int wv);

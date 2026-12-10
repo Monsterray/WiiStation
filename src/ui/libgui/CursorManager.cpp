@@ -386,16 +386,16 @@ void Cursor::drawCursor(Graphics& gfx)
 		return;
 	const Input &in = Input::getInstance();
 	const int owner = in.pointerOwner();
-	/* Every aimed remote's hand in its seat color with its seat number on the back ("1", "1A"; a remote with no seat:
-	 * gray, "-"), the fist while it carries what it took with A+B (Input's hands, mark_hand_fist); the hover owner's
-	 * last, on top */
+	/* Every aimed remote's hand in its seat color with its seat number on the back ("1", "1A", a Co-Op player's "P1"; a
+	 * remote with no seat: gray, "-"), the fist while it carries what it took with A+B (Input's hands, mark_hand_fist);
+	 * the hover owner's last, on top */
 	for (int k = 0; k < 4; k++)
 	{
 		const int i = (owner + 1 + k) & 3;
 		const Input::Pointer &p = in.pointer(i);
 		if (!p.aimed)
 			continue;
-		drawPointer(gfx, p.x, p.y, p.rot, pa_pose_for(mark_hand_fist(in.handOf(i))), p.seat, p.label);
+		drawPointer(gfx, p.x, p.y, p.rot, pa_pose_for(mark_hand_fist(in.handOf(i))), mark_color(p.seat), p.label);
 	}
 
 /*	GXColor debugColor = (GXColor) {255, 100, 100, 255};

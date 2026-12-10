@@ -5,9 +5,9 @@
  * framework drag, one per remote, and the hands it fills, keyed by seat. No libogc in
  * here, so a host test can run it (C and C++). The seat lookup is pad_menu_seat (PlugPAD.c).
  *
- * Player number = the seat's place in seat order 1A,1B,1C,1D,2A,2B,2C,2D, where a port that is
- * not a multitap is one seat: no multitap, port 1 = player 1 and port 2 = player 2; multitap on
- * port 1 and a plain pad on port 2, port 2 = player 5. */
+ * Player number = the seat's place in seat order: port 1's seats, then port 2's. A plain port is one seat, a multitap
+ * four (A..D), a Co-Op port one per player (P1..P8): no multitap, port 1 = player 1 and port 2 = player 2; multitap on
+ * port 1 and a plain pad on port 2, port 2 = player 5; three Co-Op players on port 1, port 2 = player 4. */
 
 #ifndef FOCUSMARKS_H
 #define FOCUSMARKS_H
@@ -34,11 +34,25 @@ static const MarkColor markColors[MARK_COLORS] = {
 	{235,  80, 150, 0}
 };
 
-/* The player number 1..8 of a seat. port 0/1; slot 0..3 (0 for a plain port); tap0: port 1 is a
- * multitap (it takes four places before port 2's first). */
-static inline int mark_player(int tap0, int port, int slot)
+/* The places port 1 takes in seat order, before port 2's first: one for a plain port, four for a multitap (tap), its
+ * players for a Co-Op port (coop: coopPlayers, 1..8; 0 when the port is not Co-Op) */
+static inline int mark_places(int tap, int coop)
 {
-	return (port ? (tap0 ? 4 : 1) : 0) + slot + 1;
+	return coop > 0 ? (coop > 8 ? 8 : coop) : tap ? 4 : 1;
+}
+
+/* The player number of a seat, 1..16. port 0/1; slot: the multitap slot 0..3, the Co-Op player 0..7, 0 for a plain
+ * port; places0: the places port 1 takes (mark_places). Each seat has its own number, so each has its own hand
+ * (mark_hand_slot); past 8 (Co-Op on port 1 and more players on port 2) the colors go round (mark_color). */
+static inline int mark_player(int places0, int port, int slot)
+{
+	return (port ? places0 : 0) + slot + 1;
+}
+
+/* A player's color, the index in markColors: 0 the gray of no seat, players 9..16 take 1..8's again */
+static inline int mark_color(int player)
+{
+	return player < 1 ? 0 : (player - 1) % 8 + 1;
 }
 
 /* "1", "2", or with a multitap "1A".."2D" */
@@ -46,6 +60,15 @@ static inline void mark_label(char out[4], int port, int slot, int tap)
 {
 	out[0] = (char)('1' + port);
 	out[1] = tap ? (char)('A' + slot) : 0;
+	out[2] = 0;
+}
+
+/* A Co-Op player's label, "P1".."P8" (player 0..7; the Players board's seat "1 P1" less its port). Its LEDs show the
+ * same number (seats.h seat_led: players 5..8 light 1..4 again). */
+static inline void mark_coop_label(char out[4], int player)
+{
+	out[0] = 'P';
+	out[1] = (char)('1' + (player & 7));
 	out[2] = 0;
 }
 
@@ -251,11 +274,11 @@ static inline unsigned mark_drag_buttons(unsigned held, unsigned down)
 /* The hands (input rework step 6): the one model of what each player's pointer hand holds, keyed by seat. The framework
  * drag (Input::stepDrags) is its only writer; the cursor draws each hand from it (the fist: mark_hand_fist) and the
  * pages read it (the Players board draws each carried Mii at its hand, the explorer's scroll thumb follows its hand).
- * Nobody keeps a copy. A remote with no seat has a hand of its own after the eight seats' (mark_hand_slot), so it can
- * carry too. */
+ * Nobody keeps a copy. A remote with no seat (or a player past 8) has a hand of its own after the eight seats'
+ * (mark_hand_slot), so it can carry too. */
 enum { MARK_HAND_EMPTY = 0, MARK_HAND_MII, MARK_HAND_ITEM };
 #define MARK_SEATS 8
-#define MARK_HANDS (MARK_SEATS + 4)	/* seats 1..8, then one per remote with no seat */
+#define MARK_HANDS (MARK_SEATS + 4)	/* players 1..8, then one per remote with no seat or a player past 8 */
 
 typedef struct MarkHand {
 	unsigned char kind;	/* MARK_HAND_EMPTY, MARK_HAND_MII (a Players Mii), MARK_HAND_ITEM (a scroll thumb, anything else) */
@@ -267,7 +290,7 @@ typedef struct MarkHand {
 	float x, y;		/* where that pointer is now (menu coordinates; when it left the screen, where it last was) */
 } MarkHand;
 
-/* The hand a remote fills: its seat's (player 1..8), or with no seat (0) the remote's own */
+/* The hand a remote fills: its seat's (player 1..8), or with no seat (0) or a player past 8 the remote's own */
 static inline int mark_hand_slot(int seat, int chan)
 {
 	return seat >= 1 && seat <= MARK_SEATS ? seat - 1 : MARK_SEATS + (chan & 3);
@@ -280,6 +303,19 @@ static inline int mark_hand_of(const MarkHand h[MARK_HANDS], int chan)
 		if (h[i].kind != MARK_HAND_EMPTY && h[i].chan == chan)
 			return i;
 	return -1;
+}
+
+/* The hand remote chan steps this frame (mark_hand_step's slot; Input::stepDrags): the one it carries in, else its
+ * seat's (mark_hand_slot). A seat's hand that another remote fills is never this one's (two remotes on one seat: not
+ * with the menu's seat numbers, pad_menu_seat, but a remote with its buttons up must never drop another's item): then
+ * the remote's own, which only it ever fills. */
+static inline int mark_hand_for(const MarkHand h[MARK_HANDS], int seat, int chan)
+{
+	const int full = mark_hand_of(h, chan);
+	if (full >= 0)
+		return full;
+	const int s = mark_hand_slot(seat, chan);
+	return h[s].kind != MARK_HAND_EMPTY ? MARK_SEATS + (chan & 3) : s;
 }
 
 /* The hand art's fist (PointerArt pa_pose_for): the hand holds something it took with A+B (a Players Mii). An empty

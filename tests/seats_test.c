@@ -22,7 +22,9 @@
  *   revision 957716b6, each with the place it was copied from (led_player was a function of
  *   PlugPAD.c).
  * The table is made twice, once from the old expressions and once from the shipped code, and both
- * must match the golden table, which was recorded from 957716b6 with --dump. run.sh also changes
+ * must match the golden table, which was recorded from 957716b6 with --dump (the menu= column of the
+ * Co-Op seats 10..25 again on 2026-12-10: each Co-Op player has its own number and label "P1".."P8",
+ * where it showed its port's, so two Co-Op remotes shared one pointer hand). run.sh also changes
  * one call site at a time in a copy of the sources (mutants) and checks that the table catches it.
  * A change to the seat arithmetic that changes any line here changes what a controller does on
  * some seat: say so, do not re-record. */

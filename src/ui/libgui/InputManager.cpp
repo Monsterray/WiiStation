@@ -484,7 +484,7 @@ void Input::stepDrags(Frame *frame)
 	{
 		const Pointer &p = ptr[ch];
 		const int full = mark_hand_of(hands, ch);
-		const int slot = full >= 0 ? full : handSlot[ch];
+		const int slot = mark_hand_for(hands, p.seat, ch);	/* never another remote's hand */
 		MarkHand take;
 		memset(&take, 0, sizeof take);	/* MARK_HAND_EMPTY: nothing picked up */
 		int ab;

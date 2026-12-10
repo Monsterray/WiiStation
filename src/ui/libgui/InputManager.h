@@ -69,7 +69,7 @@ public:
 		u8 dir;			/* a key event's one D-pad direction (Focus::DIRECTION_*, mark_key_edge), 0 none */
 		bool pointer;		/* a pointer event: an aimed remote's A / B, at (x, y) */
 		s8 source;		/* the controller: Focus::SRC_* + channel (a pointer: SRC_WII + its remote) */
-		s8 seat;		/* its player 1..8, 0 none (pad_menu_seat) */
+		s8 seat;		/* its player 1..16, 0 none (pad_menu_seat) */
 		float x, y;		/* a pointer event: where it points (menu coordinates) */
 	};
 	int eventCount() const { return nEvents; }
@@ -110,8 +110,8 @@ public:
 		bool aimed;		/* the remote is connected and its IR sees the sensor bar */
 		float x, y, rot;	/* where, in menu coordinates (16:9: 848 units from -104, mark_pointer_x); rot in degrees */
 		u8 held, down, up;	/* held now, pressed this frame, let go this frame (aimed or not) */
-		int seat;		/* the player 1..8 the remote drives, 0 none (pad_menu_seat) */
-		char label[4];		/* that seat's label: "1", "2", "1A".."2D", "-" */
+		int seat;		/* the player 1..16 the remote drives, 0 none (pad_menu_seat; its color: mark_color) */
+		char label[4];		/* that seat's label: "1", "2", "1A".."2D", a Co-Op player's "P1".."P8", "-" */
 	};
 	const Pointer& pointer(int chan) const { return ptr[chan & 3]; }
 	/* The remote that owns the hover (mark_hover_owner: the one that last moved or pressed), -1 none aimed. Its pointer
@@ -128,7 +128,8 @@ public:
 	 * alone waits for an A on every page (mark_pointer_wait): a B that turns into A+B is no Back. */
 	void stepDrags(Frame *frame);
 	/* The hands (input rework step 6, FocusMarks.h MarkHand): what each player's pointer hand holds, keyed by seat
-	 * (mark_hand_slot: player 1..8 is hand 0..7, a remote with no seat its own after them), and where. stepDrags is
+	 * (mark_hand_slot: player 1..8 is hand 0..7, a remote with no seat or a player past 8 its own after them; a Co-Op
+	 * player has a seat of its own, pad_menu_seat), and where. stepDrags is
 	 * their only writer; the cursor draws each hand from them (mark_hand_fist) and the pages read them (the carried
 	 * Miis, the explorer's thumb). Nobody keeps a copy. */
 	enum { HANDS = MARK_HANDS };
