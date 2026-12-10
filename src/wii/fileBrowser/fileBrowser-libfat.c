@@ -339,15 +339,13 @@ static bool hasPairedSheet(const fileBrowser_file *entries, int count, int idx, 
     return false;
 }
 
-int fileBrowser_libfat_readDir(fileBrowser_file* file, fileBrowser_file** dir){
+/* readDir's listing without the removal thread's pause (its flag is the menu thread's alone): the explorer's
+ * cover worker lists folders with it (FileBrowserFrame.cpp fbCoverResolve). */
+int fileBrowser_libfat_list(const char *dirName, fileBrowser_file** dir){
 
-  pauseRemovalThread();
-
-  DIR* dp = opendir(file->name );
-	if(!dp) {
-		continueRemovalThread();
+  DIR* dp = opendir(dirName);
+	if(!dp)
 		return FILE_BROWSER_ERROR;
-	}
 	struct dirent * temp = NULL;
 
 	// Set everything up to read
@@ -356,12 +354,11 @@ int fileBrowser_libfat_readDir(fileBrowser_file* file, fileBrowser_file** dir){
 	fileBrowser_file *entries = malloc( capacity * sizeof(fileBrowser_file) );
 	if (!entries) {
 		closedir(dp);
-		continueRemovalThread();
 		return FILE_BROWSER_ERROR;
 	}
 	// Read each entry of the directory
 	while( (temp = readdir(dp)) && (temp != NULL) ){
-        if (!(temp->d_type & DT_DIR) && !isFileOk(file->name, temp->d_name)) {
+        if (!(temp->d_type & DT_DIR) && !isFileOk(dirName, temp->d_name)) {
             continue;
 		}
 		// Make sure we have room for this one -- double capacity instead of
@@ -373,13 +370,12 @@ int fileBrowser_libfat_readDir(fileBrowser_file* file, fileBrowser_file** dir){
 			if (!tmp) {
 				free(entries);
 				closedir(dp);
-				continueRemovalThread();
 				return FILE_BROWSER_ERROR;
 			}
 			entries = tmp;
 		}
 
-		snprintf(entries[i].name, sizeof(entries[i].name), "%s/%s", file->name, temp->d_name);
+		snprintf(entries[i].name, sizeof(entries[i].name), "%s/%s", dirName, temp->d_name);
 		entries[i].offset = 0;
 		entries[i].size	 = 0; //TODO
 		entries[i].attr	 = (temp->d_type & DT_DIR) ?
@@ -412,9 +408,14 @@ int fileBrowser_libfat_readDir(fileBrowser_file* file, fileBrowser_file** dir){
 	}
 
 	*dir = entries;
-	continueRemovalThread();
-
 	return i;
+}
+
+int fileBrowser_libfat_readDir(fileBrowser_file* file, fileBrowser_file** dir){
+	pauseRemovalThread();
+	const int n = fileBrowser_libfat_list(file->name, dir);
+	continueRemovalThread();
+	return n;
 }
 
 int fileBrowser_libfat_open(fileBrowser_file* file) {

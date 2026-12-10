@@ -25,7 +25,8 @@ BENCH = ["autoboot.txt", "perf.log", "tty.log", "emu.log", "ptrace.log", "atrace
 class Lists(unittest.TestCase):
     def test_wii_lab(self):
         self.assertEqual(wii_lab.RESULTS, ["perf.log", "menu.log", "menu_crumb.log", "vramio.log", "ptrace.log", "atrace.log",
-                                           "lab.log", "tty.log", "dvd.log", "hb.log", "xfb.bin", "vram.bin"])
+                                           "lab.log", "tty.log", "dvd.log", "hb.log", "xfb.bin", "vram.bin",
+                                           "explorer_time.log"])
         self.assertEqual(wii_lab.AFTER_FAILURE, ["hb.log", "dvd.log", "lab.log", "tty.log", "perf.log", "menu_crumb.log"])
         self.assertEqual(set(wii_lab.PLAY_KEPT), {"debuglogs/hb.log", "debuglogs/dvd.log"})
 
@@ -44,7 +45,8 @@ class Lists(unittest.TestCase):
     def test_wii_clean_lists(self):
         self.assertEqual(sorted(wii_clean.LOGS), sorted(["perf.log", "hb.log", "dvd.log", "tty.log", "lab.log", "atrace.log",
                                                          "ptrace.log", "vramio.log", "menu.log", "menu_crumb.log", "pcring.log",
-                                                         "emu.log", "crumb.log", "smbtrace.log", "padtrace.csv", "quit.log"]))
+                                                         "emu.log", "crumb.log", "smbtrace.log", "padtrace.csv", "quit.log",
+                                                         "explorer_time.log"]))
         self.assertEqual(sorted(wii_clean.DUMPS), sorted(["vram_*.bin", "vsig_*.bin", "vtl_*.bin", "hprof_*.bin", "aq_*.bin",
                                                           "xfb_*.bin"]))
 

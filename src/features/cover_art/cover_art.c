@@ -88,6 +88,10 @@ int cover_art_decode_rgb(const uint8_t *file, size_t n, uint8_t *rgb, unsigned o
 #ifdef HW_RVL
 #include "../../wii/ws_file.h"	/* ws_file_read */
 #define MAX_FILE (4 * 1024 * 1024)	/* a bigger file is not a cover of ours */
+#ifdef EXPLORER_TIMING
+#include <ogc/lwp_watchdog.h>
+unsigned cover_art_t_read, cover_art_t_dec;	/* the last cover_art_load_buf: time base ticks of the read and the decode */
+#endif
 
 static uint8_t *tex;
 
@@ -103,10 +107,21 @@ int cover_art_load_buf(const char *path, GXTexObj *out, unsigned ow, unsigned oh
 	uint8_t *file, *t;
 	int ok;
 	*buf = NULL;
-	if (!(file = ws_file_read(path, 17, MAX_FILE, &n, WS_FILE_MEM2))) return 0;
+#ifdef EXPLORER_TIMING
+	unsigned long long q = gettime();
+#endif
+	/* in pieces: the explorer's cover worker reads while the menu may want the card */
+	if (!(file = ws_file_read(path, 17, MAX_FILE, &n, WS_FILE_MEM2 | WS_FILE_CHUNKED))) return 0;
+#ifdef EXPLORER_TIMING
+	cover_art_t_read = (unsigned)(gettime() - q);
+	q = gettime();
+#endif
 	t = _mem2_memalign(32, ow * oh * 2);
 	ok = t && cover_art_decode(file, n, (uint16_t *)t, ow, oh);
 	_mem2_free(file);
+#ifdef EXPLORER_TIMING
+	cover_art_t_dec = (unsigned)(gettime() - q);
+#endif
 	if (!ok) {
 		if (t) _mem2_free(t);
 		return 0;

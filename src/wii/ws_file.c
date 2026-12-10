@@ -59,7 +59,15 @@ void *ws_file_read(const char *path, size_t min, size_t max, size_t *len, unsign
 		min = 1;
 	if (fseek(f, 0, SEEK_END) == 0 && (n = ftell(f)) > 0 && (size_t)n >= min && (size_t)n <= max &&
 	    fseek(f, 0, SEEK_SET) == 0 && (buf = ws_alloc((size_t)n + nul, flags))) {
-		if (fread(buf, 1, (size_t)n, f) == (size_t)n) {
+		const size_t step = (flags & WS_FILE_CHUNKED) ? 16384 : (size_t)n;
+		size_t got = 0, k;
+		do {
+			k = (size_t)n - got < step ? (size_t)n - got : step;
+			if (fread(buf + got, 1, k, f) != k)
+				break;
+			got += k;
+		} while (got < (size_t)n);
+		if (got == (size_t)n) {
 			if (nul)
 				buf[n] = 0;
 			if (len)

@@ -1,0 +1,9 @@
+# Explorer covers while scrolling (2026-12-09): Load from SD in sd:/wiistation/isos (one folder per game on the bench
+# Wii), single steps down with rests, a held scroll, quick taps, a held scroll up. Listing only, nothing is loaded.
+# With a -DEXPLORER_TIMING debug build, explorer_time.log has the cover and frame times (wii_lab.py fetches it).
+#expect folder=\S*isos
+#expect loaded_game=0
+menupage 70
+labwalk
+menubrowse sd:/wiistation/isos
+menukeys 60 S......D....D....D....D....dddddddd.....D.D.D.D.....uuuu......

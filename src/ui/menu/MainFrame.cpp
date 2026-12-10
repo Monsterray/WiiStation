@@ -35,6 +35,7 @@
 #include "../libgui/MessageBox.h"
 #include "../../features/achievements/achievements.h"
 #include "../../features/players/players.h"
+#include "../../features/cover_art/cover_cache.h"	/* cover_cache_stop */
 #include "../../wii/disc_change.h"
 #include "DiscChangeFrame.h"
 #include <ogc/lwp_watchdog.h>
@@ -325,6 +326,7 @@ void Func_PlayGame()
 	pause_netinit_thread();
 	pauseRemovalThread();
 #endif
+	cover_cache_stop();   /* the explorer's cover worker: nothing loading, no covers held, during play */
 	if (achievements_loading()) {   /* Official: the set's parse, here and not in the game's first seconds */
 		u64 end = gettime() + millisecs_to_ticks(8000);
 		menu::MessageBox::getInstance().fadeMessage("Loading achievements...");

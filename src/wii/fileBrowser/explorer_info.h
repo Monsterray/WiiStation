@@ -78,7 +78,8 @@ typedef int (*ei_list_fn)(void *ctx, const char *dir, ei_ent *out, int max);
  * looked at and `maxReads` folders are listed in all, so the search ends quickly even on a slow
  * source. In one folder a BIN is taken only if no other game format is there (a CUE's tracks are
  * not the game). On success returns 1 with the game's path in `path` and its listed size in
- * *size; 0 when none was found (or a limit was reached). */
+ * *size; 0 when none was found (or a limit was reached, or no memory). No static state: two threads can
+ * search at once, each with its own list function. */
 int ei_find_game(ei_list_fn ls, void *ctx, const char *dir, int maxDepth, int budget, int maxReads,
                  char *path, unsigned pathSize, unsigned *size);
 

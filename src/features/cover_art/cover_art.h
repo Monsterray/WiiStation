@@ -1,7 +1,8 @@
 /* A cover picture (a JPEG or PNG of the cover pack) as a small GX texture, for the explorer's facts
  * strip. Decoded with stb_image (deps/stb, JPEG and PNG only), boxed down to the slot's size as
- * RGB5A3. At most one texture is in memory: loading another, or leaving the page, frees it.
- * Emulator/menu thread only. */
+ * RGB5A3. cover_art_load keeps at most one texture (loading another, or leaving the page, frees it): menu
+ * thread only. cover_art_load_buf and cover_art_buf_free keep no state of their own: the explorer's cover
+ * worker (cover_cache.c) calls them too. */
 #ifndef COVER_ART_H
 #define COVER_ART_H
 
@@ -38,6 +39,9 @@ void cover_art_buf_free(void *buf);
 
 /* The picture in memory goes; the texture object must not be used after */
 void cover_art_free(void);
+#ifdef EXPLORER_TIMING
+extern unsigned cover_art_t_read, cover_art_t_dec;	/* the last cover_art_load_buf's read and decode, time base ticks */
+#endif
 #endif
 
 #ifdef __cplusplus

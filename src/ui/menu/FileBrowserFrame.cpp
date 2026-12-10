@@ -531,7 +531,14 @@ static void fbCoverDraw(menu::Graphics &gfx, const char *file, const char *recen
 #ifdef HW_RVL
 	GXTexObj *obj;
 	if (!cover_cache_focus(file, recentSerial, STD_COVER_W, STD_COVER_H, &obj))
+	{
+		if (!cover_cache_settled(file))		/* still loading: the cover's frame, empty */
+		{
+			menu::glue::fill(gfx, STD_COVER_X - 1, STD_COVER_Y - 1, STD_COVER_W + 2, STD_COVER_H + 2, MC_MID_GRAY);
+			menu::glue::fill(gfx, STD_COVER_X, STD_COVER_Y, STD_COVER_W, STD_COVER_H, MC_ROW);
+		}
 		return;
+	}
 	menu::glue::fill(gfx, STD_COVER_X - 1, STD_COVER_Y - 1, STD_COVER_W + 2, STD_COVER_H + 2, MC_MID_GRAY);
 	GX_InvalidateTexRegion(&texCacheRegionS[0]);			/* the font's region: other texels */
 	GX_LoadTexObjPreloaded(obj, &texCacheRegionS[0], GX_TEXMAP0);	/* outside Begin/End */
@@ -544,6 +551,82 @@ static void fbCoverDraw(menu::Graphics &gfx, const char *file, const char *recen
 	(void)gfx;
 	cover_cache_focus(file, recentSerial, STD_COVER_W, STD_COVER_H, &obj);
 #endif
+}
+
+/* The cover cache's key for row e: a game file's own path; for a folder row on SD or USB the folder with a '/'
+ * (the cover worker finds its first game, fbCoverResolve), elsewhere the folder's game once fbPumpFolderGame has
+ * found it (g); "" for none ("..", the root's folder list, Recent's folders). */
+static void fbCoverKey(const fileBrowser_file &e, const FbGame *g, char *out, size_t size)
+{
+	out[0] = 0;
+	if (!(e.attr & FILE_BROWSER_ATTR_DIR))
+		snprintf(out, size, "%s", e.name);
+	else if (romFolderList || explorerSource == 4 || !strcmp(filenameFromAbsPath((char*)e.name), ".."))
+		return;
+	else if (explorerSource <= 1)
+		snprintf(out, size, "%s/", e.name);
+	else if (g && g->state == 1)
+		snprintf(out, size, "%s", g->path);
+}
+
+static int fbCoverResolve(const char *dir, char *path, unsigned size);
+
+/* The covers to load ahead (cover_cache_want), once a frame: the shown rows nearest the focus first, then the
+ * next page and the one before, so a cover is loaded before the focus comes to it. Made again only when the
+ * rows, the focus or what is known changes. */
+static void fbCoverWants(void)
+{
+	static const void *kList;
+	static int kTop = -1, kFocus = -1, kCount = -1;
+	static unsigned kGen, kGames;
+	static char keys[3 * NUM_FILE_SLOTS + 1][FILE_BROWSER_MAX_PATH_LEN];
+	const int focus = fbFocusedIndex();
+	if (!dir_entries || romFolderList || num_entries <= 0)
+		return;
+	cover_cache_resolver(fbCoverResolve);
+	if (kList == dir_entries && kTop == FB_LIST.top && kFocus == focus && kCount == num_entries &&
+	    kGen == fbGen() && kGames == fbGamesNext)
+		return;
+	kList = dir_entries;  kTop = FB_LIST.top;  kFocus = focus;  kCount = num_entries;
+	kGen = fbGen();  kGames = fbGamesNext;
+
+	const int slots = FB_LIST.slots > 0 ? FB_LIST.slots : 1;
+	const int at = focus >= FB_LIST.top && focus < FB_LIST.top + slots ? focus : FB_LIST.top;
+	int rows[3 * NUM_FILE_SLOTS + 1], n = 0, visible = 0;
+	for (int d = 0; d < slots; d++)			/* the shown rows: the focus, then outward from it */
+		for (int s = d ? -1 : 1; s <= 1; s += 2)
+		{
+			const int i = at + s * d;
+			if (i >= FB_LIST.top && i < FB_LIST.top + slots && i < num_entries)
+				rows[n++] = i;
+		}
+	visible = n;
+	for (int k = 0; k < slots; k++)			/* the next page, then the one before */
+		if (FB_LIST.top + slots + k < num_entries)
+			rows[n++] = FB_LIST.top + slots + k;
+	for (int k = 1; k <= slots; k++)
+		if (FB_LIST.top - k >= 0)
+			rows[n++] = FB_LIST.top - k;
+
+	const recent_list *rl = recent_games_loaded() ? recent_games() : NULL;
+	const char *files[3 * NUM_FILE_SLOTS + 1], *recents[3 * NUM_FILE_SLOTS + 1];
+	int m = 0, shown = 0;
+	for (int k = 0; k < n; k++)
+	{
+		const fileBrowser_file &e = dir_entries[rows[k]];
+		const FbGame *g = (e.attr & FILE_BROWSER_ATTR_DIR) ? fbGameFind(rows[k]) : NULL;
+		fbCoverKey(e, g, keys[m], sizeof keys[m]);
+		if (!keys[m][0])
+			continue;
+		const char *game = g && g->state == 1 ? g->path : e.name;	/* the file of its Recent record */
+		const int ri = rl ? recent_find(rl, game) : -1;
+		files[m] = keys[m];
+		recents[m] = ri >= 0 ? rl->e[ri].serial : "";
+		m++;
+		if (k < visible)
+			shown++;
+	}
+	cover_cache_want(files, recents, m, shown, STD_COVER_W, STD_COVER_H);
 }
 
 /* The facts strip under the list: the focused row's full name, then Format, Size, Region (first
@@ -640,9 +723,7 @@ static void fbFactsMake(FbFactsText &T, const eng::FactsBox &b, int idx, const F
 		snprintf(T.val[k], sizeof T.val[k], "%s", eng::fitText(m, vals[k], scale, b.cell[k].valRoom, buf, sizeof buf));
 	}
 	snprintf(T.serial, sizeof T.serial, "%s", coverSerial);
-	T.file[0] = 0;
-	if (!isDir || g)		/* the game file the cover is about: the row's, or the folder's first game */
-		snprintf(T.file, sizeof T.file, "%s", g ? g->path : e.name);
+	fbCoverKey(e, g, T.file, sizeof T.file);	/* what the cover is about: the row's game, or its folder's */
 }
 
 #ifdef EXPLORER_TIMING
@@ -687,6 +768,7 @@ static void drawFactsStrip(menu::Graphics &gfx)
 	}
 	const FbFactsText &T = fbFacts;
 
+	fbCoverWants();
 	fbCoverDraw(gfx, T.file, T.serial);		/* before the text: the font's texture is set again by drawInit */
 	EXPLORER_PROBE(idx, dirRow ? fbGameFind(idx) != NULL : (!fbInfo || fbInfo[idx].done), (cover_cache_settled(T.file) && (T.file[0] || !dirRow)), name);
 	menu::glue::FactsText t;
@@ -701,25 +783,37 @@ static void drawFactsStrip(menu::Graphics &gfx)
 }
 
 #ifdef EXPLORER_TIMING
-/* A timing build (EXPLORER_TIMING defined by hand at the top of this file and of
- * src/features/cover_art/cover_cache.c): one line per folder shown and per row read, to
- * sd:/wiistation/explorer_time.log */
-static void explorerLog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
-static void explorerLog(const char *fmt, ...)
-{
-	FILE *f = fopen(WS_ROOT "explorer_time.log", "ab");
-	if (!f) return;
-	va_list ap; va_start(ap, fmt); vfprintf(f, fmt, ap); va_end(ap);
-	fclose(f);
-}
+/* A timing build (a debug build with -DEXPLORER_TIMING in PROBES): one line per folder shown and per
+ * row read, to sd:/wiistation/explorer_time.log (cover_cache.c's log) */
+#define explorerLog cover_timing_log
 #define TICKS_US(t) ((unsigned long long)(t) * 1000ULL / 60750ULL)
-/* One line per focused row once its facts and its cover are settled: ms from the focus change to each. */
+/* One line per focused row once its facts and its cover are settled: ms from the focus change to each.
+ * And the menu's frames (this runs once a frame): every 60, the longest gap between two frames and how many
+ * were over 20 ms, the log's own writes left out. */
 static void explorerProbe(int idx, bool factsDone, bool coverDone, const char *name)
 {
 	static int cur = -1;
 	static unsigned long long t0, tF, tC;
 	static bool logged;
 	const unsigned long long now = gettime();
+	static unsigned long long fLast, fLog, fMax;
+	static unsigned fN, fSlow;
+	if (fLast && now - fLast < 60750ULL * 2000)		/* a gap over 2 s is the explorer left and opened again */
+	{
+		const unsigned long long gap = now - fLast - (cover_timing_log_ticks - fLog);	/* 60750 ticks = 1 ms */
+		if (gap > fMax) fMax = gap;
+		if (gap > 60750ULL * 20) fSlow++;
+		if (gap > 60750ULL * 34)	/* two vsyncs missed: which row, which work (the lines before) */
+			explorerLog("slow frame ms %llu focus %d\n", TICKS_US(gap) / 1000, idx);
+		if (++fN == 60)
+		{
+			explorerLog("frames 60 max_ms %llu over20 %u\n", TICKS_US(fMax) / 1000, fSlow);
+			fN = fSlow = 0;
+			fMax = 0;
+		}
+	}
+	fLast = gettime();
+	fLog = cover_timing_log_ticks;
 	if (idx != cur || !dir_entries)
 	{
 		cur = idx;
@@ -794,7 +888,8 @@ static bool fbReadInfo(int i)
  * explorer's sort), so the first game is the one the folder lists first. The list is kept until the
  * next call (the entries' names are used by the search before then) and freed by the call with no
  * folder. */
-struct FbFolderLs { fileBrowser_file *list; };
+struct FbFolderLs { fileBrowser_file *list; bool worker; };
+static int fbDirOrder(const void *x, const void *y);
 static int fbFolderList(void *ctx, const char *dir, ei_ent *out, int max)
 {
 	FbFolderLs *c = (FbFolderLs*)ctx;
@@ -806,7 +901,7 @@ static int fbFolderList(void *ctx, const char *dir, ei_ent *out, int max)
 	snprintf(d.name, sizeof d.name, "%s", dir);
 	normPath(d.name);
 	fileBrowser_file *list = NULL;
-	int n = isoFile_readDir(&d, &list);
+	int n = c->worker ? fileBrowser_libfat_list(d.name, &list) : isoFile_readDir(&d, &list);
 	if (n < 0)
 	{
 		if (list) free(list);
@@ -819,7 +914,7 @@ static int fbFolderList(void *ctx, const char *dir, ei_ent *out, int max)
 		if (strcmp(nm, ".") && strcmp(nm, ".."))
 			list[kept++] = list[i];
 	}
-	qsort(list, kept, sizeof(fileBrowser_file), dir_comparator);
+	qsort(list, kept, sizeof(fileBrowser_file), c->worker ? fbDirOrder : dir_comparator);
 	c->list = list;
 	const int m = kept < max ? kept : max;
 	for (int i = 0; i < m; i++)
@@ -831,9 +926,19 @@ static int fbFolderList(void *ctx, const char *dir, ei_ent *out, int max)
 	return m;
 }
 
-/* Looks for the first game inside the focused folder row, once the focus has rested on it for 12
- * frames (so a fast scroll does not list a folder per row). Depth 3, 64 entries at most; a slow
- * source lists fewer folders (DVD 3, network 2, others 6). One search per call; true when it ran,
+/* The cover worker's search (cover_cache.c, its own thread; SD and USB folder keys only): fbPumpFolderGame's,
+ * listing with fileBrowser_libfat_list and fbDirOrder, which touch no menu-thread state. */
+static int fbCoverResolve(const char *dir, char *path, unsigned size)
+{
+	FbFolderLs ls = { NULL, true };
+	unsigned bytes = 0;
+	return ei_find_game(fbFolderList, &ls, dir, 3, 64, 6, path, size, &bytes);
+}
+
+/* Looks for the first game inside the focused folder row, once the focus has rested on it for 9
+ * frames (so a fast scroll does not list a folder per row): its facts. (The covers of SD and USB folder rows
+ * do not wait for this: the cover worker finds their games itself, fbCoverResolve.) Depth 3, 64 entries at
+ * most; a slow source lists fewer folders (DVD 3, network 2, others 6). One search per call; true when it ran,
  * so the pump does nothing else that frame. Not for "..", the root's folder list or Recent. */
 static bool fbPumpFolderGame(int focus)
 {
@@ -861,8 +966,14 @@ static bool fbPumpFolderGame(int focus)
 	FbFolderLs ls = { NULL };
 	unsigned size = 0;
 	const int reads = explorerSource == 3 ? 2 : explorerSource == 2 ? 3 : 6;
+#ifdef EXPLORER_TIMING
+	const unsigned long long tq = gettime();
+#endif
 	const int ok = ei_find_game(fbFolderList, &ls, e.name, 3, 64, reads, g->path, sizeof g->path, &size);
 	if (ls.list) free(ls.list);
+#ifdef EXPLORER_TIMING
+	explorerLog("  folder game %d us %llu %s\n", ok, TICKS_US(gettime() - tq), e.name);
+#endif
 	if (!ok)
 	{
 		g->state = 2;
@@ -1113,6 +1224,13 @@ static int dir_comparator(const void* _x, const void* _y){
 	const fileBrowser_file* y = (const fileBrowser_file*)_y;
 	if (explorerSource == 4)		/* Recent keeps newest first, whatever the sort toggle says */
 		return recent_find(recent_games(), x->name) - recent_find(recent_games(), y->name);
+	return fbDirOrder(_x, _y);
+}
+
+/* A folder's order (not Recent's): reads only fileSortMode, so the cover worker sorts with it too */
+static int fbDirOrder(const void* _x, const void* _y){
+	const fileBrowser_file* x = (const fileBrowser_file*)_x;
+	const fileBrowser_file* y = (const fileBrowser_file*)_y;
 	int xIsDir = x->attr & FILE_BROWSER_ATTR_DIR;
 	int yIsDir = y->attr & FILE_BROWSER_ATTR_DIR;
 	// Directories go on top, otherwise alphabetical

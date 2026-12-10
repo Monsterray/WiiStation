@@ -33,6 +33,7 @@ RESULT_FILES = [   # (name, tags): in the order wii_lab.py asks for them (lab)
     ("hb.log", "lab fail:1 bench:10 clean play kept"),
     ("xfb.bin", "sd:9 lab clean"),      # a "dump <vblank>": the TV picture and VRAM then
     ("vram.bin", "sd:11 lab clean play"),
+    ("explorer_time.log", "lab clean"), # a -DEXPLORER_TIMING build's explorer and cover times (FileBrowserFrame.cpp)
     ("players.ini", "sd:3"),            # the seats the Players menu wrote when it closed
     ("usbpad.log", "sd:5"),             # the USB Pad Test page's log (scripts/usbpad_read.py)
     ("padtrace.csv", "sd:6 bench:8 clean play"),

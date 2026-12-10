@@ -36,6 +36,8 @@ extern fileBrowser_file biosDir_libfat_Default;   //GC SD Slots & Wii Front SD S
 extern fileBrowser_file biosDir_libfat_USB;       //Wii only, USB
 
 int fileBrowser_libfat_readDir(fileBrowser_file*, fileBrowser_file**);
+/* readDir's list of the folder dirName, without pausing the removal thread: for a thread other than the menu's */
+int fileBrowser_libfat_list(const char *dirName, fileBrowser_file **dir);
 int fileBrowser_libfat_open(fileBrowser_file* f);
 int fileBrowser_libfat_readFile(fileBrowser_file*, void*, unsigned int);
 int fileBrowser_libfat_writeFile(fileBrowser_file*, void*, unsigned int);

@@ -33,6 +33,8 @@ extern "C" {
                               * The PC build has no MEM2: malloc either way. */
 #define WS_FILE_NUL     2u   /* one byte more, set to 0, after the data (not counted in *len): text */
 #define WS_FILE_RECOVER 4u   /* when path cannot be opened, ws_atomic_recover(path) and try again */
+#define WS_FILE_CHUNKED 8u   /* read in 16 KiB pieces: a file call of another thread waits at most one piece for the
+                              * device (libfat holds it for a whole read); the explorer's cover worker */
 
 /* The whole file in one new buffer, when its size is from min to max bytes (both included; a
  * min below 1 counts as 1, so an empty file is never read). *len (when len is not NULL) gets

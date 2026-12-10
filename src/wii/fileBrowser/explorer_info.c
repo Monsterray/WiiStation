@@ -1,6 +1,7 @@
 /* See explorer_info.h. */
 #include "explorer_info.h"
 #include "../../features/disc/cd_formats.h"
+#include <stdlib.h>
 #include <string.h>
 #if defined(_WIN32) && !defined(__MINGW32__)	/* the host test under clang for Windows has no strings.h */
 #define strcasecmp  _stricmp
@@ -261,9 +262,9 @@ int ei_edge_top(int top, int slots, int count, int slotIdx, int dir)
 int ei_find_game(ei_list_fn ls, void *ctx, const char *dir, int maxDepth, int budget, int maxReads,
                  char *path, unsigned pathSize, unsigned *size)
 {
-	/* static: the queue is 4 KB, the menu thread's stack is not the place for it */
-	static char queue[EI_QUEUE][EI_PATH_MAX];
-	static int  depthOf[EI_QUEUE];
+	/* on the heap: the queue is 4 KB, too much for a thread's stack; and the menu thread and the explorer's cover
+	 * worker (cover_cache.c) both search, so nothing static */
+	struct { char path[EI_QUEUE][EI_PATH_MAX]; int depth[EI_QUEUE]; } *q;
 	ei_ent ents[EI_LISTMAX];
 	int head = 0, tail = 1, reads = 0, found = 0;
 
@@ -272,15 +273,17 @@ int ei_find_game(ei_list_fn ls, void *ctx, const char *dir, int maxDepth, int bu
 	path[0] = 0;
 	if (size)
 		*size = 0;
-	strncpy(queue[0], dir, EI_PATH_MAX - 1);
-	queue[0][EI_PATH_MAX - 1] = 0;
-	depthOf[0] = 0;
+	if (!(q = malloc(sizeof *q)))
+		return 0;
+	strncpy(q->path[0], dir, EI_PATH_MAX - 1);
+	q->path[0][EI_PATH_MAX - 1] = 0;
+	q->depth[0] = 0;
 
 	while (head < tail && reads < maxReads && budget > 0)
 	{
 		const int cur = head++;
 		const int cap = budget < EI_LISTMAX ? budget : EI_LISTMAX;
-		int n = ls(ctx, queue[cur], ents, cap), i, best = -1, bin = -1;
+		int n = ls(ctx, q->path[cur], ents, cap), i, best = -1, bin = -1;
 		reads++;
 		if (n < 0)
 			continue;
@@ -308,15 +311,16 @@ int ei_find_game(ei_list_fn ls, void *ctx, const char *dir, int maxDepth, int bu
 			found = 1;
 			break;
 		}
-		if (depthOf[cur] < maxDepth)
+		if (q->depth[cur] < maxDepth)
 			for (i = 0; i < n && tail < EI_QUEUE; i++)
 				if (ents[i].isDir)
 				{
-					strncpy(queue[tail], ents[i].path, EI_PATH_MAX - 1);
-					queue[tail][EI_PATH_MAX - 1] = 0;
-					depthOf[tail++] = depthOf[cur] + 1;
+					strncpy(q->path[tail], ents[i].path, EI_PATH_MAX - 1);
+					q->path[tail][EI_PATH_MAX - 1] = 0;
+					q->depth[tail++] = q->depth[cur] + 1;
 				}
 	}
 	ls(ctx, NULL, NULL, 0);
+	free(q);
 	return found;
 }
