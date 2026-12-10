@@ -122,7 +122,7 @@ CustomizeCoopFrame::CustomizeCoopFrame()
 		else
 			buttonStrings[i] = indicatorNames[i - NUM_PRESETS];
 		const FreeRect r = i < NUM_PRESETS ? coopPresetRect(i) : COOP_RECT[i - NUM_PRESETS];
-		editor->add(i, BTN_STD, &buttonStrings[i], r.x, r.y, r.w, r.h);
+		editor->add(i, &buttonStrings[i], r.x, r.y, r.w, r.h);
 	}
 	editor->setTitle(titleString, 112.0f);
 	editor->relayout(false);	/* the title's box is made here, after the buttons */

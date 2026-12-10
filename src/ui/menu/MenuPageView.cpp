@@ -76,7 +76,7 @@ PageView::PageView(Frame *owner, ActFn actFn, void *userData, ButtonFunc back, c
 			r.btnString[c] = emptyStr;
 			r.marks[c] = 0;
 			/* The art is set when the page is shown: it follows the button's role there. */
-			r.btn[c] = pool->button(engine::ROLE_BUTTON, i, c, BTN_STD, &r.btnString[c], 0.0f, 0.0f, 0.0f, 0.0f, 0, back);
+			r.btn[c] = pool->button(engine::ROLE_BUTTON, i, c, &r.btnString[c], 0.0f, 0.0f, 0.0f, 0.0f, 0, back);
 			r.btn[c]->setClickedCtx(click, this, rowTag(i, c));
 		}
 	}
@@ -379,7 +379,7 @@ ActionMenu::ActionMenu(Frame *owner, const ActionMenuDef &d, ButtonFunc back)
 		if (lay.slot[a.row][a.slot] < 0)
 			continue;
 		const engine::Control &c = lay.c[lay.slot[a.row][a.slot]];
-		Button *b = pool->button(engine::ROLE_BUTTON, a.row, a.slot, BTN_STD, &labelPtr[k],
+		Button *b = pool->button(engine::ROLE_BUTTON, a.row, a.slot, &labelPtr[k],
 		                         c.rect.x, c.rect.y, c.rect.w, c.rect.h, a.click, back);
 		if (b)
 			b->setPlain(true);
@@ -450,12 +450,12 @@ void Editor::click(void *self, int tag)
 	e->clickFn(e->user, tag);
 }
 
-Button *Editor::add(int id, int style, char **text, float x, float y, float w, float h)
+Button *Editor::add(int id, char **text, float x, float y, float w, float h)
 {
 	Item &i = it[id];
 	i.text = text; i.x = x; i.y = y; i.w = w; i.h = h;
 	i.shown = i.active = true; i.lit = false;
-	i.b = pool->button(engine::ROLE_FREE, -1, id, style, text, x, y, w, h, NULL, backFn);
+	i.b = pool->button(engine::ROLE_FREE, -1, id, text, x, y, w, h, NULL, backFn);
 	i.b->setClickedCtx(click, this, id);
 	return i.b;
 }

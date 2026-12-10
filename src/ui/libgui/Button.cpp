@@ -28,7 +28,7 @@
 
 namespace menu {
 
-Button::Button(int /* style: BUTTON_STANDARD */, char** label, float x, float y, float width, float height)
+Button::Button(char** label, float x, float y, float width, float height)
 		: active(false),
 		  selected(false),
 		  arrows(false),
@@ -74,12 +74,12 @@ Button::Button(int /* style: BUTTON_STANDARD */, char** label, float x, float y,
 	setType(TYPE_BUTTON);
 	/* the select set, and the plain set for a button that is not a choice (setPlain) */
 	Resources &res = Resources::getInstance();
-	setNormalImage(res.getImage(Resources::IMAGE_STYLEA_BUTTONSELECTOFF));
-	setFocusImage(res.getImage(Resources::IMAGE_STYLEA_BUTTONSELECTOFFFOCUS));
-	setSelectedImage(res.getImage(Resources::IMAGE_STYLEA_BUTTONSELECTON));
-	setSelectedFocusImage(res.getImage(Resources::IMAGE_STYLEA_BUTTONSELECTONFOCUS));
-	plainImage = res.getImage(Resources::IMAGE_STYLEA_BUTTON);
-	plainFocusImage = res.getImage(Resources::IMAGE_STYLEA_BUTTONFOCUS);
+	setNormalImage(res.getImage(Resources::IMAGE_BUTTONSELECTOFF));
+	setFocusImage(res.getImage(Resources::IMAGE_BUTTONSELECTOFFFOCUS));
+	setSelectedImage(res.getImage(Resources::IMAGE_BUTTONSELECTON));
+	setSelectedFocusImage(res.getImage(Resources::IMAGE_BUTTONSELECTONFOCUS));
+	plainImage = res.getImage(Resources::IMAGE_BUTTON);
+	plainFocusImage = res.getImage(Resources::IMAGE_BUTTONFOCUS);
 
 	setButtonColors(colors);
 }

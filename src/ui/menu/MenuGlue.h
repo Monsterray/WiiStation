@@ -119,7 +119,7 @@ public:
 	/* Makes a button (new Button with exactly these arguments, active, click and return set),
 	 * adds it to the frame and gives the Cursor the same box. Returns it. The frame's component
 	 * list order is the order of these calls. */
-	Button *button(engine::CtrlRole role, int row, int slot, int style, char **text, float x, float y, float w, float h,
+	Button *button(engine::CtrlRole role, int row, int slot, char **text, float x, float y, float w, float h,
 	               ButtonFunc click, ButtonFunc ret);
 
 	/* Tab t of a page: the one tab button of PageView and ListView alike (the standard button, kept under

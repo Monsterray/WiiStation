@@ -977,7 +977,7 @@ void AchievementsBoard::paint(menu::Graphics &gfx)
 			static menu::Button *offBtn = 0;
 			if (!offBtn)
 			{
-				offBtn = new menu::Button(BTN_STD, &offLabel, OFF_BTN.x, OFF_BTN.y, OFF_BTN.w, OFF_BTN.h);
+				offBtn = new menu::Button(&offLabel, OFF_BTN.x, OFF_BTN.y, OFF_BTN.w, OFF_BTN.h);
 				offBtn->setPlain(true);
 				offBtn->setActive(true);
 				offBtn->setFontSize(0.7f);

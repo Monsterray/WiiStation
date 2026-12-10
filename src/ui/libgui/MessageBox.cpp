@@ -236,7 +236,7 @@ MessageBox::MessageBox()
 	/* the standard button, plain: OK and Cancel are actions, never lit */
 	for (int i = 0; i < NUM_FRAME_BUTTONS; i++)
 	{
-		FRAME_BUTTONS[i].button = new menu::Button(BTN_STD, &FRAME_BUTTONS[i].buttonString,
+		FRAME_BUTTONS[i].button = new menu::Button(&FRAME_BUTTONS[i].buttonString,
 										FRAME_BUTTONS[i].x, FRAME_BUTTONS[i].y,
 										FRAME_BUTTONS[i].width, FRAME_BUTTONS[i].height);
 		FRAME_BUTTONS[i].button->setPlain(true);

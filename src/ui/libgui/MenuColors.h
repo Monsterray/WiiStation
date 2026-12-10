@@ -7,7 +7,7 @@
  * anywhere else in src/ui/menu or src/ui/libgui.
  *
  * FOCUS IS NOT A COLOR. A focused button shows its focus face (Button: the focus image,
- * IMAGE_STYLEA_BUTTONSELECTOFFFOCUS or IMAGE_STYLEA_BUTTONFOCUS when plain), so every focused thing on a page looks the same. A
+ * IMAGE_BUTTONSELECTOFFFOCUS or IMAGE_BUTTONFOCUS when plain), so every focused thing on a page looks the same. A
  * custom-drawn thing that takes focus is made a Button (as Current ISO's picture is), or draws
  * one of the named focus marks below (MC_FOCUS_FRAME on the light pages, MC_ROW_FOCUS on the
  * dark strips). Never a color of its own.

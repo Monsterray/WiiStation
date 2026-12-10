@@ -234,7 +234,7 @@ ConfigureInputFrame::ConfigureInputFrame()
 	ciEd = new menu::glue::Editor(this, NUM_FRAME_BUTTONS, NUM_FRAME_TEXTBOXES, ciClick, NULL,
 	                              Func_ReturnFromConfigureInputFrame);
 	for (int i = 0; i < NUM_FRAME_BUTTONS; i++)
-		ciEd->add(i, BTN_STD, &ciButtons[i].buttonString,
+		ciEd->add(i, &ciButtons[i].buttonString,
 		          ciButtons[i].x, ciButtons[i].y, ciButtons[i].width, ciButtons[i].height)->setPlain(ciButtons[i].plain);
 
 	/* Automatic and Manual take their width from their label, as the Settings

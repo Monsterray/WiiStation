@@ -39,12 +39,12 @@ public:
 	{
 		IMAGE_DEFAULT_BUTTON=1,
 		IMAGE_DEFAULT_BUTTONFOCUS,
-		IMAGE_STYLEA_BUTTON,
-		IMAGE_STYLEA_BUTTONFOCUS,
-		IMAGE_STYLEA_BUTTONSELECTOFF,
-		IMAGE_STYLEA_BUTTONSELECTOFFFOCUS,
-		IMAGE_STYLEA_BUTTONSELECTON,
-		IMAGE_STYLEA_BUTTONSELECTONFOCUS,
+		IMAGE_BUTTON,
+		IMAGE_BUTTONFOCUS,
+		IMAGE_BUTTONSELECTOFF,
+		IMAGE_BUTTONSELECTOFFFOCUS,
+		IMAGE_BUTTONSELECTON,
+		IMAGE_BUTTONSELECTONFOCUS,
 		IMAGE_MENU_BACKGROUND,
 		IMAGE_LOGO,
 		IMAGE_CONTROLLER_EMPTY,
@@ -63,9 +63,9 @@ private:
 	Resources();
 	~Resources();
 	Image *defaultButtonImage, *defaultButtonFocusImage;
-	Image *styleAButtonImage, *styleAButtonFocusImage;
-	Image *styleAButtonSelectOffImage, *styleAButtonSelectOffFocusImage;
-	Image *styleAButtonSelectOnImage, *styleAButtonSelectOnFocusImage;
+	Image *buttonImage, *buttonFocusImage;
+	Image *buttonSelectOffImage, *buttonSelectOffFocusImage;
+	Image *buttonSelectOnImage, *buttonSelectOnFocusImage;
 	Image *menuBackgroundImage;
 	Image *logoImage;
 	Image *controllerEmptyImage, *controllerGamecubeImage, *controllerHidGamecubeImage;

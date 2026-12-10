@@ -29,18 +29,12 @@ Resources::Resources()
 {
 	defaultButtonImage = new Image(ButtonTexture, 16, 16, GX_TF_I8, GX_CLAMP, GX_CLAMP, GX_FALSE);
 	defaultButtonFocusImage = new Image(ButtonFocusTexture, 16, 16, GX_TF_I8, GX_CLAMP, GX_CLAMP, GX_FALSE);
-//	styleAButtonImage = new Image(StyleAButtonTexture, 8, 56, GX_TF_CI8, GX_CLAMP, GX_CLAMP, GX_FALSE, StyleAButtonTlut, GX_TL_RGB5A3, GX_TLUT0, GX_TLUT_256);
-//	styleAButtonFocusImage = new Image(StyleAButtonFocusTexture, 8, 56, GX_TF_CI8, GX_CLAMP, GX_CLAMP, GX_FALSE, StyleAButtonTlut, GX_TL_RGB5A3, GX_TLUT0, GX_TLUT_256);
-//	styleAButtonSelectOffImage = new Image(StyleAButtonSelectOffTexture, 8, 56, GX_TF_CI8, GX_CLAMP, GX_CLAMP, GX_FALSE, StyleAButtonTlut, GX_TL_RGB5A3, GX_TLUT0, GX_TLUT_256);
-//	styleAButtonSelectOffFocusImage = new Image(StyleAButtonSelectOffFocusTexture, 8, 56, GX_TF_CI8, GX_CLAMP, GX_CLAMP, GX_FALSE, StyleAButtonTlut, GX_TL_RGB5A3, GX_TLUT0, GX_TLUT_256);
-//	styleAButtonSelectOnImage = new Image(StyleAButtonSelectOnTexture, 8, 56, GX_TF_CI8, GX_CLAMP, GX_CLAMP, GX_FALSE, StyleAButtonTlut, GX_TL_RGB5A3, GX_TLUT0, GX_TLUT_256);
-//	styleAButtonSelectOnFocusImage = new Image(StyleAButtonSelectOnFocusTexture, 8, 56, GX_TF_CI8, GX_CLAMP, GX_CLAMP, GX_FALSE, StyleAButtonTlut, GX_TL_RGB5A3, GX_TLUT0, GX_TLUT_256);
-	styleAButtonImage = new Image(StyleAButtonTexture, 8, 56, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
-	styleAButtonFocusImage = new Image(StyleAButtonFocusTexture, 8, 56, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
-	styleAButtonSelectOffImage = new Image(StyleAButtonSelectOffTexture, 8, 56, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
-	styleAButtonSelectOffFocusImage = new Image(StyleAButtonSelectOffFocusTexture, 8, 56, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
-	styleAButtonSelectOnImage = new Image(StyleAButtonSelectOnTexture, 8, 56, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
-	styleAButtonSelectOnFocusImage = new Image(StyleAButtonSelectOnFocusTexture, 8, 56, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+	buttonImage = new Image(StyleAButtonTexture, 8, 56, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+	buttonFocusImage = new Image(StyleAButtonFocusTexture, 8, 56, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+	buttonSelectOffImage = new Image(StyleAButtonSelectOffTexture, 8, 56, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+	buttonSelectOffFocusImage = new Image(StyleAButtonSelectOffFocusTexture, 8, 56, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+	buttonSelectOnImage = new Image(StyleAButtonSelectOnTexture, 8, 56, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+	buttonSelectOnFocusImage = new Image(StyleAButtonSelectOnFocusTexture, 8, 56, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
 //	menuBackgroundImage = new Image(BackgroundTexture, 848, 480, GX_TF_I8, GX_CLAMP, GX_CLAMP, GX_FALSE);
 	menuBackgroundImage = new Image(BackgroundTexture, 424, 240, GX_TF_I8, GX_CLAMP, GX_CLAMP, GX_FALSE);
 #ifdef HW_RVL
@@ -67,12 +61,12 @@ Resources::~Resources()
 {
 	delete defaultButtonImage;
 	delete defaultButtonFocusImage;
-	delete styleAButtonImage;
-	delete styleAButtonFocusImage;
-	delete styleAButtonSelectOffImage;
-	delete styleAButtonSelectOffFocusImage;
-	delete styleAButtonSelectOnImage;
-	delete styleAButtonSelectOnFocusImage;
+	delete buttonImage;
+	delete buttonFocusImage;
+	delete buttonSelectOffImage;
+	delete buttonSelectOffFocusImage;
+	delete buttonSelectOnImage;
+	delete buttonSelectOnFocusImage;
 	delete menuBackgroundImage;
 	delete logoImage;
 	delete controllerEmptyImage;
@@ -98,23 +92,23 @@ Image* Resources::getImage(int image)
 	case IMAGE_DEFAULT_BUTTONFOCUS:
 		returnImage = defaultButtonFocusImage;
 		break;
-	case IMAGE_STYLEA_BUTTON:
-		returnImage = styleAButtonImage;
+	case IMAGE_BUTTON:
+		returnImage = buttonImage;
 		break;
-	case IMAGE_STYLEA_BUTTONFOCUS:
-		returnImage = styleAButtonFocusImage;
+	case IMAGE_BUTTONFOCUS:
+		returnImage = buttonFocusImage;
 		break;
-	case IMAGE_STYLEA_BUTTONSELECTOFF:
-		returnImage = styleAButtonSelectOffImage;
+	case IMAGE_BUTTONSELECTOFF:
+		returnImage = buttonSelectOffImage;
 		break;
-	case IMAGE_STYLEA_BUTTONSELECTOFFFOCUS:
-		returnImage = styleAButtonSelectOffFocusImage;
+	case IMAGE_BUTTONSELECTOFFFOCUS:
+		returnImage = buttonSelectOffFocusImage;
 		break;
-	case IMAGE_STYLEA_BUTTONSELECTON:
-		returnImage = styleAButtonSelectOnImage;
+	case IMAGE_BUTTONSELECTON:
+		returnImage = buttonSelectOnImage;
 		break;
-	case IMAGE_STYLEA_BUTTONSELECTONFOCUS:
-		returnImage = styleAButtonSelectOnFocusImage;
+	case IMAGE_BUTTONSELECTONFOCUS:
+		returnImage = buttonSelectOnFocusImage;
 		break;
 	case IMAGE_MENU_BACKGROUND:
 		returnImage = menuBackgroundImage;

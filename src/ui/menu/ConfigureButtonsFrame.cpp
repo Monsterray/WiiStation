@@ -247,7 +247,7 @@ ConfigureButtonsFrame::ConfigureButtonsFrame()
 	for (int i = 0; i < NUM_FRAME_BUTTONS; i++)
 	{
 		/* the table's rectangle is the button's, the Cursor's and the layout's */
-		FRAME_BUTTONS[i].button = cbEd->add(i, BTN_STD, &FRAME_BUTTONS[i].buttonString,
+		FRAME_BUTTONS[i].button = cbEd->add(i, &FRAME_BUTTONS[i].buttonString,
 										CB_RECT[i].x, CB_RECT[i].y, CB_RECT[i].w, CB_RECT[i].h);
 		if (isMapping(i))
 		{

@@ -167,7 +167,7 @@ public:
 	~Editor();
 
 	/* Button id (0..nButtons-1) at its rectangle, shown and active; text is the frame's own pointer, read at each layout. */
-	Button *add(int id, int style, char **text, float x, float y, float w, float h);
+	Button *add(int id, char **text, float x, float y, float w, float h);
 	TextBox *addLabel(int id, char **text, float ax, float ay, float scale, bool centred);
 	/* A title the engine centres at y (Customize Co-Op); buf is kept and may change in place. */
 	void setTitle(char *buf, float y);

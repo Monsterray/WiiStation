@@ -227,7 +227,7 @@ ShotGridFrame::ShotGridFrame()
 		const FreeRect r = shotGridRect(k);
 		tileText[k] = emptyText;
 		/* the standard style keeps any height; plain: the face is the frame, as Current ISO's picture button */
-		grid->add(k, BTN_STD, &tileText[k], r.x, r.y, r.w, r.h)->setPlain(true);
+		grid->add(k, &tileText[k], r.x, r.y, r.w, r.h)->setPlain(true);
 	}
 	gridApply();
 	setDefaultFocus(grid->button(0));
@@ -498,8 +498,8 @@ ShotViewFrame::ShotViewFrame()
 	setSharedFocus(true);
 	view = new menu::glue::Editor(this, VIEW_BUTTONS, 0, viewClick, NULL, viewBack);
 	const FreeRect p = shotViewPicRect(), d = shotViewDelRect();
-	view->add(VIEW_PIC, BTN_STD, &viewText[VIEW_PIC], p.x, p.y, p.w, p.h)->setPlain(true);
-	view->add(VIEW_DELETE, BTN_STD, &viewText[VIEW_DELETE], d.x, d.y, d.w, d.h);
+	view->add(VIEW_PIC, &viewText[VIEW_PIC], p.x, p.y, p.w, p.h)->setPlain(true);
+	view->add(VIEW_DELETE, &viewText[VIEW_DELETE], d.x, d.y, d.w, d.h);
 	viewApply();
 	setDefaultFocus(view->button(VIEW_PIC));
 	setBackFunc(viewBack);

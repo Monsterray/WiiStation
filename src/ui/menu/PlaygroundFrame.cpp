@@ -246,14 +246,14 @@ static void editorMake(menu::Frame *f)
 		for (int k = 0; k < 3; k++)
 		{
 			const FreeRect fr = pgStyleRect(r, LIVE_COL[k]);
-			styleLook(editor->add(r * 3 + k, BTN_STD, text, fr.x, fr.y, fr.w, fr.h), r);
+			styleLook(editor->add(r * 3 + k, text, fr.x, fr.y, fr.w, fr.h), r);
 		}
 		for (int k = 0; k < 2; k++)
 		{
 			/* a sample, not a control: added to the frame only, so no focus link or pointer box reaches it; its focus is
 			 * set here and nothing takes it (the focus clears only the buttons it gave focus to) */
 			const FreeRect fr = pgStyleRect(r, k ? PGS_LIT_FOCUSED : PGS_FOCUSED);
-			menu::Button *b = new menu::Button(BTN_STD, text, fr.x, fr.y, fr.w, fr.h);
+			menu::Button *b = new menu::Button(text, fr.x, fr.y, fr.w, fr.h);
 			styleLook(b, r);
 			b->setActive(true);
 			b->setSelected(k == 1);
@@ -275,7 +275,7 @@ static void editorMake(menu::Frame *f)
 	{
 		const PgOpt &o = PG_OPTS[i];
 		optText[i] = (char *)o.r.name;
-		menu::Button *b = editor->add(ED_STYLES + i, BTN_STD, &optText[i], o.r.x, o.r.y, o.r.w, o.r.h);
+		menu::Button *b = editor->add(ED_STYLES + i, &optText[i], o.r.x, o.r.y, o.r.w, o.r.h);
 		b->setPlain(true);
 		switch (o.kind)
 		{

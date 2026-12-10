@@ -53,12 +53,12 @@ Pool::~Pool()
 	delete[] e;
 }
 
-Button *Pool::button(engine::CtrlRole role, int row, int slot, int style, char **text, float x, float y, float w, float h,
+Button *Pool::button(engine::CtrlRole role, int row, int slot, char **text, float x, float y, float w, float h,
                      ButtonFunc click, ButtonFunc ret)
 {
 	if (n >= cap)
 		return NULL;
-	Button *b = new Button(style, text, x, y, w, h);
+	Button *b = new Button(text, x, y, w, h);
 	b->setActive(true);
 	if (click) b->setClicked(click);
 	if (ret) b->setReturn(ret);
@@ -71,7 +71,7 @@ Button *Pool::button(engine::CtrlRole role, int row, int slot, int style, char *
 
 Button *Pool::tab(int t, char **text, ButtonFunc ret, ButtonCtxFunc click, void *ctx, int tag)
 {
-	Button *b = button(engine::ROLE_TAB, -1, t, BTN_STD, text, 0.0f, 0.0f, 0.0f, 0.0f, 0, ret);
+	Button *b = button(engine::ROLE_TAB, -1, t, text, 0.0f, 0.0f, 0.0f, 0.0f, 0, ret);
 	if (b)
 		b->setClickedCtx(click, ctx, tag);
 	return b;
@@ -143,7 +143,7 @@ ListView::ListView(Frame *owner, char *title, ItemFn item, PickFn pick, void *us
 		text[i] = emptyText;
 		const engine::Control &c = lay.c[ctl[i]];
 		/* The arrows and the rows are the standard button, plain: an action, never lit */
-		button[i] = pool.button(engine::ROLE_FREE, -1, i, BTN_STD, &text[i],
+		button[i] = pool.button(engine::ROLE_FREE, -1, i, &text[i],
 		                        c.rect.x, c.rect.y, c.rect.w, c.rect.h, 0, back);
 		button[i]->setClickedCtx(click, this, i);
 		button[i]->setPlain(true);

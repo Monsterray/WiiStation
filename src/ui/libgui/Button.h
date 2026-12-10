@@ -24,8 +24,6 @@
 //#include "GuiTypes.h"
 #include "Component.h"
 
-#define BTN_STD menu::Button::BUTTON_STANDARD
-
 typedef void (*ButtonFunc)( void );
 /* A click that says which button it came from: ctx is what the page registered, tag the button's number in it. */
 typedef void (*ButtonCtxFunc)( void *ctx, int tag );
@@ -35,8 +33,10 @@ namespace menu {
 class Button : public Component
 {
 public:
-	/* style is BUTTON_STANDARD (BTN_STD), the only style. The button keeps the height it is given. */
-	Button(int style, char** label, float x, float y, float width, float height);
+	/* The menu standard (Docs/plans/MENU_PLAN.md 1.2), the one button style: the dark 8 x 56 art drawn as a 9-slice
+	 * with square corners at any height. The images are the select set, or the plain set after setPlain(true).
+	 * The button keeps the height it is given. */
+	Button(char** label, float x, float y, float width, float height);
 	~Button();
 	void setActive(bool active);
 	bool getActive();
@@ -126,15 +126,6 @@ public:
 		LABEL_LEFT,
 		LABEL_SCROLL,
 		LABEL_SCROLLONFOCUS
-	};
-
-	enum ButtonStyle
-	{
-		/* The menu standard (Docs/plans/MENU_PLAN.md 1.2), the one button style: the dark 8 x 56 art drawn as a
-		 * 9-slice with square corners at any height. The images are the select set, or the plain set after
-		 * setPlain(true). (Style A and the light DEFAULT button were removed 2026-12-09: Style A drew the
-		 * same art and only forced 56 px; no page used DEFAULT.) */
-		BUTTON_STANDARD
 	};
 
 private:
