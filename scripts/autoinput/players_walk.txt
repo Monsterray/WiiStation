@@ -1,0 +1,4 @@
+# Players pad walk (input rework step 6 check): main menu -> Players; move over the coins, pick a Mii with A, step to a seat and seat it,
+# pick another, put it back with B, onto Edit and back, a card's B (Guest), then B back to the main menu.
+menukeys 60 S.DDDA....R.R.A..R.A..D.R.A..B..R.R.R.R..L..U.A..B..B..D..B....
+# wsx.sh menu NAME --dol A --dol2 B --input scripts/autoinput/players_walk.txt --secs 40
