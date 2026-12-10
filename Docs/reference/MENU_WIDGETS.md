@@ -160,9 +160,9 @@ There is one font (`IplFont`, 24 px glyphs). A size is a scale: px / 24. Playgro
 
 The Playground made these visible. 1 to 3 were fixed on 2026-12-09 (branch try/std-buttons):
 
-1. ~~**`BUTTON_DEFAULT` is unused.**~~ Removed with `setStyle`. Its images (`IMAGE_DEFAULT_BUTTON`,
-   `IMAGE_DEFAULT_BUTTONFOCUS`) stay: `MessageBox`'s `buttonImage` draws the box itself
-   (`MessageBox.cpp`, the frame), and `LoadingBar` draws its box with them too.
+1. ~~**`BUTTON_DEFAULT` is unused.**~~ Removed with `setStyle`. Its plain image (`IMAGE_DEFAULT_BUTTON`)
+   stays: `MessageBox` and `LoadingBar` draw their boxes with it. Its focus image was never drawn
+   and is gone too (with `ButtonFocus.tx`).
 2. ~~**Style A and STANDARD are the same art.**~~ Style A is gone: every button is the standard button
    (plain where Style A had no lit look), at the height its page gives it.
 3. ~~**Two kinds of tabs.**~~ ListView and PageView tabs are both `glue::Pool::tab` (`STD_TAB_H`, 52 px).

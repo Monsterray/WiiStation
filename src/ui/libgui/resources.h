@@ -26,7 +26,6 @@ extern  u32 HandArtData_length;
 extern  u8 SeatFontData[];
 extern  u32 SeatFontData_length;
 extern  u8 ButtonTexture[];
-extern  u8 ButtonFocusTexture[];
 extern  u8 StyleAButtonTlut[];
 extern  u8 StyleAButtonTexture[];
 extern  u8 StyleAButtonFocusTexture[];

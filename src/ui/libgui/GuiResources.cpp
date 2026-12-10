@@ -28,7 +28,6 @@ namespace menu {
 Resources::Resources()
 {
 	defaultButtonImage = new Image(ButtonTexture, 16, 16, GX_TF_I8, GX_CLAMP, GX_CLAMP, GX_FALSE);
-	defaultButtonFocusImage = new Image(ButtonFocusTexture, 16, 16, GX_TF_I8, GX_CLAMP, GX_CLAMP, GX_FALSE);
 	buttonImage = new Image(StyleAButtonTexture, 8, 56, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
 	buttonFocusImage = new Image(StyleAButtonFocusTexture, 8, 56, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
 	buttonSelectOffImage = new Image(StyleAButtonSelectOffTexture, 8, 56, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
@@ -60,7 +59,6 @@ Resources::Resources()
 Resources::~Resources()
 {
 	delete defaultButtonImage;
-	delete defaultButtonFocusImage;
 	delete buttonImage;
 	delete buttonFocusImage;
 	delete buttonSelectOffImage;
@@ -88,9 +86,6 @@ Image* Resources::getImage(int image)
 	{
 	case IMAGE_DEFAULT_BUTTON:
 		returnImage = defaultButtonImage;
-		break;
-	case IMAGE_DEFAULT_BUTTONFOCUS:
-		returnImage = defaultButtonFocusImage;
 		break;
 	case IMAGE_BUTTON:
 		returnImage = buttonImage;

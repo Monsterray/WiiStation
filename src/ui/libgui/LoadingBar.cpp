@@ -41,14 +41,12 @@ static void Func_LoadingBarCancel() { cancelled = true; }
 
 LoadingBar::LoadingBar()
 		: buttonImage(0),
-		  buttonFocusImage(0),
 		  loadingBarActive(false),
 		  currentCursorFrame(0),
 		  currentFocusFrame(0),
 		  percentComplete(0.0f)
 {
 	buttonImage = Resources::getInstance().getImage(Resources::IMAGE_DEFAULT_BUTTON);
-	buttonFocusImage = Resources::getInstance().getImage(Resources::IMAGE_DEFAULT_BUTTONFOCUS);
 
 	showFrame();
 	setBackFunc(Func_LoadingBarCancel);

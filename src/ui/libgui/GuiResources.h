@@ -38,7 +38,6 @@ public:
 	enum Images
 	{
 		IMAGE_DEFAULT_BUTTON=1,
-		IMAGE_DEFAULT_BUTTONFOCUS,
 		IMAGE_BUTTON,
 		IMAGE_BUTTONFOCUS,
 		IMAGE_BUTTONSELECTOFF,
@@ -62,7 +61,7 @@ public:
 private:
 	Resources();
 	~Resources();
-	Image *defaultButtonImage, *defaultButtonFocusImage;
+	Image *defaultButtonImage;
 	Image *buttonImage, *buttonFocusImage;
 	Image *buttonSelectOffImage, *buttonSelectOffFocusImage;
 	Image *buttonSelectOnImage, *buttonSelectOnFocusImage;

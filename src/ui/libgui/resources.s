@@ -7,14 +7,6 @@
    ButtonTexture_length:
    .long (ButtonTexture_length - ButtonTexture)
 
-   .globl ButtonFocusTexture
-   .balign 32
-   ButtonFocusTexture:
-   .incbin	"libgui/resources/ButtonFocus.tx"
-   .globl ButtonFocusTexture_length
-   ButtonFocusTexture_length:
-   .long (ButtonFocusTexture_length - ButtonFocusTexture)
-
    .globl StyleAButtonTlut
    .balign 32
    StyleAButtonTlut:

@@ -222,7 +222,6 @@ struct ButtonInfo
 
 MessageBox::MessageBox()
 		: buttonImage(0),
-		  buttonFocusImage(0),
 		  messageBoxActive(false),
 		  currentCursorFrame(0),
 		  currentFocusFrame(0),
@@ -231,7 +230,6 @@ MessageBox::MessageBox()
 {
 	setSharedFocus(true);
 	buttonImage = Resources::getInstance().getImage(Resources::IMAGE_DEFAULT_BUTTON);
-	buttonFocusImage = Resources::getInstance().getImage(Resources::IMAGE_DEFAULT_BUTTONFOCUS);
 
 	/* the standard button, plain: OK and Cancel are actions, never lit */
 	for (int i = 0; i < NUM_FRAME_BUTTONS; i++)
