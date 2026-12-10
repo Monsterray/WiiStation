@@ -348,7 +348,7 @@ Remote (one mapping per controller family, `FocusManager.cpp`). The code already
 - **Arrows move the focus. Turn changes what the screen shows, without moving the focus.**
 - What it steps is the screen's sibling: a Settings tab, an Options or list page, a save slot (Current ISO and the
   Slot view), a screenshot (the Screenshot view, fullscreen too), a page of tiles (the grid). Previous is L / -,
-  next is R / +. (The explorer: the triggers step its source tab, - / + its page; below.)
+  next is R / +. (The explorer: L / R and - / + step its source tab, Left / Right on a row its page; below.)
 - On a screen with nothing to turn it does nothing, never something else.
 - One place reads it: `Gui::draw` reads the keys once a frame and calls the active frame's `turn(dir)`. A page
   never reads the pads for it (reading twice in a frame loses a press); a page that has nothing to turn does not
@@ -372,6 +372,12 @@ Remote (one mapping per controller family, `FocusManager.cpp`). The code already
   this frame's Turn came from triggers only, and `ListView::turn` then calls the tab's `TabFn` with
   `engine::tabStep(cur, n, dir, true)`. The cost: on a GameCube pad, a HID pad, a Wii U Pro and the GamePad the
   explorer has no button that turns its page except D-pad Left / Right on a row (and the pointer on the arrows).
+- **The Wii Remote's - / + step the source tab too (Monty, 2026-12-09):** "The paging buttons should change the ISO
+  source tab at the top instead of page up and page down." On a list view with source tabs every family's Turn keys
+  step the tab, a Wii Remote's - / + as well; the page turns with Left / Right on a row and the "^" / "v" arrows (the
+  pointer). The trigger split is gone (`SrcKeys::trig` removed): `mark_turn` (FocusMarks.h, host test
+  `focus_marks_test.c`) gives the frame's Turn and whether it came from the page keys only, and
+  `Focus::turnByPageKey` (was `turnByTrigger`) says so to `ListView::turn`. Pages without tabs are unchanged.
 
 ## Part 2. The framework plan as built (2026-10-09 .. 2026-11-03)
 

@@ -1,6 +1,7 @@
-/* FocusMarks.h - the pure part of the per-controller menu markers: the player colors and the
- * seat arithmetic. No libogc in here, so a host test can run it (C and C++). The drawing is
- * Focus::drawMarks (FocusManager.cpp); the seat lookup is pad_menu_seat (PlugPAD.c).
+/* FocusMarks.h - the pure part of the per-controller menu markers: the player colors, the
+ * seat arithmetic, the focus carry and Turn. No libogc in here, so a host test can run it (C and
+ * C++). The drawing is Focus::drawMarks (FocusManager.cpp); the seat lookup is pad_menu_seat
+ * (PlugPAD.c).
  *
  * Player number = the seat's place in seat order 1A,1B,1C,1D,2A,2B,2C,2D, where a port that is
  * not a multitap is one seat: no multitap, port 1 = player 1 and port 2 = player 2; multitap on
@@ -53,6 +54,19 @@ static inline void mark_label(char out[4], int port, int slot, int tap)
 static inline int mark_carry_source(int press_src, int new_page_shared, int has_target)
 {
 	return (press_src >= 0 && !new_page_shared && has_target) ? press_src : -1;
+}
+
+/* One frame's Turn (Focus::updateFocus, MENU_PLAN 1.7). key_prev / key_next: a page key pressed this frame on any
+ * controller (previous: L of a GameCube, HID, Classic or Wii U Pro pad, the GamePad's ZL, a Wii Remote's -; next: R,
+ * ZR, +); row_dir: an explorer row's Left (-1) or Right (+1) (Focus::pressTurn), 0 none. Returns -1 previous, +1 next,
+ * 0 neither or both. *by_key: the Turn came from the page keys only. On a list with source tabs (the explorer) the page
+ * keys step the lit tab (glue::ListView::turn, issue #17); a row's Left / Right turns its page. */
+static inline int mark_turn(int key_prev, int key_next, int row_dir, int *by_key)
+{
+	const int prev = key_prev || row_dir < 0, next = key_next || row_dir > 0;
+	const int dir = prev == next ? 0 : prev ? -1 : 1;
+	*by_key = dir != 0 && row_dir == 0;
+	return dir;
 }
 
 #endif

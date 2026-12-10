@@ -164,7 +164,7 @@ bool Focus::srcHeld(int s, SrcKeys &k)
 	const int i = s & 3;
 	Input &in = Input::getInstance();
 
-	k.prev = k.next = k.sort = k.trig = 0;
+	k.prev = k.next = k.sort = 0;
 	if (s < SRC_WII)
 	{
 		k.cur = in.padHeld(i);
@@ -195,7 +195,6 @@ bool Focus::srcHeld(int s, SrcKeys &k)
 		k.prev = WPAD_BUTTON_MINUS | WPAD_CLASSIC_BUTTON_FULL_L;
 		k.next = WPAD_BUTTON_PLUS | WPAD_CLASSIC_BUTTON_FULL_R;
 		k.sort = WPAD_BUTTON_1 | WPAD_CLASSIC_BUTTON_ZR;
-		k.trig = WPAD_CLASSIC_BUTTON_FULL_L | WPAD_CLASSIC_BUTTON_FULL_R;	/* - and + are not triggers */
 	}
 	else if (s < SRC_HID)
 	{
@@ -226,8 +225,6 @@ bool Focus::srcHeld(int s, SrcKeys &k)
 #endif
 	else
 		return false;
-	if (s < SRC_WII || s >= SRC_WUPC)
-		k.trig = k.prev | k.next;	/* every other family's Turn keys are its shoulder triggers (L / R, ZL / ZR) */
 	/* The stick in this family's D-pad bits (a Nunchuk's in the Wii Remote's, a Classic's in its own) */
 	k.cur |= stickBits(stickDpad(s), k.up, k.down, k.left, k.right);
 	return true;
@@ -258,7 +255,7 @@ Focus::Focus()
 		  repNext(0)
 {
 	turnNow = 0;
-	turnTrig = false;
+	turnKey = false;
 	padTurn = 0;
 	sortNow = false;
 	for (int s=0; s<NUM_SRC; s++) {
@@ -455,25 +452,21 @@ void Focus::updateFocus()
 	/* The page keys (Turn and sort), once a frame for every page: their own edge state, so a press is seen once
 	 * whichever page reads it (MENU_PLAN 1.7). Gui::draw hands Turn to the focused frame. */
 	{
-		/* KEY_PREV / KEY_NEXT: the Turn keys that are no trigger (a Wii Remote's - / +); KEY_TPREV / KEY_TNEXT the
-		 * triggers (SrcKeys::trig), apart so turnByTrigger can tell them */
-		enum { KEY_PREV = 1, KEY_NEXT = 2, KEY_SORT = 4, KEY_TPREV = 8, KEY_TNEXT = 16 };
+		enum { KEY_PREV = 1, KEY_NEXT = 2, KEY_SORT = 4 };
 		int press = 0;
 		forEachSource([&](int s, const SrcKeys &k) {
-			const u32 p = k.cur & k.prev, n = k.cur & k.next;
-			const u32 held = (p & ~k.trig ? KEY_PREV : 0) | (n & ~k.trig ? KEY_NEXT : 0) |
-			                 (p & k.trig ? KEY_TPREV : 0) | (n & k.trig ? KEY_TNEXT : 0) |
+			const u32 held = (k.cur & k.prev ? KEY_PREV : 0) | (k.cur & k.next ? KEY_NEXT : 0) |
 			                 (k.cur & k.sort ? KEY_SORT : 0);
 			press |= held & ~pageHeld[s];
 			pageHeld[s] = held;
 		});
-		press |= padTurn < 0 ? KEY_PREV : padTurn > 0 ? KEY_NEXT : 0;	/* an explorer row's Left / Right (pressTurn) */
+		const int rowDir = freezeAction ? 0 : padTurn;	/* an explorer row's Left / Right (pressTurn) */
 		padTurn = 0;
 		if (freezeAction)
 			press = 0;
-		const int turnKeys = (press | press >> 3) & (KEY_PREV | KEY_NEXT);
-		turnNow = turnKeys == KEY_PREV ? -1 : turnKeys == KEY_NEXT ? 1 : 0;
-		turnTrig = turnNow != 0 && !(press & (KEY_PREV | KEY_NEXT));
+		int byKey;
+		turnNow = mark_turn(press & KEY_PREV, press & KEY_NEXT, rowDir, &byKey);
+		turnKey = byKey != 0;
 		sortNow = (press & KEY_SORT) != 0;
 	}
 

@@ -1,5 +1,5 @@
 /* Host test of the menu's per-controller marker table (src/ui/libgui/FocusMarks.h): the player
- * number and label of a seat, and the colors.   focus_marks_test        exit status = failed checks */
+ * number and label of a seat, the colors, and Turn.   focus_marks_test        exit status = failed checks */
 #include "../src/ui/libgui/FocusMarks.h"
 
 #include <stdio.h>
@@ -58,6 +58,20 @@ int main(void)
 	CHECK(mark_carry_source(5, 1, 1) == -1);	/* shared page: one focus, nothing to carry */
 	CHECK(mark_carry_source(5, 0, 0) == -1);	/* no place to put it */
 	CHECK(mark_carry_source(-1, 0, 1) == -1);	/* a change nobody pressed for */
+
+	/* Turn (2026-12-09): every page key (L / R, ZL / ZR, a Wii Remote's - / +) is a page-key Turn, which steps the
+	 * explorer's source tab; an explorer row's Left / Right (pressTurn) is a Turn that turns its page */
+	{
+		int k = -1;
+		CHECK(mark_turn(1, 0, 0, &k) == -1 && k == 1);		/* L, ZL or - : the previous tab */
+		CHECK(mark_turn(0, 1, 0, &k) == 1 && k == 1);		/* R, ZR or + : the next tab */
+		CHECK(mark_turn(0, 0, -1, &k) == -1 && k == 0);		/* a row's Left: the previous page */
+		CHECK(mark_turn(0, 0, 1, &k) == 1 && k == 0);		/* a row's Right: the next page */
+		CHECK(mark_turn(1, 1, 0, &k) == 0 && k == 0);		/* previous and next at once: neither */
+		CHECK(mark_turn(0, 0, 0, &k) == 0 && k == 0);		/* nothing pressed */
+		CHECK(mark_turn(1, 0, 1, &k) == 0 && k == 0);		/* a page key and a row the other way: neither */
+		CHECK(mark_turn(0, 1, 1, &k) == 1 && k == 0);		/* the same way from both: the page (not the tab) */
+	}
 
 	printf("focus_marks: %d checks, %d failed\n", checks, failed);
 	return failed > 255 ? 255 : failed;   /* an exit status is taken mod 256: 256 failures would pass */

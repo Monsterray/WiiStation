@@ -103,8 +103,9 @@ void shotText(const engine::ShotBox &b, const engine::ShotText &t);
  * a Wiimote's - / +, the GamePad's ZL / ZR, and an input script's '<' / '>' (menukeys). Focus reads
  * it once a frame and Gui::draw calls the focused frame's Frame::turn(dir); a frame forwards it to
  * its view (PageView::turn, ListView::turn) or board (Board::turn). No page reads the pads for it.
- * One exception (issue #17): on a list view with source tabs (the explorer) the triggers (all of those keys but
- * the Wiimote's - / +; Focus::turnByTrigger) step the lit tab, round the ends, and do not turn the page there. */
+ * One exception (issue #17): on a list view with source tabs (the explorer) all of those keys
+ * (Focus::turnByPageKey) step the lit tab, round the ends, and do not turn the page there; D-pad Left / Right on a
+ * row (and the pointer on the arrows) turn it. */
 
 /* The libgui buttons of one frame, made, added to the frame, given a Cursor box and focus-linked
  * in one place. Every frame used to repeat that loop and its own xxxButtonOf(control). A button is
@@ -198,7 +199,7 @@ public:
 	PageInput update(void);
 	/* Turn (the frame's Frame::turn): the previous / next page, stopping at the first and last
 	 * (the hook's own way with setHooks); the focus starts again on the new page. With tabs (setTabs) a
-	 * Turn from the triggers only (Focus::turnByTrigger) is the previous / next tab instead, always round
+	 * Turn from the page keys only (Focus::turnByPageKey) is the previous / next tab instead, always round
 	 * the ends (engine::tabStep with wrap, not the TabWrap setting): the tab's TabFn, as A on it. */
 	void turn(int dir);
 	/* The NavFunc of the item rows (issue #17): Left and Right on a row are Turn (previous / next page, through

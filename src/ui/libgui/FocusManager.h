@@ -54,12 +54,11 @@ public:
 	enum { SRC_GC = 0, SRC_WII = 4, SRC_WUPC = 8, SRC_HID = 12, SRC_DRC = 16, NUM_SRC = 17 };
 	/* One source as the menu reads it now: its held keys (cur) with the left stick folded into the
 	 * D-pad, where its D-pad (mask, left..up), A and B sit in them, and its page keys: the previous
-	 * and next tab and the sort key (0 when the family has none); trig: the shoulder triggers among prev and
-	 * next (all of them but the Wii Remote's - and +). Every menu reader of the
+	 * and next tab and the sort key (0 when the family has none). Every menu reader of the
 	 * controllers goes through srcHeld, srcStick and forEachSource; nothing else lists the families. */
 	struct SrcKeys
 	{
-		u32 cur, mask, left, right, down, up, a, b, prev, next, sort, trig;
+		u32 cur, mask, left, right, down, up, a, b, prev, next, sort;
 	};
 	/* false: no such source in this build (the GameCube build has only the GameCube pads). A
 	 * GameCube pad's keys include an input script's menukeys/menukeysp; a Wii Remote with an error
@@ -82,9 +81,10 @@ public:
 	 * turnDir -1 previous / +1 next / 0 neither or both (Gui::draw hands it to the focused frame's turn), and the
 	 * sort key. Both are 0 while actions are frozen. */
 	int turnDir() const { return turnNow; }
-	/* This frame's Turn came from the shoulder triggers only (SrcKeys::trig: not a Wii Remote's - / +, not
-	 * pressTurn): an explorer page with source tabs steps its lit tab with them (glue::ListView::turn). */
-	bool turnByTrigger() const { return turnTrig; }
+	/* This frame's Turn came from the page keys only (SrcKeys::prev / next of any controller: L / R, ZL / ZR, a Wii
+	 * Remote's - / +; not pressTurn): an explorer page with source tabs steps its lit tab with them
+	 * (glue::ListView::turn); a row's Left / Right still turns its page (mark_turn, FocusMarks.h). */
+	bool turnByPageKey() const { return turnKey; }
 	bool sortPressed() const { return sortNow; }
 	/* A direction press a page uses as Turn (the explorer rows' Left / Right, glue::ListView::rowNav): it counts as
 	 * a press of the previous (dir < 0) or next page key in this frame's turnDir, with the same rules (both = neither,
@@ -139,9 +139,9 @@ private:
 	bool pressed, frameSwitch, clearInput, freezeAction;
 	int buttonsPressed, previousButtonsPressed;
 	u32 prevKeys[NUM_SRC];			/* each source's keys last frame */
-	u32 pageHeld[NUM_SRC];			/* each source's page keys last frame (prev, next, sort; trigger prev, next) */
+	u32 pageHeld[NUM_SRC];			/* each source's page keys last frame (prev, next, sort) */
 	int turnNow;
-	bool turnTrig;					/* turnNow came from the triggers only */
+	bool turnKey;					/* turnNow came from the page keys only (not pressTurn) */
 	int padTurn;					/* pressTurn's direction, until the page keys are read */
 	bool sortNow;
 	Component* srcOwner[NUM_SRC];	/* each source's own focus */
