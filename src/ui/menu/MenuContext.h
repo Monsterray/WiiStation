@@ -111,7 +111,9 @@ private:
 	ShotGridFrame *shotGridFrame;
 	ShotViewFrame *shotViewFrame;
 #ifdef PERF_PROF
+	/* Built the first time a view is opened (playgroundView), then kept: all four cost 66 KiB of MEM1 heap */
 	PlaygroundFrame *playgroundFrame[FRAME_PLAYGROUND_LAST - FRAME_PLAYGROUND + 1];
+	PlaygroundFrame *playgroundView(int frameIndex);
 #endif
 
 	/* Where focus goes on a Back: the button a screen was left by, and the submenu (tab) it

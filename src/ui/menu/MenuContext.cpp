@@ -140,11 +140,9 @@ MenuContext::MenuContext(GXRModeObj *vmode)
 	menu::Gui::getInstance().addFrame(shotGridFrame);
 	menu::Gui::getInstance().addFrame(shotViewFrame);
 #ifdef PERF_PROF
+	/* debug builds' Playground: built on first open (playgroundView), not here */
 	for (int v = 0; v <= FRAME_PLAYGROUND_LAST - FRAME_PLAYGROUND; v++)
-	{
-		playgroundFrame[v] = new PlaygroundFrame(v);
-		menu::Gui::getInstance().addFrame(playgroundFrame[v]);
-	}
+		playgroundFrame[v] = NULL;
 #endif
 
 	menu::Focus::getInstance().setPointer(-1);
@@ -158,7 +156,8 @@ MenuContext::~MenuContext()
 {
 #ifdef PERF_PROF
 	for (int v = 0; v <= FRAME_PLAYGROUND_LAST - FRAME_PLAYGROUND; v++)
-		delete playgroundFrame[v];
+		if (playgroundFrame[v])		/* never opened: never built */
+			delete playgroundFrame[v];
 #endif
 	delete shotViewFrame;
 	delete shotGridFrame;
@@ -547,7 +546,7 @@ void MenuContext::enterFrame(int frameIndex, int submenu)
 #ifdef PERF_PROF
 		if (frameIndex >= FRAME_PLAYGROUND && frameIndex <= FRAME_PLAYGROUND_LAST)
 		{
-			currentActiveFrame = playgroundFrame[frameIndex - FRAME_PLAYGROUND];
+			currentActiveFrame = playgroundView(frameIndex);
 			break;
 		}
 #endif	/* 0: no screen yet (a game started by an autoboot, with the menu never shown) */
@@ -650,13 +649,27 @@ menu::Frame* MenuContext::getFrame(int frameIndex)
 	default:
 #ifdef PERF_PROF
 		if (frameIndex >= FRAME_PLAYGROUND && frameIndex <= FRAME_PLAYGROUND_LAST)
-			pFrame = playgroundFrame[frameIndex - FRAME_PLAYGROUND];
+			pFrame = playgroundView(frameIndex);
 #endif
 		break;
 	}
 
 	return pFrame;
 }
+
+#ifdef PERF_PROF
+/* A Playground view's frame, built and added to the Gui the first time it is asked for, then kept */
+PlaygroundFrame *MenuContext::playgroundView(int frameIndex)
+{
+	PlaygroundFrame *&f = playgroundFrame[frameIndex - FRAME_PLAYGROUND];
+	if (!f)
+	{
+		f = new PlaygroundFrame(frameIndex - FRAME_PLAYGROUND);
+		menu::Gui::getInstance().addFrame(f);
+	}
+	return f;
+}
+#endif
 
 void MenuContext::draw()
 {
