@@ -79,11 +79,14 @@
 #                                   run/chain/wii_lab/wii_crash_job do this by themselves when a run
 #                                   looks wrong (a "triage:" block); WSX_NO_LLM=1 turns that off
 #   scripts/wsx.sh frames A B [--crop OUT.png]            two runs' frame dumps, pixel by pixel (frame_compare.py)
-#   scripts/wsx.sh menu NAME --dol A.dol [--dol2 B.dol] (--page N | --input FILE) [--secs S] [--set K=V,...] [--pad]
+#   scripts/wsx.sh menu NAME --dol A.dol [--dol2 B.dol] (--page N | --input FILE | --pointer STEPS) [--secs S] [--set K=V,...] [--pad]
 #                                   guarded menu comparison (menu_compare.py): one or two builds,
 #                                   every frame kept; Wiimote Source=0 during the run and restored
 #                                   byte for byte after. --page compares the first settled frame;
 #                                   --input walks frame by frame and warns if the menu never moved.
+#                                   --pointer STEPS: scripted Wii Remote pointers (scripts/dsu_pointer.py,
+#                                   a DSU server on a free port; only the remotes the steps name are on);
+#                                   with --input or alone (a walk); KEEP_FRAMES=1 keeps the frames
 #                                   Output: .runs/menu_NAME/ (before_after.png, input.txt)
 #   scripts/wsx.sh audio A B                              two runs' audio dumps, sample by sample (wav_compare.py --exact)
 #   scripts/wsx.sh last                                   summary of the newest run
@@ -630,13 +633,14 @@ menu)
 	# button (a focus the keys did not put there), and their WiimoteNew.ini is put back byte for
 	# byte however the script ends.
 	name="${1:-}"; shift || true
-	[ -n "$name" ] || { echo "menu NAME --dol A.dol [--dol2 B.dol] (--page N | --input FILE) [--secs S] [--set K=V,...] [--pad] [--sd DIR]"; exit 2; }
-	dolA=""; dolB=""; page=""; input=""; secs=20; msets=""; mpad=""; msd=""
+	[ -n "$name" ] || { echo "menu NAME --dol A.dol [--dol2 B.dol] (--page N | --input FILE | --pointer STEPS) [--secs S] [--set K=V,...] [--pad] [--sd DIR]"; exit 2; }
+	dolA=""; dolB=""; page=""; input=""; secs=20; msets=""; mpad=""; msd=""; mptr=""
 	while [ $# -gt 0 ]; do
 		case "$1" in
 			--set) msets="${msets:+$msets,}$2"; shift 2 ;;   # settings for the run
 			--sd) msd="$2"; shift 2 ;;   # files for the card: DIR's contents go to sd:/wiistation/
 			--pad) mpad=1; shift ;;   # a GameCube pad on port 1 (scripts/dsu_pad.py): pages that need a controller
+			--pointer) mptr="$2"; shift 2 ;;   # Wii Remote pointer steps (scripts/dsu_pointer.py)
 			--dol) dolA="$2"; shift 2 ;;
 			--dol2) dolB="$2"; shift 2 ;;
 			--page) page="$2"; shift 2 ;;
@@ -647,8 +651,13 @@ menu)
 	done
 	[ -f "$dolA" ] || { echo "menu: --dol A.dol needed (an existing file)"; exit 2; }
 	[ -z "$dolB" ] || [ -f "$dolB" ] || { echo "no such dol: $dolB"; exit 2; }
-	if { [ -n "$page" ] && [ -n "$input" ]; } || [ -z "$page$input" ]; then
-		echo "menu: give exactly one of --page N or --input FILE"; exit 2
+	if { [ -n "$page" ] && [ -n "$input" ]; } || [ -z "$page$input$mptr" ]; then
+		echo "menu: give exactly one of --page N or --input FILE (--pointer STEPS may stand alone)"; exit 2
+	fi
+	if [ -n "$mptr" ]; then
+		[ -f "$mptr" ] || { echo "no such pointer step file: $mptr"; exit 2; }
+		mremotes=$("$PYTHON" "$REPO/scripts/dsu_pointer.py" remotes "$mptr") || exit 2
+		mmode=$(printf '%s\n' "$msets" | tr ',' '\n' | sed -n 's/^ScreenMode=//p' | tail -1)
 	fi
 	if [ -n "$page" ]; then
 		case "$page" in *[!0-9]*) echo "menu: --page needs a number"; exit 2 ;; esac
@@ -679,6 +688,7 @@ menu)
 	fi
 	menu_cleanup() {
 		[ -n "${DSU_PID:-}" ] && kill "$DSU_PID" 2>/dev/null
+		[ -n "${PTR_PID:-}" ] && kill "$PTR_PID" 2>/dev/null
 		menu_restore_ini
 		bash "$REPO/scripts/profile.sh" unlock "$mname" $$ >/dev/null 2>&1
 		[ -n "${KEEP_PROFILE:-}" ] || rm -rf "$prof"
@@ -690,14 +700,32 @@ menu)
 	rm -f "$out/verdict.json" "$out/verdict.txt"; date +%s > "$out/running"
 	if [ -n "$page" ]; then
 		printf 'menupage %s\n' "$page" > "$out/input.txt"; flag=(--page)
-	else
+	elif [ -n "$input" ]; then
 		cp -f "$input" "$out/input.txt"; flag=(--input "$out/input.txt")
+	else   # pointer steps alone: a walk with no keys
+		printf '# pointer walk: %s\n' "$mptr" > "$out/input.txt"; flag=(--input "$out/input.txt")
+	fi
+	if [ -n "$mptr" ]; then
+		# Only the remotes the steps use are on (Source=1), each on its own pad of one DSU server
+		# on a free UDP port, so parallel runs never share one. The server starts per run (menu_run).
+		cp -f "$mptr" "$out/pointer.txt"
+		mport=$("$PYTHON" "$REPO/scripts/dsu_pointer.py" port) || exit 2
+		"$PYTHON" "$REPO/scripts/dsu_pointer.py" profile "$prof" --port "$mport" --remotes "$mremotes" > /dev/null || exit 2
 	fi
 	inp="$out/input.txt"
 	menu_env=KEEP=100000; [ -z "${MENU_NOFRAMES:-}" ] || menu_env=FRAMES_DUMP=False   # MENU_NOFRAMES=1: no frames, so tty.log flushes sooner (focus probes)
 	menu_run() {   # menu_run RUN DOL: every frame kept (KEEP), no audio dump
+		if [ -n "$mptr" ]; then   # a fresh step clock per run: it starts when this Dolphin connects
+			"$PYTHON" "$REPO/scripts/dsu_pointer.py" serve --port "$mport" --steps "$out/pointer.txt" \
+				--screenmode "${mmode:-0}" --log "$out/$1.pointer.log" &
+			PTR_PID=$!
+		fi
 		bash "$0" run "$1" --realtime --dol "$2" --autoboot none --input "$inp" --secs "$secs" --nodump --env "$menu_env" ${msets:+--set "$msets"} > "$out/$1.log" 2>&1
 		echo "run $1: exit $? (log $out/$1.log)"
+		if [ -n "${PTR_PID:-}" ]; then
+			kill "$PTR_PID" 2>/dev/null; wait "$PTR_PID" 2>/dev/null; PTR_PID=""
+			echo "pointer $1: log $out/$1.pointer.log"
+		fi
 	}
 	menu_run "menu_${name}_a" "$dolA"
 	cmp_args=("$RUNS/menu_${name}_a")
