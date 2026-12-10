@@ -50,8 +50,9 @@ public:
 	/* A page change: the keys and pointer buttons held now are no presses on the new page. The events made this frame
 	 * are dropped (takeKeyClear) and the next frame's are made against what is held now. */
 	void clearInputData();
-	/* The cursor's page changed: the pointers' buttons held now are no presses (only the pointers') */
-	void clearPointerPresses() { ptrClear = true; }
+	/* The cursor's page changed: the pointers' buttons held now are no presses (only the pointers'), a waiting B is
+	 * dropped and the drags go back (stepDrags) */
+	void clearPointerPresses();
 
 	/* This menu frame's input events, made once by refreshInput, in this order: one key event per controller that
 	 * pressed (EV_PRESS) or let go (EV_RELEASE) a key, by source; then one pointer event per aimed remote that pressed
@@ -117,6 +118,18 @@ public:
 	int pointerOwner() const { return ownerChan; }
 	/* The owner's pointer moved (mark_pointer_moved) or pressed A or B this frame */
 	bool ownerActive() const { return ownerChan >= 0 && (activeBits & (1u << ownerChan)); }
+
+	/* The framework drag (input rework step 5, FocusMarks.h mark_drag_buttons / mark_drag_step): one drag per remote, on
+	 * the focused frame. When a remote's A and B go down together (A+B), or its A goes down alone, Gui::draw's
+	 * stepDrags asks the frame what its pointer picks up with them (Frame::dragAt); the item then follows that remote
+	 * until one of those buttons is let go (Frame::dragEnd at its pointer), or is lost (put back) when the remote leaves
+	 * the screen or the page changes. Two remotes can drag at once, never the same item. A pointer B that goes down
+	 * alone waits for an A on every page (mark_pointer_wait): a B that turns into A+B is no Back. */
+	void stepDrags(Frame *frame);
+	/* The item in remote chan's hand (Frame::dragAt's number), -1 none */
+	int dragItem(int chan) const { return hand[chan & 3]; }
+	/* Remote chan picked its item up this frame (its pointer has not moved it yet) */
+	bool dragTaken(int chan) const { return (dragNew >> (chan & 3)) & 1u; }
 	static Input& getInstance()
 	{
 		static Input obj;
@@ -140,6 +153,12 @@ private:
 	bool keyClear;			/* clearInputData: the next events are made against the keys held then */
 	bool keyStale;			/* clearInputData since this frame's events were made (takeKeyClear) */
 	bool ptrClear;			/* clearInputData / clearPointerPresses: no pointer press until a remote is aimed again */
+	bool dragClear;			/* a clear since this frame's events: stepDrags drops every drag and starts none */
+	unsigned char bWait[4];		/* each remote's B waiting for an A (mark_pointer_wait) */
+	int hand[4];			/* each remote's dragged item, -1 none (mark_drag_step) */
+	u8 dragHold[4];			/* the buttons that keep it: PTR_A, or PTR_A | PTR_B */
+	unsigned dragNew;		/* bit n: remote n took its item this frame */
+	Frame *dragFrame;		/* the frame the drags are on */
 	int vertHeld;
 	unsigned aimedBits;
 	unsigned activeBits;		/* bit n: remote n moved or pressed this frame */

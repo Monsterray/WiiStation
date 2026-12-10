@@ -59,6 +59,13 @@ public:
 	 * controllers itself (a board's hover and drag, the explorer's letter strip) does it here, from in (its events
 	 * and its pointer table), never in its draw. A frame that is not shown does nothing. */
 	virtual void input(const Input &in) {};
+	/* The framework drag (input rework step 5, Input::stepDrags), on the focused frame. dragAt: remote chan's buttons
+	 * (Input::PTR_A | Input::PTR_B for A+B, Input::PTR_A for A alone) went down together with its pointer at (x, y):
+	 * the item there that they pick up (a number of the page's own, >= 0), -1 nothing. The page reads
+	 * Input::dragItem(chan) in its input step to draw the item at that remote's pointer. dragEnd: the drag is over:
+	 * let go at (x, y), or lost (the remote left the screen, or the page changed): put it back. */
+	virtual int dragAt(int chan, unsigned buttons, float x, float y) { return -1; }
+	virtual void dragEnd(int chan, int item, float x, float y, bool lost) {}
 	/* Where the logo goes on this frame: a menu::engine::LogoSpot value (0 none, 1 top right, 2 bottom
 	 * right), the logo field of its page table. A frame with no engine page, or a page that gives the
 	 * logo no room, keeps 0. (An int: MenuEngine.h must not be pulled in by every frame.) */

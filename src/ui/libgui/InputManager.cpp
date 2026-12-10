@@ -23,6 +23,7 @@
 #include "InputManager.h"
 #include "FocusManager.h"
 #include "CursorManager.h"
+#include "Frame.h"
 #include "FocusMarks.h"
 #include "../../wii/gc_input/controller.h"
 #include "../../wii/DEBUG.h"
@@ -46,6 +47,13 @@ Input::Input()
 	nEvents = 0;
 	keyClear = ptrClear = true;	/* the first frame's held buttons are no presses */
 	keyStale = false;
+	dragClear = false;
+	memset(bWait, 0, sizeof bWait);
+	for (int i = 0; i < 4; i++)
+		hand[i] = -1;
+	memset(dragHold, 0, sizeof dragHold);
+	dragNew = 0;
+	dragFrame = NULL;
 	vertHeld = 0;
 	aimedBits = 0;
 	activeBits = 0;
@@ -220,6 +228,7 @@ void Input::fillEvents()
 	const bool clear = keyClear;
 	keyClear = false;
 	keyStale = false;
+	dragClear = false;
 	Focus::SrcKeys k;
 	for (int s = 0; s < Focus::NUM_SRC; s++)
 	{
@@ -266,14 +275,19 @@ void Input::fillEvents()
 	const bool cleared = ptrClear && aimedBits;
 	if (aimedBits)
 		ptrClear = false;
+	dragClear = cleared;	/* nor a drag starts on that frame */
 	MarkPtrEvent pe[4];
-	const int n = mark_pointer_events(aimedBits, held, down, up, cleared, pe);
+	const int n = mark_pointer_events(aimedBits, held, down, up, cleared, bWait, pe);
 	for (int j = 0; j < n; j++)
 	{
-		const Pointer &p = ptr[pe[j].chan];
+		const Pointer &p = ptr[pe[j].chan];	/* a remote that left the screen: where it last pointed */
 		const int src = Focus::SRC_WII + pe[j].chan;
 		const int pk = ((pe[j].press & PTR_A) ? EV_SELECT : 0) | ((pe[j].press & PTR_B) ? EV_BACK : 0);
 		const int rk = ((pe[j].release & PTR_A) ? EV_SELECT : 0) | ((pe[j].release & PTR_B) ? EV_BACK : 0);
+#ifdef PERF_PROF   /* scripts/menu_back_real.py players_b: why a waiting pointer B ran (every B press is one) */
+		if (pk & EV_BACK)
+			SysPrintf("PB why=%s chan=%d\n", p.aimed ? "released" : "left", pe[j].chan);
+#endif
 		if (pk) addEvent(EV_PRESS, pk, 0, true, src, p.seat, p.x, p.y);
 		if (rk) addEvent(EV_RELEASE, rk, 0, true, src, p.seat, p.x, p.y);
 	}
@@ -428,7 +442,66 @@ PADStatus* Input::getPad()
 void Input::clearInputData()
 {
 	keyClear = keyStale = true;
-	ptrClear = true;
+	clearPointerPresses();
+}
+
+void Input::clearPointerPresses()
+{
+	ptrClear = dragClear = true;
+	memset(bWait, 0, sizeof bWait);	/* a B waiting on the old page is no Back on the new one */
+}
+
+/* The framework drag, once a frame after the cursor and the focus ran this frame's events and before the pages' input
+ * steps (Gui::draw). frame: the focused frame. */
+void Input::stepDrags(Frame *frame)
+{
+	dragNew = 0;
+	const bool clear = dragClear;
+	dragClear = false;
+	if (clear || frame != dragFrame)
+	{	/* a page change: every drag goes back where it came from */
+		for (int ch = 0; ch < 4; ch++)
+		{
+			if (hand[ch] < 0)
+				continue;
+			const int item = hand[ch];
+			hand[ch] = -1;
+			if (dragFrame)
+				dragFrame->dragEnd(ch, item, ptr[ch].x, ptr[ch].y, true);
+		}
+		dragFrame = frame;
+		if (clear)
+			return;	/* the buttons held across the change pick nothing up */
+	}
+	if (!frame)
+		return;
+	for (int ch = 0; ch < 4; ch++)
+	{
+		const Pointer &p = ptr[ch];
+		int ab, under = -1, item;
+		if (hand[ch] >= 0)
+			ab = (p.held & dragHold[ch]) == dragHold[ch];
+		else
+		{
+			const unsigned b = p.aimed ? mark_drag_buttons(p.held, p.down) : 0;
+			ab = b != 0;
+			if (b)
+			{
+				under = frame->dragAt(ch, b, p.x, p.y);
+				dragHold[ch] = (u8)b;
+			}
+		}
+		const int r = mark_drag_step(hand, ch, p.aimed, ab, under, &item);
+		if (r == MARK_DRAG_TAKE)
+		{
+			dragNew |= 1u << ch;
+#ifdef PERF_PROF   /* scripts/menu_back_real.py players_b: a drag began */
+			SysPrintf("PD drag chan=%d item=%d hold=%d\n", ch, item, dragHold[ch]);
+#endif
+		}
+		else if (r == MARK_DRAG_DROP || r == MARK_DRAG_LOST)
+			frame->dragEnd(ch, item, p.x, p.y, r == MARK_DRAG_LOST);
+	}
 }
 
 } //namespace menu

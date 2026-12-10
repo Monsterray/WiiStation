@@ -1,8 +1,8 @@
 /* FocusMarks.h - the pure part of the menu's input: the player colors and the seat arithmetic the
  * pointers show (every aimed remote's hand in its seat color with its seat number, Cursor::drawCursor;
  * the corner tiles per controller are gone since 2026-12-09), the one focus (shown after a page change,
- * a key's first press), Turn, which remote owns the hover, a pointer's presses and the Players board's
- * drags. No libogc in
+ * a key's first press), Turn, which remote owns the hover, a pointer's presses (B waits for an A+B) and the
+ * framework drag, one per remote. No libogc in
  * here, so a host test can run it (C and C++). The seat lookup is pad_menu_seat (PlugPAD.c).
  *
  * Player number = the seat's place in seat order 1A,1B,1C,1D,2A,2B,2C,2D, where a port that is
@@ -136,7 +136,7 @@ static inline int mark_hover_takes(int hit, int hit_changed, int active)
 
 /* A pointer's A and B as presses (Input::PTR_A = 1, PTR_B = 2; held includes this frame's down). A and B held together
  * are a drag: an A that goes down while B is held, or on the same frame, is no Select; a B while A is held is no Back.
- * Returns the presses that count (1 A, 2 B). */
+ * Returns the presses that count (1 A, 2 B; a B press then waits, mark_pointer_wait). */
 static inline unsigned mark_pointer_press(unsigned held, unsigned down)
 {
 	unsigned r = 0;
@@ -162,20 +162,51 @@ static inline unsigned mark_key_edge(unsigned cur, unsigned prev, unsigned strip
 	return d;
 }
 
-/* One frame's pointer events, in channel order: for each aimed remote (bit n of aimed) its A and B pressed
+/* A pointer's B waits (input rework step 5, every page): B alone is Back, but B is usually the first of an A+B drag's
+ * two buttons, and a B that turns into A+B is no Back. So a B that goes down alone waits (*wait = 1) and is the Back
+ * press on the frame it is let go, or the frame its pointer leaves the screen (aimed 0), with no A between; A joining
+ * it ends the wait with no press. press: mark_pointer_press's presses this frame; held: the remote's A / B now.
+ * Returns the presses that count now (1 A, 2 B: the waiting B). */
+static inline unsigned mark_pointer_wait(unsigned press, unsigned held, int aimed, unsigned char *wait)
+{
+	if (press & 2u) {		/* B went down alone: it waits */
+		*wait = 1;
+		return press & ~2u;
+	}
+	if (!*wait)
+		return press;
+	if (held & 1u) {		/* A joined it: a drag, no Back */
+		*wait = 0;
+		return press;
+	}
+	if (!(held & 2u) || !aimed) {	/* let go, or the pointer left the screen: the Back */
+		*wait = 0;
+		return press | 2u;
+	}
+	return press;
+}
+
+/* One frame's pointer events, in channel order: for each aimed remote (bit n of aimed) its A pressed
  * (mark_pointer_press; none when cleared: the first frame after the menu's input was cleared, a page change, so a
- * button held across it is no press on the new page) and let go. held, down, up: each remote's A / B (1 A, 2 B).
+ * button held across it is no press on the new page), its B as mark_pointer_wait lets it through (wait[4]: each
+ * remote's waiting B, kept by the caller; cleared drops them), and its A / B let go. A remote that is not aimed has an
+ * event only when its waiting B runs (it left the screen). held, down, up: each remote's A / B (1 A, 2 B).
  * Every aimed remote's press counts, not only the hover owner's: two remotes pressing on one frame are two presses,
  * each on what its own pointer is over (mark_in_box). Returns how many remotes have one (out[0..n-1]). */
 typedef struct { int chan; unsigned press, release; } MarkPtrEvent;
 static inline int mark_pointer_events(unsigned aimed, const unsigned char held[4], const unsigned char down[4],
-				      const unsigned char up[4], int cleared, MarkPtrEvent out[4])
+				      const unsigned char up[4], int cleared, unsigned char wait[4], MarkPtrEvent out[4])
 {
 	int n = 0;
 	for (int i = 0; i < 4; i++) {
-		if (!(aimed & (1u << i)))
+		const int on = (aimed & (1u << i)) != 0;
+		if (cleared)
+			wait[i] = 0;
+		if (!on && !wait[i])
 			continue;
-		const unsigned press = cleared ? 0 : mark_pointer_press(held[i], down[i]), release = up[i] & 3u;
+		const unsigned press = mark_pointer_wait(on && !cleared ? mark_pointer_press(held[i], down[i]) : 0, held[i],
+							 on, &wait[i]);
+		const unsigned release = on ? up[i] & 3u : 0;
 		if (!press && !release)
 			continue;
 		out[n].chan = i;
@@ -199,12 +230,30 @@ static inline float mark_pointer_x(float ir_x, int wide)
 	return wide ? ir_x * 848 / 640 - 104 : ir_x;
 }
 
-/* One remote's drag on a page with a pointer each (the Players board), one frame. hand[4]: the Mii in each remote's hand
- * (-1 none). ch: this remote; aimed: its pointer is on screen; ab: A and B both held; under: the Mii under its pointer
- * (-1 none). A Mii in another remote's hand cannot be taken, so two players never hold one Mii. *mii: the Mii taken,
- * dropped or lost. Returns MARK_DRAG_NONE, MARK_DRAG_TAKE (picked up), MARK_DRAG_DROP (let go: the caller puts it where
- * the pointer is) or MARK_DRAG_LOST (the pointer left the screen: the Mii goes back). Not wired in yet (the rework's
- * framework drag). */
+/* The framework drag (input rework step 5, Input::stepDrags): one drag per remote, on what its pointer is over when its
+ * drag buttons go down together, following that remote until one of them is let go. Two kinds: A+B (a Players Mii;
+ * B first is the usual order, mark_pointer_wait) and A alone (the explorer's scroll thumb). The page says which items a
+ * combination picks up (Frame::dragAt). */
+
+/* The drag buttons a remote pressed together this frame (held: A / B now, down: went down this frame; 1 A, 2 B): 3 when
+ * A and B are both held now and were not both before, 1 when A went down with B not held (A's own press), else 0. */
+static inline unsigned mark_drag_buttons(unsigned held, unsigned down)
+{
+	held &= 3u;
+	down &= 3u;
+	if (held == 3u && (held & ~down) != 3u)
+		return 3u;
+	if ((down & 1u) && !(held & 2u))
+		return 1u;
+	return 0;
+}
+
+/* One remote's drag, one frame. hand[4]: the item in each remote's hand (-1 none). ch: this remote; aimed: its pointer
+ * is on screen; ab: in hand, the drag's buttons are all still held; not in hand, they went down together this frame
+ * (mark_drag_buttons); under: the item its pointer is over that they pick up (-1 none). An item in another remote's
+ * hand cannot be taken, so two players never hold one Mii. *mii: the item taken, dropped or lost. Returns
+ * MARK_DRAG_NONE, MARK_DRAG_TAKE (picked up), MARK_DRAG_DROP (let go: the caller puts it where the pointer is) or
+ * MARK_DRAG_LOST (the pointer left the screen: the item goes back). */
 enum { MARK_DRAG_NONE = 0, MARK_DRAG_TAKE, MARK_DRAG_DROP, MARK_DRAG_LOST };
 static inline int mark_drag_step(int hand[4], int ch, int aimed, int ab, int under, int *mii)
 {
