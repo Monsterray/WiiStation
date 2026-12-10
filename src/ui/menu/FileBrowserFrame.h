@@ -33,6 +33,7 @@ public:
 	void activateSubmenu(int submenu);
 	void turn(int dir);		/* the list's pages (fbTurn) */
 	void input(const menu::Input &in);	/* the letter strip: the C stick, pointer clicks, the thumb drag */
+	int dragAt(int chan, unsigned buttons, float x, float y);	/* A on the scroll thumb picks it up */
 
 	enum FilebrowserMode
 	{

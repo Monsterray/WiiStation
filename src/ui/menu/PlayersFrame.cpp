@@ -2,13 +2,14 @@
  * WiiStation - PlayersFrame.cpp
  * The Players menu (Docs/reference/ACHIEVEMENTS.md, Players and Miis, layout D): a card per PlayStation port on a band the
  * gray of the console's plastic, and below it a paged strip of Mii coins (players.c). A Wii
- * Remote holds A+B on a coin and drops it on a card; a pad picks a coin with A, chooses a
+ * Remote holds A+B on a coin and drops it on a card (the framework drag, one per remote: two players can each carry
+ * a Mii at once); a pad picks a coin with A, chooses a
  * card and seats it with A. A Co-Op port's card holds all its players: opening it (A, a
  * click, or a coin dropped on it) shows the same screen with a card per Co-Op player. A coin
  * dropped on the Edit slot (or chosen, then Edit) opens that Mii's player settings: its
  * RetroAchievements account (the file browser lists them) and Official. One
- * component, the board, draws all of it and takes all input: the pointer's held buttons are
- * read each frame (the drag), presses come through updateFocus from the pointer and the pads.
+ * component, the board, draws all of it and takes all input: the drags come from Input::stepDrags
+ * (PlayersFrame::dragAt / dragEnd), presses through updateFocus from the pointer and the pads.
 **/
 
 #include <stdio.h>
@@ -170,10 +171,12 @@ class PlayersBoard : public menu::glue::Board
 public:
 	PlayersBoard() { pendingTurn = 0; memset(img, 0, sizeof img); memset(serial, 0, sizeof serial); memset(imgSrc, 0, sizeof imgSrc); reset(); }
 	~PlayersBoard() { for (int i = 0; i < PLAYERS_MAX; i++) delete img[i]; }
-	void reset() { page = 0; focus = 0; onCards = false; onEdit = false; card = 0; held = -1; dragging = false; pointer = false; backPending = false; backChan = 0; ptrChan = -1; coop = -1; checked = false; editKey[0] = 0; editRow = 0; }
+	void reset() { page = 0; focus = 0; onCards = false; onEdit = false; card = 0; held = -1; pointer = false; ptrChan = -1; coop = -1; checked = false; editKey[0] = 0; editRow = 0; for (int i = 0; i < 4; i++) drag[i] = -1; }
 	menu::Component *updateFocus(int direction, int buttonsPressed);
 	void turn(int dir) { pendingTurn = dir; }   /* the page turns when the board paints (not while a Mii's settings show) */
 	void input(const menu::Input &in);
+	int dragAt(unsigned buttons, int x, int y);
+	void dragEnd(int mii, int x, int y, bool lost);
 
 private:
 	void paint(menu::Graphics &gfx);
@@ -183,10 +186,9 @@ private:
 	const void *imgSrc[PLAYERS_MAX];   /* the coin pixels each img was made from: the Miis' order changes (players_sort) */
 	int page, focus, card, held;     /* held: the Mii picked up (pad, or a pointer click), -1 none */
 	int coop;                        /* the port whose Co-Op players are shown, -1 the ports */
-	bool onCards, onEdit, dragging, pointer;
-	bool backPending;             /* a pointer B went down over a coin or card: a Back unless A joins it as a drag before B is let go */
-	int backChan;                    /* the remote whose B waits (backPending) */
+	bool onCards, onEdit, pointer;
 	int ptrChan;                     /* the remote the pointer is, -1 none */
+	int drag[4], dragX[4], dragY[4]; /* the Mii in each remote's hand (Input::dragItem, -1 none), and where it is */
 	char editKey[PLAYERS_KEY];       /* the Mii whose player settings show, "" the board */
 	int editRow;                     /* the settings' focus: 0 the account, 1 Official */
 	bool checked;                    /* the seats were checked against the Miis on this Wii */
@@ -204,6 +206,9 @@ private:
 	int onPage() const { int n = players_count() - page * PER_PAGE; return n < 0 ? 0 : n < PER_PAGE ? n : PER_PAGE; }
 	void seatOn(int c, int mii);
 	void pointerBack();
+	bool inHand(int mii) const { for (int i = 0; i < 4; i++) if (drag[i] >= 0 && drag[i] == mii) return true; return false; }
+	bool cardDraggedOver(int c) const { for (int i = 0; i < 4; i++) if (drag[i] >= 0 && cardAt(dragX[i], dragY[i]) == c) return true; return false; }
+	bool editDraggedOver() const { for (int i = 0; i < 4; i++) if (drag[i] >= 0 && editAt(dragX[i], dragY[i])) return true; return false; }
 	bool padFocusShown() const { return !pointer || menu::Focus::getInstance().padFocusShown(); }   /* no remote aimed: always; else after a pad's press (its focus: onCards, card, focus, onEdit) */
 	void openCoop(int port);
 	void leaveCoop() { card = coop == 1 && padType[0] == PADTYPE_MULTITAP ? 4 : coop; coop = -1; }
@@ -266,7 +271,6 @@ void PlayersBoard::openEdit(int mii)
 		editRow = 0;
 	}
 	held = -1;
-	dragging = false;
 	onEdit = onCards = false;
 }
 
@@ -352,7 +356,6 @@ void PlayersBoard::openCoop(int port)
 {
 	coop = port;
 	onCards = true;
-	dragging = false;
 	layout();
 	card = 0;
 	int from = held >= 0 ? seatOf(held) : -1;
@@ -393,7 +396,7 @@ void PlayersBoard::drawCard(menu::Graphics &gfx, int c)
 	bool big = r.w > 200, group = isGroup(seat), pad = padConnected(seat);
 	bool focused = (padFocusShown() && onCards && card == c) || (pointer && held >= 0 && cardAt(px, py) == c);
 
-	if (focused)
+	if (focused || cardDraggedOver(c))
 		fill(gfx, r.x - 3, r.y - 3, r.w + 6, r.h + 6, RED);
 	fill(gfx, r.x, r.y, r.w, r.h, MC_LIGHT_GRAY);
 	fill(gfx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, pad ? MC_PLAYERS_CARD_PAD : MC_PLAYERS_CARD);
@@ -434,7 +437,7 @@ void PlayersBoard::drawCard(menu::Graphics &gfx, int c)
 	}
 
 	int rad = big ? 39 : 23, sx = big ? r.x + r.w / 2 : r.x + 33, sy = big ? r.y + 86 : r.y + 52;
-	int show = held >= 0 && !dragging && focused ? held : mii;
+	int show = held >= 0 && focused ? held : mii;   /* a Mii picked up by a click shows where it would sit */
 	slot(gfx, sx, sy, rad);
 	if (show >= 0)
 		drawCoin(gfx, show, sx - rad, sy - rad, rad * 2, show == mii ? 255 : 140);
@@ -451,72 +454,67 @@ void PlayersBoard::drawCard(menu::Graphics &gfx, int c)
 	}
 }
 
-/* The input step (PlayersFrame::input), before the board is drawn: the hover owner's pointer (where, and A+B held to
- * drag), and a pointer B that waits for the A of a drag. */
+/* The input step (PlayersFrame::input), before the board is drawn: the hover owner's pointer, and where each remote's
+ * drag is (the framework drag, Input::stepDrags, picked up and dropped through dragAt / dragEnd). A pointer B that may
+ * turn into A+B waits in Input on every page (mark_pointer_wait), so a B press here is always a Back. */
 void PlayersBoard::input(const menu::Input &in)
 {
 	layout();
+	for (int ch = 0; ch < 4; ch++) {
+		drag[ch] = editKey[0] ? -1 : in.dragItem(ch);
+		dragX[ch] = (int)in.pointer(ch).x;
+		dragY[ch] = (int)in.pointer(ch).y;
+	}
+	if (held >= 0 && inHand(held))   /* a Mii clicked, then carried (A, then B): it is in that hand now */
+		held = -1;
 	ptrChan = in.pointerOwner();   /* the remote that owns the hover (mark_hover_owner) */
 	pointer = ptrChan >= 0;
-	const unsigned btns = pointer ? in.pointer(ptrChan).held : 0;
-	/* B over a coin or card waits for the A of a drag (A+B held, rarely on one frame) on the remote that pressed it; let
-	 * go with no A it was a Back. That pointer leaving the screen counts as let go. */
-	if (backPending) {
-		const menu::Input::Pointer &bp = in.pointer(backChan);
-		const unsigned bb = bp.aimed ? bp.held : 0;
-		if (bb & menu::Input::PTR_A)
-			backPending = false;
-		else if (!(bb & menu::Input::PTR_B)) {
-#ifdef PERF_PROF   /* scripts/menu_back_real.py players_b: why the waiting B ran */
-			SysPrintf("PB why=%s\n", bp.aimed ? "released" : "left");
-#endif
-			backPending = false;
-			pointerBack();
-		}
-	}
-	if (!pointer) {
-		dragging = false;
+	if (!pointer)
 		return;
-	}
 	px = (int)in.pointer(ptrChan).x;
 	py = (int)in.pointer(ptrChan).y;
-	if (editKey[0]) {   /* the settings page: no drag */
-		dragging = false;
+	if (editKey[0])   /* the settings page: no drag */
 		return;
-	}
-	bool ab = (btns & (menu::Input::PTR_A | menu::Input::PTR_B)) == (menu::Input::PTR_A | menu::Input::PTR_B);
-	if (!dragging && ab) {
-		int k = coinAt(px, py), c = cardAt(px, py);
-		int mii = k >= 0 ? page * PER_PAGE + k : c >= 0 && !isGroup(seats[c]) ? players_find(playerSeat[seats[c]]) : -1;
-		if (mii >= 0) {
-#ifdef PERF_PROF
-			SysPrintf("PD drag mii=%d\n", mii);
-#endif
-			held = mii;
-			dragging = true;
-		}
-	} else if (dragging && !ab) {   /* let go: on a card seats it, on a Co-Op card opens it, on the strip unseats it */
-		int c = cardAt(px, py);
-		dragging = false;
-		if (editAt(px, py)) {
-			openEdit(held);
-			return;
-		}
-		if (c >= 0 && isGroup(seats[c])) {
-			openCoop(seats[c]);
-			return;
-		}
-		if (c >= 0)
-			seatOn(c, held);
-		else if (py >= BAND_Y + BAND_H && seatOf(held) >= 0)
-			playerSeat[seatOf(held)][0] = 0;
-		held = -1;
-	}
 	int k = coinAt(px, py);
-	if (k >= 0 && !dragging) {
+	if (k >= 0 && drag[ptrChan] < 0) {
 		focus = k;
 		onCards = false;
 	}
+}
+
+/* The framework drag's pick-up: A+B on a coin, or on a card's seated Mii (not on the settings page) */
+int PlayersBoard::dragAt(unsigned buttons, int x, int y)
+{
+	if (buttons != (menu::Input::PTR_A | menu::Input::PTR_B) || editKey[0])
+		return -1;
+	layout();
+	int k = coinAt(x, y), c = cardAt(x, y);
+	return k >= 0 ? page * PER_PAGE + k : c >= 0 && !isGroup(seats[c]) ? players_find(playerSeat[seats[c]]) : -1;
+}
+
+/* A drag let go at (x, y): on a card seats it, on a Co-Op card opens it (the Mii stays in hand, to click a seat), on Edit
+ * opens its settings, below the band unseats it. Lost (the remote left the screen): it stays where it was. */
+void PlayersBoard::dragEnd(int mii, int x, int y, bool lost)
+{
+	if (lost || editKey[0] || !players_get(mii))
+		return;
+	layout();
+	int c = cardAt(x, y);
+	if (editAt(x, y)) {
+		openEdit(mii);
+		return;
+	}
+	if (c >= 0 && isGroup(seats[c])) {
+		held = mii;
+		openCoop(seats[c]);
+		return;
+	}
+	if (c >= 0)
+		seatOn(c, mii);
+	else if (y >= BAND_Y + BAND_H && seatOf(mii) >= 0)
+		playerSeat[seatOf(mii)][0] = 0;
+	if (held == mii)
+		held = -1;
 }
 
 /* A Mii's player settings: its RetroAchievements account and Official. */
@@ -630,10 +628,10 @@ void PlayersBoard::paint(menu::Graphics &gfx)
 		textMid(320, 330, "No Miis on this Wii: make some in the Mii Channel", 0.7f, DARK);
 	for (int k = 0; k < onPage(); k++) {
 		int i = page * PER_PAGE + k, x = STRIP_X + (k % COLS) * STRIP_DX, y = STRIP_Y + (k / COLS) * STRIP_DY;
-		if (dragging && held == i)
+		if (inHand(i))
 			continue;
 		int seat = seatOf(i);
-		if (padFocusShown() && !onCards && !onEdit && focus == k && (held < 0 || dragging))
+		if (padFocusShown() && !onCards && !onEdit && focus == k && held < 0)
 			ring(gfx, x + COIN / 2, y + COIN / 2, COIN / 2 + 1, COIN / 2 + 5, RED);
 		drawCoin(gfx, i, x, y, COIN, seat >= 0 && held != i ? 115 : 255);
 		if (*players_account(players_get(i)->key)) {   /* linked to a RetroAchievements account */
@@ -648,7 +646,7 @@ void PlayersBoard::paint(menu::Graphics &gfx)
 		}
 	}
 	if (n > 0) {   /* the Edit slot: a Mii dropped here opens its player settings */
-		if ((padFocusShown() && onEdit) || (pointer && held >= 0 && editAt(px, py)))
+		if ((padFocusShown() && onEdit) || (pointer && held >= 0 && editAt(px, py)) || editDraggedOver())
 			ring(gfx, EDIT_X, EDIT_Y, EDIT_R + 1, EDIT_R + 5, RED);
 		slot(gfx, EDIT_X, EDIT_Y, EDIT_R - 2);
 		if (onEdit && held >= 0)
@@ -685,13 +683,14 @@ void PlayersBoard::paint(menu::Graphics &gfx)
 		snprintf(line, sizeof line, "%s", fm->name);
 		textMid(320, 434, line, 0.7f, PALE);
 	}
-	if (dragging && held >= 0)
-		drawCoin(gfx, held, px - 30, py - 30, 60, 240);
+	for (int ch = 0; ch < 4; ch++)   /* each remote's Mii at its pointer */
+		if (drag[ch] >= 0)
+			drawCoin(gfx, drag[ch], dragX[ch] - 30, dragY[ch] - 30, 60, 240);
 
 	const char *hint;
-	if (held >= 0 && !dragging && onEdit)
+	if (held >= 0 && onEdit)
 		hint = "A: its player settings   Up: the seats   B: put back";
-	else if (held >= 0 && !dragging)
+	else if (held >= 0)
 		hint = "Choose a seat or Edit (Down), A: seat   B: put back";
 	else if (onEdit)
 		hint = "A on a Mii, then Edit: its settings   Left: the Miis   B: back";
@@ -742,17 +741,12 @@ menu::Component *PlayersBoard::updateFocus(int direction, int buttonsPressed)
 		int x, y;
 		fm.actionPoint(&x, &y);
 		int k = coinAt(x, y), c = cardAt(x, y);
-		if (b && !dragging) {   /* B anywhere: put back, leave Co-Op, Back (a pointer's B with A held is no press) */
-			/* A drag is A+B held on a Mii, and the two rarely land on one frame: over a coin or
-			 * card the B waits (input) to see whether that remote's A follows. Over empty space it goes at once. */
+		if (b) {   /* B anywhere: put back, leave Co-Op, Back. Input let it through only when it was let go with no A
+			    * (mark_pointer_wait: a B that turned into an A+B drag is no press) */
 #ifdef PERF_PROF
-			SysPrintf("PW at=%d,%d coin=%d card=%d\n", x, y, k, c);   /* where a pointer B went down */
+			SysPrintf("PW at=%d,%d coin=%d card=%d\n", x, y, k, c);   /* where the pointer B ran */
 #endif
-			if (k >= 0 || c >= 0) {
-				backPending = true;
-				backChan = (fm.actionSource() - menu::Focus::SRC_WII) & 3;
-			}
-			else pointerBack();
+			pointerBack();
 		} else if (a && !b) {
 			int o = officialAt(x, y);
 			if (o >= 0 && held < 0) snprintf(playersOfficial, sizeof playersOfficial, "%s", playerSeat[seats[o]]);   /* one is on */
@@ -853,6 +847,16 @@ void PlayersFrame::input(const menu::Input &in)
 {
 	if (isVisible())
 		board->input(in);
+}
+
+int PlayersFrame::dragAt(int chan, unsigned buttons, float x, float y)
+{
+	return isVisible() ? board->dragAt(buttons, (int)x, (int)y) : -1;
+}
+
+void PlayersFrame::dragEnd(int chan, int item, float x, float y, bool lost)
+{
+	board->dragEnd(item, (int)x, (int)y, lost);
 }
 
 void PlayersFrame::drawChildren(menu::Graphics &gfx)
