@@ -453,7 +453,7 @@ void PlayersBoard::drawCard(menu::Graphics &gfx, int c)
 void PlayersBoard::readPointer()
 {
 	const menu::Input &in = menu::Input::getInstance();
-	const int src = menu::Focus::getInstance().pointerSource();   /* the Cursor's pick: the first remote aimed at the screen */
+	const int src = menu::Focus::getInstance().pointerSource();   /* the remote that owns the hover (mark_hover_owner) */
 	ptrChan = src >= menu::Focus::SRC_WII && src < menu::Focus::SRC_WII + 4 ? src - menu::Focus::SRC_WII : -1;
 	pointer = ptrChan >= 0;
 	const unsigned btns = pointer ? in.pointer(ptrChan).held : 0;
@@ -802,7 +802,6 @@ menu::Component *PlayersBoard::updateFocus(int direction, int buttonsPressed)
 
 PlayersFrame::PlayersFrame()
 {
-	setSharedFocus(true);
 	board = new PlayersBoard();
 	add(board);
 	menu::Cursor::getInstance().addComponent(this, board, 0, 640, 0, 480);

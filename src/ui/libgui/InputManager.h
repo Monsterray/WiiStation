@@ -82,8 +82,11 @@ public:
 	};
 	const Pointer& pointer(int chan) const { return ptr[chan & 3]; }
 	unsigned aimedMask() const { return aimedBits; }	/* bit n: remote n is aimed */
-	/* The remote whose pointer runs a page with one pointer: the first aimed (mark_pointer_chan), -1 none */
-	int firstAimed() const;
+	/* The remote that owns the hover (mark_hover_owner: the one that last moved or pressed), -1 none aimed. Its pointer
+	 * moves the one focus and runs the pages' pointer handling; every aimed remote draws its hand. */
+	int pointerOwner() const { return ownerChan; }
+	/* The owner's pointer moved (mark_pointer_moved) or pressed A or B this frame */
+	bool ownerActive() const { return ownerChan >= 0 && (activeBits & (1u << ownerChan)); }
 	static Input& getInstance()
 	{
 		static Input obj;
@@ -99,6 +102,9 @@ private:
 	void fillSeats();
 	Pointer ptr[4];
 	unsigned aimedBits;
+	unsigned activeBits;		/* bit n: remote n moved or pressed this frame */
+	int ownerChan;
+	float anchor[4][2];		/* where each pointer last moved (mark_pointer_moved) */
 #ifdef HW_RVL
 	WPADData *wiiPad;
 	WUPCData *wupcData;

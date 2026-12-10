@@ -220,7 +220,6 @@ static void gridBack()
 
 ShotGridFrame::ShotGridFrame()
 {
-	setSharedFocus(true);	/* one focus on a page of pictures */
 	grid = new menu::glue::Editor(this, SHOT_GRID_TILES, 0, gridClick, NULL, gridBack);
 	for (int k = 0; k < SHOT_GRID_TILES; k++)
 	{
@@ -495,7 +494,6 @@ static void viewClick(void *, int id)
 
 ShotViewFrame::ShotViewFrame()
 {
-	setSharedFocus(true);
 	view = new menu::glue::Editor(this, VIEW_BUTTONS, 0, viewClick, NULL, viewBack);
 	const FreeRect p = shotViewPicRect(), d = shotViewDelRect();
 	view->add(VIEW_PIC, &viewText[VIEW_PIC], p.x, p.y, p.w, p.h)->setPlain(true);

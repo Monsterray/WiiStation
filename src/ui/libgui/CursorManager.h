@@ -63,10 +63,6 @@ private:
 	/* The box the pointer can hit: false when the component is hidden or, for a Button,
 	 * inactive. A Button gives its current box; anything else gives the stored one. */
 	bool pointerBox(const CursorEntry &entry, float box[4]);
-	/* Pages with a focus per controller: every Wii Remote with a pointer has its own cursor, and
-	 * the button it is over takes that remote's focus (Focus::pointAt). The shared pages use
-	 * the single cursor below, as before. Where each points comes from Input's pointer table. */
-	void updateMulti();
 	/* The pointer hands (PointerArt.h): the Wii Menu's own when HBC saved its cursor.ash (PA_MENU_PATHS:
 	 * sd:/wiimenu/pointer, then the old sd:/mii), else the built-in ones. The art is read on the first
 	 * draw (the SD card is mounted by then). A hand is made the first time it is drawn, and kept: pose x
@@ -79,7 +75,6 @@ private:
 	/* The last resort when there is no hand to draw (no art loaded, or no memory for its texture): an arrow of GX
 	 * triangles in the seat color, with the seat label on a tag below it. Needs no texture. */
 	void drawArrow(Graphics& gfx, float x, float y, float rot, int color, const char* label);
-	Component *multiHover[4];
 
 	/* One made hand: the picture, the texture it samples (MEM2, owned here) and the label on it */
 	struct HandSlot
@@ -95,11 +90,12 @@ private:
 	PaFont font;
 	bool artTried, artOk, fontOk;
 	HandSlot hands[MARK_COLORS][PA_POSES][2];
-	float cursorX, cursorY, cursorRot;
-	Component *hoverOverComponent;
-	bool aHeld, bHeld, frameSwitch, clearInput, freezeAction;
-	int buttonsPressed, activeChan;	/* buttonsPressed: Input::PTR_A | PTR_B pressed on the cursor this frame */
-	unsigned multiMask;		/* the remotes with a hand of their own (mark_pointers), 0 on a shared page */
+	Component *hoverOverComponent;	/* a component that is no Button, lit while the pointer is on it */
+	Component *lastHit;		/* the Button under the owner's pointer last frame (mark_hover_takes) */
+	bool frameSwitch, clearInput, freezeAction;
+	bool hidden;			/* clearCursorFocus: no hands until the next updateCursor */
+	bool hitButton;			/* this frame's pointer is on a Button */
+	int buttonsPressed, activeChan;	/* buttonsPressed: the owner's presses this frame (mark_pointer_press); activeChan: the owner */
 };
 
 } //namespace menu 

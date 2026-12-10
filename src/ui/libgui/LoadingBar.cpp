@@ -44,6 +44,7 @@ LoadingBar::LoadingBar()
 		  loadingBarActive(false),
 		  currentCursorFrame(0),
 		  currentFocusFrame(0),
+		  returnFocus(0),
 		  percentComplete(0.0f)
 {
 	buttonImage = Resources::getInstance().getImage(Resources::IMAGE_DEFAULT_BUTTON);
@@ -72,6 +73,7 @@ void LoadingBar::open()
 	currentCursorFrame = Cursor::getInstance().getCurrentFrame();
 	Cursor::getInstance().setCurrentFrame(NULL);
 	currentFocusFrame = Focus::getInstance().getCurrentFrame();
+	returnFocus = Focus::getInstance().focused();
 	Focus::getInstance().setCurrentFrame(this);
 }
 
@@ -93,8 +95,14 @@ void LoadingBar::close()
 	loadingBarActive = false;
 	if (currentCursorFrame) Cursor::getInstance().setCurrentFrame(currentCursorFrame);
 	currentCursorFrame = NULL;
-	if (currentFocusFrame) Focus::getInstance().setCurrentFrame(currentFocusFrame);
+	if (currentFocusFrame)
+	{
+		Focus::getInstance().setCurrentFrame(currentFocusFrame);
+		/* The one focus goes back to the button it was on, not the page's first (Focus checks it is still there) */
+		Focus::getInstance().setReturnFocus(returnFocus);
+	}
 	currentFocusFrame = NULL;
+	returnFocus = NULL;
 }
 
 bool LoadingBar::getActive()

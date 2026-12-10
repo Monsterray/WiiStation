@@ -233,17 +233,16 @@ bool Focus::srcHeld(int s, SrcKeys &k)
 Focus::Focus()
 		: pointerSrc(-1),
 		  actionSrc(-1),
+		  shown(false),
 		  padShown(false),
+		  hoverOn(false),
+		  pressedSinceOpen(false),
 		  pressed(false),
 		  frameSwitch(true),
 		  clearInput(true),
 		  freezeAction(false),
 		  buttonsPressed(0),
 		  focusList(0),
-		  shared(true),
-		  joinTarget(0),
-		  joinLit(false),
-		  lastSource(-1),
 		  primaryFocusOwner(0),
 		  secondaryFocusOwner(0),
 		  returnFocus(0),
@@ -261,8 +260,6 @@ Focus::Focus()
 	for (int s=0; s<NUM_SRC; s++) {
 		prevKeys[s] = 0;
 		pageHeld[s] = 0;
-		srcOwner[s] = 0;
-		srcShown[s] = false;
 	}
 }
 
@@ -270,97 +267,61 @@ Focus::~Focus()
 {
 }
 
-/* One focus for all controllers: while a list is on screen (it calls setListRepeat every frame it
- * is drawn), on a frame that asks for it (message boxes, the pages with a pointer or capture of
- * their own), and with no frame at all. Every other page gives each controller its own. */
-bool Focus::sharedNow() const
+/* The ring is drawn when the focus is shown and, with a remote aimed, only on the button under its pointer or after
+ * a key moved it (Button::draw reads getFocus) */
+void Focus::showFocus()
 {
-	return !currentFrame || currentFrame->sharedFocus() || listRepeat;
+	if (primaryFocusOwner)
+		primaryFocusOwner->setFocus(shown && (pointerSrc < 0 || padShown || hoverOn));
 }
 
-void Focus::hideAll()
+bool Focus::hover(Component* button, bool take)
 {
-	for (int s=0; s<NUM_SRC; s++) {
-		if (srcOwner[s]) srcOwner[s]->setFocus(false);
-		srcOwner[s] = NULL;
-		srcShown[s] = false;
-	}
-}
-
-/* A component is lit when any controller's focus is on it */
-void Focus::relight()
-{
-	for (int s=0; s<NUM_SRC; s++)
-		if (srcShown[s] && srcOwner[s]) srcOwner[s]->setFocus(true);
-}
-
-bool Focus::pointAt(int source, Component* button)
-{
-	if (sharedNow() || frameSwitch || !button)
+	if (frameSwitch)
+	{
+		hoverOn = false;
 		return false;
-	if (srcShown[source] && srcOwner[source] == button)
-		return true;
-	if (srcOwner[source]) srcOwner[source]->setFocus(false);
-	srcOwner[source] = button;
-	srcShown[source] = true;
-	relight();
+	}
+	if (button && take)
+	{
+		if (button != primaryFocusOwner && primaryFocusOwner) primaryFocusOwner->setFocus(false);
+		primaryFocusOwner = button;
+		shown = true;
+		padShown = false;	/* the pointer has it now: the ring goes where the pointer is */
+	}
+	hoverOn = button && button == primaryFocusOwner;
+	showFocus();
 	return true;
 }
 
 void Focus::updateFocus()
 {
-	const bool nowShared = sharedNow();
-
 	if (frameSwitch)
 	{
-		shared = nowShared;
 		padShown = false;
-		hideAll();
+		hoverOn = false;
 		if(primaryFocusOwner) primaryFocusOwner->setFocus(false);
-		joinTarget = NULL;
-		joinLit = false;
+		Component* target = NULL;
+		bool returned = false;
 		if (currentFrame)
 		{
 			/* A Back returns to the button the screen was left by, if it is still shown and can
 			 * take focus. Otherwise the frame's default, as on any other switch. */
-			joinLit = returnFocus && currentFrame->has(returnFocus) &&
+			returned = returnFocus && currentFrame->has(returnFocus) &&
 				(returnFocus->getType() != Component::TYPE_BUTTON ||
 				 static_cast<Button*>(returnFocus)->canTakeFocus());
-			joinTarget = joinLit ? returnFocus : currentFrame->getDefaultFocus();
+			target = returned ? returnFocus : currentFrame->getDefaultFocus();
 		}
-		/* Shared: the one focus starts there. Per controller: each one's first press puts its
-		 * focus there. */
-		primaryFocusOwner = shared ? joinTarget : NULL;
-		if (shared && joinLit) primaryFocusOwner->setFocus(true);
+		primaryFocusOwner = target;
+		/* Lit on the new page when a press brought it up (or any press since the menu opened: a deferred switch
+		 * from code, a script) or a Back returns it; else hidden until a press */
+		shown = mark_focus_shown(pressedSinceOpen, returned, target != NULL);
 		returnFocus = NULL;
 		frameSwitch = false;
-		/* The controller that pressed last keeps its marker, on the new page's default button (or
-		 * the one a Back returns to), whether its own press changed the page or code did later
-		 * (a deferred switch). The others stay hidden until they move. */
-		const int carry = mark_carry_source(lastSource, shared, joinTarget != NULL);
 #ifdef PERF_PROF
-		SysPrintf("FC last=%d shared=%d carry=%d\n", lastSource, shared ? 1 : 0, carry);   /* the seat carry, for the focus probes */
+		SysPrintf("FC pressed=%d shown=%d\n", pressedSinceOpen ? 1 : 0, shown ? 1 : 0);   /* the focus after a page change, for the focus probes */
 #endif
-		if (carry >= 0)
-		{
-			srcOwner[carry] = joinTarget;
-			srcShown[carry] = true;
-		}
-	}
-	else if (nowShared != shared)
-	{
-		shared = nowShared;
-		hideAll();
-		if (shared)
-		{
-			primaryFocusOwner = joinTarget;
-			if (joinLit && primaryFocusOwner) primaryFocusOwner->setFocus(true);
-		}
-		else
-		{
-			if (primaryFocusOwner) primaryFocusOwner->setFocus(false);
-			primaryFocusOwner = NULL;
-		}
+		showFocus();
 	}
 
 	if(clearInput)
@@ -369,8 +330,9 @@ void Focus::updateFocus()
 		clearInput = false;
 	}
 
-	if (!shared) relight();
-
+#ifdef HW_RVL
+	const unsigned aimed = Input::getInstance().aimedMask();
+#endif
 	int repHeld = 0;
 	bool changed = false;
 	SrcKeys k;
@@ -386,67 +348,43 @@ void Focus::updateFocus()
 		u32 down = (k.cur ^ prevKeys[s]) & k.cur;
 		prevKeys[s] = k.cur;
 #ifdef HW_RVL
-		if (shared && s == pointerSrc)
-			down &= ~(u32)(WPAD_BUTTON_A | WPAD_BUTTON_B);   /* the Cursor runs the pointing remote's own A and B */
+		if (s >= SRC_WII && s < SRC_WUPC && (aimed & (1u << (s - SRC_WII))))
+			down &= ~(u32)(WPAD_BUTTON_A | WPAD_BUTTON_B);   /* the Cursor runs an aimed remote's own A and B */
 #endif
-		if (changed) continue;		/* the page changed: a press in the same frame was not meant for the new page, dropped */
+		if (changed || freezeAction) continue;	/* the page changed: a press in the same frame was not meant for the new page, dropped */
 
 		const u32 d = down & k.mask;
-		int focusDirection = d == k.left ? DIRECTION_LEFT : d == k.right ? DIRECTION_RIGHT :
+		const int focusDirection = d == k.left ? DIRECTION_LEFT : d == k.right ? DIRECTION_RIGHT :
 			d == k.down ? DIRECTION_DOWN : d == k.up ? DIRECTION_UP : DIRECTION_NONE;
 		int buttonsDown = 0;
 		if (down & k.a) buttonsDown |= ACTION_SELECT;
 		if (down & k.b) buttonsDown |= ACTION_BACK;
 #ifdef PERF_PROF
-		if (!freezeAction && (focusDirection != DIRECTION_NONE || (buttonsDown & ACTION_SELECT)))
-			SysPrintf("KD src=%d dir=%d sel=%d shown=%d on=\"%s\"\n", s, focusDirection, (buttonsDown & ACTION_SELECT) ? 1 : 0, srcShown[s] ? 1 : 0,
-				srcOwner[s] && srcOwner[s]->getType() == Component::TYPE_BUTTON ? static_cast<Button*>(srcOwner[s])->getText() : "-");
+		if (focusDirection != DIRECTION_NONE || (buttonsDown & ACTION_SELECT))
+			SysPrintf("KD src=%d dir=%d sel=%d shown=%d on=\"%s\"\n", s, focusDirection, (buttonsDown & ACTION_SELECT) ? 1 : 0, shown ? 1 : 0,
+				primaryFocusOwner && primaryFocusOwner->getType() == Component::TYPE_BUTTON ? static_cast<Button*>(primaryFocusOwner)->getText() : "-");
 #endif
-		if (freezeAction)
+		const int act = mark_key_press(shown, down != 0, (buttonsDown & ACTION_BACK) != 0);
+		if (act != MARK_KEY_NONE)
+			pressedSinceOpen = true;
+		if (act == MARK_KEY_SHOW)
 		{
-			focusDirection = DIRECTION_NONE;
-			buttonsDown = 0;
+			shown = true;		/* the first press only shows the focus */
+			padShown = true;
+			showFocus();
 		}
-		else if (focusDirection != DIRECTION_NONE || buttonsDown)
-			lastSource = s;
-
-		if (shared)
+		else if (act == MARK_KEY_BACK)
+			pressOn(primaryFocusOwner, DIRECTION_NONE, ACTION_BACK, s);	/* unlit: a Button runs its Back and stays unlit; none: the frame's */
+		else if (act == MARK_KEY_PRESS && (focusDirection != DIRECTION_NONE || buttonsDown))
 		{
-			/* a pad's press while a remote is aimed: the one focus is hidden then (setPointer), and a hidden button takes no press:
-			 * it shows again, and stays shown until the pointer presses (setPointer) */
-			if (focusDirection != DIRECTION_NONE || buttonsDown) padShown = true;
-			if (primaryFocusOwner && padShown) primaryFocusOwner->setFocus(true);
+			/* With a remote aimed the ring may be hidden (showFocus); a key shows it again, and it stays shown until the
+			 * pointer takes the focus (hover) */
+			padShown = true;
+			if (primaryFocusOwner) primaryFocusOwner->setFocus(true);
 			primaryFocusOwner = pressOn(primaryFocusOwner, focusDirection, buttonsDown, s);
 		}
-		else if (!freezeAction && down && !srcShown[s] && (buttonsDown & ACTION_BACK))
-		{
-			/* B is Back on every page, from a controller that has not joined yet and on a page with nothing to
-			 * focus: the frame's own Back (a first press otherwise only joins; a page of readouts has no join target) */
-			pressOn(NULL, DIRECTION_NONE, ACTION_BACK, s);
-		}
-		else if (!freezeAction && down && (srcShown[s] || joinTarget))
-		{
-			/* Any controller's first press only joins: its focus appears on the page's default button. */
-			if (!srcShown[s])
-			{
-				srcOwner[s] = joinTarget;
-				srcShown[s] = true;
-				relight();
-				continue;
-			}
-			Component* owner = srcOwner[s];
-			for (int t=0; t<NUM_SRC; t++)		/* only this one is lit while it presses */
-				if (srcOwner[t]) srcOwner[t]->setFocus(false);
-			owner->setFocus(true);
-			Component* result = pressOn(owner, focusDirection, buttonsDown, s);
-			if (result) srcOwner[s] = result;
-			relight();
-		}
 		if (frameSwitch)
-		{
 			changed = true;
-			hideAll();
-		}
 	}
 
 	/* The page keys (Turn and sort), once a frame for every page: their own edge state, so a press is seen once
@@ -474,7 +412,7 @@ void Focus::updateFocus()
 	 * above; this adds the repeats (timing: engine::repeatInterval in ListRepeat.h). */
 	u32 now;			/* the time base's low 32 bits (wraps in 70 s: only differences are used) */
 	asm volatile("mftb %0" : "=r"(now));
-	if (!shared || !listRepeat || freezeAction || !repHeld)
+	if (!listRepeat || freezeAction || !repHeld || !shown)
 		repDir = 0;
 	else if (repHeld != repDir)
 	{
@@ -489,9 +427,9 @@ void Focus::updateFocus()
 		primaryFocusOwner = pressOn(primaryFocusOwner, repDir, 0);
 	}
 	listRepeat = false;
-#ifdef PERF_PROF   /* the shared focus, with a remote aimed, as the frame is drawn: each change (scripts/menu_back_real.py --pb shared_pad_focus) */
+#ifdef PERF_PROF   /* the focus, with a remote aimed, as the frame is drawn: each change (scripts/menu_back_real.py --pb shared_pad_focus) */
 	static int lastShown = -1;
-	const int shownNow = shared && pointerSrc >= 0 && primaryFocusOwner ? (primaryFocusOwner->getFocus() ? 1 : 0) : -1;
+	const int shownNow = pointerSrc >= 0 && primaryFocusOwner ? (primaryFocusOwner->getFocus() ? 1 : 0) : -1;
 	if (shownNow != lastShown && shownNow >= 0) SysPrintf("FS shown=%d\n", shownNow);
 	lastShown = shownNow;
 #endif
@@ -516,7 +454,7 @@ Component* Focus::pressOn(Component* target, int direction, int buttons, int sou
 	if (buttons && direction == DIRECTION_NONE && source >= 0 && source == pointerSrc) padShown = false;   /* the pointer's own press */
 #ifdef PERF_PROF   /* every B a controller delivers, once, from the pointer or a pad (the page it changes is the EF line, MenuContext.cpp): scripts/menu_back_real.py */
 	if ((buttons & ACTION_BACK) && source >= 0)
-		SysPrintf("BD src=%d shown=%d shared=%d ptr=%d\n", source, srcShown[source] ? 1 : 0, shared ? 1 : 0, shared && source == pointerSrc ? 1 : 0);
+		SysPrintf("BD src=%d shown=%d shared=1 ptr=%d\n", source, shown ? 1 : 0, source == pointerSrc ? 1 : 0);
 #endif
 	actionBack = (buttons & ACTION_BACK) != 0;
 	actionOwner = target;
@@ -572,7 +510,7 @@ void Focus::setCurrentFrame(Frame* frame)
 void Focus::setPointer(int source)
 {
 	pointerSrc = source;
-	if (primaryFocusOwner) primaryFocusOwner->setFocus(source < 0 || padShown);   /* the focus ring hides while a pointer is aimed, unless a pad pressed since the pointer did */
+	showFocus();
 }
 
 void Focus::clearInputData()

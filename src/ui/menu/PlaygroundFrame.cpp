@@ -494,7 +494,6 @@ PlaygroundFrame::PlaygroundFrame(int v) : view(v)
 		lview->setPicture(listPicture);
 		break;
 	default:
-		setSharedFocus(true);	/* no button: B reaches the frame (as USB Pad Test) */
 		board = new PgBoard();
 		add(board);
 		break;

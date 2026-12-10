@@ -51,6 +51,7 @@ private:
 	bool loadingBarActive;
 	Frame *currentCursorFrame;
 	Frame *currentFocusFrame;
+	Component *returnFocus;		/* the focus when the box opened: it goes back there on close() */
 	float percentComplete;
 	GXColor boxColor, backColor, barColor, textColor;
 

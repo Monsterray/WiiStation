@@ -455,7 +455,7 @@ static void fbPollPointer(void)
 	static bool prevA, dragging;
 	static int grab;
 	const menu::Input &in = menu::Input::getInstance();
-	const int chan = in.firstAimed();
+	const int chan = in.pointerOwner();
 	if (chan < 0)
 	{
 		dragging = false;

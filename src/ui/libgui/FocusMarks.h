@@ -1,7 +1,8 @@
-/* FocusMarks.h - the pure part of the menu's per-controller input: the player colors and the seat
- * arithmetic the pointers show (each hand in its seat color with its seat number, Cursor::drawCursor;
- * the corner tiles per controller are gone since 2026-12-09), the focus carry, Turn, which remotes
- * draw a pointer and the Players board's drags. No libogc in
+/* FocusMarks.h - the pure part of the menu's input: the player colors and the seat arithmetic the
+ * pointers show (every aimed remote's hand in its seat color with its seat number, Cursor::drawCursor;
+ * the corner tiles per controller are gone since 2026-12-09), the one focus (shown after a page change,
+ * a key's first press), Turn, which remote owns the hover, a pointer's presses and the Players board's
+ * drags. No libogc in
  * here, so a host test can run it (C and C++). The seat lookup is pad_menu_seat (PlugPAD.c).
  *
  * Player number = the seat's place in seat order 1A,1B,1C,1D,2A,2B,2C,2D, where a port that is
@@ -48,13 +49,27 @@ static inline void mark_label(char out[4], int port, int slot, int tap)
 	out[2] = 0;
 }
 
-/* After a page change, which controller's marker stays lit on the new page: the one whose press
- * caused the change (press_src, -1 = none, a change from code), on a page with a focus per
- * controller (not shared) that has a place to put it. -1 = every marker stays hidden until its
- * controller moves. */
-static inline int mark_carry_source(int press_src, int new_page_shared, int has_target)
+/* The menu has one focus (input rework step 3, 2026-12-09): every controller moves it and presses it, and a pointer
+ * over a button moves it there. The menu opens with it hidden; the first press of any controller only shows it. */
+
+/* After a page change, whether the focus is lit on the new page: the page has a place for it (has_target), and either
+ * a Back returns it to the button the page was left by (returned) or a controller pressed since the menu opened
+ * (pressed). Else it stays hidden until a press. */
+static inline int mark_focus_shown(int pressed, int returned, int has_target)
 {
-	return (press_src >= 0 && !new_page_shared && has_target) ? press_src : -1;
+	return has_target && (returned || pressed);
+}
+
+/* What a controller's key press does to the one focus (Focus::updateFocus). shown: the focus is lit (a pointer aimed
+ * can hide its ring; it is still shown); any: a key went down; b: that was B. */
+enum { MARK_KEY_NONE = 0, MARK_KEY_SHOW, MARK_KEY_BACK, MARK_KEY_PRESS };
+static inline int mark_key_press(int shown, int any, int b)
+{
+	if (!any)
+		return MARK_KEY_NONE;
+	if (shown)
+		return MARK_KEY_PRESS;		/* move it, or press the button it is on */
+	return b ? MARK_KEY_BACK : MARK_KEY_SHOW;	/* B is Back on every page; any other first press only shows it */
 }
 
 /* One frame's Turn (Focus::updateFocus, MENU_PLAN 1.7). key_prev / key_next: a page key pressed this frame on any
@@ -70,14 +85,66 @@ static inline int mark_turn(int key_prev, int key_next, int row_dir, int *by_key
 	return dir;
 }
 
-/* The Wii Remote whose pointer runs the page: the first channel aimed at the screen (aimed: bit n = channel n). -1
- * none. */
-static inline int mark_pointer_chan(unsigned aimed)
+/* The lowest channel in a mask of remotes (bit n = channel n), -1 none */
+static inline int mark_lowest_chan(unsigned mask)
 {
 	for (int i = 0; i < 4; i++)
-		if (aimed & (1u << i))
+		if (mask & (1u << i))
 			return i;
 	return -1;
+}
+
+/* How far (menu units, on either axis) a pointer goes from where it last moved before it counts as moved again: a
+ * remote held still, or resting on a table, shakes a few units */
+#define MARK_HOVER_MOVE 10.0f
+
+/* A pointer at (x, y) moved since it last moved at (ax, ay) (its anchor; the caller sets the anchor to (x, y) when it
+ * did) */
+static inline int mark_pointer_moved(float ax, float ay, float x, float y)
+{
+	const float dx = x - ax, dy = y - ay;
+	return dx > MARK_HOVER_MOVE || dx < -MARK_HOVER_MOVE || dy > MARK_HOVER_MOVE || dy < -MARK_HOVER_MOVE;
+}
+
+/* THE hover rule (Q6, not confirmed by the user yet; change it here only): with several remotes aimed, the one that
+ * last moved or pressed owns the hover (its pointer moves the one focus and its A / B press what it points at). owner:
+ * last frame's (-1 none); aimed, moved, pressed: bit n = remote n this frame (a remote that comes onto the screen has
+ * moved). A press beats a move; the owner keeps the hover while it moves or presses too, and while nobody else does.
+ * Several others at once: the lowest channel. -1: no remote aimed. */
+static inline int mark_hover_owner(int owner, unsigned aimed, unsigned moved, unsigned pressed)
+{
+	aimed &= 0xfu;
+	moved &= aimed;
+	pressed &= aimed;
+	const int own = owner >= 0 && owner < 4;
+	if (pressed)
+		return own && (pressed & (1u << owner)) ? owner : mark_lowest_chan(pressed);
+	if (moved)
+		return own && (moved & (1u << owner)) ? owner : mark_lowest_chan(moved);
+	if (own && (aimed & (1u << owner)))
+		return owner;
+	return mark_lowest_chan(aimed);
+}
+
+/* Whether the owner's pointer moves the focus to the button under it (hit: there is one) this frame: when it came
+ * onto that button (hit_changed), or moved or pressed (active). A pointer resting on a button does not take the focus
+ * back from the D-pad. */
+static inline int mark_hover_takes(int hit, int hit_changed, int active)
+{
+	return hit && (hit_changed || active);
+}
+
+/* A pointer's A and B as presses (Input::PTR_A = 1, PTR_B = 2; held includes this frame's down). A and B held together
+ * are a drag: an A that goes down while B is held, or on the same frame, is no Select; a B while A is held is no Back.
+ * Returns the presses that count (1 A, 2 B). */
+static inline unsigned mark_pointer_press(unsigned held, unsigned down)
+{
+	unsigned r = 0;
+	if ((down & 1u) && !(held & 2u))
+		r |= 1u;
+	if ((down & 2u) && !(held & 1u))
+		r |= 2u;
+	return r;
 }
 
 /* A remote's pointer x on the menu. libogc gives 0..640 (WPAD_SetVRes); a 16:9 menu (wide) is 848 units wide from -104,
@@ -85,17 +152,6 @@ static inline int mark_pointer_chan(unsigned aimed)
 static inline float mark_pointer_x(float ir_x, int wide)
 {
 	return wide ? ir_x * 848 / 640 - 104 : ir_x;
-}
-
-/* Which remotes draw a pointer (bit n = channel n). each: the page gives every aimed remote its own (a page with a
- * focus per controller); else only mark_pointer_chan's, and the other remotes keep their D-pad focus. Each pointer
- * shows its remote's seat number on the back of the hand (Cursor::drawCursor). */
-static inline unsigned mark_pointers(unsigned aimed, int each)
-{
-	const int first = mark_pointer_chan(aimed);
-	if (each)
-		return aimed & 0xfu;
-	return first < 0 ? 0u : 1u << first;
 }
 
 /* One remote's drag on a page with a pointer each (the Players board), one frame. hand[4]: the Mii in each remote's hand

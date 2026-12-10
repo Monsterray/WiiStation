@@ -1,6 +1,6 @@
-/* Host test of the menu's per-controller input table (src/ui/libgui/FocusMarks.h): the player number,
- * label and color of a seat (each pointer's hand), Turn, which remotes draw a pointer, and the Players
- * board's drags.   focus_marks_test        exit status = failed checks */
+/* Host test of the menu's input rules (src/ui/libgui/FocusMarks.h): the player number, label and color
+ * of a seat (each pointer's hand), the one focus, Turn, the hover owner, a pointer's presses, and the
+ * Players board's drags.   focus_marks_test        exit status = failed checks */
 #include "../src/ui/libgui/FocusMarks.h"
 
 #include <stdio.h>
@@ -53,12 +53,18 @@ int main(void)
 		for (s = p + 1; s < 9; s++)
 			CHECK(memcmp(&markColors[p], &markColors[s], 3) != 0);
 
-	/* A page change: only the presser's marker carries over, and only to a per-controller page */
-	CHECK(mark_carry_source(5, 0, 1) == 5);
-	CHECK(mark_carry_source(0, 0, 1) == 0);
-	CHECK(mark_carry_source(5, 1, 1) == -1);	/* shared page: one focus, nothing to carry */
-	CHECK(mark_carry_source(5, 0, 0) == -1);	/* no place to put it */
-	CHECK(mark_carry_source(-1, 0, 1) == -1);	/* a change nobody pressed for */
+	/* A page change (one focus, 2026-12-09): lit on the new page after a press, or when a Back returns it */
+	CHECK(mark_focus_shown(1, 0, 1));
+	CHECK(mark_focus_shown(0, 1, 1));		/* a Back from code returns it to its button */
+	CHECK(!mark_focus_shown(0, 0, 1));		/* the menu just opened, nobody pressed: hidden */
+	CHECK(!mark_focus_shown(1, 1, 0));		/* no place to put it */
+
+	/* A key press on the one focus: the first only shows it, B is Back at once, then presses move and press */
+	CHECK(mark_key_press(0, 0, 0) == MARK_KEY_NONE && mark_key_press(1, 0, 0) == MARK_KEY_NONE);
+	CHECK(mark_key_press(0, 1, 0) == MARK_KEY_SHOW);	/* a direction, A or Start while hidden: shows it only */
+	CHECK(mark_key_press(0, 1, 1) == MARK_KEY_BACK);	/* B while hidden: the page's Back */
+	CHECK(mark_key_press(1, 1, 0) == MARK_KEY_PRESS);
+	CHECK(mark_key_press(1, 1, 1) == MARK_KEY_PRESS);	/* B on a lit button: its own Back */
 
 	/* Turn (2026-12-09): every page key (L / R, ZL / ZR, a Wii Remote's - / +) is a page-key Turn, which steps the
 	 * explorer's source tab; an explorer row's Left / Right (pressTurn) is a Turn that turns its page */
@@ -80,26 +86,51 @@ int main(void)
 	CHECK(mark_pointer_x(0, 1) == -104 && mark_pointer_x(640, 1) == 744 && mark_pointer_x(320, 1) == 320);
 	CHECK(mark_pointer_x(160, 1) == 108);	/* a quarter in: 848 / 4 - 104 */
 
-	CHECK(mark_pointer_chan(0) == -1);
-	CHECK(mark_pointer_chan(1) == 0);
-	CHECK(mark_pointer_chan(0xf) == 0);	/* four aimed: remote 1 */
-	CHECK(mark_pointer_chan(0xc) == 2);	/* 1 and 2 not aimed: remote 3 */
-	CHECK(mark_pointer_chan(0x8) == 3);
+	CHECK(mark_lowest_chan(0) == -1);
+	CHECK(mark_lowest_chan(1) == 0);
+	CHECK(mark_lowest_chan(0xf) == 0);
+	CHECK(mark_lowest_chan(0xc) == 2);
+	CHECK(mark_lowest_chan(0x8) == 3);
+	CHECK(mark_lowest_chan(0xf0) == -1);	/* no channel past the fourth */
 
-	/* Which remotes draw a pointer (2026-12-09): one everywhere (the first aimed), every aimed one on the Players board
-	 * (a pointer each), so each person sees where to put their Mii */
-	CHECK(mark_pointers(0, 0) == 0 && mark_pointers(0, 1) == 0);
-	CHECK(mark_pointers(0xf, 0) == 0x1);		/* four aimed, an ordinary page: one hand */
-	CHECK(mark_pointers(0xa, 0) == 0x2);		/* remotes 2 and 4: remote 2's */
-	CHECK(mark_pointers(0xf, 1) == 0xf);		/* the Players board: four hands */
-	CHECK(mark_pointers(0xa, 1) == 0xa);		/* remotes 2 and 4: both */
-	CHECK(mark_pointers(0xf0, 1) == 0);		/* no channel past the fourth */
-	for (unsigned a = 0; a < 16; a++) {
-		unsigned one = mark_pointers(a, 0), each = mark_pointers(a, 1);
-		CHECK((one & (one - 1)) == 0);		/* never two hands on an ordinary page */
-		CHECK((one & ~each) == 0);		/* the page's own remote has a hand in both */
-		CHECK(each == a);
-	}
+	/* A pointer moved: more than MARK_HOVER_MOVE from its anchor on either axis; a hand's shake is no move */
+	CHECK(!mark_pointer_moved(100, 100, 100, 100));
+	CHECK(!mark_pointer_moved(100, 100, 108, 92));
+	CHECK(mark_pointer_moved(100, 100, 111, 100) && mark_pointer_moved(100, 100, 100, 89));
+	CHECK(mark_pointer_moved(-104, 0, -80, 0));	/* 16:9 x left of 0 */
+
+	/* The hover rule (Q6): the remote that last moved or pressed owns the hover */
+	CHECK(mark_hover_owner(-1, 0, 0, 0) == -1);			/* nobody aimed */
+	CHECK(mark_hover_owner(2, 0, 0, 0) == -1);			/* the owner left the screen, nobody else aimed */
+	CHECK(mark_hover_owner(-1, 0xa, 0, 0) == 1);			/* nobody moved yet: the lowest aimed */
+	CHECK(mark_hover_owner(3, 0xa, 0, 0) == 3);			/* everyone still: the owner keeps it */
+	CHECK(mark_hover_owner(3, 0xa, 0x2, 0) == 1);			/* remote 2 moves: it takes the hover */
+	CHECK(mark_hover_owner(3, 0xa, 0xa, 0) == 3);			/* both move: the owner keeps it */
+	CHECK(mark_hover_owner(3, 0xa, 0x8, 0x2) == 1);			/* a press beats a move */
+	CHECK(mark_hover_owner(1, 0xa, 0, 0x8) == 3);			/* the other one presses: it takes the hover */
+	CHECK(mark_hover_owner(1, 0xa, 0, 0xa) == 1);			/* both press: the owner keeps it */
+	CHECK(mark_hover_owner(1, 0x8, 0, 0) == 3);			/* the owner left: the one still aimed */
+	CHECK(mark_hover_owner(0, 0x1, 0x2, 0x2) == 0);			/* moves and presses of a remote not aimed count for nothing */
+	CHECK(mark_hover_owner(7, 0x4, 0, 0) == 2 && mark_hover_owner(0, 0xf0, 0xf0, 0xf0) == -1);
+	for (unsigned a = 0; a < 16; a++)
+		for (int o = -1; o < 4; o++) {
+			const int w = mark_hover_owner(o, a, a, 0);
+			CHECK(a ? (w >= 0 && (a & (1u << w))) : w == -1);	/* always an aimed remote, or none */
+		}
+
+	/* The pointer takes the focus when it comes onto a button, or moves or presses on it; resting, it leaves the
+	 * D-pad's focus alone */
+	CHECK(mark_hover_takes(1, 1, 0) && mark_hover_takes(1, 0, 1));
+	CHECK(!mark_hover_takes(1, 0, 0));
+	CHECK(!mark_hover_takes(0, 1, 1));
+
+	/* A pointer's A and B: A+B is a drag, so neither counts while the other is held */
+	CHECK(mark_pointer_press(1, 1) == 1);		/* A */
+	CHECK(mark_pointer_press(2, 2) == 2);		/* B */
+	CHECK(mark_pointer_press(3, 1) == 0);		/* A down while B is held: the drag, no Select */
+	CHECK(mark_pointer_press(3, 2) == 0);		/* B down while A is held: no Back */
+	CHECK(mark_pointer_press(3, 3) == 0);		/* both on one frame */
+	CHECK(mark_pointer_press(1, 0) == 0 && mark_pointer_press(3, 0) == 0);	/* held, nothing new */
 
 	/* The Players board's drags, one per remote, at the same time (A+B held on a Mii; let go drops it) */
 	{

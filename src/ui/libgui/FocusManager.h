@@ -33,13 +33,19 @@ public:
 	void removeComponent(Component* component);
 	Frame* getCurrentFrame();
 	void setCurrentFrame(Frame* frame);
-	/* The remote whose pointer is on screen (a source, SRC_WII + channel; -1 none): on a shared page the Cursor
-	 * runs that remote's A and B, so updateFocus leaves those two to it. Every other controller still presses. */
+	/* The remote that owns the hover (a source, SRC_WII + channel; -1 none aimed; Input::pointerOwner, the rule is
+	 * mark_hover_owner): the Cursor runs its pointer. The A and B of every aimed remote are the Cursor's (a press
+	 * makes its remote the owner), so updateFocus leaves them to it. Every other controller presses the focus. */
 	void setPointer(int source);
 	int pointerSource() const { return pointerSrc; }
-	/* On a shared page with a remote aimed: a pad pressed since the pointer last did, so the one focus stays shown beside the pointer.
-	 * A page change clears it. Pages that draw their own focus (Players) read it too. */
+	/* The owner's pointer is over button (NULL: over none). take (mark_hover_takes): the focus goes to that button. A
+	 * hidden focus is shown then. False when it cannot (a page change is pending). */
+	bool hover(Component* button, bool take);
+	/* With a remote aimed: a key pressed since the pointer last took the focus, so its ring stays shown where the
+	 * pointer is not. A page change clears it. Pages that draw their own focus (Players) read it too. */
 	bool padFocusShown() const { return padShown; }
+	/* The component that has the one focus (NULL none), lit or not */
+	Component* focused() const { return primaryFocusOwner; }
 	void clearInputData();
 	void clearPrimaryFocus();
 	void setFreezeAction(bool freezeAction);
@@ -49,8 +55,7 @@ public:
 	/* Runs a press on target: the focused button, or the one under the Wii pointer; NULL means
 	 * the frame itself. While it runs, actionIsBack() and actionTarget() say what was pressed. */
 	Component* pressOn(Component* target, int direction, int buttons, int source = -1);
-	/* Every controller has its own focus (a "source": one device on one channel), except while a
-	 * list is on screen or on a frame with setSharedFocus: then there is one focus all drive. */
+	/* The controllers the menu reads, each a "source" (one device on one channel). They all drive one focus. */
 	enum { SRC_GC = 0, SRC_WII = 4, SRC_WUPC = 8, SRC_HID = 12, SRC_DRC = 16, NUM_SRC = 17 };
 	/* One source as the menu reads it now: its held keys (cur) with the left stick folded into the
 	 * D-pad, where its D-pad (mask, left..up), A and B sit in them, and its page keys: the previous
@@ -90,15 +95,11 @@ public:
 	 * a press of the previous (dir < 0) or next page key in this frame's turnDir, with the same rules (both = neither,
 	 * none while frozen). Called from a NavFunc during updateFocus. */
 	void pressTurn(int dir) { padTurn = dir; }
-	bool sharedNow() const;
-	/* A Wii Remote's pointer moved onto a button: that remote's focus goes there. False when it
-	 * cannot (a page change is pending). */
-	bool pointAt(int source, Component* button);
-	/* A press that did not come through updateFocus (a pointer click) was this source's: its marker is
-	 * the one a page change keeps. */
-	void notePress(int source) { if (source >= 0 && source < NUM_SRC) lastSource = source; }
-	/* The menu opens anew (the game stopped): the last press belonged to a seat that may be unplugged now. */
-	void forgetPresses() { lastSource = -1; }
+	/* A press that did not come through updateFocus (a pointer click): the focus shows on the pages after it
+	 * (mark_focus_shown) */
+	void notePress(int source) { if (source >= 0 && source < NUM_SRC) pressedSinceOpen = true; }
+	/* The menu opens anew (the game stopped): its focus is hidden until a controller presses. */
+	void forgetPresses() { pressedSinceOpen = false; }
 	/* A source's seat: the player 1..8 (0 = none) and its label ("1", "1A", "-"): the color and number of its pointer.
 	 * (The corner tiles that showed each controller's focus are gone, 2026-12-09: a focused button shows its own
 	 * highlight; Button::draw reads getFocus.) */
@@ -133,7 +134,11 @@ private:
 	Focus();
 	~Focus();
 	int pointerSrc, actionSrc;
+	bool shown;			/* the focus is lit (mark_focus_shown, mark_key_press); a pointer may hide its ring */
 	bool padShown;
+	bool hoverOn;			/* the owner's pointer is over the focused button */
+	bool pressedSinceOpen;		/* a controller pressed since the menu opened */
+	void showFocus();		/* lights or hides the focus: shown, and with a remote aimed only under its pointer or after a key */
 	bool pressed, frameSwitch, clearInput, freezeAction;
 	int buttonsPressed, previousButtonsPressed;
 	u32 prevKeys[NUM_SRC];			/* each source's keys last frame */
@@ -142,15 +147,6 @@ private:
 	bool turnKey;					/* turnNow came from the page keys only (not pressTurn) */
 	int padTurn;					/* pressTurn's direction, until the page keys are read */
 	bool sortNow;
-	Component* srcOwner[NUM_SRC];	/* each source's own focus */
-	bool srcShown[NUM_SRC];			/* false: no marker until it presses or moves again */
-	bool shared;					/* the mode of the last frame */
-	Component* joinTarget;			/* where a controller's first press puts its focus */
-	bool joinLit;
-	int lastSource;					/* the source that pressed last (-1 none): after a page change, from its press or from
-									 * code (a deferred switch, a script), its marker stays */
-	void hideAll();
-	void relight();
 	ComponentList focusList;
 	Component *primaryFocusOwner, *secondaryFocusOwner;
 	Frame *currentFrame;

@@ -41,7 +41,10 @@ namespace menu {
 Input::Input()
 {
 	memset(ptr, 0, sizeof ptr);
+	memset(anchor, 0, sizeof anchor);
 	aimedBits = 0;
+	activeBits = 0;
+	ownerChan = -1;
 #ifdef HW_RVL
 	initHid();
 #endif // HW_RVL
@@ -93,7 +96,7 @@ extern "C" char autoinput_menukeys[64];
 /* The scripted menu presses: what pad 0 holds on this menu frame (0 = nothing). The focus
  * manager ORs it into pad 0's buttons (it reads PAD_ButtonsHeld, not gcPad[]). */
 u16 menu_script_keys;
-/* The same for GameCube pads 2..4 ("menukeysp"): each is that pad's own press, so it joins first */
+/* The same for GameCube pads 2..4 ("menukeysp"): each is that pad's own press (all move the one focus) */
 u16 menu_script_keys_pad[4];
 extern "C" unsigned autoinput_padkeys_frame[4];
 extern "C" char autoinput_padkeys[4][64];
@@ -189,12 +192,15 @@ void Input::refreshInput()
 void Input::fillPointers()
 {
 	aimedBits = 0;
+	activeBits = 0;
 #ifdef HW_RVL
+	unsigned moved = 0, pressed = 0;
 	for (int i = 0; i < 4; i++)
 	{
 		const WPADData &w = wiiPad[i];
 		Pointer &p = ptr[i];
 		const bool on = w.err == WPAD_ERR_NONE;
+		const bool was = p.aimed;
 		const u8 held = on ? (u8)(((w.btns_h & WPAD_BUTTON_A) ? PTR_A : 0) | ((w.btns_h & WPAD_BUTTON_B) ? PTR_B : 0)) : 0;
 		p.down = held & ~p.held;
 		p.up = p.held & ~held;
@@ -206,7 +212,20 @@ void Input::fillPointers()
 		p.x = mark_pointer_x(w.ir.x, screenMode != 0);
 		p.y = w.ir.y;
 		p.rot = w.ir.angle;
+		/* Coming onto the screen is a move */
+		if (!was || mark_pointer_moved(anchor[i][0], anchor[i][1], p.x, p.y))
+		{
+			moved |= 1u << i;
+			anchor[i][0] = p.x;
+			anchor[i][1] = p.y;
+		}
+		if (p.down)
+			pressed |= 1u << i;
 	}
+	activeBits = moved | pressed;
+	ownerChan = mark_hover_owner(ownerChan, aimedBits, moved, pressed);
+#else
+	ownerChan = -1;
 #endif
 }
 
@@ -215,11 +234,6 @@ void Input::fillSeats()
 {
 	for (int i = 0; i < 4; i++)
 		ptr[i].seat = pad_menu_seat(MARK_WII, i, ptr[i].label);
-}
-
-int Input::firstAimed() const
-{
-	return mark_pointer_chan(aimedBits);
 }
 
 void Input::assignControllers()

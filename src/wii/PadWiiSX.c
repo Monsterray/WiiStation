@@ -237,13 +237,13 @@ unsigned autoinput_menuclick_frame = 0;   /* 0 = 40 */
  * from that menu frame on: U D L R A B S(tart) Z < > (the L / R tab buttons) M (the menu combination), each held 6
  * frames then released 6, '.' a 12-frame pause; u d a are held all 12 frames, so a run of them is one long hold. Any screen, any dialog: e.g. "menukeys 60 S . U U A . . R A" is Main > Quit,
  * then Yes on its question (the HBC agent's `key` presses never reach the menu). The pad is a controller like any
- * other: on a page with a focus per controller its first press only joins (shows its focus), so a walk starts
- * with a harmless join press (S) there; a shared page (Players, message boxes) takes the press at once. */
+ * other: while the menu's one focus is hidden (the menu just opened, or a page reached from code before any press)
+ * the first press only shows it, so a walk starts with a harmless press (S) there; after a press every page takes
+ * the press at once. */
 unsigned autoinput_menukeys_frame = 0;
 char autoinput_menukeys[64];
 /* "menukeysp <pad 1..3> <frame> <keys>": the same keys on GameCube pad 2, 3 or 4, as that pad's own presses
- * (it joins on its first press like a real controller does, as pad 0's "menukeys" does). For tests of
- * the menu's focus per controller. */
+ * (they move the same one focus as pad 1). For tests of several controllers in the menu. */
 unsigned autoinput_padkeys_frame[4];
 char autoinput_padkeys[4][64];
 /*

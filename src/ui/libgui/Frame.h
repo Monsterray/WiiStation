@@ -58,13 +58,8 @@ public:
 	 * right), the logo field of its page table. A frame with no engine page, or a page that gives the
 	 * logo no room, keeps 0. (An int: MenuEngine.h must not be pulled in by every frame.) */
 	virtual int logoSpot() const { return 0; }
-	/* A frame that keeps ONE focus all controllers share (message boxes, the pages with their own
-	 * pointer or capture handling) instead of one focus per controller (Focus::updateFocus). */
-	void setSharedFocus(bool on) { sharedFocusOn = on; }
-	bool sharedFocus() const { return sharedFocusOn; }
 
 private:
-	bool sharedFocusOn = false;
 	Component* defaultFocus;
 	FrameFunc backFunc, selectFunc;
 

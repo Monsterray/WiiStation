@@ -110,7 +110,6 @@ static menu::glue::Editor *editor;	/* the 24 buttons and the title: layout, focu
 /* Each button at its rectangle, the title centred at y 112 (no logo). Focus is the engine's geometry rule. */
 CustomizeCoopFrame::CustomizeCoopFrame()
 {
-	setSharedFocus(true);
 	editor = new menu::glue::Editor(this, NUM_FRAME_BUTTONS, 0, coopClick, NULL, Func_ReturnFromCustomizeCoopFrame);
 	for (int i = 0; i < NUM_FRAME_BUTTONS; i++)
 	{

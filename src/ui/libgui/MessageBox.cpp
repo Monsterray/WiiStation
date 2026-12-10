@@ -228,7 +228,6 @@ MessageBox::MessageBox()
 		  returnFocus(0),
 		  returnValue(0)
 {
-	setSharedFocus(true);
 	buttonImage = Resources::getInstance().getImage(Resources::IMAGE_DEFAULT_BUTTON);
 
 	/* the standard button, plain: OK and Cancel are actions, never lit */
@@ -326,6 +325,7 @@ void MessageBox::showMessage(const char* string)
 	Cursor::getInstance().setCurrentFrame(this);
 	currentFocusFrame = Focus::getInstance().getCurrentFrame();
 	returnFocus = Focus::getInstance().actionTarget();   /* the button pressed: focus goes back to it */
+	if (!returnFocus) returnFocus = Focus::getInstance().focused();   /* opened from code: the focus goes back where it was */
 	Focus::getInstance().setCurrentFrame(this);
 	//memset(messageBoxText, 0, MESSAGEBOX_TEXT_WIDTH);
 	strncpy(messageBoxText, string, MESSAGEBOX_TEXT_WIDTH);
@@ -358,6 +358,7 @@ int MessageBox::askMessage(const char* string)
 	Cursor::getInstance().setCurrentFrame(this);
 	currentFocusFrame = Focus::getInstance().getCurrentFrame();
 	returnFocus = Focus::getInstance().actionTarget();   /* the button pressed: focus goes back to it */
+	if (!returnFocus) returnFocus = Focus::getInstance().focused();   /* opened from code: the focus goes back where it was */
 	Focus::getInstance().setCurrentFrame(this);
 	//memset(messageBoxText, 0, MESSAGEBOX_TEXT_WIDTH);
 	strncpy(messageBoxText, string, MESSAGEBOX_TEXT_WIDTH);

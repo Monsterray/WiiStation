@@ -228,7 +228,6 @@ static void ciClick(void *user, int id);
 
 ConfigureInputFrame::ConfigureInputFrame()
 {
-	setSharedFocus(true);
 	layoutTables();
 	/* made, given their click and return, added and put in the Cursor with the table's box */
 	ciEd = new menu::glue::Editor(this, NUM_FRAME_BUTTONS, NUM_FRAME_TEXTBOXES, ciClick, NULL,

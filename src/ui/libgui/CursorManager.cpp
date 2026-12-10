@@ -43,21 +43,16 @@ namespace menu {
 Cursor::Cursor()
 		: currentFrame(0),
 		  cursorList(0),
-		  cursorX(0.0f),
-		  cursorY(0.0f),
-		  cursorRot(0.0f),
 		  hoverOverComponent(0),
-		  aHeld(false),
-		  bHeld(false),
+		  lastHit(0),
 		  frameSwitch(true),
 		  clearInput(true),
 		  freezeAction(false),
+		  hidden(false),
+		  hitButton(false),
 		  buttonsPressed(0),
-		  activeChan(-1),
-		  multiMask(0)
+		  activeChan(-1)
 {
-	for (int i = 0; i < 4; i++)
-		multiHover[i] = 0;
 	artTried = artOk = fontOk = false;
 	memset(&art, 0, sizeof art);
 	memset(&font, 0, sizeof font);
@@ -180,132 +175,89 @@ Image* Cursor::handImage(int color, int pose, const char *label)
 	return slot.img;
 }
 
-void Cursor::updateMulti()
-{
-	if (hoverOverComponent) hoverOverComponent->setFocus(false);
-	hoverOverComponent = NULL;
-	cursorX = cursorY = cursorRot = 0.0f;
-	activeChan = -1;
-	if (frameSwitch)
-	{
-		for (int i = 0; i < 4; i++) multiHover[i] = NULL;
-		frameSwitch = false;
-	}
-	const Input &in = Input::getInstance();
-	multiMask = mark_pointers(in.aimedMask(), 1);
-	for (int i = 0; i < 4; i++)
-	{
-		if (!(multiMask & (1u << i)))
-		{
-			multiHover[i] = NULL;
-			continue;
-		}
-		const Input::Pointer &p = in.pointer(i);
-		Component *hit = NULL;
-		for (std::vector<CursorEntry>::iterator it = cursorList.begin(); it != cursorList.end(); ++it)
-		{
-			float box[4];
-			if (currentFrame != (*it).frame || !pointerBox(*it, box))
-				continue;
-			if (p.x > box[0] && p.x < box[1] && p.y > box[2] && p.y < box[3] &&
-			    (*it).comp->getType() == Component::TYPE_BUTTON)
-				hit = (*it).comp;
-		}
-		if (!hit)
-			multiHover[i] = NULL;
-		else if (hit != multiHover[i] && Focus::getInstance().pointAt(Focus::SRC_WII + i, hit))
-			multiHover[i] = hit;
-	}
-}
-
 void Cursor::updateCursor()
 {
-	if (!Focus::getInstance().sharedNow())
-	{
-		Focus::getInstance().setPointer(-1);   /* each remote's pointer is its own focus here */
-		updateMulti();
-		return;
-	}
-	multiMask = 0;
-	for (int i = 0; i < 4; i++)
-		multiHover[i] = NULL;
+	const Input &in = Input::getInstance();
+	Focus &focus = Focus::getInstance();
+
+	hidden = false;
+	/* A component that is no Button (a page's board) is lit while the pointer is on it: again below if it still is */
 	if (hoverOverComponent) hoverOverComponent->setFocus(false);
-	if(frameSwitch)
+	hoverOverComponent = NULL;
+	if (frameSwitch)
 	{
-		setCursorFocus(NULL);
+		lastHit = NULL;
 		clearInput = true;
 		frameSwitch = false;
 	}
 
-	/* The first remote aimed at the screen runs the cursor; Focus hears of it (setPointer: the focus hides) */
-	const Input &in = Input::getInstance();
-	const int i = in.firstAimed();
-	if (i >= 0)
+	/* The remote that owns the hover runs the cursor (Input::pointerOwner, the rule is mark_hover_owner); Focus hears
+	 * of it (setPointer: the focus ring shows only under the pointer, or after a key) */
+	const int i = in.pointerOwner();
+	activeChan = i;
+	if (i < 0)
 	{
-		const Input::Pointer &p = in.pointer(i);
-		/* Buttons already down when a remote takes the cursor, or on the first frame after clearInputData, are no
-		 * press */
-		if (activeChan != i)
-		{
-			activeChan = i;
-			buttonsPressed = 0;
-		}
-		else
-		{
-			buttonsPressed = clearInput ? 0 : p.down;
-			clearInput = false;
-		}
-		cursorX = p.x;
-		cursorY = p.y;
-		cursorRot = p.rot;
-		aHeld = (p.held & Input::PTR_A) != 0;
-		bHeld = (p.held & Input::PTR_B) != 0;
-		Focus::getInstance().setPointer(Focus::SRC_WII + i);
-		if (hoverOverComponent)
-		{
-			hoverOverComponent->setFocus(false);
-			hoverOverComponent = NULL;
-		}
-		std::vector<CursorEntry>::iterator iteration;
-		for (iteration = cursorList.begin(); iteration != cursorList.end(); ++iteration)
-		{
-			float box[4];
-			if (currentFrame != (*iteration).frame || !pointerBox(*iteration, box))
-				continue;
-			if(	(cursorX > box[0]) && (cursorX < box[1]) &&
-				(cursorY > box[2]) && (cursorY < box[3]))
-			{
-				setCursorFocus((*iteration).comp);
-				if (frameSwitch) break;
-			}
-		}
-		if (!hoverOverComponent) setCursorFocus(currentFrame);
+		lastHit = NULL;
+		focus.setPointer(-1);
+		focus.hover(NULL, false);
 		return;
 	}
-	//if not: clear cursorX, cursorY, cursorRot, tell Focus there is none
-	cursorX = cursorY = cursorRot = 0.0f;
-	setCursorFocus(NULL);
-	Focus::getInstance().setPointer(-1);
-	activeChan = -1;
+	const Input::Pointer &p = in.pointer(i);
+	/* A and B pressed (A+B together is a drag: neither, mark_pointer_press); on the first frame after clearInputData
+	 * buttons down are no press */
+	buttonsPressed = clearInput ? 0 : (int)mark_pointer_press(p.held, p.down);
+	clearInput = false;
+	focus.setPointer(Focus::SRC_WII + i);
+	hitButton = false;
+	bool hit = false;
+	for (std::vector<CursorEntry>::iterator it = cursorList.begin(); it != cursorList.end(); ++it)
+	{
+		float box[4];
+		if (currentFrame != (*it).frame || !pointerBox(*it, box))
+			continue;
+		if (p.x > box[0] && p.x < box[1] && p.y > box[2] && p.y < box[3])
+		{
+			hit = true;
+			setCursorFocus((*it).comp);
+			if (frameSwitch) break;
+		}
+	}
+	if (!hit) setCursorFocus(currentFrame);
+	if (!hitButton)
+	{
+		lastHit = NULL;
+		focus.hover(NULL, false);
+	}
 }
 
 void Cursor::setCursorFocus(Component* component)
 {
 	int buttonsDown = 0;
-	//int focusDirection = 0;
-	Component* newHoverOverComponent = NULL;
+	Focus &focus = Focus::getInstance();
 
 	if (buttonsPressed & Input::PTR_A) buttonsDown |= Focus::ACTION_SELECT;
 	if (buttonsPressed & Input::PTR_B) buttonsDown |= Focus::ACTION_BACK;
 	if (freezeAction) buttonsDown = 0;
-	if (buttonsDown && activeChan >= 0) Focus::getInstance().notePress(Focus::SRC_WII + activeChan);
-	if (component) newHoverOverComponent = Focus::getInstance().pressOn(component, 0/*focusDirection*/, buttonsDown, activeChan >= 0 ? Focus::SRC_WII + activeChan : -1);
-	if (newHoverOverComponent) 
+	if (buttonsDown && activeChan >= 0) focus.notePress(Focus::SRC_WII + activeChan);
+	if (!component)
+		return;
+	const int src = activeChan >= 0 ? Focus::SRC_WII + activeChan : -1;
+	if (component->getType() == Component::TYPE_BUTTON)
 	{
-		if (hoverOverComponent) hoverOverComponent->setFocus(false);
+		/* A button under the pointer takes the one focus when the pointer comes onto it, moves or presses
+		 * (mark_hover_takes); its press then runs on it */
+		hitButton = true;
+		focus.hover(component, mark_hover_takes(1, component != lastHit, Input::getInstance().ownerActive()));
+		lastHit = component;
+		if (buttonsDown) focus.pressOn(component, 0, buttonsDown, src);
+		return;
+	}
+	Component* newHoverOverComponent = focus.pressOn(component, 0, buttonsDown, src);
+	if (newHoverOverComponent)
+	{
+		if (hoverOverComponent && hoverOverComponent != newHoverOverComponent) hoverOverComponent->setFocus(false);
 		hoverOverComponent = newHoverOverComponent;
 	}
-
 }
 
 /* Shown components only, and for a button only an active one: a hidden button, or one that
@@ -418,21 +370,20 @@ void Cursor::drawArrow(Graphics& gfx, float x, float y, float rot, int color, co
 
 void Cursor::drawCursor(Graphics& gfx)
 {
+	if (hidden)
+		return;
 	const Input &in = Input::getInstance();
-	/* Every hand in its remote's seat color with its seat number on the back ("1", "1A"; a remote with no seat: gray,
-	 * "-"). A page with a focus per controller: each remote its own hand; a shared page: one cursor. */
-	for (int i = 0; i < 4; i++)
-		if (multiMask & (1u << i))
-		{
-			const Input::Pointer &p = in.pointer(i);
-			drawPointer(gfx, p.x, p.y, p.rot, pa_pose_for(p.held & Input::PTR_A, p.held & Input::PTR_B),
-				    p.seat, p.label);
-		}
-	if(cursorX > 0.0f || cursorY > 0.0f)
+	const unsigned aimed = in.aimedMask();
+	const int owner = in.pointerOwner();
+	/* Every aimed remote's hand in its seat color with its seat number on the back ("1", "1A"; a remote with no seat:
+	 * gray, "-"); the hover owner's last, on top */
+	for (int k = 0; k < 4; k++)
 	{
-		const bool seated = activeChan >= 0;
-		drawPointer(gfx, cursorX, cursorY, cursorRot, pa_pose_for(aHeld, bHeld),
-			    seated ? in.pointer(activeChan).seat : 0, seated ? in.pointer(activeChan).label : "-");
+		const int i = (owner + 1 + k) & 3;
+		if (!(aimed & (1u << i)))
+			continue;
+		const Input::Pointer &p = in.pointer(i);
+		drawPointer(gfx, p.x, p.y, p.rot, pa_pose_for(p.held & Input::PTR_A, p.held & Input::PTR_B), p.seat, p.label);
 	}
 
 /*	GXColor debugColor = (GXColor) {255, 100, 100, 255};
@@ -505,7 +456,7 @@ void Cursor::clearInputData()
 void Cursor::clearCursorFocus()
 {
 	if (hoverOverComponent) hoverOverComponent->setFocus(false);
-	cursorX = cursorY = 0.0f;
+	hidden = true;		/* no hands until the next updateCursor */
 }
 
 void Cursor::setFreezeAction(bool freeze)

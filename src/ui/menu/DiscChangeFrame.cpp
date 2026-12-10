@@ -222,8 +222,8 @@ void DiscChangeFrame::arm()
 	deadline = gettime() + millisecs_to_ticks(COUNTDOWN_SECS * 1000);
 	if (chain_discprompt()[0])   /* a chain line's scripted answer */
 	{
-		/* A controller's first press on a page only joins (its focus appears on the default button; FocusManager.cpp),
-		 * except B, which is Back. A person's first press has the same effect, so the script starts with one that
+		/* While the focus is hidden a controller's first press only shows it on the default button (mark_key_press,
+		 * FocusMarks.h), except B, which is Back. A person's first press has the same effect, so the script starts with one that
 		 * moves nothing and its keys mean what they say: "R.A" is Right, then A. */
 		char keys[64];
 		snprintf(keys, sizeof keys, "U.%s", chain_discprompt());

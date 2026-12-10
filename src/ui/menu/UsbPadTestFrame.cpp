@@ -571,7 +571,6 @@ private:
 
 UsbPadTestFrame::UsbPadTestFrame()
 {
-	setSharedFocus(true);
 	setBackFunc(Func_UsbPadTestBack);
 	setSelectFunc(Func_UsbPadTestSkip);
 	board = new UsbPadBoard(this);
