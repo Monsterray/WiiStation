@@ -541,8 +541,8 @@ int PlaygroundFrame::logoSpot() const { return eng::LOGO_SPOT_NONE; }
 void PlaygroundFrame::activateSubmenu(int submenu)
 {
 	if (submenu < 0 || submenu >= PG_COUNT || PG_VIEW[submenu] != view)
-		for (submenu = 0; PG_VIEW[submenu] != view; submenu++)
-			;	/* the frame's first sub-page */
+		for (submenu = 0; submenu < PG_COUNT - 1 && PG_VIEW[submenu] != view; submenu++)
+			;	/* the frame's first sub-page (every view has one; the bound only keeps the index valid) */
 	shownSub = submenu;
 	switch (view)
 	{

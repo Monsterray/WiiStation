@@ -107,7 +107,7 @@ static const char *const PG_FLAGS[3] = { "Audio", "XA", "CDDA" };
 static const char *const PG_CYCLE[4] = { "Hold", "Linear", "Cubic", "Gaussian" };
 static const char *const PG_ACTS[2] = { "Action", "Popups" };
 static const char *const PG_ROWS_HELP[PGR_COUNT][2] = {
-	{ "Toggle: one button that reads its value. A press flips it.", "Use it for an on/off setting with one name." },
+	{ "Toggle: its two names as touching segments, the current one lit.", "A press on either flips it. Use it for an on/off setting." },
 	{ "Choice: every value at once, the current one lit. A press picks one.", "Use it for 2 to 4 values that each fit." },
 	{ "Flags: separate buttons, each lit when on. A press flips one.", "Use them for settings that are on or off on their own." },
 	{ "Cycle: one button with arrows that steps through its values and wraps.", "Use it for more values than a Choice holds." },
