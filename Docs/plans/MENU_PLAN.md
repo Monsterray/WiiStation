@@ -129,10 +129,12 @@ for a pad: the seat has to be freed some way, and a second press on an empty boa
 
 Checked in Dolphin by `scripts/menu_back_real.py`, through the real input path (a DSU server feeds an emulated GameCube
 pad, Wii Remote, Wii Remote with a Nunchuk or a Classic Controller plugged in, or the remote's pointer):
-- **Tour**, every page in the list, the first B after a page opens must leave it: GameCube pad joined and unjoined, and
-  Wii Remote, Nunchuk, Classic Controller and pointer joined. A pointer joins on the first button it hovers, so
-  "unjoined" is run for the pad only, and only some pages run the unjoined branch (the seat carry joins a controller after
-  its own Back; the run reports how many).
+- **Tour**, every page in the list, the first B after a page opens must leave it: GameCube pad `same` and `other`, and
+  Wii Remote, Nunchuk, Classic Controller and pointer `same` (before the one shared focus of input rework step 3 these
+  were "joined" and "unjoined"; the old names still work). `same`: the tested controller presses Down, then B. `other`:
+  another controller presses Down just before, so the B acts on the one shared focus another controller moved; the run
+  reports on how many pages that order arrived. A pointer takes the focus to the button it hovers, so `other` is run for
+  the pad only.
 - **Flows**, the way a person gets there (A presses, then B): Settings > General > Memory, Current ISO > Show ISO Info
   and Main > Players, for all five controllers. The pad Players flow runs with a remote aimed at the screen.
 - **The Players board with a remote aimed** (`--pb`): `drag_then_tap` (a drag that ends on a coin, then a tap on Back:

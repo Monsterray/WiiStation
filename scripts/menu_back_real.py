@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """menu_back_real.py -- does B leave every menu page, pressed on a real (emulated) controller?
 
-  menu_back_real.py NAME --dol FILE.dol [--types gc,wm,nunchuk,classic,wmptr] [--modes joined,unjoined]
+  menu_back_real.py NAME --dol FILE.dol [--types gc,wm,nunchuk,classic,wmptr] [--modes same,other]
                     [--pages 10,17,...] [--gap FRAMES] [--secs S]
   menu_back_real.py NAME --dol FILE.dol --flows memory,iso,players     the way a person gets there (see FLOWS)
   menu_back_real.py NAME --dol FILE.dol --pb drag_then_tap,leave_while_held,pad_mark     the Players board, remote aimed
@@ -14,20 +14,24 @@ the pad driver, and could not reach a Wii Remote at all).
 
 One run per (type, mode). The menu opens each page of a tour (autoinput "menutour", "menutourgap" frames
 apart) and this script presses B on the controller under test every 1.5 s:
-  unjoined  another controller (the "joiner", a pad of the other family) presses Down just before, so
-            the tested controller's own B is its first press on the page: it must run the frame's Back
-  joined    the tested controller presses Down first, so its focus is on the page when it presses B
-The debug build logs every B a controller delivers ("BD src= shown= shared=") and whether the page
-changed ("EF frame= sub= back=1" is a page left by a Back), and each tour page ("TP page="). Per page the FIRST B after the page opened must
-leave it; a page with no B at all fails too (the press never arrived). Exit 0 all runs clean, 1 a failure.
+  other     another controller (the "mover", a pad of the other family) presses Down just before, so the
+            tested controller's B is its first press on the page, on the one shared focus the mover moved
+  same      the tested controller presses Down first, then B
+(The old names "unjoined" and "joined" still work.) Every controller drives one shared focus: a page opened before
+any press since the menu opened hides it until the first press, which only shows it (B is Back even then); after
+that every page shows it on entry. The debug build logs every B a controller delivers ("BD src= shown= shared=1
+ptr=": shown, the focus was lit), every key that moves or presses the focus ("KD src= ..."), whether the page
+changed ("EF frame= sub= back=1" is a page left by a Back), and each tour page ("TP page="). Per page the FIRST B
+after the page opened must leave it; a page with no B at all fails too (the press never arrived). Exit 0 all runs
+clean, 1 a failure.
 Runs go to .runs/mbr_NAME_TYPE_MODE/ (tty.log has the lines).
 
 A Nunchuk or Classic Controller is plugged in a few seconds after the remote connects (a held DSU button, "Y", is
 Dolphin's Extension expression): an extension that is already attached when the remote first connects is never
 handshaken by libogc (WPAD_Probe stays 0 and the remote's buttons arrive as a plain Wii Remote), a hot-plugged one is. The debug build
 logs "WX chan= exp=" when libogc's extension changes: 1 Nunchuk, 2 Classic. The pointer types, and a pad flow, keep a remote
-connected with its pointer on screen. "unjoined" is not run for them: the pointer joins the controller on the first button it
-hovers, and the unjoined branch needs a controller that has not.
+connected with its pointer on screen. "other" is not run for them: the pointer takes the focus to the button it
+hovers, so the mover's Down would not decide where the focus is.
 """
 import argparse
 import re
@@ -45,8 +49,9 @@ NAME = "wiistation"
 sys.path.insert(0, str(REPO / "scripts"))
 import tools  # noqa: E402
 BASH = tools.git_bash()   # Git's: a bare "bash" can be WSL's (see marks.py)
-# the DSU pad's buttons (scripts/dsu_pad.py): B is Circle, Down is `Pad S`, the joiner's Down is Square
-TESTED_B, TESTED_DOWN, JOINER_DOWN = "B", "DD", "X"
+# the DSU pad's buttons (scripts/dsu_pad.py): B is Circle, Down is `Pad S`, the mover's Down is Square
+TESTED_B, TESTED_DOWN, MOVER_DOWN = "B", "DD", "X"
+MODE_ALIASES = {"unjoined": "other", "joined": "same"}   # the names before the one shared focus (step 3 of the input rework)
 # readout pages first (Memory 10, ISO Info 17, SPU 13, Achievements 14), then forms, tabs, the others
 DEFAULT_PAGES = "10,17,13,14,6,7,8,9,11,12,1,2,3,4,5,16,18,66,67"
 FLOW_BOOT, FLOW_GAP = 30, 6000   # seconds from the pad connecting to the first press; frames a flow's tour page stays
@@ -62,7 +67,7 @@ def dsu(device_line, **groups):
 
 def controllers(kind):
     """GCPadNew.ini and WiimoteNew.ini text for a tested type: the tested controller maps B and Down,
-    the joiner (the other family) maps Down only. Controllers not used are off."""
+    the mover (the other family) maps Down only. Controllers not used are off."""
     dev = f"DSUClient/0/{NAME}"
     def pad(n, mapping):
         s = f"[GCPad{n}]\nDevice = {dev}\n" if mapping else f"[GCPad{n}]\nDevice = None/0/Unbound\n"
@@ -104,24 +109,31 @@ def press(sock, name, hold):
 
 
 def analyze(tty, warm=1):
-    """{page: ('ok'|'FAIL', why)} from a tty.log, plus the BD shown/shared counts. A B left its page when a page
-    change by a Back ("EF ... back=1") follows it before the next B or tour page (a Back over a Mii waits a few frames)."""
+    """{page: ('ok'|'FAIL', why)} from a tty.log, plus the BD counts (shown0: B on a hidden focus, shown1: on a lit one).
+    A B left its page when a page change by a Back ("EF ... back=1") follows it before the next B or tour page (a Back
+    over a Mii waits a few frames). Each first B also says who moved the focus on its page before it: "moved by srcN"
+    (another controller's key, the shared focus), "own key" (its own), or "no key"."""
     lines = Path(tty).read_text(errors="replace").splitlines() if Path(tty).exists() else []
-    pages, cur, stats, last = [], None, {"shown0": 0, "shown1": 0, "shared": 0, "bd": 0}, None
+    pages, cur, stats, last = [], None, {"shown0": 0, "shown1": 0, "bd": 0}, None
     for line in lines:
         m = re.search(r"TP page=(\d+)", line)
         if m:
-            cur = {"page": int(m.group(1)), "first": None}
+            cur = {"page": int(m.group(1)), "first": None, "keys": []}
             pages.append(cur)
             last = None
             continue
-        m = re.search(r"BD src=(\d+) shown=(\d) shared=(\d)", line)
+        m = re.search(r"KD src=(\d+) dir=(\d+)", line)
+        if m:
+            if cur is not None and cur["first"] is None and m.group(2) != "0":
+                cur["keys"].append(int(m.group(1)))
+            continue
+        m = re.search(r"BD src=(\d+) shown=(\d)", line)
         if m:
             stats["bd"] += 1
             stats["shown" + m.group(2)] += 1
-            stats["shared"] += int(m.group(3))
-            last = {"src": int(m.group(1)), "shown": int(m.group(2)), "shared": int(m.group(3)), "left": False}
+            last = {"src": int(m.group(1)), "shown": int(m.group(2)), "left": False}
             if cur is not None and cur["first"] is None:
+                last["by"] = ("own key" if cur["keys"][-1] == last["src"] else "moved by src%d" % cur["keys"][-1]) if cur["keys"] else "no key"
                 cur["first"] = last
             continue
         if last is not None and re.search(r"EF frame=\d+ sub=\d+ back=1", line):
@@ -131,19 +143,18 @@ def analyze(tty, warm=1):
         f = p["first"]
         if f is None:
             res.append((p["page"], "FAIL", "no B arrived while the page was open"))
-        elif f["left"]:
-            res.append((p["page"], "ok", "src%d %s %s" % (f["src"], "joined" if f["shown"] else "unjoined", "shared" if f["shared"] else "own focus")))
-        else:
-            res.append((p["page"], "FAIL", "first B (src%d %s %s) did not leave" % (f["src"], "joined" if f["shown"] else "unjoined", "shared" if f["shared"] else "own focus")))
+            continue
+        why = "src%d on a %s focus, %s" % (f["src"], "lit" if f["shown"] else "hidden", f["by"])
+        res.append((p["page"], "ok", why) if f["left"] else (p["page"], "FAIL", "first B (%s) did not leave" % why))
     return res, stats
 
 
 # The real flow, the way a person gets there: a tour opens the parent page only, then the tested controller
 # presses its way in (moves, A) and presses B.
 # frames: MenuContext.h FrameIndices (1 Main, 3 Current ISO, 4 Settings, 7 Options, 11 Players), subs: OptionsFrame.h (4 Memory, 9 ISO Info)
-# Where the keys start depends on the controller family. A pad (GameCube pad, Classic Controller) has no focus until its
-# first press, which only shows it (the "join" press, a Down); a Wii Remote with its pointer on (Wii Remote, Nunchuk,
-# pointer) is shown already by Focus::pointAt and its first press moves from the button under the pointer. The
+# Where the keys start depends on the controller family. With a pad (GameCube pad, Classic Controller) the focus is hidden until the
+# first press, which only shows it (a Down); a Wii Remote with its pointer on (Wii Remote, Nunchuk, pointer) has
+# already taken the focus to the button under the pointer (Focus::hover), and its first press moves from there. The
 # pointer sits at the screen centre in these runs, so that button is fixed per page; the first KD line of the run
 # ("KD src= dir= sel= shown= on=") is checked against it, a wrong start fails loudly instead of pressing into the wrong page.
 # flow: (tour page or None, enter (frame, sub), parent frame, pad keys, pointer keys, pointer start: the button the pointer is on)
@@ -164,7 +175,7 @@ def flow_keys(kind, flow):
     _, _, _, pad, pointer, on = FLOWS[flow]
     if kind in POINTER and pointer:
         return pointer, (1, on)
-    return ["DD"] + pad, (0, None)   # the join press, then the keys
+    return ["DD"] + pad, (0, None)   # the press that shows the focus, then the keys
 
 
 def analyze_flow(tty, flow, start):
@@ -338,7 +349,7 @@ def run_one(a, kind, mode, run=None, tour=None, flow=None, keys=(), start=None, 
                 press(sock, TESTED_B, 0.15)
                 time.sleep(2.5)
         while not flow and proc.poll() is None:
-            press(sock, JOINER_DOWN if mode == "unjoined" else TESTED_DOWN, 0.12)
+            press(sock, MOVER_DOWN if mode == "other" else TESTED_DOWN, 0.12)
             time.sleep(0.4)
             press(sock, TESTED_B, 0.15)
             time.sleep(0.9)
@@ -355,14 +366,14 @@ def run_one(a, kind, mode, run=None, tour=None, flow=None, keys=(), start=None, 
         return analyze_flow(out / "tty.log", flow, start)
     res, stats = analyze(out / "tty.log", warm)
     bad = [r for r in res if r[1] != "ok"]
-    # The seat carry joins a controller on the pages after its own Back, so only some pages run the unjoined branch
-    # (the first B's "unjoined" label): a run named unjoined with none exercised nothing
-    n_unjoined = sum("unjoined" in why for _, st, why in res if st == "ok")
-    if mode == "unjoined" and res and not n_unjoined:
-        bad.append(("-", "FAIL", "no page ran the unjoined branch"))
-    print(f"   {n_unjoined} of {len(res)} pages ran the first B unjoined")
+    # "other" proves the shared focus only on pages where the mover's key came before the first B: a run with none
+    # exercised nothing (the B and the mover's Down did not arrive in that order on any page)
+    n_moved = sum("moved by" in why for _, st, why in res if st == "ok")
+    if mode == "other" and res and not n_moved:
+        bad.append(("-", "FAIL", "no page had another controller's key before the first B"))
+    print(f"   {n_moved} of {len(res)} pages: the first B came after another controller moved the focus")
     print(f"== {kind} {mode}: {len(res) - len(bad)}/{len(res)} pages left on the first B "
-          f"({stats['bd']} B delivered: {stats['shown0']} unjoined, {stats['shown1']} joined; {time.time() - t0:.0f} s) -> {out}")
+          f"({stats['bd']} B delivered: {stats['shown0']} on a hidden focus, {stats['shown1']} on a lit one; {time.time() - t0:.0f} s) -> {out}")
     if not res:
         print("   no tour page in tty.log: the run never reached the menu")
         bad = [("-", "FAIL", "no tour")]
@@ -378,7 +389,7 @@ def main():
     ap.add_argument("--types", default=",".join(TYPES))
     ap.add_argument("--flows", default="", help="memory,iso,players: reach the page by A presses (see FLOWS), then B; replaces the tour")
     ap.add_argument("--pb", default="", help="the Players board with a remote aimed (%s), replaces the other runs" % ",".join(PB_SCENARIOS))
-    ap.add_argument("--modes", default="unjoined,joined")
+    ap.add_argument("--modes", default="other,same")
     ap.add_argument("--pages", default=DEFAULT_PAGES)
     ap.add_argument("--gap", type=int, default=180, help="menu frames each tour page stays")
     ap.add_argument("--secs", type=int, default=0, help="wall limit per run (default: from the pages)")
@@ -399,8 +410,11 @@ def main():
         for flow in filter(None, a.flows.split(",")):
             ok &= run_flow(a, kind, flow)
         for mode in ([] if a.flows else a.modes.split(",")):
-            if mode == "unjoined" and kind in POINTER:
-                print(f"== {kind} unjoined: not run, a pointer joins the controller on the first button it hovers")
+            mode = MODE_ALIASES.get(mode, mode)
+            if mode not in ("same", "other"):
+                sys.exit(f"unknown mode {mode}; same or other")
+            if mode == "other" and kind in POINTER:
+                print(f"== {kind} other: not run, the pointer takes the focus to the button it hovers")
                 continue
             ok &= run_one(a, kind, mode)
     print("RESULT:", "every page left on the first B" if ok else "FAIL: a page kept the first B")
