@@ -1,6 +1,6 @@
 # The Playground (debug builds only, Docs/reference/MENU_WIDGETS.md): every sub-page in turn (menutour, 60 menu
 # frames each from frame 30: the index 80, then 81-85, 87, 88 and last the Popups page 86), then on the Popups page
-# each popup: S joins (the first press on a page with a focus per controller), A opens the message box, A (OK)
+# each popup: S shows the focus (menutour switches from code, so it is hidden until a press), A opens the message box, A (OK)
 # closes it; Right, A asks the question, A answers it; Down, A shows Game Loaded, A closes it; Down, A the fading
 # note; Down, A the notice card; Down, A fills the loading bar (two seconds).
 #   KEEP_FRAMES=1 bash scripts/wsx.sh menu pg_walk --dol build/WiiSXRX_debug.dol --input scripts/autoinput/playground_walk.txt --secs 40

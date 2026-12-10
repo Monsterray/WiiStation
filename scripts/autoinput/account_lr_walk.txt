@@ -9,4 +9,4 @@
 # Every character of menukeys is a 12-frame step (a space too) and the line keeps 63 characters: no spaces here.
 1 0000
 menupage 18
-menukeys 60 A..D..A..A.....R..R..R..D..L..L..L..>..<..B..
+menukeys 60 S.A..D..A..A.....R..R..R..D..L..L..L..>..<..B..

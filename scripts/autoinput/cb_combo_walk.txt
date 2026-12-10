@@ -4,4 +4,4 @@
 # Needs a controller (--pad), else the buttons are empty. Compare two DOLs with
 #   bash scripts/wsx.sh menu NAME --dol A.dol --dol2 B.dol --pad --secs 25 --input scripts/autoinput/cb_combo_walk.txt
 menupage 40
-menukeys 60 RRR.D.AAAA.D.AAAA.L.R.UU.U.LL.AAAA.D.AAAA.R.L
+menukeys 60 S.RRR.D.AAAA.D.AAAA.L.R.UU.U.LL.AAAA.D.AAAA.R.L

@@ -7,4 +7,4 @@
 1 0000
 p2 1 0000
 menuopen 700 18
-menukeys 150 R R A A B . D A . D D R A
+menukeys 150 S . R R A A B . D A . D D R A
