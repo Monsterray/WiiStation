@@ -14,8 +14,9 @@
  *    hands, their shadows, the fade and the Menu's own player numbers 1..4 (defcursor_final_p1..p4).
  *  - Fallback: the Homebrew Channel's hands (GPL v2), built into the program (Hand.bin).
  *
- * Poses in use: PA_POINT always, PA_GRAB (the fist) while A and B are both held, a drag (PA_OPEN is
- * loaded but never shown). Every hand carries its seat number on its back (pa_hand). */
+ * Poses in use: PA_POINT, and PA_GRAB (the fist) only while the hand carries something it took with A+B,
+ * a Players Mii (FocusMarks.h mark_hand_fist). A click, A+B over nothing and an item taken with A alone
+ * keep PA_POINT. PA_OPEN is loaded but never shown. Every hand carries its seat number on its back (pa_hand). */
 
 #ifndef POINTERART_H
 #define POINTERART_H

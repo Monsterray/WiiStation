@@ -263,9 +263,10 @@ right.
   Bluetooth latency, how much travel a Classic Controller really has.
 - **Rumble**, which has no observable output in a trace.
 - **The menus.** Nothing here drives the menu, which reads the pads directly rather than
-  through these drivers: every menu read of a controller goes through `Focus::srcHeld`,
-  `Focus::srcStick` and `Focus::forEachSource` (`src/ui/libgui/FocusManager.cpp`), one entry per
-  controller family, and none of it is tested on the host. The host tests (`sh tests/menu_engine/run.sh`) check the Settings tabs' geometry
+  through these drivers: every menu read of a controller goes through `Input::srcHeld`,
+  `Input::srcStick` and `Input::forEachSource` (`src/ui/libgui/InputManager.cpp`), one entry per
+  controller family, and none of that decoding is tested on the host (the event and focus rules in
+  `FocusMarks.h` are: `tests/focus_marks_test.c`). The host tests (`sh tests/menu_engine/run.sh`) check the Settings tabs' geometry
   against the 640-pixel screen instead, which is not the same as looking.
 
 ## 6. USB controllers (HID pads): the USB Pad Test page

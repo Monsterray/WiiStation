@@ -117,11 +117,11 @@ touch** anything (gap 12).
 Focus is the salmon fill; the current value is the cyan underline (as today).
 
 **B is Back, from every controller, on every page** (2026-11-19). It does not need a focused button, a
-joined controller, or a button on the page: a readout page (Memory, ISO Info, SPU) has none. libgui's
-`Focus::updateFocus` sends it to the frame's Back function when no focused button takes it (a controller that
-has not joined yet; `Button::doReturn` for a button with no Back of its own). On a shared page (Players, message boxes,
-lists) a pad presses while a remote is aimed at the screen: `updateFocus` drops only the pointing remote's own A and B,
-which the Cursor runs.
+lit focus, or a button on the page: a readout page (Memory, ISO Info, SPU) has none. A key's B goes to the focused
+button's Back, else the frame's Back function (`Button::doReturn` for a button with no Back of its own). While the
+focus is still hidden, B is Back at once; any other first press only shows the focus (`mark_key_press`). A Wii Remote
+aimed at the screen sends its own A and B as pointer events, not key events: the Cursor presses them on what that
+pointer is over, and its B waits for a possible A+B (section 1.8).
 
 **Decided (Monty, 2026-11-20): B on the Players page.** A pad's B on a filled seat empties that seat and stays on the page;
 the pointer's B (a Wii Remote aimed at the screen) leaves the page from any card. This is the one place where B is not Back
@@ -142,14 +142,17 @@ pad, Wii Remote, Wii Remote with a Nunchuk or a Classic Controller plugged in, o
   the button while held: no Back) and `pad_mark` (a pad press shows the shared focus mark beside the pointer's
   highlight; a pointer press clears it) and `shared_pad_focus` (the same on a page that is not the Players board, Configure
   Input: the one shared focus stays shown after a pad press, it does not flash for a frame). One state does both:
-  `Focus::padFocusShown()` is set by a pad's press on a shared page and cleared by the pointer's own press or a page change;
-  `Focus::setPointer` keeps the focus shown while it is set, and the Players board draws its own marks from it too.
+  `Focus::padFocusShown()` is set by any key press (`Focus::updateFocus`) and cleared when the pointer takes the focus
+  (`Focus::hover`), by a pointer's own press (`Focus::pressOn`) or by a page change. While it is set, `Focus::showFocus`
+  keeps the ring shown where the pointer is not, and the Players board draws its own marks from it too.
 - **Pointer hands carry the seat number (2026-12-09), no corner seat tiles.** The per-controller seat tiles in the
   screen corners are gone. Each hand carries its seat number on its back instead: Menu's own 1
   and 2 digits when the Wii Menu art is on the card, else the built-in glyphs. The hand art is looked up in this
   order: `sd:/wiimenu/pointer/cursor.ash`, then `sd:/mii/cursor.ash`, then the built-in hands. The fist shows only
-  while A and B are both held (a drag); A or B alone (a click) keeps the pointing hand.
-- Breaking the code makes them fail: the unjoined Back removed, the Classic B removed, and the old early return on a shared
+  while the hand carries something it took with A+B, a Players Mii (`mark_hand_fist`). A click, A+B over nothing and
+  the explorer's scroll thumb (taken with A alone) keep the pointing hand.
+- Breaking the code made them fail (on the build with the join gate): the Back of a controller that had not joined
+  removed, the Classic B removed, and the old early return on a shared
   page (`.runs/mbr_k1_*`, `.runs/mbr_p0_*`); for `--pb`, Back that never waits for the release (`drag_then_tap` and
   `leave_while_held`), a left button not counted (`leave_while_held`) and a pad mark hidden while a pointer is shown
   (`pad_mark`), and for `shared_pad_focus` the old `setPointer` that hid the focus every frame (the focus
@@ -157,12 +160,13 @@ pad, Wii Remote, Wii Remote with a Nunchuk or a Classic Controller plugged in, o
 - A Nunchuk or Classic Controller must be plugged in after the remote connects: Dolphin attaches an extension that is
   already there at the first connection, and libogc then never handshakes it (`WPAD_Probe` stays 0). The test plugs it in
   10 s after the pad connects and the debug build logs `WX chan= exp=` (1 Nunchuk, 2 Classic).
-- Last full pass on the final build: the tour (19 pages; pad joined and unjoined, remote, Nunchuk, Classic and pointer
-  joined: 6 runs, all pages left on the first B), the three flows for all five controllers (15 runs) and the three `--pb`
-  scenarios. Most scripted walks in `scripts/autoinput` start with a join press (`S`, Start), so they run on the same code as a
-  player's first press; each gave the same page changes and key presses as before the join gate was removed. Four have no
-  join press, by design: `account_walk` and `ach_book_reseat` run on shared pages (one focus, no join), `menu_b_back` presses
-  B unjoined (B is Back from a controller that has not joined) and `ach_book_back` is a button combination. `menu_quit_keys`
+- Last full pass when the join gate was removed (input rework step 3): the tour (19 pages; pad joined and unjoined,
+  remote, Nunchuk, Classic and pointer joined: 6 runs, all pages left on the first B), the three flows for all five
+  controllers (15 runs) and the three `--pb` scenarios. Most scripted walks in `scripts/autoinput` start with a harmless
+  first press (`S`, Start): on a page reached from code (`menupage`, `menuopen`) the focus is hidden and the first press
+  only shows it, as for a player. With the one focus on every page, `account_walk`, `account_lr_walk`, `ach_book_reseat`,
+  `cb_combo_walk` and `dc_hw_browse` start with `S` too (733345d7). Two have no first press, by design: `menu_b_back`
+  presses B first (B is Back while the focus is hidden) and `ach_book_back` is a button combination. `menu_quit_keys`
   ends in Quit, which leaves no `tty.log`, so its check is that the run ends by itself after the Quit (about 42 s): in both
   the old and the new build Dolphin then reports `Unknown instruction 00000000` at an address in the heap, after
   libogc's `exit()` has written SYSCONF and closed ES. That is the exit with no loader stub in a Dolphin DOL run; whether
@@ -349,7 +353,7 @@ screen is screenshotted before and after; nothing is removed before its replacem
 ### 1.7 The Turn keys (Monty, 2026-12-08)
 
 **Turn** is the pair of shoulder keys: L and R on a GameCube pad and the Classic shoulders, - and + on a Wii
-Remote (one mapping per controller family, `FocusManager.cpp`). The code already calls it that (`Frame::turn`,
+Remote (one mapping per controller family, `Input::srcHeld` in `InputManager.cpp`). The code already calls it that (`Frame::turn`,
 `TurnFn`). It is a shortcut that keeps interaction fast:
 
 - **Arrows move the focus. Turn changes what the screen shows, without moving the focus.**
@@ -357,7 +361,8 @@ Remote (one mapping per controller family, `FocusManager.cpp`). The code already
   Slot view), a screenshot (the Screenshot view, fullscreen too), a page of tiles (the grid). Previous is L / -,
   next is R / +. (The explorer: L / R and - / + step its source tab, Left / Right on a row its page; below.)
 - On a screen with nothing to turn it does nothing, never something else.
-- One place reads it: `Gui::draw` reads the keys once a frame and calls the active frame's `turn(dir)`. A page
+- One place reads it: `Focus::updateFocus` makes Turn once a frame from the key events' page keys (`mark_turn`),
+  and `Gui::draw` calls the focused frame's `turn(dir)`. A page
   never reads the pads for it (reading twice in a frame loses a press); a page that has nothing to turn does not
   override `turn`.
 - **The list views' rows (Monty, 2026-12-08, issue #17):** on the explorer-density lists (the explorer, Account,
@@ -385,6 +390,55 @@ Remote (one mapping per controller family, `FocusManager.cpp`). The code already
   pointer). The trigger split is gone (`SrcKeys::trig` removed): `mark_turn` (FocusMarks.h, host test
   `focus_marks_test.c`) gives the frame's Turn and whether it came from the page keys only, and
   `Focus::turnByPageKey` (was `turnByTrigger`) says so to `ListView::turn`. Pages without tabs are unchanged.
+
+### 1.8 The input model (input rework, try/menu-input, 2026-12-10)
+
+How the menu reads its controllers now. The pure rules are in `src/ui/libgui/FocusMarks.h` (host test
+`tests/focus_marks_test.c`); change a rule there, not in a page.
+
+- **One frame, in order** (`Gui::draw`): `Input::refreshInput`, `Cursor::updateCursor` (the hover and the pointer
+  presses), `Focus::updateFocus` (the key presses, Turn, sort, the list repeat), the focused frame's `Frame::turn`,
+  `Input::assignControllers` (every 15 frames), `Input::stepDrags`, then every frame's `Frame::input`, then the draw.
+  A page that reads the pointer or the controllers itself does it in `Frame::input`, never in its draw.
+- **Input is the only decoder.** `Input::srcHeld` and `Input::srcStick` map each controller family (GameCube pad,
+  Wii Remote with or without Nunchuk or Classic, Wii U Pro, GamePad, USB pad) to one key set (`SrcKeys`: D-pad, A, B,
+  the page keys prev / next / sort); the left stick counts as the D-pad. `Input::forEachSource` reads every source
+  now. `Input::fillEvents` makes this frame's events: one key event per controller that pressed or let go a key
+  (`EV_PRESS` / `EV_RELEASE`; keys `EV_SELECT`, `EV_BACK`, `EV_PREV`, `EV_NEXT`, `EV_SORT`; one D-pad direction,
+  `mark_key_edge`), then one pointer event per aimed remote that pressed or let go A or B, with where it points.
+  Each event carries its controller (`source`) and its seat. An aimed remote's own A and B are pointer events only.
+  Nothing else reads a key's edge. The queries: `heldVertical` (the lists' hold-to-repeat), `selectHeld` (A held on
+  any controller: a Range row's repeat), `stripStep` (the explorer's letter strip: any right or C stick past its
+  family's push, then a repeat), `pointer`, `pointerOwner`. After a page change (`clearInputData`) the keys held
+  then are no presses on the new page.
+- **One focus.** Every controller moves and presses the same focus. It is hidden when the menu opens. While it is
+  hidden, B is Back at once and any other first press only shows it (`mark_key_press`). After a page change it is
+  lit when the page has a place for it and either a Back returned it or a controller pressed since the menu opened
+  (`mark_focus_shown`). Turn and sort come from the page keys of the key events, once a frame (`mark_turn`, 1.7).
+- **Pointers.** With several remotes aimed, the remote that last moved or pressed owns the hover (`mark_hover_owner`;
+  a press beats a move; ties go to the lowest channel; open question Q6). Its pointer moves the focus to the button
+  under it only when it comes onto that button, moves or presses (`mark_hover_takes`): a pointer at rest does not take
+  the focus back from the D-pad. Every aimed remote presses its own target: `Cursor::updateCursor` runs each pointer
+  event on what that remote's pointer is over, so two remotes on one frame are two presses.
+- **A pointer's B waits.** B is often the first button of an A+B drag. A B that goes down alone waits, and is Back on
+  the frame it is let go or its pointer leaves the screen, with no A between. If A joins it, it is a drag and no Back
+  (`mark_pointer_wait`). An A that goes down while B is held is no Select (`mark_pointer_press`).
+- **The framework drag, one per remote** (`Input::stepDrags`, on the focused frame). When a remote's A and B go down
+  together, or its A alone (`mark_drag_buttons`), the frame says what its pointer picks up there (`Frame::dragAt`).
+  The item follows that remote until one of those buttons is let go (`Frame::dragEnd` at the pointer), or goes back
+  when the remote leaves the screen or the page changes (`Frame::dragEnd` with lost). Two remotes can drag at once,
+  never the same item. Users: the Players Miis (A+B) and the explorer's scroll thumb (A alone).
+- **Hands, per seat** (`MarkHand`, `Input::hand` / `Input::handOf`). What each player's hand holds, keyed by seat
+  (`mark_hand_slot`: players 1..8 are hands 0..7; a remote with no seat, or a player past 8, has its own hand after
+  them). `mark_hand_for` picks the hand a remote steps: the one it carries in, else its seat's, else its own when
+  another remote fills that seat's hand. `stepDrags` is the only writer; the cursor and the pages read it, and nobody
+  keeps a copy. When the auto-assignment moves a remote to another seat, its full hand moves with it
+  (`mark_hands_reseat`). The hand shows the fist only while it carries something taken with A+B (`mark_hand_fist`).
+- **Seats, numbers and labels** (`pad_menu_seat`, `PlugPAD.c`). A seat's player number is its place in seat order:
+  port 1's seats, then port 2's (`mark_places`, `mark_player`). A plain port is one seat ("1", "2"), a multitap four
+  ("1A".."2D"), a Co-Op port one per player ("P1".."P8", `mark_coop_label`). So with three Co-Op players on port 1,
+  port 2 is player 4. Each seat has its own number, color (`mark_color`; players 9..16 reuse 1..8's) and hand, so
+  two controllers never share a hand. A controller with no seat is gray with "-".
 
 ## Part 2. The framework plan as built (2026-10-09 .. 2026-11-03)
 

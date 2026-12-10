@@ -25,12 +25,14 @@ whose `onInput()` takes one input step per frame. A Board keeps today's look whe
 
 1. **Input.** `Input::refreshInput` scans every controller family that is due (GameCube pads, Wii
    Remotes, Wii U Pro Controllers, the GamePad, a USB pad) and steps the input script (`menukeys`).
-   It is the one place that reads the pads; everything else asks it (`padHeld`, `padStick`, `getWpad`,
-   `wupcHeld`, `drcHeld`, `hidPad`, `menuComboHeld`).
-2. **Pointer, then focus.** `Cursor::updateCursor` moves the Wii Remote pointers; `Focus::updateFocus`
-   turns each controller's keys (`Focus::srcHeld`: one mapping per family, the stick as a D-pad) into
-   focus moves and presses, with hold-to-repeat (`ListRepeat.h`). B is Back from every controller.
-   Then `Input::assignControllers` re-runs the port auto-assignment every 15 frames.
+   It is the one place that reads the pads (`Input::srcHeld` / `srcStick`: one mapping per family, the
+   stick as a D-pad) and makes this frame's key and pointer events, each with its controller and seat.
+   Everything else reads those events and Input's queries. The whole model: MENU_PLAN 1.8.
+2. **Pointer, then focus.** `Cursor::updateCursor` runs the hover and each aimed remote's pointer presses;
+   `Focus::updateFocus` runs the key events on the one focus (moves and presses, Turn, sort), with
+   hold-to-repeat (`ListRepeat.h`). B is Back from every controller. Then the focused frame's `turn`,
+   `Input::assignControllers` (the port auto-assignment, every 15 frames), `Input::stepDrags` (the
+   framework drag) and every frame's `Frame::input` (a page's own input step).
 3. **Draw.** The background, each frame's `drawChildren` (a view's `update()` reads the page keys,
    `glue::readInput` reads only the sort keys, Z/1/ZR/R1; Turn (L/R, tabs or pages) goes through `Focus`, one read a frame in `Gui::draw`, and `Frame::turn`), the logo, focus marks, the
    achievement notice, a MessageBox or loading bar, and the pointers.
@@ -82,7 +84,7 @@ The screenshot grid (`FRAME_SHOTGRID`) and the Screenshot view (`FRAME_SHOTVIEW`
 
 | What | Where |
 |---|---|
-| Pad input, scripted presses | `src/ui/libgui/InputManager.cpp`; the key mapping per controller family in `FocusManager.cpp` (`srcHeld`, `srcStick`) |
+| Pad input, scripted presses | `src/ui/libgui/InputManager.cpp` (the key mapping per controller family: `Input::srcHeld`, `srcStick`; the events); the pure rules in `FocusMarks.h` |
 | Screen geometry (bands, grid, densities, list rows) | `src/ui/libgui/MenuLayout.h` (`STD_*`) |
 | Fonts | `src/ui/libgui/IPLFont.cpp`; the font files on the card, `release/sd/wiistation/fonts/*.dat` (made with `scripts/genfont.py`; the `MenuFont` setting picks one) |
 | Textures (background, logo, buttons, controller pictures) | `src/ui/libgui/MenuResources.S` / `.h`, from `src/ui/libgui/resources/*.tx` |

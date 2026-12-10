@@ -175,5 +175,6 @@ The Playground made these visible. 1 to 3 were fixed on 2026-12-09 (branch try/s
    `LABEL_CENTER` are used.
 8. **`ROW_TOGGLE`'s comment is stale.** `MenuEngine.h` says "one button reading names[value]"; the
    standard layout (`MenuEngine.cpp`, "Toggle = its names as segments") draws two segments.
-9. **The loading bar moves the focus.** After `LoadingBar::close`, the page's focus is back on its
-   first button (the walk shows it). After a message box, the focus stays on the button that opened it.
+9. ~~**The loading bar moves the focus.**~~ Fixed on try/menu-input: `LoadingBar::open` keeps the button
+   that has the focus and `LoadingBar::close` gives it back (`Focus::setReturnFocus`; Focus checks that the
+   button is still there). The focus is on the same button as after a message box.

@@ -66,8 +66,9 @@ perf.log (chains only) gets `discprompt:` lines (swap ok/FAILED, kept) and, at e
 requests=N` (the detector's windows, the windows it found armed, the requests it raised): a game that must not ask is
 checked by `requests=0` with `windows` above 0, so a detector that never looked cannot pass.
 Test hook: the chain line key `DiscPrompt=<keys>` (U D L R A B; `.` is a pause of 12 frames: `R.A`) is pressed 20 menu frames
-after each prompt opens in that step. A pad's first press on a page only joins (the focus appears on the lit disc; B is Back
-at once), so the prompt first presses one Up that moves nothing: the keys mean what they say (`R.A` is Right, then A).
+after each prompt opens in that step. The prompt opens with the one focus hidden (the menu opened anew when the game
+stopped), and a first press only shows it on the lit disc (B is Back at once; `mark_key_press`). So the prompt first
+presses one Up that moves nothing: the keys mean what they say (`R.A` is Right, then A).
 Found on a Wii 2026-11-20: without that press `R.A` swapped to the lit disc 2 instead of 3.
 Chains (stage discs 2-4 with `WSX_ISOS=...`, the save `--card .runs/ff9card/saves` = ff9_all.mcd as saves/chain/SLUS01251.mcd):
 `dc_ff9prompt` (five steps: the first plays to vblank 2900 and saves the state `ff9ask` at 2800, before the game asks; the others load it and run 500 vblanks, `DiscPrompt=R.A` disc 3, `B` keeps, `DiscChange=1` disc 2, and no keys: the deadline). Their input, `dc_ff9after.txt`, presses nothing while the game waits (2900-3300): a press ends a waiting window and the game moves on before the request,

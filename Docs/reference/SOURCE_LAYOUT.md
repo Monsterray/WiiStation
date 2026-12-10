@@ -33,7 +33,7 @@ write another copy.
 |---|---|---|
 | A path under `<device>:/wiistation/` | `src/wii/ws_paths.h` (`WS_*` macros, `ws_path`, `ws_pathf`, `ws_dev_pathf`) | `tests/ws_paths_test.c` |
 | Read a whole file, write a file safely on FAT (temp file, then rename), make folders | `src/wii/ws_file.h` (`ws_file_read`, `ws_file_write_atomic`, `ws_atomic_open/commit/recover`, `ws_mkdirs`) | `tests/ws_file_test.c` |
-| Which pad sits in which PS1 port, and the key map of a controller | `src/wii/gc_input/seats.h`, `controller_map_keys` (`controller.h`); the menu reads every pad family through `menu::Input` (`src/ui/libgui/InputManager.h`), mapped by `menu::Focus::srcHeld/srcStick/forEachSource` | `tests/seats_test.c` (`seats_golden.txt`) |
+| Which pad sits in which PS1 port, and the key map of a controller | `src/wii/gc_input/seats.h`, `controller_map_keys` (`controller.h`); the menu reads every pad family through `menu::Input` (`src/ui/libgui/InputManager.h`), mapped by `menu::Input::srcHeld/srcStick/forEachSource` | `tests/seats_test.c` (`seats_golden.txt`) |
 | Load or save both memory cards, and the message for each result | `mcd_load_all`, `mcd_save_all`, `mcd_message` (`src/wii/fileBrowser/fileBrowser.h`) | `tests/mcd_io_test.c` |
 | Configure Buttons rows | the `CB_MAP` table and `cycleMapping` in `src/ui/menu/ConfigureButtonsFrame.cpp` | `scripts/autoinput/cb_combo_walk.txt` (Dolphin walk) |
 | Cut, fit or wrap text (UTF-8 safe); bold text | `src/ui/libgui/text_fit.h`; `IplFont_drawStringBold` (`IPLFontC.h`) | `tests/text_fit_test.c` |
