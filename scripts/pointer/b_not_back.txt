@@ -1,0 +1,12 @@
+# dsu_pointer steps: a pointer B that turns into A+B is no Back (input rework step 5, every page, not only Players).
+# Remote 1 opens Settings, holds B, then A as well (A+B: a drag's buttons, over nothing here), lets both go: Settings
+# stays. Then B alone: Back to the main menu (on its release: a B waits for an A until it is let go).
+# wsx.sh menu NAME --dol DOL --pointer scripts/pointer/b_not_back.txt --secs 30
+17 aim=415,182
++1.5 press A
++2.0 aim=320,300
++0.6 hold B
++0.4 hold A
++0.6 release
++2.0 press B
++2.0 aim=600,120

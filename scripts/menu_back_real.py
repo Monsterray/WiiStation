@@ -211,11 +211,12 @@ def analyze_flow(tty, flow, start):
     return True, "entered by A, the first B left it for its parent"
 
 
-# The Players board (PlayersFrame.cpp) with a remote aimed at the screen. The debug build logs "PD drag" (a drag began),
-# "PB why=released|left" (a waiting pointer B ran), "PM mark=" (whose focus mark the board draws: 0 the pointer's only,
-# 1 the pad's too) and every page change.
-#  - The pointer B over a Mii or a seat waits for the A of a drag; let go with no A it is a Back; a pointer that leaves
-#    while it waits counts as let go. Driven on the wmptr remote, whose pointer starts at x 320, y 191.
+# The Players board (PlayersFrame.cpp) with a remote aimed at the screen. The debug build logs "PD drag" (a framework
+# drag began, InputManager.cpp), "PB why=released|left" (a waiting pointer B ran), "PM mark=" (whose focus mark the board
+# draws: 0 the pointer's only, 1 the pad's too) and every page change.
+#  - A pointer B waits for the A of a drag (every page since input rework step 5, mark_pointer_wait); let go with no A it
+#    is a Back; a pointer that leaves while it waits counts as let go. Driven on the wmptr remote, whose pointer starts at
+#    x 320, y 191.
 #  - A pad's press, with the remote aimed, draws the pad's focus mark as well (gc kind: a pad plus a remote that points).
 # scenario: (kind, steps, the events the page must log in order: only the kinds named here are compared). A step is a pause in
 # seconds or (DSU button, value): 1|0, or a stick's deflection 0..1.
