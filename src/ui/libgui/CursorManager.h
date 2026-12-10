@@ -43,10 +43,6 @@ public:
 	void clearInputData();
 	void clearCursorFocus();
 	void setFreezeAction(bool freezeAction);
-	/* The pointer on the 640x480 menu screen, as of the last updateCursor (only meaningful while
-	 * Focus::pointerSource() >= 0) */
-	int getPointerX() const { return (int)cursorX; }
-	int getPointerY() const { return (int)cursorY; }
 	static Cursor& getInstance()
 	{
 		static Cursor obj;
@@ -69,7 +65,7 @@ private:
 	bool pointerBox(const CursorEntry &entry, float box[4]);
 	/* Pages with a focus per controller: every Wii Remote with a pointer has its own cursor, and
 	 * the button it is over takes that remote's focus (Focus::pointAt). The shared pages use
-	 * the single cursor below, as before. */
+	 * the single cursor below, as before. Where each points comes from Input's pointer table. */
 	void updateMulti();
 	/* The pointer hands (PointerArt.h): the Wii Menu's own when HBC saved its cursor.ash (PA_MENU_PATHS:
 	 * sd:/wiimenu/pointer, then the old sd:/mii), else the built-in ones. The art is read on the first
@@ -80,8 +76,6 @@ private:
 	void loadArt();
 	Image* handImage(int color, int pose, const char* label);
 	void drawPointer(Graphics& gfx, float x, float y, float rot, int pose, int color, const char* label);
-	float multiX[4], multiY[4], multiRot[4];
-	bool multiValid[4], multiAHeld[4], multiBHeld[4];	/* A and B held: the fist (pa_pose_for) */
 	Component *multiHover[4];
 
 	/* One made hand: the picture, the texture it samples (MEM2, owned here) and the label on it */
@@ -99,9 +93,10 @@ private:
 	bool artTried, artOk, fontOk;
 	HandSlot hands[MARK_COLORS][PA_POSES][2];
 	float cursorX, cursorY, cursorRot;
-	Component *foundComponent, *hoverOverComponent;
-	bool pressed, aHeld, bHeld, frameSwitch, clearInput, freezeAction;
-	int buttonsPressed, previousButtonsPressed[4], activeChan;
+	Component *hoverOverComponent;
+	bool aHeld, bHeld, frameSwitch, clearInput, freezeAction;
+	int buttonsPressed, activeChan;	/* buttonsPressed: Input::PTR_A | PTR_B pressed on the cursor this frame */
+	unsigned multiMask;		/* the remotes with a hand of their own (mark_pointers), 0 on a shared page */
 };
 
 } //namespace menu 

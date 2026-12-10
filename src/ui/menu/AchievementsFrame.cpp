@@ -506,16 +506,13 @@ void AchievementsBoard::enter(unsigned jump)
 /* A pointer's place on the picture: the same coordinates as the menu's (widescreen shifts them) */
 void AchievementsBoard::readPointer()
 {
-	WPADData *w = menu::Input::getInstance().getWpad();
-	int chan = -1;
-	for (int i = 0; i < 4 && chan < 0; i++)
-		if (w[i].ir.valid && w[i].err == WPAD_ERR_NONE)
-			chan = i;
+	const menu::Input &in = menu::Input::getInstance();
+	const int chan = in.firstAimed();
 	pointer = chan >= 0;
 	if (!pointer)
 		return;
-	px = screenMode ? (int)(w[chan].ir.x * 848 / 640 - 104) : (int)w[chan].ir.x;
-	py = (int)w[chan].ir.y;
+	px = (int)in.pointer(chan).x;
+	py = (int)in.pointer(chan).y;
 }
 
 int AchievementsBoard::tabAt(int x, int y) const

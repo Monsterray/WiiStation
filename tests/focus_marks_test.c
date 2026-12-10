@@ -75,6 +75,11 @@ int main(void)
 	}
 
 	/* The remote that runs the page: the first one aimed at the screen */
+	/* The pointer's x: 4:3 as libogc gives it; 16:9 spans -104..744, the middle stays */
+	CHECK(mark_pointer_x(0, 0) == 0 && mark_pointer_x(640, 0) == 640 && mark_pointer_x(123.5f, 0) == 123.5f);
+	CHECK(mark_pointer_x(0, 1) == -104 && mark_pointer_x(640, 1) == 744 && mark_pointer_x(320, 1) == 320);
+	CHECK(mark_pointer_x(160, 1) == 108);	/* a quarter in: 848 / 4 - 104 */
+
 	CHECK(mark_pointer_chan(0) == -1);
 	CHECK(mark_pointer_chan(1) == 0);
 	CHECK(mark_pointer_chan(0xf) == 0);	/* four aimed: remote 1 */

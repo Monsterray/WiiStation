@@ -454,20 +454,17 @@ static void fbPollPointer(void)
 #ifdef HW_RVL
 	static bool prevA, dragging;
 	static int grab;
-	WPADData *w = menu::Input::getInstance().getWpad();
-	int chan = -1;
-	for (int i = 0; i < 4 && chan < 0; i++)
-		if (w[i].ir.valid && w[i].err == WPAD_ERR_NONE)
-			chan = i;
+	const menu::Input &in = menu::Input::getInstance();
+	const int chan = in.firstAimed();
 	if (chan < 0)
 	{
 		dragging = false;
 		prevA = false;
 		return;
 	}
-	const int px = screenMode ? (int)(w[chan].ir.x * 848 / 640 - 104) : (int)w[chan].ir.x;
-	const int py = (int)w[chan].ir.y;
-	const bool a = (w[chan].btns_h & WPAD_BUTTON_A) != 0;
+	const menu::Input::Pointer &p = in.pointer(chan);
+	const int px = (int)p.x, py = (int)p.y;
+	const bool a = (p.held & menu::Input::PTR_A) != 0;
 	const bool edge = a && !prevA;
 	prevA = a;
 	if (!a)

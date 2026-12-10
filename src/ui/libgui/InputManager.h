@@ -68,6 +68,22 @@ public:
 	/* USB pad chan, decoded by its ini; NULL when no USB pad is connected */
 	const PADStatus* hidPad(int chan);
 #endif
+	/* The pointer table: each Wii Remote's pointer this menu frame. refreshInput fills it once per frame; it is the
+	 * menu's only reader of a remote's IR and of its A and B as pointer buttons (the cursor, the pages' pointer
+	 * handling). held / down / up are PTR_A | PTR_B. */
+	enum { PTR_A = 1, PTR_B = 2 };
+	struct Pointer
+	{
+		bool aimed;		/* the remote is connected and its IR sees the sensor bar */
+		float x, y, rot;	/* where, in menu coordinates (16:9: 848 units from -104, mark_pointer_x); rot in degrees */
+		u8 held, down, up;	/* held now, pressed this frame, let go this frame (aimed or not) */
+		int seat;		/* the player 1..8 the remote drives, 0 none (pad_menu_seat) */
+		char label[4];		/* that seat's label: "1", "2", "1A".."2D", "-" */
+	};
+	const Pointer& pointer(int chan) const { return ptr[chan & 3]; }
+	unsigned aimedMask() const { return aimedBits; }	/* bit n: remote n is aimed */
+	/* The remote whose pointer runs a page with one pointer: the first aimed (mark_pointer_chan), -1 none */
+	int firstAimed() const;
 	static Input& getInstance()
 	{
 		static Input obj;
@@ -79,6 +95,10 @@ private:
 	~Input();
 	PADStatus gcPad[4];
 	void initHid();
+	void fillPointers();
+	void fillSeats();
+	Pointer ptr[4];
+	unsigned aimedBits;
 #ifdef HW_RVL
 	WPADData *wiiPad;
 	WUPCData *wupcData;

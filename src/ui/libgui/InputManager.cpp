@@ -23,6 +23,7 @@
 #include "InputManager.h"
 #include "FocusManager.h"
 #include "CursorManager.h"
+#include "FocusMarks.h"
 #include "../../wii/gc_input/controller.h"
 #include "../../wii/DEBUG.h"
 
@@ -39,6 +40,8 @@ namespace menu {
 
 Input::Input()
 {
+	memset(ptr, 0, sizeof ptr);
+	aimedBits = 0;
 #ifdef HW_RVL
 	initHid();
 #endif // HW_RVL
@@ -153,6 +156,7 @@ void Input::refreshInput()
 	wiiPad = WPAD_Data(0);
 	wupcData = WUPC_Data(0);
 	wiidrcData = WiiDRC_Data();
+	fillPointers();
 
 	if (hidPadNeedScan)
 	{
@@ -176,6 +180,46 @@ void Input::refreshInput()
 	}
 #endif
 #endif
+	fillSeats();
+}
+
+/* The pointer table, from this frame's scan: where each remote points, in menu coordinates, and its A and B. A
+ * remote that is not connected holds nothing; one that is but is not aimed keeps its buttons (a press off the
+ * screen is a press, and is gone by the time it comes back). */
+void Input::fillPointers()
+{
+	aimedBits = 0;
+#ifdef HW_RVL
+	for (int i = 0; i < 4; i++)
+	{
+		const WPADData &w = wiiPad[i];
+		Pointer &p = ptr[i];
+		const bool on = w.err == WPAD_ERR_NONE;
+		const u8 held = on ? (u8)(((w.btns_h & WPAD_BUTTON_A) ? PTR_A : 0) | ((w.btns_h & WPAD_BUTTON_B) ? PTR_B : 0)) : 0;
+		p.down = held & ~p.held;
+		p.up = p.held & ~held;
+		p.held = held;
+		p.aimed = on && w.ir.valid;
+		if (!p.aimed)
+			continue;
+		aimedBits |= 1u << i;
+		p.x = mark_pointer_x(w.ir.x, screenMode != 0);
+		p.y = w.ir.y;
+		p.rot = w.ir.angle;
+	}
+#endif
+}
+
+/* Each remote's seat. Again after the auto-assignment, which can move a remote to another seat in the frame. */
+void Input::fillSeats()
+{
+	for (int i = 0; i < 4; i++)
+		ptr[i].seat = pad_menu_seat(MARK_WII, i, ptr[i].label);
+}
+
+int Input::firstAimed() const
+{
+	return mark_pointer_chan(aimedBits);
 }
 
 void Input::assignControllers()
@@ -191,6 +235,7 @@ void Input::assignControllers()
 	if (--autoAssignCounter <= 0)
 	{
 		auto_assign_controllers();
+		fillSeats();
 		autoAssignCounter = 15;
 	}
 }

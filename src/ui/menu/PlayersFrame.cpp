@@ -452,16 +452,16 @@ void PlayersBoard::drawCard(menu::Graphics &gfx, int c)
 /* The pointer this frame: where, and A+B held to drag. */
 void PlayersBoard::readPointer()
 {
-	WPADData *w = menu::Input::getInstance().getWpad();
+	const menu::Input &in = menu::Input::getInstance();
 	const int src = menu::Focus::getInstance().pointerSource();   /* the Cursor's pick: the first remote aimed at the screen */
 	ptrChan = src >= menu::Focus::SRC_WII && src < menu::Focus::SRC_WII + 4 ? src - menu::Focus::SRC_WII : -1;
 	pointer = ptrChan >= 0;
-	const u32 btns = pointer ? w[ptrChan].btns_h : 0;
+	const unsigned btns = pointer ? in.pointer(ptrChan).held : 0;
 	/* B over a coin or card waits for the A of a drag (A+B held, rarely on one frame); let go with no A it was a Back.
 	 * A pointer that left the screen counts as let go. */
-	if (backPending && (btns & WPAD_BUTTON_A))
+	if (backPending && (btns & menu::Input::PTR_A))
 		backPending = false;
-	else if (backPending && !(btns & WPAD_BUTTON_B)) {
+	else if (backPending && !(btns & menu::Input::PTR_B)) {
 #ifdef PERF_PROF   /* scripts/menu_back_real.py players_b: why the waiting B ran */
 		SysPrintf("PB why=%s\n", pointer ? "released" : "left");
 #endif
@@ -472,13 +472,13 @@ void PlayersBoard::readPointer()
 		dragging = false;
 		return;
 	}
-	px = menu::Cursor::getInstance().getPointerX();
-	py = menu::Cursor::getInstance().getPointerY();
+	px = (int)in.pointer(ptrChan).x;
+	py = (int)in.pointer(ptrChan).y;
 	if (editKey[0]) {   /* the settings page: no drag */
 		dragging = false;
 		return;
 	}
-	bool ab = (btns & WPAD_BUTTON_A) && (btns & WPAD_BUTTON_B);
+	bool ab = (btns & (menu::Input::PTR_A | menu::Input::PTR_B)) == (menu::Input::PTR_A | menu::Input::PTR_B);
 	if (!dragging && ab) {
 		int k = coinAt(px, py), c = cardAt(px, py);
 		int mii = k >= 0 ? page * PER_PAGE + k : c >= 0 && !isGroup(seats[c]) ? players_find(playerSeat[seats[c]]) : -1;
@@ -721,7 +721,7 @@ menu::Component *PlayersBoard::updateFocus(int direction, int buttonsPressed)
 		return updateEdit(direction, a, b);
 
 	if (menu::Focus::getInstance().actionIsPointer() && ptrChan >= 0) {   /* the pointing remote's own press, not a pad's */
-		const bool aHeld = (menu::Input::getInstance().getWpad()[ptrChan].btns_h & WPAD_BUTTON_A) != 0;
+		const bool aHeld = (menu::Input::getInstance().pointer(ptrChan).held & menu::Input::PTR_A) != 0;
 		int k = coinAt(px, py), c = cardAt(px, py);
 		if (b && !aHeld && !dragging) {   /* B anywhere: put back, leave Co-Op, Back */
 			/* A drag is A+B held on a Mii, and the two rarely land on one frame: over a coin or

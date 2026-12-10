@@ -80,10 +80,16 @@ static inline int mark_pointer_chan(unsigned aimed)
 	return -1;
 }
 
-/* Which remotes draw a pointer (bit n = channel n). each: the page gives every aimed remote its own (the Players board:
- * each person sees where to put their Mii); else only mark_pointer_chan's, and the other remotes keep their D-pad
- * focus. Each pointer shows its remote's seat number on the back of the hand. Not wired in yet: the menu input
- * rework's pointer table will use it. */
+/* A remote's pointer x on the menu. libogc gives 0..640 (WPAD_SetVRes); a 16:9 menu (wide) is 848 units wide from -104,
+ * so the same aim lands on the same spot of the picture. The menu's only copy of this conversion (Input::refreshInput). */
+static inline float mark_pointer_x(float ir_x, int wide)
+{
+	return wide ? ir_x * 848 / 640 - 104 : ir_x;
+}
+
+/* Which remotes draw a pointer (bit n = channel n). each: the page gives every aimed remote its own (a page with a
+ * focus per controller); else only mark_pointer_chan's, and the other remotes keep their D-pad focus. Each pointer
+ * shows its remote's seat number on the back of the hand (Cursor::drawCursor). */
 static inline unsigned mark_pointers(unsigned aimed, int each)
 {
 	const int first = mark_pointer_chan(aimed);

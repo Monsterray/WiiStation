@@ -39,38 +39,24 @@ extern GXTexRegion texCacheRegionS[8];	/* GraphicsGX.cpp: the menu's texture cac
 
 namespace menu {
 
-#ifdef HW_RVL
-/* A remote's pointer x on the menu's 640 wide screen, or on the 848 wide one (16:9, 104 px of
- * margin each side) */
-static float pointerX(const WPADData &pad)
-{
-	return screenMode ? pad.ir.x * 848 / 640 - 104 : pad.ir.x;
-}
-#endif
-
 Cursor::Cursor()
 		: currentFrame(0),
 		  cursorList(0),
 		  cursorX(0.0f),
 		  cursorY(0.0f),
 		  cursorRot(0.0f),
-		  foundComponent(0),
 		  hoverOverComponent(0),
-		  pressed(false),
 		  aHeld(false),
 		  bHeld(false),
 		  frameSwitch(true),
 		  clearInput(true),
 		  freezeAction(false),
 		  buttonsPressed(0),
-		  activeChan(-1)
+		  activeChan(-1),
+		  multiMask(0)
 {
 	for (int i = 0; i < 4; i++)
-	{
-		multiX[i] = multiY[i] = multiRot[i] = 0.0f;
-		multiValid[i] = multiAHeld[i] = multiBHeld[i] = false;
 		multiHover[i] = 0;
-	}
 	artTried = artOk = fontOk = false;
 	memset(&art, 0, sizeof art);
 	memset(&font, 0, sizeof font);
@@ -200,29 +186,23 @@ void Cursor::updateMulti()
 		for (int i = 0; i < 4; i++) multiHover[i] = NULL;
 		frameSwitch = false;
 	}
-#ifdef HW_RVL
-	WPADData* wiiPad = Input::getInstance().getWpad();
+	const Input &in = Input::getInstance();
+	multiMask = mark_pointers(in.aimedMask(), 1);
 	for (int i = 0; i < 4; i++)
 	{
-		multiValid[i] = wiiPad[i].ir.valid && wiiPad[i].err == WPAD_ERR_NONE;
-		if (!multiValid[i])
+		if (!(multiMask & (1u << i)))
 		{
 			multiHover[i] = NULL;
 			continue;
 		}
-		multiX[i] = pointerX(wiiPad[i]);
-		multiY[i] = wiiPad[i].ir.y;
-		multiRot[i] = wiiPad[i].ir.angle;
-		multiAHeld[i] = (wiiPad[i].btns_h & WPAD_BUTTON_A) != 0;
-		multiBHeld[i] = (wiiPad[i].btns_h & WPAD_BUTTON_B) != 0;
-
+		const Input::Pointer &p = in.pointer(i);
 		Component *hit = NULL;
 		for (std::vector<CursorEntry>::iterator it = cursorList.begin(); it != cursorList.end(); ++it)
 		{
 			float box[4];
 			if (currentFrame != (*it).frame || !pointerBox(*it, box))
 				continue;
-			if (multiX[i] > box[0] && multiX[i] < box[1] && multiY[i] > box[2] && multiY[i] < box[3] &&
+			if (p.x > box[0] && p.x < box[1] && p.y > box[2] && p.y < box[3] &&
 			    (*it).comp->getType() == Component::TYPE_BUTTON)
 				hit = (*it).comp;
 		}
@@ -231,7 +211,6 @@ void Cursor::updateMulti()
 		else if (hit != multiHover[i] && Focus::getInstance().pointAt(Focus::SRC_WII + i, hit))
 			multiHover[i] = hit;
 	}
-#endif
 }
 
 void Cursor::updateCursor()
@@ -242,75 +221,62 @@ void Cursor::updateCursor()
 		updateMulti();
 		return;
 	}
+	multiMask = 0;
 	for (int i = 0; i < 4; i++)
-	{
-		multiValid[i] = false;
 		multiHover[i] = NULL;
-	}
 	if (hoverOverComponent) hoverOverComponent->setFocus(false);
-	if(frameSwitch) 
+	if(frameSwitch)
 	{
 		setCursorFocus(NULL);
 		clearInput = true;
 		frameSwitch = false;
 	}
 
-#ifdef HW_RVL
-	WPADData* wiiPad = Input::getInstance().getWpad();
-	for (int i = 0; i < 4; i++)
+	/* The first remote aimed at the screen runs the cursor; Focus hears of it (setPointer: the focus hides) */
+	const Input &in = Input::getInstance();
+	const int i = in.firstAimed();
+	if (i >= 0)
 	{
-	//cycle through all 4 wiimotes
-	//take first one pointing at screen
-	//if (aimed at screen): set cursorX, cursorY, cursorRot, tell Focus the pointer (setPointer): the focus hides
-		if(wiiPad[i].ir.valid && wiiPad[i].err == WPAD_ERR_NONE)
+		const Input::Pointer &p = in.pointer(i);
+		/* Buttons already down when a remote takes the cursor, or on the first frame after clearInputData, are no
+		 * press */
+		if (activeChan != i)
 		{
-			if(activeChan != i)
-			{
-				//clear previous cursor state here
-				previousButtonsPressed[i] = wiiPad[i].btns_h;
-				activeChan = i;
-//				clearInput = false;
-			}
-			else
-			{
-				if(clearInput) 
-				{
-					previousButtonsPressed[i] = wiiPad[i].btns_h;
-				}
-				clearInput = false;
-			}
-			cursorX = pointerX(wiiPad[i]);
-			cursorY = wiiPad[i].ir.y;
-			cursorRot = wiiPad[i].ir.angle;
-			buttonsPressed = (wiiPad[i].btns_h ^ previousButtonsPressed[i]) & wiiPad[i].btns_h;
-			previousButtonsPressed[i] = wiiPad[i].btns_h;
-			pressed = (wiiPad[i].btns_h & (WPAD_BUTTON_A | WPAD_BUTTON_B)) ? true : false;
-			aHeld = (wiiPad[i].btns_h & WPAD_BUTTON_A) != 0;
-			bHeld = (wiiPad[i].btns_h & WPAD_BUTTON_B) != 0;
-			Focus::getInstance().setPointer(Focus::SRC_WII + i);
-			if (hoverOverComponent) 
-			{
-				hoverOverComponent->setFocus(false);
-				hoverOverComponent = NULL;
-			}
-			std::vector<CursorEntry>::iterator iteration;
-			for (iteration = cursorList.begin(); iteration != cursorList.end(); ++iteration)
-			{
-				float box[4];
-				if (currentFrame != (*iteration).frame || !pointerBox(*iteration, box))
-					continue;
-				if(	(cursorX > box[0]) && (cursorX < box[1]) &&
-					(cursorY > box[2]) && (cursorY < box[3]))
-				{
-					setCursorFocus((*iteration).comp);
-					if (frameSwitch) break;
-				}
-			}
-			if (!hoverOverComponent) setCursorFocus(currentFrame);
-			return;
+			activeChan = i;
+			buttonsPressed = 0;
 		}
+		else
+		{
+			buttonsPressed = clearInput ? 0 : p.down;
+			clearInput = false;
+		}
+		cursorX = p.x;
+		cursorY = p.y;
+		cursorRot = p.rot;
+		aHeld = (p.held & Input::PTR_A) != 0;
+		bHeld = (p.held & Input::PTR_B) != 0;
+		Focus::getInstance().setPointer(Focus::SRC_WII + i);
+		if (hoverOverComponent)
+		{
+			hoverOverComponent->setFocus(false);
+			hoverOverComponent = NULL;
+		}
+		std::vector<CursorEntry>::iterator iteration;
+		for (iteration = cursorList.begin(); iteration != cursorList.end(); ++iteration)
+		{
+			float box[4];
+			if (currentFrame != (*iteration).frame || !pointerBox(*iteration, box))
+				continue;
+			if(	(cursorX > box[0]) && (cursorX < box[1]) &&
+				(cursorY > box[2]) && (cursorY < box[3]))
+			{
+				setCursorFocus((*iteration).comp);
+				if (frameSwitch) break;
+			}
+		}
+		if (!hoverOverComponent) setCursorFocus(currentFrame);
+		return;
 	}
-#endif
 	//if not: clear cursorX, cursorY, cursorRot, tell Focus there is none
 	cursorX = cursorY = cursorRot = 0.0f;
 	setCursorFocus(NULL);
@@ -324,10 +290,8 @@ void Cursor::setCursorFocus(Component* component)
 	//int focusDirection = 0;
 	Component* newHoverOverComponent = NULL;
 
-#ifdef HW_RVL
-	if (buttonsPressed & WPAD_BUTTON_A) buttonsDown |= Focus::ACTION_SELECT;
-	if (buttonsPressed & WPAD_BUTTON_B) buttonsDown |= Focus::ACTION_BACK;
-#endif
+	if (buttonsPressed & Input::PTR_A) buttonsDown |= Focus::ACTION_SELECT;
+	if (buttonsPressed & Input::PTR_B) buttonsDown |= Focus::ACTION_BACK;
 	if (freezeAction) buttonsDown = 0;
 	if (buttonsDown && activeChan >= 0) Focus::getInstance().notePress(Focus::SRC_WII + activeChan);
 	if (component) newHoverOverComponent = Focus::getInstance().pressOn(component, 0/*focusDirection*/, buttonsDown, activeChan >= 0 ? Focus::SRC_WII + activeChan : -1);
@@ -390,22 +354,21 @@ void Cursor::drawPointer(Graphics& gfx, float x, float y, float rot, int pose, i
 
 void Cursor::drawCursor(Graphics& gfx)
 {
-	char label[4];
+	const Input &in = Input::getInstance();
 	/* Every hand in its remote's seat color with its seat number on the back ("1", "1A"; a remote with no seat: gray,
 	 * "-"). A page with a focus per controller: each remote its own hand; a shared page: one cursor. */
 	for (int i = 0; i < 4; i++)
-		if (multiValid[i])
+		if (multiMask & (1u << i))
 		{
-			int player = Focus::seatOf(Focus::SRC_WII + i, label);
-			drawPointer(gfx, multiX[i], multiY[i], multiRot[i], pa_pose_for(multiAHeld[i], multiBHeld[i]),
-				    player, label);
+			const Input::Pointer &p = in.pointer(i);
+			drawPointer(gfx, p.x, p.y, p.rot, pa_pose_for(p.held & Input::PTR_A, p.held & Input::PTR_B),
+				    p.seat, p.label);
 		}
 	if(cursorX > 0.0f || cursorY > 0.0f)
 	{
-		label[0] = '-';
-		label[1] = 0;
-		int player = activeChan >= 0 ? Focus::seatOf(Focus::SRC_WII + activeChan, label) : 0;
-		drawPointer(gfx, cursorX, cursorY, cursorRot, pa_pose_for(aHeld, bHeld), player, label);
+		const bool seated = activeChan >= 0;
+		drawPointer(gfx, cursorX, cursorY, cursorRot, pa_pose_for(aHeld, bHeld),
+			    seated ? in.pointer(activeChan).seat : 0, seated ? in.pointer(activeChan).label : "-");
 	}
 
 /*	GXColor debugColor = (GXColor) {255, 100, 100, 255};
