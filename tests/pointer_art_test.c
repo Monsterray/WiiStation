@@ -357,6 +357,13 @@ int main(void)
 		fb = slurp("src/ui/libgui/resources/SeatFont.bin", &fn);
 		CHECK(fb && pa_font_load(&font, fb, fn, why, sizeof why) == 0);
 		free(fb);
+		/* every character a seat label holds (FocusMarks.h mark_label, mark_coop_label, pad_menu_seat's "-") has a
+		 * glyph: pa_label skips a missing one, so a Co-Op "P2" read as port 2's "2" */
+		for (const char *c = "12345678ABCD-P"; *c; c++) {
+			int k = 0;
+			while (k < font.n && font.g[k].ch != (uint8_t)*c) k++;
+			CHECK(k < font.n);
+		}
 	}
 	if (!blob) blob = slurp("../src/ui/libgui/resources/Hand.bin", &n);
 	CHECK(blob != NULL);
