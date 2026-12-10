@@ -2,9 +2,10 @@
 """Scripted Wii Remote pointers for unattended Dolphin runs (wsx.sh menu --pointer FILE).
 
 A DSU (cemuhook) UDP server with up to 4 pads, one per emulated Wii Remote. Dolphin's DSU
-client reads pad N as DSUClient/N/wspointer; the profile maps that pad's right stick to the
-remote's IR (pointer) and its face buttons to the remote's buttons. A step file drives it, so
-no keyboard, mouse or window focus is ever used.
+client reads pad N as DSUClient/N/wspointer; the profile turns on the remote's IR passthrough
+and feeds the two sensor-bar dots from that pad's accelerometer floats (see DOT_SEP), and maps
+its face buttons to the remote's buttons. A step file drives it, so no keyboard, mouse or
+window focus is ever used.
 
 The method and the wire format come from forward-reborn (tools/wiikit/inputs.py, DSUPad,
 script_ini) and hbc-reborn (tools/dsu_pad.py); this copy serves 4 slots and reads steps.
@@ -30,21 +31,25 @@ TIME is seconds after Dolphin connects ("12.5"), or "+S" after the previous line
 remote= is 1..4 (default 1, and it stays for the following actions of that line).
 Actions:
   aim=X,Y         point at menu pixel X,Y (0..640 x 0..480; with ScreenMode 1/2 X runs -104..744,
-                  the 848 wide screen). Shows the pointer.
-  stick=SX,SY     raw IR stick, -1..1 (SX right, SY down): calibration only
+                  the 848 wide screen): the pointer is hidden for 0.2 s (unless it already is),
+                  then appears exactly there (libogc snaps after a gap; see SNAP_HIDE_S).
+                  While a button is held it does a move= instead (a drag must not drop the pointer)
+  move=X,Y        turn the remote to X,Y without hiding the pointer: libogc's smoothing leaves it
+                  up to 9 px short along the move (for drags and hover paths)
+  raw=X,Y         the dots' midpoint in camera units, 0..1 (X right, Y down): calibration only
   press B [S]     press and let go after S seconds (default 0.15); B is A B 1 2 Minus Plus Home
                   Up Down Left Right, or several joined with '+' (A+B)
   hold B          press and keep held (A+B: both); "release" lets go
   release [B]     let go of B, or of every button
   hide | show     the pointer leaves the screen (IR invalid) / comes back where it was
-A remote's pointer is hidden until its first aim= or stick= (so it hovers nothing before that).
-Allow 0.1-0.3 s between an aim and a press: the IR is smoothed over a few frames.
+A remote's pointer is hidden until its first aim=, move= or raw= (it hovers nothing before).
+Give an aim 0.1-0.2 s before a press: the menu reads the remote once per frame.
 
-Calibration (menu pixels from IR stick values): CAL below, measured with frame dumps
-(Docs: .claude/skills/wiistation-diagnostics/references/unattended-run.md, "Wii Remote pointers").
+Calibration: CAL_* below, measured with frame dumps by pointer_calib.py --fit (procedure and
+numbers: .claude/skills/wiistation-diagnostics/references/unattended-run.md, "Wii Remote
+pointers").
 """
 import argparse
-import bisect
 import configparser
 import socket
 import struct
@@ -59,44 +64,47 @@ UID = 0x57535054  # 'WSPT'
 BUTTONS = {"A": "Cross", "B": "Circle", "1": "Square", "2": "Triangle", "MINUS": "L1", "PLUS": "R1",
            "HOME": "PS", "UP": "PadN", "DOWN": "PadS", "LEFT": "PadW", "RIGHT": "PadE"}
 
-# Calibration: (raw stick, libogc ir.x / ir.y at WPAD_SetVRes 640x480) measured points, piecewise
-# linear between them. ir.x is the menu x on a 4:3 screen; 16:9 menus use ir.x*848/640-104
-# (CursorManager.cpp pointerX). Filled in from the frame-dump measurement (see the docstring).
-CAL_X = [(-1.0, 0.0), (1.0, 640.0)]
-CAL_Y = [(-1.0, 0.0), (1.0, 480.0)]
+# The IR camera: Dolphin's IR passthrough (WiimoteEmu.cpp, GetPassthroughCameraPoints) puts the
+# camera's dots exactly where its inputs say (x*1023, y*767, rounded; size*15, 0 = no dot) and
+# keeps the remote level, so the pointer is a straight line of the dots' midpoint. The inputs
+# are this pad's accelerometer floats (Dolphin clamps every input at >= 0, so the pad's sticks,
+# -1..1, cannot carry them): dot 1 x = "Accel Right" (-x_g*9.80665), dot 2 x = "Accel Forward"
+# (z_g*9.80665), both y = "Accel Down" (y_g*9.80665), both sizes = R2 (0 hides the pointer).
+# RAW = (X, Y) is the dots' midpoint in camera units 0..1; the dots stand DOT_SEP apart.
+DOT_SEP = 0.15
+G = 9.80665
+DOT_SIZE = 128            # R2 byte: 128/255*15 = size 8
+
+# Calibration: libogc's ir.x/ir.y (WPAD_SetVRes 640x480) = A + B * raw, measured from frame dumps
+# (pointer_calib.py --fit). ir.x is the menu x on a 4:3 menu; 16:9 menus (ScreenMode 1, 2) draw
+# it at ir.x*848/640 - 104 (CursorManager.cpp pointerX).
+CAL_AX, CAL_BX = 902.43, -1166.67     # measured 2026-12-09 (9 points, residuals <= 0.4 px)
+CAL_AY, CAL_BY = -323.73, 874.44     # (model from libogc ir.c: 904 - 1169.1*X, -324.6 + 876.6*Y)
 
 
-def interp(table, v, inverse=False):
-    """Piecewise linear: stick -> ir (or ir -> stick with inverse); the end segments extend."""
-    pts = [(b, a) for a, b in table] if inverse else list(table)
-    xs = [p[0] for p in pts]
-    i = min(max(bisect.bisect_right(xs, v), 1), len(pts) - 1)
-    (x0, y0), (x1, y1) = pts[i - 1], pts[i]
-    return y0 + (y1 - y0) * (v - x0) / (x1 - x0)
+def raw_to_ir(x, y):
+    return CAL_AX + CAL_BX * x, CAL_AY + CAL_BY * y
+
+
+def ir_to_raw(irx, iry):
+    return (irx - CAL_AX) / CAL_BX, (iry - CAL_AY) / CAL_BY
 
 
 def menu_to_ir(x, y, screenmode=0):
-    """Menu pixel -> libogc ir.x/ir.y (vres 640x480). 16:9 menus: x = ir.x*848/640 - 104."""
+    """Menu pixel -> libogc ir.x/ir.y (vres 640x480)."""
     return ((x + 104) * 640 / 848 if screenmode else x), y
 
 
-def ir_to_stick(irx, iry):
-    return interp(CAL_X, irx, True), interp(CAL_Y, iry, True)
+def menu_to_raw(x, y, screenmode=0):
+    return ir_to_raw(*menu_to_ir(x, y, screenmode))
 
 
-def menu_to_stick(x, y, screenmode=0):
-    return ir_to_stick(*menu_to_ir(x, y, screenmode))
-
-
-# libogc's IR smoothing (wiiuse/ir.c apply_ir_smoothing): a move of 8 camera units or more leaves
-# the pointer exactly 8 units short of the target, along the move; a smaller one creeps in at 1/4
-# per report and stops within 2.5 units. 8 camera units are 8*640/560 = 9.14 ir pixels (4:3 IR
-# box 560x420 to vres 640x480, both axes). So an aim first goes OVERSHOOT past the target along
-# the move (the pointer lands on the target), then settles on the target itself (inside the dead
-# zone: it stays). After a hide (8+ reports without IR) the pointer snaps, so no overshoot.
-SMOOTH_PX = 8 * 640 / 560
-OVERSHOOT = SMOOTH_PX + 0.1
-SETTLE_S = 0.1
+# libogc's IR smoothing (wiiuse/ir.c apply_ir_smoothing) leaves a pointer that moved up to 8
+# camera units (8*640/560 = 9.1 ir pixels) short of where the remote points, along the move.
+# After 8 or more reports without IR (a hide) it snaps to the point exactly. So aim= hides the
+# pointer for SNAP_HIDE_S, then shows it on the target; move= turns the remote without a hide
+# (for a drag, and it is what aim= does while a button is held).
+SNAP_HIDE_S = 0.2
 
 
 # ---- step file ---------------------------------------------------------------------------------
@@ -133,7 +141,7 @@ def parse(path):
                 remote = int(w[7:])
                 if not 1 <= remote <= 4:
                     sys.exit(f"{where}: remote is 1..4")
-            elif low.startswith(("aim=", "stick=")):
+            elif low.startswith(("aim=", "move=", "raw=")):
                 key, _, val = w.partition("=")
                 try:
                     a, b = (float(v) for v in val.split(","))
@@ -165,15 +173,9 @@ def message(mtype, body):
     return raw[:8] + struct.pack("<I", zlib.crc32(raw) & 0xFFFFFFFF) + raw[12:]
 
 
-def axis(v):
-    """-1..1 to a DSU stick byte (128 = centre; Dolphin reads + as (b-128)/127, - as (b-128)/128)."""
-    v = max(-1.0, min(1.0, v))
-    return max(0, min(255, int(round(128 + v * (127 if v >= 0 else 128)))))
-
-
 class Remote:
     def __init__(self):
-        self.buttons, self.sx, self.sy, self.hidden = set(), 0.0, 0.0, True
+        self.buttons, self.raw, self.hidden = set(), (0.5, 0.5), True
         self.ir = None             # where the pointer is (ir pixels), None while hidden
         self.hidden_at = time.monotonic()
 
@@ -199,21 +201,22 @@ class Server:
     def pad_data(self, slot):
         with self.lock:
             r = self.remotes[slot]
-            b, sx, sy, hidden = set(r.buttons), r.sx, r.sy, r.hidden
+            b, (rx, ry), hidden = set(r.buttons), r.raw, r.hidden
         self.counter += 1
-        s1 = (0x01 if hidden else 0) | (0x10 if "PadN" in b else 0) | (0x20 if "PadE" in b else 0) | \
+        s1 = (0x10 if "PadN" in b else 0) | (0x20 if "PadE" in b else 0) | \
              (0x40 if "PadS" in b else 0) | (0x80 if "PadW" in b else 0)
         s2 = (0x04 if "L1" in b else 0) | (0x08 if "R1" in b else 0) | (0x10 if "Triangle" in b else 0) | \
              (0x20 if "Circle" in b else 0) | (0x40 if "Cross" in b else 0) | (0x80 if "Square" in b else 0)
         an = lambda n: 255 if n in b else 0  # noqa: E731
         body = self.port_info(slot)
         body += struct.pack("<BIBBBB", 1, self.counter, s1, s2, 1 if "PS" in b else 0, 0)
-        # sticks: left centred; right X = pointer right, right Y byte above 128 = "Right Y+" = IR up
-        body += struct.pack("<BBBB", 128, 128, axis(sx), axis(-sy))
+        body += struct.pack("<BBBB", 128, 128, 128, 128)       # sticks centred
         body += bytes([an("PadW"), an("PadS"), an("PadE"), an("PadN"), an("Square"), an("Cross"),
-                       an("Circle"), an("Triangle"), an("R1"), an("L1"), 0, 0])
+                       an("Circle"), an("Triangle"), an("R1"), an("L1"), 0 if hidden else DOT_SIZE, 0])
         body += bytes(12)
-        body += struct.pack("<Q6f", int(time.time() * 1e6), 0.0, 1.0, 0.0, 0.0, 0.0, 0.0)
+        # the IR dots (see DOT_SEP): Accel Right = -x_g*G, Accel Forward = z_g*G, Accel Down = y_g*G
+        body += struct.pack("<Q6f", int(time.time() * 1e6), -(rx - DOT_SEP / 2) / G, ry / G,
+                            (rx + DOT_SEP / 2) / G, 0.0, 0.0, 0.0)
         return message(0x100002, body)
 
     def _serve(self):
@@ -265,32 +268,28 @@ class Server:
 def apply(server, step, screenmode, log):
     t, remote, action, args = step
     r = server.remotes[remote - 1]
-    if action == "aim":
+    if action in ("aim", "move"):
         tx, ty = menu_to_ir(*args, screenmode)
-        note = ""
-        snap = r.hidden and time.monotonic() - r.hidden_at > 0.2
-        if not snap and r.ir is not None:
-            dx, dy = tx - r.ir[0], ty - r.ir[1]
-            d = (dx * dx + dy * dy) ** 0.5
-            if d > 0.5:
-                ox, oy = tx + dx / d * OVERSHOOT, ty + dy / d * OVERSHOOT
-                with server.lock:
-                    r.sx, r.sy = ir_to_stick(ox, oy)
-                    r.hidden = False
-                note = f"overshoot ir {ox:.1f},{oy:.1f}, "
-                time.sleep(SETTLE_S)
+        raw = ir_to_raw(tx, ty)
+        how = action
+        if action == "aim" and r.buttons:
+            how = "move (a button is held: no hide)"
+        elif action == "aim" and not (r.hidden and time.monotonic() - r.hidden_at >= SNAP_HIDE_S):
+            with server.lock:
+                if not r.hidden:
+                    r.hidden, r.hidden_at = True, time.monotonic()
+            time.sleep(max(0.0, SNAP_HIDE_S - (time.monotonic() - r.hidden_at)))
         with server.lock:
-            r.sx, r.sy = ir_to_stick(tx, ty)
+            r.raw = raw
             r.hidden, r.ir = False, (tx, ty)
-        note += f"ir {tx:.1f},{ty:.1f} stick {r.sx:+.3f},{r.sy:+.3f}" + (" (snap)" if snap else "")
-        log(f"t={t:7.2f} remote={remote} aim {args[0]:g},{args[1]:g} -> {note}")
+        log(f"t={t:7.2f} remote={remote} {how} {args[0]:g},{args[1]:g} -> ir {tx:.1f},{ty:.1f} raw {raw[0]:.4f},{raw[1]:.4f}")
         return
     with server.lock:
-        if action == "stick":
-            r.sx, r.sy = args
+        if action == "raw":
+            r.raw = args
             r.hidden = False
-            r.ir = (interp(CAL_X, args[0]), interp(CAL_Y, args[1]))
-            note = f"-> ir {r.ir[0]:.1f},{r.ir[1]:.1f} (approx.)"
+            r.ir = raw_to_ir(*args)
+            note = f"-> ir {r.ir[0]:.1f},{r.ir[1]:.1f}"
         elif action in ("press", "hold"):
             r.buttons.update(args[0])
             note = ""
@@ -356,8 +355,10 @@ def cmd_remotes(a):
 def cmd_plan(a):
     for t, remote, action, args in parse(a.steps):
         extra = ""
-        if action == "aim":
-            extra = " -> stick %+.3f,%+.3f" % menu_to_stick(*args, a.screenmode)
+        if action in ("aim", "move"):
+            extra = " -> raw %.4f,%.4f" % menu_to_raw(*args, a.screenmode)
+        elif action == "raw":
+            extra = " -> ir %.1f,%.1f" % raw_to_ir(*args)
         print(f"{t:7.2f} remote={remote} {action} {args if args is not None else ''}{extra}")
 
 
@@ -367,8 +368,11 @@ def remote_ini(slot):
             "Buttons/A = Cross\nButtons/B = Circle\nButtons/1 = Square\nButtons/2 = Triangle\n"
             "Buttons/- = L1\nButtons/+ = R1\nButtons/Home = PS\n"
             "D-Pad/Up = `Pad N`\nD-Pad/Down = `Pad S`\nD-Pad/Left = `Pad W`\nD-Pad/Right = `Pad E`\n"
-            "IR/Up = `Right Y+`\nIR/Down = `Right Y-`\nIR/Left = `Right X-`\nIR/Right = `Right X+`\n"
-            "IR/Hide = Share\n")
+            "IRPassthrough/Enabled = True\n"
+            "IRPassthrough/Object 1 X = `Accel Right`\nIRPassthrough/Object 1 Y = `Accel Down`\n"
+            "IRPassthrough/Object 1 Size = R2\n"
+            "IRPassthrough/Object 2 X = `Accel Forward`\nIRPassthrough/Object 2 Y = `Accel Down`\n"
+            "IRPassthrough/Object 2 Size = R2\n")
 
 
 def cmd_profile(a):

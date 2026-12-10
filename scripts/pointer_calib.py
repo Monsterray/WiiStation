@@ -14,11 +14,12 @@ top, so hotspot = (tip centre x - 0.9, tip top y + 2.1) in menu pixels, good to 
 
 Output: one line per stretch of frames where the hands stayed put (a plateau):
   frames A-B  hand1 x,y  [hand2 x,y ...]
-in order, so the stretches line up with the step file's aim/stick steps. With --steps and --log
-(the menu run's pointer.txt and <run>.pointer.log, in .runs/menu_NAME/), each aim/stick step is
+in order, so the stretches line up with the step file's aim/raw steps. With --steps and --log
+(the menu run's pointer.txt and <run>.pointer.log, in .runs/menu_NAME/), each aim/raw step is
 matched by wall clock instead: the frames written (file time) from 0.4 s after the step until
 the next step, and the line gives the step, the target and the hands' median position:
-  t  remote  aim X,Y | stick SX,SY   hands x,y [x,y]   (error dx,dy for an aim)
+  t  remote  aim X,Y | raw X,Y   hands x,y [x,y]   (error dx,dy for an aim)
+--fit then fits dsu_pointer.py's linear calibration (CAL_*) to the raw= steps.
 """
 import statistics
 import argparse
@@ -117,9 +118,9 @@ def by_step(a):
     sample = [load(p) for _, p in frames[::max(1, len(frames) // 80)]]
     bg = np.median(np.stack(sample), axis=0).astype(np.int16)
     ends = [s[0] for s in steps[1:]] + [steps[-1][0] + 1.0]
-    grid = {}
+    points = []
     for (t, remote, action, args), t_next in zip(steps, ends):
-        if action not in ("aim", "move", "stick") or t_next - t - a.settle < 0.1:
+        if action not in ("aim", "move", "raw") or t_next - t - a.settle < 0.1:
             continue
         lo, hi = epoch + t + a.settle, epoch + t_next - 0.05
         picked = [p for mt, k, p in times if lo <= mt <= hi][::2]
@@ -130,53 +131,32 @@ def by_step(a):
                  for i in range(n)] if found else []
         text = "  ".join(f"{x:.1f},{y:.1f}" for x, y in hands) or "none"
         err = ""
-        if action == "stick" and len(hands) == 1:
+        if action == "raw" and len(hands) == 1:
             x, y = hands[0]
-            grid[args] = ((x + 104) * 640 / 848 if a.screenmode else x, y)   # menu -> ir pixels
+            points.append((args, ((x + 104) * 640 / 848 if a.screenmode else x, y)))   # menu -> ir pixels
         if action in ("aim", "move") and hands:
             best = min(hands, key=lambda h: (h[0] - args[0]) ** 2 + (h[1] - args[1]) ** 2)
             err = f"   error {best[0] - args[0]:+.1f},{best[1] - args[1]:+.1f}"
         print(f"{t:7.2f}  remote={remote}  {action} {args[0]:g},{args[1]:g}   frames {len(picked)}  hands {text}{err}")
-    if a.write_cal:
-        write_cal(grid, a.write_cal)
+    if a.fit:
+        fit(points)
     return 0
 
 
-def fill(vals):
-    """Missing entries (None) of one row or column, extended linearly from the nearest two."""
-    known = [i for i, v in enumerate(vals) if v is not None]
-    if len(known) < 2:
-        return None
-    out = list(vals)
-    for i, v in enumerate(vals):
-        if v is None:
-            near = sorted(known, key=lambda k: abs(k - i))[:2]
-            (i0, i1) = sorted(near)
-            out[i] = vals[i0] + (vals[i1] - vals[i0]) * (i - i0) / (i1 - i0)
+def fit(points):
+    """Least squares ir = A + B * raw per axis, from the raw= steps' single hands; prints the
+    CAL_* lines for dsu_pointer.py and each point's residual."""
+    if len(points) < 2:
+        sys.exit("--fit needs 2+ raw= steps that each showed one hand")
+    out = []
+    for n, name in ((0, "X"), (1, "Y")):
+        r = np.array([p[0][n] for p in points])
+        v = np.array([p[1][n] for p in points])
+        b, a = np.polyfit(r, v, 1)
+        out.append((a, b))
+        print(f"CAL_A{name}, CAL_B{name} = {a:.2f}, {b:.2f}   (residuals " +
+              " ".join(f"{e:+.1f}" for e in v - (a + b * r)) + ")")
     return out
-
-
-def write_cal(grid, path):
-    """The stick grid's ir positions as dsu_pointer_cal.json; off-screen points are extended
-    from their row (or column) neighbours."""
-    import json
-    xs = sorted({k[0] for k in grid}) if grid else []
-    ys = sorted({k[1] for k in grid}) if grid else []
-    if len(xs) < 2 or len(ys) < 2:
-        sys.exit("--write-cal needs a stick= grid (2+ values on each axis)")
-    out = {"sx": xs, "sy": ys}
-    for n, key in ((0, "irx"), (1, "iry")):
-        rows = [[grid[(x, y)][n] if (x, y) in grid else None for x in xs] for y in ys]
-        filled = [fill(r) for r in rows]
-        for j, r in enumerate(filled):    # a row with too few points: from the columns
-            if r is None:
-                filled[j] = [fill([rr[i] if rr else None for rr in filled])[j] for i in range(len(xs))]
-        out[key] = [[round(v, 2) for v in r] for r in filled]
-    out["measured"] = len(grid)
-    with open(path, "w", newline="\n") as f:
-        json.dump(out, f, indent=None)
-        f.write("\n")
-    print(f"{path}: {len(xs)}x{len(ys)} grid, {len(grid)} points measured")
 
 
 def main():
@@ -189,7 +169,7 @@ def main():
     ap.add_argument("--steps")
     ap.add_argument("--log")
     ap.add_argument("--screenmode", type=int, default=0)
-    ap.add_argument("--write-cal", help="write the stick grid's measurement as dsu_pointer_cal.json")
+    ap.add_argument("--fit", action="store_true", help="fit dsu_pointer.py's CAL_* to the raw= steps")
     ap.add_argument("--settle", type=float, default=0.4, help="seconds after a step before its frames count")
     a = ap.parse_args()
     if a.steps:
