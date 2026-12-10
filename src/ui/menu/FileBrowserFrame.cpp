@@ -449,22 +449,23 @@ static bool fbTrack(int *y0, int *y1)
 }
 
 /* The scroll thumb is the explorer's one framework-drag item (Input::stepDrags): A alone on it picks it up, and it
- * follows that remote until A is let go. grab: where on the thumb each remote took it. */
+ * follows that hand until A is let go. The hand keeps where on the thumb it was taken (dy). */
 enum { FB_DRAG_THUMB = 0 };
-static int fbThumbGrab[4];
 
-static int fbThumbAt(int chan, unsigned buttons, int px, int py)
+static bool fbThumbAt(unsigned buttons, int px, int py, MarkHand &take)
 {
 	int y0, y1;
 	if (buttons != menu::Input::PTR_A || !fbTrack(&y0, &y1))
-		return -1;
+		return false;
 	if (px < (int)STD_SCROLL_X || px >= (int)(STD_SCROLL_X + STD_SCROLL_W) || py < y0 || py >= y1)
-		return -1;
+		return false;
 	const eng::Thumb th = eng::scrollThumb(FB_LIST, y0, y1);
 	if (!th.live || py < th.y || py >= th.y + th.h)
-		return -1;
-	fbThumbGrab[chan & 3] = py - th.y;
-	return FB_DRAG_THUMB;
+		return false;
+	take.kind = MARK_HAND_ITEM;
+	take.item = FB_DRAG_THUMB;
+	take.dy = (short)(th.y - py);
+	return true;
 }
 
 /* The pointer (Input's pointer events): each remote's A press on a letter, or in the track beside the thumb, at that
@@ -498,12 +499,13 @@ static void fbPointerInput(const menu::Input &in)
 			menu::Focus::getInstance().clearPrimaryFocus();
 		}
 	}
-	/* the thumb follows its remote (not on the frame it was taken: the press is that frame's) */
-	for (int ch = 0; ch < 4; ch++)
+	/* the thumb follows its hand (not on the frame it was taken: the press is that frame's) */
+	for (int s = 0; s < menu::Input::HANDS; s++)
 	{
-		if (in.dragItem(ch) != FB_DRAG_THUMB || in.dragTaken(ch))
+		const MarkHand &h = in.hand(s);
+		if (h.kind != MARK_HAND_ITEM || h.item != FB_DRAG_THUMB || h.fresh)
 			continue;
-		const int top = eng::scrollDragPage(FB_LIST, y0, y1, (int)in.pointer(ch).y - fbThumbGrab[ch]) * FB_LIST.slots;
+		const int top = eng::scrollDragPage(FB_LIST, y0, y1, (int)h.y + h.dy) * FB_LIST.slots;
 		if (top != FB_LIST.top)
 		{
 			FB_LIST.top = top;
@@ -957,9 +959,9 @@ void FileBrowserFrame::input(const menu::Input &in)
 	fbPointerInput(in);
 }
 
-int FileBrowserFrame::dragAt(int chan, unsigned buttons, float x, float y)
+bool FileBrowserFrame::dragAt(int chan, unsigned buttons, float x, float y, MarkHand &take)
 {
-	return isVisible() ? fbThumbAt(chan, buttons, (int)x, (int)y) : -1;
+	return isVisible() && fbThumbAt(buttons, (int)x, (int)y, take);
 }
 
 void FileBrowserFrame::drawChildren(menu::Graphics &gfx)

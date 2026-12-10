@@ -49,10 +49,9 @@ Input::Input()
 	keyStale = false;
 	dragClear = false;
 	memset(bWait, 0, sizeof bWait);
+	memset(hands, 0, sizeof hands);	/* MARK_HAND_EMPTY */
 	for (int i = 0; i < 4; i++)
-		hand[i] = -1;
-	memset(dragHold, 0, sizeof dragHold);
-	dragNew = 0;
+		handSlot[i] = mark_hand_slot(0, i);
 	dragFrame = NULL;
 	vertHeld = 0;
 	aimedBits = 0;
@@ -337,11 +336,16 @@ void Input::fillPointers()
 #endif
 }
 
-/* Each remote's seat. Again after the auto-assignment, which can move a remote to another seat in the frame. */
+/* Each remote's seat. Again after the auto-assignment, which can move a remote to another seat in the frame: a hand
+ * that carries something goes with its remote to that seat's hand (mark_hands_reseat). */
 void Input::fillSeats()
 {
 	for (int i = 0; i < 4; i++)
+	{
 		ptr[i].seat = pad_menu_seat(MARK_WII, i, ptr[i].label);
+		handSlot[i] = mark_hand_slot(ptr[i].seat, i);
+	}
+	mark_hands_reseat(hands, handSlot);
 }
 
 void Input::assignControllers()
@@ -455,19 +459,20 @@ void Input::clearPointerPresses()
  * steps (Gui::draw). frame: the focused frame. */
 void Input::stepDrags(Frame *frame)
 {
-	dragNew = 0;
 	const bool clear = dragClear;
 	dragClear = false;
+	for (int s = 0; s < MARK_HANDS; s++)
+		hands[s].fresh = 0;
 	if (clear || frame != dragFrame)
-	{	/* a page change: every drag goes back where it came from */
-		for (int ch = 0; ch < 4; ch++)
+	{	/* a page change: every hand puts its item back where it came from */
+		for (int s = 0; s < MARK_HANDS; s++)
 		{
-			if (hand[ch] < 0)
+			if (hands[s].kind == MARK_HAND_EMPTY)
 				continue;
-			const int item = hand[ch];
-			hand[ch] = -1;
+			const MarkHand h = hands[s];
+			hands[s].kind = MARK_HAND_EMPTY;
 			if (dragFrame)
-				dragFrame->dragEnd(ch, item, ptr[ch].x, ptr[ch].y, true);
+				dragFrame->dragEnd(h, true);
 		}
 		dragFrame = frame;
 		if (clear)
@@ -478,29 +483,45 @@ void Input::stepDrags(Frame *frame)
 	for (int ch = 0; ch < 4; ch++)
 	{
 		const Pointer &p = ptr[ch];
-		int ab, under = -1, item;
-		if (hand[ch] >= 0)
-			ab = (p.held & dragHold[ch]) == dragHold[ch];
+		const int full = mark_hand_of(hands, ch);
+		const int slot = full >= 0 ? full : handSlot[ch];
+		MarkHand take;
+		memset(&take, 0, sizeof take);	/* MARK_HAND_EMPTY: nothing picked up */
+		int ab;
+		if (full >= 0)
+		{	/* carrying: the hand follows its pointer while the buttons that took the item stay held */
+			MarkHand &h = hands[full];
+			if (p.aimed)
+			{
+				h.x = p.x;
+				h.y = p.y;
+			}
+			ab = (p.held & h.hold) == h.hold;
+		}
 		else
 		{
 			const unsigned b = p.aimed ? mark_drag_buttons(p.held, p.down) : 0;
 			ab = b != 0;
 			if (b)
 			{
-				under = frame->dragAt(ch, b, p.x, p.y);
-				dragHold[ch] = (u8)b;
+				take.chan = (s8)ch;
+				take.hold = (u8)b;
+				take.x = p.x;
+				take.y = p.y;
+				if (!frame->dragAt(ch, b, p.x, p.y, take))
+					take.kind = MARK_HAND_EMPTY;
 			}
 		}
-		const int r = mark_drag_step(hand, ch, p.aimed, ab, under, &item);
+		MarkHand out;
+		const int r = mark_hand_step(hands, slot, p.aimed, ab, &take, &out);
 		if (r == MARK_DRAG_TAKE)
 		{
-			dragNew |= 1u << ch;
 #ifdef PERF_PROF   /* scripts/menu_back_real.py players_b: a drag began */
-			SysPrintf("PD drag chan=%d item=%d hold=%d\n", ch, item, dragHold[ch]);
+			SysPrintf("PD drag chan=%d item=%d hold=%d\n", ch, out.item, out.hold);
 #endif
 		}
 		else if (r == MARK_DRAG_DROP || r == MARK_DRAG_LOST)
-			frame->dragEnd(ch, item, p.x, p.y, r == MARK_DRAG_LOST);
+			frame->dragEnd(out, r == MARK_DRAG_LOST);
 	}
 }
 

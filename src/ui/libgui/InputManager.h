@@ -22,6 +22,7 @@
 #define INPUTMANAGER_H
 
 #include "GuiTypes.h"
+#include "FocusMarks.h"
 
 /* A scripted menu press with no pad button of its own: the in-game menu combination (menukeys M) */
 #define MENU_SCRIPT_COMBO	0x8000
@@ -119,17 +120,21 @@ public:
 	/* The owner's pointer moved (mark_pointer_moved) or pressed A or B this frame */
 	bool ownerActive() const { return ownerChan >= 0 && (activeBits & (1u << ownerChan)); }
 
-	/* The framework drag (input rework step 5, FocusMarks.h mark_drag_buttons / mark_drag_step): one drag per remote, on
+	/* The framework drag (input rework step 5, FocusMarks.h mark_drag_buttons / mark_hand_step): one drag per remote, on
 	 * the focused frame. When a remote's A and B go down together (A+B), or its A goes down alone, Gui::draw's
 	 * stepDrags asks the frame what its pointer picks up with them (Frame::dragAt); the item then follows that remote
 	 * until one of those buttons is let go (Frame::dragEnd at its pointer), or is lost (put back) when the remote leaves
 	 * the screen or the page changes. Two remotes can drag at once, never the same item. A pointer B that goes down
 	 * alone waits for an A on every page (mark_pointer_wait): a B that turns into A+B is no Back. */
 	void stepDrags(Frame *frame);
-	/* The item in remote chan's hand (Frame::dragAt's number), -1 none */
-	int dragItem(int chan) const { return hand[chan & 3]; }
-	/* Remote chan picked its item up this frame (its pointer has not moved it yet) */
-	bool dragTaken(int chan) const { return (dragNew >> (chan & 3)) & 1u; }
+	/* The hands (input rework step 6, FocusMarks.h MarkHand): what each player's pointer hand holds, keyed by seat
+	 * (mark_hand_slot: player 1..8 is hand 0..7, a remote with no seat its own after them), and where. stepDrags is
+	 * their only writer; the cursor draws each hand from them (mark_hand_fist) and the pages read them (the carried
+	 * Miis, the explorer's thumb). Nobody keeps a copy. */
+	enum { HANDS = MARK_HANDS };
+	const MarkHand& hand(int slot) const { return hands[slot < 0 || slot >= MARK_HANDS ? 0 : slot]; }
+	/* The hand remote chan carries something in, NULL when it carries nothing */
+	const MarkHand* handOf(int chan) const { const int s = mark_hand_of(hands, chan); return s >= 0 ? &hands[s] : NULL; }
 	static Input& getInstance()
 	{
 		static Input obj;
@@ -155,9 +160,8 @@ private:
 	bool ptrClear;			/* clearInputData / clearPointerPresses: no pointer press until a remote is aimed again */
 	bool dragClear;			/* a clear since this frame's events: stepDrags drops every drag and starts none */
 	unsigned char bWait[4];		/* each remote's B waiting for an A (mark_pointer_wait) */
-	int hand[4];			/* each remote's dragged item, -1 none (mark_drag_step) */
-	u8 dragHold[4];			/* the buttons that keep it: PTR_A, or PTR_A | PTR_B */
-	unsigned dragNew;		/* bit n: remote n took its item this frame */
+	MarkHand hands[MARK_HANDS];	/* what each seat's hand holds (mark_hand_step), keyed by mark_hand_slot */
+	int handSlot[4];		/* each remote's hand when it picks something up (mark_hand_slot of its seat, fillSeats) */
 	Frame *dragFrame;		/* the frame the drags are on */
 	int vertHeld;
 	unsigned aimedBits;

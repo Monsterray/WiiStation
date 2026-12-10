@@ -219,41 +219,89 @@ int main(void)
 	CHECK(mark_drag_buttons(1, 1) == 1);		/* A's own press: the thumb */
 	CHECK(mark_drag_buttons(1, 0) == 0 && mark_drag_buttons(2, 2) == 0 && mark_drag_buttons(0, 0) == 0);
 
-	/* Two remotes drag at once, through both rules: remote 1 B then A on Mii 5, remote 2 A then B on Mii 7 */
+	/* The hands are keyed by seat: player 1..8 fills hand 0..7, a remote with no seat its own after them */
+	CHECK(mark_hand_slot(1, 3) == 0 && mark_hand_slot(8, 0) == 7 && mark_hand_slot(5, 2) == 4);
+	CHECK(mark_hand_slot(0, 0) == 8 && mark_hand_slot(0, 3) == 11 && mark_hand_slot(9, 1) == 9 && MARK_HANDS == 12);
+
+	/* Two remotes drag at once, through both rules: remote 1 (seat 1) B then A on Mii 5, remote 2 (seat 2) A then B on
+	 * Mii 7 */
 	{
-		int hand[4] = { -1, -1, -1, -1 }, item;
+		MarkHand h[MARK_HANDS], out;
+		for (int i = 0; i < MARK_HANDS; i++)
+			h[i].kind = MARK_HAND_EMPTY;
+		const MarkHand none = { MARK_HAND_EMPTY, 0, 0, 0, 0, 0, 0, 0, 0 };
+		const MarkHand mii5 = { MARK_HAND_MII, 3, 0, 0, 5, -30, -30, 100, 200 };
+		const MarkHand mii7 = { MARK_HAND_MII, 3, 0, 1, 7, -30, -30, 300, 200 };
 		unsigned char w[4] = { 0, 0, 0, 0 };
 		CHECK(mark_pointer_wait(mark_pointer_press(2, 2), 2, 1, &w[0]) == 0);		/* r1 B: waits */
-		CHECK(mark_drag_step(hand, 0, 1, mark_drag_buttons(2, 2) != 0, -1, &item) == MARK_DRAG_NONE);
+		CHECK(mark_hand_step(h, 0, 1, mark_drag_buttons(2, 2) != 0, &none, &out) == MARK_DRAG_NONE);
 		CHECK(mark_pointer_press(1, 1) == 1);						/* r2 A: a Select (as before) */
-		CHECK(mark_drag_step(hand, 1, 1, mark_drag_buttons(1, 1) == 3, -1, &item) == MARK_DRAG_NONE);	/* not an A item */
+		CHECK(mark_hand_step(h, 1, 1, mark_drag_buttons(1, 1) == 3, &mii7, &out) == MARK_DRAG_NONE);	/* not an A item */
 		CHECK(mark_pointer_wait(mark_pointer_press(3, 1), 3, 1, &w[0]) == 0 && w[0] == 0);	/* r1 A joins: no Back */
-		CHECK(mark_drag_buttons(3, 1) == 3 && mark_drag_step(hand, 0, 1, 1, 5, &item) == MARK_DRAG_TAKE && hand[0] == 5);
+		CHECK(mark_drag_buttons(3, 1) == 3 && mark_hand_step(h, 0, 1, 1, &mii5, &out) == MARK_DRAG_TAKE);
+		CHECK(h[0].kind == MARK_HAND_MII && h[0].item == 5 && h[0].fresh && out.item == 5 && mark_hand_fist(&h[0]));
 		CHECK(mark_pointer_press(3, 2) == 0);						/* r2 B with A held: no Back */
-		CHECK(mark_drag_buttons(3, 2) == 3 && mark_drag_step(hand, 1, 1, 1, 7, &item) == MARK_DRAG_TAKE && hand[1] == 7);
-		CHECK(mark_drag_step(hand, 0, 1, 1, -1, &item) == MARK_DRAG_NONE && mark_drag_step(hand, 1, 1, 1, -1, &item) == MARK_DRAG_NONE);
-		CHECK(mark_drag_step(hand, 1, 1, 0, -1, &item) == MARK_DRAG_DROP && item == 7 && hand[0] == 5);	/* r2 lets go first */
-		CHECK(mark_drag_step(hand, 0, 1, 0, -1, &item) == MARK_DRAG_DROP && item == 5);
+		CHECK(mark_drag_buttons(3, 2) == 3 && mark_hand_step(h, 1, 1, 1, &mii7, &out) == MARK_DRAG_TAKE && h[1].item == 7);
+		CHECK(mark_hand_of(h, 0) == 0 && mark_hand_of(h, 1) == 1 && mark_hand_of(h, 2) == -1);
+		CHECK(mark_hand_step(h, 0, 1, 1, NULL, &out) == MARK_DRAG_NONE && mark_hand_step(h, 1, 1, 1, NULL, &out) == MARK_DRAG_NONE);
+		CHECK(mark_hand_step(h, 1, 1, 0, NULL, &out) == MARK_DRAG_DROP && out.item == 7 && out.chan == 1);	/* r2 lets go first */
+		CHECK(h[1].kind == MARK_HAND_EMPTY && h[0].item == 5 && !mark_hand_fist(&h[1]));
+		CHECK(mark_hand_step(h, 0, 1, 0, NULL, &out) == MARK_DRAG_DROP && out.item == 5 && out.x == 100);
 		CHECK(mark_pointer_wait(0, 0, 1, &w[0]) == 0);					/* letting go after a drag: no Back */
 	}
 
-	/* The drag step, one per remote, at the same time (A+B held on a Mii; let go drops it) */
+	/* The drag step, one per hand, at the same time (A+B held on a Mii; let go drops it) */
 	{
-		int hand[4] = { -1, -1, -1, -1 }, mii = 99;
-		CHECK(mark_drag_step(hand, 0, 1, 0, 5, &mii) == MARK_DRAG_NONE && mii == -1);	/* A+B not held */
-		CHECK(mark_drag_step(hand, 0, 1, 1, -1, &mii) == MARK_DRAG_NONE);		/* held over nothing */
-		CHECK(mark_drag_step(hand, 0, 0, 1, 5, &mii) == MARK_DRAG_NONE);		/* not aimed */
-		CHECK(mark_drag_step(hand, 0, 1, 1, 5, &mii) == MARK_DRAG_TAKE && mii == 5 && hand[0] == 5);
-		CHECK(mark_drag_step(hand, 1, 1, 1, 5, &mii) == MARK_DRAG_NONE && hand[1] == -1);	/* player 2 cannot take player 1's Mii */
-		CHECK(mark_drag_step(hand, 1, 1, 1, 7, &mii) == MARK_DRAG_TAKE && hand[1] == 7);	/* ...but its own, at the same time */
-		CHECK(mark_drag_step(hand, 0, 1, 1, 7, &mii) == MARK_DRAG_NONE && hand[0] == 5);	/* still holding: no swap */
-		CHECK(mark_drag_step(hand, 1, 1, 0, 7, &mii) == MARK_DRAG_DROP && mii == 7 && hand[1] == -1);	/* player 2 lets go */
-		CHECK(hand[0] == 5);								/* player 1 still holds theirs */
-		CHECK(mark_drag_step(hand, 0, 0, 1, -1, &mii) == MARK_DRAG_LOST && mii == 5 && hand[0] == -1);	/* off screen: back */
-		CHECK(mark_drag_step(hand, 2, 1, 1, 5, &mii) == MARK_DRAG_TAKE && hand[2] == 5);	/* free again: anyone takes it */
-		CHECK(mark_drag_step(hand, 3, 1, 1, 9, &mii) == MARK_DRAG_TAKE);
-		CHECK(mark_drag_step(hand, 3, 1, 0, -1, &mii) == MARK_DRAG_DROP && mii == 9);
-		CHECK(mark_drag_step(hand, 4, 1, 1, 1, &mii) == MARK_DRAG_NONE && mark_drag_step(hand, -1, 1, 1, 1, &mii) == MARK_DRAG_NONE);
+		MarkHand h[MARK_HANDS], out;
+		for (int i = 0; i < MARK_HANDS; i++)
+			h[i].kind = MARK_HAND_EMPTY;
+		MarkHand t = { MARK_HAND_MII, 3, 0, 0, 5, 0, 0, 0, 0 };
+		CHECK(mark_hand_step(h, 0, 1, 0, &t, &out) == MARK_DRAG_NONE && out.kind == MARK_HAND_EMPTY);	/* A+B not held */
+		CHECK(mark_hand_step(h, 0, 1, 1, NULL, &out) == MARK_DRAG_NONE);		/* held over nothing */
+		CHECK(mark_hand_step(h, 0, 0, 1, &t, &out) == MARK_DRAG_NONE);			/* not aimed */
+		CHECK(mark_hand_step(h, 0, 1, 1, &t, &out) == MARK_DRAG_TAKE && h[0].item == 5);
+		t.chan = 1;
+		CHECK(mark_hand_step(h, 1, 1, 1, &t, &out) == MARK_DRAG_NONE && h[1].kind == MARK_HAND_EMPTY);	/* player 2 cannot take player 1's Mii */
+		t.item = 7;
+		CHECK(mark_hand_step(h, 1, 1, 1, &t, &out) == MARK_DRAG_TAKE && h[1].item == 7);	/* ...but its own, at the same time */
+		CHECK(mark_hand_step(h, 0, 1, 1, &t, &out) == MARK_DRAG_NONE && h[0].item == 5);	/* still holding: no swap */
+		CHECK(mark_hand_step(h, 1, 1, 0, NULL, &out) == MARK_DRAG_DROP && out.item == 7 && h[1].kind == MARK_HAND_EMPTY);
+		CHECK(h[0].item == 5);								/* player 1 still holds theirs */
+		CHECK(mark_hand_step(h, 0, 0, 1, NULL, &out) == MARK_DRAG_LOST && out.item == 5 && h[0].kind == MARK_HAND_EMPTY);
+		t.item = 5;
+		t.chan = 2;
+		CHECK(mark_hand_step(h, 2, 1, 1, &t, &out) == MARK_DRAG_TAKE && h[2].item == 5);	/* free again: anyone takes it */
+		/* an item of another kind with the same number is another thing: the explorer's thumb 5 is no Mii 5 */
+		MarkHand thumb = { MARK_HAND_ITEM, 1, 0, 3, 5, 0, -4, 0, 0 };
+		CHECK(mark_hand_step(h, 11, 1, 1, &thumb, &out) == MARK_DRAG_TAKE && !mark_hand_fist(&h[11]));	/* A alone: no fist */
+		CHECK(mark_hand_step(h, 11, 1, 0, NULL, &out) == MARK_DRAG_DROP && out.dy == -4);
+		CHECK(mark_hand_step(h, MARK_HANDS, 1, 1, &t, &out) == MARK_DRAG_NONE && mark_hand_step(h, -1, 1, 1, &t, &out) == MARK_DRAG_NONE);
+		CHECK(!mark_hand_fist(NULL));
+	}
+
+	/* A remote moved to another seat while it carries (the auto-assignment): the hand goes with it */
+	{
+		MarkHand h[MARK_HANDS], out;
+		for (int i = 0; i < MARK_HANDS; i++)
+			h[i].kind = MARK_HAND_EMPTY;
+		const MarkHand a = { MARK_HAND_MII, 3, 0, 0, 5, 0, 0, 0, 0 }, b = { MARK_HAND_MII, 3, 0, 1, 7, 0, 0, 0, 0 };
+		CHECK(mark_hand_step(h, mark_hand_slot(1, 0), 1, 1, &a, &out) == MARK_DRAG_TAKE);
+		CHECK(mark_hand_step(h, mark_hand_slot(0, 1), 1, 1, &b, &out) == MARK_DRAG_TAKE && h[9].item == 7);
+		{	/* the two swap: remote 1 has no seat now, remote 2 is player 1 */
+			const int slot[4] = { mark_hand_slot(0, 0), mark_hand_slot(1, 1), mark_hand_slot(0, 2), mark_hand_slot(0, 3) };
+			mark_hands_reseat(h, slot);
+		}
+		CHECK(h[8].item == 5 && h[8].chan == 0 && h[0].item == 7 && h[0].chan == 1 && h[9].kind == MARK_HAND_EMPTY);
+		CHECK(mark_hand_of(h, 0) == 8 && mark_hand_of(h, 1) == 0);
+		{	/* a slot taken all the same (never in practice): the remote's own */
+			const int slot[4] = { 0, 0, 10, 11 };
+			mark_hands_reseat(h, slot);
+		}
+		CHECK(mark_hand_of(h, 0) >= 0 && mark_hand_of(h, 1) >= 0 && mark_hand_of(h, 0) != mark_hand_of(h, 1));
+		int full = 0;
+		for (int i = 0; i < MARK_HANDS; i++)
+			full += h[i].kind != MARK_HAND_EMPTY;
+		CHECK(full == 2);								/* nothing lost on the way */
 	}
 
 	printf("focus_marks: %d checks, %d failed\n", checks, failed);

@@ -20,9 +20,9 @@ public:
 	void activateSubmenu(int submenu);
 	void drawChildren(menu::Graphics& gfx);
 	void turn(int dir);		/* the board's page of Miis */
-	void input(const menu::Input &in);	/* the board: the pointer's hover, where each remote's drag is */
-	int dragAt(int chan, unsigned buttons, float x, float y);	/* A+B on a Mii picks it up (the framework drag) */
-	void dragEnd(int chan, int item, float x, float y, bool lost);	/* dropped on a seat, Edit, a Co-Op card or the strip */
+	void input(const menu::Input &in);	/* the board: the pointer's hover */
+	bool dragAt(int chan, unsigned buttons, float x, float y, MarkHand &take);	/* A+B on a Mii picks it up (the framework drag) */
+	void dragEnd(const MarkHand &h, bool lost);	/* dropped on a seat, Edit, a Co-Op card or the strip */
 
 private:
 	PlayersBoard *board;

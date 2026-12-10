@@ -732,9 +732,9 @@ void pa_to_gx(const uint8_t *rgba, int w, int h, uint8_t *out)
 
 /* ---- which hand, and where it hangs ---------------------------------------------------------- */
 
-int pa_pose_for(int a_held, int b_held)
+int pa_pose_for(int fist)
 {
-	return a_held && b_held ? PA_GRAB : PA_POINT;
+	return fist ? PA_GRAB : PA_POINT;
 }
 
 void pa_anchor(const PaArt *art, int *hx, int *hy)

@@ -72,9 +72,10 @@ void pa_font_free(PaFont *font);
  * glyphs, sized and placed like the Wii Menu's player numbers. */
 void pa_label(const PaFont *font, const PaPose *pose, const char *text, int r, int g, int b, uint8_t *rgba);
 
-/* The hand to draw: the fist while A and B are both held (a drag: the Players page picks up a Mii with them), else
- * the pointing hand, also while only A or only B is held (a click). The open hand is never used. */
-int pa_pose_for(int a_held, int b_held);
+/* The hand to draw: the fist while the hand holds something it took with A+B (fist: FocusMarks.h mark_hand_fist, a
+ * Players Mii being carried), else the pointing hand, also for a click and for A+B over nothing. The open hand is
+ * never used. */
+int pa_pose_for(int fist);
 /* The canvas pixel that sits on the screen point, the same for every pose (the pointing hand's
  * fingertip), so the pointer does not jump when the pose changes. */
 void pa_anchor(const PaArt *art, int *hx, int *hy);

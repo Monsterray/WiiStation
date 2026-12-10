@@ -1,8 +1,8 @@
 /* FocusMarks.h - the pure part of the menu's input: the player colors and the seat arithmetic the
  * pointers show (every aimed remote's hand in its seat color with its seat number, Cursor::drawCursor;
  * the corner tiles per controller are gone since 2026-12-09), the one focus (shown after a page change,
- * a key's first press), Turn, which remote owns the hover, a pointer's presses (B waits for an A+B) and the
- * framework drag, one per remote. No libogc in
+ * a key's first press), Turn, which remote owns the hover, a pointer's presses (B waits for an A+B), the
+ * framework drag, one per remote, and the hands it fills, keyed by seat. No libogc in
  * here, so a host test can run it (C and C++). The seat lookup is pad_menu_seat (PlugPAD.c).
  *
  * Player number = the seat's place in seat order 1A,1B,1C,1D,2A,2B,2C,2D, where a port that is
@@ -248,29 +248,95 @@ static inline unsigned mark_drag_buttons(unsigned held, unsigned down)
 	return 0;
 }
 
-/* One remote's drag, one frame. hand[4]: the item in each remote's hand (-1 none). ch: this remote; aimed: its pointer
- * is on screen; ab: in hand, the drag's buttons are all still held; not in hand, they went down together this frame
- * (mark_drag_buttons); under: the item its pointer is over that they pick up (-1 none). An item in another remote's
- * hand cannot be taken, so two players never hold one Mii. *mii: the item taken, dropped or lost. Returns
- * MARK_DRAG_NONE, MARK_DRAG_TAKE (picked up), MARK_DRAG_DROP (let go: the caller puts it where the pointer is) or
- * MARK_DRAG_LOST (the pointer left the screen: the item goes back). */
-enum { MARK_DRAG_NONE = 0, MARK_DRAG_TAKE, MARK_DRAG_DROP, MARK_DRAG_LOST };
-static inline int mark_drag_step(int hand[4], int ch, int aimed, int ab, int under, int *mii)
+/* The hands (input rework step 6): the one model of what each player's pointer hand holds, keyed by seat. The framework
+ * drag (Input::stepDrags) is its only writer; the cursor draws each hand from it (the fist: mark_hand_fist) and the
+ * pages read it (the Players board draws each carried Mii at its hand, the explorer's scroll thumb follows its hand).
+ * Nobody keeps a copy. A remote with no seat has a hand of its own after the eight seats' (mark_hand_slot), so it can
+ * carry too. */
+enum { MARK_HAND_EMPTY = 0, MARK_HAND_MII, MARK_HAND_ITEM };
+#define MARK_SEATS 8
+#define MARK_HANDS (MARK_SEATS + 4)	/* seats 1..8, then one per remote with no seat */
+
+typedef struct MarkHand {
+	unsigned char kind;	/* MARK_HAND_EMPTY, MARK_HAND_MII (a Players Mii), MARK_HAND_ITEM (a scroll thumb, anything else) */
+	unsigned char hold;	/* the buttons that keep it (1 A, 2 B): 1 for an item of A alone, 3 for A+B */
+	unsigned char fresh;	/* taken this frame: its pointer has not moved it yet */
+	signed char chan;	/* the remote whose pointer carries it */
+	short item;		/* the page's own number for it (Frame::dragAt): a Mii's index, the explorer's thumb */
+	short dx, dy;		/* where the pointer took it: the item's origin less the pointer (menu units) */
+	float x, y;		/* where that pointer is now (menu coordinates; when it left the screen, where it last was) */
+} MarkHand;
+
+/* The hand a remote fills: its seat's (player 1..8), or with no seat (0) the remote's own */
+static inline int mark_hand_slot(int seat, int chan)
 {
-	*mii = -1;
-	if (ch < 0 || ch > 3)
+	return seat >= 1 && seat <= MARK_SEATS ? seat - 1 : MARK_SEATS + (chan & 3);
+}
+
+/* The hand that remote chan carries in, -1 none (a remote fills at most one) */
+static inline int mark_hand_of(const MarkHand h[MARK_HANDS], int chan)
+{
+	for (int i = 0; i < MARK_HANDS; i++)
+		if (h[i].kind != MARK_HAND_EMPTY && h[i].chan == chan)
+			return i;
+	return -1;
+}
+
+/* The hand art's fist (PointerArt pa_pose_for): the hand holds something it took with A+B (a Players Mii). An empty
+ * hand, a click, A+B over nothing and an item of A alone (the explorer's thumb) keep the pointing hand. */
+static inline int mark_hand_fist(const MarkHand *h)
+{
+	return h && h->kind != MARK_HAND_EMPTY && h->hold == 3u;
+}
+
+/* The seats changed (the auto-assignment can move a remote to another seat): each full hand moves with its remote to
+ * that remote's slot now (slot[4]: mark_hand_slot of each remote's seat). A seat is one controller's, so two remotes
+ * never share a slot; if a slot is taken all the same, the hand goes to its remote's own slot (no seat). */
+static inline void mark_hands_reseat(MarkHand h[MARK_HANDS], const int slot[4])
+{
+	MarkHand t[MARK_HANDS];
+	for (int i = 0; i < MARK_HANDS; i++)
+		t[i].kind = MARK_HAND_EMPTY;
+	for (int i = 0; i < MARK_HANDS; i++) {
+		if (h[i].kind == MARK_HAND_EMPTY)
+			continue;
+		const int ch = h[i].chan & 3;
+		int s = slot[ch];
+		if (s < 0 || s >= MARK_HANDS || t[s].kind != MARK_HAND_EMPTY)
+			s = MARK_SEATS + ch;
+		t[s] = h[i];
+	}
+	for (int i = 0; i < MARK_HANDS; i++)
+		h[i] = t[i];
+}
+
+/* One remote's drag, one frame, on the hands. slot: the hand it fills (mark_hand_of while it carries, else
+ * mark_hand_slot); aimed: its pointer is on screen; ab: carrying, the hand's hold buttons are all still held; not
+ * carrying, its drag buttons went down together this frame (mark_drag_buttons); take: what its pointer picks up with
+ * them (Frame::dragAt, with chan, hold and the pointer set by the caller; kind MARK_HAND_EMPTY or NULL: nothing). An
+ * item in another hand cannot be taken, so two players never hold one Mii. *out: the hand taken, dropped or lost (kind
+ * MARK_HAND_EMPTY on MARK_DRAG_NONE). Returns MARK_DRAG_NONE, MARK_DRAG_TAKE (picked up; fresh), MARK_DRAG_DROP (let
+ * go: the caller puts it where the pointer is) or MARK_DRAG_LOST (the pointer left the screen: the item goes back). */
+enum { MARK_DRAG_NONE = 0, MARK_DRAG_TAKE, MARK_DRAG_DROP, MARK_DRAG_LOST };
+static inline int mark_hand_step(MarkHand h[MARK_HANDS], int slot, int aimed, int ab, const MarkHand *take, MarkHand *out)
+{
+	out->kind = MARK_HAND_EMPTY;
+	if (slot < 0 || slot >= MARK_HANDS)
 		return MARK_DRAG_NONE;
-	if (hand[ch] >= 0 && (!aimed || !ab)) {
-		*mii = hand[ch];
-		hand[ch] = -1;
+	MarkHand *m = &h[slot];
+	if (m->kind != MARK_HAND_EMPTY && (!aimed || !ab)) {
+		*out = *m;
+		m->kind = MARK_HAND_EMPTY;
 		return aimed ? MARK_DRAG_DROP : MARK_DRAG_LOST;
 	}
-	if (hand[ch] >= 0 || !aimed || !ab || under < 0)
+	if (m->kind != MARK_HAND_EMPTY || !aimed || !ab || !take || take->kind == MARK_HAND_EMPTY)
 		return MARK_DRAG_NONE;
-	for (int i = 0; i < 4; i++)
-		if (i != ch && hand[i] == under)
+	for (int i = 0; i < MARK_HANDS; i++)
+		if (i != slot && h[i].kind == take->kind && h[i].item == take->item)
 			return MARK_DRAG_NONE;
-	hand[ch] = *mii = under;
+	*m = *take;
+	m->fresh = 1;
+	*out = *m;
 	return MARK_DRAG_TAKE;
 }
 

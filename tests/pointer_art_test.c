@@ -273,13 +273,10 @@ static void check_art(const PaArt *art, int menu)
 {
 	CHECK(art->menu == menu);
 	CHECK(art->scale > 0.5f && art->scale < 1.5f);
-	/* the hand: the finger always, the fist only while A and B are both held (a drag), never the open hand; a click
-	 * (A or B alone) does not change it */
-	CHECK(pa_pose_for(0, 0) == PA_POINT && pa_pose_for(1, 1) == PA_GRAB);
-	CHECK(pa_pose_for(1, 0) == PA_POINT && pa_pose_for(0, 1) == PA_POINT);
-	for (int a = 0; a < 2; a++)
-		for (int b = 0; b < 2; b++)
-			CHECK(pa_pose_for(a, b) != PA_OPEN);
+	/* the hand: the finger always, the fist only while it carries something taken with A+B (mark_hand_fist), never
+	 * the open hand */
+	CHECK(pa_pose_for(0) == PA_POINT && pa_pose_for(1) == PA_GRAB);
+	CHECK(pa_pose_for(0) != PA_OPEN && pa_pose_for(1) != PA_OPEN);
 	/* one hotspot for every pose: the fingertip's, so the pointer does not move on a click */
 	{
 		int hx = -1, hy = -1;
