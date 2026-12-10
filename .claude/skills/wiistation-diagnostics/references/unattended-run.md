@@ -194,6 +194,63 @@ blue picture under Dolphin with `EfbSync` on, so the Wii's blue shots were not r
 decodes a Dolphin `.dtm` (8-byte pad polls interleaved with Wiimote records, 2 polls per VI)
 into autoinput lines; find the offset once from the first Start press.
 
+## Wii Remote pointers (`wsx.sh menu --pointer STEPS`, 2026-12-09)
+
+Scripted IR pointers for Wii Remotes 1-4 in menu runs, with no keyboard, mouse or window focus.
+`scripts/dsu_pointer.py` is a DSU (cemuhook) server with one pad per remote; `wsx.sh menu` starts
+it per run on a free UDP port, turns on only the remotes the step file names, and kills it after.
+
+    wsx.sh menu NAME --dol DOL --pointer scripts/pointer/main_settings.txt --secs 26 [--set ScreenMode=1]
+    python scripts/dsu_pointer.py plan STEPS [--screenmode 1]     # what each step sends, no Dolphin
+
+`--input FILE` (GC pad keys) and `--pad` work beside it. The server log is
+`.runs/menu_NAME/<run>.pointer.log`: one line per step with the wall time, and the `epoch` line
+(the step clock starts when Dolphin first asks for pad data, about 6 s into the run).
+
+**Step file** (`scripts/pointer/*.txt`): `TIME [remote=N] ACTION ...`, TIME in seconds after
+Dolphin connects or `+S` after the previous line. Actions: `aim=X,Y` (menu pixels, 0..640 x
+0..480; 16:9 menus -104..744), `move=X,Y`, `press A [S]`, `hold A+B`, `release [B]`, `hide`,
+`show`, `raw=X,Y` (calibration). Buttons: A B 1 2 Minus Plus Home Up Down Left Right, joined with
+`+`. The menu is up about 14 s after connect on the debug DOL: start at 16-17 s. Aim 0.1-0.2 s
+before a press.
+
+**How it aims.** Each remote's `IRPassthrough` group is on (Dolphin `WiimoteEmu.cpp`,
+`GetPassthroughCameraPoints`): the camera sees exactly the two dots the pad sends, and the remote
+stays level. Dot x comes from the pad's `Accel Right` and `Accel Forward` floats, y from
+`Accel Down`, size from R2 (0 = no dots = pointer off the screen). Sticks cannot carry it:
+Dolphin clamps every input at >= 0. libogc's ir = A + B * raw is linear (`CAL_*` in
+dsu_pointer.py): measured A,B = 902.43,-1166.67 (x) and -323.73,874.44 (y), 9 points, residuals
+<= 0.4 px. Aim error on a 3x3 grid of aims: <= 1.1 menu px in 4:3 and in 16:9 (ScreenMode=1:
+menu x = ir.x*848/640-104, CursorManager.cpp `pointerX`). The old stick-driven IR (Dolphin turns
+the remote) was off by up to 8 px with x and y coupled: do not go back to it.
+
+**Snap and smoothing.** libogc smooths the pointer (wiiuse ir.c, 8 camera units = 9.1 px): after
+a jump it stops up to 9 px short along the move. After 8 or more reports with no dots it snaps
+exactly. So `aim=` hides the pointer 0.2 s and shows it on the target; `move=` turns the remote
+with no hide (drags, hover paths); `aim=` while a button is held becomes a `move=` (a drag must
+not drop the pointer).
+
+**Calibration** (only if libogc's IR code or the dot model changes): a step file of `hide` /
+`raw=X,Y` pairs 1.2 s apart (X 0.3-0.7, Y 0.4-0.7 are on screen), run it with `KEEP_FRAMES=1`,
+then `python scripts/pointer_calib.py .runs/menu_NAME_a --steps .runs/menu_NAME/pointer.txt
+--log .runs/menu_NAME/menu_NAME_a.pointer.log --fit` prints the `CAL_*` lines. Without `--fit`
+the same command checks an aim file (`error dx,dy` per aim; `--screenmode 1` for 16:9).
+pointer_calib.py finds hands as blobs that differ from the run's median frame, so the hand must
+move during the run.
+
+**Traps.**
+- Two remotes connected at once (both `Source = 1`): neither has a pointer (no hand; A acts as
+  a pad press), even with the second unbound. Each remote alone works. Issue #31; until it is
+  understood, `scripts/pointer/two_remotes.txt` shows the fault, not two hands.
+- The menu's hand is the fist while A is held (`PointerArt.h`, `pa_pose_for`). A+B is the
+  Players page's drag of a Mii coin (`PlayersFrame.cpp`, `readPointer`): `scripts/pointer/drag.txt`
+  picks up the first coin, carries it to port 1's seat in `move=` steps and lets go (the Mii
+  sits there). Proof frames: `.runs/shots/dsu-pointer/`.
+- `KEEP_FRAMES=1` keeps every frame (~0.3 GB per 1000 frames): copy the frames you need to
+  `.runs/shots/`, then delete `.runs/menu_*_a/frames`.
+- Main menu buttons (menu px): x 316-513; Load ISO y 37-87, Current ISO 97-147, Settings
+  157-207, Players 217-267, Credits 277-327, Quit 337-387, Play Game 397-447.
+
 ## Keeping a run as a baseline
 
 Runs worth comparing against later go into the baselines store with `scripts/baseline_add.py <run dir>
