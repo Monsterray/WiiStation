@@ -302,37 +302,68 @@ int main(void)
 
 	/* The hands are keyed by seat: player 1..8 fills hand 0..7, a remote with no seat its own after them */
 	CHECK(mark_hand_slot(1, 3) == 0 && mark_hand_slot(8, 0) == 7 && mark_hand_slot(5, 2) == 4);
-	CHECK(mark_hand_slot(0, 0) == 8 && mark_hand_slot(0, 3) == 11 && mark_hand_slot(9, 1) == 9 && MARK_HANDS == 13);
-	/* A key controller's pick goes into its seat's hand too (Q13); with no seat, or past 8, into the one they share */
-	CHECK(mark_key_hand_slot(1) == 0 && mark_key_hand_slot(8) == 7 && mark_key_hand_slot(0) == MARK_HAND_KEYS);
-	CHECK(mark_key_hand_slot(9) == MARK_HAND_KEYS && MARK_HAND_KEYS == 12);
+	CHECK(mark_hand_slot(0, 0) == 8 && mark_hand_slot(0, 3) == 11 && mark_hand_slot(9, 1) == 9);
+	/* Then one pick hand per controller (Q18: by controller, not by seat): source s (Input::SRC_* + channel) picks into
+	 * MARK_HAND_KEYS + s, whatever its seat; no two controllers share one, none is a pointer's */
+	CHECK(MARK_HAND_KEYS == 12 && MARK_KEY_HANDS == 17 && MARK_HANDS == 29);
+	CHECK(mark_key_hand_slot(0) == 12 && mark_key_hand_slot(4) == 16 && mark_key_hand_slot(16) == 28);
+	CHECK(mark_key_hand_slot(-1) == -1 && mark_key_hand_slot(MARK_KEY_HANDS) == -1);
+	for (int s = 0; s < MARK_KEY_HANDS; s++) {
+		const int k = mark_key_hand_slot(s);
+		CHECK(k >= MARK_HAND_KEYS && k < MARK_HANDS && mark_key_hand_source(k) == s);
+		for (int t = 0; t < s; t++)
+			CHECK(mark_key_hand_slot(t) != k);
+	}
+	for (int i = 0; i < MARK_HAND_KEYS; i++)
+		CHECK(mark_key_hand_source(i) == -1);					/* the pointer hands */
+	CHECK(mark_key_hand_source(-1) == -1 && mark_key_hand_source(MARK_HANDS) == -1);
 
-	/* A pad picks a Mii into its seat's hand (Q13): one Mii per hand, never one another hand holds; a pointer cannot take
-	 * it, and the seat's remote carries in its own hand meanwhile; the pick stays with the seat when the seats change */
+	/* Each controller picks a Mii into its own hand (Q13, Q18): GameCube pads 1 and 2 (sources 0, 1), seated or not, and
+	 * two Co-Op remotes on one port (sources 4, 5) each hold one at once. One Mii per hand, never one another hand
+	 * holds; a pointer cannot take a pick, and a remote's pointer carries in its seat's hand meanwhile; the picks stay
+	 * with their controllers when the seats change */
 	{
+		enum { PAD1 = 0, PAD2 = 1, PAD3 = 2, WII1 = 4, WII2 = 5 };
+		const int p1 = mark_key_hand_slot(PAD1), p2 = mark_key_hand_slot(PAD2), p3 = mark_key_hand_slot(PAD3);
+		const int w1 = mark_key_hand_slot(WII1), w2 = mark_key_hand_slot(WII2);
 		MarkHand h[MARK_HANDS], out;
 		memset(h, 0, sizeof h);
-		CHECK(mark_hand_key_take(h, 0, MARK_HAND_MII, 5) == 1);
-		CHECK(h[0].kind == MARK_HAND_MII && h[0].item == 5 && h[0].chan == -1 && h[0].hold == 0 && !mark_hand_fist(&h[0]));
-		CHECK(mark_hand_key_take(h, 0, MARK_HAND_MII, 6) == 0 && h[0].item == 5);	/* its hand is full */
-		CHECK(mark_hand_key_take(h, 1, MARK_HAND_MII, 5) == 0 && h[1].kind == MARK_HAND_EMPTY);	/* player 1 holds it */
-		CHECK(mark_hand_key_take(h, MARK_HANDS, MARK_HAND_MII, 6) == 0 && mark_hand_key_take(h, 1, MARK_HAND_EMPTY, 6) == 0);
-		CHECK(mark_hand_of(h, -1) == -1 && mark_hand_of(h, 0) == -1);		/* no remote carries it */
+		CHECK(mark_hand_key_take(h, p1, MARK_HAND_MII, 5) == 1);
+		CHECK(h[p1].kind == MARK_HAND_MII && h[p1].item == 5 && h[p1].chan == -1 && h[p1].hold == 0 && !mark_hand_fist(&h[p1]));
+		CHECK(mark_hand_key_take(h, p1, MARK_HAND_MII, 6) == 0 && h[p1].item == 5);	/* its hand is full */
+		CHECK(mark_hand_key_take(h, p2, MARK_HAND_MII, 5) == 0 && h[p2].kind == MARK_HAND_EMPTY);	/* pad 1 holds it */
+		CHECK(mark_hand_key_take(h, p2, MARK_HAND_MII, 6) == 1);			/* pad 2's own pick, at the same time */
+		CHECK(mark_hand_key_take(h, w1, MARK_HAND_MII, 8) == 1 && mark_hand_key_take(h, w2, MARK_HAND_MII, 9) == 1);
+		CHECK(mark_hand_key_take(h, w2, MARK_HAND_MII, 6) == 0 && h[w2].item == 9);	/* full, and pad 2 holds 6 */
+		/* every pick is marked, whichever controller pressed last: the holder of each */
+		CHECK(mark_key_holder(h, MARK_HAND_MII, 5) == PAD1 && mark_key_holder(h, MARK_HAND_MII, 6) == PAD2);
+		CHECK(mark_key_holder(h, MARK_HAND_MII, 8) == WII1 && mark_key_holder(h, MARK_HAND_MII, 9) == WII2);
+		CHECK(mark_key_holder(h, MARK_HAND_MII, 7) == -1 && mark_key_holder(h, MARK_HAND_ITEM, 5) == -1);
+		CHECK(mark_key_holder(h, MARK_HAND_EMPTY, 0) == -1);
+		/* not a pick hand, not a hand, nothing to take */
+		CHECK(mark_hand_key_take(h, 0, MARK_HAND_MII, 7) == 0 && mark_hand_key_take(h, MARK_HAND_KEYS - 1, MARK_HAND_MII, 7) == 0);
+		CHECK(mark_hand_key_take(h, MARK_HANDS, MARK_HAND_MII, 7) == 0 && mark_hand_key_take(h, -1, MARK_HAND_MII, 7) == 0);
+		CHECK(mark_hand_key_take(h, p3, MARK_HAND_EMPTY, 7) == 0 && h[p3].kind == MARK_HAND_EMPTY);
+		CHECK(mark_hand_of(h, -1) == -1 && mark_hand_of(h, 0) == -1);		/* no remote carries a pick */
 		const MarkHand mii5 = { MARK_HAND_MII, 3, 0, 0, 5, -30, -30, 100, 200 };
 		const MarkHand mii7 = { MARK_HAND_MII, 3, 0, 0, 7, -30, -30, 100, 200 };
-		CHECK(drag_frame(h, 1, 2, 1, 3, 3, &mii5, &out) == MARK_DRAG_NONE);		/* player 2's pointer: the pad's Mii */
-		CHECK(mark_hand_for(h, 1, 0) == MARK_SEATS + 0);				/* player 1's remote: its own hand */
-		CHECK(drag_frame(h, 0, 1, 1, 3, 3, &mii7, &out) == MARK_DRAG_TAKE && mark_hand_of(h, 0) == MARK_SEATS + 0);
-		CHECK(drag_frame(h, 0, 1, 1, 0, 0, NULL, &out) == MARK_DRAG_DROP && out.item == 7 && h[0].item == 5);
-		CHECK(drag_frame(h, 0, 1, 0, 0, 0, NULL, &out) == MARK_DRAG_NONE && h[0].item == 5);	/* pointed away: kept */
+		CHECK(drag_frame(h, 1, 2, 1, 3, 3, &mii5, &out) == MARK_DRAG_NONE);		/* player 2's pointer: pad 1's Mii */
+		CHECK(mark_hand_for(h, 1, 0) == 0);						/* player 1's remote: its seat's hand */
+		CHECK(drag_frame(h, 0, 1, 1, 3, 3, &mii7, &out) == MARK_DRAG_TAKE && mark_hand_of(h, 0) == 0);
+		CHECK(mark_key_holder(h, MARK_HAND_MII, 7) == -1);				/* a pointer's carry is no pick */
+		CHECK(mark_hand_key_take(h, p3, MARK_HAND_MII, 7) == 0);			/* nor can a pad take it */
+		CHECK(drag_frame(h, 0, 1, 1, 0, 0, NULL, &out) == MARK_DRAG_DROP && out.item == 7 && h[w1].item == 8);
+		CHECK(drag_frame(h, 0, 1, 0, 0, 0, NULL, &out) == MARK_DRAG_NONE && h[w1].item == 8);	/* pointed away: kept */
 		CHECK(drag_frame(h, 2, 3, 1, 3, 3, &mii7, &out) == MARK_DRAG_TAKE && mark_hand_of(h, 2) == 2);
-		{	/* the remote of player 3 becomes player 1: the pad's pick stays player 1's, the remote's own hand takes its Mii */
+		{	/* the remote of player 3 becomes player 1: the picks stay with their controllers, the carry moves */
 			const int slot[4] = { mark_hand_slot(0, 0), mark_hand_slot(0, 1), mark_hand_slot(1, 2), mark_hand_slot(0, 3) };
 			mark_hands_reseat(h, slot);
 		}
-		CHECK(h[0].item == 5 && h[0].chan == -1 && mark_hand_of(h, 2) == MARK_SEATS + 2 && h[2].kind == MARK_HAND_EMPTY);
-		h[0].kind = MARK_HAND_EMPTY;							/* seated or put back (Input::keyDrop) */
-		CHECK(mark_hand_key_take(h, 1, MARK_HAND_MII, 5) == 1);			/* free again: anyone takes it */
+		CHECK(mark_hand_of(h, 2) == 0 && h[2].kind == MARK_HAND_EMPTY && h[0].item == 7);
+		CHECK(h[p1].item == 5 && h[p2].item == 6 && h[w1].item == 8 && h[w2].item == 9 && h[p1].chan == -1);
+		h[p1].kind = MARK_HAND_EMPTY;						/* seated or put back (Input::keyDrop) */
+		CHECK(mark_key_holder(h, MARK_HAND_MII, 5) == -1);
+		CHECK(mark_hand_key_take(h, p3, MARK_HAND_MII, 5) == 1 && mark_key_holder(h, MARK_HAND_MII, 5) == PAD3);	/* free again */
 	}
 
 	/* Two remotes drag at once, through both rules: remote 1 (seat 1) B then A on Mii 5, remote 2 (seat 2) A then B on

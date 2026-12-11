@@ -168,21 +168,23 @@ public:
 	void stepDrags(Frame *frame);
 	/* The hands (input rework step 6, FocusMarks.h MarkHand): what each player's pointer hand holds, keyed by seat
 	 * (mark_hand_slot: player 1..8 is hand 0..7, a remote with no seat or a player past 8 its own after them; a Co-Op
-	 * player has a seat of its own, pad_menu_seat), and where. stepDrags is
-	 * their only writer; the cursor draws each hand from them (mark_hand_fist) and the pages read them (the carried
+	 * player has a seat of its own, pad_menu_seat), and where; after them each controller's pick hand (keyTake). stepDrags
+	 * is the pointer hands' only writer; the cursor draws each hand from them (mark_hand_fist) and the pages read them (the carried
 	 * Miis, the explorer's thumb). Nobody keeps a copy. */
 	enum { HANDS = MARK_HANDS };
 	const MarkHand& hand(int slot) const { return hands[slot < 0 || slot >= MARK_HANDS ? 0 : slot]; }
 	/* The hand remote chan carries something in, NULL when it carries nothing */
 	const MarkHand* handOf(int chan) const { const int s = mark_hand_of(hands, chan); return s >= 0 ? &hands[s] : NULL; }
-	/* A key controller's hand (Q13): what a controller (source, Input::SRC_* + channel; Focus::actionSource of a key
-	 * press) picked with its keys, in its seat's hand (mark_key_hand_slot; chan -1, no pointer). The page that picks
-	 * writes it: keyTake puts item there (false: that hand holds something, or another hand holds item: mark_hand_key_take),
-	 * keyDrop empties it (seated or put back). keyHand: what it holds, NULL nothing. A page change empties them
-	 * (stepDrags). */
+	/* A controller's pick hand (Q13, Q18): what a controller (source, Input::SRC_* + channel; Focus::actionSource of a
+	 * key press) picked with its keys, in its own hand (mark_key_hand_slot: one per controller, whatever its seat; chan
+	 * -1, no pointer). The page that picks writes it: keyTake puts item there (false: that hand holds something, or
+	 * another hand holds item: mark_hand_key_take), keyDrop empties it (seated or put back). keyHand: what it holds,
+	 * NULL nothing. keyHolder: the controller holding item of kind, -1 none (mark_key_holder; seatOf names it). A page
+	 * change empties them (stepDrags). */
 	const MarkHand* keyHand(int source) const;
 	bool keyTake(int source, int kind, int item);
 	void keyDrop(int source);
+	int keyHolder(int kind, int item) const;
 	static Input& getInstance()
 	{
 		static Input obj;
@@ -211,7 +213,8 @@ private:
 	bool ptrClear;			/* clearInputData / clearPointerPresses: no pointer press until a remote is aimed again */
 	bool dragClear;			/* a clear since this frame's events: stepDrags drops every drag and starts none */
 	unsigned char bWait[4];		/* each remote's B waiting for an A (mark_pointer_wait) */
-	MarkHand hands[MARK_HANDS];	/* what each seat's hand holds (mark_hand_step), keyed by mark_hand_slot */
+	MarkHand hands[MARK_HANDS];	/* what each seat's pointer hand holds (mark_hand_step, keyed by mark_hand_slot), then
+					 * each controller's pick hand (keyTake, mark_key_hand_slot) */
 	int handSlot[4];		/* each remote's hand when it picks something up (mark_hand_slot of its seat, fillSeats) */
 	Frame *dragFrame;		/* the frame the drags are on */
 	int vertHeld;

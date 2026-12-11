@@ -439,29 +439,34 @@ How the menu reads its controllers now. The pure rules are in `src/ui/libgui/Foc
   The item follows that remote until one of those buttons is let go (`Frame::dragEnd` at the pointer), or goes back
   when the remote leaves the screen or the page changes (`Frame::dragEnd` with lost). Two remotes can drag at once,
   never the same item. Users: the Players Miis (A+B) and the explorer's scroll thumb (A alone).
-- **Hands, per seat** (`MarkHand`, `Input::hand` / `Input::handOf`). What each player's hand holds, keyed by seat
-  (`mark_hand_slot`: players 1..8 are hands 0..7; a remote with no seat, or a player past 8, has its own hand after
-  them). `mark_hand_for` picks the hand a remote steps: the one it carries in, else its seat's, else its own when
-  another remote fills that seat's hand. Two writers: `stepDrags` for the pointers, and a page for what a controller
-  picked with its keys (`Input::keyTake` / `keyDrop`, `mark_hand_key_take`; Q13 below); the cursor and the pages read
-  it, and nobody keeps a copy. When the auto-assignment moves a remote to another seat, its full hand moves with it
-  (`mark_hands_reseat`); a key pick stays with its seat. The hand shows the fist only while it carries something taken with A+B (`mark_hand_fist`);
+- **Hands: pointer hands per seat, pick hands per controller** (`MarkHand`, `Input::hand` / `Input::handOf` /
+  `Input::keyHand`). A pointer's hand is keyed by seat (`mark_hand_slot`: players 1..8 are hands 0..7; a remote with
+  no seat, or a player past 8, has its own hand after them); `stepDrags` is its only writer. `mark_hand_for` picks the
+  hand a remote steps: the one it carries in, else its seat's, else its own when another remote fills that seat's
+  hand. After them each controller has a pick hand of its own (Q18, Monty 2026-12-10: "It should be by controller I'm
+  thinking"; `mark_key_hand_slot`: one per source, `Input::SRC_*` + channel, 17 in all), which a page fills with what
+  that controller picked with its keys (`Input::keyTake` / `keyDrop`, `mark_hand_key_take`; Q13 below). Every GameCube
+  pad, Wii Remote (with its Classic), Wii U Pro, USB pad and the GamePad has its own, seated or not, so two Co-Op
+  remotes on one port or two pads with no seat never share one. The cursor and the pages read the hands, and nobody
+  keeps a copy. When the auto-assignment moves a remote to another seat, its full pointer hand moves with it
+  (`mark_hands_reseat`); a pick hand stays with its controller. The hand shows the fist only while it carries something taken with A+B (`mark_hand_fist`);
   with `PointerFist` = 1 (System > Advanced > Input, "A+B Fist"; Q12, off by default) also while A and B are held over
   nothing (`mark_hand_fist_shown`).
 - **Seats, numbers and labels** (`pad_menu_seat`, `PlugPAD.c`). A seat's player number is its place in seat order:
   port 1's seats, then port 2's (`mark_places`, `mark_player`). A plain port is one seat ("1", "2"), a multitap four
   ("1A".."2D"), a Co-Op port one per player ("P1".."P8", `mark_coop_label`). So with three Co-Op players on port 1,
-  port 2 is player 4. Each seat has its own number, color (`mark_color`; players 9..16 reuse 1..8's) and hand, so
-  two controllers never share a hand. A controller with no seat is gray with "-".
+  port 2 is player 4. Each seat has its own number, color (`mark_color`; players 9..16 reuse 1..8's) and pointer
+  hand, so two controllers never share a pointer hand. A controller with no seat is gray with "-".
 - **The Players picker** (Q13, Monty 2026-12-10: "tie it to the picker and make pointers only be able to use A+B so it's
-  less confusing"). A Mii a pad picks with A goes into that pad's seat's hand (`mark_key_hand_slot`: player 1..8's, the
-  key controllers with no seat share one; chan -1, no pointer), not a board state of its own: only that seat's
-  controller seats it (A on a card) or puts it back (B), and a Mii in any hand cannot be picked or dragged by another.
-  A pointer picks and carries only with A+B (the framework drag); its A alone presses the Official button and opens a
-  Co-Op card, and a drop on a Co-Op card opens it with the Mii back on the strip. What the board draws for a pad's pick:
-  the Mii of the key controller that pressed last on the board, in the focused card's well (or the Edit slot) at 140 of
-  255 as before, and every picked coin bright in the strip (a seated coin is dimmed otherwise). A page change empties
-  the key hands; the first remote aimed after a change drops only the pointers' drags.
+  less confusing"). A Mii a pad picks with A goes into that pad's own pick hand (Q18: `mark_key_hand_slot`, one per
+  controller; chan -1, no pointer), not a board state of its own: only that controller seats it (A on a card) or puts
+  it back (B), and a Mii in any hand cannot be picked or dragged by another. Each controller holds one pick, all at
+  once. A pointer picks and carries only with A+B (the framework drag); its A alone presses the Official button and
+  opens a Co-Op card, and a drop on a Co-Op card opens it with the Mii back on the strip. What the board draws for the
+  picks: every picked coin stays bright in the strip while it is held, whichever controller pressed last (a seated coin
+  is dimmed otherwise; `mark_key_holder` / `Input::keyHolder` names the controller holding it, for a label later), and
+  the Mii of the controller that pressed last also previews in the focused card's well (or the Edit slot) at 140 of
+  255. A page change empties the pick hands; the first remote aimed after a change drops only the pointers' drags.
 
 ## Part 2. The framework plan as built (2026-10-09 .. 2026-11-03)
 

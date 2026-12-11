@@ -274,17 +274,20 @@ static inline unsigned mark_drag_buttons(unsigned held, unsigned down)
 	return 0;
 }
 
-/* The hands (input rework step 6): the one model of what each player's hand holds, keyed by seat. Two writers: the
- * framework drag (Input::stepDrags) for a pointer's A+B or A, and a page for what a controller picked with its keys
+/* The hands (input rework step 6): the one model of what each hand holds. Two kinds, two writers: a pointer's hand,
+ * keyed by seat, which the framework drag (Input::stepDrags) fills for a pointer's A+B or A; and a controller's pick
+ * hand, keyed by the controller itself (Q18), which a page fills with what that controller picked with its keys
  * (Input::keyTake / keyDrop, mark_hand_key_take: the Players Miis a pad picks, Q13). The cursor draws each pointer hand
- * from it (the fist: mark_hand_fist) and the pages read it (the Players board draws each carried Mii at its hand and a
- * pad's at the focus, the explorer's scroll thumb follows its hand). Nobody keeps a copy. A remote with no seat (or a
- * player past 8) has a hand of its own after the eight seats' (mark_hand_slot), so it can carry too; the key
- * controllers with no seat share one (mark_key_hand_slot). */
+ * from it (the fist: mark_hand_fist) and the pages read it (the Players board draws each carried Mii at its hand and
+ * marks every picked one, the explorer's scroll thumb follows its hand). Nobody keeps a copy. A remote with no seat (or
+ * a player past 8) has a pointer hand of its own after the eight seats' (mark_hand_slot), so it can carry too. */
 enum { MARK_HAND_EMPTY = 0, MARK_HAND_MII, MARK_HAND_ITEM };
 #define MARK_SEATS 8
-#define MARK_HAND_KEYS (MARK_SEATS + 4)	/* the key controllers' with no seat or a player past 8 */
-#define MARK_HANDS (MARK_SEATS + 5)	/* players 1..8, one per remote with no seat or a player past 8, MARK_HAND_KEYS */
+#define MARK_KEY_HANDS 17	/* one pick hand per controller the menu reads (Input::NUM_SRC: 4 GameCube pads, 4 Wii
+				 * Remotes, 4 Wii U Pros, 4 USB pads, the GamePad) */
+#define MARK_HAND_KEYS (MARK_SEATS + 4)	/* the first pick hand: controller (source) s picks into MARK_HAND_KEYS + s */
+#define MARK_HANDS (MARK_HAND_KEYS + MARK_KEY_HANDS)	/* players 1..8's pointer hands, one per remote with no seat or
+							 * a player past 8, then one pick hand per controller */
 
 typedef struct MarkHand {
 	unsigned char kind;	/* MARK_HAND_EMPTY, MARK_HAND_MII (a Players Mii), MARK_HAND_ITEM (a scroll thumb, anything else) */
@@ -302,11 +305,30 @@ static inline int mark_hand_slot(int seat, int chan)
 	return seat >= 1 && seat <= MARK_SEATS ? seat - 1 : MARK_SEATS + (chan & 3);
 }
 
-/* The hand a key controller (a pad, a remote pointed away) fills with its keys: its seat's, as its pointer would, or
- * with no seat (0) or a player past 8 the one the key controllers with no seat share */
-static inline int mark_key_hand_slot(int seat)
+/* The pick hand a controller (source: Input::SRC_* + channel; a pad, a remote pointed away, a Classic on its remote)
+ * fills with its keys: its own, whatever its seat (Q18, Monty 2026-12-10: "It should be by controller"). No two
+ * controllers share one: two pads with no seat, or two Co-Op remotes on one port, each hold their own pick. -1: no
+ * such controller. */
+static inline int mark_key_hand_slot(int source)
 {
-	return seat >= 1 && seat <= MARK_SEATS ? seat - 1 : MARK_HAND_KEYS;
+	return source >= 0 && source < MARK_KEY_HANDS ? MARK_HAND_KEYS + source : -1;
+}
+
+/* The controller (source) whose pick hand slot is, -1 a pointer hand or none: who holds a picked item (a label can
+ * name it: Input::seatOf) */
+static inline int mark_key_hand_source(int slot)
+{
+	return slot >= MARK_HAND_KEYS && slot < MARK_HANDS ? slot - MARK_HAND_KEYS : -1;
+}
+
+/* The controller (source) that holds item of kind in its pick hand, -1 none: every picked item stays marked, whichever
+ * controller pressed last (Q18) */
+static inline int mark_key_holder(const MarkHand h[MARK_HANDS], int kind, int item)
+{
+	for (int i = MARK_HAND_KEYS; i < MARK_HANDS; i++)
+		if (kind != MARK_HAND_EMPTY && h[i].kind == kind && h[i].item == item)
+			return i - MARK_HAND_KEYS;
+	return -1;
 }
 
 /* The hand that remote chan (0..3) carries in with its pointer, -1 none (a remote fills at most one) */
@@ -318,13 +340,13 @@ static inline int mark_hand_of(const MarkHand h[MARK_HANDS], int chan)
 	return -1;
 }
 
-/* A key controller picks item up (Q13: a Players Mii a pad picks with A goes into that pad's seat's hand, slot:
- * mark_key_hand_slot): only into an empty hand, and never an item another hand holds, so two players never hold one Mii.
- * The hand has no pointer (chan -1, hold 0): the page draws it at the focus. 1 taken, 0 not. Putting it back or seating
- * it empties the hand (Input::keyDrop). */
+/* A controller picks item up with its keys (Q13: a Players Mii a pad picks with A; slot: its own pick hand,
+ * mark_key_hand_slot, Q18): only into its empty pick hand, and never an item another hand holds (a pointer's or another
+ * controller's), so two players never hold one Mii. The hand has no pointer (chan -1, hold 0): the page shows it at the
+ * focus. 1 taken, 0 not. Putting it back or seating it empties the hand (Input::keyDrop). */
 static inline int mark_hand_key_take(MarkHand h[MARK_HANDS], int slot, int kind, int item)
 {
-	if (slot < 0 || slot >= MARK_HANDS || kind == MARK_HAND_EMPTY || h[slot].kind != MARK_HAND_EMPTY)
+	if (mark_key_hand_source(slot) < 0 || kind == MARK_HAND_EMPTY || h[slot].kind != MARK_HAND_EMPTY)
 		return 0;
 	for (int i = 0; i < MARK_HANDS; i++)
 		if (h[i].kind == kind && h[i].item == item)
@@ -373,9 +395,8 @@ static inline int mark_hand_fist_shown(const MarkHand *h, unsigned held, int fis
 
 /* The seats changed (the auto-assignment can move a remote to another seat): each full hand moves with its remote to
  * that remote's slot now (slot[4]: mark_hand_slot of each remote's seat). A seat is one controller's, so two remotes
- * never share a slot; if a slot is taken all the same, the hand goes to its remote's own slot (no seat). A key
- * controller's pick (chan -1) is the seat's and stays in its slot: the controller in that seat now can seat it or put
- * it back. */
+ * never share a slot; if a slot is taken all the same, the hand goes to its remote's own slot (no seat). A pick hand
+ * (chan -1) is its controller's, not its seat's (Q18): it stays where it is. */
 static inline void mark_hands_reseat(MarkHand h[MARK_HANDS], const int slot[4])
 {
 	MarkHand t[MARK_HANDS];

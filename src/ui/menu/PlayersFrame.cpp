@@ -3,8 +3,8 @@
  * The Players menu (Docs/reference/ACHIEVEMENTS.md, Players and Miis, layout D): a card per PlayStation port on a band the
  * gray of the console's plastic, and below it a paged strip of Mii coins (players.c). A Wii
  * Remote holds A+B on a coin and drops it on a card (the framework drag, one per remote: two players can each carry
- * a Mii at once); a pad picks a coin with A (into its seat's hand, Input::keyTake: only that seat seats it or puts it
- * back, Q13), chooses a card and seats it with A. A pointer's A presses buttons and cards, never picks a Mii. A Co-Op port's card holds all its players: opening it (A, a
+ * a Mii at once); a pad picks a coin with A (into its own pick hand, Input::keyTake: only that controller seats it or
+ * puts it back, Q13 / Q18), chooses a card and seats it with A. A pointer's A presses buttons and cards, never picks a Mii. A Co-Op port's card holds all its players: opening it (A, a
  * click, or a coin dropped on it) shows the same screen with a card per Co-Op player. A coin
  * dropped on the Edit slot (or chosen, then Edit) opens that Mii's player settings: its
  * RetroAchievements account (the file browser lists them) and Official. One
@@ -210,11 +210,13 @@ private:
 	/* The Miis in the players' hands are Input's hands (the framework drag), read where they are needed, never copied;
 	 * none on the settings page */
 	const MarkHand *carried(int s) const { const MarkHand &h = menu::Input::getInstance().hand(s); return !editKey[0] && h.kind == MARK_HAND_MII && h.chan >= 0 ? &h : NULL; }
-	/* The Mii in a key controller's hand (Q13: a pad's pick is its seat's, Input::keyTake), -1 none; held(): padSrc's,
-	 * the one the board draws at the focus */
+	/* The Mii in a controller's pick hand (Q13; one hand per controller, Q18: Input::keyTake), -1 none; held(): padSrc's,
+	 * the one the board previews at the focus */
 	int keyMii(int src) const { const MarkHand *h = editKey[0] ? NULL : menu::Input::getInstance().keyHand(src); return h && h->kind == MARK_HAND_MII ? h->item : -1; }
 	int held() const { return keyMii(padSrc); }
-	bool inKeyHand(int mii) const { for (int s = 0; s < menu::Input::HANDS; s++) { const MarkHand &h = menu::Input::getInstance().hand(s); if (h.kind == MARK_HAND_MII && h.chan < 0 && h.item == mii) return true; } return false; }
+	/* The controller (source) holding mii in its pick hand, -1 none: every picked Mii stays marked, whichever controller
+	 * pressed last (Q18); Input::seatOf(source) names it */
+	int keyHolder(int mii) const { return menu::Input::getInstance().keyHolder(MARK_HAND_MII, mii); }
 	void drop() { menu::Input::getInstance().keyDrop(padSrc); }
 	bool inHand(int mii) const { for (int s = 0; s < menu::Input::HANDS; s++) if (carried(s) && carried(s)->item == mii) return true; return false; }
 	bool cardDraggedOver(int c) const { for (int s = 0; s < menu::Input::HANDS; s++) if (carried(s) && cardAt((int)carried(s)->x, (int)carried(s)->y) == c) return true; return false; }
@@ -640,7 +642,7 @@ void PlayersBoard::paint(menu::Graphics &gfx)
 		int seat = seatOf(i);
 		if (padFocusShown() && !onCards && !onEdit && focus == k)
 			ring(gfx, x + COIN / 2, y + COIN / 2, COIN / 2 + 1, COIN / 2 + 5, RED);
-		drawCoin(gfx, i, x, y, COIN, seat >= 0 && !inKeyHand(i) ? 115 : 255);   /* a pad's pick: bright, seated or not */
+		drawCoin(gfx, i, x, y, COIN, seat >= 0 && keyHolder(i) < 0 ? 115 : 255);   /* every controller's pick: bright, seated or not */
 		if (*players_account(players_get(i)->key)) {   /* linked to a RetroAchievements account */
 			fill(gfx, x + COIN - 18, y - 2, 22, 13, DARK);
 			textMid(x + COIN - 7, y + 4, "RA", 0.45f, WHITE);
@@ -716,7 +718,7 @@ void PlayersBoard::paint(menu::Graphics &gfx)
 	gfx.setTEV(GX_PASSCLR);
 }
 
-/* B from the pointer: leave Co-Op, else leave the page. A pad's pick is its seat's to put back (Q13). */
+/* B from the pointer: leave Co-Op, else leave the page. A pad's pick is that pad's to put back (Q13, Q18). */
 void PlayersBoard::pointerBack()
 {
 	if (coop >= 0) { leaveCoop(); onCards = false; }
@@ -761,7 +763,7 @@ menu::Component *PlayersBoard::updateFocus(int direction, int buttonsPressed)
 		return this;
 	}
 
-	/* A key's press: the controller's own hand (its seat's, Input::keyTake / keyDrop) */
+	/* A key's press: the controller's own pick hand (Input::keyTake / keyDrop; Q18: one per controller) */
 	padSrc = fm.actionSource();
 	const int h = held();
 	menu::Input &in = menu::Input::getInstance();
