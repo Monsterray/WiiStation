@@ -323,10 +323,12 @@ void assign_controller(int wv, controller_t* type, int wp){
  * its player number (mark_player: its place in seat order, 1..16) and label ("1", "2",
  * "1A".."2D", a Co-Op player "P1".."P8"), or 0 and "-" when it drives no seat. kind is a MARK_*
  * value, chan its channel (GC pad, Wii Remote, Wii U Pro, HID pad). Every seat has its own
- * number, a Co-Op player too, so two controllers never share a pointer hand (Input::stepDrags). */
-int pad_menu_seat(int kind, int chan, char label[4])
+ * number, a Co-Op player too, so two controllers never share a pointer hand (Input::stepDrags).
+ * pad_menu_vc: the seat itself (the virtual controller, seats.h), -1 none: the Players board
+ * starts a seated controller's mark on that seat's card (Q23). */
+int pad_menu_vc(int kind, int chan)
 {
-	int wv, places0;
+	int wv;
 
 	for (wv = 0; wv < NUM_VIRTUAL_CONTROLLERS; wv++) {
 		const virtualControllers_t *vc = &virtualControllers[wv];
@@ -347,8 +349,18 @@ int pad_menu_seat(int kind, int chan, char label[4])
 		else if (kind == MARK_DRC)
 			hit = c == &controller_WiiUGamepad;
 #endif
-		if (!hit)
-			continue;
+		if (hit)
+			return wv;
+	}
+	return -1;
+}
+
+int pad_menu_seat(int kind, int chan, char label[4])
+{
+	const int wv = pad_menu_vc(kind, chan);
+	int places0;
+
+	if (wv >= 0) {
 		places0 = mark_places(padType[0] == PADTYPE_MULTITAP, padType[0] == PADTYPE_COOP ? coopPlayers[0] : 0);
 		if (seat_is_coop(wv)) {
 			mark_coop_label(label, seat_coop_player(wv));

@@ -180,10 +180,11 @@ static void sheet(const PaArt *art, const char *path, int bg, const char *parts)
 }
 
 /* The seats a pointer can show: label and player color. No multitap: "1", "2"; a multitap on port 1: "1A".."1D" and
- * port 2 is player 5; two multitaps: "2A".."2D" too; "-": a remote with no seat (gray). */
+ * port 2 is player 5; two multitaps: "2A".."2D" too; "W2": a remote with no seat (gray, its own id, Q22); "-" the
+ * old gray label. */
 static const struct { const char *label; int player; } seat_list[] = {
 	{ "1", 1 }, { "2", 2 }, { "1A", 1 }, { "1B", 2 }, { "1C", 3 }, { "1D", 4 },
-	{ "2", 5 }, { "2A", 5 }, { "2B", 6 }, { "2C", 7 }, { "2D", 8 }, { "-", 0 } };
+	{ "2", 5 }, { "2A", 5 }, { "2B", 6 }, { "2C", 7 }, { "2D", 8 }, { "-", 0 }, { "W2", 0 } };
 #define SEATS (int)(sizeof seat_list / sizeof seat_list[0])
 
 /* Pixels of a hand within reach of its seat color and not near the gray of the hand: the number on its back */
@@ -364,6 +365,17 @@ int main(void)
 			while (k < font.n && font.g[k].ch != (uint8_t)*c) k++;
 			CHECK(k < font.n);
 		}
+		/* and every id of a controller with no seat (mark_source_label, Q22: "GC3", "W2", "WU1", "U4", "GP") */
+		for (int s = 0; s < 17; s++) {
+			char id[4];
+			mark_source_label(id, s);
+			for (const char *c = id; *c; c++) {
+				int k = 0;
+				while (k < font.n && font.g[k].ch != (uint8_t)*c) k++;
+				CHECK(k < font.n);
+			}
+		}
+		CHECK(font.n <= PA_FONT_MAX);
 	}
 	if (!blob) blob = slurp("../src/ui/libgui/resources/Hand.bin", &n);
 	CHECK(blob != NULL);

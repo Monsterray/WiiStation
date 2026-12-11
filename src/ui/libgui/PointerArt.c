@@ -553,7 +553,7 @@ int pa_font_load(PaFont *font, const uint8_t *blob, size_t n, char *why, size_t 
 	int i, count;
 
 	memset(font, 0, sizeof *font);
-	if (n < 5 || memcmp(blob, "SGL0", 4) || blob[4] == 0 || blob[4] > 16) {
+	if (n < 5 || memcmp(blob, "SGL0", 4) || blob[4] == 0 || blob[4] > PA_FONT_MAX) {
 		return fail(why, cap, "seat font is damaged");
 	}
 	count = blob[4];

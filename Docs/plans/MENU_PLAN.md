@@ -451,12 +451,18 @@ How the menu reads its controllers now. The pure rules are in `src/ui/libgui/Foc
   keeps a copy. When the auto-assignment moves a remote to another seat, its full pointer hand moves with it
   (`mark_hands_reseat`); a pick hand stays with its controller. The hand shows the fist only while it carries something taken with A+B (`mark_hand_fist`);
   with `PointerFist` = 1 (System > Advanced > Input, "A+B Fist"; Q12, off by default) also while A and B are held over
-  nothing (`mark_hand_fist_shown`).
+  nothing (`mark_hand_fist_shown`). A Wii Remote has both kinds but holds one item in all (Q20, Monty 2026-12-11: "one
+  hand per Wii Remote"; `mark_remote_pick_slot`): its pointer's A+B take puts back what it picked with its keys (as a
+  key pick puts back the one it held; A+B over nothing keeps the pick, and it may take the very Mii it picked), and
+  while its pointer carries, its keys (a Classic's) pick nothing.
 - **Seats, numbers and labels** (`pad_menu_seat`, `PlugPAD.c`). A seat's player number is its place in seat order:
   port 1's seats, then port 2's (`mark_places`, `mark_player`). A plain port is one seat ("1", "2"), a multitap four
   ("1A".."2D"), a Co-Op port one per player ("P1".."P8", `mark_coop_label`). So with three Co-Op players on port 1,
   port 2 is player 4. Each seat has its own number, color (`mark_color`; players 9..16 reuse 1..8's) and pointer
-  hand, so two controllers never share a pointer hand. A controller with no seat is gray with "-".
+  hand, so two controllers never share a pointer hand. A controller with no seat is gray with its own id from its port
+  (Q22, Monty 2026-12-11; `mark_source_label`, through `Input::seatOf`): "GC1".."GC4" a GameCube pad, "W1".."W4" a Wii
+  Remote, "WU1".."WU4" a Wii U Pro, "U1".."U4" a USB pad, "GP" the GamePad, on its pointer hand and its Players mark
+  alike (the seat font has G, W and U since then).
 - **The Players picker** (Q13, Monty 2026-12-10: "tie it to the picker and make pointers only be able to use A+B so it's
   less confusing"). A Mii a pad picks with A goes into that pad's own pick hand (Q18: `mark_key_hand_slot`, one per
   controller; chan -1, no pointer), not a board state of its own: only that controller seats it (A on a card) or puts
@@ -471,13 +477,20 @@ How the menu reads its controllers now. The pure rules are in `src/ui/libgui/Foc
   On this page only, each controller has its own place (a Mii coin, a seat card or the Edit slot; `PlayersBoard::Spot`,
   one per `Input::SRC_*` + channel) and its own mark there instead of the one focus ring: an arc of the item's edge in
   its seat color, edged in ink, with its label on a chip on the arc ("1", "2", "1A".."2D", "P1".."P8"; a controller
-  with no seat gray "-"; `MarkDraw.cpp` `drawMarksRound` / `drawMarksBox`, `markTag`). No LED dots on screen. Several
+  with no seat gray with its own id, "GC3", "W2"; `MarkDraw.cpp` `drawMarksRound` / `drawMarksBox`, `markTag`). Round a
+  coin the color band is 4 units wide, as a card's frame (r+3..r+7 over ink r+2..r+8; Q26 made it thinner from
+  r+3..r+8.5). No LED dots on screen. Several
   controllers on one item split its edge, one arc each in the order they first acted (`mark_crowd`, `MarkActed`), 14
   degrees apart: one arc is the whole ring with its chip on top; two split on the diagonal (chips top right, bottom
   left); three or more start at the top, so four chips sit on the four diagonals (`mark_arc`; a card's frame splits the
   same way, `mark_edge_point` puts its corners on the diagonals). The Mii a controller holds carries that controller's
-  mark too, seated or not. The page opens with no mark (an exception to Q7 here); a controller's mark appears with its
-  first act: its first key press only puts the mark on the first coin of the page, a B is Back all the same
+  mark too, seated or not, and is drawn carried at the controller's mark (Monty 2026-12-11: so people see a Mii is in
+  their grasp): a 34-unit coin ringed in its color beside the item the mark is on, a little over its edge so the item
+  stays in sight (alone at the bottom right, with others by its own arc's chip, `mark_carry_deg`; mirrored at the
+  screen's right edge), moving with the mark and gone when it is seated or put back (`MarkTag::carry`, drawn by the
+  shared mark drawing; the page gives only how to draw a coin). The page opens with no mark (an exception to Q7 here); a controller's mark appears with its
+  first act: its first key press only puts the mark on its start place, a seated controller's own seat card (Q23, Monty
+  2026-12-11; a Co-Op player's on its port's card while the ports show) or else the first coin, a B is Back all the same
   (`mark_first_press_acts`), and later presses move it and act there. An aimed remote's place is what its pointer is
   on, and its mark shows there (on nothing: none, its hand shows it). The name and hint lines follow the controller
   that acted last. Turn turns the coins' page for everyone; each controller keeps its place in the page. A Mii's

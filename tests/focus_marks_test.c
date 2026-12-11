@@ -350,9 +350,11 @@ int main(void)
 		CHECK(drag_frame(h, 1, 2, 1, 3, 3, &mii5, &out) == MARK_DRAG_NONE);		/* player 2's pointer: pad 1's Mii */
 		CHECK(mark_hand_for(h, 1, 0) == 0);						/* player 1's remote: its seat's hand */
 		CHECK(drag_frame(h, 0, 1, 1, 3, 3, &mii7, &out) == MARK_DRAG_TAKE && mark_hand_of(h, 0) == 0);
+		CHECK(h[w1].kind == MARK_HAND_EMPTY);						/* Q20: remote 1's pick (8) went back */
 		CHECK(mark_key_holder(h, MARK_HAND_MII, 7) == -1);				/* a pointer's carry is no pick */
 		CHECK(mark_hand_key_take(h, p3, MARK_HAND_MII, 7) == 0);			/* nor can a pad take it */
-		CHECK(drag_frame(h, 0, 1, 1, 0, 0, NULL, &out) == MARK_DRAG_DROP && out.item == 7 && h[w1].item == 8);
+		CHECK(drag_frame(h, 0, 1, 1, 0, 0, NULL, &out) == MARK_DRAG_DROP && out.item == 7 && h[w1].kind == MARK_HAND_EMPTY);
+		CHECK(mark_hand_key_take(h, w1, MARK_HAND_MII, 8) == 1);			/* picked again with its keys */
 		CHECK(drag_frame(h, 0, 1, 0, 0, 0, NULL, &out) == MARK_DRAG_NONE && h[w1].item == 8);	/* pointed away: kept */
 		CHECK(drag_frame(h, 2, 3, 1, 3, 3, &mii7, &out) == MARK_DRAG_TAKE && mark_hand_of(h, 2) == 2);
 		{	/* the remote of player 3 becomes player 1: the picks stay with their controllers, the carry moves */
@@ -603,6 +605,78 @@ int main(void)
 		CHECK(x == 92.0f && y == 66.0f);
 		mark_edge_point(0, 0, 100, 40, 90.0f, &x, &y, NULL);		/* the bottom's middle */
 		CHECK(x == 50.0f && y == 40.0f);
+	}
+
+	/* Q22: a controller with no seat shows its own id */
+	{
+		static const struct { int src; const char *id; } ids[] = {
+			{ 0, "GC1" }, { 2, "GC3" }, { 3, "GC4" }, { 4, "W1" }, { 5, "W2" }, { 7, "W4" }, { 8, "WU1" }, { 11, "WU4" },
+			{ 12, "U1" }, { 15, "U4" }, { 16, "GP" } };
+		for (unsigned i = 0; i < sizeof ids / sizeof ids[0]; i++) {
+			char l[4] = { 'x', 'x', 'x', 'x' };
+			mark_source_label(l, ids[i].src);
+			CHECK(strcmp(l, ids[i].id) == 0);
+		}
+		for (int s = 0; s < MARK_SOURCES; s++) {	/* each its own, and never a seat's label */
+			char a[4], b[4];
+			mark_source_label(a, s);
+			CHECK(strlen(a) >= 2 && strlen(a) <= 3);
+			CHECK(strcmp(a, "P1") != 0 && strcmp(a, "1A") != 0);
+			for (int t = 0; t < s; t++) {
+				mark_source_label(b, t);
+				CHECK(strcmp(a, b) != 0);
+			}
+		}
+	}
+
+	/* Q20: one hand per Wii Remote, whichever way it picked */
+	{
+		MarkHand h[MARK_HANDS], out;
+		for (int i = 0; i < MARK_HANDS; i++)
+			h[i].kind = MARK_HAND_EMPTY;
+		const int w0 = mark_remote_pick_slot(0), w1 = mark_remote_pick_slot(1), pad = mark_key_hand_slot(0);
+		CHECK(w0 == mark_key_hand_slot(4) && w1 == mark_key_hand_slot(5) && mark_remote_pick_slot(4) == w0);
+		const MarkHand mii3 = { MARK_HAND_MII, 3, 0, 0, 3, -30, -30, 100, 200 };
+		const MarkHand mii8 = { MARK_HAND_MII, 3, 0, 0, 8, -30, -30, 100, 200 };
+		const MarkHand mii9 = { MARK_HAND_MII, 3, 0, 0, 9, -30, -30, 100, 200 };
+		/* remote 1 (no seat) picked 8 with its keys; A+B over nothing keeps it */
+		CHECK(mark_hand_key_take(h, w0, MARK_HAND_MII, 8) == 1);
+		CHECK(drag_frame(h, 0, 0, 1, 3, 3, NULL, &out) == MARK_DRAG_NONE && h[w0].kind == MARK_HAND_MII && h[w0].item == 8);
+		CHECK(drag_frame(h, 0, 0, 1, 0, 0, NULL, &out) == MARK_DRAG_NONE);	/* let go */
+		/* A+B on Mii 3: the pick goes back, the pointer carries 3: one Mii in that remote's hand */
+		CHECK(drag_frame(h, 0, 0, 1, 3, 3, &mii3, &out) == MARK_DRAG_TAKE && out.item == 3);
+		CHECK(h[w0].kind == MARK_HAND_EMPTY && mark_key_holder(h, MARK_HAND_MII, 8) == -1);
+		/* while it carries, its keys (its Classic) take nothing; another controller still can take 8 */
+		CHECK(mark_hand_key_take(h, w0, MARK_HAND_MII, 8) == 0 && h[w0].kind == MARK_HAND_EMPTY);
+		CHECK(mark_hand_key_take(h, w1, MARK_HAND_MII, 8) == 1 && mark_hand_key_take(h, pad, MARK_HAND_MII, 9) == 1);
+		CHECK(drag_frame(h, 0, 0, 1, 0, 0, NULL, &out) == MARK_DRAG_DROP && out.item == 3);
+		CHECK(mark_hand_key_take(h, w0, MARK_HAND_MII, 3) == 1);		/* the carry over: the keys pick again */
+		/* the Mii it picked can be taken by its own pointer (the pick goes back first), never another's pick */
+		CHECK(drag_frame(h, 0, 0, 1, 3, 3, &mii3, &out) == MARK_DRAG_TAKE && h[w0].kind == MARK_HAND_EMPTY);
+		CHECK(drag_frame(h, 0, 0, 1, 0, 0, NULL, &out) == MARK_DRAG_DROP);
+		CHECK(mark_hand_key_take(h, w0, MARK_HAND_MII, 3) == 1);
+		CHECK(drag_frame(h, 0, 0, 1, 3, 3, &mii8, &out) == MARK_DRAG_NONE && h[w0].item == 3);	/* remote 2 holds 8 */
+		CHECK(drag_frame(h, 0, 0, 1, 0, 0, NULL, &out) == MARK_DRAG_NONE);
+		CHECK(drag_frame(h, 0, 0, 1, 3, 3, &mii9, &out) == MARK_DRAG_NONE && h[w0].item == 3);	/* the pad holds 9 */
+		CHECK(drag_frame(h, 0, 0, 1, 0, 0, NULL, &out) == MARK_DRAG_NONE);
+		/* remote 2's pointer take puts back remote 2's pick only */
+		CHECK(drag_frame(h, 1, 0, 1, 3, 3, &mii9, &out) == MARK_DRAG_NONE);	/* the pad's */
+		CHECK(drag_frame(h, 1, 0, 1, 0, 0, NULL, &out) == MARK_DRAG_NONE);
+		CHECK(h[w1].item == 8 && h[w0].item == 3 && h[pad].item == 9);
+		h[pad].kind = MARK_HAND_EMPTY;
+		CHECK(drag_frame(h, 1, 0, 1, 3, 3, &mii9, &out) == MARK_DRAG_TAKE && h[w1].kind == MARK_HAND_EMPTY && h[w0].item == 3);
+		/* a pad's pick hand is no remote's: a pad takes while a remote carries */
+		CHECK(mark_hand_key_take(h, pad, MARK_HAND_MII, 8) == 1);
+	}
+
+	/* Where a held Mii is drawn carried at its holder's mark: alone at the bottom right, else by its own arc's chip */
+	{
+		float a0, a1, mid;
+		CHECK(mark_carry_deg(0, 0) == 45.0f && mark_carry_deg(1, 0) == 45.0f);
+		mark_arc(2, 1, &a0, &a1, &mid);
+		CHECK(mark_carry_deg(2, 1) == mid && mid > a0 && mid < a1);
+		mark_arc(4, 3, &a0, &a1, &mid);
+		CHECK(mark_carry_deg(4, 3) == mid);
 	}
 
 	printf("focus_marks: %d checks, %d failed\n", checks, failed);

@@ -397,11 +397,23 @@ bool Input::srcHeld(int s, SrcKeys &k)
 	return true;
 }
 
+static int srcKind(int source)
+{
+	return source < Input::SRC_WII ? MARK_GC : source < Input::SRC_WUPC ? MARK_WII : source < Input::SRC_HID ? MARK_WUPC :
+		source < Input::SRC_DRC ? MARK_HID : MARK_DRC;
+}
+
 int Input::seatOf(int source, char label[4])
 {
-	const int kind = source < SRC_WII ? MARK_GC : source < SRC_WUPC ? MARK_WII : source < SRC_HID ? MARK_WUPC :
-		source < SRC_DRC ? MARK_HID : MARK_DRC;
-	return pad_menu_seat(kind, source & 3, label);
+	const int seat = pad_menu_seat(srcKind(source), source & 3, label);
+	if (!seat)	/* no seat: the controller's own id, "GC3", "W2" (Q22) */
+		mark_source_label(label, source);
+	return seat;
+}
+
+int Input::seatVc(int source)
+{
+	return pad_menu_vc(srcKind(source), source & 3);
 }
 
 /* The letter strip's step (stripStep): the first source whose right stick is past its family's push, edge-triggered
@@ -580,7 +592,7 @@ void Input::fillSeats()
 {
 	for (int i = 0; i < 4; i++)
 	{
-		ptr[i].seat = pad_menu_seat(MARK_WII, i, ptr[i].label);
+		ptr[i].seat = seatOf(SRC_WII + i, ptr[i].label);
 		handSlot[i] = mark_hand_slot(ptr[i].seat, i);
 	}
 	mark_hands_reseat(hands, handSlot);

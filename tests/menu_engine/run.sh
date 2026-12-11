@@ -201,6 +201,7 @@ seats_build() {   # seats_build DIR [FILE COPY]: build DIR/seats_test, with FILE
 	  sed -n -e '/^void manual_assign_controllers(void)$/,/^}$/p' -e '/^unsigned char pad_unplug\[2\];$/p' \
 	         -e '/^#define PAD_UNPLUG_VBLANKS /p' -e '/^void set_port_type(int port, int type)$/,/^}$/p' \
 	         -e '/^int pad_gun_chan(int wv)$/,/^}$/p' -e '/^void assign_controller(int wv, controller_t\* type, int wp){$/,/^}$/p' \
+	         -e '/^int pad_menu_vc(int kind, int chan)$/,/^}$/p' \
 	         -e '/^int pad_menu_seat(int kind, int chan, char label\[4\])$/,/^}$/p' "$f"
 	  sed -n -e '/^void auto_assign_controllers(void)$/,/^}$/{
 /if(padType\[i\] == PADTYPE_MULTITAP){[[:space:]]*$/,/} else[[:space:]]*$/s/^[[:space:]]*slots\[nslots++\] = \(.*\);$/static int real_auto_slot(int i, int s) { return \1; }/p

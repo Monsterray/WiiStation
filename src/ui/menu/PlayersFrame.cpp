@@ -246,6 +246,13 @@ private:
 	/* The Mii a controller on that place holds, to preview there: the last to act's, else the first's; -1 none */
 	int heldOn(int kind, int idx) const;
 	void drawMarks(menu::Graphics &gfx);
+	void tagsOf(const int *who, int k, unsigned here, menu::MarkTag *tags) const;
+	/* The shared mark drawing's carried coin (MarkCarryDraw): a Mii in a pick hand, at its holder's mark */
+	static void carryCoin(menu::Graphics &gfx, int item, int x, int y, int size, void *ctx)
+	{
+		static_cast<PlayersBoard *>(ctx)->drawCoin(gfx, item, x, y, size, 255);
+	}
+	void startSpot(int s);
 	void openCoop(int port);
 	void leaveCoop() { sp().card = coop == 1 && padType[0] == PADTYPE_MULTITAP ? 4 : coop; coop = -1; }
 	void drawCoin(menu::Graphics &gfx, int i, int x, int y, int size, u8 alpha);
@@ -323,20 +330,24 @@ int PlayersBoard::heldOn(int kind, int idx) const
 }
 
 /* Every controller's mark (C4b, FocusMarks.h): the arcs of the controllers on each coin, card and the Edit slot, in
- * the order they acted, and on the coin of each Mii a controller holds (its pick hand: Q18). Drawn over the board, under
- * the Miis the pointers carry. */
+ * the order they acted, and on the coin of each Mii a controller holds (its pick hand: Q18). That Mii is also drawn
+ * carried at the holder's mark, beside the item the mark is on (the shared mark drawing, MarkTag::carry), so it moves
+ * with the mark and goes when it is seated or put back. Drawn over the board, under the Miis the pointers carry. */
 void PlayersBoard::drawMarks(menu::Graphics &gfx)
 {
-	unsigned coinOn[PER_PAGE], cardOn[COOP_MAX], editOn = 0;
+	/* per item, the controllers whose place it is (the Mii in their pick hand is drawn carried there), and per coin
+	 * those holding its Mii (marked on it too) */
+	unsigned coinOn[PER_PAGE], coinHere[PER_PAGE], cardHere[COOP_MAX], editHere = 0;
 	memset(coinOn, 0, sizeof coinOn);
-	memset(cardOn, 0, sizeof cardOn);
+	memset(coinHere, 0, sizeof coinHere);
+	memset(cardHere, 0, sizeof cardHere);
 	const int first = page * PER_PAGE, n = onPage();
 	for (int s = 0; s < menu::Input::NUM_SRC; s++) {
 		int idx;
 		const int w = where(s, &idx);
-		if (w == 0 && idx < n) coinOn[idx] |= 1u << s;
-		else if (w == 1 && idx < nSeats) cardOn[idx] |= 1u << s;
-		else if (w == 2) editOn |= 1u << s;
+		if (w == 0 && idx < n) coinHere[idx] |= 1u << s;
+		else if (w == 1 && idx < nSeats) cardHere[idx] |= 1u << s;
+		else if (w == 2) editHere |= 1u << s;
 		const int m = keyMii(s);
 		if (m >= first && m < first + n)
 			coinOn[m - first] |= 1u << s;
@@ -344,21 +355,50 @@ void PlayersBoard::drawMarks(menu::Graphics &gfx)
 	int who[MARK_SOURCES];
 	menu::MarkTag tags[MARK_SOURCES];
 	for (int c = 0; c < nSeats; c++) {
-		const int k = mark_crowd(&acted, cardOn[c], who);
-		for (int i = 0; i < k; i++) tags[i] = menu::markTag(who[i]);
-		menu::drawMarksBox(gfx, cards[c].x, cards[c].y, cards[c].w, cards[c].h, tags, k);
+		const int k = mark_crowd(&acted, cardHere[c], who);
+		tagsOf(who, k, cardHere[c], tags);
+		menu::drawMarksBox(gfx, cards[c].x, cards[c].y, cards[c].w, cards[c].h, tags, k, carryCoin, this);
 	}
 	for (int j = 0; j < n; j++) {
 		if (inHand(first + j))
 			continue;
-		const int k = mark_crowd(&acted, coinOn[j], who);
-		for (int i = 0; i < k; i++) tags[i] = menu::markTag(who[i]);
-		menu::drawMarksRound(gfx, STRIP_X + (j % COLS) * STRIP_DX + COIN / 2, STRIP_Y + (j / COLS) * STRIP_DY + COIN / 2, COIN / 2, tags, k);
+		const int k = mark_crowd(&acted, coinOn[j] | coinHere[j], who);
+		tagsOf(who, k, coinHere[j], tags);
+		menu::drawMarksRound(gfx, STRIP_X + (j % COLS) * STRIP_DX + COIN / 2, STRIP_Y + (j / COLS) * STRIP_DY + COIN / 2, COIN / 2, tags, k,
+				     carryCoin, this);
 	}
-	const int k = mark_crowd(&acted, editOn, who);
-	for (int i = 0; i < k; i++) tags[i] = menu::markTag(who[i]);
-	menu::drawMarksRound(gfx, EDIT_X, EDIT_Y, EDIT_R, tags, k);
+	const int k = mark_crowd(&acted, editHere, who);
+	tagsOf(who, k, editHere, tags);
+	menu::drawMarksRound(gfx, EDIT_X, EDIT_Y, EDIT_R, tags, k, carryCoin, this);
 	gfx.setTEV(GX_PASSCLR);
+}
+
+/* The marks of controllers who[0..k-1]; those whose place the item is (bit in here) carry the Mii their pick hand holds */
+void PlayersBoard::tagsOf(const int *who, int k, unsigned here, menu::MarkTag *tags) const
+{
+	for (int i = 0; i < k; i++) {
+		tags[i] = menu::markTag(who[i]);
+		if (here & (1u << who[i]))
+			tags[i].carry = keyMii(who[i]);
+	}
+}
+
+/* Q23 (Monty 2026-12-11): a controller's mark starts on its own seat's card (a Co-Op player's on its port's card while
+ * the ports show), a controller with no seat, or whose seat has no card shown, on the first coin */
+void PlayersBoard::startSpot(int s)
+{
+	Spot &p = s >= 0 && s < menu::Input::NUM_SRC ? spots[s] : scratch;
+	p.onEdit = p.onCards = false;
+	p.focus = 0;
+	const int wv = menu::Input::seatVc(s);
+	if (wv < 0)
+		return;
+	for (int c = 0; c < nSeats; c++)
+		if (seats[c] == wv || (coop < 0 && seat_is_coop(wv) && seats[c] == seat_port(wv))) {
+			p.onCards = true;
+			p.card = (short)c;
+			return;
+		}
 }
 
 int PlayersBoard::coinAt(int x, int y) const
@@ -887,7 +927,16 @@ menu::Component *PlayersBoard::updateFocus(int direction, int buttonsPressed)
 	}
 
 	/* A key's press, at the controller's own place (C4b), with its own pick hand (Input::keyTake / keyDrop; Q18). Its first
-	 * press only shows its mark there, at the first coin; a B is Back all the same (mark_first_press_acts). */
+	 * press only shows its mark, on its seat's card or the first coin (startSpot, Q23); a B is Back all the same
+	 * (mark_first_press_acts). */
+	if (first > 0) {
+		startSpot(actor);
+		if (b) {   /* Back, not the card's B (Guest): the controller has not been anywhere yet */
+			if (coop >= 0) leaveCoop();
+			else Func_ReturnFromPlayers();
+			return this;
+		}
+	}
 	if (!mark_first_press_acts(first, b))
 		return this;
 	Spot &spot = sp();

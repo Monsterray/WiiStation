@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Builds src/ui/libgui/resources/SeatFont.bin: the glyphs of the seat labels drawn on the pointer
-hands ("1".."8", "A".."D", "-", and "P" for a Co-Op player's "P1".."P8"), from Selawik Bold (SIL OFL 1.1, release/sd/wiistation/fonts/OFL-Selawik.txt,
+hands ("1".."8", "A".."D", "-", "P" for a Co-Op player's "P1".."P8", and "G", "W", "U" for the ids of
+a controller with no seat, "GC1", "W2", "WU3", "U4", "GP": FocusMarks.h mark_source_label), from Selawik Bold (SIL OFL 1.1, release/sd/wiistation/fonts/OFL-Selawik.txt,
 https://github.com/microsoft/Selawik). It is made to sit beside the Wii Menu's player numbers: heavy,
 rounded strokes. No Nintendo font or glyph is used; only the weight and size were compared.
 
@@ -21,7 +22,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 TTF = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".runs", "fonts_src", "sel", "selawkb.ttf")
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "ui", "libgui", "resources", "SeatFont.bin")
-CHARS = "12345678ABCD-P"   # "P" last: the glyphs before it stay byte for byte (PaFont holds 16)
+CHARS = "12345678ABCD-PGWU"   # added at the end: the glyphs before stay byte for byte (PaFont holds PA_FONT_MAX, 24)
 SEAT_H = 34         # glyph height in the stored 2x grid
 SS = 4              # supersample
 BOLD = 7            # extra stroke, in supersampled pixels, split on both sides

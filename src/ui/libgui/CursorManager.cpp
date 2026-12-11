@@ -387,7 +387,7 @@ void Cursor::drawCursor(Graphics& gfx)
 	const Input &in = Input::getInstance();
 	const int owner = in.pointerOwner();
 	/* Every aimed remote's hand in its seat color with its seat number on the back ("1", "1A", a Co-Op player's "P1"; a
-	 * remote with no seat: gray, "-"), the fist while it carries what it took with A+B (Input's hands, mark_hand_fist),
+	 * remote with no seat: gray, its own "W1".."W4", Q22), the fist while it carries what it took with A+B (Input's hands, mark_hand_fist),
 	 * with PointerFist on also for A+B over nothing (mark_hand_fist_shown); the hover owner's last, on top */
 	for (int k = 0; k < 4; k++)
 	{

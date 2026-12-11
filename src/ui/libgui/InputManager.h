@@ -117,9 +117,12 @@ public:
 		for (int s = 0; s < NUM_SRC; s++)
 			if (srcHeld(s, k)) f(s, k);
 	}
-	/* A source's seat: the player (0 = none) and its label ("1", "1A", "P1", "-"): the color and number of its
-	 * pointer (pad_menu_seat) */
+	/* A source's seat: the player (0 = none) and its label ("1", "1A", "P1"; with no seat the controller's own id,
+	 * "GC3", "W2": mark_source_label, Q22): the color and number of its pointer and mark (pad_menu_seat) */
 	static int seatOf(int source, char label[4]);
+	/* A source's seat itself (the virtual controller, seats.h: 0, 1 the ports, 2..9 multitap slots, 10..25 Co-Op
+	 * players), -1 none (pad_menu_vc) */
+	static int seatVc(int source);
 
 	/* GameCube pad chan (0-3): held buttons with the input script's presses for that pad
 	 * ("menukeys" pad 1, "menukeysp" pads 2-4), new presses, and a stick (main or C). */
@@ -150,7 +153,7 @@ public:
 		float x, y, rot;	/* where, in menu coordinates (16:9: 848 units from -104, mark_pointer_x); rot in degrees */
 		u8 held, down, up;	/* held now, pressed this frame, let go this frame (aimed or not) */
 		int seat;		/* the player 1..16 the remote drives, 0 none (pad_menu_seat; its color: mark_color) */
-		char label[4];		/* that seat's label: "1", "2", "1A".."2D", a Co-Op player's "P1".."P8", "-" */
+		char label[4];		/* that seat's label: "1", "2", "1A".."2D", a Co-Op player's "P1".."P8"; no seat: "W1".."W4" */
 	};
 	const Pointer& pointer(int chan) const { return ptr[chan & 3]; }
 	/* The remote that owns the hover (mark_hover_owner: the one that last moved or pressed), -1 none aimed. Its pointer

@@ -62,14 +62,16 @@ typedef struct {
 	uint8_t ch, w, h, yoff, adv;
 	uint8_t *a;		/* w*h coverage */
 } PaGlyph;
+#define PA_FONT_MAX 24	/* glyphs a seat font may hold */
 typedef struct {
-	PaGlyph g[16];
+	PaGlyph g[PA_FONT_MAX];
 	int n;
 } PaFont;
 
 int pa_font_load(PaFont *font, const uint8_t *blob, size_t n, char *why, size_t cap);
 void pa_font_free(PaFont *font);
-/* Draws text ("1", "2", "1A".."2D", "-") in (r,g,b) on the palm of an already composed hand. Our own
+/* Draws text ("1", "2", "1A".."2D", "P1".."P8", a remote with no seat "W1".."W4") in (r,g,b) on the palm of an
+ * already composed hand. Our own
  * glyphs, sized and placed like the Wii Menu's player numbers. */
 void pa_label(const PaFont *font, const PaPose *pose, const char *text, int r, int g, int b, uint8_t *rgba);
 

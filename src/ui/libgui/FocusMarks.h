@@ -62,6 +62,23 @@ static inline void mark_label(char out[4], int port, int slot, int tap)
 	out[2] = 0;
 }
 
+/* The id of a controller with no seat, from its own port (Q22, Monty 2026-12-11): source = Input::SRC_* + channel, so
+ * source / 4 is its family (MARK_GC..MARK_DRC) and source & 3 its channel. "GC1".."GC4" a GameCube pad, "W1".."W4" a
+ * Wii Remote (with its Nunchuk or Classic), "WU1".."WU4" a Wii U Pro Controller, "U1".."U4" a USB pad, "GP" the Wii U
+ * GamePad. It shows in gray (mark_color 0) where a seated controller shows its seat ("1", "1A", "P1"). Every character
+ * is in the pointers' seat font (scripts/make_seat_font.py). */
+static inline void mark_source_label(char out[4], int source)
+{
+	static const char *const fam[5] = { "GC", "W", "WU", "U", "GP" };
+	const int f = source < 0 ? 0 : source / 4 > 4 ? 4 : source / 4;
+	int n = 0;
+	for (const char *p = fam[f]; *p; p++)
+		out[n++] = *p;
+	if (f != MARK_DRC)
+		out[n++] = (char)('1' + (source & 3));
+	out[n] = 0;
+}
+
 /* A Co-Op player's label, "P1".."P8" (player 0..7; the Players board's seat "1 P1" less its port). Its Wii Remote's
  * LEDs show the same number (seats.h seat_led, seat_led_mask: players 1..4 light one LED, 5..8 two or three: P5 = 1+4,
  * P6 = 2+4, P7 = 3+4, P8 = 1+2+3; Q19, Monty 2026-12-10). */
@@ -281,7 +298,9 @@ static inline unsigned mark_drag_buttons(unsigned held, unsigned down)
  * (Input::keyTake / keyDrop, mark_hand_key_take: the Players Miis a pad picks, Q13). The cursor draws each pointer hand
  * from it (the fist: mark_hand_fist) and the pages read it (the Players board draws each carried Mii at its hand and
  * marks every picked one, the explorer's scroll thumb follows its hand). Nobody keeps a copy. A remote with no seat (or
- * a player past 8) has a pointer hand of its own after the eight seats' (mark_hand_slot), so it can carry too. */
+ * a player past 8) has a pointer hand of its own after the eight seats' (mark_hand_slot), so it can carry too. A Wii
+ * Remote has both kinds but holds one item in all (Q20, mark_remote_pick_slot): a pointer take puts its pick back, and
+ * it picks nothing with its keys while its pointer carries. */
 enum { MARK_HAND_EMPTY = 0, MARK_HAND_MII, MARK_HAND_ITEM };
 #define MARK_SEATS 8
 #define MARK_KEY_HANDS 17	/* one pick hand per controller the menu reads (Input::NUM_SRC: 4 GameCube pads, 4 Wii
@@ -322,6 +341,14 @@ static inline int mark_key_hand_source(int slot)
 	return slot >= MARK_HAND_KEYS && slot < MARK_HANDS ? slot - MARK_HAND_KEYS : -1;
 }
 
+/* A Wii Remote's pick hand (remote chan 0..3: source MARK_WII * 4 + chan). A remote has one hand (Q20, Monty
+ * 2026-12-11): it holds at most one item, picked with its pointer (A+B, the framework drag) or with its keys (pointed
+ * away, or its Classic). mark_hand_step and mark_hand_key_take keep that rule on the two places it can sit. */
+static inline int mark_remote_pick_slot(int chan)
+{
+	return mark_key_hand_slot(MARK_WII * 4 + (chan & 3));
+}
+
 /* The controller (source) that holds item of kind in its pick hand, -1 none: every picked item stays marked, whichever
  * controller pressed last (Q18) */
 static inline int mark_key_holder(const MarkHand h[MARK_HANDS], int kind, int item)
@@ -344,10 +371,14 @@ static inline int mark_hand_of(const MarkHand h[MARK_HANDS], int chan)
 /* A controller picks item up with its keys (Q13: a Players Mii a pad picks with A; slot: its own pick hand,
  * mark_key_hand_slot, Q18): only into its empty pick hand, and never an item another hand holds (a pointer's or another
  * controller's), so two players never hold one Mii. The hand has no pointer (chan -1, hold 0): the page shows it at the
- * focus. 1 taken, 0 not. Putting it back or seating it empties the hand (Input::keyDrop). */
+ * focus. 1 taken, 0 not. Putting it back or seating it empties the hand (Input::keyDrop). A Wii Remote whose pointer
+ * carries something takes nothing with its keys (Q20, one hand per remote: the carry is held with A+B and stays). */
 static inline int mark_hand_key_take(MarkHand h[MARK_HANDS], int slot, int kind, int item)
 {
-	if (mark_key_hand_source(slot) < 0 || kind == MARK_HAND_EMPTY || h[slot].kind != MARK_HAND_EMPTY)
+	const int src = mark_key_hand_source(slot);
+	if (src < 0 || kind == MARK_HAND_EMPTY || h[slot].kind != MARK_HAND_EMPTY)
+		return 0;
+	if (src >= MARK_WII * 4 && src < MARK_WII * 4 + 4 && mark_hand_of(h, src - MARK_WII * 4) >= 0)
 		return 0;
 	for (int i = 0; i < MARK_HANDS; i++)
 		if (h[i].kind == kind && h[i].item == item)
@@ -425,7 +456,10 @@ static inline void mark_hands_reseat(MarkHand h[MARK_HANDS], const int slot[4])
  * them (Frame::dragAt, with chan, hold and the pointer set by the caller; kind MARK_HAND_EMPTY or NULL: nothing). An
  * item in another hand cannot be taken, so two players never hold one Mii. *out: the hand taken, dropped or lost (kind
  * MARK_HAND_EMPTY on MARK_DRAG_NONE). Returns MARK_DRAG_NONE, MARK_DRAG_TAKE (picked up; fresh), MARK_DRAG_DROP (let
- * go: the caller puts it where the pointer is) or MARK_DRAG_LOST (the pointer left the screen: the item goes back). */
+ * go: the caller puts it where the pointer is) or MARK_DRAG_LOST (the pointer left the screen: the item goes back).
+ * One hand per remote (Q20): what the remote (take->chan) picked with its keys goes back when its pointer takes
+ * something, as a key pick puts back the one it held; the item it picked can be taken so (its own pick never stops it).
+ * A+B over nothing keeps the pick. */
 enum { MARK_DRAG_NONE = 0, MARK_DRAG_TAKE, MARK_DRAG_DROP, MARK_DRAG_LOST };
 static inline int mark_hand_step(MarkHand h[MARK_HANDS], int slot, int aimed, int ab, const MarkHand *take, MarkHand *out)
 {
@@ -440,9 +474,12 @@ static inline int mark_hand_step(MarkHand h[MARK_HANDS], int slot, int aimed, in
 	}
 	if (m->kind != MARK_HAND_EMPTY || !aimed || !ab || !take || take->kind == MARK_HAND_EMPTY)
 		return MARK_DRAG_NONE;
+	const int pick = take->chan >= 0 ? mark_remote_pick_slot(take->chan) : -1;
 	for (int i = 0; i < MARK_HANDS; i++)
-		if (i != slot && h[i].kind == take->kind && h[i].item == take->item)
+		if (i != slot && i != pick && h[i].kind == take->kind && h[i].item == take->item)
 			return MARK_DRAG_NONE;
+	if (pick >= 0)
+		h[pick].kind = MARK_HAND_EMPTY;
 	*m = *take;
 	m->fresh = 1;
 	*out = *m;
@@ -452,7 +489,9 @@ static inline int mark_hand_step(MarkHand h[MARK_HANDS], int slot, int aimed, in
 /* ---- The Players page: a mark per controller (C4b, Monty 2026-12-10) ----
  * On the Players board each controller has a place of its own (a Mii coin, a seat card, the Edit slot) and shows its
  * mark there: an arc of the item's edge in its seat color (mark_color) with its label on a chip on the arc ("1", "1A",
- * "P1", "-": Input::seatOf). The Mii a controller holds in its pick hand (mark_key_holder) has its mark too. No LED dots
+ * "P1"; with no seat gray and its own id, "GC3", "W2": Input::seatOf, mark_source_label). The Mii a controller holds in
+ * its pick hand (mark_key_holder) has its mark too, and is drawn carried at the controller's mark, beside the item it is
+ * on, so everyone sees whose grasp it is in (MarkDraw.cpp, MarkTag::carry). No LED dots
  * on screen. The page opens with no mark; a controller's comes with its first act (a key press, or an aimed remote's
  * pointer on an item). The marks take the place of the one focus on that page only; every other page keeps the one
  * shared focus. MarkDraw.cpp draws them (drawMarksRound, drawMarksBox). */
@@ -484,8 +523,9 @@ static inline int mark_act(MarkActed *a, int source)
 }
 
 /* A controller's first key press on the Players page: it has no mark yet to move or to press with, so the press only
- * puts its mark on the page's start place (the first coin); a B is Back all the same. Later presses act (as everywhere,
- * Q7). 1: the press acts. */
+ * puts its mark on its start place (a seated controller's own seat card, Q23, Monty 2026-12-11; with no seat, or its
+ * seat's card not shown, the first coin); a B is Back all the same. Later presses act (as everywhere, Q7). 1: the press
+ * acts. */
 static inline int mark_first_press_acts(int first, int back)
 {
 	return first <= 0 || back;
@@ -524,6 +564,19 @@ static inline void mark_arc(int n, int i, float *a0, float *a1, float *mid)
 	*a0 = start + (float)i * span + MARK_ARC_GAP / 2;
 	*a1 = start + (float)(i + 1) * span - MARK_ARC_GAP / 2;
 	*mid = start + ((float)i + 0.5f) * span;
+}
+
+/* Where the item a controller's pick hand holds is drawn carried at its mark (MarkDraw.cpp, MarkTag::carry), in
+ * mark_arc's degrees: alone on the item, at its bottom right (45; its chip is on top); with others, at its own arc's
+ * middle, beyond its chip, so each carried coin sits by its own arc. An item at the screen's right edge (the Edit
+ * slot) takes the point mirrored left to right, 180 - deg. */
+static inline float mark_carry_deg(int n, int i)
+{
+	float a0, a1, mid;
+	if (n <= 1)
+		return 45.0f;
+	mark_arc(n, i, &a0, &a1, &mid);
+	return mid;
 }
 
 /* The point at angle deg (mark_arc's) on the edge of a box (x, y, w, h), measured so its corners sit on the diagonals

@@ -12,21 +12,31 @@ namespace menu {
 
 class Graphics;
 
-/* One controller's mark: its color (markColors index, mark_color of its seat) and its seat label */
+/* One controller's mark: its color (markColors index, mark_color of its seat), its seat label, and the item its pick
+ * hand holds, drawn carried at the mark (the page's own number for it, as MarkHand::item; -1 none) */
 struct MarkTag
 {
 	int color;
 	char label[4];
+	int carry;
 };
 
-/* A controller's mark (Input::seatOf): the color and label of its seat; a controller with no seat is gray, "-" */
+/* Draws the page's item (a Mii's coin) in the square (x, y, size): the one part of a carried item the page knows */
+typedef void (*MarkCarryDraw)(Graphics &gfx, int item, int x, int y, int size, void *ctx);
+
+/* A controller's mark (Input::seatOf): the color and label of its seat; a controller with no seat is gray with its
+ * own id ("GC3", "W2": mark_source_label). carry -1: the page sets it. */
 MarkTag markTag(int source);
 
 /* n marks round a round item (a Mii coin, the Edit slot) of radius r at (cx, cy): arc i of n (mark_arc) just outside
- * it, edged in ink, and its chip on the arc */
-void drawMarksRound(Graphics &gfx, float cx, float cy, float r, const MarkTag *tags, int n);
+ * it, edged in ink, and its chip on the arc. A tag with a carry has that item drawn carried beside the item, at
+ * mark_carry_deg, ringed in its color, a little over the arc's edge so the item underneath stays in sight (carry: how
+ * the page draws its item; NULL draws no carried items). */
+void drawMarksRound(Graphics &gfx, float cx, float cy, float r, const MarkTag *tags, int n, MarkCarryDraw carry = NULL,
+		    void *ctx = NULL);
 /* The same round a box (a seat card): the arcs split its frame (mark_edge_point: the corners on the diagonals) */
-void drawMarksBox(Graphics &gfx, float x, float y, float w, float h, const MarkTag *tags, int n);
+void drawMarksBox(Graphics &gfx, float x, float y, float w, float h, const MarkTag *tags, int n, MarkCarryDraw carry = NULL,
+		  void *ctx = NULL);
 /* A label chip centered on (cx, cy) in the tag's color, edged in ink */
 void drawMarkChip(Graphics &gfx, float cx, float cy, const MarkTag &tag);
 
