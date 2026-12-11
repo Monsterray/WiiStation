@@ -62,8 +62,9 @@ static inline void mark_label(char out[4], int port, int slot, int tap)
 	out[2] = 0;
 }
 
-/* A Co-Op player's label, "P1".."P8" (player 0..7; the Players board's seat "1 P1" less its port). Its LEDs show the
- * same number (seats.h seat_led: players 5..8 light 1..4 again). */
+/* A Co-Op player's label, "P1".."P8" (player 0..7; the Players board's seat "1 P1" less its port). Its Wii Remote's
+ * LEDs show the same number (seats.h seat_led, seat_led_mask: players 1..4 light one LED, 5..8 two or three: P5 = 1+4,
+ * P6 = 2+4, P7 = 3+4, P8 = 1+2+3; Q19, Monty 2026-12-10). */
 static inline void mark_coop_label(char out[4], int player)
 {
 	out[0] = 'P';
@@ -446,6 +447,104 @@ static inline int mark_hand_step(MarkHand h[MARK_HANDS], int slot, int aimed, in
 	m->fresh = 1;
 	*out = *m;
 	return MARK_DRAG_TAKE;
+}
+
+/* ---- The Players page: a mark per controller (C4b, Monty 2026-12-10) ----
+ * On the Players board each controller has a place of its own (a Mii coin, a seat card, the Edit slot) and shows its
+ * mark there: an arc of the item's edge in its seat color (mark_color) with its label on a chip on the arc ("1", "1A",
+ * "P1", "-": Input::seatOf). The Mii a controller holds in its pick hand (mark_key_holder) has its mark too. No LED dots
+ * on screen. The page opens with no mark; a controller's comes with its first act (a key press, or an aimed remote's
+ * pointer on an item). The marks take the place of the one focus on that page only; every other page keeps the one
+ * shared focus. MarkDraw.cpp draws them (drawMarksRound, drawMarksBox). */
+#define MARK_SOURCES MARK_KEY_HANDS	/* the controllers (Input::SRC_* + channel), as the pick hands */
+
+/* Who acted since the page opened, in order: order[s] is 0 for a controller that has not, else its place (1 the first).
+ * The arcs on one item go round in that order. */
+typedef struct { unsigned char order[MARK_SOURCES]; unsigned char next; } MarkActed;
+
+static inline void mark_acted_reset(MarkActed *a)
+{
+	for (int i = 0; i < MARK_SOURCES; i++)
+		a->order[i] = 0;
+	a->next = 0;
+}
+
+/* Controller source acts: its first act gives it the next place. 1 its first act (its mark appears), 0 a later one, -1
+ * no such controller. */
+static inline int mark_act(MarkActed *a, int source)
+{
+	if (source < 0 || source >= MARK_SOURCES)
+		return -1;
+	if (a->order[source])
+		return 0;
+	if (a->next < 255)
+		a->next++;
+	a->order[source] = a->next;
+	return 1;
+}
+
+/* A controller's first key press on the Players page: it has no mark yet to move or to press with, so the press only
+ * puts its mark on the page's start place (the first coin); a B is Back all the same. Later presses act (as everywhere,
+ * Q7). 1: the press acts. */
+static inline int mark_first_press_acts(int first, int back)
+{
+	return first <= 0 || back;
+}
+
+/* The controllers marked on one item, in the order they acted. on: bit s set for controller s on the item or holding it
+ * (one mark each, whichever); only those that acted count. out: the controllers; returns how many. */
+static inline int mark_crowd(const MarkActed *a, unsigned on, int out[MARK_SOURCES])
+{
+	int n = 0;
+	for (int s = 0; s < MARK_SOURCES; s++)
+		if ((on & (1u << s)) && a->order[s]) {
+			int k = n++;
+			while (k > 0 && a->order[out[k - 1]] > a->order[s]) {
+				out[k] = out[k - 1];
+				k--;
+			}
+			out[k] = s;
+		}
+	return n;
+}
+
+/* Arc i of n round one item, in degrees (0 right, 90 down: the screen's y). One arc is the whole edge with its chip on
+ * top; two split on the diagonal, their chips top right and bottom left; three or more start at the top, so with four
+ * every chip sits on a diagonal. MARK_ARC_GAP degrees between two arcs. *mid: where its chip sits. */
+#define MARK_ARC_GAP 14.0f
+static inline void mark_arc(int n, int i, float *a0, float *a1, float *mid)
+{
+	if (n <= 1) {
+		*a0 = -90.0f;
+		*a1 = 270.0f;
+		*mid = -90.0f;
+		return;
+	}
+	const float span = 360.0f / (float)n, start = n == 2 ? -135.0f : -90.0f;
+	*a0 = start + (float)i * span + MARK_ARC_GAP / 2;
+	*a1 = start + (float)(i + 1) * span - MARK_ARC_GAP / 2;
+	*mid = start + ((float)i + 0.5f) * span;
+}
+
+/* The point at angle deg (mark_arc's) on the edge of a box (x, y, w, h), measured so its corners sit on the diagonals
+ * (-45 top right, 45 bottom right, 135 bottom left, 225 top left) whatever its shape and each side runs evenly between
+ * its corners: a seat card's frame splits as a coin's ring does, and four chips sit on its corners. *side: 0 right, 1
+ * bottom, 2 left, 3 top (a point on a corner is on the side that starts there). */
+static inline void mark_edge_point(float x, float y, float w, float h, float deg, float *px, float *py, int *side)
+{
+	float a = deg;
+	while (a < -45.0f)
+		a += 360.0f;
+	while (a >= 315.0f)
+		a -= 360.0f;
+	const int s = a < 45.0f ? 0 : a < 135.0f ? 1 : a < 225.0f ? 2 : 3;
+	const float t = (a - (-45.0f + 90.0f * (float)s)) / 90.0f;
+	if (s == 0) { *px = x + w; *py = y + t * h; }
+	else if (s == 1) { *px = x + w - t * w; *py = y + h; }
+	else if (s == 2) { *px = x; *py = y + h - t * h; }
+	else { *px = x + t * w; *py = y; }
+	if (side)
+		*side = s;
 }
 
 #endif

@@ -36,11 +36,20 @@ static inline int seat_slot(int wv) { return seat_is_tap(wv) ? (wv - 2) % SEAT_T
 /* A Co-Op seat's player 0..7 (COOP_VC); 0 for a port and a multitap slot */
 static inline int seat_coop_player(int wv) { return seat_is_coop(wv) ? (wv - SEAT_FIRST_COOP) % SEAT_COOP_MAX : 0; }
 
-/* The player LED a controller on this seat lights, 0..3 = LED 1..4: the port, the multitap slot,
- * the Co-Op player (players 5..8 light 1..4 again). PlugPAD.c assign_controller. */
+/* The player number a controller on this seat shows on its LEDs, 0..7 (seat_led_mask): the port, the
+ * multitap slot (0..3), the Co-Op player (0..7). PlugPAD.c assign_controller. */
 static inline int seat_led(int wv)
 {
-	return wv < 2 ? wv : wv < SEAT_FIRST_COOP ? seat_slot(wv) : (wv - SEAT_FIRST_COOP) % 4;
+	return wv < 2 ? wv : wv < SEAT_FIRST_COOP ? seat_slot(wv) : (wv - SEAT_FIRST_COOP) % SEAT_COOP_MAX;
+}
+
+/* The Wii Remote LEDs that show player number led (seat_led), bit 0 = LED 1 (WPAD_LED_1): players
+ * 1..4 light one LED; 5..8 light two or three, P5 = LEDs 1+4, P6 = 2+4, P7 = 3+4, P8 = 1+2+3 (Q19,
+ * Monty 2026-12-10). A multitap slot lights its one LED, A..D = 1..4. */
+static inline int seat_led_mask(int led)
+{
+	static const unsigned char masks[8] = { 0x1, 0x2, 0x4, 0x8, 0x9, 0xA, 0xC, 0x7 };
+	return masks[led & 7];
 }
 
 /* Which autoinput.txt port drives a seat (PadWiiSX.c): 0 = "p1" (port 1, or multitap 1 slot A),

@@ -71,6 +71,13 @@ name: update the `sed` lines in run.sh with it. A difference in the table means 
 another seat, lights another LED or answers a script it did not before: say so in the commit, do
 not re-record the table.
 
+The table's `led=` column is the player number a seat shows (seats.h `seat_led`, 0..7). A Wii
+Remote lights `seat_led_mask` of it: players 1..4 one LED each, Co-Op players 5..8 two or three
+(P5 = LEDs 1+4, P6 = 2+4, P7 = 3+4, P8 = 1+2+3); a multitap slot lights its one LED, A..D = 1..4.
+The test checks all eight masks. Before Q19 a, Co-Op players 5..8 lit LEDs 1..4 again, so the
+`led=` column of Co-Op seats 14..17 (port 1) and 22..25 (port 2) was re-recorded on 2026-12-10 (4..7
+where it was 0..3). That was a decided change, the one exception to the rule above.
+
 ## 2. The live path, in a running game
 
 The maths being right does not prove a press arrives. There are two moving parts:

@@ -419,7 +419,7 @@ How the menu reads its controllers now. The pure rules are in `src/ui/libgui/Foc
   any controller: a Range row's repeat), `stripStep` (the explorer's letter strip: any right or C stick past its
   family's push, then a repeat), `pointer`, `pointerOwner`. After a page change (`clearInputData`) the keys held
   then are no presses on the new page.
-- **One focus.** Every controller moves and presses the same focus. It is lit as soon as a page opens, on the button
+- **One focus** (on every page but Players, below). Every controller moves and presses the same focus. It is lit as soon as a page opens, on the button
   a Back returned it to or the page's default (`mark_focus_shown`; a page with no place for it gives a key's press to
   the page), and every key press acts: no first press only shows it (Q7, Monty 2026-12-10: "show it"). With a remote
   aimed its ring shows only under the pointer or after a key (`Focus::showFocus`). Turn and sort come from the page keys of the key events, once a frame (`mark_turn`, 1.7).
@@ -464,9 +464,27 @@ How the menu reads its controllers now. The pure rules are in `src/ui/libgui/Foc
   once. A pointer picks and carries only with A+B (the framework drag); its A alone presses the Official button and
   opens a Co-Op card, and a drop on a Co-Op card opens it with the Mii back on the strip. What the board draws for the
   picks: every picked coin stays bright in the strip while it is held, whichever controller pressed last (a seated coin
-  is dimmed otherwise; `mark_key_holder` / `Input::keyHolder` names the controller holding it, for a label later), and
-  the Mii of the controller that pressed last also previews in the focused card's well (or the Edit slot) at 140 of
-  255. A page change empties the pick hands; the first remote aimed after a change drops only the pointers' drags.
+  is dimmed otherwise), with its holder's mark on it (below; `mark_key_holder` / `Input::keyHolder`), and a held Mii
+  previews at 140 of 255 in the well of the card its holder is on (or the Edit slot; two holders there: the last to
+  act). A page change empties the pick hands; the first remote aimed after a change drops only the pointers' drags.
+- **The Players page: a mark per controller** (C4b, Monty 2026-12-10; mock-up `.runs/mockups/q18_crowd/c4b_all_ids.png`).
+  On this page only, each controller has its own place (a Mii coin, a seat card or the Edit slot; `PlayersBoard::Spot`,
+  one per `Input::SRC_*` + channel) and its own mark there instead of the one focus ring: an arc of the item's edge in
+  its seat color, edged in ink, with its label on a chip on the arc ("1", "2", "1A".."2D", "P1".."P8"; a controller
+  with no seat gray "-"; `MarkDraw.cpp` `drawMarksRound` / `drawMarksBox`, `markTag`). No LED dots on screen. Several
+  controllers on one item split its edge, one arc each in the order they first acted (`mark_crowd`, `MarkActed`), 14
+  degrees apart: one arc is the whole ring with its chip on top; two split on the diagonal (chips top right, bottom
+  left); three or more start at the top, so four chips sit on the four diagonals (`mark_arc`; a card's frame splits the
+  same way, `mark_edge_point` puts its corners on the diagonals). The Mii a controller holds carries that controller's
+  mark too, seated or not. The page opens with no mark (an exception to Q7 here); a controller's mark appears with its
+  first act: its first key press only puts the mark on the first coin of the page, a B is Back all the same
+  (`mark_first_press_acts`), and later presses move it and act there. An aimed remote's place is what its pointer is
+  on, and its mark shows there (on nothing: none, its hand shows it). The name and hint lines follow the controller
+  that acted last. Turn turns the coins' page for everyone; each controller keeps its place in the page. A Mii's
+  settings page (Edit) keeps the one red focus.
+- **Wii Remote LEDs** (Q19 a, Monty 2026-12-10). In a game a remote lights the player it plays (`seats.h` `seat_led`,
+  0..7, and `seat_led_mask`): players 1..4 one LED, P5 = LEDs 1+4, P6 = 2+4, P7 = 3+4, P8 = 1+2+3 (Co-Op players 5..8
+  lit 1..4 again before). A multitap slot lights its one LED, A..D = 1..4. In the menu a remote shows its own channel.
 
 ## Part 2. The framework plan as built (2026-10-09 .. 2026-11-03)
 

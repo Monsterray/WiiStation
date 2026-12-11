@@ -251,13 +251,14 @@ static void rumble(int Control, int rumble){
  * wpad_leds_update every vblank, so a remote that drops and comes back in a game gets its
  * player LED again. Shared with controller-Classic.c: a Classic Controller is on its
  * Wiimote's channel. */
-static int led_player[4] = { -1, -1, -1, -1 };   /* the PlayStation player, 0..3, or -1 */
+static int led_player[4] = { -1, -1, -1, -1 };   /* the PlayStation player, 0..7 (seats.h seat_led), or -1 */
 static int led_shown[4] = { -1, -1, -1, -1 };
 static int led_game;
 
 static void led_send(int chan)
 {
-	const int leds = WPAD_LED_1 << ((led_game && led_player[chan] >= 0) ? led_player[chan] : chan);
+	/* players 5..8 light two or three LEDs (seat_led_mask) */
+	const int leds = (led_game && led_player[chan] >= 0) ? seat_led_mask(led_player[chan]) : WPAD_LED_1 << chan;
 	u32 type;
 	if (WPAD_Probe(chan, &type) != WPAD_ERR_NONE) {
 		led_shown[chan] = -1;
@@ -301,7 +302,7 @@ void wpad_player_led(int chan, int player)
 {
 	if (chan < 0 || chan > 3)
 		return;
-	led_player[chan] = player < 0 ? -1 : player & 3;
+	led_player[chan] = player < 0 ? -1 : player & 7;
 	led_send(chan);
 }
 

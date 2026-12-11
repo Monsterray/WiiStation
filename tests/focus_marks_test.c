@@ -515,6 +515,96 @@ int main(void)
 		CHECK(drag_frame(h, 1, 1, 1, 0, 0, NULL, &out) == MARK_DRAG_DROP && out.item == 7 && h[0].item == 5);
 	}
 
+	/* The Players page's marks (C4b): who acted, in order; the first press only shows the mark; the crowd on one item */
+	{
+		MarkActed a;
+		int out[MARK_SOURCES];
+		mark_acted_reset(&a);
+		for (int s = 0; s < MARK_SOURCES; s++)
+			CHECK(a.order[s] == 0);
+		CHECK(mark_crowd(&a, ~0u, out) == 0);			/* the page opens with no mark */
+		CHECK(mark_act(&a, -1) == -1 && mark_act(&a, MARK_SOURCES) == -1);
+		CHECK(mark_act(&a, 0) == 1 && mark_act(&a, 0) == 0);	/* GameCube pad 1 first */
+		CHECK(mark_act(&a, 5) == 1);				/* Wii Remote 2 */
+		CHECK(mark_act(&a, 1) == 1);				/* GameCube pad 2 */
+		CHECK(mark_act(&a, 16) == 1 && mark_act(&a, 5) == 0);	/* the GamePad; the remote again */
+		CHECK(a.order[0] == 1 && a.order[5] == 2 && a.order[1] == 3 && a.order[16] == 4 && a.order[2] == 0);
+		/* on one item: the acting order, not the source order; one that never acted has no mark */
+		const unsigned on = (1u << 0) | (1u << 1) | (1u << 2) | (1u << 5) | (1u << 16);
+		CHECK(mark_crowd(&a, on, out) == 4 && out[0] == 0 && out[1] == 5 && out[2] == 1 && out[3] == 16);
+		CHECK(mark_crowd(&a, (1u << 16) | (1u << 1), out) == 2 && out[0] == 1 && out[1] == 16);
+		CHECK(mark_crowd(&a, 1u << 2, out) == 0);
+		CHECK(mark_crowd(&a, 0, out) == 0);
+		mark_acted_reset(&a);					/* the page opens again: no marks */
+		CHECK(mark_crowd(&a, on, out) == 0 && mark_act(&a, 16) == 1 && a.order[16] == 1);
+		/* all seventeen at once */
+		mark_acted_reset(&a);
+		for (int s = MARK_SOURCES - 1; s >= 0; s--)
+			CHECK(mark_act(&a, s) == 1);
+		CHECK(mark_crowd(&a, (1u << MARK_SOURCES) - 1, out) == MARK_SOURCES && out[0] == MARK_SOURCES - 1 && out[MARK_SOURCES - 1] == 0);
+
+		/* The first press: only B acts; later ones all do */
+		CHECK(!mark_first_press_acts(1, 0) && mark_first_press_acts(1, 1));
+		CHECK(mark_first_press_acts(0, 0) && mark_first_press_acts(0, 1));
+		CHECK(mark_first_press_acts(-1, 0));			/* no such controller: as before */
+
+		/* The arcs: one is the whole edge, chip on top; 2 split on the diagonal; 3+ start at the top; the gap between */
+		float a0, a1, mid;
+		mark_arc(1, 0, &a0, &a1, &mid);
+		CHECK(a0 == -90.0f && a1 == 270.0f && mid == -90.0f);
+		mark_arc(2, 0, &a0, &a1, &mid);
+		CHECK(mid == -45.0f && a0 == -128.0f && a1 == 38.0f);
+		mark_arc(2, 1, &a0, &a1, &mid);
+		CHECK(mid == 135.0f && a0 == 52.0f && a1 == 218.0f);
+		mark_arc(3, 0, &a0, &a1, &mid);
+		CHECK(mid == -30.0f);
+		mark_arc(3, 1, &a0, &a1, &mid);
+		CHECK(mid == 90.0f);
+		mark_arc(3, 2, &a0, &a1, &mid);
+		CHECK(mid == 210.0f && a1 == 263.0f);
+		static const float four[4] = { -45.0f, 45.0f, 135.0f, 225.0f };	/* every chip on a diagonal */
+		for (int i = 0; i < 4; i++) {
+			mark_arc(4, i, &a0, &a1, &mid);
+			CHECK(mid == four[i] && a1 - a0 == 90.0f - MARK_ARC_GAP);
+		}
+		for (int n = 2; n <= MARK_SOURCES; n++) {		/* n arcs never overlap and go round once */
+			float p0, p1, pm, prev1 = 0;
+			for (int i = 0; i < n; i++) {
+				mark_arc(n, i, &p0, &p1, &pm);
+				CHECK(p1 > p0 && pm > p0 && pm < p1);
+				if (i)
+					CHECK(p0 - prev1 > MARK_ARC_GAP - 0.01f && p0 - prev1 < MARK_ARC_GAP + 0.01f);
+				prev1 = p1;
+			}
+			mark_arc(n, 0, &p0, &p1, &pm);
+			const float first0 = p0;
+			mark_arc(n, n - 1, &p0, &p1, &pm);
+			CHECK(first0 + 360.0f - p1 > MARK_ARC_GAP - 0.01f && first0 + 360.0f - p1 < MARK_ARC_GAP + 0.01f);
+		}
+
+		/* A box's edge: corners on the diagonals, each side even, the top's middle at -90 */
+		float x, y;
+		int side;
+		mark_edge_point(20, 66, 144, 90, -90.0f, &x, &y, &side);
+		CHECK(x == 92.0f && y == 66.0f && side == 3);
+		mark_edge_point(20, 66, 144, 90, -45.0f, &x, &y, &side);
+		CHECK(x == 164.0f && y == 66.0f && side == 0);
+		mark_edge_point(20, 66, 144, 90, 0.0f, &x, &y, &side);
+		CHECK(x == 164.0f && y == 111.0f && side == 0);
+		mark_edge_point(20, 66, 144, 90, 45.0f, &x, &y, &side);
+		CHECK(x == 164.0f && y == 156.0f && side == 1);
+		mark_edge_point(20, 66, 144, 90, 135.0f, &x, &y, &side);
+		CHECK(x == 20.0f && y == 156.0f && side == 2);
+		mark_edge_point(20, 66, 144, 90, 225.0f, &x, &y, &side);
+		CHECK(x == 20.0f && y == 66.0f && side == 3);
+		mark_edge_point(20, 66, 144, 90, -135.0f, &x, &y, &side);	/* = 225 */
+		CHECK(x == 20.0f && y == 66.0f && side == 3);
+		mark_edge_point(20, 66, 144, 90, 270.0f + 360.0f, &x, &y, &side);
+		CHECK(x == 92.0f && y == 66.0f);
+		mark_edge_point(0, 0, 100, 40, 90.0f, &x, &y, NULL);		/* the bottom's middle */
+		CHECK(x == 50.0f && y == 40.0f);
+	}
+
 	printf("focus_marks: %d checks, %d failed\n", checks, failed);
 	return failed > 255 ? 255 : failed;   /* an exit status is taken mod 256: 256 failures would pass */
 }

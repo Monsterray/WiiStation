@@ -24,7 +24,8 @@
  * The table is made twice, once from the old expressions and once from the shipped code, and both
  * must match the golden table, which was recorded from 957716b6 with --dump (the menu= column of the
  * Co-Op seats 10..25 again on 2026-12-10: each Co-Op player has its own number and label "P1".."P8",
- * where it showed its port's, so two Co-Op remotes shared one pointer hand). run.sh also changes
+ * where it showed its port's, so two Co-Op remotes shared one pointer hand; and the led= column of Co-Op players 5..8,
+ * 4..7 where they lit 1..4 again, on 2026-12-10 for Q19 a, seats.h seat_led_mask). run.sh also changes
  * one call site at a time in a copy of the sources (mutants) and checks that the table catches it.
  * A change to the seat arithmetic that changes any line here changes what a controller does on
  * some seat: say so, do not re-record. */
@@ -133,12 +134,13 @@ static int copy_mirror_src(void) { return padType[0] == PADTYPE_MULTITAP ? 2 : 0
 /* src/features/players/players.c players_official: port 1's first seat */
 static int copy_first_seat(void) { return padType[0] == PADTYPE_MULTITAP ? 2 : padType[0] == PADTYPE_COOP ? COOP_VC(0, 0) : 0; }
 
-/* src/wii/PlugPAD.c led_player */
+/* src/wii/PlugPAD.c led_player; the Co-Op line changed on 2026-12-10 (Q19 a: players 5..8 have LED patterns of their
+ * own, seats.h seat_led_mask, where they lit 1..4 again; the golden table's led= of Co-Op players 5..8 with it) */
 static int copy_led_player(int wv)
 {
 	if (wv < 2)  return wv;
 	if (wv < 10) return (wv - 2) % 4;
-	return (wv - 10) % 4;
+	return (wv - 10) % 8;
 }
 
 /* ---- The same numbers from the shipped code: drive each cut-out function, read back the seat ---- */
@@ -395,6 +397,15 @@ int main(int argc, char **argv)
 		}
 		fclose(golden);
 		printf("seats (%s): %d lines\n", use_real ? "the shipped code" : "copies of the old expressions", lines);
+	}
+	{	/* the LEDs a Wii Remote lights for each player number (Q19 a): one for 1..4, then 1+4, 2+4, 3+4, 1+2+3 */
+		static const int want[8] = { 0x1, 0x2, 0x4, 0x8, 0x9, 0xA, 0xC, 0x7 };
+		int p;
+		for (p = 0; p < 8; p++)
+			if (seat_led_mask(p) != want[p]) {
+				failed++;
+				printf("FAIL: seat_led_mask(%d) = %x, want %x\n", p, seat_led_mask(p), want[p]);
+			}
 	}
 	printf("seats: %d failed\n", failed);
 	return failed > 255 ? 255 : failed;   /* an exit status is taken mod 256: 256 failures would pass */

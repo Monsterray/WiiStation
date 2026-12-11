@@ -313,8 +313,9 @@ void assign_controller(int wv, controller_t* type, int wp){
 	virtualControllers[wv].number  = wp;
 	virtualControllers[wv].config  = &type->config[wp];
 
-	/* The player number its LEDs show (seats.h seat_led). The drivers lit LED 1 << wv, which past
-	 * wv 3 is no LED at all: multitap slots 1C..2D and Co-Op players went dark. */
+	/* The player number its LEDs show (seats.h seat_led, 0..7; a Wii Remote lights seat_led_mask of
+	 * it: Co-Op players 5..8 two or three LEDs). The drivers lit LED 1 << wv, which past wv 3 is no
+	 * LED at all: multitap slots 1C..2D and Co-Op players went dark. */
 	type->assign(wp, seat_led(wv));
 }
 

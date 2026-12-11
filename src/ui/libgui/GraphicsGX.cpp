@@ -934,6 +934,25 @@ void Graphics::fillRing(int x, int y, int inner, int outer, int numSegments)
 	GX_End();
 }
 
+void Graphics::fillArc(float x, float y, float inner, float outer, float deg0, float deg1)
+{
+	if (deg1 <= deg0)
+		return;
+	const int n = (int)((deg1 - deg0) / 7.5f) + 1;
+	GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT0, 2 * (n + 1));
+	for (int i = 0; i <= n; i++)
+	{
+		float angle = (deg0 + (deg1 - deg0) * i / n) * PI / 180.0f, c = cos(angle), s = sin(angle);
+		GX_Position3f32(x + outer * c, y + outer * s, depth);
+		GX_Color4u8(appliedColor[0].r, appliedColor[0].g, appliedColor[0].b, appliedColor[0].a);
+		GX_TexCoord2f32(0.0f, 0.0f);
+		GX_Position3f32(x + inner * c, y + inner * s, depth);
+		GX_Color4u8(appliedColor[0].r, appliedColor[0].g, appliedColor[0].b, appliedColor[0].a);
+		GX_TexCoord2f32(0.0f, 0.0f);
+	}
+	GX_End();
+}
+
 void Graphics::drawString(int x, int y, const std::string &str)
 {
 	//todo

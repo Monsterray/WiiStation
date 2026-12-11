@@ -23,6 +23,7 @@
 #include "../libgui/InputManager.h"
 #include "../libgui/FocusManager.h"
 #include "../libgui/CursorManager.h"
+#include "../libgui/MarkDraw.h"
 extern "C" {
 #include "../../wii/gc_input/controller.h"
 #include "../../wii/wiiSXconfig.h"
@@ -171,7 +172,17 @@ class PlayersBoard : public menu::glue::Board
 public:
 	PlayersBoard() { pendingTurn = 0; memset(img, 0, sizeof img); memset(serial, 0, sizeof serial); memset(imgSrc, 0, sizeof imgSrc); reset(); }
 	~PlayersBoard() { for (int i = 0; i < PLAYERS_MAX; i++) delete img[i]; }
-	void reset() { page = 0; focus = 0; onCards = false; onEdit = false; card = 0; padSrc = -1; pointer = false; ptrChan = -1; coop = -1; checked = false; editKey[0] = 0; editRow = 0; }
+	/* The page opens with no mark (C4b): every controller's place is the first coin, and none has acted */
+	void reset()
+	{
+		page = 0;
+		memset(spots, 0, sizeof spots);
+		memset(&scratch, 0, sizeof scratch);
+		mark_acted_reset(&acted);
+		actor = lastSrc = -1;
+		pointer = false; ptrChan = -1; aimedBits = ptrOn = 0;
+		coop = -1; checked = false; editKey[0] = 0; editRow = 0;
+	}
 	menu::Component *updateFocus(int direction, int buttonsPressed);
 	void turn(int dir) { pendingTurn = dir; }   /* the page turns when the board paints (not while a Mii's settings show) */
 	void input(const menu::Input &in);
@@ -184,12 +195,19 @@ private:
 	menu::Image *img[PLAYERS_MAX];
 	unsigned serial[PLAYERS_MAX];
 	const void *imgSrc[PLAYERS_MAX];   /* the coin pixels each img was made from: the Miis' order changes (players_sort) */
-	int page, focus, card;
-	int padSrc;                      /* the key controller that last pressed on the board (Focus::actionSource), -1 none:
-	                                  * the focus and the hand drawn at it are its */
+	int page;                        /* the coins' page, one for every controller (Turn) */
+	/* Each controller's place on the board (C4b, Monty 2026-12-10: every controller has its own mark here; FocusMarks.h
+	 * "a mark per controller"): a coin of this page (focus), a card (onCards), or the Edit slot (onEdit). An aimed
+	 * remote's is where its pointer is (input). Every other page has one shared focus. */
+	struct Spot { short focus, card; bool onCards, onEdit; };
+	Spot spots[menu::Input::NUM_SRC], scratch;
+	MarkActed acted;                 /* who has a mark, in the order they first acted (mark_act) */
+	int actor;                       /* the controller acting now (a key press, a pointer's press or drop), -1 none */
+	int lastSrc;                     /* the controller that acted last, -1 none: the name and hint lines are its */
 	int coop;                        /* the port whose Co-Op players are shown, -1 the ports */
-	bool onCards, onEdit, pointer;
-	int ptrChan;                     /* the remote the pointer is, -1 none */
+	bool pointer;                    /* a remote is aimed */
+	int ptrChan;                     /* the remote that owns the hover, -1 none */
+	unsigned aimedBits, ptrOn;       /* bit chan: remote chan is aimed; its pointer is on a coin, a card or Edit */
 	char editKey[PLAYERS_KEY];       /* the Mii whose player settings show, "" the board */
 	int editRow;                     /* the settings' focus: 0 the account, 1 Official */
 	bool checked;                    /* the seats were checked against the Miis on this Wii */
@@ -210,24 +228,31 @@ private:
 	/* The Miis in the players' hands are Input's hands (the framework drag), read where they are needed, never copied;
 	 * none on the settings page */
 	const MarkHand *carried(int s) const { const MarkHand &h = menu::Input::getInstance().hand(s); return !editKey[0] && h.kind == MARK_HAND_MII && h.chan >= 0 ? &h : NULL; }
-	/* The Mii in a controller's pick hand (Q13; one hand per controller, Q18: Input::keyTake), -1 none; held(): padSrc's,
-	 * the one the board previews at the focus */
-	int keyMii(int src) const { const MarkHand *h = editKey[0] ? NULL : menu::Input::getInstance().keyHand(src); return h && h->kind == MARK_HAND_MII ? h->item : -1; }
-	int held() const { return keyMii(padSrc); }
+	/* The Mii in a controller's pick hand (Q13; one hand per controller, Q18: Input::keyTake), -1 none; held(): the
+	 * acting controller's */
+	int keyMii(int src) const { const MarkHand *h = editKey[0] || src < 0 ? NULL : menu::Input::getInstance().keyHand(src); return h && h->kind == MARK_HAND_MII ? h->item : -1; }
+	int held() const { return keyMii(actor); }
 	/* The controller (source) holding mii in its pick hand, -1 none: every picked Mii stays marked, whichever controller
-	 * pressed last (Q18); Input::seatOf(source) names it */
+	 * pressed last (Q18); its mark is on the coin (drawMarks) */
 	int keyHolder(int mii) const { return menu::Input::getInstance().keyHolder(MARK_HAND_MII, mii); }
-	void drop() { menu::Input::getInstance().keyDrop(padSrc); }
+	void drop() { menu::Input::getInstance().keyDrop(actor); }
 	bool inHand(int mii) const { for (int s = 0; s < menu::Input::HANDS; s++) if (carried(s) && carried(s)->item == mii) return true; return false; }
-	bool cardDraggedOver(int c) const { for (int s = 0; s < menu::Input::HANDS; s++) if (carried(s) && cardAt((int)carried(s)->x, (int)carried(s)->y) == c) return true; return false; }
-	bool editDraggedOver() const { for (int s = 0; s < menu::Input::HANDS; s++) if (carried(s) && editAt((int)carried(s)->x, (int)carried(s)->y)) return true; return false; }
-	bool padFocusShown() const { return !pointer || menu::Focus::getInstance().padFocusShown(); }   /* no remote aimed: always; else after a pad's press (its focus: onCards, card, focus, onEdit) */
+	/* The acting controller's place */
+	Spot &sp() { return actor >= 0 && actor < menu::Input::NUM_SRC ? spots[actor] : scratch; }
+	static bool isRemote(int s) { return s >= menu::Input::SRC_WII && s < menu::Input::SRC_WII + 4; }
+	/* Where controller s's mark is drawn: -1 nowhere (it has not acted; an aimed remote whose pointer is on none), 0 a
+	 * coin, 1 a card, 2 the Edit slot; *idx the coin or the card */
+	int where(int s, int *idx) const;
+	/* The Mii a controller on that place holds, to preview there: the last to act's, else the first's; -1 none */
+	int heldOn(int kind, int idx) const;
+	void drawMarks(menu::Graphics &gfx);
 	void openCoop(int port);
-	void leaveCoop() { card = coop == 1 && padType[0] == PADTYPE_MULTITAP ? 4 : coop; coop = -1; }
+	void leaveCoop() { sp().card = coop == 1 && padType[0] == PADTYPE_MULTITAP ? 4 : coop; coop = -1; }
 	void drawCoin(menu::Graphics &gfx, int i, int x, int y, int size, u8 alpha);
 	void drawCard(menu::Graphics &gfx, int c);
 	void pressPoint(int *x, int *y) const;   /* where a press points: a pointer's own, else the hover owner's pointer */
-	void turnPage(int d) { int p = page + d; if (p >= 0 && p < pages()) { page = p; focus = 0; } }
+	/* Every controller's coin stays at its place in the page (a place past the page's last coin: its last) */
+	void turnPage(int d) { int p = page + d; if (p >= 0 && p < pages()) { page = p; layout(); } }
 	bool editAt(int x, int y) const { int dx = x - EDIT_X, dy = y - EDIT_Y; return players_count() > 0 && dx * dx + dy * dy <= (EDIT_R + 4) * (EDIT_R + 4); }
 	void openEdit(int mii);
 	bool linkedOn(int c) const { int seat = seats[c]; return !isGroup(seat) && playerSeat[seat][0] && *players_account(playerSeat[seat]); }
@@ -261,8 +286,79 @@ void PlayersBoard::layout()
 	for (int j = 0; j < nSeats; j++)
 		cards[j] = big ? (Rect){ 40 + j * 290, 66, 270, 186 }
 		               : (Rect){ 20 + (j % 4) * 152, 66 + (j / 4) * 96, 144, 90 };
-	if (card >= nSeats)
-		card = nSeats - 1;
+	const int last = onPage() > 0 ? onPage() - 1 : 0;
+	for (int s = 0; s <= menu::Input::NUM_SRC; s++) {   /* every controller's place, and the scratch one */
+		Spot &p = s < menu::Input::NUM_SRC ? spots[s] : scratch;
+		if (p.card >= nSeats)
+			p.card = nSeats - 1;
+		if (p.focus > last)
+			p.focus = last;
+	}
+}
+
+/* Where controller s's mark is: an aimed remote's at its pointer (input), anyone else's at its place, once it acted */
+int PlayersBoard::where(int s, int *idx) const
+{
+	*idx = 0;
+	if (s < 0 || s >= menu::Input::NUM_SRC || !acted.order[s])
+		return -1;
+	if (isRemote(s) && (aimedBits & (1u << (s & 3))) && !(ptrOn & (1u << (s & 3))))
+		return -1;
+	const Spot &p = spots[s];
+	if (p.onEdit)
+		return players_count() > 0 ? 2 : -1;
+	*idx = p.onCards ? p.card : p.focus;
+	return p.onCards ? 1 : 0;
+}
+
+int PlayersBoard::heldOn(int kind, int idx) const
+{
+	int i, best = -1;
+	if (where(lastSrc, &i) == kind && i == idx && keyMii(lastSrc) >= 0)
+		return keyMii(lastSrc);
+	for (int s = 0; s < menu::Input::NUM_SRC; s++)
+		if (where(s, &i) == kind && i == idx && keyMii(s) >= 0 && (best < 0 || acted.order[s] < acted.order[best]))
+			best = s;
+	return best >= 0 ? keyMii(best) : -1;
+}
+
+/* Every controller's mark (C4b, FocusMarks.h): the arcs of the controllers on each coin, card and the Edit slot, in
+ * the order they acted, and on the coin of each Mii a controller holds (its pick hand: Q18). Drawn over the board, under
+ * the Miis the pointers carry. */
+void PlayersBoard::drawMarks(menu::Graphics &gfx)
+{
+	unsigned coinOn[PER_PAGE], cardOn[COOP_MAX], editOn = 0;
+	memset(coinOn, 0, sizeof coinOn);
+	memset(cardOn, 0, sizeof cardOn);
+	const int first = page * PER_PAGE, n = onPage();
+	for (int s = 0; s < menu::Input::NUM_SRC; s++) {
+		int idx;
+		const int w = where(s, &idx);
+		if (w == 0 && idx < n) coinOn[idx] |= 1u << s;
+		else if (w == 1 && idx < nSeats) cardOn[idx] |= 1u << s;
+		else if (w == 2) editOn |= 1u << s;
+		const int m = keyMii(s);
+		if (m >= first && m < first + n)
+			coinOn[m - first] |= 1u << s;
+	}
+	int who[MARK_SOURCES];
+	menu::MarkTag tags[MARK_SOURCES];
+	for (int c = 0; c < nSeats; c++) {
+		const int k = mark_crowd(&acted, cardOn[c], who);
+		for (int i = 0; i < k; i++) tags[i] = menu::markTag(who[i]);
+		menu::drawMarksBox(gfx, cards[c].x, cards[c].y, cards[c].w, cards[c].h, tags, k);
+	}
+	for (int j = 0; j < n; j++) {
+		if (inHand(first + j))
+			continue;
+		const int k = mark_crowd(&acted, coinOn[j], who);
+		for (int i = 0; i < k; i++) tags[i] = menu::markTag(who[i]);
+		menu::drawMarksRound(gfx, STRIP_X + (j % COLS) * STRIP_DX + COIN / 2, STRIP_Y + (j / COLS) * STRIP_DY + COIN / 2, COIN / 2, tags, k);
+	}
+	const int k = mark_crowd(&acted, editOn, who);
+	for (int i = 0; i < k; i++) tags[i] = menu::markTag(who[i]);
+	menu::drawMarksRound(gfx, EDIT_X, EDIT_Y, EDIT_R, tags, k);
+	gfx.setTEV(GX_PASSCLR);
 }
 
 int PlayersBoard::coinAt(int x, int y) const
@@ -282,7 +378,7 @@ void PlayersBoard::openEdit(int mii)
 		snprintf(editKey, sizeof editKey, "%s", m->key);
 		editRow = 0;
 	}
-	onEdit = onCards = false;
+	sp().onEdit = sp().onCards = false;
 }
 
 /* A linked Mii's card: the button at its top right. */
@@ -361,18 +457,20 @@ void PlayersBoard::seatOn(int c, int mii)
 		players_seat_mii(from, was);
 }
 
-/* Shows a Co-Op port's players; a Mii in hand stays there, the focus on its seat or the first
+/* Shows a Co-Op port's players; a Mii in hand stays there, the acting controller's place on its seat or the first
  * Guest. */
 void PlayersBoard::openCoop(int port)
 {
 	coop = port;
-	onCards = true;
+	Spot &s = sp();
+	s.onCards = true;
+	s.onEdit = false;
 	layout();
-	card = 0;
+	s.card = 0;
 	int from = held() >= 0 ? seatOf(held()) : -1;
 	for (int c = nSeats - 1; c >= 0; c--)
 		if (seats[c] == from || (from < 0 && !playerSeat[seats[c]][0]))
-			card = c;
+			s.card = c;
 }
 
 void PlayersBoard::drawCoin(menu::Graphics &gfx, int i, int x, int y, int size, u8 alpha)
@@ -405,10 +503,7 @@ void PlayersBoard::drawCard(menu::Graphics &gfx, int c)
 	const Rect &r = cards[c];
 	int seat = seats[c], mii = players_find(playerSeat[seat]);
 	bool big = r.w > 200, group = isGroup(seat), pad = padConnected(seat);
-	bool focused = padFocusShown() && onCards && card == c;
 
-	if (focused || cardDraggedOver(c))
-		fill(gfx, r.x - 3, r.y - 3, r.w + 6, r.h + 6, RED);
 	fill(gfx, r.x, r.y, r.w, r.h, MC_LIGHT_GRAY);
 	fill(gfx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, pad ? MC_PLAYERS_CARD_PAD : MC_PLAYERS_CARD);
 
@@ -448,7 +543,7 @@ void PlayersBoard::drawCard(menu::Graphics &gfx, int c)
 	}
 
 	int rad = big ? 39 : 23, sx = big ? r.x + r.w / 2 : r.x + 33, sy = big ? r.y + 86 : r.y + 52;
-	int show = held() >= 0 && focused ? held() : mii;   /* the Mii a pad picked shows where it would sit */
+	const int on = heldOn(1, c), show = on >= 0 ? on : mii;   /* the Mii a controller on this card holds shows where it would sit */
 	slot(gfx, sx, sy, rad);
 	if (show >= 0)
 		drawCoin(gfx, show, sx - rad, sy - rad, rad * 2, show == mii ? 255 : 140);
@@ -473,17 +568,31 @@ void PlayersBoard::input(const menu::Input &in)
 	layout();
 	ptrChan = in.pointerOwner();   /* the remote that owns the hover (mark_hover_owner) */
 	pointer = ptrChan >= 0;
+	aimedBits = ptrOn = 0;
 	if (!pointer)
 		return;
 	px = (int)in.pointer(ptrChan).x;
 	py = (int)in.pointer(ptrChan).y;
-	if (editKey[0])   /* the settings page: no drag */
+	if (editKey[0])   /* the settings page: no drag, no marks */
 		return;
-	int k = coinAt(px, py);
-	if (k >= 0 && !in.handOf(ptrChan)) {
-		focus = k;
-		onCards = false;
+	/* Every aimed remote's place is what its pointer is on (a coin, unless it carries a Mii; a card; Edit), and its mark
+	 * shows there; on nothing, it has none (its hand shows where it is) */
+	for (int chan = 0; chan < 4; chan++) {
+		const menu::Input::Pointer &p = in.pointer(chan);
+		if (!p.aimed)
+			continue;
+		aimedBits |= 1u << chan;
+		const int x = (int)p.x, y = (int)p.y, k = coinAt(x, y), c = cardAt(x, y), s = menu::Input::SRC_WII + chan;
+		Spot &pl = spots[s];
+		if (k >= 0 && !in.handOf(chan)) { pl.focus = (short)k; pl.onCards = pl.onEdit = false; }
+		else if (c >= 0) { pl.card = (short)c; pl.onCards = true; pl.onEdit = false; }
+		else if (editAt(x, y)) { pl.onEdit = true; pl.onCards = false; }
+		else continue;
+		ptrOn |= 1u << chan;
+		mark_act(&acted, s);
 	}
+	if (in.ownerActive())
+		lastSrc = menu::Input::SRC_WII + ptrChan;
 }
 
 /* The framework drag's pick-up: A+B on a coin, or on a card's seated Mii (not on the settings page). The coin hangs
@@ -510,6 +619,7 @@ void PlayersBoard::dragEnd(const MarkHand &h, bool lost)
 	const int mii = h.item, x = (int)h.x, y = (int)h.y;
 	if (lost || editKey[0] || h.kind != MARK_HAND_MII || !players_get(mii))
 		return;
+	actor = h.chan >= 0 ? menu::Input::SRC_WII + (h.chan & 3) : -1;   /* the remote that drops it (openCoop: its place) */
 	layout();
 	int c = cardAt(x, y);
 	if (editAt(x, y)) {
@@ -599,10 +709,15 @@ menu::Component *PlayersBoard::updateEdit(int direction, bool a, bool b)
 void PlayersBoard::paint(menu::Graphics &gfx)
 {
 	layout();
-#ifdef PERF_PROF   /* whose focus mark the board draws, when it changes: 0 the pointer's only, 1 the pad's too, 2 no remote aimed (scripts/menu_back_real.py --pb) */
+#ifdef PERF_PROF   /* whose marks the board draws, when it changes: 0 the pointers' only, 1 a key controller's too, 2 no remote aimed (scripts/menu_back_real.py --pb) */
 	{
 		static int lastMark = -1;
-		const int mark = !pointer ? 2 : padFocusShown() ? 1 : 0;
+		bool keyMark = false;
+		for (int s = 0; s < menu::Input::NUM_SRC && !keyMark; s++) {
+			int i;
+			keyMark = where(s, &i) >= 0 && !(isRemote(s) && (aimedBits & (1u << (s & 3))));
+		}
+		const int mark = !pointer ? 2 : keyMark ? 1 : 0;
 		if (mark != lastMark)
 			SysPrintf("PM mark=%d\n", mark);
 		lastMark = mark;
@@ -640,8 +755,6 @@ void PlayersBoard::paint(menu::Graphics &gfx)
 		if (inHand(i))
 			continue;
 		int seat = seatOf(i);
-		if (padFocusShown() && !onCards && !onEdit && focus == k)
-			ring(gfx, x + COIN / 2, y + COIN / 2, COIN / 2 + 1, COIN / 2 + 5, RED);
 		drawCoin(gfx, i, x, y, COIN, seat >= 0 && keyHolder(i) < 0 ? 115 : 255);   /* every controller's pick: bright, seated or not */
 		if (*players_account(players_get(i)->key)) {   /* linked to a RetroAchievements account */
 			fill(gfx, x + COIN - 18, y - 2, 22, 13, DARK);
@@ -655,11 +768,10 @@ void PlayersBoard::paint(menu::Graphics &gfx)
 		}
 	}
 	if (n > 0) {   /* the Edit slot: a Mii dropped here opens its player settings */
-		if ((padFocusShown() && onEdit) || editDraggedOver())
-			ring(gfx, EDIT_X, EDIT_Y, EDIT_R + 1, EDIT_R + 5, RED);
 		slot(gfx, EDIT_X, EDIT_Y, EDIT_R - 2);
-		if (onEdit && held() >= 0)
-			drawCoin(gfx, held(), EDIT_X - EDIT_R + 2, EDIT_Y - EDIT_R + 2, 2 * EDIT_R - 4, 140);
+		const int h = heldOn(2, 0);   /* the Mii a controller on it holds */
+		if (h >= 0)
+			drawCoin(gfx, h, EDIT_X - EDIT_R + 2, EDIT_Y - EDIT_R + 2, 2 * EDIT_R - 4, 140);
 		else
 			textMid(EDIT_X, EDIT_Y, "Edit", 0.6f, DARK);
 	}
@@ -685,25 +797,32 @@ void PlayersBoard::paint(menu::Graphics &gfx)
 		snprintf(line, sizeof line, "No Mii faces (code %d): in HBC, HOME > HBC > Save Mii faces", players_faces());
 		text(120, 40, line, 0.5f, DARK, 500);
 	}
-	const player_mii *fm = players_get(page * PER_PAGE + focus);
-	if (onEdit)
+	/* The name and the hint: the controller that acted last, at its place */
+	int li;
+	const int lw = where(lastSrc, &li), lh = keyMii(lastSrc);
+	const bool lptr = isRemote(lastSrc) && (aimedBits & (1u << (lastSrc & 3)));
+	const player_mii *fm = lw == 0 ? players_get(page * PER_PAGE + li) : NULL;
+	if (lw == 2)
 		textMid(320, 434, "Edit: a Mii's player settings", 0.7f, PALE);
-	else if (fm && !onCards) {
+	else if (fm) {
 		snprintf(line, sizeof line, "%s", fm->name);
 		textMid(320, 434, line, 0.7f, PALE);
 	}
+	drawMarks(gfx);   /* every controller's mark (C4b), over the cards, coins and Edit */
 	for (int s = 0; s < menu::Input::HANDS; s++)   /* each player's Mii in its hand */
 		if (const MarkHand *h = carried(s))
 			drawCoin(gfx, h->item, (int)h->x + h->dx, (int)h->y + h->dy, 60, 240);
 
 	const char *hint;
-	if (held() >= 0 && onEdit)
+	if (lh >= 0 && lw == 2)
 		hint = "A: its player settings   Up: the seats   B: put back";
-	else if (held() >= 0)
+	else if (lh >= 0)
 		hint = "Choose a seat or Edit (Down), A: seat   B: put back";
-	else if (onEdit)
+	else if (lptr)
+		hint = "Hold A+B on a Mii, drop it on a seat or on Edit   B: back";
+	else if (lw == 2)
 		hint = "A on a Mii, then Edit: its settings   Left: the Miis   B: back";
-	else if (onCards)
+	else if (lw == 1)
 		hint = coop >= 0 ? "A: pick up   B: Guest, then back   Down: the Miis"
 		                 : "A: pick up / open   B: back to Guest   Down: the Miis";
 	else if (pointer)
@@ -721,7 +840,7 @@ void PlayersBoard::paint(menu::Graphics &gfx)
 /* B from the pointer: leave Co-Op, else leave the page. A pad's pick is that pad's to put back (Q13, Q18). */
 void PlayersBoard::pointerBack()
 {
-	if (coop >= 0) { leaveCoop(); onCards = false; }
+	if (coop >= 0) { leaveCoop(); sp().onCards = false; }
 	else Func_ReturnFromPlayers();
 }
 
@@ -745,6 +864,10 @@ menu::Component *PlayersBoard::updateFocus(int direction, int buttonsPressed)
 		return updateEdit(direction, a, b);
 
 	const menu::Focus &fm = menu::Focus::getInstance();
+	actor = fm.actionSource();   /* the controller pressing: its place, its pick hand (C4b, Q18) */
+	const int first = mark_act(&acted, actor);
+	if (actor >= 0)
+		lastSrc = actor;
 	if (fm.actionIsPointer()) {   /* a pointer's own press (each remote's, where it points), not a key's */
 		int x, y;
 		fm.actionPoint(&x, &y);
@@ -763,14 +886,19 @@ menu::Component *PlayersBoard::updateFocus(int direction, int buttonsPressed)
 		return this;
 	}
 
-	/* A key's press: the controller's own pick hand (Input::keyTake / keyDrop; Q18: one per controller) */
-	padSrc = fm.actionSource();
+	/* A key's press, at the controller's own place (C4b), with its own pick hand (Input::keyTake / keyDrop; Q18). Its first
+	 * press only shows its mark there, at the first coin; a B is Back all the same (mark_first_press_acts). */
+	if (!mark_first_press_acts(first, b))
+		return this;
+	Spot &spot = sp();
+	short &focus = spot.focus, &card = spot.card;
+	bool &onCards = spot.onCards, &onEdit = spot.onEdit;
 	const int h = held();
 	menu::Input &in = menu::Input::getInstance();
 
 	if (onEdit) {   /* the Edit slot: a Mii in hand opens its settings */
 		if (direction == menu::Focus::DIRECTION_LEFT && h < 0) { onEdit = false; focus = n < COLS ? n - 1 : COLS - 1; }
-		else if (direction == menu::Focus::DIRECTION_RIGHT && h < 0 && page + 1 < pages()) { onEdit = false; turnPage(1); }
+		else if (direction == menu::Focus::DIRECTION_RIGHT && h < 0 && page + 1 < pages()) { onEdit = false; turnPage(1); focus = 0; }
 		else if (direction == menu::Focus::DIRECTION_UP) { onEdit = false; onCards = true; card = nSeats - 1; }
 		else if (a && h >= 0) { drop(); openEdit(h); }
 		else if (b) {
@@ -789,8 +917,8 @@ menu::Component *PlayersBoard::updateFocus(int direction, int buttonsPressed)
 		else if (a && n > 0) {   /* into this controller's hand; one it held goes back. Not a Mii another hand holds. */
 			const int mii = page * PER_PAGE + focus;
 			drop();
-			if (!in.keyTake(padSrc, MARK_HAND_MII, mii)) {
-				if (h >= 0) in.keyTake(padSrc, MARK_HAND_MII, h);
+			if (!in.keyTake(actor, MARK_HAND_MII, mii)) {
+				if (h >= 0) in.keyTake(actor, MARK_HAND_MII, h);
 				return this;
 			}
 			onCards = true;
@@ -819,7 +947,7 @@ menu::Component *PlayersBoard::updateFocus(int direction, int buttonsPressed)
 	else if (a) {
 		if (group) openCoop(seats[card]);
 		else if (h >= 0) { seatOn(card, h); drop(); onCards = false; }
-		else if (players_find(playerSeat[seats[card]]) >= 0) in.keyTake(padSrc, MARK_HAND_MII, players_find(playerSeat[seats[card]]));
+		else if (players_find(playerSeat[seats[card]]) >= 0) in.keyTake(actor, MARK_HAND_MII, players_find(playerSeat[seats[card]]));
 	}
 	else if (b) {
 		if (h >= 0) { drop(); onCards = false; }

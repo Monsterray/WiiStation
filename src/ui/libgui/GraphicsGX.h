@@ -59,6 +59,8 @@ public:
 	void drawLine(int x1, int y1, int x2, int y2);
 	void drawCircle(int x, int y, int radius, int numSegments);
 	void fillRing(int x, int y, int inner, int outer, int numSegments);   /* inner 0: a disc */
+	/* A part of a ring, from deg0 to deg1 (degrees, 0 right, 90 down), in steps of at most 7.5 degrees */
+	void fillArc(float x, float y, float inner, float outer, float deg0, float deg1);
 	void drawString(int x, int y, const std::string &str);
 	void drawPoint(int x, int y, int radius);
 	void setLineWidth(int width);
