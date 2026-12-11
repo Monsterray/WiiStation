@@ -437,7 +437,8 @@ How the menu reads its controllers now. The pure rules are in `src/ui/libgui/Foc
 - **The framework drag, one per remote** (`Input::stepDrags`, on the focused frame). When a remote's A and B go down
   together, or its A alone (`mark_drag_buttons`), the frame says what its pointer picks up there (`Frame::dragAt`).
   The item follows that remote until one of those buttons is let go (`Frame::dragEnd` at the pointer), or goes back
-  when the remote leaves the screen or the page changes (`Frame::dragEnd` with lost). Two remotes can drag at once,
+  when the remote leaves the screen or the page changes (`Frame::dragEnd` with lost; an A+B carry that leaves the
+  screen stays in the remote's hold instead, Q30 below). Two remotes can drag at once,
   never the same item. Users: the Players Miis (A+B) and the explorer's scroll thumb (A alone).
 - **Hands: pointer hands per seat, pick hands per controller** (`MarkHand`, `Input::hand` / `Input::handOf` /
   `Input::keyHand`). A pointer's hand is keyed by seat (`mark_hand_slot`: players 1..8 are hands 0..7; a remote with
@@ -453,8 +454,16 @@ How the menu reads its controllers now. The pure rules are in `src/ui/libgui/Foc
   with `PointerFist` = 1 (System > Advanced > Input, "A+B Fist"; Q12, off by default) also while A and B are held over
   nothing (`mark_hand_fist_shown`). A Wii Remote has both kinds but holds one item in all (Q20, Monty 2026-12-11: "one
   hand per Wii Remote"; `mark_remote_pick_slot`): its pointer's A+B take puts back what it picked with its keys (as a
-  key pick puts back the one it held; A+B over nothing keeps the pick, and it may take the very Mii it picked), and
-  while its pointer carries, its keys (a Classic's) pick nothing.
+  key pick puts back the one it held; A+B over nothing keeps the pick, and it may take the very Mii it picked).
+  Its pointer and its buttons share that one hold (Q30, Monty 2026-12-11: "If it is the same controller it should be
+  the same hold"; `mark_hold_slot`, `Input::holdOf`). The Mii its pointer carries with A+B is the Mii its buttons hold
+  (its Classic's too): they seat it, move it or put it back with the usual key actions (`Input::keyDrop` /
+  `mark_hand_key_drop` end the carry with no drop; a pick of another coin, `Input::keySwap` / `mark_hand_key_swap`,
+  puts the carry back first). A carry whose pointer leaves the screen stays in the buttons' hold as a pick
+  (`MARK_DRAG_KEPT`), even when A+B are let go off screen. The Mii its buttons picked its pointer brings along when
+  aimed: drawn at the remote's mark on the item it points at, or at its hand on nothing (Q29), and its pointer's A on a
+  seat card seats it, A on Edit opens its settings, B puts it back. An A-alone drag (the explorer's thumb) is no hold.
+  No other controller can take a held Mii, whichever way it is held (Q13).
 - **Seats, numbers and labels** (`pad_menu_seat`, `PlugPAD.c`). A seat's player number is its place in seat order:
   port 1's seats, then port 2's (`mark_places`, `mark_player`). A plain port is one seat ("1", "2"), a multitap four
   ("1A".."2D"), a Co-Op port one per player ("P1".."P8", `mark_coop_label`). So with three Co-Op players on port 1,
@@ -468,9 +477,10 @@ How the menu reads its controllers now. The pure rules are in `src/ui/libgui/Foc
   controller; chan -1, no pointer), not a board state of its own: only that controller seats it (A on a card) or puts
   it back (B), and a Mii in any hand cannot be picked or dragged by another. Each controller holds one pick, all at
   once. A pointer picks and carries only with A+B (the framework drag); its A alone presses the Official button and
-  opens a Co-Op card, and a drop on a Co-Op card opens it with the Mii back on the strip. What the board draws for the
-  picks: every picked coin stays bright in the strip while it is held, whichever controller pressed last (a seated coin
-  is dimmed otherwise), with its holder's mark on it (below; `mark_key_holder` / `Input::keyHolder`), and a held Mii
+  opens a Co-Op card, and a drop on a Co-Op card opens it with the Mii back on the strip; with a Mii its buttons
+  picked (Q30), its A seats that Mii on a card. What the board draws for the picks: a Mii in any hand (a pick or a
+  pointer's carry) is dim in the strip, as a seated one, with no mark of its holder: the carried coin alone shows who
+  holds it (Q28, Monty 2026-12-11; `mark_strip_dim`, `mark_hand_holds` / `Input::holds`), and a held Mii
   previews at 140 of 255 in the well of the card its holder is on (or the Edit slot; two holders there: the last to
   act). A page change empties the pick hands; the first remote aimed after a change drops only the pointers' drags.
 - **The Players page: a mark per controller** (C4b, Monty 2026-12-10; mock-up `.runs/mockups/q18_crowd/c4b_all_ids.png`).
@@ -483,12 +493,14 @@ How the menu reads its controllers now. The pure rules are in `src/ui/libgui/Foc
   controllers on one item split its edge, one arc each in the order they first acted (`mark_crowd`, `MarkActed`), 14
   degrees apart: one arc is the whole ring with its chip on top; two split on the diagonal (chips top right, bottom
   left); three or more start at the top, so four chips sit on the four diagonals (`mark_arc`; a card's frame splits the
-  same way, `mark_edge_point` puts its corners on the diagonals). The Mii a controller holds carries that controller's
-  mark too, seated or not, and is drawn carried at the controller's mark (Monty 2026-12-11: so people see a Mii is in
-  their grasp): a 34-unit coin ringed in its color beside the item the mark is on, a little over its edge so the item
+  same way, `mark_edge_point` puts its corners on the diagonals). The Mii a controller picked is drawn carried at the
+  controller's mark (Monty 2026-12-11: so people see a Mii is in their grasp; its strip coin is dim with no mark, Q28):
+  a 34-unit coin ringed in its color beside the item the mark is on, a little over its edge so the item
   stays in sight (alone at the bottom right, with others by its own arc's chip, `mark_carry_deg`; mirrored at the
   screen's right edge), moving with the mark and gone when it is seated or put back (`MarkTag::carry`, drawn by the
-  shared mark drawing; the page gives only how to draw a coin). The page opens with no mark (an exception to Q7 here); a controller's mark appears with its
+  shared mark drawing; the page gives only how to draw a coin). An aimed remote on nothing has no mark: its pick is
+  drawn at its pointer hand instead, up left of the tip and touching it, clear of the hand art (Q29, Monty 2026-12-11;
+  `drawMarkCarryAtHand`). A pointer's A+B carry hangs on its hand as before (60 units). The page opens with no mark (an exception to Q7 here); a controller's mark appears with its
   first act: its first key press only puts the mark on its start place, a seated controller's own seat card (Q23, Monty
   2026-12-11; a Co-Op player's on its port's card while the ports show) or else the first coin, a B is Back all the same
   (`mark_first_press_acts`), and later presses move it and act there. An aimed remote's place is what its pointer is

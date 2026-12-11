@@ -166,7 +166,8 @@ public:
 	 * the focused frame. When a remote's A and B go down together (A+B), or its A goes down alone, Gui::draw's
 	 * stepDrags asks the frame what its pointer picks up with them (Frame::dragAt); the item then follows that remote
 	 * until one of those buttons is let go (Frame::dragEnd at its pointer), or is lost (put back) when the remote leaves
-	 * the screen or the page changes. Two remotes can drag at once, never the same item. A pointer B that goes down
+	 * the screen or the page changes; an A+B carry that leaves the screen stays in the remote's pick hand (Q30, one
+	 * hold: MARK_DRAG_KEPT, no dragEnd). Two remotes can drag at once, never the same item. A pointer B that goes down
 	 * alone waits for an A on every page (mark_pointer_wait): a B that turns into A+B is no Back. */
 	void stepDrags(Frame *frame);
 	/* The hands (input rework step 6, FocusMarks.h MarkHand): what each player's pointer hand holds, keyed by seat
@@ -181,13 +182,19 @@ public:
 	/* A controller's pick hand (Q13, Q18): what a controller (source, Input::SRC_* + channel; Focus::actionSource of a
 	 * key press) picked with its keys, in its own hand (mark_key_hand_slot: one per controller, whatever its seat; chan
 	 * -1, no pointer). The page that picks writes it: keyTake puts item there (false: that hand holds something, or
-	 * another hand holds item: mark_hand_key_take), keyDrop empties it (seated or put back). keyHand: what it holds,
-	 * NULL nothing. keyHolder: the controller holding item of kind, -1 none (mark_key_holder; seatOf names it). A page
-	 * change empties them (stepDrags). */
+	 * another hand holds item: mark_hand_key_take), keySwap takes item in place of what it holds (false: another
+	 * controller holds item; mark_hand_key_swap), keyDrop empties its hold (seated or put back). keyHand: what it
+	 * picked, NULL nothing. holdOf: what it holds, its pick or a Wii Remote's pointer carry (one controller, one hold:
+	 * Q30, mark_hold_slot; keyDrop ends that carry too). keyHolder: the controller holding item of kind in a pick hand,
+	 * -1 none (mark_key_holder; seatOf names it). A page change empties them (stepDrags). */
 	const MarkHand* keyHand(int source) const;
+	const MarkHand* holdOf(int source) const { const int s = mark_hold_slot(hands, source); return s >= 0 ? &hands[s] : NULL; }
 	bool keyTake(int source, int kind, int item);
+	bool keySwap(int source, int kind, int item) { return mark_hand_key_swap(hands, source, kind, item) != 0; }
 	void keyDrop(int source);
 	int keyHolder(int kind, int item) const;
+	/* Any hand holds item of kind, a pick or a pointer's carry (mark_hand_holds) */
+	bool holds(int kind, int item) const { return mark_hand_holds(hands, kind, item) != 0; }
 	static Input& getInstance()
 	{
 		static Input obj;

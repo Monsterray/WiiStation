@@ -412,7 +412,10 @@ int main(void)
 		CHECK(mark_hand_step(h, 0, 1, 1, &t, &out) == MARK_DRAG_NONE && h[0].item == 5);	/* still holding: no swap */
 		CHECK(mark_hand_step(h, 1, 1, 0, NULL, &out) == MARK_DRAG_DROP && out.item == 7 && h[1].kind == MARK_HAND_EMPTY);
 		CHECK(h[0].item == 5);								/* player 1 still holds theirs */
-		CHECK(mark_hand_step(h, 0, 0, 1, NULL, &out) == MARK_DRAG_LOST && out.item == 5 && h[0].kind == MARK_HAND_EMPTY);
+		/* remote 0's A+B carry leaves the screen: its buttons keep it (Q30), in its pick hand, until put back */
+		CHECK(mark_hand_step(h, 0, 0, 1, NULL, &out) == MARK_DRAG_KEPT && out.item == 5 && h[0].kind == MARK_HAND_EMPTY);
+		CHECK(h[mark_remote_pick_slot(0)].item == 5 && h[mark_remote_pick_slot(0)].chan == -1);
+		h[mark_remote_pick_slot(0)].kind = MARK_HAND_EMPTY;
 		t.item = 5;
 		t.chan = 2;
 		CHECK(mark_hand_step(h, 2, 1, 1, &t, &out) == MARK_DRAG_TAKE && h[2].item == 5);	/* free again: anyone takes it */
@@ -667,6 +670,91 @@ int main(void)
 		CHECK(drag_frame(h, 1, 0, 1, 3, 3, &mii9, &out) == MARK_DRAG_TAKE && h[w1].kind == MARK_HAND_EMPTY && h[w0].item == 3);
 		/* a pad's pick hand is no remote's: a pad takes while a remote carries */
 		CHECK(mark_hand_key_take(h, pad, MARK_HAND_MII, 8) == 1);
+	}
+
+	/* Q30: one controller, one hold. A remote's pointer carry is what its buttons hold; its buttons' pick is kept when the
+	 * pointer leaves; a key swap or drop ends the carry; an A-alone drag (the explorer's thumb) is no hold */
+	{
+		enum { PAD = 0, WII0 = 4, WII1 = 5 };
+		MarkHand h[MARK_HANDS], out;
+		hands_empty(h);
+		const int w0 = mark_remote_pick_slot(0), pad = mark_key_hand_slot(PAD);
+		const MarkHand mii3 = { MARK_HAND_MII, 3, 0, 0, 3, -30, -30, 100, 200 };
+		const MarkHand thumb = { MARK_HAND_ITEM, 1, 0, 0, 3, 0, 0, 100, 200 };
+		CHECK(mark_hold_slot(h, WII0) == -1 && mark_hold_slot(h, PAD) == -1 && mark_hold_slot(h, -1) == -1);
+		CHECK(mark_hold_slot(h, MARK_KEY_HANDS) == -1 && mark_remote_carry_slot(h, PAD) == -1);
+		/* remote 1 (seat 1) carries Mii 3 with A+B: that is its buttons' hold, not a pick, and no other's */
+		CHECK(drag_frame(h, 0, 1, 1, 3, 3, &mii3, &out) == MARK_DRAG_TAKE);
+		const int carry = mark_hand_of(h, 0);
+		CHECK(carry == 0 && mark_remote_carry_slot(h, WII0) == carry && mark_hold_slot(h, WII0) == carry);
+		CHECK(h[mark_hold_slot(h, WII0)].item == 3 && mark_key_holder(h, MARK_HAND_MII, 3) == -1);
+		CHECK(mark_hold_slot(h, WII1) == -1 && mark_remote_carry_slot(h, WII1) == -1);
+		CHECK(mark_hand_key_take(h, w0, MARK_HAND_MII, 5) == 0);		/* its hold is full */
+		CHECK(mark_hand_key_swap(h, PAD, MARK_HAND_MII, 3) == 0 && h[pad].kind == MARK_HAND_EMPTY);	/* not the pad's */
+		/* its buttons pick another Mii: the carry goes back (the hand opens), the pick is held */
+		CHECK(mark_hand_key_swap(h, WII0, MARK_HAND_MII, 5) == 1);
+		CHECK(mark_hand_of(h, 0) == -1 && h[w0].item == 5 && mark_hold_slot(h, WII0) == w0);
+		CHECK(drag_frame(h, 0, 1, 1, 3, 0, NULL, &out) == MARK_DRAG_NONE && mark_hand_of(h, 0) == -1);	/* A+B still held */
+		CHECK(drag_frame(h, 0, 1, 1, 0, 0, NULL, &out) == MARK_DRAG_NONE && h[w0].item == 5);		/* let go: still held */
+		/* its buttons put it back (B, or seated): the hold is empty */
+		mark_hand_key_drop(h, WII0);
+		CHECK(mark_hold_slot(h, WII0) == -1 && !mark_hand_holds(h, MARK_HAND_MII, 5));
+		/* carry 3 again; the buttons seat it (A on a card): the carry ends with no drop, and A+B held picks nothing */
+		CHECK(drag_frame(h, 0, 1, 1, 3, 3, &mii3, &out) == MARK_DRAG_TAKE);
+		mark_hand_key_drop(h, WII0);
+		CHECK(mark_hand_of(h, 0) == -1 && !mark_hand_holds(h, MARK_HAND_MII, 3));
+		CHECK(drag_frame(h, 0, 1, 1, 3, 0, &mii3, &out) == MARK_DRAG_NONE && mark_hand_of(h, 0) == -1);
+		CHECK(drag_frame(h, 0, 1, 1, 0, 0, NULL, &out) == MARK_DRAG_NONE);
+		/* the very Mii it carries, picked with its buttons: now a pick */
+		CHECK(drag_frame(h, 0, 1, 1, 3, 3, &mii3, &out) == MARK_DRAG_TAKE);
+		CHECK(mark_hand_key_swap(h, WII0, MARK_HAND_MII, 3) == 1 && mark_hand_of(h, 0) == -1 && h[w0].item == 3);
+		mark_hand_key_drop(h, WII0);
+		/* the pointer leaves the screen carrying: kept as a pick; aimed again it takes nothing, the pick stays */
+		CHECK(drag_frame(h, 0, 1, 1, 3, 3, &mii3, &out) == MARK_DRAG_TAKE);
+		CHECK(drag_frame(h, 0, 1, 0, 3, 0, NULL, &out) == MARK_DRAG_KEPT && out.item == 3);
+		CHECK(mark_hand_of(h, 0) == -1 && h[w0].item == 3 && h[w0].chan == -1 && h[w0].hold == 0 && !mark_hand_fist(&h[w0]));
+		CHECK(drag_frame(h, 0, 1, 1, 3, 0, NULL, &out) == MARK_DRAG_NONE && h[w0].item == 3);
+		CHECK(drag_frame(h, 0, 1, 1, 0, 0, NULL, &out) == MARK_DRAG_NONE && mark_hold_slot(h, WII0) == w0);
+		CHECK(drag_frame(h, 0, 1, 0, 0, 0, NULL, &out) == MARK_DRAG_NONE && h[w0].item == 3);	/* pointed away: kept */
+		/* another controller cannot take the hold, whichever way it is held */
+		CHECK(mark_hand_key_swap(h, PAD, MARK_HAND_MII, 3) == 0 && mark_hand_key_take(h, pad, MARK_HAND_MII, 3) == 0);
+		mark_hand_key_drop(h, WII0);
+		/* a pad's drop and swap touch only its own pick, never a remote's carry */
+		CHECK(drag_frame(h, 0, 1, 1, 3, 3, &mii3, &out) == MARK_DRAG_TAKE);
+		CHECK(mark_hand_key_swap(h, PAD, MARK_HAND_MII, 6) == 1 && h[pad].item == 6);
+		mark_hand_key_drop(h, PAD);
+		CHECK(h[pad].kind == MARK_HAND_EMPTY && mark_hand_of(h, 0) == carry && h[carry].item == 3);
+		CHECK(drag_frame(h, 0, 1, 1, 0, 0, NULL, &out) == MARK_DRAG_DROP && out.item == 3);
+		/* an A-alone drag is no hold: a key drop leaves it, and it is lost (not kept) off the screen */
+		CHECK(drag_frame(h, 0, 1, 1, 1, 1, &thumb, &out) == MARK_DRAG_TAKE && h[mark_hand_of(h, 0)].hold == 1);
+		CHECK(mark_remote_carry_slot(h, WII0) == -1 && mark_hold_slot(h, WII0) == -1);
+		mark_hand_key_drop(h, WII0);
+		CHECK(mark_hand_of(h, 0) >= 0);
+		CHECK(drag_frame(h, 0, 1, 0, 1, 0, NULL, &out) == MARK_DRAG_LOST && h[w0].kind == MARK_HAND_EMPTY);
+		/* kept only into an empty pick hand (never over a pick: one hold) */
+		hands_empty(h);
+		h[0] = mii3;
+		h[w0] = mii3;
+		h[w0].item = 4;
+		h[w0].chan = -1;
+		h[w0].hold = 0;
+		CHECK(mark_hand_step(h, 0, 0, 1, NULL, &out) == MARK_DRAG_LOST && h[w0].item == 4);
+	}
+
+	/* Q28: a strip coin is dim when its Mii is seated or in any hand (a pick, a pointer's carry, a kept carry) */
+	{
+		MarkHand h[MARK_HANDS], out;
+		hands_empty(h);
+		const MarkHand mii3 = { MARK_HAND_MII, 3, 0, 0, 3, -30, -30, 100, 200 };
+		CHECK(!mark_strip_dim(0, 0) && mark_strip_dim(1, 0) && mark_strip_dim(0, 1) && mark_strip_dim(1, 1));
+		CHECK(!mark_hand_holds(h, MARK_HAND_MII, 3) && !mark_hand_holds(h, MARK_HAND_EMPTY, 0));
+		CHECK(mark_hand_key_take(h, mark_key_hand_slot(2), MARK_HAND_MII, 7) == 1);	/* pad 3's pick */
+		CHECK(mark_hand_holds(h, MARK_HAND_MII, 7) && !mark_hand_holds(h, MARK_HAND_ITEM, 7));
+		CHECK(drag_frame(h, 1, 2, 1, 3, 3, &mii3, &out) == MARK_DRAG_TAKE);		/* remote 2's carry */
+		CHECK(mark_hand_holds(h, MARK_HAND_MII, 3) && mark_strip_dim(0, mark_hand_holds(h, MARK_HAND_MII, 3)));
+		CHECK(drag_frame(h, 1, 2, 0, 3, 0, NULL, &out) == MARK_DRAG_KEPT && mark_hand_holds(h, MARK_HAND_MII, 3));
+		mark_hand_key_drop(h, 5);
+		CHECK(!mark_hand_holds(h, MARK_HAND_MII, 3) && !mark_strip_dim(0, mark_hand_holds(h, MARK_HAND_MII, 3)));
 	}
 
 	/* Where a held Mii is drawn carried at its holder's mark: alone at the bottom right, else by its own arc's chip */

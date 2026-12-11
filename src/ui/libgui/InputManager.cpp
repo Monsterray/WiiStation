@@ -721,9 +721,7 @@ bool Input::keyTake(int source, int kind, int item)
 
 void Input::keyDrop(int source)
 {
-	const int s = mark_key_hand_slot(source);
-	if (s >= 0)
-		hands[s].kind = MARK_HAND_EMPTY;
+	mark_hand_key_drop(hands, source);
 }
 
 int Input::keyHolder(int kind, int item) const

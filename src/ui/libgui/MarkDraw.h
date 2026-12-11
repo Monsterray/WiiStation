@@ -37,6 +37,9 @@ void drawMarksRound(Graphics &gfx, float cx, float cy, float r, const MarkTag *t
 /* The same round a box (a seat card): the arcs split its frame (mark_edge_point: the corners on the diagonals) */
 void drawMarksBox(Graphics &gfx, float x, float y, float w, float h, const MarkTag *tags, int n, MarkCarryDraw carry = NULL,
 		  void *ctx = NULL);
+/* tag's carried item alone at a pointer hand whose tip is (x, y), ringed in its color, up left of the tip and touching
+ * it, clear of the hand: an aimed remote on nothing has no mark to carry it at (Q29, Monty 2026-12-11) */
+void drawMarkCarryAtHand(Graphics &gfx, float x, float y, const MarkTag &tag, MarkCarryDraw carry, void *ctx);
 /* A label chip centered on (cx, cy) in the tag's color, edged in ink */
 void drawMarkChip(Graphics &gfx, float cx, float cy, const MarkTag &tag);
 

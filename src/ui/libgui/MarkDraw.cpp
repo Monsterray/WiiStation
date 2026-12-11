@@ -119,6 +119,18 @@ MarkTag markTag(int source)
 	return t;
 }
 
+void drawMarkCarryAtHand(Graphics &gfx, float x, float y, const MarkTag &tag, MarkCarryDraw carry, void *ctx)
+{
+	if (!carry || tag.carry < 0)
+		return;
+	/* up left of the tip, its ring touching it: the hand art runs down and right from the tip and would hide the face;
+	 * near the screen's left or top edge it goes to that side's other half */
+	const float d = (CARRY_SIZE / 2 + CARRY_RING) * 0.7071f;
+	const float cx = x - d - CARRY_SIZE / 2 - CARRY_RING < 2.0f ? x + d : x - d;
+	const float cy = y - d - CARRY_SIZE / 2 - CARRY_RING < 2.0f ? y + d : y - d;
+	drawCarry(gfx, cx, cy, tag, carry, ctx);
+}
+
 void drawMarkChip(Graphics &gfx, float cx, float cy, const MarkTag &tag)
 {
 	const MarkColor &mc = markColors[tag.color >= 0 && tag.color < MARK_COLORS ? tag.color : 0];
