@@ -92,6 +92,10 @@ extern "C" {
 #include "HidController/KernelHID.h"
 
 #ifdef WII
+/* libogc's switch for letting malloc spill into MEM2 (libogc 3.1.0 does spill when it is 1).
+ * Keep it 0: it keeps the GX FIFO (memalign in GraphicsGX.cpp) in MEM1, and a FIFO partly in
+ * MEM2 hung the GPU at random in HBC. MEM2 goes through mem2_manager instead
+ * (Docs/reference/MEMORY_MAP.md). */
 unsigned int MALLOC_MEM2 = 0;
 extern "C" {
 #include <di/di.h>

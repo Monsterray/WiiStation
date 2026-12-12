@@ -64,6 +64,10 @@ static void lc_hw_disable(void)   { LCDisable(); lc_hw_on = 0; }
 #define lc_hw_disable()    LCDisable()
 #endif
 
+#ifdef PERF_PROF
+static void lc_selftest(void);
+#endif
+
 void lc_configure(unsigned mask)
 {
 	unsigned off = 0;
@@ -80,6 +84,15 @@ void lc_configure(unsigned mask)
 	}
 	if (!lc_hw_is_enabled())
 		lc_hw_enable();
+#ifdef PERF_PROF
+	{
+		static int tested;
+		if (!tested) {
+			tested = 1;
+			lc_selftest();   /* before the fills: it writes every region */
+		}
+	}
+#endif
 	for (r = 0; r < LC_REGION_COUNT; r++) {
 		if (!(mask & (1u << r)))
 			continue;
@@ -95,15 +108,74 @@ void *lc_get(enum lc_region r)
 	return (unsigned)r < LC_REGION_COUNT ? lc_base[r] : NULL;
 }
 
+/* ---------------------------------------------------------------------------------------
+ * The DMA engine, driven directly. libogc v3.1.0's helpers are wrong (issue #38, fact
+ * cpu-cache.lc.libogc310-dma-helper-defects): LCStoreBlocks puts the virtual memory address in
+ * DMA_U and strips the 0xE0000000 tag from the LC address, LCLoadBlocks strips MEM2's physical
+ * bit 28 (clrlwi 4), and LCQueueLength/LCQueueWait read HID2 bits 4-7, not DMAQL. The libogc2
+ * build's helpers are right, but both builds use these, so there is one code path to trust.
+ *
+ * Register layout (Gekko/Broadway manual; Dolphin's Gekko.h UReg_DMAU/UReg_DMAL/UReg_HID2 has
+ * the same fields, LSB-first bit numbers here):
+ *   DMA_U (SPR 922): MEM_ADDR = bits 31-5 (the physical memory address, 32-byte aligned),
+ *                    DMA_LEN_U = bits 4-0 (length in lines, upper 5 of 7 bits).
+ *   DMA_L (SPR 923): LC_ADDR = bits 31-5 (the LC address with its 0xE0000000 tag),
+ *                    DMA_LD = bit 4 (1: memory to LC), DMA_LEN_L = bits 3-2 (lower 2 bits),
+ *                    DMA_T = bit 1 (start), DMA_F = bit 0 (flush the queue).
+ *   HID2 (SPR 920):  DMAQL = bits 27-24, the number of queued transfers.
+ * A length of 128 lines is encoded 0. The same encoding runs in wii-bench's hwprobe
+ * (probes/hwprobe/plat.h, hp_lc_dma) on both dev Wiis (fact cpu-cache.lc.dma.queue-length.*).
+ * --------------------------------------------------------------------------------------- */
+#define LC_DMAU_ADDR_MASK 0x1FFFFFE0u   /* 29-bit physical address, line aligned: keeps MEM2's bit 28 */
+#define LC_DMAL_ADDR_MASK 0xFFFFFFE0u   /* the LC address keeps its tag */
+#define LC_DMAL_LD        0x10u
+#define LC_DMAL_T         0x02u
+#define LC_DMA_MAX_LINES  128
+
 /* The queue holds 15 transfers; stay well under it rather than find out what 16 does. */
 #define LC_QUEUE_LIMIT 12
+
+static inline unsigned lc_queue_len(void)
+{
+	unsigned hid2;
+	__asm__ volatile("mfspr %0,920" : "=r"(hid2));
+	return (hid2 >> 24) & 15;   /* HID2.DMAQL */
+}
+
+void lc_wait_queue(unsigned n)
+{
+	while (lc_queue_len() > n)
+		;
+}
+
+/* One transfer of 1..128 lines. */
+static inline void lc_dma_cmd(int load, unsigned lc, unsigned mem, unsigned lines)
+{
+	unsigned len = lines & 127;   /* 128 -> 0 */
+	unsigned dmau = (mem & LC_DMAU_ADDR_MASK) | (len >> 2);
+	unsigned dmal = (lc & LC_DMAL_ADDR_MASK) | (load ? LC_DMAL_LD : 0) | ((len & 3) << 2) | LC_DMAL_T;
+	__asm__ volatile("mtspr 922,%0\n\tmtspr 923,%1" : : "r"(dmau), "r"(dmal) : "memory");
+}
+
+static void lc_dma(int load, void *lc, const void *mem, unsigned bytes)
+{
+	unsigned lines = (bytes + 31) >> 5;
+	unsigned l = (unsigned)lc, m = (unsigned)mem;
+	while (lines) {
+		unsigned n = lines > LC_DMA_MAX_LINES ? LC_DMA_MAX_LINES : lines;
+		if (lc_queue_len() >= LC_QUEUE_LIMIT)
+			lc_wait_queue(LC_QUEUE_LIMIT / 2);
+		lc_dma_cmd(load, l, m, n);
+		lines -= n;
+		l += n * 32;
+		m += n * 32;
+	}
+}
 
 void lc_store(void *dst_main, const void *src_lc, unsigned bytes)
 {
 	DCInvalidateRange(dst_main, bytes);
-	if (LCQueueLength() >= LC_QUEUE_LIMIT)
-		LCQueueWait(LC_QUEUE_LIMIT / 2);
-	LCStoreData(dst_main, (void *)src_lc, bytes);
+	lc_dma(0, (void *)src_lc, dst_main, bytes);
 	PERF_INC(lc_stores);
 	PERF_ADD(lc_store_bytes, bytes);
 }
@@ -111,9 +183,7 @@ void lc_store(void *dst_main, const void *src_lc, unsigned bytes)
 void lc_load(void *dst_lc, const void *src_main, unsigned bytes)
 {
 	DCFlushRange((void *)src_main, bytes);   /* the DMA reads memory, not the cache */
-	if (LCQueueLength() >= LC_QUEUE_LIMIT)
-		LCQueueWait(LC_QUEUE_LIMIT / 2);
-	LCLoadData(dst_lc, (void *)src_main, bytes);
+	lc_dma(1, dst_lc, src_main, bytes);
 	PERF_INC(lc_loads);
 	PERF_ADD(lc_load_bytes, bytes);
 }
@@ -122,12 +192,106 @@ void lc_wait(void)
 {
 #ifdef PERF_PROF
 	unsigned long long t0 = perf_now_ticks();
-	LCQueueWait(0);
+	lc_wait_queue(0);
 	PERF_ADD(lc_wait_ticks, perf_now_ticks() - t0);
 #else
-	LCQueueWait(0);
+	lc_wait_queue(0);
 #endif
 }
+
+#ifdef PERF_PROF
+/* Debug builds: prove the DMA once per boot, the first time the cache is locked. For each region
+ * (at its offset with every region packed, before any fill): load a pattern from memory, store
+ * it back to another buffer, compare. Even regions load from MEM2 and store to MEM1, odd ones
+ * the reverse, so both of MEM2's directions (bit 28) are covered. The load goes out as 4
+ * transfers so DMAQL has something to show. One perf.log line: "lcdma: ok|fail ...". */
+#include <malloc.h>
+#include "mem2_manager.h"   /* _mem2_memalign */
+
+#define LC_TEST_BYTES 512
+
+static int lc_test_wait(unsigned long long limit)
+{
+	unsigned long long t0 = perf_now_ticks();
+	while (lc_queue_len()) {
+		if (perf_now_ticks() - t0 > limit)
+			return 0;
+	}
+	return 1;
+}
+
+static void lc_selftest(void)
+{
+	unsigned char *m1 = memalign(32, 2 * LC_TEST_BYTES);
+	unsigned char *m2 = _mem2_memalign(32, 2 * LC_TEST_BYTES);
+	unsigned char *lcb = (unsigned char *)LCGetBase();
+	unsigned long long limit = millisecs_to_ticks(10), t0 = perf_now_ticks();
+	unsigned off = 0, qpeak = 0, qend = 0, bad = 0, hid2;
+	char res[160];
+	int n = 0, r, i, ok = 1;
+	FILE *f;
+
+	res[0] = 0;
+	if (!m1 || !m2) {
+		ok = 0;
+		snprintf(res, sizeof res, " no-buffers");
+	}
+	for (r = 0; ok && r < LC_REGION_COUNT; r++) {
+		unsigned char *src = (r & 1) ? m1 : m2, *dst = (r & 1) ? m2 + LC_TEST_BYTES : m1 + LC_TEST_BYTES;
+		unsigned *s = (unsigned *)src, *d = (unsigned *)dst, *c = (unsigned *)(lcb + off);
+		unsigned q, wrong = 0;
+		for (i = 0; i < LC_TEST_BYTES / 4; i++) {
+			s[i] = 0x5A000000u ^ ((unsigned)r << 16) ^ (unsigned)i;
+			d[i] = 0xDEADBEEFu;
+		}
+		DCFlushRange(src, LC_TEST_BYTES);
+		DCFlushRange(dst, LC_TEST_BYTES);
+		/* lc_dma, not lc_load/lc_store: the test stays out of the game's lc_ counters */
+		for (i = 0; i < 4; i++)
+			lc_dma(1, lcb + off + i * (LC_TEST_BYTES / 4), src + i * (LC_TEST_BYTES / 4), LC_TEST_BYTES / 4);
+		q = lc_queue_len();
+		if (q > qpeak)
+			qpeak = q;
+		if (!lc_test_wait(limit)) {
+			ok = 0;
+			n += snprintf(res + n, sizeof res - n, " %s:load-timeout", lc_regions[r].name);
+			break;
+		}
+		for (i = 0; i < LC_TEST_BYTES / 4; i++)
+			wrong += c[i] != s[i];
+		DCInvalidateRange(dst, LC_TEST_BYTES);
+		lc_dma(0, lcb + off, dst, LC_TEST_BYTES);
+		if (!lc_test_wait(limit)) {
+			ok = 0;
+			n += snprintf(res + n, sizeof res - n, " %s:store-timeout", lc_regions[r].name);
+			break;
+		}
+		DCInvalidateRange(dst, LC_TEST_BYTES);
+		for (i = 0; i < LC_TEST_BYTES / 4; i++)
+			wrong += d[i] != s[i];
+		if (wrong)
+			ok = 0;
+		bad += wrong;
+		if (n < (int)sizeof res)
+			n += snprintf(res + n, sizeof res - n, " %s:%s>lc>%s=%s", lc_regions[r].name,
+				(r & 1) ? "mem1" : "mem2", (r & 1) ? "mem2" : "mem1", wrong ? "bad" : "ok");
+		off += (lc_regions[r].bytes + 31) & ~31u;
+	}
+	qend = lc_queue_len();
+	__asm__ volatile("mfspr %0,920" : "=r"(hid2));
+	if (qend)
+		ok = 0;
+	if ((f = perf_log_open())) {
+		fprintf(f, "lcdma: %s%s qpeak=%u qend=%u bad_words=%u hid2=%08x mem1=%08x mem2=%08x us=%llu\n",
+			ok ? "ok" : "fail", res, qpeak, qend, bad, hid2, (unsigned)m1, (unsigned)m2,
+			(unsigned long long)ticks_to_microsecs(perf_now_ticks() - t0));
+		perf_log_close(f);
+	}
+	free(m1);
+	if (m2)
+		_mem2_free(m2);
+}
+#endif
 
 unsigned lc_usage(char *buf, int len)
 {
