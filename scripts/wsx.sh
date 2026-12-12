@@ -48,9 +48,11 @@
 #                                   the save-state library (scripts/states.txt): test moments to
 #                                   start from with abstate instead of booting and playing there;
 #                                   make records missing ones, check loads each twice (same = ok)
-#   Every run, chain and menu comparison ENDS with its verdict: "VERDICT NAME: OK|CHECK|
+#   Every run, chain and menu comparison ENDS with its verdict: "VERDICT NAME: OK|RAN|CHECK|
 #                                   NO-RESULTS|DIFFERS | speed per game" and <= 6 lines (where to
 #                                   look). Also .runs/NAME/verdict.txt and verdict.json. Read it first.
+#                                   run and chain EXIT with it: 0 OK or RAN (a chain with no #expect or
+#                                   # verdict: line ran, nothing was judged), 1 CHECK/DIFFERS, 2 NO-RESULTS
 #   scripts/wsx.sh wait NAME [--timeout S]                wait for a run started in the background
 #                                   and print its verdict (default 540 s; exit 4 = still running)
 #   scripts/wsx.sh summary NAME...                        re-read finished runs (run_summary.py)
@@ -285,10 +287,12 @@ auto_triage() {
 # DIFFERS | speed per game" and at most 6 lines under it (run_verdict.py), also in
 # RUN_DIR/verdict.txt and verdict.json. Read it before any log. verdict DIR [BASE] [args...];
 # BASE is a run name or directory (--base): speed, frames and audio against that run.
+# Returns run_verdict.py's code, which `run` and `chain` exit with (issue #44): 0 OK or RAN (a chain with no
+# #expect / # verdict: line: it ran, nothing was judged), 1 CHECK or DIFFERS, 2 NO-RESULTS.
 verdict() {
 	local d="$1" b="${2:-}"; shift 2 || shift $#
 	if [ -n "$b" ] && [ ! -d "$b" ]; then b="$RUNS/$b"; fi
-	"$PYTHON" "$REPO/scripts/run_verdict.py" "$d" ${b:+--base "$b"} "$@" || true
+	"$PYTHON" "$REPO/scripts/run_verdict.py" "$d" ${b:+--base "$b"} "$@"
 }
 
 # menu: put the profile's WiimoteNew.ini back from its backup and check it by checksum. The
@@ -432,6 +436,7 @@ run)
 	if [ -z "${WSX_TRIAGE_DEFER:-}" ]; then   # a chain does these once, at its end
 		auto_triage "$dir"
 		verdict "$dir" "$base"
+		st=$?   # the verdict's code, not run_summary.py's (issue #44)
 	fi
 	exit $st
 	;;
@@ -451,13 +456,12 @@ chain)
 	done
 	WSX_TRIAGE_DEFER=1 bash "$0" run "$name" --realtime --autoboot "$cf" --input "$P/autoinput_none.txt" --nodump --env FRAMES_DUMP=False ${cardargs[@]+"${cardargs[@]}"} "$@" | grep -v "^  "
 	[ "$cf" -ef "$RUNS/$name/chain.txt" ] || cp "$cf" "$RUNS/$name/chain.txt"   # run_verdict.py reads its `#expect` lines
-	"$PYTHON" "$REPO/scripts/chain_table.py" "$RUNS/$name"
-	st=$?
+	"$PYTHON" "$REPO/scripts/chain_table.py" "$RUNS/$name"   # its code (0 whenever perf.log has chain lines) is not the result
 	"$PYTHON" "$REPO/scripts/benchdb.py" ingest "$RUNS/$name" >/dev/null 2>&1   # bench.sqlite in the baselines store (WS_BASELINES)
 	auto_triage "$RUNS/$name"
 	base=""; prev=""; for x in "$@"; do [ "$prev" = --base ] && base="$x"; prev="$x"; done
 	verdict "$RUNS/$name" "$base"
-	exit $st
+	exit $?   # the verdict's code (issue #44)
 	;;
 
 state)
@@ -1043,7 +1047,7 @@ covbase)
 
 wait)
 	# Block until run NAME (a run, a chain, or menu NAME) has its verdict, then print it. For a
-	# run started in the background: no `sleep N; tail` loops. Exit 0 OK, 1 CHECK/DIFFERS,
+	# run started in the background: no `sleep N; tail` loops. Exit 0 OK/RAN, 1 CHECK/DIFFERS,
 	# 2 NO-RESULTS or no such run, 3 ended without a verdict or WII-LOST (wii_run.py), 4 still running at --timeout.
 	name="${1:-}"; shift || true
 	[ -n "$name" ] || { echo "wait NAME [--timeout SECONDS]   (default 540: under a 10-minute tool limit)"; exit 2; }
@@ -1059,7 +1063,7 @@ wait)
 			if [ -n "$settled" ] || [ $(( now - $(stat -c %Y "$d/verdict.json") )) -lt $(( now - t0 + 2 )) ]; then
 				cat "$d/verdict.txt"
 				case "$(sed -n 's/.*"status": "\([A-Z-]*\)".*/\1/p' "$d/verdict.json")" in
-					OK) exit 0 ;; CHECK|DIFFERS) exit 1 ;; WII-LOST) exit 3 ;; *) exit 2 ;;
+					OK|RAN) exit 0 ;; CHECK|DIFFERS) exit 1 ;; WII-LOST) exit 3 ;; *) exit 2 ;;
 				esac
 			fi
 			settled=1; sleep 3; continue

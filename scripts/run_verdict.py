@@ -9,20 +9,30 @@ written last and is what `wsx.sh wait NAME` waits for.
 
   status OK        nothing looks wrong (run_triage.triggers() found nothing, and every picture check the
                    chain asked for with a `# verdict: xfb_flat [--max-flat F] [--per-game K]` line passed)
+                   and the run was judged by something: an `#expect` line, a `# verdict:` line, --needs,
+                   the share/card audio rule, or a frame/audio comparison with --base
+  status RAN       a chain that finished with nothing wrong, but that states nothing to judge (no `#expect`,
+                   no `# verdict:` line): it ran, it did not pass anything. Exit 0; `wsx.sh test` never counts
+                   it as PASS (Docs/testing/TEST_TIERS.md)
   status CHECK     the run finished but something looks wrong: the reasons follow, file:line
-  status NO-RESULTS  no perf.log (a play build: no debuglogs/play.log), or no game reached its perf block
+  status NO-RESULTS  no perf.log (a play build: no debuglogs/play.log), or no game reached its perf block, or a
+                   probe the test needs is off in this build (perf.log line 2), or under --base one run has a
+                   frame or audio dump and the other has none
   status DIFFERS   (with --base) frames or audio are not the same as the base run's
   status WII-LOST  (wii_run.py only, through write_verdict) the queue job never finished or the Wii did not come back
 
 --base RUN_DIR: also compare with an earlier run of the same test -- the speed change per game
-(matched by name), frames (frame_compare.py, when both runs dumped frames) and audio
-(wav_compare.py --exact, when both have a dump).
+(matched by name, printed, never judged), frames (frame_compare.py) and audio (wav_compare.py --exact).
+A dump on one side only is NO-RESULTS; neither side with one is said in one line ("not compared").
 A chain with a game from the share and the same game from the card also gets audio_silence.py's verdict.
+--needs PROBE[,PROBE]: probe gates the test needs (the names of perf.log line 2, "# version V probes trace=0
+vsig=1 ..."); one that is 0 or absent is NO-RESULTS. A chain asks the same with a `# verdict: needs PROBE...` line.
 --menu-rc N: a menu comparison's result (menu_compare.py: 0 same, 1 differs, 2 the walk did not
 move, other: failed).
 --no-write: print the verdict only; no verdict.txt / verdict.json, and `running` stays (wii_run.py, for a lost Wii).
 
-Exit code: 0 OK, 1 CHECK or DIFFERS, 2 NO-RESULTS (3 WII-LOST, wii_run.py). Standard library only.
+Exit code: 0 OK or RAN, 1 CHECK or DIFFERS, 2 NO-RESULTS (3 WII-LOST, wii_run.py). `wsx.sh run` and `wsx.sh chain`
+exit with it. Standard library only.
 """
 import argparse
 import glob
@@ -216,6 +226,39 @@ def chain_checks(d):
     return [m.split() for m in re.findall(r'^#\s*verdict:\s*xfb_flat\b(.*)$', text, re.M)]
 
 
+def chain_needs(d):
+    """The probe gates a chain asks for with `# verdict: needs PROBE [PROBE...]` lines (chain.txt)."""
+    try:
+        text = open(os.path.join(d, 'chain.txt'), encoding='utf-8', errors='replace').read()
+    except OSError:
+        return []
+    return [p for m in re.findall(r'^#\s*verdict:\s*needs\b(.*)$', text, re.M) for p in re.split(r'[\s,]+', m) if p]
+
+
+def probe_gates(d):
+    """{probe: value} from the results log's "# version V probes trace=0 vsig=1 ..." line (line 2 of a Dolphin run's
+    perf.log; looked for in the first 40 lines), or None when it has none (a build before 5.17.0, a play build, no log,
+    and the Wii lab runs of 2026-12, whose perf.log starts with stack: lines and has no such line)."""
+    try:
+        with open(results_log(d), encoding='utf-8', errors='replace') as f:
+            head = [f.readline() for _ in range(40)]
+    except OSError:
+        return None
+    m = next((re.match(r'#\s*version\s+\S+\s+probes\s+(.*)$', ln) for ln in head if ln.startswith('# version')), None)
+    return {k: int(v) for k, v in re.findall(r'(\w+)=(\d+)', m.group(1))} if m else None
+
+
+def probe_reasons(d, needs):
+    """A NO-RESULTS reason for each needed probe gate the build does not have (perf.log line 2)."""
+    if not needs:
+        return []
+    gates = probe_gates(d)
+    if gates is None:
+        return ['no probe line (perf.log line 2): cannot show the build has %s' % ', '.join(needs)]
+    return ['the build lacks probe %s (perf.log line 2: %s=%s)' % (p, p, gates.get(p, 'absent'))
+            for p in needs if not gates.get(p)]
+
+
 def picture_reasons(d):
     """Run xfb_flat.py as the chain asked: a CHECK reason for each flat picture, or for no pictures."""
     out = []
@@ -236,16 +279,23 @@ def main():
     ap.add_argument('--base')
     ap.add_argument('--menu-rc', type=int)
     ap.add_argument('--no-write', action='store_true')
+    ap.add_argument('--needs', action='append', default=[])
     a = ap.parse_args()
     d = a.run.rstrip('/\\')
     name = os.path.basename(d)
     rc = read_rc(d)
     reasons = triggers(d, rc) if a.menu_rc is None else []
+    missing = []   # NO-RESULTS reasons: what the test needs to be judged at all is not there
+    judged = False   # something stated what to check (an expectation, a picture or probe rule, a comparison)
     if a.menu_rc is None:
         for n in expected_load_failures(d):   # a step the chain expects to fail to load has no perf block
             reasons = [r for r in reasons if not r.startswith('no perf block for game %d ' % n)]
         reasons += expectations(d)
         reasons += picture_reasons(d)
+        needs = [p for s in a.needs for p in s.split(',') if p] + chain_needs(d)
+        missing += probe_reasons(d, needs)
+        cp = chain_parts(d)
+        judged = bool(needs or chain_checks(d) or (cp and cp[0]) or (cp is None))   # a single run keeps OK as before
     rows = game_rows(d) if a.menu_rc is None else []
     menu = menu_report(d) if a.menu_rc is None else None
     if menu:   # a lab menu walk (wii_run.py --menu): no game, no perf.log; WiiStation's own report
@@ -270,14 +320,16 @@ def main():
             reasons.append('the walk did not move the menu (menukeys ignored?)')
         elif a.menu_rc not in (0, 1):
             reasons.append(f'menu_compare.py exit {a.menu_rc}: see the menu log above')
-    elif rows is None or (rows and all(s is None for _, _, s in rows)) or any(r.startswith('no perf') for r in reasons):
+    elif rows is None or (rows and all(s is None for _, _, s in rows)) or any(r.startswith('no perf') for r in reasons) or missing:
         status = 'NO-RESULTS'
+        reasons = missing + reasons
     elif reasons:
         status = 'CHECK'
 
     audio_lines = []
     if rows and not menu and a.menu_rc is None:   # a chain with a share game and its card control: is the share as audible?
         audio, audio_lines = judge(silences(d))
+        judged = judged or bool(audio_lines)
         if audio == 'CHECK':
             reasons.append('audio: a share game is audibly worse than its card control, or played no XA')
             if status == 'OK':
@@ -316,20 +368,37 @@ def main():
                     deltas.append('%d %+.1f%%' % (i + 1, 100.0 * (s / brows[i][2] - 1)))
             if deltas:
                 cmp_lines.append('speed vs %s: %s' % (os.path.basename(b), '; '.join(deltas)))
-            if nf and frames_count(b):
+            # a dump on one side only cannot be compared: NO-RESULTS, never a silent skip (issue #44)
+            nb, wa, wb, neither = frames_count(b), wav_of(d), wav_of(b), []
+            for what, here, there in (('frames', nf, nb), ('audio', wa, wb)):
+                if bool(here) != bool(there):
+                    missing.append('%s: only the %s run has a dump: not compared' % (what, 'new' if here else 'base'))
+                elif not here:
+                    neither.append(what)
+            if missing and status not in ('NO-RESULTS',):
+                status = 'NO-RESULTS'
+                reasons = missing + reasons
+            if neither:
+                cmp_lines.append('not compared: %s (neither run dumped)' % ', '.join(neither))
+            if nf and nb:
+                judged = True
                 code, line = tool([os.path.join(HERE, 'frame_compare.py'), d, b])
                 cmp_lines.append('frames vs base: %s (%s)' % ('same' if code == 0 else 'DIFFER', line))
                 if code != 0 and status == 'OK':
                     status = 'DIFFERS'
-            wa, wb = wav_of(d), wav_of(b)
             if wa and wb:
+                judged = True
                 code, line = tool([os.path.join(HERE, 'wav_compare.py'), wa, wb, '--exact'])
                 cmp_lines.append('audio vs base: %s (%s)' % ('same samples' if code == 0 else 'DIFFER', line))
                 if code != 0 and status == 'OK':
                     status = 'DIFFERS'
+    if status == 'OK' and not judged and not menu and a.menu_rc is None:
+        status = 'RAN'   # a chain that states nothing to check: it ran, it passed nothing (issue #44)
 
     summary = ' | '.join(s for s in (games_txt, ', '.join(extra)) if s)
     body = ['  ' + r[:150] for r in reasons[:4]] + ['  ' + c for c in cmp_lines]
+    if status == 'RAN':
+        body.insert(0, '  ran only: the chain has no #expect or # verdict: line, so nothing was judged')
     if os.path.isfile(os.path.join(d, 'triage.txt')):
         body.append('  triage: ' + os.path.join(d, 'triage.txt'))
     if any(r.startswith('no perf block') for r in reasons):
@@ -344,7 +413,7 @@ def main():
                          frames=nf, compare=cmp_lines, write=not a.no_write)
 
 
-EXIT = {'OK': 0, 'CHECK': 1, 'DIFFERS': 1, 'NO-RESULTS': 2, 'WII-LOST': 3}
+EXIT = {'OK': 0, 'RAN': 0, 'CHECK': 1, 'DIFFERS': 1, 'NO-RESULTS': 2, 'WII-LOST': 3}
 
 
 def write_verdict(d, status, summary='', body=(), write=True, **fields):
