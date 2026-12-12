@@ -174,6 +174,20 @@ LATER UPDATES BY:
  * Monty Perrotti (WiiStation)
 
 WiiStation CHANGE LOG:
+Next version (in develop, not released yet):
+* Menu: one button style on every page, and one input layer for every controller.
+  A page lights its focus when it opens; a Wii Remote aimed at the screen moves only
+  the pointer (its D-pad and Nunchuk stick work when it points away).
+* Players: every controller shows its own mark, an arc in its seat color with its
+  player number (a controller with no seat shows its port, such as GC3 or W2), and
+  the Mii it holds is drawn beside that mark; a held Mii is dim in the strip.
+  A pad picks a Mii with A; a Wii Remote picks one with A+B or its buttons, and its
+  pointer and buttons share that one hold. B puts a held Mii back, and so does a
+  pointer that leaves the screen.
+* Co-Op players 5 to 8 light two or three Wii Remote LEDs (P5 = 1+4, P6 = 2+4,
+  P7 = 3+4, P8 = 1+2+3).
+* The dev Playground pages are built when first opened (66 KB less memory).
+
 Ver 6.0.0 (2026-11-09), the first GitHub release. What changed for players, how to upgrade and the known
 issues: Docs/guide/RELEASE_NOTES_6.0.0.md (https://github.com/Monsterray/WiiStation/releases).
 * The menu was rebuilt on shared pages; the achievement system (Local, Official in Casual,
