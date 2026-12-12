@@ -14,6 +14,7 @@
 #include <wiiuse/wpad.h>
 #include "../../deps/hbc_agent/sdk/hbc_agent/hbc_agent.h"
 #include "hbc_home.h"
+#include "gc_input/menu_open.h"
 #include "lab_net.h"
 #include "ws_crash.h"
 
@@ -55,19 +56,31 @@ void hbc_home_retrace(void)
 		stop = 1;
 }
 
+/* The game stops for the menu (PlugPAD.c pauseInput): a Home still held then is the one that
+ * stopped it, not one for the overlay (gc_input/menu_open.h menu_home_overlay). */
+static int home_latched;
+
+void hbc_home_game_stopped(void)
+{
+	home_latched = 1;
+}
+
 /* Each menu frame. Returns 1 when the menu should close the loaded game and leave. */
 int hbc_home_menu_frame(void)
 {
+	const u32 home = WPAD_BUTTON_HOME | WPAD_CLASSIC_BUTTON_HOME;
+	unsigned held = 0, down = 0;
 	int chan;
 
 	if (!agent_up)
 		return 0;
 	if (hbc_agent_exit_requested())
 		return !ws_shutdown;
-	for (chan = 0; chan < WPAD_MAX_WIIMOTES; chan++)
-		if (WPAD_ButtonsDown(chan) & (WPAD_BUTTON_HOME | WPAD_CLASSIC_BUTTON_HOME))
-			break;
-	if (chan < WPAD_MAX_WIIMOTES || hbc_agent_home_pending())
+	for (chan = 0; chan < WPAD_MAX_WIIMOTES; chan++) {
+		held |= WPAD_ButtonsHeld(chan) & home;
+		down |= WPAD_ButtonsDown(chan) & home;
+	}
+	if (menu_home_overlay(held, down, &home_latched) || hbc_agent_home_pending())
 		hbc_agent_home(vmode);   /* the agent pauses its hang watchdog while this is open */
 	return 0;
 }

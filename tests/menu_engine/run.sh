@@ -183,6 +183,13 @@ t_focus_marks() {
 	"$d/t"
 }
 
+# The in-game menu button of every controller (src/wii/gc_input/menu_open.h): a press opens once, a button held
+# across the return to the game needs a release, Home counts unless a seated controller's mapping uses it.
+t_menu_open() {
+	"$cc" $CF -o "$d/t" "$root/tests/menu_open_test.c" || nobuild
+	"$d/t"
+}
+
 # The seat arithmetic (virtual controllers 0..25 under every port type): script ports, multitap slots, LEDs, menu
 # markers, the light gun's channel, against tests/seats_golden.txt: from the shipped code and from the expressions
 # seats.h replaced. Every function that holds a seat number is cut out of the sources here, whole; from a function
@@ -484,7 +491,7 @@ t_cheats() {
 }
 
 SUITES="text_fit wide_text menu_engine menu_pages menu_colors explorer_info recent_list ws_file bios_pick mcd_io ws_paths button_files cover_index
-disc_serial cd_boot cd_formats focus_marks seats pointer_art next_disc m3u cdimg_util cdimg_util_posix psx_analog
+disc_serial cd_boot cd_formats focus_marks menu_open seats pointer_art next_disc m3u cdimg_util cdimg_util_posix psx_analog
 psx_trigger hid_layout sub_cache smb_cache config_parse players_recent dither gte_divider gte_fuzz texinval xa_zigzag
 clut_key cover_art shot_pack resample menu_text_center disc_serial_py release_skeleton container_ab cheats"
 [ $# -gt 0 ] && SUITES="$*"

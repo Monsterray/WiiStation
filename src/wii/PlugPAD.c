@@ -39,7 +39,12 @@
 #include "../core/psxcommon.h"
 #include "../core/psemu_plugin_defs.h"
 #include "gc_input/controller.h"
+#include "gc_input/menu_open.h"
+#include "hbc_home.h"
 #include "../ui/libgui/FocusMarks.h"
+#ifdef PERF_PROF
+#include "perf_prof.h"   /* perf_tty */
+#endif
 #include "wiiSXconfig.h"
 #include "PadSSSPSX.h"
 
@@ -48,6 +53,8 @@ PadDataS lastport2;
 
 extern void SysPrintf(char *fmt, ...);
 extern volatile int stop;
+extern volatile int stop_menu;   /* GamecubeMain.cpp: this stop is for the menu (go() menu_stop_wait) */
+extern u32 frame_counter;        /* psxcounters.c: +1 per vblank */
 
 /* Controller type, later do this by a Variable in the GUI */
 //extern char controllerType = 0; // 0 = standard, 1 = analog (analog fails on old games)
@@ -249,13 +256,20 @@ void pauseInput(void){
 	for(i=0; i<2; ++i)
 		if(virtualControllers[i].inUse) DO_CONTROL(i, pause);
 	wpad_leds_mode(0);
+#ifdef HW_RVL
+	hbc_home_game_stopped();   /* the Home that stopped the game does not open HBC's overlay too */
+#endif
 }
+
+static unsigned menu_prev;      /* pad_menu_poll: the controllers holding their menu button at the last poll */
+static int menu_rearm = 1;      /* the game goes on: the next poll only takes note of what is held */
 
 void resumeInput(void){
 	int i;
 	for(i=0; i<2; ++i)
 		if(virtualControllers[i].inUse) DO_CONTROL(i, resume);
 	wpad_leds_mode(1);
+	menu_rearm = 1;
 }
 
 int pad_probing;
@@ -270,6 +284,119 @@ int pad_menu_combo_held(void){
 			held = 1;
 	pad_probing = 0;
 	return held;
+}
+
+/* ---- The menu from every connected controller (gc_input/menu_open.h has the rules) ----
+ *
+ * A seated controller opened the menu only when the game read its seat (PadSSSPSX.c UpdateState):
+ * a controller on no seat, a seat the game does not read (port 2 in a one-player game, a multitap slot
+ * in a game without multitap) and every controller while the game read no pad at all (a load, a game
+ * that hung) could not, and the only way out was the console's Reset button. This reads each
+ * controller the Wii has, once per emulated vblank, through its own driver and mapping. */
+
+/* Is physical controller chan of driver c on a seat (a port, a multitap slot, a Co-Op player)? */
+static int pad_seated(const controller_t *c, int chan)
+{
+	int wv;
+	for (wv = 0; wv < NUM_VIRTUAL_CONTROLLERS; wv++)
+		if (virtualControllers[wv].inUse && virtualControllers[wv].control == c &&
+		    virtualControllers[wv].number == chan)
+			return 1;
+	return 0;
+}
+
+/* Is controller chan of driver c holding its menu combination, or its Home (home: the driver's Home
+ * entry, NULL for a pad without one) where Home counts? Read through the driver's GetKeys with a copy of
+ * its mapping whose fast-forward entry is Home, or None: GetKeys returns 1 for the menu combination and
+ * 2 for that entry. pad_probing keeps the screenshot and ANALOG combinations out of it. */
+static int pad_menu_pressed(controller_t *c, int chan, button_t *home)
+{
+	static button_t none = { 0, ~0u, "None" };
+	controller_config_t cfg = c->config[chan];
+	BUTTONS keys;
+
+	cfg.fastf = &none;
+	if (home) {
+		const controller_config_t *m = &c->config[chan];
+#define MASK(e) ((e) ? (unsigned)(e)->mask : ~0u)
+		const unsigned masks[] = {
+			MASK(m->SQU), MASK(m->CRO), MASK(m->CIR), MASK(m->TRI), MASK(m->R1), MASK(m->L1),
+			MASK(m->R2), MASK(m->L2), MASK(m->R3), MASK(m->L3), MASK(m->DL), MASK(m->DR),
+			MASK(m->DU), MASK(m->DD), MASK(m->START), MASK(m->SELECT), MASK(m->fastf) };
+#undef MASK
+		if (menu_home_counts(pad_seated(c, chan), menu_home_mapped(masks, sizeof masks / sizeof masks[0], home->mask)))
+			cfg.fastf = home;
+	}
+	return c->GetKeys(chan, &keys, &cfg) != 0;
+}
+
+/* Every connected controller holding its menu button now: a MENU_BIT_* mask */
+static unsigned pad_menu_mask(void)
+{
+	unsigned now = 0;
+	int w;
+
+	for (w = 0; w < 4; w++)   /* GetKeys answers 0 for a pad that is not there */
+		if (pad_menu_pressed(&controller_GC, w, NULL))
+			now |= MENU_BIT_GC(w);
+#if defined(HW_RVL) && defined(WII) && !defined(NO_BT)
+	{
+		extern volatile s32 hidControllerConnected;   /* src/wii/HidController/KernelHID.c */
+		static button_t home_wm   = { 0, WPAD_BUTTON_HOME,         "Home" };
+		static button_t home_cc   = { 0, CLASSIC_CTRL_BUTTON_HOME, "Home" };
+		static button_t home_wupc = { 0, WPAD_CLASSIC_BUTTON_HOME, "Home" };
+		static button_t home_drc  = { 0, WIIDRC_BUTTON_HOME,       "Home" };
+
+		wpad_scan_if_needed();
+		for (w = 0; w < 4; w++) {
+			u32 exp;
+			int on = 0;
+			if (WPAD_Probe(w, &exp) == WPAD_ERR_NONE) {
+				if (exp == WPAD_EXP_NONE)
+					on = pad_menu_pressed(&controller_Wiimote, w, &home_wm);
+				else if (exp == WPAD_EXP_NUNCHUK)
+					on = pad_menu_pressed(&controller_WiimoteNunchuk, w, &home_wm);
+				else if (exp == WPAD_EXP_CLASSIC)   /* the Classic driver does not see the remote's own Home */
+					on = pad_menu_pressed(&controller_Classic, w, &home_cc) ||
+					     (WPAD_ButtonsHeld(w) & WPAD_BUTTON_HOME);
+				else   /* an extension no driver reads: the remote's Home */
+					on = (WPAD_ButtonsHeld(w) & WPAD_BUTTON_HOME) != 0;
+			}
+			if (on)
+				now |= MENU_BIT_WPAD(w);
+			if (WUPC_Data(w) && pad_menu_pressed(&controller_WiiUPro, w, &home_wupc))
+				now |= MENU_BIT_WUPC(w);
+		}
+		if (WiiDRC_Inited() && WiiDRC_Connected() && pad_menu_pressed(&controller_WiiUGamepad, 0, &home_drc))
+			now |= MENU_BIT_DRC;
+		if (hidControllerConnected && pad_menu_pressed(&controller_HidGC, 0, NULL))
+			now |= MENU_BIT_HID;
+	}
+#endif
+	return now;
+}
+
+/* Every emulated vblank (PadSSSPSX.c pad_vblank): a controller's menu button went down, the game
+ * stops for the menu. */
+void pad_menu_poll(void)
+{
+	unsigned now, down;
+
+	pad_probing = 1;
+	now = pad_menu_mask();
+	pad_probing = 0;
+	down = menu_open_down(now, &menu_prev, &menu_rearm);
+	if (!down)
+		return;
+	stop = stop_menu = 1;
+#ifdef PERF_PROF
+	{   /* tty.log: which controller (MENU_BIT_*: GC 0-3, Wii Remote 4-7, Pro 8-11, GamePad 12, USB 13) */
+		char l[80];
+		snprintf(l, sizeof l, "menu: opened vbl=%lu by controllers=%04x (gc_input/menu_open.h bits)\n",
+		         (unsigned long)frame_counter, down);
+		perf_tty(l);
+	}
+#endif
 }
 
 void init_controller_ts(void){
