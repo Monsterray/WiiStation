@@ -26,6 +26,7 @@ import concurrent.futures
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -284,7 +285,7 @@ def build(args, out):
     os.makedirs(os.path.join(out, 'dols'), exist_ok=True)
     dol = os.path.join(out, 'dols', 'WiiSXRX_%s.dol' % args.replace(' ', '_'))
     shutil.copyfile(os.path.join(REPO, m.group(1)), dol)
-    return dol, None
+    return dol.replace(os.sep, '/'), None   # a path bash -c and wsx.sh read as it is
 
 
 def run_host(t, out, tier):
@@ -310,10 +311,12 @@ def run_dolphin(t, out, dol, stamp):
     run = os.path.join(REPO, '.runs', name)
     to = t.get('timeout_s', 900)
     if t.get('cmd'):
-        rc = sh(t['cmd'].replace('{dol}', dol).replace('{run}', name), log, to)
+        rc = sh(t['cmd'].replace('{dol}', shlex.quote(dol)).replace('{run}', name), log, to)
         if rc is None:
             return dict(status='NO-RESULTS', reason='timed out after %d s' % to, log=log, run=run)
-        st, why = judge(t, run if os.path.isdir(run) else None, cmd_rc=rc)
+        if not os.path.isfile(os.path.join(run, 'run.info')):
+            return dict(status='NO-RESULTS', reason='the command made no run (exit %s; see %s)' % (rc, log), log=log, run=run)
+        st, why = judge(t, run, cmd_rc=rc)
         return dict(status=st, reason=why, log=log, run=run)
     chain = [bash(), 'scripts/wsx.sh', 'chain']
     tail = [t['chain'], '--dol', dol] + t.get('args', [])
@@ -441,7 +444,7 @@ def main(argv=None):
     dols = {}
     for args in sorted({t['build'] for t in need}):
         if a.dol:
-            dols[args] = (os.path.abspath(a.dol), None)
+            dols[args] = (os.path.abspath(a.dol).replace(os.sep, '/'), None)
             continue
         s = time.time()
         dols[args] = build(args, out)
