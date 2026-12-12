@@ -437,8 +437,8 @@ How the menu reads its controllers now. The pure rules are in `src/ui/libgui/Foc
 - **The framework drag, one per remote** (`Input::stepDrags`, on the focused frame). When a remote's A and B go down
   together, or its A alone (`mark_drag_buttons`), the frame says what its pointer picks up there (`Frame::dragAt`).
   The item follows that remote until one of those buttons is let go (`Frame::dragEnd` at the pointer), or goes back
-  when the remote leaves the screen or the page changes (`Frame::dragEnd` with lost; an A+B carry that leaves the
-  screen stays in the remote's hold instead, Q30 below). Two remotes can drag at once,
+  when the remote leaves the screen or the page changes (`Frame::dragEnd` with lost; an A+B carry too, Q32, Monty
+  2026-12-11: "leaving the screen should drop the mii too"). Two remotes can drag at once,
   never the same item. Users: the Players Miis (A+B) and the explorer's scroll thumb (A alone).
 - **Hands: pointer hands per seat, pick hands per controller** (`MarkHand`, `Input::hand` / `Input::handOf` /
   `Input::keyHand`). A pointer's hand is keyed by seat (`mark_hand_slot`: players 1..8 are hands 0..7; a remote with
@@ -459,8 +459,8 @@ How the menu reads its controllers now. The pure rules are in `src/ui/libgui/Foc
   the same hold"; `mark_hold_slot`, `Input::holdOf`). The Mii its pointer carries with A+B is the Mii its buttons hold
   (its Classic's too): they seat it, move it or put it back with the usual key actions (`Input::keyDrop` /
   `mark_hand_key_drop` end the carry with no drop; a pick of another coin, `Input::keySwap` / `mark_hand_key_swap`,
-  puts the carry back first). A carry whose pointer leaves the screen stays in the buttons' hold as a pick
-  (`MARK_DRAG_KEPT`), even when A+B are let go off screen. The Mii its buttons picked its pointer brings along when
+  puts the carry back first). A carry whose pointer leaves the screen goes back (Q32); a pick of its
+  buttons stays. The Mii its buttons picked its pointer brings along when
   aimed: drawn at the remote's mark on the item it points at, or at its hand on nothing (Q29), and its pointer's A on a
   seat card seats it, A on Edit opens its settings, B puts it back. An A-alone drag (the explorer's thumb) is no hold.
   No other controller can take a held Mii, whichever way it is held (Q13).

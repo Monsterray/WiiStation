@@ -412,10 +412,9 @@ int main(void)
 		CHECK(mark_hand_step(h, 0, 1, 1, &t, &out) == MARK_DRAG_NONE && h[0].item == 5);	/* still holding: no swap */
 		CHECK(mark_hand_step(h, 1, 1, 0, NULL, &out) == MARK_DRAG_DROP && out.item == 7 && h[1].kind == MARK_HAND_EMPTY);
 		CHECK(h[0].item == 5);								/* player 1 still holds theirs */
-		/* remote 0's A+B carry leaves the screen: its buttons keep it (Q30), in its pick hand, until put back */
-		CHECK(mark_hand_step(h, 0, 0, 1, NULL, &out) == MARK_DRAG_KEPT && out.item == 5 && h[0].kind == MARK_HAND_EMPTY);
-		CHECK(h[mark_remote_pick_slot(0)].item == 5 && h[mark_remote_pick_slot(0)].chan == -1);
-		h[mark_remote_pick_slot(0)].kind = MARK_HAND_EMPTY;
+		/* remote 0's A+B carry leaves the screen: it goes back (Q32), nothing kept in its pick hand */
+		CHECK(mark_hand_step(h, 0, 0, 1, NULL, &out) == MARK_DRAG_LOST && out.item == 5 && h[0].kind == MARK_HAND_EMPTY);
+		CHECK(h[mark_remote_pick_slot(0)].kind == MARK_HAND_EMPTY);
 		t.item = 5;
 		t.chan = 2;
 		CHECK(mark_hand_step(h, 2, 1, 1, &t, &out) == MARK_DRAG_TAKE && h[2].item == 5);	/* free again: anyone takes it */
@@ -709,12 +708,12 @@ int main(void)
 		CHECK(drag_frame(h, 0, 1, 1, 3, 3, &mii3, &out) == MARK_DRAG_TAKE);
 		CHECK(mark_hand_key_swap(h, WII0, MARK_HAND_MII, 3) == 1 && mark_hand_of(h, 0) == -1 && h[w0].item == 3);
 		mark_hand_key_drop(h, WII0);
-		/* the pointer leaves the screen carrying: kept as a pick; aimed again it takes nothing, the pick stays */
+		/* the pointer leaves the screen carrying: it goes back (Q32), the hold is empty */
 		CHECK(drag_frame(h, 0, 1, 1, 3, 3, &mii3, &out) == MARK_DRAG_TAKE);
-		CHECK(drag_frame(h, 0, 1, 0, 3, 0, NULL, &out) == MARK_DRAG_KEPT && out.item == 3);
-		CHECK(mark_hand_of(h, 0) == -1 && h[w0].item == 3 && h[w0].chan == -1 && h[w0].hold == 0 && !mark_hand_fist(&h[w0]));
-		CHECK(drag_frame(h, 0, 1, 1, 3, 0, NULL, &out) == MARK_DRAG_NONE && h[w0].item == 3);
-		CHECK(drag_frame(h, 0, 1, 1, 0, 0, NULL, &out) == MARK_DRAG_NONE && mark_hold_slot(h, WII0) == w0);
+		CHECK(drag_frame(h, 0, 1, 0, 3, 0, NULL, &out) == MARK_DRAG_LOST && out.item == 3);
+		CHECK(mark_hand_of(h, 0) == -1 && h[w0].kind == MARK_HAND_EMPTY && mark_hold_slot(h, WII0) == -1);
+		/* a pick of its buttons stays when the pointer goes away */
+		CHECK(mark_hand_key_swap(h, WII0, MARK_HAND_MII, 3) == 1);
 		CHECK(drag_frame(h, 0, 1, 0, 0, 0, NULL, &out) == MARK_DRAG_NONE && h[w0].item == 3);	/* pointed away: kept */
 		/* another controller cannot take the hold, whichever way it is held */
 		CHECK(mark_hand_key_swap(h, PAD, MARK_HAND_MII, 3) == 0 && mark_hand_key_take(h, pad, MARK_HAND_MII, 3) == 0);
@@ -731,7 +730,7 @@ int main(void)
 		mark_hand_key_drop(h, WII0);
 		CHECK(mark_hand_of(h, 0) >= 0);
 		CHECK(drag_frame(h, 0, 1, 0, 1, 0, NULL, &out) == MARK_DRAG_LOST && h[w0].kind == MARK_HAND_EMPTY);
-		/* kept only into an empty pick hand (never over a pick: one hold) */
+		/* a carry off the screen never touches a pick */
 		hands_empty(h);
 		h[0] = mii3;
 		h[w0] = mii3;
@@ -741,7 +740,7 @@ int main(void)
 		CHECK(mark_hand_step(h, 0, 0, 1, NULL, &out) == MARK_DRAG_LOST && h[w0].item == 4);
 	}
 
-	/* Q28: a strip coin is dim when its Mii is seated or in any hand (a pick, a pointer's carry, a kept carry) */
+	/* Q28: a strip coin is dim when its Mii is seated or in any hand (a pick or a pointer's carry) */
 	{
 		MarkHand h[MARK_HANDS], out;
 		hands_empty(h);
@@ -752,8 +751,7 @@ int main(void)
 		CHECK(mark_hand_holds(h, MARK_HAND_MII, 7) && !mark_hand_holds(h, MARK_HAND_ITEM, 7));
 		CHECK(drag_frame(h, 1, 2, 1, 3, 3, &mii3, &out) == MARK_DRAG_TAKE);		/* remote 2's carry */
 		CHECK(mark_hand_holds(h, MARK_HAND_MII, 3) && mark_strip_dim(0, mark_hand_holds(h, MARK_HAND_MII, 3)));
-		CHECK(drag_frame(h, 1, 2, 0, 3, 0, NULL, &out) == MARK_DRAG_KEPT && mark_hand_holds(h, MARK_HAND_MII, 3));
-		mark_hand_key_drop(h, 5);
+		CHECK(drag_frame(h, 1, 2, 0, 3, 0, NULL, &out) == MARK_DRAG_LOST);	/* off the screen: back (Q32) */
 		CHECK(!mark_hand_holds(h, MARK_HAND_MII, 3) && !mark_strip_dim(0, mark_hand_holds(h, MARK_HAND_MII, 3)));
 	}
 

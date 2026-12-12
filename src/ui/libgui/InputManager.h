@@ -166,8 +166,7 @@ public:
 	 * the focused frame. When a remote's A and B go down together (A+B), or its A goes down alone, Gui::draw's
 	 * stepDrags asks the frame what its pointer picks up with them (Frame::dragAt); the item then follows that remote
 	 * until one of those buttons is let go (Frame::dragEnd at its pointer), or is lost (put back) when the remote leaves
-	 * the screen or the page changes; an A+B carry that leaves the screen stays in the remote's pick hand (Q30, one
-	 * hold: MARK_DRAG_KEPT, no dragEnd). Two remotes can drag at once, never the same item. A pointer B that goes down
+	 * the screen or the page changes (an A+B carry too, Q32). Two remotes can drag at once, never the same item. A pointer B that goes down
 	 * alone waits for an A on every page (mark_pointer_wait): a B that turns into A+B is no Back. */
 	void stepDrags(Frame *frame);
 	/* The hands (input rework step 6, FocusMarks.h MarkHand): what each player's pointer hand holds, keyed by seat

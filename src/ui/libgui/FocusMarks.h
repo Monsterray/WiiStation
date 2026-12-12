@@ -520,12 +520,12 @@ static inline void mark_hands_reseat(MarkHand h[MARK_HANDS], const int slot[4])
  * them (Frame::dragAt, with chan, hold and the pointer set by the caller; kind MARK_HAND_EMPTY or NULL: nothing). An
  * item in another hand cannot be taken, so two players never hold one Mii. *out: the hand taken, dropped or lost (kind
  * MARK_HAND_EMPTY on MARK_DRAG_NONE). Returns MARK_DRAG_NONE, MARK_DRAG_TAKE (picked up; fresh), MARK_DRAG_DROP (let
- * go: the caller puts it where the pointer is), MARK_DRAG_LOST (the pointer left the screen: the item goes back) or
- * MARK_DRAG_KEPT (the pointer left the screen carrying with A+B: the remote's buttons keep it, Q30, in its pick hand).
+ * go: the caller puts it where the pointer is) or MARK_DRAG_LOST (the pointer left the screen: the item goes back; an
+ * A+B carry too, Q32, Monty 2026-12-11: "leaving the screen should drop the mii too").
  * One hand per remote (Q20): what the remote (take->chan) picked with its keys goes back when its pointer takes
  * something, as a key pick puts back the one it held; the item it picked can be taken so (its own pick never stops it).
  * A+B over nothing keeps the pick. */
-enum { MARK_DRAG_NONE = 0, MARK_DRAG_TAKE, MARK_DRAG_DROP, MARK_DRAG_LOST, MARK_DRAG_KEPT };
+enum { MARK_DRAG_NONE = 0, MARK_DRAG_TAKE, MARK_DRAG_DROP, MARK_DRAG_LOST };
 static inline int mark_hand_step(MarkHand h[MARK_HANDS], int slot, int aimed, int ab, const MarkHand *take, MarkHand *out)
 {
 	out->kind = MARK_HAND_EMPTY;
@@ -535,16 +535,6 @@ static inline int mark_hand_step(MarkHand h[MARK_HANDS], int slot, int aimed, in
 	if (m->kind != MARK_HAND_EMPTY && (!aimed || !ab)) {
 		*out = *m;
 		m->kind = MARK_HAND_EMPTY;
-		const int pick = out->chan >= 0 ? mark_remote_pick_slot(out->chan) : -1;
-		if (!aimed && out->hold == 3u && pick >= 0 && h[pick].kind == MARK_HAND_EMPTY) {
-			/* one hold (Q30): the pointer is gone, the buttons still hold it, as a key pick */
-			h[pick] = *out;
-			h[pick].hold = 0;
-			h[pick].fresh = 0;
-			h[pick].chan = -1;
-			h[pick].dx = h[pick].dy = 0;
-			return MARK_DRAG_KEPT;
-		}
 		return aimed ? MARK_DRAG_DROP : MARK_DRAG_LOST;
 	}
 	if (m->kind != MARK_HAND_EMPTY || !aimed || !ab || !take || take->kind == MARK_HAND_EMPTY)

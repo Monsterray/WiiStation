@@ -657,8 +657,8 @@ bool PlayersBoard::dragAt(unsigned buttons, int x, int y, MarkHand &take)
 }
 
 /* A drag let go at (h.x, h.y): on a card seats it, on a Co-Op card opens it (the Mii stays in hand, to click a seat), on
- * Edit opens its settings, below the band unseats it. Lost (the page changed): it stays where it was. A carry whose
- * remote leaves the screen comes here not at all: its buttons keep it as a pick (Q30, MARK_DRAG_KEPT). */
+ * Edit opens its settings, below the band unseats it. Lost (the remote left the screen, Q32, or the page changed): it
+ * stays where it was. */
 void PlayersBoard::dragEnd(const MarkHand &h, bool lost)
 {
 	const int mii = h.item, x = (int)h.x, y = (int)h.y;
