@@ -48,6 +48,11 @@ tiling is under 1% of wall on hardware in both. Both regions stay off. That run 
 libogc2 build, whose LC helpers are correct. No hardware run of a region on the libogc v3 build
 (the default since 5.13.0) is valid before issue #38's fix.
 
+**After the #38 fix (2026-12-12, devwii, chain `scripts/chains/lc_v3_ab.txt`, debug speed build):**
+`LockedCache=2` against `0`, Crash Bash, Crash Team Racing and Spyro, 1800 vblanks each. The debug
+self-test printed `lcdma: ok ... bad_words=0`. Speed 0.99-1.00x on both sides; `lc_wait` took
+6, 56 and 99 us in total. No gain, so tex-tile stays off. Frames of the two sides were not compared.
+
 ## Adding a region
 
 1. In `lc.h`: append an id to `enum lc_region` (never renumber: the id is the setting's bit)

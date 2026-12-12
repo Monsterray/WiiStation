@@ -103,7 +103,7 @@ then the lowest MEM1 free seen on the Wii is 1.67 MB in the debug build (perf.lo
 WiiStation's malloc never spills into MEM2, because WiiStation sets `MALLOC_MEM2 = 0`
 (`src/wii/GamecubeMain.cpp`): a full MEM1 is a NULL, and GNU Lightning does not check its
 allocations. libogc 3.1.0 itself can spill: with `MALLOC_MEM2 = 1` a malloc past MEM1 succeeds
-(fact `memory.libogc3.malloc-no-spill`, both dev Wiis). Keep the 0: it keeps the GX FIFO
+(fact `memory.libogc3.malloc-spills-to-mem2-when-enabled`, both dev Wiis). Keep the 0: it keeps the GX FIFO
 (`memalign` in GraphicsGX.cpp) in MEM1, and a FIFO partly in MEM2 hung the GPU at random in HBC
 (fact `gx.fifo.in-mem2-hangs-gpu`, provisional: one console, one build). Since then nothing that grows with a game allocates in MEM1:
 - Lightrec's blocks/IR/MIPS copies and Lightning's compile state: a 4 MB TLSF pool in MEM2,

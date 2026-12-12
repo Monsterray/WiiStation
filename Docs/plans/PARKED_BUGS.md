@@ -97,7 +97,7 @@ Next: run it in Dolphin with the interpreter (Core=1) vs Lightrec; see how Light
 **Cause: MEM1 ran out.** WiiStation's malloc does not spill into MEM2 (arena2 stays at 0), so a
 full MEM1 returns NULL. That is WiiStation's own choice, not libogc's: `MALLOC_MEM2 = 0` in
 `src/wii/GamecubeMain.cpp`. With `MALLOC_MEM2 = 1`, a libogc 3.1.0 malloc past MEM1 succeeds and
-moves the MEM2 arena (fact `memory.libogc3.malloc-no-spill`, measured on both dev Wiis). Keep it
+moves the MEM2 arena (fact `memory.libogc3.malloc-spills-to-mem2-when-enabled`, measured on both dev Wiis). Keep it
 at 0: it keeps the GX FIFO (`memalign`, GraphicsGX.cpp) in MEM1, and a FIFO partly in MEM2 hung
 the GPU at random in HBC (fact `gx.fifo.in-mem2-hangs-gpu`, provisional: one console, one build).
 GNU Lightning writes through what `jit_alloc` returns without a check:
