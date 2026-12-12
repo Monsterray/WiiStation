@@ -29,7 +29,7 @@ include $(DEVKITPPC)/wii_rules
 OGC_SUFFIX		:=
 DEPS_FROM_GC	:= ../../build_ogc3/deps
 DEPS_FROM_BUILD	:= ../../build_ogc3/deps
-BUNDLED_ROOT	:= ../build_ogc3/deps
+BUNDLED_ROOT	:= ../../build_ogc3/deps
 EXTRA_INCLUDES	:= ../../deps/ext/include ../../deps/wiidrc/include
 EXTRA_LIBPATHS	:= -L../../deps/ext/lib -L../../deps/wiidrc/lib
 CSTD		:= -std=gnu17
