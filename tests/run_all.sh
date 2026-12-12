@@ -11,10 +11,14 @@
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
 verbose=0; [ "${1:-}" = -v ] && verbose=1
-for cand in python python3; do
+for cand in ${PYTHON:+"$PYTHON"} python python3; do   # PYTHON (~/wii-tools.env, wsx.sh build) first
 	if command -v "$cand" >/dev/null 2>&1 && "$cand" -c "import sys; sys.exit(sys.version_info < (3, 8))" 2>/dev/null; then py=$cand; break; fi
 done
-[ -n "${py:-}" ] || { echo "run_all: needs python 3.8+ on PATH"; exit 1; }
+[ -n "${py:-}" ] || { echo "run_all: needs python 3.8+ on PATH or in PYTHON"; exit 1; }
+if [ "$py" = "${PYTHON:-}" ]; then   # the suites that look for python on PATH (menu_engine/run.sh) find the same one
+	pdir=$(dirname "$py"); command -v cygpath >/dev/null 2>&1 && pdir=$(cygpath -u "$pdir")
+	PATH="$pdir:$PATH"; export PATH
+fi
 out=$(mktemp -d "${TMPDIR:-/tmp}/run_all.XXXXXX") || exit 1
 trap 'rm -rf "$out"' EXIT
 ms() { echo $(( $(date +%s%N) / 1000000 )); }
@@ -69,9 +73,13 @@ for s in "${suites[@]}"; do
 	fi
 	printf '%s  %-34s %-28s %5.1f s\n' "$line" "$s" "${what:-}" "$(awk -v t="$took" 'BEGIN { print t / 1000 }')"
 done
-# skipped parts and tests, with their reasons
-grep -h '^SKIP' "$out"/*.log | sort -u
-grep -h "\.\.\. skipped '" "$out"/py_*.log | sed "s/^\([a-z_0-9]*\) (\([a-z_0-9]*\)\.[^)]*) \.\.\. skipped '\(.*\)'$/SKIP \2.\1: \3/"
-awk -v p=$pass -v f=$fail -v n=$tests -v t=$(( $(ms) - start )) -v s="$slowest" -v st=$slow 'BEGIN {
-	printf "run_all: %d of %d suites passed, %d Python tests (%.1f s; slowest %s %.1f s)\n", p, p + f, n, t / 1000, s, st / 1000 }'
+# skipped parts and tests, each with its reason, and their number in the total (a skip is a result, not a pass:
+# Docs/testing/TEST_TIERS.md rule 2)
+{ grep -h '^SKIP' "$out"/*.log | sort -u
+  grep -h "\.\.\. skipped '" "$out"/py_*.log | sed "s/^\([a-z_0-9]*\) (\([a-z_0-9]*\)\.[^)]*) \.\.\. skipped '\(.*\)'$/SKIP \2.\1: \3/"
+} > "$out/skips.txt"
+cat "$out/skips.txt"
+skips=$(grep -c '^SKIP' "$out/skips.txt")
+awk -v p=$pass -v f=$fail -v n=$tests -v k=$skips -v t=$(( $(ms) - start )) -v s="$slowest" -v st=$slow 'BEGIN {
+	printf "run_all: %d of %d suites passed, %d Python tests, %d skipped (%.1f s; slowest %s %.1f s)\n", p, p + f, n, k, t / 1000, s, st / 1000 }'
 [ $fail = 0 ]

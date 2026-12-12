@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds and runs the host tests (tests/*_test.c, tests/*_test.cpp and the Python ports named below) against the code
-# the Wii runs. `wsx.sh build` runs it before every build; tests/run_all.sh runs it with the Python unittests.
+# the Wii runs. tests/run_all.sh runs it with the Python unittests, and `wsx.sh build` runs run_all.sh before every build.
 #
 #     sh tests/menu_engine/run.sh            # clang/clang++ if there is one, else gcc/g++
 #     CXX=g++ sh tests/menu_engine/run.sh

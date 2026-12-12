@@ -15,7 +15,7 @@ The design, the exact rules and the limits are in `Docs/testing/TEST_METHOD_DESI
 | A change meant to alter behavior (timing, CD, the CPU core) | not this tool: it differs by design; use the counters and the Wii queue (`Docs/testing/TEST_REGIMEN.md`) | | |
 
 Menu, loader, achievements, pads, speed and anything hardware-only are not shown by a chain: use host tests
-(`tests/menu_engine/run.sh`, runs inside every `wsx.sh build`; `tests/run_all.sh` runs every host test), a menu walk,
+(`tests/run_all.sh`, every host test, runs inside every `wsx.sh build`; `tests/menu_engine/run.sh` is its C/C++ part), a menu walk,
 or the Wii.
 
 ## The 3-command recipe

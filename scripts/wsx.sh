@@ -324,14 +324,16 @@ build)
 	esac
 	# The menu's host tests (engine layout, page tables, explorer, covers) run before every build; a failure stops it.
 	# WSX_NO_HOSTTEST=1 skips them.
+	# Since 2026-12-12 (issue #42) that is tests/run_all.sh: the C/C++ suites, the achievements under ASan (WSL) and
+	# every Python unittest, about a minute; before, only menu_engine/run.sh ran and a red Python test went unseen.
 	if [ -z "${WSX_NO_HOSTTEST:-}" ]; then
-		sh "$REPO/tests/menu_engine/run.sh" > "$RUNS/hosttest.log" 2>&1
+		PYTHON="${PYTHON:-}" bash "$REPO/tests/run_all.sh" > "$RUNS/hosttest.log" 2>&1
 		hrc=$?
 		if [ $hrc -ne 0 ]; then
 			echo "HOST TESTS FAILED (exit $hrc, WSX_NO_HOSTTEST=1 skips): see $RUNS/hosttest.log"
-			grep -E "FAIL|fail|error" "$RUNS/hosttest.log" | head -10; sed -n '/^----$/,$p' "$RUNS/hosttest.log" | grep -v '^SKIP'; exit 1
+			grep -E '^(FAIL|ERROR|BUILD FAILED|FAILED)' "$RUNS/hosttest.log" | head -12; grep -E '^(SKIP|run_all: )' "$RUNS/hosttest.log"; exit 1
 		fi
-		grep '^host tests: ' "$RUNS/hosttest.log" | tail -1
+		grep -E '^(SKIP|run_all: )' "$RUNS/hosttest.log"   # every skip with its reason, then the total
 	fi
 	before=$(stat -c %Y "$REPO/$out" 2>/dev/null || echo 0)
 	# a gate or cov DOL carries the id of the source tree it is built from (scripts/srctree.py): abcheck checks it against ABC_*_REV
