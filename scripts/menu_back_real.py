@@ -170,8 +170,10 @@ FLOWS = {
     "memory": (1, (7, 4), 4, ["DD", "A"], None, None),
     # Main has no tour page: from Load ISO, Down to Current ISO, Settings, Players. The pointer hovers nothing: a pad's keys
     "players": (None, (11, 0), 1, ["DD", "DD", "DD", "A"], None, None),
-    # Current ISO: a pad starts on Restart Game: Load MemCards, Show ISO Info. The pointer is already on Show ISO Info
-    "iso": (16, (7, 9), 3, ["DD", "DD", "A"], ["A"], "Show ISO Info"),
+    # Current ISO (ActionPages.h CUR_ACTS): a pad starts on Restart Game, then Swap CD, Load MemCards, Save MemCards, Show
+    # ISO Info. No pointer keys (2026-12-11): the centred pointer is no longer on Show ISO Info since the state picture
+    # came, and an aimed remote's A is a pointer press, which logs no KD line; a Classic presses its way like a pad
+    "iso": (16, (7, 9), 3, ["DD", "DD", "DD", "DD", "A"], None, None),
 }
 POINTER = ("wmptr", "classic")   # aimed at the screen; wm and nunchuk point away (IR/Hide)
 
@@ -218,12 +220,13 @@ def analyze_flow(tty, flow, start):
 
 
 # The Players board (PlayersFrame.cpp) with a remote aimed at the screen. The debug build logs "PD drag" (a framework
-# drag began, InputManager.cpp), "PB why=released|offscreen" (a waiting pointer B ran: let go on / off the screen),
-# "PM mark=" (whose focus mark the board draws: 0 the pointer's only, 1 the pad's too) and every page change.
-#  - A pointer B waits for the A of a drag (every page since input rework step 5, mark_pointer_wait); let go with no A it
-#    is a Back. The pointer leaving the screen does not end the wait (Q14, 2026-12-10): B let go off the screen is the
-#    Back, an A that joins it off the screen is a drag's (no Back). Driven on the wmptr remote, whose pointer starts at
-#    x 320, y 191.
+# drag began, InputManager.cpp), "PB why=pressed|released|offscreen" (a pointer B ran: on its press, or a waiting B let
+# go on / off the screen), "PM mark=" (whose focus mark the board draws: 0 the pointer's only, 1 the pad's too) and every
+# page change.
+#  - A pointer B is Back on its press (Monty 2026-12-11), except over something A+B picks up (a Mii coin here,
+#    Frame::dragAt): there it waits for the A of a drag (mark_pointer_wait); let go with no A it is a Back. The pointer
+#    leaving the screen does not end the wait (Q14, 2026-12-10): B let go off the screen is the Back, an A that joins it
+#    off the screen is a drag's (no Back). Driven on the wmptr remote, whose pointer starts at x 320, y 191.
 #  - A pad's press, with the remote aimed, draws the pad's focus mark as well (gc kind: a pad plus a remote that points).
 # scenario: (kind, steps, the events the page must log in order: only the kinds named here are compared). A step is a pause in
 # seconds or (DSU button, value): 1|0, or a stick's deflection 0..1.
@@ -242,6 +245,9 @@ PB_SCENARIOS = {
     "join_while_off": ("wmptr", [("CL", PB_X), ("CD", PB_Y), 1.0, ("B", 1), 0.3, ("CL", 1), 1.0, ("A", 1), 0.5, ("A", 0),
                                  ("B", 0), 1.0, ("CL", PB_X), 2.0, ("CL", 0), ("CD", 0)],
                        []),
+    # B held over no Mii (the pointer where it starts): the Back on the press ("PB pressed"), not when let go
+    "press_on_nothing": ("wmptr", [1.0, ("B", 1), 1.5, ("B", 0), 2.0],
+                         ["PB pressed", "LEFT"]),
     # a pad's Down while the remote is aimed: the pad's mark appears (a Dolphin screenshot of it goes to the run folder)
     "pad_mark": ("gc", [1.0, ("DD", 1), 0.15, ("DD", 0), 1.0, ("TOUCH", 1), 0.3, ("TOUCH", 0), 1.0],
                  ["PM 0", "PM 1"]),
@@ -327,7 +333,8 @@ def run_one(a, kind, mode, run=None, tour=None, flow=None, keys=(), start=None, 
     gc, wiimote = controllers(kind)
     (cfg / "GCPadNew.ini").write_text(gc)
     (cfg / "WiimoteNew.ini").write_text(wiimote)
-    server = subprocess.Popen([sys.executable, "-u", REPO / "scripts/dsu_pad.py", "serve"], stdout=open(out / "dsu.log", "w"), stderr=subprocess.STDOUT)
+    # the server's and the driver's logs are .txt: wsx.sh run deletes the run folder's *.log as it starts (2026-12-11)
+    server = subprocess.Popen([sys.executable, "-u", REPO / "scripts/dsu_pad.py", "serve"], stdout=open(out / "dsu.txt", "w"), stderr=subprocess.STDOUT)
     # Dolphin's WIIMOTE log says "Switching to Extension N" when the emulated remote attaches its extension
     py_dir = Path(sys.executable).parent   # this Python first on wsx.sh's PATH, as an MSYS path (wsx.sh's collect steps need one)
     py_msys = "/" + py_dir.drive[0].lower() + py_dir.as_posix()[2:] if py_dir.drive else py_dir.as_posix()
@@ -337,7 +344,7 @@ def run_one(a, kind, mode, run=None, tour=None, flow=None, keys=(), start=None, 
            "--autoboot", "none", "--input", inp.as_posix(), "--secs", str(a.secs), "--nodump", "--env", "FRAMES_DUMP=False", "--set", "PadAutoAssign=1"]
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     t0 = time.time()
-    log = open(out / "driver.log", "w")
+    log = open(out / "driver.txt", "w")
     proc = subprocess.Popen(cmd, cwd=REPO, env=env, stdout=log, stderr=subprocess.STDOUT)
     try:
         time.sleep(a.start)   # Dolphin and the menu come up; presses before that go nowhere
@@ -346,7 +353,7 @@ def run_one(a, kind, mode, run=None, tour=None, flow=None, keys=(), start=None, 
         # FLOW_BOOT s from the connection for the menu and the tour page. The tour stays FLOW_GAP frames, longer than the
         # presses take; a flow that missed its page fails in analyze_flow ("never entered"), it cannot pass by luck.
         if flow or kind in EXTENSIONS:
-            while proc.poll() is None and "asks 0x100002" not in (out / "dsu.log").read_text(errors="replace"):
+            while proc.poll() is None and "asks 0x100002" not in (out / "dsu.txt").read_text(errors="replace"):
                 time.sleep(0.5)
         if kind in EXTENSIONS:
             time.sleep(PLUG_AFTER)

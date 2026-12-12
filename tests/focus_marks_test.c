@@ -196,95 +196,127 @@ int main(void)
 	CHECK(mark_remote_strip(0, 0) == 0);			/* not aimed: every key a key, the D-pad moves the focus */
 	CHECK(mark_remote_strip(0, 1) == MARK_STRIP_AB);	/* its B waits off the screen: A and B the pointer's, the D-pad a key */
 
-	/* A pointer's B waits (step 5, every page): Back when let go with no A between; A joining it is a drag, no Back */
+	/* A pointer's B is Back on its press (Monty 2026-12-11), where A+B would pick nothing up (takes 0) */
 	{
 		unsigned char w = 0;
-		CHECK(mark_pointer_wait(2, 2, 1, &w) == 0 && w == 1);		/* B down alone: no press yet, it waits */
-		CHECK(mark_pointer_wait(0, 2, 1, &w) == 0 && w == 1);		/* still held */
-		CHECK(mark_pointer_wait(0, 0, 1, &w) == 2 && w == 0);		/* let go: the Back */
-		CHECK(mark_pointer_wait(0, 0, 1, &w) == 0);			/* once */
-		CHECK(mark_pointer_wait(2, 2, 1, &w) == 0 && w == 1);
-		CHECK(mark_pointer_wait(0, 3, 1, &w) == 0 && w == 0);		/* A joins: A+B, a drag, no Back... */
-		CHECK(mark_pointer_wait(0, 2, 1, &w) == 0 && mark_pointer_wait(0, 0, 1, &w) == 0);	/* ...not even when let go */
-		CHECK(mark_pointer_wait(1, 1, 1, &w) == 1 && w == 0);		/* A passes straight through */
+		CHECK(mark_pointer_wait(2, 2, 1, 0, &w) == 2 && w == 0);		/* B down alone: the Back now, no wait */
+		CHECK(mark_pointer_wait(0, 2, 1, 0, &w) == 0 && w == 0);		/* still held: nothing more */
+		CHECK(mark_pointer_wait(0, 3, 1, 0, &w) == 0 && w == 0);		/* A joins after: no second press */
+		CHECK(mark_pointer_wait(0, 0, 1, 0, &w) == 0 && w == 0);		/* let go: no second Back */
+		CHECK(mark_pointer_wait(3, 3, 1, 0, &w) == 3 && w == 0);		/* A and B on one frame: as mark_pointer_press gave them */
+		CHECK(mark_pointer_wait(1, 1, 1, 0, &w) == 1 && w == 0);		/* A passes straight through */
+	}
+
+	/* Over something A+B picks up (takes 1, a Players Mii) the B waits: Back when let go with no A between; A joining it
+	 * is a drag, no Back */
+	{
+		unsigned char w = 0;
+		CHECK(mark_pointer_wait(2, 2, 1, 1, &w) == 0 && w == 1);		/* B down alone: no press yet, it waits */
+		CHECK(mark_pointer_wait(0, 2, 1, 1, &w) == 0 && w == 1);		/* still held */
+		CHECK(mark_pointer_wait(0, 0, 1, 1, &w) == 2 && w == 0);		/* let go: the Back */
+		CHECK(mark_pointer_wait(0, 0, 1, 1, &w) == 0);			/* once */
+		CHECK(mark_pointer_wait(2, 2, 1, 1, &w) == 0 && w == 1);
+		CHECK(mark_pointer_wait(0, 3, 1, 1, &w) == 0 && w == 0);		/* A joins: A+B, a drag, no Back... */
+		CHECK(mark_pointer_wait(0, 2, 1, 1, &w) == 0 && mark_pointer_wait(0, 0, 1, 1, &w) == 0);	/* ...not even when let go */
+		CHECK(mark_pointer_wait(1, 1, 1, 1, &w) == 1 && w == 0);		/* A passes straight through */
 		/* Q14: the pointer leaving the screen (no IR) is no let-go; held: the remote's buttons, aimed or not */
-		CHECK(mark_pointer_wait(2, 2, 1, &w) == 0 && w == 1);		/* B down alone on the screen: waits */
-		CHECK(mark_pointer_wait(0, 2, 1, &w) == 0 && w == 1);		/* the IR drops mid-hold: still waiting... */
-		CHECK(mark_pointer_wait(0, 2, 1, &w) == 0 && w == 1);
-		CHECK(mark_pointer_wait(0, 3, 1, &w) == 0 && w == 0);		/* ...A joins off the screen: a drag, no Back */
-		CHECK(mark_pointer_wait(0, 2, 1, &w) == 0 && mark_pointer_wait(0, 0, 1, &w) == 0);	/* nor when let go */
-		CHECK(mark_pointer_wait(2, 2, 1, &w) == 0 && w == 1);		/* B again; the IR drops... */
-		CHECK(mark_pointer_wait(0, 2, 1, &w) == 0 && w == 1);
-		CHECK(mark_pointer_wait(0, 0, 1, &w) == 2 && w == 0);		/* ...B let go off the screen: one Back */
-		CHECK(mark_pointer_wait(0, 0, 1, &w) == 0);			/* once */
-		CHECK(mark_pointer_wait(2, 2, 1, &w) == 0 && mark_pointer_wait(0, 0, 0, &w) == 0 && w == 0);	/* the remote is gone: no Back */
+		CHECK(mark_pointer_wait(2, 2, 1, 1, &w) == 0 && w == 1);		/* B down alone on the screen: waits */
+		CHECK(mark_pointer_wait(0, 2, 1, 1, &w) == 0 && w == 1);		/* the IR drops mid-hold: still waiting... */
+		CHECK(mark_pointer_wait(0, 2, 1, 1, &w) == 0 && w == 1);
+		CHECK(mark_pointer_wait(0, 3, 1, 1, &w) == 0 && w == 0);		/* ...A joins off the screen: a drag, no Back */
+		CHECK(mark_pointer_wait(0, 2, 1, 1, &w) == 0 && mark_pointer_wait(0, 0, 1, 1, &w) == 0);	/* nor when let go */
+		CHECK(mark_pointer_wait(2, 2, 1, 1, &w) == 0 && w == 1);		/* B again; the IR drops... */
+		CHECK(mark_pointer_wait(0, 2, 1, 1, &w) == 0 && w == 1);
+		CHECK(mark_pointer_wait(0, 0, 1, 1, &w) == 2 && w == 0);		/* ...B let go off the screen: one Back */
+		CHECK(mark_pointer_wait(0, 0, 1, 1, &w) == 0);			/* once */
+		CHECK(mark_pointer_wait(2, 2, 1, 1, &w) == 0 && mark_pointer_wait(0, 0, 0, 1, &w) == 0 && w == 0);	/* the remote is gone: no Back */
 	}
 
 	/* Input's pointer events: every aimed remote's press, each on its own (the two-press rule), in channel order */
 	{
 		unsigned char held[4] = { 0, 0, 0, 0 }, down[4] = { 0, 0, 0, 0 }, up[4] = { 0, 0, 0, 0 }, wait[4] = { 0, 0, 0, 0 };
 		MarkPtrEvent ev[4];
-		CHECK(mark_pointer_events(0xf, 0xf, held, down, up, 0, wait, ev) == 0);		/* nothing pressed */
+		CHECK(mark_pointer_events(0xf, 0xf, 0xf, held, down, up, 0, wait, ev) == 0);		/* nothing pressed */
 		held[0] = down[0] = 1;			/* remote 1: A */
 		held[2] = down[2] = 1;			/* remote 3: A on the same frame */
-		CHECK(mark_pointer_events(0xf, 0x5, held, down, up, 0, wait, ev) == 2);
+		CHECK(mark_pointer_events(0xf, 0x5, 0xf, held, down, up, 0, wait, ev) == 2);
 		CHECK(ev[0].chan == 0 && ev[0].press == 1 && ev[1].chan == 2 && ev[1].press == 1);	/* two presses, not only the owner's */
-		CHECK(mark_pointer_events(0xf, 0x1, held, down, up, 0, wait, ev) == 1 && ev[0].chan == 0);	/* remote 3 not aimed: its A is a key */
-		CHECK(mark_pointer_events(0xf, 0x5, held, down, up, 1, wait, ev) == 0);		/* the frame after a page change: no press */
+		CHECK(mark_pointer_events(0xf, 0x1, 0xf, held, down, up, 0, wait, ev) == 1 && ev[0].chan == 0);	/* remote 3 not aimed: its A is a key */
+		CHECK(mark_pointer_events(0xf, 0x5, 0xf, held, down, up, 1, wait, ev) == 0);		/* the frame after a page change: no press */
 		held[2] = 3;				/* remote 3 holds B as well: A+B, a drag, no Select */
-		CHECK(mark_pointer_events(0xf, 0x5, held, down, up, 0, wait, ev) == 1 && ev[0].chan == 0);
+		CHECK(mark_pointer_events(0xf, 0x5, 0xf, held, down, up, 0, wait, ev) == 1 && ev[0].chan == 0);
 		held[0] = down[0] = 0;
 		up[0] = 1;				/* remote 1 lets go of A: a release, even right after a page change */
-		CHECK(mark_pointer_events(0xf, 0x1, held, down, up, 1, wait, ev) == 1 && ev[0].press == 0 && ev[0].release == 1);
+		CHECK(mark_pointer_events(0xf, 0x1, 0xf, held, down, up, 1, wait, ev) == 1 && ev[0].press == 0 && ev[0].release == 1);
 		up[0] = 0;
 		held[1] = down[1] = 2;			/* remote 2: B, which waits */
-		CHECK(mark_pointer_events(0xf, 0x2, held, down, up, 0, wait, ev) == 0 && wait[1] == 1);
+		CHECK(mark_pointer_events(0xf, 0x2, 0xf, held, down, up, 0, wait, ev) == 0 && wait[1] == 1);
 		held[1] = down[1] = 0;
 		up[1] = 2;				/* let go with no A: the Back, with its release */
-		CHECK(mark_pointer_events(0xf, 0x2, held, down, up, 0, wait, ev) == 1 && ev[0].chan == 1 && ev[0].press == 2 &&
+		CHECK(mark_pointer_events(0xf, 0x2, 0xf, held, down, up, 0, wait, ev) == 1 && ev[0].chan == 1 && ev[0].press == 2 &&
 		      ev[0].release == 2 && wait[1] == 0);
 		up[1] = 0;
 		held[1] = down[1] = 2;			/* B again, then the remote leaves the screen while B waits (Q14) */
-		CHECK(mark_pointer_events(0xf, 0x2, held, down, up, 0, wait, ev) == 0);
+		CHECK(mark_pointer_events(0xf, 0x2, 0xf, held, down, up, 0, wait, ev) == 0);
 		down[1] = 0;
-		CHECK(mark_pointer_events(0xf, 0x0, held, down, up, 0, wait, ev) == 0 && wait[1] == 1);	/* off the screen: no Back */
-		CHECK(mark_pointer_events(0xf, 0x2, held, down, up, 0, wait, ev) == 0 && wait[1] == 1);	/* back on, still held */
-		CHECK(mark_pointer_events(0xf, 0x0, held, down, up, 0, wait, ev) == 0 && wait[1] == 1);	/* off again */
+		CHECK(mark_pointer_events(0xf, 0x0, 0xf, held, down, up, 0, wait, ev) == 0 && wait[1] == 1);	/* off the screen: no Back */
+		CHECK(mark_pointer_events(0xf, 0x2, 0xf, held, down, up, 0, wait, ev) == 0 && wait[1] == 1);	/* back on, still held */
+		CHECK(mark_pointer_events(0xf, 0x0, 0xf, held, down, up, 0, wait, ev) == 0 && wait[1] == 1);	/* off again */
 		held[1] = 0;
 		up[1] = 2;				/* let go off the screen: the Back, with its release */
-		CHECK(mark_pointer_events(0xf, 0x0, held, down, up, 0, wait, ev) == 1 && ev[0].chan == 1 && ev[0].press == 2 &&
+		CHECK(mark_pointer_events(0xf, 0x0, 0xf, held, down, up, 0, wait, ev) == 1 && ev[0].chan == 1 && ev[0].press == 2 &&
 		      ev[0].release == 2 && wait[1] == 0);
 		up[1] = 0;
-		CHECK(mark_pointer_events(0xf, 0x0, held, down, up, 0, wait, ev) == 0);	/* once */
+		CHECK(mark_pointer_events(0xf, 0x0, 0xf, held, down, up, 0, wait, ev) == 0);	/* once */
 		held[1] = down[1] = 2;			/* B, off the screen, then A joins there: no Back at any point */
-		CHECK(mark_pointer_events(0xf, 0x2, held, down, up, 0, wait, ev) == 0);
+		CHECK(mark_pointer_events(0xf, 0x2, 0xf, held, down, up, 0, wait, ev) == 0);
 		down[1] = 0;
-		CHECK(mark_pointer_events(0xf, 0x0, held, down, up, 0, wait, ev) == 0 && wait[1] == 1);
+		CHECK(mark_pointer_events(0xf, 0x0, 0xf, held, down, up, 0, wait, ev) == 0 && wait[1] == 1);
 		held[1] = 3;
 		down[1] = 1;
-		CHECK(mark_pointer_events(0xf, 0x0, held, down, up, 0, wait, ev) == 0 && wait[1] == 0);
+		CHECK(mark_pointer_events(0xf, 0x0, 0xf, held, down, up, 0, wait, ev) == 0 && wait[1] == 0);
 		held[1] = down[1] = 0;
 		up[1] = 3;
-		CHECK(mark_pointer_events(0xf, 0x0, held, down, up, 0, wait, ev) == 0);	/* let go off the screen: nothing */
+		CHECK(mark_pointer_events(0xf, 0x0, 0xf, held, down, up, 0, wait, ev) == 0);	/* let go off the screen: nothing */
 		up[1] = 0;
 		held[1] = down[1] = 2;			/* B waits, then the remote disconnects (held 0, not present): no Back */
-		CHECK(mark_pointer_events(0xf, 0x2, held, down, up, 0, wait, ev) == 0 && wait[1] == 1);
+		CHECK(mark_pointer_events(0xf, 0x2, 0xf, held, down, up, 0, wait, ev) == 0 && wait[1] == 1);
 		held[1] = down[1] = 0;
-		CHECK(mark_pointer_events(0xd, 0x0, held, down, up, 0, wait, ev) == 0 && wait[1] == 0);
+		CHECK(mark_pointer_events(0xd, 0x0, 0xf, held, down, up, 0, wait, ev) == 0 && wait[1] == 0);
 		held[1] = down[1] = 2;			/* B waits, then a page change drops it */
-		CHECK(mark_pointer_events(0xf, 0x2, held, down, up, 0, wait, ev) == 0 && wait[1] == 1);
+		CHECK(mark_pointer_events(0xf, 0x2, 0xf, held, down, up, 0, wait, ev) == 0 && wait[1] == 1);
 		down[1] = 0;
 		held[1] = 0;
 		up[1] = 2;
-		CHECK(mark_pointer_events(0xf, 0x2, held, down, up, 1, wait, ev) == 1 && ev[0].press == 0 && wait[1] == 0);
+		CHECK(mark_pointer_events(0xf, 0x2, 0xf, held, down, up, 1, wait, ev) == 1 && ev[0].press == 0 && wait[1] == 0);
 		up[1] = 0;
+		/* The same B where A+B takes nothing (takes without remote 2): the Back on the press, its release apart */
+		held[1] = down[1] = 2;
+		CHECK(mark_pointer_events(0xf, 0x2, 0xd, held, down, up, 0, wait, ev) == 1 && ev[0].chan == 1 && ev[0].press == 2 &&
+		      ev[0].release == 0 && wait[1] == 0);
+		down[1] = 0;
+		CHECK(mark_pointer_events(0xf, 0x2, 0xd, held, down, up, 0, wait, ev) == 0);	/* held: nothing */
+		held[1] = 0;
+		up[1] = 2;
+		CHECK(mark_pointer_events(0xf, 0x2, 0xd, held, down, up, 0, wait, ev) == 1 && ev[0].press == 0 && ev[0].release == 2);
+		up[1] = 0;
+		/* Two remotes press B on one frame, remote 1 over a Mii (waits), remote 2 over nothing (Back now) */
+		held[0] = down[0] = 2;
+		held[1] = down[1] = 2;
+		CHECK(mark_pointer_events(0xf, 0x3, 0x1, held, down, up, 0, wait, ev) == 1 && ev[0].chan == 1 && ev[0].press == 2 &&
+		      wait[0] == 1 && wait[1] == 0);
+		held[0] = down[0] = held[1] = down[1] = 0;
+		up[0] = up[1] = 2;
+		CHECK(mark_pointer_events(0xf, 0x3, 0x1, held, down, up, 0, wait, ev) == 2 && ev[0].chan == 0 && ev[0].press == 2 &&
+		      ev[1].chan == 1 && ev[1].press == 0 && ev[1].release == 2 && wait[0] == 0);	/* remote 1's waiting B let go */
+		up[0] = up[1] = 0;
 
 		/* Each press lands on what its own remote points at: remote 1 over the left button, remote 3 over the right */
 		const float left[4] = { 100, 200, 100, 140 }, right[4] = { 300, 400, 100, 140 };
 		const float x[4] = { 150, 0, 350, 0 }, y[4] = { 120, 0, 120, 0 };
 		held[0] = down[0] = 1;
 		held[2] = down[2] = 1;
-		const int n = mark_pointer_events(0xf, 0x5, held, down, up, 0, wait, ev);
+		const int n = mark_pointer_events(0xf, 0x5, 0xf, held, down, up, 0, wait, ev);
 		CHECK(n == 2);
 		for (int k = 0; k < n; k++) {
 			const int c = ev[k].chan;
@@ -378,11 +410,11 @@ int main(void)
 		const MarkHand mii5 = { MARK_HAND_MII, 3, 0, 0, 5, -30, -30, 100, 200 };
 		const MarkHand mii7 = { MARK_HAND_MII, 3, 0, 1, 7, -30, -30, 300, 200 };
 		unsigned char w[4] = { 0, 0, 0, 0 };
-		CHECK(mark_pointer_wait(mark_pointer_press(2, 2), 2, 1, &w[0]) == 0);		/* r1 B: waits */
+		CHECK(mark_pointer_wait(mark_pointer_press(2, 2), 2, 1, 1, &w[0]) == 0);		/* r1 B: waits */
 		CHECK(mark_hand_step(h, 0, 1, mark_drag_buttons(2, 2) != 0, &none, &out) == MARK_DRAG_NONE);
 		CHECK(mark_pointer_press(1, 1) == 1);						/* r2 A: a Select (as before) */
 		CHECK(mark_hand_step(h, 1, 1, mark_drag_buttons(1, 1) == 3, &mii7, &out) == MARK_DRAG_NONE);	/* not an A item */
-		CHECK(mark_pointer_wait(mark_pointer_press(3, 1), 3, 1, &w[0]) == 0 && w[0] == 0);	/* r1 A joins: no Back */
+		CHECK(mark_pointer_wait(mark_pointer_press(3, 1), 3, 1, 1, &w[0]) == 0 && w[0] == 0);	/* r1 A joins: no Back */
 		CHECK(mark_drag_buttons(3, 1) == 3 && mark_hand_step(h, 0, 1, 1, &mii5, &out) == MARK_DRAG_TAKE);
 		CHECK(h[0].kind == MARK_HAND_MII && h[0].item == 5 && h[0].fresh && out.item == 5 && mark_hand_fist(&h[0]));
 		CHECK(mark_pointer_press(3, 2) == 0);						/* r2 B with A held: no Back */
@@ -392,7 +424,7 @@ int main(void)
 		CHECK(mark_hand_step(h, 1, 1, 0, NULL, &out) == MARK_DRAG_DROP && out.item == 7 && out.chan == 1);	/* r2 lets go first */
 		CHECK(h[1].kind == MARK_HAND_EMPTY && h[0].item == 5 && !mark_hand_fist(&h[1]));
 		CHECK(mark_hand_step(h, 0, 1, 0, NULL, &out) == MARK_DRAG_DROP && out.item == 5 && out.x == 100);
-		CHECK(mark_pointer_wait(0, 0, 1, &w[0]) == 0);					/* letting go after a drag: no Back */
+		CHECK(mark_pointer_wait(0, 0, 1, 1, &w[0]) == 0);					/* letting go after a drag: no Back */
 	}
 
 	/* The drag step, one per hand, at the same time (A+B held on a Mii; let go drops it) */

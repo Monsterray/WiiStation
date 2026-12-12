@@ -525,17 +525,35 @@ void Input::fillEvents()
 	if (aimedBits)
 		ptrClear = false;
 	dragClear = cleared;	/* nor a drag starts on that frame */
+	/* A B going down alone is Back now, unless its pointer is over something A+B picks up on the focused frame (the
+	 * frame's Frame::dragAt, asked as stepDrags would; nothing is taken): there it may be a drag's first button and
+	 * waits (mark_pointer_wait) */
+	unsigned takes = 0;
+	if (Frame *frame = Focus::getInstance().getCurrentFrame())
+		for (int i = 0; i < 4; i++)
+		{
+			if (!(aimedBits & (1u << i)) || !(down[i] & PTR_B) || (held[i] & PTR_A))
+				continue;
+			MarkHand probe;
+			memset(&probe, 0, sizeof probe);
+			probe.chan = (s8)i;
+			probe.hold = (u8)(PTR_A | PTR_B);
+			probe.x = ptr[i].x;
+			probe.y = ptr[i].y;
+			if (frame->dragAt(i, PTR_A | PTR_B, ptr[i].x, ptr[i].y, probe))
+				takes |= 1u << i;
+		}
 	MarkPtrEvent pe[4];
-	const int n = mark_pointer_events(present, aimedBits, held, down, up, cleared, bWait, pe);
+	const int n = mark_pointer_events(present, aimedBits, takes, held, down, up, cleared, bWait, pe);
 	for (int j = 0; j < n; j++)
 	{
 		const Pointer &p = ptr[pe[j].chan];	/* a remote that left the screen: where it last pointed */
 		const int src = SRC_WII + pe[j].chan;
 		const int pk = ((pe[j].press & PTR_A) ? EV_SELECT : 0) | ((pe[j].press & PTR_B) ? EV_BACK : 0);
 		const int rk = ((pe[j].release & PTR_A) ? EV_SELECT : 0) | ((pe[j].release & PTR_B) ? EV_BACK : 0);
-#ifdef PERF_PROF   /* scripts/menu_back_real.py players_b: why a waiting pointer B ran (every B press is one) */
-		if (pk & EV_BACK)
-			SysPrintf("PB why=%s chan=%d\n", p.aimed ? "released" : "offscreen", pe[j].chan);	/* B let go on / off the screen */
+#ifdef PERF_PROF   /* scripts/menu_back_real.py --pb: why a pointer B ran (every pointer B press is one) */
+		if (pk & EV_BACK)	/* B pressed where A+B takes nothing; or a waiting B let go on / off the screen */
+			SysPrintf("PB why=%s chan=%d\n", (down[pe[j].chan] & PTR_B) ? "pressed" : p.aimed ? "released" : "offscreen", pe[j].chan);
 #endif
 		if (pk) addEvent(EV_PRESS, pk, 0, true, src, p.seat, p.x, p.y);
 		if (rk) addEvent(EV_RELEASE, rk, 0, true, src, p.seat, p.x, p.y);

@@ -165,7 +165,7 @@ static inline int mark_hover_takes(int hit, int hit_changed, int active)
 
 /* A pointer's A and B as presses (Input::PTR_A = 1, PTR_B = 2; held includes this frame's down). A and B held together
  * are a drag: an A that goes down while B is held, or on the same frame, is no Select; a B while A is held is no Back.
- * Returns the presses that count (1 A, 2 B; a B press then waits, mark_pointer_wait). */
+ * Returns the presses that count (1 A, 2 B; a B press over an A+B item then waits, mark_pointer_wait). */
 static inline unsigned mark_pointer_press(unsigned held, unsigned down)
 {
 	unsigned r = 0;
@@ -202,16 +202,20 @@ static inline unsigned mark_key_edge(unsigned cur, unsigned prev, unsigned strip
 	return d;
 }
 
-/* A pointer's B waits (input rework step 5, every page): B alone is Back, but B is usually the first of an A+B drag's
- * two buttons, and a B that turns into A+B is no Back. So a B that goes down alone waits (*wait = 1) and is the Back
- * press on the frame it is let go with no A between; A joining it ends the wait with no press. The pointer leaving
- * the screen does not end the wait (Monty, Q14, 2026-12-10): a held B is no Back until it is let go, on the screen or
- * off it, and an A that joins it off the screen is still a drag's. A remote that is gone (present 0: no longer
- * connected) drops its wait with no press: it let nothing go. press: mark_pointer_press's presses this frame; held:
- * the remote's A / B now. Returns the presses that count now (1 A, 2 B: the waiting B). */
-static inline unsigned mark_pointer_wait(unsigned press, unsigned held, int present, unsigned char *wait)
+/* A pointer's B is Back on its press, as every controller's B (Monty, 2026-12-11: "Make the B back activate on press
+ * not release"), except where it may be the first of an A+B drag's two buttons: over something A+B would pick up there
+ * (takes: the frame's Frame::dragAt says so; a Players Mii), a B that goes down alone waits (*wait = 1) and is the Back
+ * press on the frame it is let go with no A between; A joining it ends the wait with no press (a drag, no Back). The
+ * pointer leaving the screen does not end the wait (Monty, Q14, 2026-12-10): a held B is no Back until it is let go, on
+ * the screen or off it, and an A that joins it off the screen is still a drag's. A remote that is gone (present 0: no
+ * longer connected) drops its wait with no press: it let nothing go. press: mark_pointer_press's presses this frame;
+ * held: the remote's A / B now. Returns the presses that count now (1 A, 2 B: a B pressed where A+B takes nothing, or
+ * the waiting B let go). */
+static inline unsigned mark_pointer_wait(unsigned press, unsigned held, int present, int takes, unsigned char *wait)
 {
-	if (press & 2u) {		/* B went down alone: it waits */
+	if (press & 2u) {		/* B went down alone: Back now, or it waits over an A+B item */
+		if (!takes)
+			return press;
 		*wait = 1;
 		return press & ~2u;
 	}
@@ -230,14 +234,15 @@ static inline unsigned mark_pointer_wait(unsigned press, unsigned held, int pres
 
 /* One frame's pointer events, in channel order: for each aimed remote (bit n of aimed) its A pressed
  * (mark_pointer_press; none when cleared: the first frame after the menu's input was cleared, a page change, so a
- * button held across it is no press on the new page), its B as mark_pointer_wait lets it through (wait[4]: each
- * remote's waiting B, kept by the caller; cleared drops them), and its A / B let go. A remote that is not aimed has an
- * event only when its waiting B runs (let go off the screen: the Back, with that B's release). held, down, up: each
- * remote's A / B (1 A, 2 B); present: the remotes connected (bit n; aimed is a part of it).
+ * button held across it is no press on the new page), its B as mark_pointer_wait lets it through (takes, bit n: remote
+ * n's pointer is over something A+B picks up, so its B waits; wait[4]: each remote's waiting B, kept by the caller;
+ * cleared drops them), and its A / B let go. A remote that is not aimed has an event only when its waiting B runs (let
+ * go off the screen: the Back, with that B's release). held, down, up: each remote's A / B (1 A, 2 B); present: the
+ * remotes connected (bit n; aimed is a part of it).
  * Every aimed remote's press counts, not only the hover owner's: two remotes pressing on one frame are two presses,
  * each on what its own pointer is over (mark_in_box). Returns how many remotes have one (out[0..n-1]). */
 typedef struct { int chan; unsigned press, release; } MarkPtrEvent;
-static inline int mark_pointer_events(unsigned present, unsigned aimed, const unsigned char held[4],
+static inline int mark_pointer_events(unsigned present, unsigned aimed, unsigned takes, const unsigned char held[4],
 				      const unsigned char down[4], const unsigned char up[4], int cleared, unsigned char wait[4],
 				      MarkPtrEvent out[4])
 {
@@ -249,7 +254,7 @@ static inline int mark_pointer_events(unsigned present, unsigned aimed, const un
 		if (!on && !wait[i])
 			continue;
 		const unsigned press = mark_pointer_wait(on && !cleared ? mark_pointer_press(held[i], down[i]) : 0, held[i],
-							 (present & (1u << i)) != 0, &wait[i]);
+							 (present & (1u << i)) != 0, (takes & (1u << i)) != 0, &wait[i]);
 		const unsigned release = on ? up[i] & 3u : (press & 2u) ? up[i] & 2u : 0;
 		if (!press && !release)
 			continue;
@@ -276,7 +281,7 @@ static inline float mark_pointer_x(float ir_x, int wide)
 
 /* The framework drag (input rework step 5, Input::stepDrags): one drag per remote, on what its pointer is over when its
  * drag buttons go down together, following that remote until one of them is let go. Two kinds: A+B (a Players Mii;
- * B first is the usual order, mark_pointer_wait) and A alone (the explorer's scroll thumb). The page says which items a
+ * B first is the usual order: a B over such an item waits, mark_pointer_wait) and A alone (the explorer's scroll thumb). The page says which items a
  * combination picks up (Frame::dragAt). */
 
 /* The drag buttons a remote pressed together this frame (held: A / B now, down: went down this frame; 1 A, 2 B): 3 when

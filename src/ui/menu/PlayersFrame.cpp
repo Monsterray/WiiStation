@@ -606,7 +606,7 @@ void PlayersBoard::drawCard(menu::Graphics &gfx, int c)
 
 /* The input step (PlayersFrame::input), before the board is drawn: the hover owner's pointer. The Miis carried are
  * Input's hands (the framework drag, Input::stepDrags, picked up and dropped through dragAt / dragEnd). A pointer B
- * that may turn into A+B waits in Input on every page (mark_pointer_wait), so a B press here is always a Back. */
+ * over a Mii (dragAt) may turn into A+B and waits in Input (mark_pointer_wait), so a B press here is always a Back. */
 void PlayersBoard::input(const menu::Input &in)
 {
 	layout();
@@ -920,8 +920,8 @@ menu::Component *PlayersBoard::updateFocus(int direction, int buttonsPressed)
 		/* the Mii this remote's buttons picked: its pointer brings it along (one hold, Q30); A and B cannot go down while
 		 * it carries with A+B */
 		const int h = held();
-		if (b) {   /* B anywhere: put the pick back, else leave Co-Op, Back. Input let it through only when it was let go
-			    * with no A (mark_pointer_wait: a B that turned into an A+B drag is no press) */
+		if (b) {   /* B anywhere: put the pick back, else leave Co-Op, Back. Input lets it through on its press, or over
+			    * a Mii when it was let go with no A (mark_pointer_wait: a B that turned into an A+B drag is no press) */
 #ifdef PERF_PROF
 			SysPrintf("PW at=%d,%d coin=%d card=%d\n", x, y, coinAt(x, y), c);   /* where the pointer B ran */
 #endif
