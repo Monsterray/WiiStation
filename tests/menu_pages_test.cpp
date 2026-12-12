@@ -542,6 +542,19 @@ static void checkFocusSense(const Page &p, const Layout &lay, const char *name)
 	}
 }
 
+/* Every row of a settings page that takes focus has a help line (the footer): a readout never takes focus. */
+static void checkNotes(const SetPage &o, const char *name)
+{
+	for (int i = 0; i < o.page.nRows; i++) {
+		if (o.rows[i].kind == ROW_READOUT || o.footer[i].line[0])
+			continue;
+		char what[160];
+		snprintf(what, sizeof what, "row %d (%s) has no help line", i, o.rows[i].label ? o.rows[i].label : "no label");
+		check(false, what, name);
+	}
+	checks++;
+}
+
 /* layoutPage + linkFocus + checkLayout + checkFooters on one built page. */
 static void checkPage(const Page &p, const char *name)
 {
@@ -765,6 +778,7 @@ static void checkShippedPages(const char *root)
 		if (!keys) continue;
 		buildSettingsPage(t, bind, sp);
 		checkPage(sp.page, SET_TAB_NAMES[t]);
+		checkNotes(sp, SET_TAB_NAMES[t]);
 		if (!strcmp(SET_TAB_NAMES[t], "System")) {	/* the remembered column (rule C): DVD down, down, up, up comes back to DVD */
 			static Layout lay;
 			int dvd = -1, exec = -1, game = -1;
@@ -831,6 +845,7 @@ static void checkShippedPages(const char *root)
 		readoutPage = &p;
 		buildOptionsPage(i, tab, bind, ob);
 		checkPage(ob.page, name);
+		checkNotes(ob, name);
 		checkValues(ob, name);
 	}
 	/* ISO Info with the disc band (STD_DISC_*): the rows after the band, clear of the disc, the name text, the title and the logo */
