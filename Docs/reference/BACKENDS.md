@@ -33,7 +33,13 @@ update must keep them: libsmb2's own Wii port had never run.
   straight into the caller's buffers, at most 16 KB per call (libogc copies each through
   its 64 KB network heap, and a 128 KB read failed there with -22; plain TCP is 30% faster
   at 16 KB than at 4 KB and no faster above, hbc-reborn's tests/netblock), and drains
-  while IOS has data. Counters for the perf report (`smb2_wii_count`).
+  while IOS has data. Counters for the perf report (`smb2_wii_count`), and the polls of 20 ms
+  and more with their event sets (`smb2_wii_slow`, perf.log `smbpoll:`). Because `connect` blocks,
+  libsmb2's POLLOUT polls (the one on the "connecting" socket, and any with a request queued)
+  return at once: on an established socket IOS answers POLLOUT at once (wii-bench fact
+  net-ios-tcp.poll.established-idle). Long polls in the synchronous calls are POLLIN waits for
+  the server's reply (smb_gol on the LRWii, 2026-12-12: none of 20 ms or more in one run, 11 in
+  another, 0.46 and 0.75 s the longest).
 - `lib/sync.c`: the poll error says its errno.
 
 ## libchdr patches (deps/libchdr)
