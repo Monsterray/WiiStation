@@ -34,6 +34,7 @@
 #include "../../wii/perf_prof.h"
 #include "../../wii/ws_file.h"	/* ws_atomic_open: settings.ini; ws_mkdirs */
 #include "../../wii/ws_paths.h"	/* WS_ROOT, WS_SUB_SETTINGS_INI, ws_dev_pathf */
+#include "../../wii/config_parse.h"	/* config_table: the counts a save shows */
 #include "SettingsFrame.h"
 #include "OptionsFrame.h"
 #include "UsbPadTestFrame.h"	/* Func_UsbPadTest */
@@ -440,6 +441,28 @@ static void selectLanguage(void)
 extern void writeConfig(FILE* f);
 extern void settingsSaved(void);   /* GamecubeMain.cpp: after a committed writeConfig */
 
+/* A save's settings file before it is written: its settings, to count what the save changed. */
+static void readSettingsTable(const char *path, config_table *t)
+{
+	FILE *f = fopen(path, "r");
+	if (f) {
+		config_table_read(t, f);
+		fclose(f);
+	}
+}
+
+/* The save's message: what (a whole literal, which the .lang files translate), then how many
+ * settings the file holds now and how many of them it did not hold with that value before. */
+static void savedMessage(const char *what, const char *path, config_table *before)
+{
+	config_table after = { 0 };
+	char msg[128];
+	readSettingsTable(path, &after);
+	snprintf(msg, sizeof msg, "%s\n%d settings, %d changed", gettext(what), after.n, config_table_changed(before, &after));
+	config_table_free(&after);
+	menu::MessageBox::getInstance().setMessage(msg);
+}
+
 /* settings.ini on SD or USB. The messages stay whole literals: the .lang files translate them as a whole. */
 static void saveSettingsTo(bool usb)
 {
@@ -453,15 +476,19 @@ static void saveSettingsTo(bool usb)
 	}
 	if (fileBrowser_libfat_init(usb ? &saveDir_libfat_USB : &saveDir_libfat_Default)) {   //only if device initialized ok
 		char tmp[48];
+		config_table before = { 0 };
+		readSettingsTable(ini, &before);
 		FILE* f = ws_atomic_open(ini, tmp, sizeof tmp);   /* a power cut keeps the old file */
 		if(f) {
 			writeConfig(f);                                   //write out the config
 			if (!ws_atomic_commit(f, tmp, ini)) {
 				settingsSaved();   /* only now: a failed save leaves the changes unsaved */
-				menu::MessageBox::getInstance().setMessage(usb ? "Saved settings to USB" : "Saved settings to SD");
+				savedMessage(usb ? "Saved settings to USB" : "Saved settings to SD", ini, &before);
+				config_table_free(&before);
 				return;
 			}
 		}
+		config_table_free(&before);
 	}
 	menu::MessageBox::getInstance().setMessage(usb ? "Error saving settings to USB" : "Error saving settings to SD");
 }
@@ -475,7 +502,7 @@ extern int writeGameConfig(FILE* f);
 static void saveGameSettings(void)
 {
 	struct stat s;
-	char settingPathBuf[64], msg[64];
+	char settingPathBuf[64], msg[96];
 	extern char CdromId[10];
 	if (!CdromId[0]) {   /* a PS-X EXE has no ID: "settings/.ini" would be no game's file */
 		menu::MessageBox::getInstance().setMessage("This game has no ID: save to SD or USB");
@@ -486,17 +513,24 @@ static void saveGameSettings(void)
 	if (ws_dev_pathf(settingPathBuf, sizeof settingPathBuf, usb ? "usb" : "sd", WS_SUB_SETTINGS "/%s.ini", CdromId) &&
 	    fileBrowser_libfat_init(usb ? &saveDir_libfat_USB : &saveDir_libfat_Default)) {   //only if device initialized ok
 		char tmp[72];
+		config_table before = { 0 }, after = { 0 };
 		ws_mkdirs(settingPathBuf);
+		readSettingsTable(settingPathBuf, &before);
 		FILE* f = ws_atomic_open(settingPathBuf, tmp, sizeof tmp);   /* a power cut keeps the old file */
 		if (f) {
 			int n = writeGameConfig(f);
 			if (!ws_atomic_commit(f, tmp, settingPathBuf)) {
 				settingsSaved();   /* only now: a failed save leaves the changes unsaved */
-				snprintf(msg, sizeof msg, "This game: %d setting(s) saved to %s", n, dev);
+				readSettingsTable(settingPathBuf, &after);
+				snprintf(msg, sizeof msg, "This game: %d setting(s) saved to %s, %d changed", n, dev,
+				         config_table_changed(&before, &after));
+				config_table_free(&before);
+				config_table_free(&after);
 				menu::MessageBox::getInstance().setMessage(msg);
 				return;
 			}
 		}
+		config_table_free(&before);
 	}
 	snprintf(msg, sizeof msg, "Error saving settings to %s", dev);
 	menu::MessageBox::getInstance().setMessage(msg);
@@ -657,15 +691,17 @@ void Func_ReturnFromSettingsFrame()
 /* Load Settings: one settings file read over the settings now, as at boot or a game load
  * (loadSettingsNow, GamecubeMain.cpp). A new CPU core or renderer is applied as the Advanced
  * pages apply it (a loaded game restarts), a new language loads its font, and the General tab
- * shows the values read. dev NULL: this game's own file. */
-extern bool loadSettingsNow(const char *dev);
+ * shows the values read. dev NULL: this game's own file. The message says how many settings the
+ * file set and how many settings now differ from the ones in effect before. */
+extern bool loadSettingsNow(const char *dev, int *read, int *changed);
 
 static void loadSettingsFrom(const char *dev, const char *loaded, const char *missing)
 {
 	char core = dynacore, gpu = gpuPlugin, language = lang;
-	char msg[64];
+	char msg[128];
+	int read, changed;
 
-	if (!loadSettingsNow(dev))
+	if (!loadSettingsNow(dev, &read, &changed))
 	{
 		menu::MessageBox::getInstance().setMessage(missing);
 		return;
@@ -684,7 +720,8 @@ static void loadSettingsFrom(const char *dev, const char *loaded, const char *mi
 		dynacore = core;
 		gpuPlugin = gpu;
 		ApplyPluginSelection(wantCore, wantGpu);
-		snprintf(msg, sizeof msg, "%s%s", loaded, reset ? "\nGame Reset" : "");
+		snprintf(msg, sizeof msg, "%s\n%d settings, %d changed%s%s", gettext(loaded), read, changed,
+		         reset ? "\n" : "", reset ? gettext("Game Reset") : "");
 	}
 	showTab(SET_TAB_GENERAL);
 	menu::MessageBox::getInstance().setMessage(msg);

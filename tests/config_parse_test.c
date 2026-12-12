@@ -171,6 +171,29 @@ static void check_chain(const char* what, const char* content, const char* expec
 		printf("  ok    %-34s as expected\n", what);
 }
 
+/* A file that holds content, at its start; NULL (and a failure) when tmpfile fails. */
+static FILE* file_with(const char* content)
+{
+	FILE* f = tmpfile();
+	if(!f) {
+		fail("tmpfile", "tmpfile failed");
+		return NULL;
+	}
+	fputs(content, f);
+	rewind(f);
+	return f;
+}
+
+static void check_eq(const char* what, const char* got, const char* want)
+{
+	if(strcmp(got, want)) {
+		char why[160];
+		snprintf(why, sizeof why, "got \"%s\", want \"%s\"", got, want);
+		fail(what, why);
+	} else
+		printf("  ok    %-34s %s\n", what, got);
+}
+
 int main(void)
 {
 	printf("Lines that are wrong -- the ones that used to walk off the buffer:\n");
@@ -279,6 +302,49 @@ int main(void)
 		data[300] = 0;
 		snprintf(content, sizeof(content), "2400\n%s\nA.cue\n", data);
 		check_chain("long data line is refused", content, "2400|!");
+	}
+
+	printf("\nThe counts a save shows (config_table: settings in the new file, changed from the old):\n");
+	{
+		/* settings.ini as WiiStation writes it, with the seats Save Settings writes (Player1..) */
+		static const char* written =
+			"; WiiStation settings. Write one \"key = value\" on each line.\n"
+			"\n[General]\n; The menu.\nlang = 0\nFPS = 1\n"
+			"\n[Players]\n; Who plays on each port\nPlayer1 = \"82625a00c2123456\"\nPlayer2 = \"\"\n"
+			"\n[Network]\n; Games from a share.\nsmbipaddr = \"192.168.1.2\"\n";
+		/* the same settings by hand: other blanks, a CR LF, a key twice (the last one counts) */
+		static const char* hand =
+			"lang=0\r\nFPS = 0\nFPS =1   \nPlayer1   =   \"82625a00c2123456\"  \nPlayer2 = \"\"\n"
+			"noseparator\n# a comment = 5\nsmbipaddr = \"192.168.1.2\"\n";
+		static const char* older =   /* the seats unsaved (6.0.0), lang changed, a key the code dropped */
+			"lang = 3\nFPS = 1\nsmbipaddr = \"192.168.1.2\"\nLimitFrames = 1\n";
+		config_table none = { 0 }, w = { 0 }, h = { 0 }, o = { 0 };
+		FILE* f;
+		char got[96];
+
+		if ((f = file_with(written))) { config_table_read(&w, f); fclose(f); }
+		if ((f = file_with(hand)))    { config_table_read(&h, f); fclose(f); }
+		if ((f = file_with(older)))   { config_table_read(&o, f); fclose(f); }
+
+		snprintf(got, sizeof got, "%d", w.n);
+		check_eq("written file: 5 settings", got, "5");
+		check_eq("seat value unquoted", config_table_get(&w, "Player1") ? config_table_get(&w, "Player1") : "(none)", "82625a00c2123456");
+		check_eq("empty seat is \"\"", config_table_get(&w, "Player2") ? config_table_get(&w, "Player2") : "(none)", "");
+		check_eq("section line holds no setting", config_table_get(&w, "[General]") ? "found" : "none", "none");
+
+		snprintf(got, sizeof got, "%d", config_table_changed(&none, &w));
+		check_eq("no file before: every setting changed", got, "5");
+		snprintf(got, sizeof got, "%d %d", h.n, config_table_changed(&h, &w));
+		check_eq("hand-written same values: 0 changed", got, "5 0");
+		snprintf(got, sizeof got, "%d", config_table_changed(&w, &w));
+		check_eq("saved twice: 0 changed", got, "0");
+		snprintf(got, sizeof got, "%d", config_table_changed(&o, &w));
+		check_eq("lang and two new seats: 3 changed", got, "3");
+
+		config_table_free(&w);
+		config_table_free(&h);
+		config_table_free(&o);
+		check_eq("free empties the table", w.n == 0 && w.kv == NULL ? "empty" : "not", "empty");
 	}
 
 	printf(failures ? "\n%d failure(s)\n" : "\nall checks passed\n", failures);

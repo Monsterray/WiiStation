@@ -586,17 +586,18 @@ Rules the SDK sets that touch WiiStation:
 
 ### Players design
 
-- **Seats**: `wiistation/players.ini` (5.18.2; `[Players]` in settings.ini before), one line per
-  seat (`Player1=`, `Player2=`, multitap `Player1A=` ... `Player2D=`, Co-Op `Player1P1=` ...
-  `Player2P8=`), each a Mii key or empty for Guest.
+- **Seats**: `[Players]` in settings.ini, one line per seat (`Player1=`, `Player2=`, multitap
+  `Player1A=` ... `Player2D=`, Co-Op `Player1P1=` ... `Player2P8=`), each a Mii key or empty for Guest.
   `PlayersRecent=` keeps the last 15 seated, most recent first: the menu lists them first. A Mii can sit on one port only;
-  dropping it on another moves it, dropping it on a taken port swaps the two. **Seats are not kept
-  across sessions (5.19.x): every seat is empty when WiiStation starts.** players.ini holds only
-  `PlayersRecent`, `PlayersOfficial` and the `[Accounts]` links; the `Player*` lines of an older
-  players.ini, and of a settings.ini of 5.18.0 and 5.18.1, are ignored (a scripted run, a lab run or
-  a Dolphin run with autoinput.txt, still seats from settings.ini, and so does a chain's `Player*`
-  setting). Seats do stay across game loads in one session. A key no longer on the console reads as
-  Guest, with a notice; its unlocks stay in the journal (nothing is deleted).
+  dropping it on another moves it, dropping it on a taken port swaps the two. **Save Settings writes
+  the seats, and the next start seats the same Miis** (since the release after 6.0.0. 5.18.0 and
+  5.18.1 kept them in settings.ini too, 5.18.2 in players.ini; 5.19.x and 6.0.0 kept none and
+  started every seat empty. A settings.ini last saved by 5.18.0 or 5.18.1 seats its Miis again).
+  players.ini holds `PlayersRecent`, `PlayersOfficial` and the `[Accounts]` links; an older
+  players.ini's `Player*` lines are ignored. A chain's `Player*` setting seats for that game. Seats
+  stay across game loads in one session, saved or not. A key no longer on the console reads as
+  Guest, with a notice, and the Players menu empties its seat; its unlocks stay in the journal
+  (nothing is deleted).
 - **The hint**: while a seat that plays (its pad connected) has no Mii and achievements are on, the
   Players button on the main menu carries a small amber disc, and a game with a set shows a short
   black card (3 s, "PLAYERS") when it starts, not in a chain: "No players seated / Playing as Guest"

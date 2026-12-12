@@ -633,11 +633,12 @@ menu)
 	# button (a focus the keys did not put there), and their WiimoteNew.ini is put back byte for
 	# byte however the script ends.
 	name="${1:-}"; shift || true
-	[ -n "$name" ] || { echo "menu NAME --dol A.dol [--dol2 B.dol] (--page N | --input FILE | --pointer STEPS) [--secs S] [--set K=V,...] [--pad] [--sd DIR]"; exit 2; }
-	dolA=""; dolB=""; page=""; input=""; secs=20; msets=""; mpad=""; msd=""; mptr=""
+	[ -n "$name" ] || { echo "menu NAME --dol A.dol [--dol2 B.dol] (--page N | --input FILE | --pointer STEPS) [--secs S] [--set K=V,...] [--settings FILE] [--pad] [--sd DIR]"; exit 2; }
+	dolA=""; dolB=""; page=""; input=""; secs=20; msets=""; mpad=""; msd=""; mptr=""; msetfile=""
 	while [ $# -gt 0 ]; do
 		case "$1" in
 			--set) msets="${msets:+$msets,}$2"; shift 2 ;;   # settings for the run
+			--settings) msetfile="$2"; shift 2 ;;   # a whole settings.ini after the base and --set (e.g. one a run saved)
 			--sd) msd="$2"; shift 2 ;;   # files for the card: DIR's contents go to sd:/wiistation/
 			--pad) mpad=1; shift ;;   # a GameCube pad on port 1 (scripts/dsu_pad.py): pages that need a controller
 			--pointer) mptr="$2"; shift 2 ;;   # Wii Remote pointer steps (scripts/dsu_pointer.py)
@@ -720,7 +721,7 @@ menu)
 				--screenmode "${mmode:-0}" --log "$out/$1.pointer.log" &
 			PTR_PID=$!
 		fi
-		bash "$0" run "$1" --realtime --dol "$2" --autoboot none --input "$inp" --secs "$secs" --nodump --env "$menu_env" ${msets:+--set "$msets"} > "$out/$1.log" 2>&1
+		bash "$0" run "$1" --realtime --dol "$2" --autoboot none --input "$inp" --secs "$secs" --nodump --env "$menu_env" ${msets:+--set "$msets"} ${msetfile:+--settings "$msetfile"} > "$out/$1.log" 2>&1
 		echo "run $1: exit $? (log $out/$1.log)"
 		if [ -n "${PTR_PID:-}" ]; then
 			kill "$PTR_PID" 2>/dev/null; wait "$PTR_PID" 2>/dev/null; PTR_PID=""

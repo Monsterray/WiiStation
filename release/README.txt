@@ -187,6 +187,12 @@ Next version (in develop, not released yet):
 * Co-Op players 5 to 8 light two or three Wii Remote LEDs (P5 = 1+4, P6 = 2+4,
   P7 = 3+4, P8 = 1+2+3).
 * The dev Playground pages are built when first opened (66 KB less memory).
+* Save Settings says how many settings it saved and how many of them changed from
+  the file before ("Saved settings to SD", "142 settings, 3 changed"). Load Settings
+  says how many settings the file set and how many differ from the ones in use before.
+* Players are remembered again: Save Settings writes the seated Miis to settings.ini
+  ([Players]) and the next start seats them. A Mii no longer on the Wii plays as
+  Guest, and the Players menu empties its seat.
 
 Ver 6.0.0 (2026-11-09), the first GitHub release. What changed for players, how to upgrade and the known
 issues: Docs/guide/RELEASE_NOTES_6.0.0.md (https://github.com/Monsterray/WiiStation/releases).
