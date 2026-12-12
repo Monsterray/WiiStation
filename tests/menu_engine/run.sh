@@ -344,9 +344,9 @@ t_dither() {
 }
 
 # The LockedCache bits beyond the live regions (src/wii/lc.h, issue #43): dropped and reported, never on.
-t_lc_mask() {
-	"$cc" $CF -o "$d/t" "$root/tests/lc_mask_test.c" || nobuild
-	"$d/t"
+t_lc_mask() {   # with src/wii/lc.c itself: lc_configure() and lc_report() (libogc stand-ins in tests/host/ogc_stub)
+	"$cc" $CF -I"$root/tests/host/ogc_stub" -o "$d/t" "$root/tests/lc_mask_test.c" "$root/src/wii/lc.c" || nobuild
+	"$d/t" "$d/lc_report.txt"
 }
 
 # The GTE's UNR divider (src/core/gte_divider.c).

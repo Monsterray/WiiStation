@@ -1,5 +1,6 @@
 /* lc.c - the locked cache's regions. The why and the rules are in lc.h; the procedure for a
  * hardware measurement is in Docs/reference/LOCKED_CACHE.md. */
+#include <stdint.h>
 #include <string.h>
 #include <gccore.h>
 #include <ogc/cache.h>
@@ -142,12 +143,16 @@ void *lc_get(enum lc_region r)
 /* The queue holds 15 transfers; stay well under it rather than find out what 16 does. */
 #define LC_QUEUE_LIMIT 12
 
+#ifdef GEKKO
 static inline unsigned lc_queue_len(void)
 {
 	unsigned hid2;
 	__asm__ volatile("mfspr %0,920" : "=r"(hid2));
 	return (hid2 >> 24) & 15;   /* HID2.DMAQL */
 }
+#else   /* the host test (tests/lc_mask_test.c) builds this file for lc_configure/lc_report: no DMA engine */
+static inline unsigned lc_queue_len(void) { return 0; }
+#endif
 
 void lc_wait_queue(unsigned n)
 {
@@ -161,13 +166,17 @@ static inline void lc_dma_cmd(int load, unsigned lc, unsigned mem, unsigned line
 	unsigned len = lines & 127;   /* 128 -> 0 */
 	unsigned dmau = (mem & LC_DMAU_ADDR_MASK) | (len >> 2);
 	unsigned dmal = (lc & LC_DMAL_ADDR_MASK) | (load ? LC_DMAL_LD : 0) | ((len & 3) << 2) | LC_DMAL_T;
+#ifdef GEKKO
 	__asm__ volatile("mtspr 922,%0\n\tmtspr 923,%1" : : "r"(dmau), "r"(dmal) : "memory");
+#else
+	(void)dmau; (void)dmal;
+#endif
 }
 
 static void lc_dma(int load, void *lc, const void *mem, unsigned bytes)
 {
 	unsigned lines = (bytes + 31) >> 5;
-	unsigned l = (unsigned)lc, m = (unsigned)mem;
+	unsigned l = (unsigned)(uintptr_t)lc, m = (unsigned)(uintptr_t)mem;   /* uintptr_t: the 64-bit host test builds this too */
 	while (lines) {
 		unsigned n = lines > LC_DMA_MAX_LINES ? LC_DMA_MAX_LINES : lines;
 		if (lc_queue_len() >= LC_QUEUE_LIMIT)

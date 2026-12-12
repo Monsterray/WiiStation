@@ -41,6 +41,16 @@ safe to turn off, and what makes on-against-off comparisons possible.
 (the default), `1` spu-gauss, `2` tex-tile, `3` both. Every
 region stays off by default until a hardware run has shown it helps.
 
+Bits above 3 name no region (4 was `mdec`, removed). `lc_configure()` drops them, prints
+`LockedCache=N: bits M name no region (0..3), ignored` once per value on tty, and perf.log's `lc:` line
+says `lc: mask=N ignored=M`: `LockedCache=4` is all off with `ignored=4`, `7` is `mask=3 ignored=4`
+(issue #43; host test `lc_mask`, `tests/lc_mask_test.c`, runs `lc_configure()` and `lc_report()` itself).
+
+Tests (`wsx.sh test area lc`, `tests/manifest.toml`): LC1 `lc_identity` (Dolphin, 0 against 3, every
+per-vblank record equal), LC2 `lc_selftest_hw` (the DMA self-test on devwii and lrwii), LC3 `lc_frames_hw`
+(devwii, `scripts/chains/lc_frames.txt`: a Spyro replay with LockedCache 0 then 3 in one boot, four VRAM and
+TV-picture dumps each, every pair byte-identical), LC4 `lc_mask` (host).
+
 **First hardware run (2026-09-28, `baselines/hw_chain_lc_ab_20260928`):** `LockedCache=3`
 against `0`, Spyro and Crash Bash, one emulated minute each. No wall-time gain (every share
 moves by 0.25 points or less). tex-tile: Spyro's tiling time -11%, Crash Bash's +3%, and
