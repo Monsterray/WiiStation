@@ -44,7 +44,14 @@ region stays off by default until a hardware run has shown it helps.
 **First hardware run (2026-09-28, `baselines/hw_chain_lc_ab_20260928`):** `LockedCache=3`
 against `0`, Spyro and Crash Bash, one emulated minute each. No wall-time gain (every share
 moves by 0.25 points or less). tex-tile: Spyro's tiling time -11%, Crash Bash's +3%, and
-tiling is under 1% of wall on hardware in both. Both regions stay off.
+tiling is under 1% of wall on hardware in both. Both regions stay off. That run used the
+libogc2 build, whose LC helpers are correct. No hardware run of a region on the libogc v3 build
+(the default since 5.13.0) is valid before issue #38's fix.
+
+**After the #38 fix (2026-12-12, devwii, chain `scripts/chains/lc_v3_ab.txt`, debug speed build):**
+`LockedCache=2` against `0`, Crash Bash, Crash Team Racing and Spyro, 1800 vblanks each. The debug
+self-test printed `lcdma: ok ... bad_words=0`. Speed 0.99-1.00x on both sides; `lc_wait` took
+6, 56 and 99 us in total. No gain, so tex-tile stays off. Frames of the two sides were not compared.
 
 ## Adding a region
 
@@ -57,7 +64,13 @@ tiling is under 1% of wall on hardware in both. Both regions stay off.
    the ordinary buffer when it returns NULL.
 4. For DMA: `lc_store(dst, lc, bytes)` / `lc_load(lc, src, bytes)` (32-byte aligned, a
    multiple of 32; they handle the ordinary cache's lines), then `lc_wait()` before anything
-   -- the CPU or the GPU -- reads what the DMA wrote.
+   -- the CPU or the GPU -- reads what the DMA wrote. To reuse an LC buffer while later
+   transfers are still queued, use `lc_wait_queue(n)` (wait until at most n are queued; the
+   tex-tile banks do this). Never call libogc's `LCLoadData`/`LCStoreData`/`LCQueueLength`/
+   `LCQueueWait`: v3.1.0's strip MEM2's bit 28 and the `0xE0000000` tag and read the wrong HID2
+   bits, so the queue always reads 0 (issue #38, fact `cpu-cache.lc.libogc310-dma-helper-defects`,
+   provisional: one Wii, but the source agrees). `lc.c` writes DMA_U/DMA_L and reads
+   `HID2.DMAQL` (`(HID2 >> 24) & 15`) itself, in both libogc builds.
 5. Prove it correct in Dolphin (below), add a line to `scripts/chains/lc_ab.txt` if it needs a
    different game, and add the region to the table in this file.
 
@@ -79,8 +92,12 @@ are a target.
 
 ## Proving a region correct (Dolphin)
 
-Dolphin runs the locked cache and its DMA correctly, so correctness is checked here. Speed is
-not: Dolphin models no cache misses and completes the DMA at once.
+Dolphin runs the locked cache and its DMA, so the data path is checked here. Speed is
+not: Dolphin models no cache misses and completes the DMA at once. Nor is the DMA encoding:
+Dolphin masks the LC address to 18 bits (`MMU.cpp`, `& 0x3FFFF`), so a command without the
+`0xE0000000` tag still works there and machine-checks on a Wii. Prove the encoding on a Wii:
+the debug build tests the DMA the first time the cache is locked and writes one perf.log line,
+`lcdma: ok|fail <region>:<from>>lc><to>=ok|bad ... qpeak= qend= hid2=`.
 
 - Rendering: two runs, `LockedCache=0` and on, every frame dumped; `wsx.sh frames A B` must
   report 0 differing.

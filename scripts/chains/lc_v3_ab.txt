@@ -1,0 +1,23 @@
+CHAIN
+# Issue #38: the locked cache's DMA on the libogc v3 build, through lc.c's own helpers.
+# Three games, each LockedCache=0 then =2 (tex-tile, the region that uses the DMA), one boot.
+# The debug build's self-test writes "lcdma: ok|fail ..." to perf.log at the first LockedCache=2 game.
+# python scripts/wii_run.py NAME scripts/chains/lc_v3_ab.txt --dol debug --wii devwii
+1800 LockedCache=0
+sd:/wiistation/isos/Crash Bash
+Crash Bash [U] [SCUS-94570].cue
+1800 LockedCache=2
+sd:/wiistation/isos/Crash Bash
+Crash Bash [U] [SCUS-94570].cue
+1800 LockedCache=0
+sd:/wiistation/isos/Crash Team Racing
+Crash Team Racing [U] [SCUS-94426].cue
+1800 LockedCache=2
+sd:/wiistation/isos/Crash Team Racing
+Crash Team Racing [U] [SCUS-94426].cue
+1800 LockedCache=0
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+1800 LockedCache=2
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue

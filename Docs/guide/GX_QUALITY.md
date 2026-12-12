@@ -32,7 +32,7 @@ touched a Wii") predate later work. Since then:
 | Anisotropic filter, linear minification | Yes, one call per texture object | Free on the CPU; GPU cycles only where texels are minified (bench) | Distant ground smoother, a little blurred; no mipmaps, so LOD stays 0 | Possibly slower on GPU-bound scenes (Tiger Temple): bench | Prototype `GxTexMin` |
 | Anti-aliasing (GX multisample) | Only in 240p mode (EFB 640x240 <= 264 lines); the 480-line EFB would need two passes | One pass, RGB565 | Smoother polygon edges; 5/6/5 colour (PS1 is 5/5/5) | Works on the Wii (bench, 2026-10-19 afternoon): AA on polygon edges, same presents and wall as plain 240p; the morning's black TV did not come back ("AA on the Wii" below) | `GxColor=2` (menu: GX Color "AA (240p)") |
 | GX dither | Only in an RGBA6 or RGB565 EFB | One BP write when it changes | GX's own pattern at EFB resolution: not the PS1 look | None | Prototype `GxColor=1` (and in `GxColor=2`) |
-| PS1-exact dither on OpenGX | Only with RGB565 (240p + AA): a TEV stage + 4x4 offset texture | One TEV stage per dithered draw | The PS1's own pattern | Small GPU cost | Design only (below) |
+| PS1-exact dither on OpenGX | Only with RGB565 (240p + AA): a TEV stage + 4x4 offset texture | One more TEV stage per dithered draw | The PS1's own pattern | Doubles the fill time of each dithered draw: each TEV stage costs a full fill pass (1 stage 946,807 px/ms, 2 stages 483,868 px/ms, 1.957x; fact `gx.tev.stage-cost`). OpenGX draws with 1 stage today | Design only (below) |
 | Higher internal resolution | Already 2x for 320-wide games (EFB 640x480) | More needs a tiled multi-pass EFB | -- | -- | Out of scope |
 
 Findings on the earlier reasons:
@@ -263,11 +263,16 @@ Numbers:
 - Pixel differences against the base (overlay text excluded by eye; mean absolute
   difference over the frame): `GxTexMin=3` changes 16-18 k pixels by more than 8 levels in
   CTR, 12-15 k in Spyro (mean 1.6-2.0): the distant textures, smoother. `GxColor=1` changes
-  four pixels in five by 1-4 levels (mean 1.0-1.35): Dolphin's 6-bit quantization and its 2x2
-  dither -- invisible at normal size. `GxColor=2` in Dolphin: at most 10 levels, mean 2.2:
-  Dolphin emulates neither GX AA nor the 565 quantization (`FramebufferManager.cpp`: one
-  RGBA8 EFB; `PixelShaderGen.cpp`: dither and quantization only for RGBA6), so its picture
-  says nothing about the Wii's.
+  four pixels in five by 1-4 levels (mean 1.0-1.35), invisible at normal size. These runs
+  were made with Dolphin's `ForceTrueColor` at its default (True), which turns off both the
+  6-bit quantization and the dither (`PixelShaderGen.cpp`), so that difference does not come
+  from them, and its cause is not known. Since 2026-12-12 `dolphin_run.sh` passes
+  `-C Graphics.Enhancements.ForceTrueColor=False` (fact `dolphin.gfx.forcetruecolor-hides-rgba6`,
+  provisional: from source), so a new `GxColor=1` run shows the RGBA6 banding and dither.
+  `GxColor=2` in Dolphin: at most 10 levels, mean 2.2: Dolphin emulates neither GX AA nor the
+  565 quantization (`FramebufferManager.cpp`: one RGBA8 EFB; `PixelShaderGen.cpp`: dither and
+  quantization only for RGBA6, and only with `ForceTrueColor` off), so its picture says
+  nothing about the Wii's.
 - CPU: the chain tables give the same wall, speed (1.00x) and GPU-plugin share for every
   variant (CTR gpu 8.5-8.7%, Spyro 13.7-13.8%): no CPU cost that Dolphin can see. The GX
   cost of anisotropy, AA and dither is GPU time, which only the Wii shows.
@@ -290,7 +295,7 @@ Numbers:
 | GX anisotropy | replaced by the PC GPU's anisotropy, even with no mipmaps | `VideoCommon/RenderState.cpp` (max_aniso), `TextureCacheBase.cpp GetSamplerState` |
 | LOD / mipmaps | honest (when a texture has levels) | `RenderState.cpp` |
 | RGB565 + AA | one RGBA8 EFB; AA only as the user's MSAA; no 565 quantization | `FramebufferManager.cpp GetEFBColorFormat`, `PixelShaderGen.cpp` |
-| GX dither | 2x2 Bayer at 6 bits, RGBA6 only; libogc's docs say 4x4 Bayer and RGB565 too | `PixelShaderGen.cpp`, `Software/SWEfbInterface.cpp Dither` |
+| GX dither | 2x2 Bayer at 6 bits, RGBA6 only, and only with `ForceTrueColor=False` (default True; `dolphin_run.sh` sets False); libogc's docs say 4x4 Bayer and RGB565 too | `PixelShaderGen.cpp`, `Software/SWEfbInterface.cpp Dither` |
 
 ## Bench Wii: what to run and compare
 
@@ -315,7 +320,11 @@ pixels back to PS1 pixels, so one offset covers a 2x2 EFB block at 2x resolution
 5-bit truncation comes from the RGB565 EFB -- which exists only with AA at 264 lines or
 fewer, i.e. in 240p. In the 480-line RGB8 EFB nothing truncates, and the offsets would be
 noise on a 24-bit picture. So: exact PS1 dither on OpenGX = 240p + `GxColor=2` + this
-stage; the cost is one TEV stage and one texgen on dithered draws.
+stage; the cost is one TEV stage and one texgen on dithered draws. That stage is not cheap:
+on the Wii each TEV stage costs a full fill pass (16 full-screen quads, 1 stage 946,807 px/ms,
+2 stages 483,868 px/ms: 1.957x; fact `gx.tev.stage-cost`, both dev Wiis). OpenGX draws with
+one stage today (`deps/opengx/gc_gl.c`), so a dither stage about doubles the fill time of every
+dithered draw. Measure it on a GPU-bound scene (Tiger Temple) before choosing it.
 
 ## Recommended next steps
 

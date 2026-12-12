@@ -2543,7 +2543,7 @@ static int tile_via_lc(unsigned char *band, unsigned char *src, unsigned char *d
         unsigned char *semi = opq + LC_TEX_TILE_BAND;
         unsigned int rows = height - he < 4 ? height - he : 4;
         /* This bank went out two rows ago: once at most the last row's two stores are queued, it is free. */
-        LCQueueWait(2);
+        lc_wait_queue(2);
         textureType |= _ogx_scramble_4b_sub(src + he * width * 4, opq, semi, semiFlg,
                                             width, rows, width, 1);
         lc_store(dst + (he >> 2) * dstStride, opq, rowBytes);

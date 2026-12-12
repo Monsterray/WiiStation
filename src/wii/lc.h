@@ -2,7 +2,7 @@
  *
  * Half of the 32 KB L1 data cache can be locked. It then stops caching and becomes 16 KB of
  * memory at 0xE0000000 that never misses, with its own DMA engine to and from main memory
- * (libogc's LCEnable, LCLoadData, LCStoreData). The price is that everything else runs with a
+ * (libogc's LCEnable; the DMA through lc.c's own helpers, since libogc v3.1.0's are broken). The price is that everything else runs with a
  * 16 KB data cache instead of 32 KB, so a use has to earn its place.
  *
  * This module shares the 16 KB between the parts of WiiStation that want it. Each use is one
@@ -64,6 +64,10 @@ void *lc_get(enum lc_region r);
 void lc_store(void *dst_main, const void *src_lc, unsigned bytes);
 void lc_load(void *dst_lc, const void *src_main, unsigned bytes);
 void lc_wait(void);
+/* Wait until at most n transfers are queued (HID2.DMAQL <= n). lc_wait() is lc_wait_queue(0)
+ * plus its probe. Use these, never libogc's LCQueueWait/LCQueueLength: v3.1.0's read the
+ * wrong HID2 bits (lc.c). */
+void lc_wait_queue(unsigned n);
 
 /* perf.log: which regions are on, where, and how much DMA they did. */
 void lc_report(FILE *f);

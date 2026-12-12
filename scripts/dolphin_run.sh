@@ -185,6 +185,12 @@ CFGARGS=(
   -C Graphics.Settings.SafeTextureCacheColorSamples=0
   -C Graphics.Hacks.EFBToTextureEnable=False
   -C Graphics.Hacks.EFBAccessEnable=True
+  # Dolphin's default (True) renders an RGBA6 EFB at 8 bits per channel and drops the GX dither
+  # (PixelShaderGen.cpp), so GxColor=1 frames would show neither the Wii's 6-bit banding nor its
+  # dither. False makes them look like the Wii's (fact dolphin.gfx.forcetruecolor-hides-rgba6).
+  # The Mii renderer (deps/mii/miidraw.c) also uses RGBA6, so Mii pages differ from frames
+  # dumped before 2026-12-12.
+  -C Graphics.Enhancements.ForceTrueColor=False
   # A panic dialog is as fatal to an unattended run as the stop dialog: Dolphin puts up a
   # modal box and waits for a human. They are still written to the log.
   -C Dolphin.Interface.UsePanicHandlers=False
