@@ -50,6 +50,14 @@ enum lc_region {
 
 #define LC_TOTAL_BYTES      16384
 
+/* The LockedCache bits that name a region. A bit beyond them names nothing (the mdec region,
+ * bit 4, was removed): lc_configure() drops it and says so (perf.log "lc: mask=N ignored=M",
+ * one tty line), so an A/B of such a value is never mistaken for one with the cache on (issue #43).
+ * Plain C, no libogc: tests/lc_mask_test.c checks them on the host. */
+#define LC_MASK_ALL         ((1u << LC_REGION_COUNT) - 1)
+static inline unsigned lc_mask_live(unsigned v)    { return v & LC_MASK_ALL; }
+static inline unsigned lc_mask_ignored(unsigned v) { return v & ~LC_MASK_ALL; }
+
 /* At the start of each game (go()): lay out the regions whose bit is set in mask and that fit,
  * copy in any fixed contents, and lock the cache -- or unlock it when no region is on. */
 void lc_configure(unsigned mask);

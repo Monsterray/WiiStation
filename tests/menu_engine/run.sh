@@ -343,6 +343,12 @@ t_dither() {
 	"$d/t"
 }
 
+# The LockedCache bits beyond the live regions (src/wii/lc.h, issue #43): dropped and reported, never on.
+t_lc_mask() {
+	"$cc" $CF -o "$d/t" "$root/tests/lc_mask_test.c" || nobuild
+	"$d/t"
+}
+
 # The GTE's UNR divider (src/core/gte_divider.c).
 t_gte_divider() {
 	"$cc" $CF -o "$d/t" "$root/tests/gte_divider_test.c" || nobuild
@@ -485,7 +491,7 @@ t_cheats() {
 
 SUITES="text_fit wide_text menu_engine menu_pages menu_colors explorer_info recent_list ws_file bios_pick mcd_io ws_paths button_files cover_index
 disc_serial cd_boot cd_formats focus_marks seats pointer_art next_disc m3u cdimg_util cdimg_util_posix psx_analog
-psx_trigger hid_layout sub_cache smb_cache config_parse players_recent dither gte_divider gte_fuzz texinval xa_zigzag
+psx_trigger hid_layout sub_cache smb_cache config_parse players_recent dither lc_mask gte_divider gte_fuzz texinval xa_zigzag
 clut_key cover_art shot_pack resample menu_text_center disc_serial_py release_skeleton container_ab cheats"
 [ $# -gt 0 ] && SUITES="$*"
 

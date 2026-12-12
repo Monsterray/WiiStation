@@ -50,6 +50,9 @@ _Static_assert(LC_REGION_COUNT == 2, "a region was added: add its size to LC_SUM
 
 static void *lc_base[LC_REGION_COUNT];
 static unsigned lc_active;   /* the mask in effect */
+static unsigned lc_ignored;  /* the bits of the last mask asked for that name no region */
+
+extern void SysPrintf(char *fmt, ...);
 
 #if WS_LIBOGC3
 /* libogc v3 has no LCIsEnable(). This file is the only caller of LCEnable/LCDisable,
@@ -73,7 +76,11 @@ void lc_configure(unsigned mask)
 	unsigned off = 0;
 	int r;
 
-	mask &= (1u << LC_REGION_COUNT) - 1;
+	if (lc_mask_ignored(mask) && lc_mask_ignored(mask) != lc_ignored)   /* once per value, not per menu return */
+		SysPrintf("LockedCache=%u: bits %u name no region (0..%u), ignored\n",
+			mask, lc_mask_ignored(mask), LC_MASK_ALL);
+	lc_ignored = lc_mask_ignored(mask);
+	mask = lc_mask_live(mask);
 	lc_wait();
 	memset(lc_base, 0, sizeof lc_base);
 	lc_active = mask;
@@ -314,6 +321,8 @@ void lc_report(FILE *f)
 {
 	int r;
 	fprintf(f, "lc: mask=%u", lc_active);
+	if (lc_ignored)
+		fprintf(f, " ignored=%u", lc_ignored);
 	for (r = 0; r < LC_REGION_COUNT; r++)
 		if (lc_base[r])
 			fprintf(f, " %s@%04x+%u", lc_regions[r].name,
