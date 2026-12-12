@@ -46,7 +46,18 @@ public:
 	void setColor(GXColor color);
 	void setColor(GXColor* color);
 	void drawRect(int x, int y, int width, int height);
+	/* A filled box. Its edges go on whole EFB pixels (snapX across; down, a unit is a pixel), and a box at least a
+	 * unit wide covers at least one pixel: in 16:9 a unit is 0.755 px, and a 1-unit edge covered a pixel centre only
+	 * for some x, so a box's outline lost its left or right side where it stood (issue #29, as Button had). */
 	void fillRect(int x, int y, int width, int height);
+	/* fillRect between the edges x0..x1, y0..y1 (menu units, snapped the same way), then moved inset EFB pixels
+	 * inward on every side: a box inset by 1 inside another always leaves a 1-pixel edge, which an inset of 1 unit
+	 * did not in 16:9 (both edges went to the same pixel) */
+	void fillBox(float x0, float y0, float x1, float y1, int inset = 0);
+	/* The outline of the box x0..x1, y0..y1, from `from` to `to` EFB pixels outside its snapped edges (negative:
+	 * inside): (-1, 0) is a 1-pixel edge on the box, (0, 3) a 3-pixel frame around it. Every side is the same
+	 * number of pixels wherever the box stands. */
+	void frameBox(float x0, float y0, float x1, float y1, int from, int to);
 	/* A filled triangle in the current color; the corners are in pixels. */
 	void fillTriangle(int x1, int y1, int x2, int y2, int x3, int y3);
 	void drawImage(int textureId, int x, int y, int width, int height, float s1, float s2, float t1, float t2);
@@ -77,6 +88,8 @@ public:
 
 private:
 	void applyCurrentColor();
+	void quad(float x0, float y0, float x1, float y1);
+	void snapBox(float x0, float y0, float x1, float y1, float *L, float *T, float *R, float *B) const;
 	float getCurrentTransparency(int index);
 	GXRModeObj *vmode;
 	GXRModeObj vmode_phys;

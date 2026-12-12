@@ -23,9 +23,10 @@ const float ARC_IN = 3.0f, ARC_OUT = 7.0f, ARC_INK_IN = 2.0f, ARC_INK_OUT = 8.0f
 /* A Mii a controller's pick hand holds, drawn carried at its mark (MarkTag::carry): its size, how far it lies over the
  * mark's edge (the item stays in sight), its ring in the controller's color */
 const float CARRY_SIZE = 34.0f, CARRY_OVER = 6.0f, CARRY_RING = 2.5f;
-/* A seat card's frame: the color from 1 to 5 units outside its edge, the ink from 0 to 6 (the cards are 6 to 8 units
- * apart, so two marked neighbors' frames stay off each other's cards) */
-const float BOX_IN = 1.0f, BOX_OUT = 5.0f;
+/* A seat card's frame: the ink from 0 to 6 units outside its edge, the color inside it 1 EFB pixel in from each ink edge
+ * (from 1 to 5 units in 4:3). The small cards are 12 units apart (PlayersFrame layout), so two marked neighbors' frames
+ * meet and never cover each other. */
+const float BOX_INK_IN = 0.0f, BOX_INK_OUT = 6.0f;
 
 GXColor tagColor(const MarkTag &t)
 {
@@ -34,21 +35,20 @@ GXColor tagColor(const MarkTag &t)
 	return c;
 }
 
-void fillF(Graphics &gfx, float x0, float y0, float x1, float y1, GXColor c)
+/* The box x0..x1, y0..y1 in c, inset EFB pixels in from its edges (Graphics::fillBox: on whole pixels, so a 1-pixel
+ * ink edge around a color stays one pixel in 16:9, where a unit is 0.755 px and an edge 1 unit wide came and went
+ * with the x it stood at) */
+void fillF(Graphics &gfx, float x0, float y0, float x1, float y1, GXColor c, int inset = 0)
 {
-	const int ix0 = (int)floorf(x0 + 0.5f), iy0 = (int)floorf(y0 + 0.5f);
-	const int ix1 = (int)floorf(x1 + 0.5f), iy1 = (int)floorf(y1 + 0.5f);
-	if (ix1 <= ix0 || iy1 <= iy0)
-		return;
 	gfx.setTEV(GX_PASSCLR);
 	gfx.setColor(c);
 	gfx.enableBlending(true);
-	gfx.fillRect(ix0, iy0, ix1 - ix0, iy1 - iy0);
+	gfx.fillBox(x0, y0, x1, y1, inset);
 }
 
 /* The band from offset in to out outside the box (x, y, w, h), between angles d0 and d1 (mark_edge_point's), one
- * straight piece per side it crosses */
-void boxBand(Graphics &gfx, float x, float y, float w, float h, float in, float out, float d0, float d1, GXColor c)
+ * straight piece per side it crosses, each inset EFB pixels in from its edges (the color inside its ink: 1) */
+void boxBand(Graphics &gfx, float x, float y, float w, float h, float in, float out, float d0, float d1, GXColor c, int inset)
 {
 	while (d0 < -45.0f) { d0 += 360.0f; d1 += 360.0f; }
 	while (d0 >= 315.0f) { d0 -= 360.0f; d1 -= 360.0f; }
@@ -63,10 +63,10 @@ void boxBand(Graphics &gfx, float x, float y, float w, float h, float in, float 
 		mark_edge_point(ox, oy, ow, oh, end, &px1, &py1, NULL);	/* at a corner: the next side's start, the same point */
 		const float lo = px0 < px1 ? px0 : px1, hi = px0 < px1 ? px1 : px0;
 		const float top = py0 < py1 ? py0 : py1, bot = py0 < py1 ? py1 : py0;
-		if (side == 0) fillF(gfx, x + w + in, top, x + w + out, bot, c);
-		else if (side == 1) fillF(gfx, lo, y + h + in, hi, y + h + out, c);
-		else if (side == 2) fillF(gfx, x - out, top, x - in, bot, c);
-		else fillF(gfx, lo, y - out, hi, y - in, c);
+		if (side == 0) fillF(gfx, x + w + in, top, x + w + out, bot, c, inset);
+		else if (side == 1) fillF(gfx, lo, y + h + in, hi, y + h + out, c, inset);
+		else if (side == 2) fillF(gfx, x - out, top, x - in, bot, c, inset);
+		else fillF(gfx, lo, y - out, hi, y - in, c, inset);
 		cur = end;
 	}
 }
@@ -136,7 +136,7 @@ void drawMarkChip(Graphics &gfx, float cx, float cy, const MarkTag &tag)
 	const MarkColor &mc = markColors[tag.color >= 0 && tag.color < MARK_COLORS ? tag.color : 0];
 	const float w = 8.0f + 8.0f * (float)strlen(tag.label), h = 14.0f;
 	fillF(gfx, cx - w / 2 - 1, cy - h / 2 - 1, cx + w / 2 + 1, cy + h / 2 + 1, MC_MARK_INK);
-	fillF(gfx, cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, tagColor(tag));
+	fillF(gfx, cx - w / 2 - 1, cy - h / 2 - 1, cx + w / 2 + 1, cy + h / 2 + 1, tagColor(tag), 1);
 	IplFont &font = IplFont::getInstance();
 	font.drawInit(mc.dark ? MC_MARK_INK : MC_WHITE);
 	font.drawString((int)floorf(cx + 0.5f), (int)floorf(cy + 0.5f) + (int)(6 * CHIP_SCALE), (char *)tag.label, CHIP_SCALE, true);
@@ -194,19 +194,19 @@ void drawMarksBox(Graphics &gfx, float x, float y, float w, float h, const MarkT
 	{
 		mark_arc(n, i, &a0, &a1, &mid);
 		const float e = n > 1 ? INK_EXTRA : 0.0f;
-		boxBand(gfx, x, y, w, h, BOX_IN - 1.0f, BOX_OUT + 1.0f, a0 - e, a1 + e, MC_MARK_INK);
+		boxBand(gfx, x, y, w, h, BOX_INK_IN, BOX_INK_OUT, a0 - e, a1 + e, MC_MARK_INK, 0);
 	}
 	for (int i = 0; i < n; i++)
 	{
 		mark_arc(n, i, &a0, &a1, &mid);
-		boxBand(gfx, x, y, w, h, BOX_IN, BOX_OUT, a0, a1, tagColor(tags[i]));
+		boxBand(gfx, x, y, w, h, BOX_INK_IN, BOX_INK_OUT, a0, a1, tagColor(tags[i]), 1);
 	}
-	const float c = (BOX_IN + BOX_OUT) / 2;
+	const float c = (BOX_INK_IN + BOX_INK_OUT) / 2;
 	for (int i = 0; i < n && carry; i++)
 	{	/* the carried items, beyond the frame's edge, under the chips */
 		if (tags[i].carry < 0)
 			continue;
-		const float d = mark_carry_deg(n, i), o = BOX_OUT + 1.0f;
+		const float d = mark_carry_deg(n, i), o = BOX_INK_OUT;
 		float px, py, cx, cy;
 		mark_edge_point(x - o, y - o, w + 2 * o, h + 2 * o, d, &px, &py, NULL);
 		carryCenter(x + w / 2, y + h / 2, px, py, &cx, &cy);
