@@ -12,12 +12,16 @@ putting each thing in the right one.
 
 | | Size | Where | Latency | Who else can reach it |
 |---|---|---|---|---|
-| **L1 data cache** | 32 KB | on the core | ~3 cycles | nobody — not coherent with any DMA |
-| **Locked cache (LC)** | 16 KB of that L1 | on the core, addressed at `0xE0000000` | ~3 cycles | its own DMA engine, to and from main memory |
+| **L1 data cache** | 32 KB | on the core | 2 cycles (measured) | nobody — not coherent with any DMA |
+| **Locked cache (LC)** | 16 KB of that L1 | on the core, addressed at `0xE0000000` | as L1 (not measured) | its own DMA engine, to and from main memory |
 | **L2 cache** | 256 KB unified | on the core | ~10-15 cycles | nobody |
-| **MEM1** | 24 MB 1T-SRAM | on the graphics die | low | GPU, video interface |
-| **MEM2** | 64 MB GDDR3 | separate chip | substantially higher | IOS, USB and SD DMA |
+| **MEM1** | 24 MB (1T-SRAM, unverified) | on the graphics die (unverified) | low | GPU, video interface |
+| **MEM2** | 64 MB (GDDR3, unverified) | separate chip (unverified) | substantially higher | IOS, USB and SD DMA |
 | **TMEM** | 1 MB | inside the GPU | — | GPU only; the CPU fills it through GX |
+
+The L1 latency is a pointer chase in MEM1 and MEM2 on both dev Wiis: 2.000 cycles for 4-16 KiB
+(fact `cpu-cache.latency.l1d`). The sizes of MEM1 and MEM2 are measured. The memory technology
+and where each chip sits are not: the fact `memory.hw.mem1-mem2-technology` is unverified.
 
 Two more that are easy to forget:
 
@@ -48,8 +52,10 @@ memory at `0xE0000000`, with a DMA engine of its own that moves 32-byte blocks t
 main memory while the CPU works. The pattern it is built for is streaming: start the load
 for block N+1, process block N out of the scratchpad, store block N-1 — a tight kernel over
 a large buffer then runs with no cache misses at all. The cost is that everything else gets
-half the L1. WiiStation does not use it yet; `Docs/plans/PERFORMANCE_PLAN.md` (Part B) has the measured
-case for where it would pay (parked until the hardware baseline exists).
+half the L1. WiiStation has the code for it (`src/wii/lc.c`, the `LockedCache` setting), but every
+region is off by default until a Wii run shows a gain. `Docs/reference/LOCKED_CACHE.md` has the
+regions and the procedure; `Docs/plans/PERFORMANCE_PLAN.md` (Part B) has the measured case. The
+DMA goes through lc.c's own helpers: libogc v3.1.0's are broken (issue #38).
 
 **TMEM** is the GPU's own texture memory. The CPU never addresses it; textures are uploaded
 into MEM1/MEM2 and GX manages the cache regions. Dolphin does not emulate it at all, which
@@ -62,8 +68,10 @@ is why a TMEM-related bug is invisible under the emulator.
   reads what an engine wrote. These work on 32-byte lines, so a shared buffer must be
   32-byte aligned and a multiple of 32 long, or flushing it corrupts whatever shares its
   line. (This is exactly how the AESND audio driver's buffers are sized.)
-- `DCZeroRange` (`dcbz`) establishes cache lines as zero without reading memory first. For a
-  buffer you are about to overwrite completely it is roughly twice as fast as `memset`.
+- `DCZeroRange` (`dcbz`) establishes cache lines as zero without reading memory first. The gain
+  over `memset(0)` grows with the buffer: 1.007x at 8 KiB, 1.891x at 256 KiB, 2.243x at 2 MiB
+  (cached MEM1, both dev Wiis, fact `cpu-cache.dcbz.vs-memset`). For a small buffer it buys
+  nothing.
 
 ## 2. Where WiiStation's memory goes
 
@@ -91,9 +99,13 @@ eleven games ran 0.4-1.4 load points lower (mean 38.2 -> 37.5%). The code peaked
 five recordings; a full buffer makes Lightrec interpret a block (`jit_full`), never crash. Since
 then the lowest MEM1 free seen on the Wii is 1.67 MB in the debug build (perf.log `mem2map:`).
 
-**MEM1 ran out in October 2026** (CTR after Spyro in one Official chain, PARKED_BUGS.md). libogc
-v3's malloc never spills into MEM2: a full MEM1 is a NULL, and GNU Lightning does not check its
-allocations. Since then nothing that grows with a game allocates in MEM1:
+**MEM1 ran out in October 2026** (CTR after Spyro in one Official chain, PARKED_BUGS.md).
+WiiStation's malloc never spills into MEM2, because WiiStation sets `MALLOC_MEM2 = 0`
+(`src/wii/GamecubeMain.cpp`): a full MEM1 is a NULL, and GNU Lightning does not check its
+allocations. libogc 3.1.0 itself can spill: with `MALLOC_MEM2 = 1` a malloc past MEM1 succeeds
+(fact `memory.libogc3.malloc-no-spill`, both dev Wiis). Keep the 0: it keeps the GX FIFO
+(`memalign` in GraphicsGX.cpp) in MEM1, and a FIFO partly in MEM2 hung the GPU at random in HBC
+(fact `gx.fifo.in-mem2-hangs-gpu`, provisional: one console, one build). Since then nothing that grows with a game allocates in MEM1:
 - Lightrec's blocks/IR/MIPS copies and Lightning's compile state: a 4 MB TLSF pool in MEM2,
   Lightrec's part capped at 3 MB (Docs/reference/BACKENDS.md).
 - rcheevos, curl, Mbed TLS, achievement badges: MEM2.
@@ -136,8 +148,10 @@ Since 2026-09-30 (598aaa3) the 9 MB font region and the 10 MB old-dynarec region
 longer fixed: the font takes a block sized to it (~430 KB for a Latin menu, up to 9 MB for a
 full CJK font) and `Core = 2` takes its 10 MB when it starts. The heap went from 24.6 MB to
 47 MB (43 MB, then 4 MB more when Lightrec's code buffer moved to MEM1, below). Measured on the Wii, five recordings in one boot: peak 22.8 MB (Crash 3's exit
-transition fills every texture page), no failed allocation. Above 0x933E0000 is libogc's
-IPC buffer (0x933E0000-0x93400000, from devkitPPC's `rvl.ld`); IOS's own MEM2 starts at the
+transition fills every texture page), no failed allocation. Above the arena is libogc's
+IPC buffer: `rvl.ld` reserves 0x933E0000-0x93400000, and an app started from HBC reads
+`IPC_GetBufferLo` = 0x933E3000 and `IPC_GetBufferHi` = 0x93400000 (both dev Wiis, fact
+`memory.mem2.ios-top`). IOS's own MEM2 starts at the
 address in the low-memory word at 0x80003130, 0x935E0000 on both bench Wiis (wii-bench hwprobe
 mode layout, 2026-11-18).
 

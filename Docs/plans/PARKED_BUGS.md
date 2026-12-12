@@ -94,8 +94,13 @@ Next: run it in Dolphin with the interpreter (Core=1) vs Lightrec; see how Light
 
 **[done dbf0054a]** (bounded memory: Lightrec/Lightning in a MEM2 TLSF pool)
 
-**Cause: MEM1 ran out.** libogc v3's malloc does not spill into MEM2 (arena2 stays at 0), so a
-full MEM1 returns NULL, and GNU Lightning writes through what `jit_alloc` returns without a check:
+**Cause: MEM1 ran out.** WiiStation's malloc does not spill into MEM2 (arena2 stays at 0), so a
+full MEM1 returns NULL. That is WiiStation's own choice, not libogc's: `MALLOC_MEM2 = 0` in
+`src/wii/GamecubeMain.cpp`. With `MALLOC_MEM2 = 1`, a libogc 3.1.0 malloc past MEM1 succeeds and
+moves the MEM2 arena (fact `memory.libogc3.malloc-no-spill`, measured on both dev Wiis). Keep it
+at 0: it keeps the GX FIFO (`memalign`, GraphicsGX.cpp) in MEM1, and a FIFO partly in MEM2 hung
+the GPU at random in HBC (fact `gx.fifo.in-mem2-hangs-gpu`, provisional: one console, one build).
+GNU Lightning writes through what `jit_alloc` returns without a check:
 the hang in `_jit_optimize` and the DSI were Lightning working in memory it never got. On the Wii,
 CTR after Spyro had malloc at 6.9 MB of a ~7.25 MB heap. Lightrec's blocks, IR and MIPS copies,
 jitq's pending jobs (up to 565) and Lightning's compile state all grew in MEM1 with the game.

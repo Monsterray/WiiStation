@@ -569,10 +569,10 @@ Rules that the source and a three-model review (`llm_court`, 2026-09-21) agree o
 
 | Rule | Why |
 |---|---|
-| Both addresses 32-byte aligned; lengths in 32-byte blocks; at most 128 blocks (4 KB) per request | DMAU/DMAL encoding (`LCLoadBlocks` in `cache_asm.S`) |
+| Both addresses 32-byte aligned; lengths in 32-byte blocks; at most 128 blocks (4 KB) per request | DMA_U/DMA_L encoding (`lc_dma_cmd` in `src/wii/lc.c`; not libogc v3.1.0's `LCLoadBlocks`/`LCStoreBlocks`, which drop MEM2's bit 28 and the LC tag, issue #38) |
 | LC DMA is **not coherent** with L1 or L2 | it moves memory <-> LC only. Source rows that the CPU wrote recently must be `DCStoreRange`d first, or read them through the normal cache instead; a destination the CPU will read later must be `DCInvalidateRange`d after the store |
-| Drain the queue (`LCQueueWait(0)`) before the GP is told to fetch what was stored | the GP reads memory; the DMA is asynchronous |
-| Never fill the queue; poll `HID2.DMAQL` (4-bit field, `LCQueueLength()`) | the panel disagreed on whether a full queue stalls or drops; do not find out |
+| Drain the queue (`lc_wait()`) before the GP is told to fetch what was stored | the GP reads memory; the DMA is asynchronous |
+| Never fill the queue; poll `HID2.DMAQL` (4-bit field, `(HID2 >> 24) & 15`, `lc_wait_queue()` in lc.c) | the panel disagreed on whether a full queue stalls or drops; do not find out. Never `LCQueueLength()`/`LCQueueWait()`: libogc v3.1.0's read HID2 bits 4-7, which are 0 (fact `cpu-cache.lc.libogc310-dma-helper-defects`, provisional). DMAQL itself counts 1, 2, 4, 8 after 1, 2, 4, 8 queued requests (fact `cpu-cache.lc.dma.queue-length`) |
 | Issue DMA from one thread; wrap `mtdmau`/`mtdmal` pairs in `_CPU_ISR_Disable` | two-register kick; no interrupt handler here uses the LC, so this is belt and braces |
 | Plain stores write the LC; `dcbz_l` is only for establishing lines | `__LCEnable` zeroes all 512 blocks with `dcbz_l` once |
 | Dolphin implements the DMA as a **synchronous copy** (`MMU.cpp` `DMA_MemoryToLC`/`DMA_LCToMemory`) and models no cache misses | LC code *works* in Dolphin; nothing about its speed is visible there. With `CACHE=1` (AccurateCPUCache) Dolphin does model the data cache, so a coherency mistake (stale line after an LC store) shows up in that mode and only that mode |
