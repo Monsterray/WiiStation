@@ -99,6 +99,12 @@ class Honest(unittest.TestCase):
         self.assertIn("audio: only the base run", out)
         self.assertEqual(rc, 2, out)
 
+    def test_one_sided_dump_keeps_a_check(self):
+        rc, out = verdict(run("#expect ^lcdma: ok\n", frames=2), "--base", run())
+        self.assertIn(": CHECK", out)   # the worse verdict stays
+        self.assertIn("also NO-RESULTS: frames: only the new run", out)   # and the gap is said
+        self.assertEqual(rc, 1, out)
+
     def test_base_with_no_dumps_says_so(self):
         rc, out = verdict(run(), "--base", run())
         self.assertIn("not compared: frames, audio", out)

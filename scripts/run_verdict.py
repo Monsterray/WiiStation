@@ -369,15 +369,12 @@ def main():
             if deltas:
                 cmp_lines.append('speed vs %s: %s' % (os.path.basename(b), '; '.join(deltas)))
             # a dump on one side only cannot be compared: NO-RESULTS, never a silent skip (issue #44)
-            nb, wa, wb, neither = frames_count(b), wav_of(d), wav_of(b), []
+            nb, wa, wb, neither, one_sided = frames_count(b), wav_of(d), wav_of(b), [], []
             for what, here, there in (('frames', nf, nb), ('audio', wa, wb)):
                 if bool(here) != bool(there):
-                    missing.append('%s: only the %s run has a dump: not compared' % (what, 'new' if here else 'base'))
+                    one_sided.append('%s: only the %s run has a dump: not compared' % (what, 'new' if here else 'base'))
                 elif not here:
                     neither.append(what)
-            if missing and status not in ('NO-RESULTS',):
-                status = 'NO-RESULTS'
-                reasons = missing + reasons
             if neither:
                 cmp_lines.append('not compared: %s (neither run dumped)' % ', '.join(neither))
             if nf and nb:
@@ -392,6 +389,12 @@ def main():
                 cmp_lines.append('audio vs base: %s (%s)' % ('same samples' if code == 0 else 'DIFFER', line))
                 if code != 0 and status == 'OK':
                     status = 'DIFFERS'
+            # after the comparisons, so a found CHECK or DIFFERS stays (the worse verdict) and the gap is said too
+            if one_sided and status in ('CHECK', 'DIFFERS'):
+                reasons = reasons[:1] + ['also NO-RESULTS: ' + m for m in one_sided] + reasons[1:]
+            elif one_sided:
+                status = 'NO-RESULTS'
+                reasons = one_sided + reasons
     if status == 'OK' and not judged and not menu and a.menu_rc is None:
         status = 'RAN'   # a chain that states nothing to check: it ran, it passed nothing (issue #44)
 

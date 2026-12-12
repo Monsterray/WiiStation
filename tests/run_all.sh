@@ -46,9 +46,11 @@ job achievements ach
 # run.sh already runs these as scripts (disc_serial_py under both text encodings)
 in_c_host=" disc_serial_py_test disc_serial_test release_skeleton_test "
 cd "$root/tests" || exit 1
-for f in *_test.py test_*.py; do
+seen=" "
+for f in *_test.py test_*.py; do   # test_x_test.py matches both patterns: once
 	m=${f%.py}
-	case "$in_c_host" in *" $m "*) continue ;; esac
+	case "$in_c_host$seen" in *" $m "*) continue ;; esac
+	seen="$seen$m "
 	job "py_$m" "$py" -m unittest -v "$m"
 done
 wait
