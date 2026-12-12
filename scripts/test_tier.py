@@ -2,14 +2,17 @@
 """test_tier.py smoke | area NAME | changed [BASE] | release   [--list] [--no-wii] [--only ID,..] [--dol PATH]
 
 The test runner (Docs/testing/TEST_TIERS.md): reads tests/manifest.toml, picks the tier's tests, builds each build
-preset once (the DOL is copied into the tier folder, so a later build cannot change what a test boots), runs host
-tests, then Dolphin tests (an ab pair as two Dolphins at once), then Wii tests (wii_run.py, the bench queue), and
-judges each against its manifest entry on top of its run's verdict (run_verdict.py).
+preset once as its own DOL (build/WiiSXRX_tier_<preset>.dol, WS_DEBUG_NAME: build/WiiSXRX_debug.dol and _Release.dol
+are never written, and a build that changes them is a FAIL), copies it into the tier folder (a later build cannot change
+what a test boots), runs host tests, then Dolphin tests (an ab pair as two Dolphins at once), then Wii tests (wii_run.py,
+the bench queue), and judges each against its manifest entry on top of its run's verdict (run_verdict.py).
 
   smoke          the tests with tier "smoke"
   area NAME      the tests of area NAME with tier "area"
   changed [BASE] the areas whose [area.*].paths match the files changed since the merge base with BASE (default
                  develop; committed, uncommitted and untracked), then their area tests; an area with no test is a SKIP
+                 (allowed when the area says `untested`); a changed file that maps to no area is printed and makes the
+                 tier INCOMPLETE
   release        the tests with tier "release"; no SKIP is allowed
   --list         print the plan only
   --no-wii       Wii tests are SKIP ("no Wii run"): the tier cannot PASS, it is INCOMPLETE at best
@@ -42,7 +45,8 @@ MANIFEST = os.path.join(REPO, 'tests', 'manifest.toml')
 PLATFORMS = ('host', 'dolphin', 'devwii', 'lrwii')
 TIERS = ('smoke', 'area', 'release')
 FIELDS = {'id', 'area', 'tiers', 'platform', 'build', 'cmd', 'chain', 'args', 'ab', 'expect', 'needs_probes', 'judge',
-          'note', 'timeout_s', 'skips_allowed'}
+          'note', 'timeout_s', 'skips_allowed', 'same_dumps', 'expect_a'}
+AREA_FIELDS = {'paths', 'untested'}
 VERDICT_STATUS = {'OK': 'PASS', 'RAN': 'RAN', 'CHECK': 'FAIL', 'DIFFERS': 'FAIL', 'NO-RESULTS': 'NO-RESULTS',
                   'WII-LOST': 'WII-LOST'}
 EXIT = {'PASS': 0, 'FAIL': 1, 'INCOMPLETE': 5}
@@ -58,7 +62,8 @@ def load(path=MANIFEST):
         doc = tomllib.load(f)
     areas = {k: v.get('paths', []) for k, v in doc.get('area', {}).items()}
     tests = doc.get('test', [])
-    bad = problems(areas, tests)
+    bad = ['area %s: unknown field %s' % (k, f) for k, v in doc.get('area', {}).items() for f in sorted(set(v) - AREA_FIELDS)]
+    bad += problems(areas, tests)
     if bad:
         raise ValueError('tests/manifest.toml:\n  ' + '\n  '.join(bad))
     out = []
@@ -99,6 +104,8 @@ def problems(areas, tests, repo=REPO):
         if not host:
             if not t.get('build'):
                 out.append('%s: needs build (wsx.sh build arguments)' % tid)
+            elif t['build'].split()[0] != 'debug':
+                out.append('%s: build is a debug build ("debug PRESET"): a tier builds its own DOL, never the release DOL' % tid)
             if bool(t.get('cmd')) == bool(t.get('chain')):
                 out.append('%s: needs exactly one of cmd and chain' % tid)
             if t.get('cmd') and set(plats) != {'dolphin'}:
@@ -107,9 +114,18 @@ def problems(areas, tests, repo=REPO):
             out.append('%s: no chain scripts/chains/%s' % (tid, t['chain']))
         if t.get('ab') is not None and (len(t['ab']) != 2 or not t.get('chain') or plats != ['dolphin']):
             out.append('%s: ab is two settings strings of a Dolphin chain test' % tid)
+        sd = t.get('same_dumps')
+        if sd is not None:
+            ok = isinstance(sd, list) and len(sd) == 2 and all(isinstance(g, int) for g in sd) and sd[0] != sd[1] and t.get('chain')
+            n = [dump_lines(t['chain'], g) for g in sd] if ok and os.path.isfile(os.path.join(repo, 'scripts', 'chains', t['chain'])) else []
+            if not ok or (n and (not n[0] or n[0] != n[1])):
+                out.append('%s: same_dumps is two game numbers of its chain whose input scripts have the same number (>= 1) '
+                           'of dump lines' % tid)
         if t.get('judge', 'verdict') not in ('verdict', 'report'):
             out.append('%s: judge is "verdict" or "report"' % tid)
-        for rx in t.get('expect', []) + t.get('skips_allowed', []):
+        if t.get('expect_a') and t.get('ab') is None:
+            out.append('%s: expect_a is for the first run of an ab pair' % tid)
+        for rx in t.get('expect', []) + t.get('expect_a', []) + t.get('skips_allowed', []):
             try:
                 re.compile(rx)
             except re.error as e:
@@ -158,6 +174,40 @@ def areas_for(paths, areas):
     return out
 
 
+def unmapped(paths, areas):
+    """The paths no area's patterns match (a changed one makes `test changed` INCOMPLETE)."""
+    hit = {p for fs in areas_for(paths, areas).values() for p in fs}
+    return [p for p in paths if p not in hit]
+
+
+def untested_areas(path=MANIFEST):
+    """{area: why} of the areas that say `untested = "why"`: nothing to run, so their SKIP is allowed in `changed`."""
+    import tomllib
+    with open(path, 'rb') as f:
+        return {k: v['untested'] for k, v in tomllib.load(f).get('area', {}).items() if v.get('untested')}
+
+
+def changed_plan(files, areas, tests, untested):
+    """`test changed` for these changed files: (the tests to run, the result rows that are not runs, the files no area
+    claims). An area with no tests is a SKIP, allowed only when it says `untested`; files that map to no area are one
+    SKIP that is not allowed, so the tier is never a PASS with an untested change."""
+    hit = areas_for(files, areas)
+    extra = [dict(id='area_' + ar, platform='-', status='SKIP', allowed=ar in untested,
+                  reason=('area %s: %s' % (ar, untested[ar])) if ar in untested else 'area %s has no tests in the manifest yet' % ar)
+             for ar in sorted(hit) if not select(tests, 'area', ar)]
+    lost = unmapped(files, areas)
+    if lost:
+        extra.append(dict(id='unmapped', platform='-', status='SKIP', allowed=False,
+                          reason=('%d changed files map to no area ([area.*].paths): %s' % (len(lost), ', '.join(lost)))[:300]))
+    return select(tests, 'changed', areas=hit), extra, lost
+
+
+def git_lines(*args):
+    """git's output, one path per line (core.quotepath off: a name with spaces or non-ASCII letters stays whole)."""
+    return subprocess.run(['git', '-c', 'core.quotepath=off', *args], cwd=REPO, capture_output=True, text=True,
+                          encoding='utf-8', errors='replace').stdout.splitlines()
+
+
 def select(tests, tier, name=None, areas=()):
     """The tests of a tier: smoke/release by tier; area NAME (or the areas of `changed`) by area with tier "area"."""
     if tier in ('smoke', 'release'):
@@ -179,6 +229,47 @@ def check_expect(lines, expect):
             return 'NO-RESULTS', 'no "%s" line in perf.log (needed for /%s/)' % (m.group(1), rx)
         return 'FAIL', 'perf.log lacks /%s/' % rx
     return None, ''
+
+
+def dump_lines(chain, game):
+    """The number of `dump <vblank>` lines in the input script of game GAME (1-based) of scripts/chains/CHAIN; None when
+    the chain has no such game or the game has no script under scripts/autoinput/."""
+    import chainfile
+    games = chainfile.parse(os.path.join(REPO, 'scripts', 'chains', chain))
+    if not 1 <= game <= len(games) or not games[game - 1].script:
+        return None
+    try:
+        with open(os.path.join(REPO, 'scripts', 'autoinput', games[game - 1].script), encoding='utf-8', errors='replace') as f:
+            return sum(1 for ln in f if re.match(r'dump\s+\d+', ln))
+    except OSError:
+        return None
+
+
+def dump_files(game, n):
+    """The files the dumps of chain game GAME write (perf_prof.c perf_dump_tag: _gNN, then _dKK from the second line)."""
+    return ['%s_g%02d%s.bin' % (kind, game, ('_d%02d' % k) if k > 1 else '') for k in range(1, n + 1) for kind in ('vram', 'xfb')]
+
+
+def check_same_dumps(t, run):
+    """(status, reason) of same_dumps = [A, B]: every dump file of chain game A equals game B's byte for byte. A file
+    missing or empty on either side is NO-RESULTS; a pair that differs is FAIL; all equal: (None, 'N pairs')."""
+    ga, gb = t['same_dumps']
+    n = dump_lines(t['chain'], ga)
+    pairs = list(zip(dump_files(ga, n), dump_files(gb, n)))
+    for fa, fb in pairs:
+        data = []
+        for f in (fa, fb):
+            try:
+                with open(os.path.join(run, f), 'rb') as h:
+                    data.append(h.read())
+            except OSError:
+                data.append(b'')
+            if not data[-1]:
+                return 'NO-RESULTS', 'no dump %s (or empty) in %s' % (f, run)
+        if data[0] != data[1]:
+            at = next((i for i, (x, y) in enumerate(zip(*data)) if x != y), min(map(len, data)))
+            return 'FAIL', '%s and %s differ (%d and %d bytes, first at byte %d)' % (fa, fb, len(data[0]), len(data[1]), at)
+    return None, '%d dump pairs identical' % len(pairs)
 
 
 def read_verdict(run):
@@ -209,6 +300,9 @@ def judge(t, run, cmd_rc=None, ab=None):
             return 'NO-RESULTS', 'no verdict.json in %s' % ab[3]
         if va['status'] in ('NO-RESULTS', 'WII-LOST', 'CHECK'):
             return VERDICT_STATUS[va['status']], 'run A %s: %s' % (va['status'], '; '.join(va.get('reasons', []))[:150])
+        st, why = check_expect(log_lines(ab[3]), t.get('expect_a', []))
+        if st:
+            return st, 'run A: ' + why
     status = VERDICT_STATUS.get(v['status'], 'NO-RESULTS') if v else 'PASS'
     reason = ('verdict %s: %s' % (v['status'], '; '.join(v.get('reasons', []))[:150])) if v and status != 'PASS' else ''
     if t.get('judge') == 'report':
@@ -241,6 +335,11 @@ def judge(t, run, cmd_rc=None, ab=None):
         if st:
             return st, why
         judged = True
+    if t.get('same_dumps'):
+        st, why = check_same_dumps(t, run)
+        if st:
+            return st, why
+        return 'PASS', why
     return ('PASS', '') if judged else ('RAN', 'nothing to judge: no expect, probe, ab or #expect in the chain')
 
 
@@ -274,10 +373,38 @@ def sh(cmd, log, timeout, env=None):
             return None
 
 
+STANDARD_DOLS = ('build/WiiSXRX_debug.dol', 'build/WiiSXRX_Release.dol')   # never written by a tier (movies are recorded with debug)
+
+
+def dol_name(args):
+    """The tier's own debug build name for wsx.sh build ARGS ("debug gate" -> tier_gate): build/WiiSXRX_tier_gate.dol
+    from build/tier_gate/ (WS_DEBUG_NAME, scripts/build.sh), one object tree per preset."""
+    w = args.split()
+    return 'tier_' + re.sub(r'\W', '_', w[1] if len(w) > 1 else 'light')
+
+
+def fingerprint(paths):
+    import hashlib
+    out = {}
+    for p in paths:
+        try:
+            with open(os.path.join(REPO, p), 'rb') as f:
+                out[p] = hashlib.md5(f.read()).hexdigest()
+        except OSError:
+            out[p] = None
+    return out
+
+
 def build(args, out):
-    """wsx.sh build ARGS once; the DOL copied to out/dols/. (path, None) or (None, why)."""
+    """wsx.sh build ARGS once, as the tier's own DOL (dol_name); copied to out/dols/. (path, None) or (None, why).
+    The standard DOLs must come out of it as they went in, else the build is a FAIL."""
     log = os.path.join(out, 'build_%s.log' % args.replace(' ', '_'))
-    rc = sh([bash(), 'scripts/wsx.sh', 'build', *args.split()], log, 3600, {'WSX_NO_HOSTTEST': '1'})
+    before = fingerprint(STANDARD_DOLS)
+    rc = sh([bash(), 'scripts/wsx.sh', 'build', *args.split()], log, 3600,
+            {'WSX_NO_HOSTTEST': '1', 'WS_DEBUG_NAME': dol_name(args)})
+    changed = [p for p, h in fingerprint(STANDARD_DOLS).items() if h != before[p]]
+    if changed:
+        return None, 'build %s changed %s (a tier build must not; %s)' % (args, ', '.join(changed), log)
     text = open(log, encoding='utf-8', errors='replace').read()
     m = re.search(r'^built (\S+\.dol)', text, re.M)
     if rc != 0 or not m:
@@ -393,16 +520,14 @@ def main(argv=None):
         if not mb:
             print('test changed: no merge base with %s' % base)
             return 2
-        files = subprocess.run(['git', 'diff', '--name-only', mb], cwd=REPO, capture_output=True, text=True).stdout.split()
-        files += subprocess.run(['git', 'ls-files', '--others', '--exclude-standard'], cwd=REPO, capture_output=True,
-                                text=True).stdout.split()
-        hit = areas_for(sorted(set(files)), areas)
-        print('changed since %s (%s): %d files -> areas %s' % (base, mb[:10], len(set(files)), ', '.join(sorted(hit)) or 'none'))
+        files = sorted(set(git_lines('diff', '--name-only', mb) + git_lines('ls-files', '--others', '--exclude-standard')))
+        hit = areas_for(files, areas)
+        print('changed since %s (%s): %d files -> areas %s' % (base, mb[:10], len(files), ', '.join(sorted(hit)) or 'none'))
         for ar, fs in sorted(hit.items()):
             print('  %-9s %s%s' % (ar, ', '.join(fs[:4]), ' +%d' % (len(fs) - 4) if len(fs) > 4 else ''))
-        picked = select(tests, 'changed', areas=hit)
-        extra = [dict(id='area_' + ar, platform='-', status='SKIP', reason='area %s has no tests in the manifest yet' % ar)
-                 for ar in sorted(hit) if not select(tests, 'area', ar)]
+        picked, extra, lost = changed_plan(files, areas, tests, untested_areas(a.manifest))
+        if lost:
+            print('  NO AREA  %s' % '\n           '.join(lost))
     else:
         picked = select(tests, a.tier)
     if a.only:

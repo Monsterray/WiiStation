@@ -1,0 +1,54 @@
+# LC3 (tests/manifest.toml lc_frames_hw, scripts/chains/lc_frames.txt): Spyro the Dragon, the first 5000 vblanks of
+# scripts/autoinput/spyro_long_play.txt (recorded 2026-09-30) and four VRAM + TV-picture dumps in the play.
+# Each chain game writes vram_gNN[_dKK].bin and xfb_gNN[_dKK].bin; the test wants game 1 (LockedCache=0) and
+# game 2 (LockedCache=3) byte for byte the same.
+dump 2000
+dump 3000
+dump 4000
+dump 4800
+1 0000
+p2 1 0000
+831 0008
+842 0000
+873 4000
+882 0000
+1010 4000
+1020 0000
+1081 4000
+1086 0000
+1153 4000
+1163 0000
+1170 4000
+1178 0000
+2147 0008
+2157 0000
+2177 0008
+2184 0000
+2793 8000
+2919 0000
+3224 4000
+3232 0000
+3258 2000
+3265 0000
+3294 0008
+3303 0000
+4276 8000
+4295 c000
+4306 c080
+4323 c000
+4327 8000
+4342 8020
+4365 8000
+4373 8080
+4401 8000
+4492 8080
+4502 8000
+4509 8080
+4518 8000
+4525 8080
+4556 8000
+4569 8020
+4593 8000
+4605 8080
+4612 8000
+4668 0000

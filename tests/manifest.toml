@@ -16,55 +16,76 @@
 #               the per-vblank records of the two runs (exit 0 = every record equal) and checks --preset (the full record)
 #   expect      regexes that must each match a line of the run's perf.log (of the second run of an ab pair). A regex
 #               that starts "^word:" whose word: has no line at all is NO-RESULTS (no evidence), else unmatched is FAIL
+#   expect_a    the same for the first run of an ab pair
+#   same_dumps  two game numbers of the chain ([1, 2]): every `dump` file of the first (vram_gNN[_dKK].bin, xfb_...) must
+#               equal the second's byte for byte; the number of dumps is the `dump` lines of the game's input script; a
+#               missing or empty file is NO-RESULTS, a pair that differs FAIL
 #   needs_probes  probe gates perf.log's version line must show on (vsig, cpu, ...): else NO-RESULTS
 #   judge       "verdict" (default) | "report": the run's verdict is printed, never judged (a rule under the noise); RAN
 #   note        why, in one line (printed in the plan)
 #   timeout_s   the limit for the whole test
 #   skips_allowed  regexes of SKIP reasons this test may print outside the release tier (release allows none)
 
+# Every tracked file maps to at least one area (tests/test_tier_test.py checks it): `test changed` makes a changed file that
+# maps to none INCOMPLETE. An area may say `untested = "why"`: its SKIP in `test changed` is allowed (outside release).
+
 [area.lc]
 paths = ["src/wii/lc.[ch]", "deps/opengx/gc_gl.c", "src/plugins/dfsound/dfspu.c"]
 
 [area.smb]
-paths = ["src/wii/fileBrowser/smb2dev.c", "src/wii/fileBrowser/smb_cache.h", "src/wii/fileBrowser/fileBrowser-SMB.c", "deps/libsmb2/**"]
+paths = ["src/wii/fileBrowser/{smb2dev,fileBrowser-SMB}.[ch]", "src/wii/fileBrowser/smb_cache.h", "deps/libsmb2/**"]
 
 [area.cd]
-paths = ["src/core/cdriso.c", "src/core/cdrom.c", "src/core/decode_xa.c", "src/core/ppf.c", "src/features/disc/**", "deps/libchdr/**",
-         "src/wii/fileBrowser/{m3u,next_disc,disc_serial,iso9660,fileBrowser-libfat,fileBrowser-DVD}.c", "src/wii/{game_load,disc_change}.cpp"]
+paths = ["src/core/{cdriso,cdrom,decode_xa,ppf}.[ch]", "src/core/xaDecode.S", "src/features/disc/**", "deps/libchdr/**",
+         "src/wii/fileBrowser/{m3u,next_disc,disc_serial,iso9660,fileBrowser,fileBrowser-libfat,fileBrowser-DVD}.[ch]",
+         "src/wii/{game_load,disc_change}.{cpp,h}", "src/wii/utils/**"]
 
 [area.gx]
-paths = ["src/plugins/gpu/gles/**", "src/plugins/gpu/lib/**", "deps/opengx/**", "src/wii/vi_encoder.c"]
+paths = ["src/plugins/gpu/gles/**", "src/plugins/gpu/lib/**", "deps/opengx/**", "src/wii/vi_encoder.[ch]", "src/core/gpu.[ch]",
+         "src/wii/PlugGPU.c", "src/wii/{screenshot,shot_pack}.[ch]"]
 
 [area.softgpu]
 paths = ["src/plugins/gpu/soft/**"]
 
 [area.audio]
-paths = ["src/plugins/dfsound/**", "src/core/spu.c"]
+paths = ["src/plugins/dfsound/**", "src/core/spu.[ch]"]
 
 [area.cpu]
-paths = ["src/core/{r3000a,psxinterpreter,lightrec,psxcounters,psxdma,psxhw,psxmem,mdec,psxbios}.c", "src/core/gte*.c",
-         "deps/lightrec/**", "deps/lightning/**"]
+paths = ["src/core/{r3000a,psxinterpreter,lightrec,psxcounters,psxdma,psxhw,psxmem,psxhle,mdec,psxbios,disr3000a}.[ch]", "src/core/gte*.[ch]",
+         "src/core/{psxcommon,system,coff,compiler_features,coredebug,nopic,sjisfont,extendedkeys,plugins,psemu_plugin_defs}.h",
+         "src/core/gu_psasm.S", "src/core/ppc/**", "src/wii/vm/**", "deps/lightrec/**", "deps/lightning/**"]
 
 [area.input]
-paths = ["src/wii/{PadSSSPSX,PadWiiSX,PlugPAD,coop,wpad_leds}.c", "src/core/sio.c", "src/wii/HidController/**", "src/wii/gc_input/**",
-         "deps/wiidrc/**", "deps/wupc*/**"]
+paths = ["src/wii/{PadSSSPSX,PadWiiSX,PlugPAD,coop,wpad_leds,buttonfiles}.[ch]", "src/core/sio.[ch]", "src/wii/HidController/**",
+         "src/wii/gc_input/**", "deps/wiidrc/**", "deps/wupc*", "deps/wupc*/**", "deps/patches/libwupc*"]
 
 [area.menu]
-paths = ["src/ui/**", "src/features/players/**", "src/features/cover_art/**",
-         "src/wii/fileBrowser/{explorer_info,cover_index}.c", "src/wii/fileBrowser/recent_*.c"]
+paths = ["src/ui/**", "src/features/players/**", "src/features/cover_art/**", "src/wii/fileBrowser/imagedata/**",
+         "src/wii/fileBrowser/{explorer_info,cover_index}.[ch]", "src/wii/fileBrowser/recent_*.[ch]", "deps/mii/**", "deps/stb/**",
+         "release/sd/wiistation/{fonts,lang}/**"]
+
+[area.cheats]
+paths = ["src/features/cheats/**"]
 
 [area.ach]
-paths = ["src/features/achievements/**", "deps/rcheevos/**", "src/wii/ra_transport.c"]
+paths = ["src/features/achievements/**", "deps/rcheevos/**", "src/wii/ra_transport.[ch]"]
 
 [area.state]
-paths = ["src/wii/statetool.cpp", "src/core/misc.c"]
+paths = ["src/wii/statetool.cpp", "src/core/misc.[ch]", "src/wii/fileBrowser/fileBrowser-CARD.[ch]"]
 
 [area.platform]
-paths = ["src/wii/GamecubeMain.cpp", "src/wii/boot_guard.c", "src/wii/ws_crash.c", "src/wii/mem2_manager.c", "src/wii/Makefile*",
-         "scripts/build.sh", "deps/hbc_agent/**"]
+paths = ["src/wii/{GamecubeMain.cpp,GamecubePlugins.h,MEM2.h,version.h,wiiSXconfig.h,config_parse.h,plugins.c,profile.c,biosSelect.cpp}",
+         "src/wii/{boot_guard,ws_crash,mem2_manager,DEBUG,TEXT,Plugin,ogc_compat,ws_paths,ws_file,bios_id,bios_pick,hbc_home,hb_probe,lab_net}.[ch]",
+         "src/wii/{perf_prof,hprof,play_log,framecap_wait}.[ch]", "src/wii/hprof_entry.s", "src/wii/Makefile*", "Makefile", ".gitmodules",
+         "scripts/build.sh", "deps/hbc_agent/**", "deps/hbc-reborn", "deps/hbc-reborn/**", "release/**"]
 
 [area.tools]
-paths = ["scripts/**", "tests/**"]
+paths = ["scripts/**", "tests/**", "tools/**", "profiles/**"]
+
+[area.docs]
+paths = ["Docs/**", "*.md", ".claude/**", ".agents/**", "LICENSE", "logo.png", "keys/**", ".editorconfig", ".gitattributes", ".gitignore",
+         ".cbmignore"]
+untested = "documentation and repository files: nothing to run"
 
 # ---- smoke: every commit ----
 
@@ -113,6 +134,7 @@ args = ["--fast", "--secs", "1500", "--env", "XFB_RAM=1", "--set", "FPS=0"]
 ab = ["LockedCache=0", "LockedCache=3"]
 needs_probes = ["vsig"]
 expect = ["^lcdma: ok", "^lc: mask=3 "]
+expect_a = ["^lc: mask=0 "]
 note = "LC1: LockedCache=3 against 0 on one gate DOL: every per-vblank record equal (abcmp.py), the self-test ok"
 timeout_s = 1500
 
@@ -128,15 +150,36 @@ note = "LC2: the DMA self-test on a Wii reads the queue register (qpeak>=1), end
 timeout_s = 3600
 
 [[test]]
+id = "lc_frames_hw"
+area = ["lc"]
+tiers = ["area", "release"]
+platform = "devwii"
+build = "debug light"
+chain = "lc_frames.txt"
+expect = ["^lc: mask=0 ", "^lc: mask=3 "]
+same_dumps = [1, 2]
+note = "LC3: a Spyro replay with LockedCache 0 then 3 in one boot: all 4 VRAM and TV-picture dumps byte-identical"
+timeout_s = 3600
+
+[[test]]
 id = "lc_mask"
 area = ["lc"]
 tiers = ["area", "release"]
 platform = "host"
 cmd = "sh tests/menu_engine/run.sh lc_mask"
-note = "LC4: LockedCache bits beyond the regions are dropped and reported, never on (issue #43)"
+note = "LC4: LockedCache bits beyond the regions are dropped and reported, never on (issue #43); lc_configure and lc_report run"
 timeout_s = 120
 
 # ---- area smb ----
+
+[[test]]
+id = "smb_cache"
+area = ["smb"]
+tiers = ["area"]
+platform = "host"
+cmd = "sh tests/menu_engine/run.sh smb_cache"
+note = "which block of the share cache to reuse (smb_cache.h): the rule's order, and a replay that fails on the old rule"
+timeout_s = 120
 
 [[test]]
 id = "smb_gol"
@@ -148,3 +191,15 @@ chain = "smb_gol.txt"
 judge = "report"
 note = "share vs card silences: the rule (at most 1 more) is under devwii's spread (4, 5, 8, 23 more, 2026-12-12): reported, not judged"
 timeout_s = 3600
+
+# ---- area cheats ----
+
+[[test]]
+id = "cheats_host"
+area = ["cheats"]
+tiers = ["area"]
+platform = "host"
+cmd = "sh tests/menu_engine/run.sh cheats"
+note = "the cheat engine and .cht parser on their fixtures (and the whole chtdb when CHTDB is set)"
+timeout_s = 300
+skips_allowed = ["^cheats: the chtdb parse \\(no CHTDB\\)"]

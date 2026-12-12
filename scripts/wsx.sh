@@ -93,7 +93,8 @@
 #   scripts/wsx.sh audio A B                              two runs' audio dumps, sample by sample (wav_compare.py --exact)
 #   scripts/wsx.sh test smoke|area NAME|changed [BASE]|release [--list] [--no-wii] [--only ID,..] [--dol PATH]
 #                                   the test tiers (scripts/test_tier.py, tests/manifest.toml, Docs/testing/TEST_TIERS.md):
-#                                   builds each preset once, runs and judges each test, writes .runs/test_<tier>_<stamp>/
+#                                   builds each preset once as build/WiiSXRX_tier_<preset>.dol (WS_DEBUG_NAME; the debug and
+#                                   release DOLs stay as they are), runs and judges each test, writes .runs/test_<tier>_<stamp>/
 #                                   summary.txt + summary.json; exit 0 PASS, 1 FAIL (a FAIL, NO-RESULTS or WII-LOST), 5 INCOMPLETE
 #   scripts/wsx.sh last                                   summary of the newest run
 #   scripts/wsx.sh runs                                   list runs
@@ -287,9 +288,10 @@ auto_triage() {
 	"$PYTHON" "$REPO/scripts/run_triage.py" --auto "$1" || true
 }
 
-# The last lines of every run, chain and menu comparison: "VERDICT NAME: OK|CHECK|NO-RESULTS|
+# The last lines of every run, chain and menu comparison: "VERDICT NAME: OK|RAN|CHECK|NO-RESULTS|
 # DIFFERS | speed per game" and at most 6 lines under it (run_verdict.py), also in
-# RUN_DIR/verdict.txt and verdict.json. Read it before any log. verdict DIR [BASE] [args...];
+# RUN_DIR/verdict.txt and verdict.json. Read it before any log. Pass rules for sets of runs: `wsx.sh test` (TEST_TIERS.md),
+# which judges each test on top of this verdict. verdict DIR [BASE] [args...];
 # BASE is a run name or directory (--base): speed, frames and audio against that run.
 # Returns run_verdict.py's code, which `run` and `chain` exit with (issue #44): 0 OK or RAN (a chain with no
 # #expect / # verdict: line: it ran, nothing was judged), 1 CHECK or DIFFERS, 2 NO-RESULTS.
@@ -320,10 +322,13 @@ build)
 	mkdir -p "$RUNS"
 	# LIBOGC=2 (environment): the old libogc2 build, outputs WiiSXRX_*_ogc2.dol (scripts/build.sh)
 	sfx=""; [ "${LIBOGC:-3}" = 2 ] && sfx="_ogc2"
-	log="$RUNS/build_$mode$sfx.log"
+	log="$RUNS/build_${WS_DEBUG_NAME:-$mode}$sfx.log"
 	case "$mode" in
-		debug*)   out="$WS_BUILD_REL/WiiSXRX_$([ "$probes" = play ] && echo play || echo debug)$sfx.dol"; env="LIBOGC=${LIBOGC:-3} PROBES='$probes'" ;;   # quoted: a custom list of -D flags has spaces
-		release*) out="$WS_BUILD_REL/WiiSXRX_Release$sfx.dol"; env="LIBOGC=${LIBOGC:-3}" ;;
+		# WS_DEBUG_NAME=NAME: build/WiiSXRX_NAME.dol from build/NAME/ (scripts/build.sh), WiiSXRX_debug.dol untouched
+		debug*)   dn=debug; [ "$probes" = play ] && dn=play; [ -n "${WS_DEBUG_NAME:-}" ] && dn=$WS_DEBUG_NAME
+		          out="$WS_BUILD_REL/WiiSXRX_$dn$sfx.dol"; env="LIBOGC=${LIBOGC:-3} PROBES='$probes' WS_DEBUG_NAME='${WS_DEBUG_NAME:-}'" ;;   # quoted: a custom list of -D flags has spaces
+		release*) [ -n "${WS_DEBUG_NAME:-}" ] && { echo "WS_DEBUG_NAME is for debug builds"; exit 2; }
+		          out="$WS_BUILD_REL/WiiSXRX_Release$sfx.dol"; env="LIBOGC=${LIBOGC:-3}" ;;
 		*) echo "build debug|release"; exit 2 ;;
 	esac
 	# The menu's host tests (engine layout, page tables, explorer, covers) run before every build; a failure stops it.

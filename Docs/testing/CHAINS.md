@@ -2,7 +2,7 @@
 
 `scripts/chains/` holds the chain files that `wsx.sh chain`, `wii_lab.py` and `wii_run.py` run: one file, one or more
 games in one boot, each with its own settings and input script (format: `.claude/skills/wiistation-diagnostics/references/measuring.md`; every script reads chain files through `scripts/chainfile.py`, which follows WiiStation's own parser).
-This page sorts the 269 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
+This page sorts the 270 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
 in docs and scripts, use counts in `baselines/bench.sqlite`, every game checked against the library).
 
 Nothing here is to be deleted: the investigation records are kept as the exact setup behind a past result. New chains go into the matching table; `tests/chains_doc_test.py` checks that every file in `scripts/chains` has one row.
@@ -19,7 +19,7 @@ Nothing here is to be deleted: the investigation records are kept as the exact s
 - A chain whose TV pictures (`xfb <vblank>` lines) are to be judged carries a `# verdict: xfb_flat [--max-flat F] [--per-game K]` comment line: `run_verdict.py` then runs `scripts/xfb_flat.py` and says CHECK on a flat picture.
 - `python scripts/library_check.py` checks that every game a chain names is in the library.
 
-## Standing suites and regression checks (37)
+## Standing suites and regression checks (38)
 
 Run these when a change touches their area; the skill and AGENTS.md name most of them.
 
@@ -43,6 +43,7 @@ Run these when a change touches their area; the skill and AGENTS.md name most of
 | `lc_ab` | 6 | The locked cache on and off, same game, same boot: a hardware session runs this file | Docs/reference/LOCKED_CACHE.md, measuring.md, scripts/chain_compare.py |
 | `lc_v3_ab` | 6 | Issue #38: the locked cache DMA on the libogc v3 build (lc.c's own helpers), LockedCache 0 vs 2 in three games, one boot; the debug self-test line `lcdma:` (hardware) | Docs/reference/LOCKED_CACHE.md |
 | `lc_selftest` | 1 | LC2 of tests/manifest.toml: the locked-cache DMA self-test (`lcdma:`) on devwii or lrwii, LockedCache=3, Ape Escape with the scripted port-1 pad | tests/manifest.toml |
+| `lc_frames` | 2 | LC3 of tests/manifest.toml: a Spyro replay (lc3_spyro.txt, 4 `dump` lines) with LockedCache 0 then 3 in one boot on devwii; every VRAM and TV-picture dump pair must be byte-identical | tests/manifest.toml |
 | `library20` | 17 | every game of the library (games.tsv), 1200 vblanks each, no input: intros and demos (regression and anomaly sweeps) | CONTRIBUTING.md, Docs/plans/GAMES_TO_GET.md, Docs/reference/MEMORY_MAP.md +3 |
 | `loader_fixes` | 26 | Loader fixes G1-G8: unreadable PBP/CBN/CHD refused with the reason, extension case, cue forms (unquoted, tabs, folders, long lines), a 2 GiB track file, long and 9-disc playlists; each game is PadTest in another dress (`scripts/loader_fixtures.py`). Needs a debug (PERF_PROF) build. | Docs/reference/DISC_CHANGE.md |
 | `long_play` | 2 | The user's 10-minute sessions (2026-09-30), one boot: a soak of real play. | Docs/reference/ACHIEVEMENTS.md, Docs/research/ACHIEVEMENTS_NOTES.md, scripts/autoinput/bit15_spyro.txt +3 |

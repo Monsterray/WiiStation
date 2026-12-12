@@ -204,6 +204,12 @@ case "${PROBES:-all}" in
 esac
 DEBUG_NAME=debug LIGHTREC=lightrecWithLog
 [ "${PROBES:-}" = play ] && DEBUG_NAME=play   # the debug Lightrec, with its asserts: a play session should find its bugs (user, 2026-10-19)
+# WS_DEBUG_NAME=NAME (a word): a debug build of its own, build/WiiSXRX_NAME.dol from objects in build/NAME/, so
+# WiiSXRX_debug.dol (the DOL movies are recorded with) stays as it is. `wsx.sh test` builds with tier_<preset>.
+if [ -n "${WS_DEBUG_NAME:-}" ]; then
+	case "$WS_DEBUG_NAME" in *[!A-Za-z0-9_]*|debug|play|release) echo "WS_DEBUG_NAME=$WS_DEBUG_NAME: a word, not debug/play/release"; exit 1 ;; esac
+	DEBUG_NAME=$WS_DEBUG_NAME
+fi
 # Makefile_Wii's names, overridden for the play build so it sits beside WiiSXRX_debug.dol
 DEBUG_DIRS="TARGET=WiiSXRX_${DEBUG_NAME}${OGC_SUFFIX} BUILD=${DEBUG_NAME}${OGC_SUFFIX} LIGHTREC_LIB=$LIGHTREC"
 [ -n "$PROBE_DEFINES" ] && echo "probe gates: $PROBE_DEFINES"

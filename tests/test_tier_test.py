@@ -49,10 +49,23 @@ class Manifest(unittest.TestCase):
         _, tests = tt.load()
         self.assertEqual({t["id"] for t in tt.select(tests, "smoke")}, {"host", "smoke_chain", "boot_smoke"})
         lc = {t["id"] for t in tt.select(tests, "area", "lc")}
-        self.assertEqual(lc, {"lc_identity", "lc_selftest_hw@devwii", "lc_selftest_hw@lrwii", "lc_mask"})
-        smb = tt.select(tests, "area", "smb")
-        self.assertEqual([t["id"] for t in smb], ["smb_gol"])
-        self.assertEqual(smb[0]["judge"], "report")
+        self.assertEqual(lc, {"lc_identity", "lc_selftest_hw@devwii", "lc_selftest_hw@lrwii", "lc_frames_hw", "lc_mask"})
+        smb = {t["id"]: t for t in tt.select(tests, "area", "smb")}
+        self.assertEqual(set(smb), {"smb_cache", "smb_gol"})
+        self.assertEqual(smb["smb_gol"]["judge"], "report")
+        ident = next(t for t in tests if t["id"] == "lc_identity")
+        self.assertEqual(ident["expect_a"], ["^lc: mask=0 "])   # side A really ran with the cache off
+        frames = next(t for t in tests if t["id"] == "lc_frames_hw")
+        self.assertEqual((frames["platform"], frames["same_dumps"], tt.dump_lines(frames["chain"], 1)), ("devwii", [1, 2], 4))
+
+    def test_tier_builds_never_touch_the_standard_dols(self):
+        _, tests = tt.load()
+        for t in tests:
+            if t["platform"] != "host":
+                self.assertEqual(t["build"].split()[0], "debug", t["id"])
+                self.assertNotIn(tt.dol_name(t["build"]), ("debug", "play", "release"))
+        self.assertEqual(tt.dol_name("debug gate"), "tier_gate")
+        self.assertEqual(tt.dol_name("debug"), "tier_light")
 
     def test_problems_are_found(self):
         areas = {"lc": ["src/wii/lc.c"]}
@@ -63,6 +76,16 @@ class Manifest(unittest.TestCase):
             self.assertIn(want, text)
         self.assertEqual(tt.problems(areas, [dict(id="ok", area=["lc"], tiers=["area"], platform="host", cmd="true",
                                                   timeout_s=5)]), [])
+        wii = dict(area=["lc"], tiers=["area"], platform="devwii", build="debug light", timeout_s=5)
+        text = "\n".join(tt.problems(areas, [dict(wii, id="a", build="release", chain="lc_selftest.txt"),
+                                             dict(wii, id="b", chain="lc_selftest.txt", same_dumps=[1, 2]),   # no dump lines
+                                             dict(wii, id="c", chain="lc_frames.txt", same_dumps=[1, 3]),     # no game 3
+                                             dict(wii, id="d", chain="lc_frames.txt", expect_a=["^x"])]))
+        self.assertIn("a: build is a debug build", text)
+        self.assertIn("b: same_dumps", text)
+        self.assertIn("c: same_dumps", text)
+        self.assertIn("d: expect_a is for the first run of an ab pair", text)
+        self.assertEqual(tt.problems(areas, [dict(wii, id="ok", chain="lc_frames.txt", same_dumps=[1, 2])]), [])
 
 
 @unittest.skipUnless(HAVE_TOML, "Python 3.11+ (tomllib) reads tests/manifest.toml")
@@ -78,7 +101,37 @@ class AreaMap(unittest.TestCase):
         self.assertEqual(got["cpu"], ["src/core/gte_divider.c", "src/core/psxmem.c"])
         self.assertEqual(got["menu"], ["src/ui/libgui/Image.cpp"])
         self.assertEqual(got["tools"], ["scripts/wsx.sh"])
-        self.assertNotIn("Docs/testing/CHAINS.md", sum(got.values(), []))
+        self.assertEqual(got["docs"], ["Docs/testing/CHAINS.md"])
+        self.assertEqual(tt.areas_for(["src/core/psxmem.h", "src/core/ppc/ppc.c", "src/wii/fileBrowser/smb2dev.h"], areas),
+                         {"cpu": ["src/core/psxmem.h", "src/core/ppc/ppc.c"], "smb": ["src/wii/fileBrowser/smb2dev.h"]})
+
+    def test_every_tracked_file_has_an_area(self):
+        areas, _ = tt.load()
+        files = tt.git_lines("ls-files")
+        if not files:
+            self.skipTest("not a git checkout")
+        self.assertTrue(any(f.startswith("src/") for f in files) and any(f.startswith("deps/") for f in files))
+        lost = tt.unmapped(files, areas)
+        self.assertEqual(lost, [], "tracked files that map to no area: add them to [area.*].paths in tests/manifest.toml")
+
+    def test_changed_plan(self):
+        areas, tests = tt.load()
+        untested = tt.untested_areas()
+        self.assertIn("docs", untested)
+        picked, extra, lost = tt.changed_plan(["src/wii/lc.c", "Docs/testing/CHAINS.md"], areas, tests, untested)
+        self.assertIn("lc_frames_hw", {t["id"] for t in picked})
+        self.assertEqual(lost, [])
+        self.assertEqual([(e["id"], e["allowed"]) for e in extra], [("area_docs", True)])
+        self.assertEqual(tt.tier_result([dict(status="PASS")] + extra, "area"), "PASS")
+        # a file no area claims: printed and one SKIP that is not allowed, so the tier is INCOMPLETE, never PASS
+        picked, extra, lost = tt.changed_plan(["src/wii/lc.c", "newdir/thing.c"], areas, tests, untested)
+        self.assertEqual(lost, ["newdir/thing.c"])
+        self.assertEqual(extra[-1]["id"], "unmapped")
+        self.assertIn("newdir/thing.c", extra[-1]["reason"])
+        self.assertEqual(tt.tier_result([dict(status="PASS")] + extra, "area"), "INCOMPLETE")
+        # an area with no tests and no `untested`: not allowed either
+        _, extra, _ = tt.changed_plan(["x.c"], {"bare": ["x.c"]}, tests, {})
+        self.assertEqual([(e["id"], e["allowed"]) for e in extra], [("area_bare", False)])
 
     def test_glob(self):
         import re
@@ -137,6 +190,35 @@ class Judge(unittest.TestCase):
         self.assertEqual(tt.judge(t, b, ab=(3, "INCOMPLETE", "ok", a))[0], "NO-RESULTS")
         self.assertEqual(tt.judge(t, b, ab=(0, "SAME", "light build: no vram", a))[0], "NO-RESULTS")
         self.assertEqual(tt.judge(t, b, ab=(0, "SAME", "ok", run_dir("NO-RESULTS")))[0], "NO-RESULTS")
+        ta = dict(t, expect_a=["^lc: mask=0 "])   # side A must show the cache off
+        self.assertEqual(tt.judge(ta, b, ab=(0, "SAME", "ok", run_dir("RAN", "lc: mask=0 | stores=0\n")))[0], "PASS")
+        self.assertEqual(tt.judge(ta, b, ab=(0, "SAME", "ok", run_dir("RAN", "lc: mask=3 | stores=0\n")))[0], "FAIL")
+        st, why = tt.judge(ta, b, ab=(0, "SAME", "ok", a))
+        self.assertEqual((st, why[:6]), ("NO-RESULTS", "run A:"))
+
+    def test_same_dumps(self):
+        t = dict(id="t", chain="lc_frames.txt", same_dumps=[1, 2], expect=["^lc: mask=0 ", "^lc: mask=3 "])
+        log = "lc: mask=0 | x\nlc: mask=3 spu-gauss@0000+2048 | x\n"
+        names = tt.dump_files(1, 4)
+        self.assertEqual(names[:4], ["vram_g01.bin", "xfb_g01.bin", "vram_g01_d02.bin", "xfb_g01_d02.bin"])
+        same = lambda f: f.replace("_g01", "_g02")
+        d = run_dir("RAN", log)   # game 2 wrote what game 1 wrote
+        for g1 in tt.dump_files(1, 4):
+            Path(d, g1).write_bytes(b"picture " + g1.encode().replace(b"_g01", b""))
+            Path(d, same(g1)).write_bytes(b"picture " + g1.encode().replace(b"_g01", b""))
+        self.assertEqual(tt.judge(t, d), ("PASS", "8 dump pairs identical"))
+        Path(d, "xfb_g02_d03.bin").write_bytes(b"picture xfb_d03.biX")
+        st, why = tt.judge(t, d)
+        self.assertEqual(st, "FAIL")
+        self.assertIn("xfb_g01_d03.bin and xfb_g02_d03.bin differ", why)
+        os.remove(os.path.join(d, "xfb_g02_d03.bin"))
+        st, why = tt.judge(t, d)
+        self.assertEqual(st, "NO-RESULTS")
+        self.assertIn("no dump xfb_g02_d03.bin", why)
+        Path(d, "xfb_g02_d03.bin").write_bytes(b"")   # an empty file is no dump either
+        self.assertEqual(tt.judge(t, d)[0], "NO-RESULTS")
+        e = run_dir("RAN", "lc: mask=3 x\n")   # the cache-off side is not in the log
+        self.assertEqual(tt.judge(t, e)[0], "FAIL")
 
 
 class Tier(unittest.TestCase):
