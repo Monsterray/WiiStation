@@ -1,6 +1,6 @@
 /* The overlay's layout, animation and input handling, as portable C.
  * overlay.c feeds it live data (ov_ext) and controller presses each frame
- * and carries out the actions it asks for; tests/overlay_preview feeds it
+ * and carries out the actions it asks for; tests/host/overlay_preview feeds it
  * made-up data and renders frames on the PC. */
 
 #ifndef OV_UI_H
@@ -71,7 +71,9 @@ typedef struct {
 	int ir_sens;          /* 1 to 5 */
 	char auto_off[12];    /* "5 min", "Never" */
 	bool rumble_all;
-	bool searching;       /* Connect remote in progress */
+	bool sideways;        /* Sideways remote: the D-pad turns with the remote */
+	bool gc_rumble;       /* GameCube rumble: the app rumbles GameCube controllers too */
+	bool can_gc_rumble;   /* the app has that setting (cfg.gc_rumble_setting) */
 	bool reconnecting;    /* Reconnect: remotes take players 1-4 in the order they join */
 	bool can_reconnect;   /* libogc 3 only (WPAD_Search) */
 	bool can_leds;        /* remote handles found: LEDs, IR and sensor bar work */
@@ -122,7 +124,9 @@ enum {
 	OVA_SOUND_TEST,       /* arg: remote | 16 for PCM, | 32 for speaker.wav (else ADPCM) */
 	OVA_SYNC_CLOCK,       /* DEV: set the Wii's clock from NTP */
 	OVA_INFO,             /* DEV > Info: a page opened (arg); gather them all */
-	OVA_RECONNECT         /* arg: 1 start, 0 done */
+	OVA_RECONNECT,        /* arg: 1 start, 0 done */
+	OVA_SIDEWAYS,         /* arg: 1 on, 0 off */
+	OVA_GC_RUMBLE         /* arg: 1 on, 0 off */
 };
 
 typedef void (*ov_act_fn)(int action, int arg, void *user);
@@ -134,7 +138,7 @@ typedef struct {
 	int x, y, w, h;
 	int arg;
 	const ov_font *font;
-	char text[48];
+	char text[64];   /* as long as ov_ext.toast, so a toast shows whole */
 } ov_item;
 
 typedef struct {
@@ -179,6 +183,8 @@ bool ov_step(ov_ui *ui, const ov_ext *e, unsigned pressed, ov_act_fn act, void *
 /* Whether the frame ov_step just laid out looks different from the last
  * one drawn (which it then records); false means the screen can stay. */
 bool ov_changed(ov_ui *ui, const ov_ext *e);
+/* Whether DEV is open, whose Log page shows ov_ext.log_text. */
+bool ov_dev_open(const ov_ui *ui);
 /* Draws the laid-out frame over whatever the canvas holds. */
 void ov_draw(const ov_ui *ui, const ov_ext *e, ov_canvas *c);
 

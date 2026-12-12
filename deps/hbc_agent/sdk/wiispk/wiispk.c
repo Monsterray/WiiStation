@@ -53,8 +53,7 @@ extern void *hci_dev;
 // That pattern gives the array; every entry must then be a plausible pointer
 // to a remote that knows its own channel, or nothing is used.
 
-static struct wiimote_t **remotes;
-static bool looked;
+static struct wiimote_t **remotes;   // NULL until found
 
 static bool plausible(const void *p) {
 	uintptr_t a = (uintptr_t) p;
@@ -64,7 +63,9 @@ static bool plausible(const void *p) {
 
 static struct wiimote_t **locate_remotes(void) {
 #ifndef GEKKO
-	return NULL;    // a host build (tests/wiispk_host) has no remotes
+	extern struct wiimote_t **wiispk_host_remotes;   // a host build's fakes (tests/host/wiispk_host)
+
+	return wiispk_host_remotes;
 #else
 	const u32 *op = (const u32 *) WPAD_Rumble;
 	register u32 sda asm("r13");
@@ -91,11 +92,9 @@ static struct wiimote_t **locate_remotes(void) {
 }
 
 struct wiimote_t *wiispk_wiimote(int chan) {
-	if (!looked) {
+	if (!remotes)        // none before WPAD_Init: look again next time
 		remotes = locate_remotes();
-		looked = true;
-	}
-	if (!remotes || chan < 0 || chan > 3 || !remotes[chan])
+	if (!remotes || (unsigned) chan > 3 || !remotes[chan])
 		return NULL;
 	return (remotes[chan]->state & ST_CONNECTED) ? remotes[chan] : NULL;
 }
@@ -154,8 +153,7 @@ static struct {
 	u8 want_volume;
 	const s16 *next;         // to play once ready
 	u32 next_count;
-	u8 next_format;
-	const s16 *pcm;          // playing, read by the timer
+	const s16 *pcm;         // playing, read by the timer
 	u32 count, pos;
 	bool playing;
 	coder co;
@@ -163,8 +161,8 @@ static struct {
 	u8 report[22] ATTRIBUTE_ALIGN(32);
 } spk[4];
 
-static syswd_t timer;
-static bool timer_made, timer_on;
+static syswd_t timer;   // 0 until made
+static bool timer_on;
 static u64 last_tick;
 
 int wiispk_init(void) {
@@ -205,6 +203,7 @@ static void tick(syswd_t alarm, void *arg) {
 	for (chan = 0; chan < 4; ++chan) {
 		struct wiimote_t *wm = remotes ? remotes[chan] : NULL;
 		u8 *r = spk[chan].report;
+		coder before = spk[chan].co;
 		u32 block, n, i, bytes;
 
 		if (!spk[chan].playing)
@@ -240,12 +239,21 @@ static void tick(syswd_t alarm, void *arg) {
 
 				r[2 + i / 2] |= (i & 1) ? nib : nib << 4;
 			}
+			// The speaker decodes whole bytes: an odd block's last low
+			// nibble is decoded too, so encode it (the last sample again).
+			if (n & 1)
+				r[2 + n / 2] |= encode(&spk[chan].co, spk[chan].pcm[spk[chan].pos + n - 1]);
 			bytes = (n + 1) / 2;
 		}
 		r[0] = 0x18;
 		r[1] = (u8) (bytes << 3) | (wm->state & ST_RUMBLE ? 1 : 0);
-		wiiuse_io_write(wm, r, 22);
 		spk[chan].pos += n;
+		if (wiiuse_io_write(wm, r, 22)) {
+			// Not sent (no Bluetooth buffer): the decoder never saw it.
+			spk[chan].co = before;
+			spk[chan].stats.skipped++;
+			continue;
+		}
 		spk[chan].stats.sent++;
 	}
 	last_tick = now;
@@ -267,18 +275,12 @@ static void stream(int chan) {
 	spk[chan].playing = true;
 	spk[chan].next = NULL;
 	_CPU_ISR_Restore(level);
-	if (!timer_made) {
+	if (!timer)
 		SYS_CreateAlarm(&timer);
-		timer_made = true;
-	}
 	if (!timer_on) {
 		timer_on = true;
 		SYS_SetPeriodicAlarm(timer, &period, &period, tick, NULL);
 	}
-}
-
-static void halt(int chan) {
-	spk[chan].playing = false;
 }
 
 // The set-up commercial software sends: power the speaker, mute it, enable
@@ -294,7 +296,7 @@ static void power_up(int chan, u8 format, u8 volume) {
 
 	if (!wm)
 		return;
-	halt(chan);
+	spk[chan].playing = false;
 	_CPU_ISR_Disable(level);
 	// A 5 ms sniff interval (8 slots) lets the link carry 200 reports a
 	// second. lwbt allows sniff mode on every link but never asks for it.
@@ -321,12 +323,11 @@ static void power_up(int chan, u8 format, u8 volume) {
 int wiispk_play(int chan, const s16 *samples, u32 count, int format) {
 	u8 fmt = format == WIISPK_PCM ? WIISPK_PCM : WIISPK_ADPCM;
 
-	if (chan < 0 || chan > 3 || !samples || !count || !wiispk_wiimote(chan))
+	if (!samples || !count || !wiispk_wiimote(chan))   // also a chan outside 0 to 3
 		return -1;
-	halt(chan);
+	spk[chan].playing = false;
 	spk[chan].next = samples;
 	spk[chan].next_count = count;
-	spk[chan].next_format = fmt;
 	if (spk[chan].phase == OFF) {
 		spk[chan].libogc_had_it = WPAD_IsSpeakerEnabled(chan) == WPAD_ERR_NONE;
 		power_up(chan, fmt, spk[chan].want_volume);
@@ -349,7 +350,7 @@ void wiispk_update(void) {
 			continue;
 		wm = wiispk_wiimote(chan);
 		if (!wm || WPAD_Probe(chan, &type) != WPAD_ERR_NONE) {
-			halt(chan);
+			spk[chan].playing = false;
 			spk[chan].phase = OFF;
 			spk[chan].next = NULL;
 			continue;
@@ -375,20 +376,20 @@ void wiispk_update(void) {
 }
 
 void wiispk_stop(int chan) {
-	if (chan < 0 || chan > 3)
+	if ((unsigned) chan > 3)
 		return;
-	halt(chan);
+	spk[chan].playing = false;
 	spk[chan].next = NULL;
 }
 
 bool wiispk_busy(int chan) {
-	if (chan < 0 || chan > 3)
+	if ((unsigned) chan > 3)
 		return false;
 	return spk[chan].playing || spk[chan].next != NULL;
 }
 
 void wiispk_set_volume(int chan, int volume) {
-	if (chan < 0 || chan > 3)
+	if ((unsigned) chan > 3)
 		return;
 	spk[chan].want_volume = volume < 0 ? 0 : volume > 127 ? 127 : volume;
 }
@@ -398,7 +399,7 @@ void wiispk_off(int chan) {
 	u32 level;
 	u8 b;
 
-	if (chan < 0 || chan > 3)
+	if ((unsigned) chan > 3)
 		return;
 	wiispk_stop(chan);
 	if (spk[chan].phase == OFF)
@@ -442,7 +443,7 @@ void wiispk_shutdown(void) {
 }
 
 void wiispk_get_stats(int chan, wiispk_stats *out) {
-	if (chan >= 0 && chan < 4)
+	if ((unsigned) chan <= 3)
 		*out = spk[chan].stats;
 	else
 		memset(out, 0, sizeof(*out));
@@ -459,17 +460,22 @@ typedef int (*reader)(void *ctx, float *dst, int max);   // mono samples, 0 at t
 #define PHASES 32
 
 static s16 *convert(reader read, void *ctx, int in_rate, int out_rate, u32 max_out, u32 *out_count) {
-	double ratio = (double) in_rate / out_rate;
-	float fc = 0.45f * (in_rate < out_rate ? in_rate : out_rate) / in_rate;   // cycles a source sample
-	int half = (int) ceilf(4.f / fc), taps, t, win_cap = 8192 + 4 * half;
-	float *kern, *win;
+	double ratio;
+	float fc, *kern, *win;
+	int half, taps, t, win_cap;
 	s16 *out;
 	long win_start = 0, win_len = 0;
 	bool done = false;
 	u32 i, n = 0, cap = 6000;
 
-	if (in_rate <= 0 || out_rate <= 0)
+	if (in_rate <= 0 || out_rate <= 0) {
+		errno = EINVAL;
 		return NULL;
+	}
+	ratio = (double) in_rate / out_rate;
+	fc = 0.45f * (in_rate < out_rate ? in_rate : out_rate) / in_rate;   // cycles a source sample
+	half = (int) ceilf(4.f / fc);
+	win_cap = 8192 + 4 * half;
 	taps = half * PHASES;
 	kern = malloc((taps + 1) * sizeof(float));
 	win = malloc(win_cap * sizeof(float));
@@ -489,7 +495,9 @@ static s16 *convert(reader read, void *ctx, int in_rate, int out_rate, u32 max_o
 	}
 	for (i = 0; n < max_out; ++i) {
 		double centre = i * ratio;
-		long first = (long) floor(centre) - half + 1, last = (long) floor(centre) + half;
+		long base = (long) centre, first = base - half + 1, last = base + half;
+		// The tap at base + j is |phase - 32 j| table steps from the centre.
+		int phase = (int) ((centre - base) * PHASES + 0.5), idx = phase + (half - 1) * PHASES;
 		float acc = 0;
 		long k;
 
@@ -513,26 +521,28 @@ static s16 *convert(reader read, void *ctx, int in_rate, int out_rate, u32 max_o
 		}
 		if (done && first >= win_start + win_len)
 			break;
-		for (k = first; k <= last; ++k) {
-			int idx = (int) floor(fabs(centre - k) * PHASES + 0.5);
-
-			if (k >= win_start && k < win_start + win_len && idx <= taps)
-				acc += win[k - win_start] * kern[idx];
-		}
+		for (k = first; k <= last; ++k, idx -= PHASES)
+			if (k >= win_start && k < win_start + win_len)
+				acc += win[k - win_start] * kern[idx < 0 ? -idx : idx];
 		if (n == cap) {
 			s16 *more = realloc(out, cap * 2 * sizeof(s16));
 
-			if (!more)
+			if (!more) {
+				free(out);
+				out = NULL;
+				errno = ENOMEM;
 				break;
+			}
 			out = more;
 			cap *= 2;
 		}
-		acc = acc > 32767.f ? 32767.f : acc < -32768.f ? -32768.f : acc;
+		// A NaN (from a float WAV) plays as silence; casting it is undefined.
+		acc = acc != acc ? 0 : acc > 32767.f ? 32767.f : acc < -32768.f ? -32768.f : acc;
 		out[n++] = (s16) acc;
 	}
 	free(kern);
 	free(win);
-	*out_count = n;
+	*out_count = out ? n : 0;
 	return out;
 }
 
@@ -623,8 +633,9 @@ s16 *wiispk_load_wav(const char *path, int max_s, u32 *out_count) {
 	s16 *out = NULL;
 	u32 i, peak = 0;
 
-	if (!w) {
-		errno = ENOMEM;
+	if (max_s <= 0 || !w) {
+		free(w);
+		errno = max_s <= 0 ? EINVAL : ENOMEM;
 		return NULL;
 	}
 	w->f = fopen(path, "rb");
@@ -636,13 +647,15 @@ s16 *wiispk_load_wav(const char *path, int max_s, u32 *out_count) {
 	while (fread(ch, 1, 8, w->f) == 8) {
 		u32 size = le32(ch + 4);
 
+		if (size > 0x7ffffffe)   // fseek takes a long: never seek back
+			goto bad;
 		if (!memcmp(ch, "fmt ", 4)) {
 			u32 take = size < sizeof(fmt) ? size : sizeof(fmt);
 
 			if (take < 16 || fread(fmt, 1, take, w->f) != take)
 				goto bad;
-			if (size > take)
-				fseek(w->f, size - take, SEEK_CUR);
+			if (size + (size & 1) > take)
+				fseek(w->f, size + (size & 1) - take, SEEK_CUR);
 			tag = fmt[0] | fmt[1] << 8;
 			w->channels = fmt[2] | fmt[3] << 8;
 			rate = (int) le32(fmt + 4);
@@ -664,7 +677,11 @@ s16 *wiispk_load_wav(const char *path, int max_s, u32 *out_count) {
 	else if (tag != 1 || (bits != 8 && bits != 16 && bits != 24 && bits != 32))
 		goto bad;
 	w->bytes = bits / 8;
-	out = convert(wav_read, w, rate, WIISPK_ADPCM_RATE, (u32) max_s * WIISPK_ADPCM_RATE, out_count);
+	// At least one frame, and a frame wav_read's buffer holds.
+	if ((u32) (w->channels * w->bytes) > sizeof(w->buf) || w->left < (u32) (w->channels * w->bytes))
+		goto bad;
+	out = convert(wav_read, w, rate, WIISPK_ADPCM_RATE,
+				  (u32) max_s < 0xffffffffu / WIISPK_ADPCM_RATE ? (u32) max_s * WIISPK_ADPCM_RATE : 0xffffffffu, out_count);
 	fclose(w->f);
 	free(w);
 	if (!out)

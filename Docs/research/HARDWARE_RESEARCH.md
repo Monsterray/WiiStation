@@ -45,7 +45,7 @@ What follows from them:
 | Finding | WiiStation |
 |---|---|
 | libogc 3.1.0's LC DMA helpers strip the `0xE0000000` tag / MEM2 bit 28 and misread the queue length | **Not affected.** The pinned libogc2 build (2023-05-05) disassembles correctly: `LCLoadBlocks` keeps 29 address bits (`clrlwi r4,r4,3`), `LCQueueLength` is `(HID2 >> 24) & 15`. |
-| HBC-Reborn 1.10.0 keeps netlog/crash/last-log records at MEM2 `0x91800000-0x91801140`; WiiXplorer reserves the gap | Inside WiiStation's general MEM2 heap, **by design harmless**: the agent writes them only as the app stops (`deps/hbc_agent/sdk/hbc_agent.h`). No change. |
+| HBC-Reborn 1.10.0 keeps netlog/crash/last-log records at MEM2 `0x91800000-0x91801140`; WiiXplorer reserves the gap | Inside WiiStation's general MEM2 heap, **by design harmless**: the agent writes them only as the app stops (`deps/hbc_agent/sdk/hbc_agent/hbc_agent.h`). No change. |
 | Non-blocking IOS sends can report bytes as sent that were not (hbc-reborn: 2048 reported, 2040 queued, near 4 KiB) | The share sends only ~100-byte SMB requests on a non-blocking socket (`deps/libsmb2/lib/compat.c`), far from a full send buffer. **Revisit if WiiStation ever writes bulk data to the share** (e.g. memory cards): send blocking, or poll `SO_SNDLOWAT` capacity first, as WiiXplorer does. |
 | 16 KiB IOS receive calls (+30% plain TCP) | Done in 5.8.0. |
 | Hot data in MEM1, sequential walks, dcbz for fills | Done (`Docs/reference/MEMORY_MAP.md`; fills with dcbz 3-4x, VRAM transfers as words). |

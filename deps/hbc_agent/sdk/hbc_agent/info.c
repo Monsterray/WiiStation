@@ -49,10 +49,6 @@ static void row(ov_page *pg, const char *label, const char *fmt, ...) {
 	va_end(ap);
 }
 
-static bool ahbprot(void) {
-	return read32(0x0d800064) == 0xffffffff;
-}
-
 // A whole NAND file into a 32-byte aligned buffer; its length, or < 0.
 static s32 nand_read(const char *path, void *buf, u32 size) {
 	s32 fd = ISFS_Open(path, ISFS_OPEN_READ), n;
@@ -115,8 +111,18 @@ static void system_page(ov_page *pg) {
 	char model[24] = "", code[8] = "", serno[16] = "";
 	u32 id = 0, boot2 = 0, size = 0, pvr = mfpvr();
 	s32 lang = CONF_GetLanguage(), region = CONF_GetRegion();
-	bool wiiu = ahbprot() && (read32(0x0d8005a0) >> 16) == 0xcafe;
+	bool menu_read = false;
+	u16 menu = 0;
 
+	if (ES_GetStoredTMDSize(0x0000000100000002ULL, &size) >= 0 && size >= 0x1e0 && size < 0x4000) {
+		u8 *tmd = memalign(32, (size + 31) & ~31);
+
+		if (tmd && ES_GetStoredTMD(0x0000000100000002ULL, (signed_blob *) tmd, size) >= 0) {
+			menu = tmd[0x1dc] << 8 | tmd[0x1dd];
+			menu_read = true;
+		}
+		free(tmd);
+	}
 	if (nand_read("/title/00000001/00000002/data/setting.txt", buf, 256) == 256) {
 		u32 key = 0x73b5dbfa, i;
 
@@ -129,7 +135,8 @@ static void system_page(ov_page *pg) {
 		setting((char *) buf, "CODE", code, sizeof(code));
 		setting((char *) buf, "SERNO", serno, sizeof(serno));
 	}
-	if (wiiu)
+	// Without AHBPROT agent_vwii() is false: the vWii Menu's version names it.
+	if (agent_console_vwii(agent_vwii(), menu))
 		row(pg, "Console", "Wii U, in Wii mode%s%s", model[0] ? " " : "", model);
 	else
 		row(pg, "Console", "Wii %s", model[0] ? model : "(model unknown)");
@@ -138,20 +145,14 @@ static void system_page(ov_page *pg) {
 		row(pg, "Serial", "%s%s", code, serno);
 	if (ES_GetDeviceID(&id) >= 0)
 		row(pg, "Console ID", "%u (%08x)", (unsigned) id, (unsigned) id);
-	if (ES_GetStoredTMDSize(0x0000000100000002ULL, &size) >= 0 && size >= 0x1e0 && size < 0x4000) {
-		u8 *tmd = memalign(32, (size + 31) & ~31);
+	if (menu_read) {
+		const char *name = menu_name(menu);
 
-		if (tmd && ES_GetStoredTMD(0x0000000100000002ULL, (signed_blob *) tmd, size) >= 0) {
-			u16 v = tmd[0x1dc] << 8 | tmd[0x1dd];
-			const char *name = menu_name(v);
-
-			row(pg, "Wii Menu", "%s%sv%u%s", name ? name : "", name ? " (" : "", v,
-				name ? ")" : "");
-		}
-		free(tmd);
+		row(pg, "Wii Menu", "%s%sv%u%s", name ? name : "", name ? " (" : "", menu,
+			name ? ")" : "");
 	}
 	row(pg, "IOS", "IOS%d v%d, AHBPROT %s", IOS_GetVersion(), IOS_GetRevision(),
-		ahbprot() ? "open" : "closed");
+		agent_ahbprot_open() ? "open" : "closed");
 	if (ES_GetBoot2Version(&boot2) >= 0)
 		row(pg, "boot2", "v%u", (unsigned) boot2);
 	row(pg, "CPU", "%s, %u MHz (PVR %08x)",
@@ -465,10 +466,10 @@ bool agent_info_gather(void *out, const struct _gx_rmodeobj *rmode, u32 mask) {
 
 // HBCH: the same as JSON, {"System":{"Console":"...",...},...}; mask is
 // the pages (bit per OV_INFO_*), 0 for all.
-s32 agent_info_json(char *buf, size_t size, u32 mask) {
+s32 agent_info_json(char *buf, int size, u32 mask) {
 	static const char *names[OV_INFO_PAGES] = { "System", "Video", "Storage", "USB", "Network" };
 	ov_page *pages = malloc(OV_INFO_PAGES * sizeof(*pages));
-	s32 n = 0;
+	int n = 0, lim = size - AGENT_JSON_TAIL, mark = 0;
 	int p, i;
 
 	if (!pages)
@@ -479,11 +480,11 @@ s32 agent_info_json(char *buf, size_t size, u32 mask) {
 		free(pages);
 		return -EBUSY;
 	}
-	n += snprintf(buf + n, size - n, "{");
+	agent_jcat(buf, &n, lim, "{");
 	for (p = 0; p < OV_INFO_PAGES; ++p) {
 		if (!(mask & (1 << p)))
 			continue;
-		n += snprintf(buf + n, size - n, "%s\"%s\":{", buf[n - 1] == '{' ? "" : ",", names[p]);
+		agent_jcat(buf, &n, lim, "%s\"%s\":{", mark ? "," : "", names[p]);
 		for (i = 0; i < pages[p].count; ++i) {
 			char v[sizeof(pages[p].row[i].value)];
 			const char *s = pages[p].row[i].value;
@@ -493,12 +494,12 @@ s32 agent_info_json(char *buf, size_t size, u32 mask) {
 			for (; *s && j + 1 < (int) sizeof(v); ++s)
 				v[j++] = *s == '"' ? '\'' : *s == '\\' ? '/' : (u8) *s < 0x20 ? ' ' : *s;
 			v[j] = 0;
-			n += snprintf(buf + n, size - n, "%s\"%s\":\"%s\"", i ? "," : "",
-						  pages[p].row[i].label, v);
+			agent_jcat(buf, &n, lim, "%s\"%s\":\"%s\"", i ? "," : "", pages[p].row[i].label, v);
 		}
-		n += snprintf(buf + n, size - n, "}");
+		agent_jcat(buf, &n, lim, "}");
+		agent_json_mark(n, size, &mark);   // after a whole page
 	}
-	n += snprintf(buf + n, size - n, "}");
+	agent_jcat(buf, &n, lim, "}");
 	free(pages);
-	return n < (s32) size ? n : (s32) size - 1;
+	return agent_json_end(buf, n, size, mark);
 }

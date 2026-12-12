@@ -32,7 +32,7 @@
 #include "ws_paths.h"   /* WS_DEBUGLOGS */
 #include "ws_file.h"    /* ws_mkdirs */
 #define HBC_AGENT_LAYOUT_ONLY
-#include "../../deps/hbc_agent/sdk/hbc_agent.h"
+#include "../../deps/hbc_agent/sdk/hbc_agent/hbc_agent.h"
 
 #define PLAY_DIR        WS_DEBUGLOGS
 #define TEXT_CAP        (4u << 20)

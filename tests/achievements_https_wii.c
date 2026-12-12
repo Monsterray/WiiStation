@@ -12,7 +12,7 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
-#include "../deps/hbc_agent/sdk/hbc_agent.h"
+#include "../deps/hbc_agent/sdk/hbc_agent/hbc_agent.h"
 #ifdef ACHIEVEMENTS_NV_PROBE
 #include "achievement_seed.h"
 #include "achievement_clock.h"

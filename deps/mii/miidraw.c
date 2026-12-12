@@ -93,34 +93,47 @@ int mii_res_attach(mii_res *res, const void *data, size_t size) {
 	return MII_OK;
 }
 
-int mii_res_load(mii_res *res, const char *path) {
+int mii_art_read(const char *path, void **data, size_t *size) {
 	FILE *f;
-	long size;
+	long n;
+
+	if (!path || !data || !size)
+		return MII_E_ARG;
+	*data = NULL;
+	*size = 0;
+	f = mii_art_fopen(path);
+	if (!f)
+		return errno == ENOENT || errno == ENOTDIR ? MII_E_NO_FILE : MII_E_IO;
+	if (fseek(f, 0, SEEK_END) || (n = ftell(f)) <= 0 || n > 0x1000000 || fseek(f, 0, SEEK_SET)) {
+		fclose(f);
+		return MII_E_FORMAT;
+	}
+	*data = malloc(n);
+	if (!*data) {
+		fclose(f);
+		return MII_E_MEM;
+	}
+	if (fread(*data, 1, n, f) != (size_t) n) {
+		fclose(f);
+		free(*data);
+		*data = NULL;
+		return MII_E_IO;
+	}
+	fclose(f);
+	*size = (size_t) n;
+	return MII_OK;
+}
+
+int mii_res_load(mii_res *res, const char *path) {
 	void *buf;
+	size_t size;
 	int r;
 
 	if (!res)
 		return MII_E_ARG;
 	memset(res, 0, sizeof(*res));
-	f = fopen(path ? path : MII_RES_PATH, "rb");
-	if (!f)
-		return errno == ENOENT || errno == ENOTDIR ? MII_E_NO_FILE : MII_E_IO;
-	if (fseek(f, 0, SEEK_END) || (size = ftell(f)) <= 0 || size > 0x1000000 ||
-			fseek(f, 0, SEEK_SET)) {
-		fclose(f);
-		return MII_E_FORMAT;
-	}
-	buf = malloc(size);
-	if (!buf) {
-		fclose(f);
-		return MII_E_MEM;
-	}
-	if (fread(buf, 1, size, f) != (size_t) size) {
-		fclose(f);
-		free(buf);
-		return MII_E_IO;
-	}
-	fclose(f);
+	if ((r = mii_art_read(path ? path : MII_RES_PATH, &buf, &size)) < 0)
+		return r;
 	r = mii_res_attach(res, buf, size);
 	if (r < 0) {
 		free(buf);
@@ -155,44 +168,78 @@ static int res_file(const mii_res *res, int arc, int idx, const uint8_t **p, uin
 static uint8_t x5(unsigned v) { return (uint8_t) (v << 3 | v >> 2); }
 static uint8_t x3(unsigned v) { return (uint8_t) (v << 5 | v << 2 | v >> 1); }
 
-/* An RFL texture (a BTI-like 0x20-byte header) as linear RGBA. Formats RFL
- * uses: I4, I8, IA4, IA8, RGB5A3. */
-static int tex_decode(const uint8_t *f, uint32_t len, mii_tex *out) {
-	int fmt, w, h, bw, bh, bits, bx, by, k;
-	uint32_t at, image, need;
-	const uint8_t *d;
+/* GX's texture formats RFL uses (GX_TF_I4, I8, IA4, IA8, RGB5A3: 0 to 3
+ * and 5, RFL_Res.dat's own numbers too): each tile's texels across and
+ * down and its bits a texel; 0 a format RFL does not use. */
+static const uint8_t tile_w[6] = { 8, 8, 8, 4, 0, 4 }, tile_h[6] = { 8, 4, 4, 4, 0, 4 };
+static const uint8_t tex_bits[6] = { 4, 8, 8, 16, 0, 16 };
+enum { TF_RGB5A3 = 5 };
+
+/* One level's bytes in a format: whole tiles. */
+static uint32_t level_bytes(int fmt, int w, int h) {
+	return (uint32_t) ((w + tile_w[fmt] - 1) / tile_w[fmt]) * ((h + tile_h[fmt] - 1) / tile_h[fmt]) *
+		   (tile_w[fmt] * tile_h[fmt] * tex_bits[fmt] / 8);
+}
+
+/* A level's side: halved per level, at least 1. */
+static int level_side(int side, int l) {
+	return side >> l ? side >> l : 1;
+}
+
+uint32_t mii_tex_size(const mii_tex *t) {
+	uint32_t n = 0;
+	int l;
+
+	if (t->fmt < 0 || t->fmt > 5 || !tex_bits[t->fmt])
+		return 0;
+	for (l = 0; l < (t->levels > 0 ? t->levels : 1); ++l)
+		n += level_bytes(t->fmt, level_side(t->w, l), level_side(t->h, l));
+	return n;
+}
+
+/* An RFL texture's 0x20-byte header (BTI-like), checked: its format, size,
+ * wrap (RFLiInitTexRes: bytes 0, 2-5, 6 and 7) and where its image is. */
+static int tex_head(const uint8_t *f, uint32_t len, mii_tex *out, uint32_t *image) {
+	int fmt;
 
 	memset(out, 0, sizeof(*out));
-	if (len < 0x20)
+	if (len < 0x20 || f[0] > 5 || !tex_bits[f[0]])
 		return MII_E_FORMAT;
-	fmt = f[0];
-	w = be16(f + 2);
-	h = be16(f + 4);
-	image = be32(f + 0x1C);
-	switch (fmt) {
-	case 0: bw = 8; bh = 8; bits = 4; break;
-	case 1: bw = 8; bh = 4; bits = 8; break;
-	case 2: bw = 8; bh = 4; bits = 8; break;
-	case 3: bw = 4; bh = 4; bits = 16; break;
-	case 5: bw = 4; bh = 4; bits = 16; break;
-	default: return MII_E_FORMAT;
-	}
-	if (w <= 0 || h <= 0 || w > 1024 || h > 1024)
+	out->fmt = fmt = f[0];
+	out->levels = 1;
+	out->w = be16(f + 2);
+	out->h = be16(f + 4);
+	*image = be32(f + 0x1C);
+	if (out->w <= 0 || out->h <= 0 || out->w > 1024 || out->h > 1024 || *image > len ||
+			level_bytes(fmt, out->w, out->h) > len - *image)
 		return MII_E_FORMAT;
-	need = (uint32_t) ((w + bw - 1) / bw) * ((h + bh - 1) / bh) * (bw * bh * bits / 8);
-	if (image > len || need > len - image)
-		return MII_E_FORMAT;
-	out->rgba = calloc((size_t) w * h, 4);
-	if (!out->rgba)
-		return MII_E_MEM;
-	out->w = w;
-	out->h = h;
-	/* The shape textures' own wrap (RFLiInitTexRes): the glasses are one lens
-	 * mirrored across, the face and nose line mirrored too. The face parts
-	 * RFL clamps (RFLiInitRFLTexture), and composite() never reads past an
+	/* The shape textures' own wrap: the glasses are one lens mirrored
+	 * across, the face and nose line mirrored too. The face parts RFL
+	 * clamps (RFLiInitRFLTexture), and composite() never reads past an
 	 * edge. */
 	out->wrap_s = f[6] <= 2 ? f[6] : 0;
 	out->wrap_t = f[7] <= 2 ? f[7] : 0;
+	return MII_OK;
+}
+
+/* An RFL texture as linear RGBA. */
+static int tex_decode(const uint8_t *f, uint32_t len, mii_tex *out) {
+	int fmt, w, h, bw, bh, bits, bx, by, k;
+	uint32_t at, image;
+	const uint8_t *d;
+	int r = tex_head(f, len, out, &image);
+
+	if (r < 0)
+		return r;
+	fmt = out->fmt;
+	w = out->w;
+	h = out->h;
+	bw = tile_w[fmt];
+	bh = tile_h[fmt];
+	bits = tex_bits[fmt];
+	out->rgba = calloc((size_t) w * h, 4);
+	if (!out->rgba)
+		return MII_E_MEM;
 	d = f + image;
 	at = 0;
 	for (by = 0; by < h; by += bh)
@@ -382,30 +429,72 @@ static void tex_free(mii_tex *t) {
 	memset(t, 0, sizeof(*t));
 }
 
-uint32_t mii_tex_rgb5a3_size(int w, int h) {
-	return (uint32_t) ((w + 3) / 4) * ((h + 3) / 4) * 32;
+uint32_t mii_tex_rgb5a3_size(int w, int h, int levels) {
+	mii_tex t;
+
+	memset(&t, 0, sizeof(t));
+	t.w = w;
+	t.h = h;
+	t.fmt = TF_RGB5A3;
+	t.levels = levels;
+	return mii_tex_size(&t);
+}
+
+/* The RGBA bytes of all of t's levels. */
+static size_t rgba_bytes(const mii_tex *t) {
+	size_t n = 0;
+	int l;
+
+	for (l = 0; l < (t->levels > 0 ? t->levels : 1); ++l)
+		n += (size_t) level_side(t->w, l) * level_side(t->h, l) * 4;
+	return n;
+}
+
+/* A face's levels, as RFL makes them (RFLiMakeTexture, RFL_Model.c's
+ * max_lod): each half the last, down to 32 px; 32 px has none smaller. */
+static int mask_levels(int size) {
+	int n = 1;
+
+	while ((size >>= 1) >= 32)
+		++n;
+	return n;
+}
+
+/* A channel as the GPU's face copy gives it (gpu_face, RFLiCapture): kept
+ * in the EFB's 6 bits (RGBA6), widened back to 8, then the copy's top
+ * `bits` (Dolphin's EFB copy encoder: floor(v * 2^bits / 256)). Rounding
+ * to nearest instead put a CPU face a step off the GPU's at many edges,
+ * up to 110 of 255 in a 3-bit alpha (2.5.0). */
+static int efb_bits(int v, int bits) {
+	int v6 = v >> 2;
+
+	return (v6 << 2 | v6 >> 4) >> (8 - bits);
 }
 
 void mii_tex_rgb5a3(const mii_tex *t, uint8_t *out) {
-	int tw = (t->w + 3) / 4, th = (t->h + 3) / 4, tx, ty, k;
+	const uint8_t *rgba = t->rgba;
+	int l;
 
-	for (ty = 0; ty < th; ++ty)
-		for (tx = 0; tx < tw; ++tx, out += 32)
-			for (k = 0; k < 16; ++k) {
-				int x = tx * 4 + k % 4, y = ty * 4 + k / 4;
-				const uint8_t *p = x < t->w && y < t->h ? t->rgba + 4 * (y * t->w + x) : (const uint8_t *) "\0\0\0\0";
-				int a = (p[3] * 7 + 127) / 255;
-				uint16_t v;
+	for (l = 0; l < (t->levels > 0 ? t->levels : 1); ++l) {
+		int w = level_side(t->w, l), h = level_side(t->h, l), tw = (w + 3) / 4, th = (h + 3) / 4, tx, ty, k;
 
-				if (a == 7)   /* opaque: 5 bits a colour */
-					v = (uint16_t) (0x8000 | (p[0] * 31 + 127) / 255 << 10 | (p[1] * 31 + 127) / 255 << 5 |
-									(p[2] * 31 + 127) / 255);
-				else
-					v = (uint16_t) (a << 12 | (p[0] * 15 + 127) / 255 << 8 | (p[1] * 15 + 127) / 255 << 4 |
-									(p[2] * 15 + 127) / 255);
-				out[2 * k] = (uint8_t) (v >> 8);
-				out[2 * k + 1] = (uint8_t) v;
-			}
+		for (ty = 0; ty < th; ++ty)
+			for (tx = 0; tx < tw; ++tx, out += 32)
+				for (k = 0; k < 16; ++k) {
+					int x = tx * 4 + k % 4, y = ty * 4 + k / 4;
+					const uint8_t *p = x < w && y < h ? rgba + 4 * (y * w + x) : (const uint8_t *) "\0\0\0\0";
+					int a = efb_bits(p[3], 3);
+					uint16_t v;
+
+					if (a == 7)   /* opaque: 5 bits a colour */
+						v = (uint16_t) (0x8000 | efb_bits(p[0], 5) << 10 | efb_bits(p[1], 5) << 5 | efb_bits(p[2], 5));
+					else
+						v = (uint16_t) (a << 12 | efb_bits(p[0], 4) << 8 | efb_bits(p[1], 4) << 4 | efb_bits(p[2], 4));
+					out[2 * k] = (uint8_t) (v >> 8);
+					out[2 * k + 1] = (uint8_t) v;
+				}
+		rgba += (size_t) w * h * 4;
+	}
 }
 
 static int res_tex(const mii_res *res, int arc, int idx, mii_tex *out) {
@@ -414,6 +503,30 @@ static int res_tex(const mii_res *res, int arc, int idx, mii_tex *out) {
 	int r = res_file(res, arc, idx, &p, &len);
 
 	return r < 0 ? r : tex_decode(p, len, out);
+}
+
+/* A shape's texture (face, cap, nose line, glasses) as RFL keeps it
+ * (RFLiInitTexRes): on the Wii its image in RFL_Res.dat's own format,
+ * copied 32-byte aligned, filtered bilinear, no smaller levels; on a PC
+ * decoded. Not coloured: TEV colours it as it is drawn (part_state). */
+static int shape_tex(const mii_res *res, int arc, int idx, mii_tex *out) {
+#ifndef MII_NO_OGC
+	const uint8_t *f;
+	uint32_t len, image, size;
+	int r = res_file(res, arc, idx, &f, &len);
+
+	if (r < 0 || (r = tex_head(f, len, out, &image)) < 0)
+		return r;
+	size = mii_tex_size(out);   /* whole tiles of 32 bytes */
+	out->gx = memalign(32, size);
+	if (!out->gx)
+		return MII_E_MEM;
+	memcpy(out->gx, f + image, size);
+	DCFlushRange(out->gx, size);
+	return MII_OK;
+#else
+	return res_tex(res, arc, idx, out);
+#endif
 }
 
 /* Bilinear, clamped at the edges, in [0,1] texture space; out in 0..1. */
@@ -481,19 +594,6 @@ static const uint8_t brow_rot_offset[24] = {
 
 static uint32_t rgba(const uint8_t c[3]) {
 	return (uint32_t) c[0] << 24 | (uint32_t) c[1] << 16 | (uint32_t) c[2] << 8 | 0xFF;
-}
-
-/* A colour as RGB5A3 keeps an opaque one: 5 bits a channel. The skin's
- * plain parts (forehead, nose) take it so, the same as the face texture
- * beside them: at full precision the darkest skin, (82, 46, 28), stood
- * redder than the face's (82, 49, 24). */
-static uint32_t rgba_as5(const uint8_t c[3]) {
-	uint8_t q[3];
-	int k;
-
-	for (k = 0; k < 3; ++k)
-		q[k] = x5((unsigned) (c[k] * 31 + 127) / 255);
-	return rgba(q);
 }
 
 static int pick(int v, int n) {
@@ -570,7 +670,14 @@ static void color3(float out[3], const uint8_t c[3]) {
 /* One part composited "over" what is already there, in a float RGBA buffer.
  * The quad: corners from (xo, -0.5) to (xo + 1, 0.5), scaled by w and h,
  * turned by angle, scaled by RFL's 0.8896 and 0.9277 (TRANS_X_BASE,
- * _Y_BASE), moved to (x, y), y down (RFLiDrawQuad). */
+ * _Y_BASE), moved to (x, y), y down (RFLiDrawQuad).
+ * Each pixel is sampled 1/32 px right of and below its centre: nearer where
+ * the Wii's GPU samples. Measured on a Wii against its GPU faces (3 Miis,
+ * every expression and level, 32 to 256 px; README, "Many Miis"), it halves
+ * the mean difference and cuts the largest from 110 to 73 of 255 at every
+ * size; at the centre a thin eyebrow at 32 px came out partly see-through
+ * where the GPU draws it opaque. */
+#define SAMPLE_AT (0.5f + 1 / 32.0f)
 static void composite(float *buf, int size, const face_part *p) {
 	static const float tx = 0.88961464f, ty = 0.9276675f;
 	float a = p->angle * (float) M_PI / 180.0f, ca = cosf(a), sa = sinf(a);
@@ -592,7 +699,7 @@ static void composite(float *buf, int size, const face_part *p) {
 	}
 	for (py = (int) floorf(miny) < 0 ? 0 : (int) floorf(miny); py <= maxy && py < size; ++py)
 		for (px = (int) floorf(minx) < 0 ? 0 : (int) floorf(minx); px <= maxx && px < size; ++px) {
-			float dx = (px + 0.5f - p->x) / tx, dy = (py + 0.5f - p->y) / ty;
+			float dx = (px + SAMPLE_AT - p->x) / tx, dy = (py + SAMPLE_AT - p->y) / ty;
 			float lx = dx * ca + dy * sa, ly = -dx * sa + dy * ca;
 			float u = lx / p->w, v = ly / p->h, s, t, c[4], col[3], al, *o;
 
@@ -710,14 +817,19 @@ static int face_layout(const mii *m, int e, int size, face_part *p, const mii_te
 
 /* The mask texture for one expression on the CPU (RFLiSetFaceParts,
  * RFLiCapture). RFL draws front to back (mustache, mouth, eyebrows, eyes,
- * mole) with the destination alpha as coverage; this composites the same
- * parts back to front, which comes to the same. */
+ * mole) with the destination alpha as coverage, colour in one pass and
+ * alpha in a second, which leaves the colour straight (not times alpha);
+ * this composites the same parts back to front and divides the colour by
+ * the coverage, which comes to the same but where two soft edges cross.
+ * Each smaller level is drawn afresh at its own size, as RFL makes them
+ * (RFLiMakeTexture), not filtered down; their RGBA follows level 0's. */
 static int make_mask(const mii_res *res, const mii *m, int e, int size, mii_tex *out) {
 	expr_face f = expression(m, e);
 	float *buf;
+	uint8_t *o;
 	mii_tex eye, brow, mouth, mustache, mole;
 	face_part p[8];
-	int n, i, r;
+	int n, i, r, l, s = size;
 
 	memset(out, 0, sizeof(*out));
 	memset(&eye, 0, sizeof(eye));
@@ -731,21 +843,29 @@ static int make_mask(const mii_res *res, const mii *m, int e, int size, mii_tex 
 			(m->mustache && (r = res_tex(res, A_MUSTACHE, m->mustache, &mustache)) < 0) ||
 			(m->mole && (r = res_tex(res, A_MOLE, m->mole, &mole)) < 0))
 		goto done;
-	buf = calloc((size_t) size * size, 4 * sizeof(float));
-	out->rgba = malloc((size_t) size * size * 4);
+	out->w = out->h = size;
+	out->fmt = TF_RGB5A3;   /* as the Wii keeps it (tex_upload) */
+	out->levels = mask_levels(size);
+	buf = malloc((size_t) size * size * 4 * sizeof(float));
+	out->rgba = malloc(rgba_bytes(out));
 	if (!buf || !out->rgba) {
 		free(buf);
 		r = MII_E_MEM;
 		goto done;
 	}
-	out->w = out->h = size;
-	n = face_layout(m, e, size, p, &eye, &brow, &mouth, &mustache, &mole);
-	for (i = 0; i < n; ++i)
-		composite(buf, size, &p[i]);
-	for (i = 0; i < size * size * 4; ++i) {
-		float v = buf[i] * 255.0f + 0.5f;
+	for (l = 0, o = out->rgba; l < out->levels; ++l, o += (size_t) s * s * 4) {
+		s = size >> l;
+		memset(buf, 0, (size_t) s * s * 4 * sizeof(float));
+		n = face_layout(m, e, s, p, &eye, &brow, &mouth, &mustache, &mole);
+		for (i = 0; i < n; ++i)
+			composite(buf, s, &p[i]);
+		for (i = 0; i < s * s * 4; ++i) {
+			/* Straight colour, as RFL's capture leaves it and the face's
+			 * SRCALPHA blend reads it: the "over" sum divided by its coverage. */
+			float a = buf[i | 3], v = ((i & 3) == 3 || a <= 0 ? buf[i] : buf[i] / a) * 255.0f + 0.5f;
 
-		out->rgba[i] = (uint8_t) (v > 255 ? 255 : v < 0 ? 0 : v);
+			o[i] = (uint8_t) (v > 255 ? 255 : v < 0 ? 0 : v);
+		}
 	}
 	free(buf);
 	r = MII_OK;
@@ -1078,43 +1198,6 @@ static int make_body(mii_model *model) {
 
 /* ---- A Mii, built ------------------------------------------------------------ */
 
-/* Bakes the parts RFL colours with TEV tricks into plain RGBA: the face
- * (skin under make-up, swap table R A B G: out = skin (1 - g) + (r, a, b) g),
- * the cap (favourite colour (1 + i) / 2), the nose line (black, alpha i) and
- * the glasses (their colour times i, alpha a). */
-static void bake(mii_tex *t, int kind, const uint8_t c[3]) {
-	int i;
-
-	for (i = 0; i < t->w * t->h; ++i) {
-		uint8_t *p = t->rgba + 4 * i, r = p[0], g = p[1], b = p[2], a = p[3];
-		int k;
-
-		switch (kind) {
-		case MII_TEX_FACE: {
-			uint8_t src[3] = { r, a, b };
-
-			for (k = 0; k < 3; ++k)
-				p[k] = (uint8_t) ((c[k] * (255 - g) + src[k] * g) / 255);
-			p[3] = 255;
-			break;
-		}
-		case MII_TEX_CAP:
-			for (k = 0; k < 3; ++k)
-				p[k] = (uint8_t) (c[k] * (255 + r) / 510);
-			p[3] = 255;
-			break;
-		case MII_TEX_NOSELINE:
-			p[0] = p[1] = p[2] = 0;
-			p[3] = r;
-			break;
-		default:
-			for (k = 0; k < 3; ++k)
-				p[k] = (uint8_t) (c[k] * r / 255);
-			break;
-		}
-	}
-}
-
 /* The fraction bits that fit the largest magnitude in a signed 16 bits. */
 static int frac_for(float most) {
 	int f = 14;
@@ -1137,8 +1220,7 @@ static int pack_mesh(mii_mesh *mesh) {
 	int n = mesh->count, cap = 64, i, k, nv = 0, *slot, *first;
 	float pmost = 0, smost = 0;
 	uint32_t at;
-	int16_t *pos, *st;
-	int8_t *nrm;
+	int16_t *pos, *st, *nrm;
 
 	if (!n)
 		return MII_OK;
@@ -1188,7 +1270,7 @@ static int pack_mesh(mii_mesh *mesh) {
 	mesh->pos_frac = frac_for(pmost);
 	mesh->st_frac = frac_for(smost);
 	mesh->pack_nrm = ((uint32_t) nv * 6 + 31) & ~31u;
-	mesh->pack_st = mesh->pack_nrm + (((uint32_t) nv * 3 + 31) & ~31u);
+	mesh->pack_st = mesh->pack_nrm + (((uint32_t) nv * 6 + 31) & ~31u);
 	at = mesh->pack_st + (((uint32_t) nv * 4 + 31) & ~31u);
 #ifndef MII_NO_OGC
 	mesh->pack = memalign(32, at);
@@ -1201,16 +1283,14 @@ static int pack_mesh(mii_mesh *mesh) {
 	}
 	memset(mesh->pack, 0, at);
 	pos = (int16_t *) mesh->pack;
-	nrm = (int8_t *) (mesh->pack + mesh->pack_nrm);
+	nrm = (int16_t *) (mesh->pack + mesh->pack_nrm);
 	st = (int16_t *) (mesh->pack + mesh->pack_st);
 	for (i = 0; i < nv; ++i) {
 		const float *v = mesh->v + 8 * first[i];
 
 		for (k = 0; k < 3; ++k) {
-			float c = v[3 + k] * 64;
-
 			pos[3 * i + k] = fixed16(v[k], mesh->pos_frac);
-			nrm[3 * i + k] = (int8_t) (c > 127 ? 127 : c < -128 ? -128 : (c < 0 ? c - 0.5f : c + 0.5f));
+			nrm[3 * i + k] = fixed16(v[3 + k], 14);   /* RFL's: s16, 14 fraction bits */
 		}
 		st[2 * i] = fixed16(v[6], mesh->st_frac);
 		st[2 * i + 1] = fixed16(v[7], mesh->st_frac);
@@ -1440,7 +1520,7 @@ static double tex_shift(const int *t, int ntri, const uint8_t *dead, const int *
 static int simplify(const mii_mesh *m, int textured, const uint16_t *in, int ntri, double tol, uint16_t *out) {
 	int nv = m->nverts, i, j, e, alive = ntri, tries = 0;
 	const int16_t *pp = (const int16_t *) m->pack, *st = (const int16_t *) (m->pack + m->pack_st);
-	const int8_t *nr = (const int8_t *) (m->pack + m->pack_nrm);
+	const int16_t *nr = (const int16_t *) (m->pack + m->pack_nrm);
 	float *pos = malloc(sizeof(float) * 3 * nv), *uv = malloc(sizeof(float) * 2 * nv);
 	int *node = malloc(sizeof(int) * nv), *t = malloc(sizeof(int) * 3 * ntri);
 	/* Each node's vertices, and (each step) its live corners: vfirst and
@@ -1628,8 +1708,11 @@ static int simplify(const mii_mesh *m, int textured, const uint16_t *in, int ntr
 					int y = vlist[x], k;
 					float du = uv[2 * y] - uv[2 * c], dv = uv[2 * y + 1] - uv[2 * c + 1], dn = 0;
 
-					for (k = 0; k < 3; ++k)
-						dn += (float) (nr[3 * y + k] - nr[3 * c + k]) * (nr[3 * y + k] - nr[3 * c + k]) / 4096;
+					for (k = 0; k < 3; ++k) {
+						float d = (float) (nr[3 * y + k] - nr[3 * c + k]) / 16384;
+
+						dn += d * d;
+					}
 					if (du * du + dv * dv + 0.1f * dn < bd) {
 						bd = du * du + dv * dv + 0.1f * dn;
 						r = y;
@@ -1791,12 +1874,15 @@ static int mesh_list(mii_mesh *mesh) {
 	return MII_OK;
 }
 
-/* Linear RGBA to GX's RGB5A3, as RFL keeps its faces: half of RGBA8. */
+/* A face the CPU composited, linear RGBA, to GX's RGB5A3, as RFL keeps
+ * its faces: half of RGBA8. */
 static int tex_upload(mii_tex *t) {
-	uint32_t size = mii_tex_rgb5a3_size(t->w, t->h);
+	uint32_t size;
 
 	if (!t->rgba)
 		return MII_OK;
+	t->fmt = TF_RGB5A3;
+	size = mii_tex_size(t);
 	t->gx = memalign(32, size);
 	if (!t->gx)
 		return MII_E_MEM;
@@ -1807,9 +1893,14 @@ static int tex_upload(mii_tex *t) {
 	return MII_OK;
 }
 
+/* Its texture object: its format and wrap, bilinear; with smaller levels,
+ * trilinear between them. */
 static void tex_obj(mii_tex *t) {
-	GX_InitTexObj(&t->obj, t->gx, t->w, t->h, GX_TF_RGB5A3, t->wrap_s, t->wrap_t, GX_FALSE);
-	GX_InitTexObjFilterMode(&t->obj, GX_LINEAR, GX_LINEAR);
+	int levels = t->levels > 1 ? t->levels : 1;
+
+	GX_InitTexObj(&t->obj, t->gx, t->w, t->h, t->fmt, t->wrap_s, t->wrap_t, levels > 1);
+	GX_InitTexObjLOD(&t->obj, levels > 1 ? GX_LIN_MIP_LIN : GX_LINEAR, GX_LINEAR, 0, (f32) (levels - 1), 0,
+					 GX_FALSE, GX_FALSE, GX_ANISO_1);
 }
 /* ---- Faces drawn by the GPU (RFLiMakeTexture) ----------------------------------- */
 
@@ -1823,33 +1914,16 @@ typedef struct {
 } gx_part;
 
 static int gx_part_load(const mii_res *res, int arc, int idx, gx_part *out) {
-	static const uint8_t gx_fmt[6] = { GX_TF_I4, GX_TF_I8, GX_TF_IA4, GX_TF_IA8, 0xFF, GX_TF_RGB5A3 };
-	static const uint8_t bw[6] = { 8, 8, 8, 4, 0, 4 }, bh[6] = { 8, 4, 4, 4, 0, 4 }, bits[6] = { 4, 8, 8, 16, 0, 16 };
-	const uint8_t *f;
-	uint32_t len, image, need;
-	int r = res_file(res, arc, idx, &f, &len), fmt, w, h;
+	mii_tex t;
+	int r;
 
 	memset(out, 0, sizeof(*out));
-	if (r < 0)
+	memset(&t, 0, sizeof(t));
+	if ((r = shape_tex(res, arc, idx, &t)) < 0)
 		return r;
-	if (len < 0x20 || f[0] > 5 || gx_fmt[f[0]] == 0xFF)
-		return MII_E_FORMAT;
-	fmt = f[0];
-	w = be16(f + 2);
-	h = be16(f + 4);
-	image = be32(f + 0x1C);
-	if (w <= 0 || h <= 0 || w > 1024 || h > 1024)
-		return MII_E_FORMAT;
-	need = (uint32_t) ((w + bw[fmt] - 1) / bw[fmt]) * ((h + bh[fmt] - 1) / bh[fmt]) * (bw[fmt] * bh[fmt] * bits[fmt] / 8);
-	if (image > len || need > len - image)
-		return MII_E_FORMAT;
-	out->data = memalign(32, (need + 31) & ~31u);
-	if (!out->data)
-		return MII_E_MEM;
-	memcpy(out->data, f + image, need);
-	DCFlushRange(out->data, (need + 31) & ~31u);
+	out->data = t.gx;
 	/* Clamped and bilinear, as composite() samples (RFLiInitRFLTexture). */
-	GX_InitTexObj(&out->obj, out->data, w, h, gx_fmt[fmt], GX_CLAMP, GX_CLAMP, GX_FALSE);
+	GX_InitTexObj(&out->obj, out->data, t.w, t.h, t.fmt, GX_CLAMP, GX_CLAMP, GX_FALSE);
 	GX_InitTexObjFilterMode(&out->obj, GX_LINEAR, GX_LINEAR);
 	return MII_OK;
 }
@@ -1870,18 +1944,20 @@ static GXColor kcolor(const float c[3]) {
 }
 
 /* Draws one expression's face into the EFB's top-left size x size and
- * copies it out to dst (RGB5A3) as RFL does: the parts front to back, each
- * coloured by TEV from its texture's channels (the eye's red, blue and
- * green: colour 0, the eye's colour, white; the mouth's red, green, blue:
- * its two colours, white; the rest one colour), premultiplied by its alpha
- * and added under what is there (GX_BL_INVDSTALPHA, GX_BL_ONE), which is
- * the CPU's back-to-front "over". */
+ * copies it out to dst (RGB5A3) as RFL does (RFLiCapture): the parts front
+ * to back, each coloured by TEV from its texture's channels (the eye's red,
+ * blue and green: colour 0, the eye's colour, white; the mouth's red,
+ * green, blue: its two colours, white; the rest one colour), its alpha the
+ * texture's. Two passes: the colour, under what is there by the coverage
+ * so far (GX_BL_INVDSTALPHA, GX_BL_DSTALPHA), which leaves it straight, not
+ * times alpha; then, with only the alpha cleared, the alpha alone, added
+ * under (GX_BL_INVDSTALPHA, GX_BL_ONE): the CPU's back-to-front "over". */
 static void gpu_face(const mii *m, int e, int size, gx_part *tx, void *dst) {
 	static const mii_tex ids[5];   /* tokens: which of tx a part uses */
 	face_part p[8];
 	Mtx44 proj;
 	Mtx id;
-	int n = face_layout(m, e, size, p, ids + 0, ids + 1, ids + 2, ids + 3, ids + 4), i, k;
+	int n = face_layout(m, e, size, p, ids + 0, ids + 1, ids + 2, ids + 3, ids + 4), i, k, pass;
 
 	guOrtho(proj, 0, (f32) size, 0, (f32) size, 0, 1);   /* pixels, y down */
 	GX_LoadProjectionMtx(proj, GX_ORTHOGRAPHIC);
@@ -1890,74 +1966,85 @@ static void gpu_face(const mii *m, int e, int size, gx_part *tx, void *dst) {
 	GX_SetCurrentMtx(GX_PNMTX0);
 	GX_SetViewport(0, 0, (f32) size, (f32) size, 0, 1);
 	GX_SetScissor(0, 0, size, size);
-	for (i = n - 1; i >= 0; --i) {   /* front to back */
-		const face_part *q = &p[i];
-		gx_part *g = &tx[q->tex - ids];
-		float a = q->angle * (float) M_PI / 180.0f, ca = cosf(a), sa = sinf(a);
-		float xo = q->origin == O_CENTER ? -0.5f : q->origin == O_RIGHT ? -1.0f : 0.0f;
-		static const float tx_ = 0.88961464f, ty_ = 0.9276675f;
-
-		if (!g->data || q->w <= 0 || q->h <= 0)
-			continue;
-		GX_LoadTexObj(&g->obj, GX_TEXMAP0);
-		GX_SetTevKColor(GX_KCOLOR0, kcolor(q->c0));
-		GX_SetTevKColor(GX_KCOLOR1, kcolor(q->c1));
-		if (q->kind == K_FLAT) {   /* colour 0 times the texture's alpha */
-			GX_SetNumTevStages(1);
-			tev(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_CC_ZERO, GX_CC_KONST, GX_CC_TEXA, GX_CC_ZERO, GX_CA_TEXA,
-				GX_TEV_KCSEL_K0);
-		} else {
-			int second = q->kind == K_EYE ? GX_TEV_SWAP3 : GX_TEV_SWAP2;   /* the eye's blue, the mouth's green */
-			int third = q->kind == K_EYE ? GX_TEV_SWAP2 : GX_TEV_SWAP3;
-
-			GX_SetNumTevStages(4);
-			tev(GX_TEVSTAGE0, GX_TEV_SWAP1, GX_CC_ZERO, GX_CC_KONST, GX_CC_TEXC, GX_CC_ZERO, GX_CA_TEXA,
-				GX_TEV_KCSEL_K0);
-			tev(GX_TEVSTAGE1, second, GX_CC_ZERO, GX_CC_KONST, GX_CC_TEXC, GX_CC_CPREV, GX_CA_APREV,
-				GX_TEV_KCSEL_K1);
-			tev(GX_TEVSTAGE2, third, GX_CC_ZERO, GX_CC_ONE, GX_CC_TEXC, GX_CC_CPREV, GX_CA_APREV,
-				GX_TEV_KCSEL_K0);
-			tev(GX_TEVSTAGE3, GX_TEV_SWAP0, GX_CC_ZERO, GX_CC_CPREV, GX_CC_APREV, GX_CC_ZERO, GX_CA_APREV,
-				GX_TEV_KCSEL_K0);   /* premultiplied */
-		}
-		GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
-		for (k = 0; k < 4; ++k) {
-			int c = k == 0 ? 0 : k == 1 ? 1 : k == 2 ? 3 : 2;   /* round the quad */
-			float u = (c & 1 ? 1.0f : 0.0f) + xo, v = c & 2 ? 0.5f : -0.5f;
-			float lx = u * q->w, ly = v * q->h;
-			float s = q->origin == O_LEFT ? 1.0f - u : q->origin == O_RIGHT ? u + 1.0f : u + 0.5f;
-
-			GX_Position3f32((lx * ca - ly * sa) * tx_ + q->x, (lx * sa + ly * ca) * ty_ + q->y, 0);
-			GX_TexCoord2f32(s, v + 0.5f);
-		}
-		GX_End();
-	}
 	GX_SetTexCopySrc(0, 0, size, size);
 	GX_SetTexCopyDst(size, size, GX_TF_RGB5A3, GX_FALSE);
-	GX_CopyTex(dst, GX_TRUE);   /* and clears the corner for the next */
+	for (pass = 0; pass < 2; ++pass) {
+		if (pass) {   /* a copy that clears the alpha only (into dst, which the last copy overwrites) */
+			GX_SetColorUpdate(GX_FALSE);
+			GX_CopyTex(dst, GX_TRUE);
+			GX_SetBlendMode(GX_BM_BLEND, GX_BL_INVDSTALPHA, GX_BL_ONE, GX_LO_CLEAR);
+		} else {
+			GX_SetBlendMode(GX_BM_BLEND, GX_BL_INVDSTALPHA, GX_BL_DSTALPHA, GX_LO_CLEAR);
+		}
+		for (i = n - 1; i >= 0; --i) {   /* front to back */
+			const face_part *q = &p[i];
+			gx_part *g = &tx[q->tex - ids];
+			float a = q->angle * (float) M_PI / 180.0f, ca = cosf(a), sa = sinf(a);
+			float xo = q->origin == O_CENTER ? -0.5f : q->origin == O_RIGHT ? -1.0f : 0.0f;
+			static const float tx_ = 0.88961464f, ty_ = 0.9276675f;
+
+			if (!g->data || q->w <= 0 || q->h <= 0)
+				continue;
+			GX_LoadTexObj(&g->obj, GX_TEXMAP0);
+			GX_SetTevKColor(GX_KCOLOR0, kcolor(q->c0));
+			GX_SetTevKColor(GX_KCOLOR1, kcolor(q->c1));
+			if (q->kind == K_FLAT) {   /* colour 0 */
+				GX_SetNumTevStages(1);
+				tev(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_KONST, GX_CA_TEXA,
+					GX_TEV_KCSEL_K0);
+			} else {
+				int second = q->kind == K_EYE ? GX_TEV_SWAP3 : GX_TEV_SWAP2;   /* the eye's blue, the mouth's green */
+				int third = q->kind == K_EYE ? GX_TEV_SWAP2 : GX_TEV_SWAP3;
+
+				GX_SetNumTevStages(3);
+				tev(GX_TEVSTAGE0, GX_TEV_SWAP1, GX_CC_ZERO, GX_CC_KONST, GX_CC_TEXC, GX_CC_ZERO, GX_CA_TEXA,
+					GX_TEV_KCSEL_K0);
+				tev(GX_TEVSTAGE1, second, GX_CC_ZERO, GX_CC_KONST, GX_CC_TEXC, GX_CC_CPREV, GX_CA_APREV,
+					GX_TEV_KCSEL_K1);
+				tev(GX_TEVSTAGE2, third, GX_CC_ZERO, GX_CC_ONE, GX_CC_TEXC, GX_CC_CPREV, GX_CA_APREV,
+					GX_TEV_KCSEL_K0);
+			}
+			GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
+			for (k = 0; k < 4; ++k) {
+				int c = k == 0 ? 0 : k == 1 ? 1 : k == 2 ? 3 : 2;   /* round the quad */
+				float u = (c & 1 ? 1.0f : 0.0f) + xo, v = c & 2 ? 0.5f : -0.5f;
+				float lx = u * q->w, ly = v * q->h;
+				float s = q->origin == O_LEFT ? 1.0f - u : q->origin == O_RIGHT ? u + 1.0f : u + 0.5f;
+
+				GX_Position3f32((lx * ca - ly * sa) * tx_ + q->x, (lx * sa + ly * ca) * ty_ + q->y, 0);
+				GX_TexCoord2f32(s, v + 0.5f);
+			}
+			GX_End();
+		}
+	}
+	GX_SetColorUpdate(GX_TRUE);   /* so the copy clears the colour too: none is left to bleed into the next */
+	GX_CopyTex(dst, GX_TRUE);     /* and clears the corner for the next */
 }
 
 int mii_model_make_faces(mii_model *model, const mii_res *res, GXColor clear) {
 	gx_part tx[5];
-	int e, r = MII_OK, k, made = 0;
+	int e, r = MII_OK, k, made = 0, levels;
 	uint32_t size;
 	mii_tex fresh[MII_EXPR_COUNT];
 
 	if (!model || !res || !res->data)
 		return MII_E_ARG;
-	size = mii_tex_rgb5a3_size(model->mask_size, model->mask_size);
+	levels = mask_levels(model->mask_size);
+	size = mii_tex_rgb5a3_size(model->mask_size, model->mask_size, levels);
 	memset(fresh, 0, sizeof(fresh));
-	/* GX: the EFB with alpha, no Z, no culling, quads with positions and
-	 * texture coordinates, one texture coordinate, no lighting. */
+	/* GX: the EFB with alpha, no Z, no culling, no dither (RFL's 2D set-up:
+	 * the copy is RGB5A3, a dithered EFB would put a pattern in it),
+	 * texels with no alpha drawing nothing, quads with positions and texture
+	 * coordinates, one texture coordinate, no lighting. */
 	GX_SetPixelFmt(GX_PF_RGBA6_Z24, GX_ZC_LINEAR);
 	GX_PixModeSync();
 	GX_SetCopyFilter(GX_FALSE, NULL, GX_FALSE, NULL);
 	GX_SetColorUpdate(GX_TRUE);
 	GX_SetAlphaUpdate(GX_TRUE);
+	GX_SetDither(GX_FALSE);
 	GX_SetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);
 	GX_SetCullMode(GX_CULL_NONE);
-	GX_SetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
-	GX_SetBlendMode(GX_BM_BLEND, GX_BL_INVDSTALPHA, GX_BL_ONE, GX_LO_CLEAR);
+	GX_SetAlphaCompare(GX_GREATER, 0, GX_AOP_AND, GX_ALWAYS, 0);
 	GX_SetDstAlpha(GX_FALSE, 0);
 	GX_SetNumChans(1);
 	GX_SetChanCtrl(GX_COLOR0A0, GX_DISABLE, GX_SRC_REG, GX_SRC_REG, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
@@ -1981,6 +2068,8 @@ int mii_model_make_faces(mii_model *model, const mii_res *res, GXColor clear) {
 			continue;
 		memset(tx, 0, sizeof(tx));
 		fresh[e].w = fresh[e].h = model->mask_size;
+		fresh[e].fmt = TF_RGB5A3;
+		fresh[e].levels = levels;
 		fresh[e].gx = memalign(32, size);
 		if (!fresh[e].gx ||
 				(r = gx_part_load(res, A_EYE, f.eye_type, &tx[0])) < 0 ||
@@ -1991,23 +2080,39 @@ int mii_model_make_faces(mii_model *model, const mii_res *res, GXColor clear) {
 			if (r == MII_OK)
 				r = MII_E_MEM;
 		} else {
+			uint8_t *dst = fresh[e].gx;
+			int l;
+
 			if (!made++) {
 				GX_SetTexCopySrc(0, 0, model->mask_size, model->mask_size);
 				GX_SetTexCopyDst(model->mask_size, model->mask_size, GX_TF_RGB5A3, GX_FALSE);
 				GX_CopyTex(fresh[e].gx, GX_TRUE);
 			}
 			DCInvalidateRange(fresh[e].gx, size);
-			gpu_face(&model->m, e, model->mask_size, tx, fresh[e].gx);
+			/* The parts' textures are new memory, often where the last
+			 * expression's (freed) were: the GPU's texture cache may still
+			 * hold those texels (a stray opaque texel in a face). */
+			GX_InvalidateTexAll();
+			/* Each level drawn afresh at its own size, after the one before
+			 * (RFLiMakeTexture); each copy leaves the corner clear. */
+			for (l = 0; l < levels; ++l) {
+				int s = model->mask_size >> l;
+
+				gpu_face(&model->m, e, s, tx, dst);
+				dst += mii_tex_rgb5a3_size(s, s, 1);
+			}
 		}
 		GX_DrawDone();   /* the parts' textures are read until here */
 		for (k = 0; k < 5; ++k)
 			free(tx[k].data);
 	}
-	/* Back to the defaults mii_draw and most apps expect, RGB8 and Z writes
-	 * on (a copy clears Z only while they are on), and the corner in the
-	 * caller's clear colour (a clearing copy into a scratch buffer). */
-	for (k = 0; k < 4; ++k)
+	/* Back to the defaults mii_draw and most apps expect (GX_Init's dither
+	 * on, RGB8, Z writes on: a copy clears Z only while they are on), and
+	 * the corner in the caller's clear colour (a clearing copy into a
+	 * scratch buffer). */
+	for (k = 0; k < 3; ++k)
 		GX_SetTevSwapMode(GX_TEVSTAGE0 + k, GX_TEV_SWAP0, GX_TEV_SWAP0);
+	GX_SetDither(GX_TRUE);
 	GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
 	GX_SetPixelFmt(GX_PF_RGB8_Z24, GX_ZC_LINEAR);
 	GX_PixModeSync();
@@ -2032,7 +2137,7 @@ int mii_model_make_faces(mii_model *model, const mii_res *res, GXColor clear) {
 	for (e = 0; e < MII_EXPR_COUNT; ++e) {
 		if (!fresh[e].gx)
 			continue;
-		fresh[e].wrap_s = fresh[e].wrap_t = 0;
+		fresh[e].wrap_s = fresh[e].wrap_t = 0;   /* clamped, as RFL's */
 		tex_free(&model->mask[e]);
 		model->mask[e] = fresh[e];
 		tex_share(model->cache, &model->mask[e]);
@@ -2050,12 +2155,12 @@ static int tex_share(mii_cache *cache, mii_tex *t) {
 #ifndef MII_NO_OGC
 	if (!t->gx)
 		return MII_OK;
-	r = share_bufs(cache, &t->gx, mii_tex_rgb5a3_size(t->w, t->h), NULL, 0, &t->shared);
+	r = share_bufs(cache, &t->gx, mii_tex_size(t), NULL, 0, &t->shared);
 	tex_obj(t);
 #else
 	if (!t->rgba)
 		return MII_OK;
-	r = share_bufs(cache, (void **) &t->rgba, (uint32_t) t->w * t->h * 4, NULL, 0, &t->shared);
+	r = share_bufs(cache, (void **) &t->rgba, (uint32_t) rgba_bytes(t), NULL, 0, &t->shared);
 #endif
 	return r;
 }
@@ -2233,6 +2338,7 @@ int mii_model_build(const mii_res *res, const mii *m, const mii_model_opts *opts
 				   &out->part[MII_PART_FACELINE], anchors)) < 0)
 		goto fail;
 	out->part[MII_PART_FACELINE].tex = MII_TEX_FACE;
+	out->part[MII_PART_FACELINE].color = rgba(skin_colors[pick(m->face_color, 6)]);   /* under the make-up */
 	if ((r = shape(res, A_MASK, m->face_type, "mask", 1, 1, zero, 0, &out->part[MII_PART_MASK], NULL)) < 0)
 		goto fail;
 	out->part[MII_PART_MASK].tex = MII_TEX_COUNT;   /* the expression's mask */
@@ -2244,8 +2350,9 @@ int mii_model_build(const mii_res *res, const mii *m, const mii_model_opts *opts
 					   &out->part[MII_PART_CAP], NULL)) < 0)
 		goto fail;
 	out->part[MII_PART_HAIR].color = rgba(hair_colors[pick(m->hair_color, 8)]);
-	out->part[MII_PART_FOREHEAD].color = rgba_as5(skin_colors[pick(m->face_color, 6)]);
+	out->part[MII_PART_FOREHEAD].color = rgba(skin_colors[pick(m->face_color, 6)]);
 	out->part[MII_PART_CAP].tex = MII_TEX_CAP;
+	out->part[MII_PART_CAP].color = rgba(fav_colors[pick(m->fav_color, 12)]);
 	if (m->beard_type) {
 		if ((r = shape(res, A_BEARD, m->beard_type, "berd", 0, 1, anchors[1], 0,
 					   &out->part[MII_PART_BEARD], NULL)) < 0)
@@ -2259,7 +2366,7 @@ int mii_model_build(const mii_res *res, const mii *m, const mii_model_opts *opts
 			(r = shape(res, A_NLINE, m->nose_type, "nsln", 1, scale, at, 0,
 					   &out->part[MII_PART_NOSELINE], NULL)) < 0)
 		goto fail;
-	out->part[MII_PART_NOSE].color = rgba_as5(skin_colors[pick(m->face_color, 6)]);
+	out->part[MII_PART_NOSE].color = rgba(skin_colors[pick(m->face_color, 6)]);
 	out->part[MII_PART_NOSELINE].tex = MII_TEX_NOSELINE;
 	if (m->glass_type) {
 		scale = 0.4f + 0.15f * m->glass_scale;
@@ -2269,19 +2376,15 @@ int mii_model_build(const mii_res *res, const mii *m, const mii_model_opts *opts
 		if ((r = shape(res, A_GLASS, 0, "glas", 1, scale, at, 0, &out->part[MII_PART_GLASS], NULL)) < 0)
 			goto fail;
 		out->part[MII_PART_GLASS].tex = MII_TEX_GLASS;
+		out->part[MII_PART_GLASS].color = rgba(glass_colors[pick(m->glass_color, 6)]);
 	}
 
-	/* Textures. */
-	if ((r = res_tex(res, A_FACETEX, m->face_tex, &out->tex[MII_TEX_FACE])) < 0 ||
-			(r = res_tex(res, A_CAPTEX, m->hair_type, &out->tex[MII_TEX_CAP])) < 0 ||
-			(r = res_tex(res, A_NLINETEX, m->nose_type, &out->tex[MII_TEX_NOSELINE])) < 0 ||
-			(m->glass_type && (r = res_tex(res, A_GLASSTEX, m->glass_type, &out->tex[MII_TEX_GLASS])) < 0))
+	/* Textures, as RFL_Res.dat holds them: TEV colours them (part_state). */
+	if ((r = shape_tex(res, A_FACETEX, m->face_tex, &out->tex[MII_TEX_FACE])) < 0 ||
+			(r = shape_tex(res, A_CAPTEX, m->hair_type, &out->tex[MII_TEX_CAP])) < 0 ||
+			(r = shape_tex(res, A_NLINETEX, m->nose_type, &out->tex[MII_TEX_NOSELINE])) < 0 ||
+			(m->glass_type && (r = shape_tex(res, A_GLASSTEX, m->glass_type, &out->tex[MII_TEX_GLASS])) < 0))
 		goto fail;
-	bake(&out->tex[MII_TEX_FACE], MII_TEX_FACE, skin_colors[pick(m->face_color, 6)]);
-	bake(&out->tex[MII_TEX_CAP], MII_TEX_CAP, fav_colors[pick(m->fav_color, 12)]);
-	bake(&out->tex[MII_TEX_NOSELINE], MII_TEX_NOSELINE, NULL);
-	if (m->glass_type)
-		bake(&out->tex[MII_TEX_GLASS], MII_TEX_GLASS, glass_colors[pick(m->glass_color, 6)]);
 
 	if ((r = make_body(out)) < 0)
 		goto fail;
@@ -2304,9 +2407,6 @@ int mii_model_build(const mii_res *res, const mii *m, const mii_model_opts *opts
 	}
 
 #ifndef MII_NO_OGC
-	for (i = 0; i < MII_TEX_COUNT; ++i)
-		if ((r = tex_upload(&out->tex[i])) < 0)
-			goto fail;
 	for (i = 0; i < MII_PARTS; ++i)
 		if ((r = mesh_list(&out->part[i])) < 0)
 			goto fail;
@@ -2377,6 +2477,11 @@ void mii_model_free(mii_model *model) {
 	memset(model, 0, sizeof(*model));
 }
 
+/* The lights (miidraw.h says what each is). */
+const mii_light mii_light_icon = { { 255, 255, 255 }, { 160, 160, 160 }, { 1600, 1500, 6000 } };
+const mii_light mii_light_soft = { { 170, 170, 170 }, { 112, 112, 112 }, { -900, 1100, 1400 } };
+const mii_light mii_light_mid = { { 170, 170, 170 }, { 128, 128, 128 }, { 1600, 1500, 6000 } };
+
 void mii_model_bounds(const mii_model *model, int head_only, float *top, float *half_width) {
 	/* The head: a faceline is about 50 tall, the tallest hair about 70. */
 	float head_top = 72, head_half = 36;
@@ -2397,12 +2502,137 @@ void mii_model_bounds(const mii_model *model, int head_only, float *top, float *
 		*half_width = head_half;
 }
 
+/* ---- The camera (portable: tests/host/test_miidraw.py checks it) ------------ */
+
+/* The whole Mii in view, from the front: fovy degrees, the distance that
+ * fits its height and width (with margin on each side) in aspect. The eye
+ * looks down -Z at the Mii's middle. Returns more than the Mii reaches from
+ * its centre, in any pose. */
+static float frame(const mii_model *model, int head_only, float aspect, float margin, float fovy, float eye[3],
+				   float target[3]) {
+	float top, half, t = tanf(fovy * (float) M_PI / 360), need_h, need_w;
+
+	mii_model_bounds(model, head_only, &top, &half);
+	need_h = top * (1 + 2 * margin) / 2;
+	need_w = half * (1 + 2 * margin) / aspect;
+	target[0] = eye[0] = 0;
+	target[1] = eye[1] = top / 2;
+	target[2] = 0;
+	eye[2] = (need_h > need_w ? need_h : need_w) / t;
+	return top + half;
+}
+
+int mii_view(const mii_model *model, const mii_pose *pose, float aspect, float margin, float fovy, Mtx44 proj,
+			 Mtx view) {
+	float eye[3], target[3], r, n, f;
+
+	if (!model || !proj || !view || !(aspect > 0) || !(fovy > 0 && fovy < 180))
+		return MII_E_ARG;
+	/* Near and far just around the Mii, so a depth range of any size spends
+	 * its precision on the Mii: with 10 and 4000 a Mii 400 away had about
+	 * 0.4% of the range, and a narrow viewport depth band left the face's
+	 * layers (mask, nose line, glasses) a few dozen Z steps to fight over. */
+	r = frame(model, pose ? pose->head_only : 0, aspect, margin, fovy, eye, target);
+	n = eye[2] - r > 1 ? eye[2] - r : 1;
+	f = eye[2] + r;
+#ifndef MII_NO_OGC
+	{
+		guVector e = { eye[0], eye[1], eye[2] }, t = { target[0], target[1], target[2] }, up = { 0, 1, 0 };
+
+		guPerspective(proj, fovy, aspect, n, f);
+		guLookAt(view, &e, &up, &t);
+	}
+#else
+	/* On a PC, the same camera written out: straight down -Z, the view is
+	 * only a move. It matches libogc's to a few float steps, not bit for bit
+	 * (libogc's DegToRad, its 1/(f-n) product and, on the Wii, the paired-
+	 * single normalize round differently), so the Wii keeps libogc's calls.
+	 * test_miidraw.py compares the two. */
+	float cot = 1 / tanf(fovy * (float) M_PI / 360);
+	int i;
+
+	memset(proj, 0, sizeof(Mtx44));
+	proj[0][0] = cot / aspect;
+	proj[1][1] = cot;
+	proj[2][2] = -n / (f - n);
+	proj[2][3] = -(f * n) / (f - n);
+	proj[3][2] = -1;
+	memset(view, 0, sizeof(Mtx));
+	for (i = 0; i < 3; ++i) {
+		view[i][i] = 1;
+		view[i][3] = -eye[i];
+	}
+#endif
+	return MII_OK;
+}
+
+float mii_pixels_tall(const mii_model *model, Mtx view, Mtx place, Mtx44 proj, float viewport_h) {
+	float top, half, at[3] = { 0, 0, 0 }, up = 1, z;
+	int i;
+
+	if (!model || !view || !proj)
+		return 0;
+	mii_model_bounds(model, 0, &top, &half);
+	if (place) {
+		/* The Mii's middle, and its height, as placed. */
+		for (i = 0; i < 3; ++i)
+			at[i] = place[i][1] * top / 2 + place[i][3];
+		up = sqrtf(place[0][1] * place[0][1] + place[1][1] * place[1][1] + place[2][1] * place[2][1]);
+	} else {
+		at[1] = top / 2;
+	}
+	z = -(view[2][0] * at[0] + view[2][1] * at[1] + view[2][2] * at[2] + view[2][3]);
+	if (z < 1)   /* at or behind the camera: as near as can be */
+		return 1e9f;
+	return top * up * proj[1][1] * viewport_h / 2 / z;
+}
+
+float mii_face_pixels(const mii_model *model, float pixels_tall) {
+	const mii_mesh *mk;
+	const int16_t *pos, *st;
+	float y0 = 1e9f, y1 = -1e9f, t0 = 1e9f, t1 = -1e9f, top, half;
+	int i;
+
+	if (!model || !(pixels_tall > 0))
+		return 0;
+	mk = &model->part[MII_PART_MASK];
+	if (!mk->pack || mk->nverts < 3)
+		return 0;
+	/* The texture's height in the Mii's units: the face layer's height over
+	 * the part of the texture (t) it covers, from its packed vertices. */
+	pos = (const int16_t *) mk->pack;
+	st = (const int16_t *) (mk->pack + mk->pack_st);
+	for (i = 0; i < mk->nverts; ++i) {
+		float y = pos[3 * i + 1] / (float) (1 << mk->pos_frac), t = st[2 * i + 1] / (float) (1 << mk->st_frac);
+
+		y0 = y < y0 ? y : y0;
+		y1 = y > y1 ? y : y1;
+		t0 = t < t0 ? t : t0;
+		t1 = t > t1 ? t : t1;
+	}
+	if (!(t1 > t0))
+		return 0;
+	mii_model_bounds(model, 0, &top, &half);
+	return pixels_tall * (y1 - y0) / (t1 - t0) / top;
+}
+
+int mii_mask_size_for(const mii_model *model, float pixels_tall) {
+	float face = mii_face_pixels(model, pixels_tall);
+	int size = 32;
+
+	while (size < 256 && size < face)
+		size *= 2;
+	return size;
+}
+
 #ifndef MII_NO_OGC
 
 /* ---- Drawing (RFL_Model.c: RFLDrawOpaCore, RFLDrawXluCore) ------------------- */
 
+#include <ogc/irq.h>            /* IRQ_Disable: the draw-sync callback swapped */
+#include <ogc/lwp_watchdog.h>   /* gettime: the profile, the GPU's time */
+
 #ifdef MII_PROFILE
-#include <ogc/lwp_watchdog.h>
 mii_profile_ticks mii_profile;
 #define PROF_T(v) uint64_t v = gettime()
 #define PROF_ADD(field, from) (mii_profile.field += gettime() - (from))
@@ -2418,30 +2648,24 @@ static void mtx_mul(Mtx out, Mtx a, Mtx b) {
 	guMtxCopy(t, out);
 }
 
-static void mtx_trans(Mtx m, float x, float y, float z) {
-	guMtxIdentity(m);
-	guMtxTrans(m, x, y, z);
-}
+/* The normal matrix for mv: its inverse transpose (mv itself if singular). */
+static void normal_mtx(Mtx mv, Mtx nrm) {
+	Mtx inv;
 
-static void mtx_rot(Mtx m, char axis, float rad) {
-	guMtxRotRad(m, axis, rad);
-}
-
-static void mtx_scale(Mtx m, float x, float y, float z) {
-	guMtxScale(m, x, y, z);
+	if (guMtxInverse(mv, inv))
+		guMtxTranspose(inv, nrm);
+	else
+		guMtxCopy(mv, nrm);
 }
 
 /* view times model into a matrix slot: positions, and normals by the
  * inverse transpose. */
 static void load_to(Mtx view, Mtx model, int slot) {
-	Mtx mv, inv, nrm;
+	Mtx mv, nrm;
 
 	guMtxConcat(view, model, mv);
 	GX_LoadPosMtxImm(mv, slot);
-	if (guMtxInverse(mv, inv))
-		guMtxTranspose(inv, nrm);
-	else
-		guMtxCopy(mv, nrm);
+	normal_mtx(mv, nrm);
 	GX_LoadNrmMtxImm(nrm, slot);
 }
 
@@ -2449,24 +2673,78 @@ static void load(Mtx view, Mtx model) {
 	load_to(view, model, GX_PNMTX0);
 }
 
-/* A part's state: its texture (on texmap; a NULL tex with texmap
- * GX_TEXMAP1 is the face, loaded there by the caller) or colour, and its
- * packed arrays and their formats. */
-static void part_state(const mii_mesh *mesh, const GXTexObj *tex, int texmap) {
-	int w = mesh->nverts < 256 ? GX_INDEX8 : GX_INDEX16;
+/* The two TEV stages a Mii is drawn with, as RFLLoadDrawSetting (the light
+ * on) and RFLLoadMaterialSetting set them: stage 0 makes a part's colour
+ * from its konstant and texture (part_state), stage 1 multiplies it by the
+ * lit colour channel, whose material is white; the alpha goes through.
+ * Swap table 1 is RFL's for the face, (R, A, B, G). */
+static void head_tev(void) {
+	GX_SetNumTevStages(2);
+	GX_SetChanMatColor(GX_COLOR0A0, (GXColor) { 255, 255, 255, 255 });
+	GX_SetTevSwapModeTable(GX_TEV_SWAP1, GX_CH_RED, GX_CH_ALPHA, GX_CH_BLUE, GX_CH_GREEN);
+	GX_SetTevKColorSel(GX_TEVSTAGE0, GX_TEV_KCSEL_K0);
+	GX_SetTevKAlphaSel(GX_TEVSTAGE0, GX_TEV_KASEL_1);
+	GX_SetTevOrder(GX_TEVSTAGE1, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+	GX_SetTevSwapMode(GX_TEVSTAGE1, GX_TEV_SWAP0, GX_TEV_SWAP0);
+	GX_SetTevColorIn(GX_TEVSTAGE1, GX_CC_ZERO, GX_CC_CPREV, GX_CC_RASC, GX_CC_ZERO);
+	GX_SetTevColorOp(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+	GX_SetTevAlphaIn(GX_TEVSTAGE1, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
+	GX_SetTevAlphaOp(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+}
 
-	if (tex || texmap == GX_TEXMAP1) {
-		if (tex)
-			GX_LoadTexObj((GXTexObj *) tex, texmap);
-		GX_SetChanMatColor(GX_COLOR0A0, (GXColor) { 255, 255, 255, 255 });
-		GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, texmap, GX_COLOR0A0);
-		GX_SetTevOp(GX_TEVSTAGE0, GX_MODULATE);
-	} else {
-		GX_SetChanMatColor(GX_COLOR0A0, (GXColor) { mesh->color >> 24, mesh->color >> 16,
-													 mesh->color >> 8, 255 });
-		GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
-		GX_SetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
+/* Back to one stage as libogc's GX_Init leaves it (stage 0 modulating
+ * texture 0 by colour 0, swap table 1 R R R A), each register sent through
+ * libogc: a display list changed the GPU's behind its copy. */
+static void head_tev_end(void) {
+	GX_SetNumTevStages(1);
+	GX_SetTevSwapModeTable(GX_TEV_SWAP1, GX_CH_RED, GX_CH_RED, GX_CH_RED, GX_CH_ALPHA);
+	GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+	GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+	GX_SetTevOp(GX_TEVSTAGE0, GX_MODULATE);
+}
+
+/* A part's state: TEV stage 0 for its kind (RFLDrawOpaCore, RFLDrawXluCore;
+ * colour d + (1 - c) a + c b, K its konstant, T its texture), its texture,
+ * and its packed arrays and their formats:
+ *
+ *   plain (no texture)  colour K                        alpha K (1)
+ *   face                K (1 - T.g) + (T.r, T.a, T.b) T.g   alpha K
+ *   cap                 K (1 + T) / 2                   alpha K
+ *   mask                T                               alpha T
+ *   nose line           0                               alpha T
+ *   glasses             K T                             alpha T */
+static void part_state(const mii_mesh *mesh, const GXTexObj *tex) {
+	int w = mesh->nverts < 256 ? GX_INDEX8 : GX_INDEX16;
+	u8 ca = GX_CC_ZERO, cb = GX_CC_ZERO, cc = GX_CC_ZERO, cd = GX_CC_KONST, ad = GX_CA_KONST;
+	u8 scale = GX_CS_SCALE_1, swap = GX_TEV_SWAP0;
+
+	switch (tex ? mesh->tex : -1) {
+	case MII_TEX_FACE:   /* the skin under the make-up: swap table 1 reads (R, A, B) and G */
+		ca = GX_CC_KONST, cb = GX_CC_TEXC, cc = GX_CC_TEXA, cd = GX_CC_ZERO, swap = GX_TEV_SWAP1;
+		break;
+	case MII_TEX_CAP:
+		cb = GX_CC_KONST, cc = GX_CC_TEXC, scale = GX_CS_DIVIDE_2;
+		break;
+	case MII_TEX_COUNT:   /* the face's mask */
+		cd = GX_CC_TEXC, ad = GX_CA_TEXA;
+		break;
+	case MII_TEX_NOSELINE:
+		cd = GX_CC_ZERO, ad = GX_CA_TEXA;
+		break;
+	case MII_TEX_GLASS:
+		cb = GX_CC_KONST, cc = GX_CC_TEXC, cd = GX_CC_ZERO, ad = GX_CA_TEXA;
+		break;
 	}
+	if (tex)
+		GX_LoadTexObj((GXTexObj *) tex, GX_TEXMAP0);
+	GX_SetTevOrder(GX_TEVSTAGE0, tex ? GX_TEXCOORD0 : GX_TEXCOORDNULL, tex ? GX_TEXMAP0 : GX_TEXMAP_NULL,
+				   GX_COLORNULL);
+	GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, swap);
+	GX_SetTevColorIn(GX_TEVSTAGE0, ca, cb, cc, cd);
+	GX_SetTevColorOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, scale, GX_TRUE, GX_TEVPREV);
+	GX_SetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, ad);
+	GX_SetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+	GX_SetTevKColor(GX_KCOLOR0, (GXColor) { mesh->color >> 24, mesh->color >> 16, mesh->color >> 8, 255 });
 	/* The GPU fetches the list and the vertices from RAM: a few bytes in
 	 * the FIFO. */
 	GX_ClearVtxDesc();
@@ -2474,10 +2752,10 @@ static void part_state(const mii_mesh *mesh, const GXTexObj *tex, int texmap) {
 	GX_SetVtxDesc(GX_VA_NRM, w);
 	GX_SetVtxDesc(GX_VA_TEX0, w);
 	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_S16, mesh->pos_frac);
-	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_NRM, GX_NRM_XYZ, GX_S8, 0);
+	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_NRM, GX_NRM_XYZ, GX_S16, 14);
 	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_S16, mesh->st_frac);
 	GX_SetArray(GX_VA_POS, mesh->pack, 6);
-	GX_SetArray(GX_VA_NRM, mesh->pack + mesh->pack_nrm, 3);
+	GX_SetArray(GX_VA_NRM, mesh->pack + mesh->pack_nrm, 6);
 	GX_SetArray(GX_VA_TEX0, mesh->pack + mesh->pack_st, 4);
 }
 
@@ -2498,18 +2776,14 @@ static void draw_mesh_lod(const mii_mesh *mesh, const GXTexObj *tex, int lod) {
 
 	if (!mesh->count || !mesh->dl)
 		return;
-	part_state(mesh, tex, GX_TEXMAP0);
+	part_state(mesh, tex);
 	d = part_list(mesh, lod, &size);
 	GX_CallDispList((void *) d, size);
 }
 
-static void draw_mesh(const mii_mesh *mesh, const GXTexObj *tex) {
-	draw_mesh_lod(mesh, tex, 0);
-}
-
-static void setup(Mtx view) {
+static void setup(Mtx view, const mii_light *l) {
 	GXLightObj light;
-	guVector pos = { -900, 1100, 1400 }, vpos;
+	guVector pos, vpos;
 
 	GX_InvVtxCache();   /* the arrays may be new at an address a freed model used */
 	if (tex_freed) {    /* and the textures */
@@ -2517,17 +2791,20 @@ static void setup(Mtx view) {
 		tex_freed = 0;
 	}
 
-	/* One white light from the front, upper left, as RFL's icons light a
-	 * head, in view space; a grey ambient. */
+	/* One light where `from` stands in the world, taken into view space;
+	 * no fall-off (RFLiMakeIcon's attenuation), and an ambient colour. */
+	if (!l)
+		l = MII_LIGHT_ICON;
+	pos = (guVector) { l->from[0], l->from[1], l->from[2] };
 	guVecMultiply(view, &pos, &vpos);
 	GX_InitLightPos(&light, vpos.x, vpos.y, vpos.z);
-	GX_InitLightColor(&light, (GXColor) { 170, 170, 170, 255 });
+	GX_InitLightColor(&light, (GXColor) { l->color[0], l->color[1], l->color[2], 255 });
 	GX_InitLightAttn(&light, 1, 0, 0, 1, 0, 0);
 	GX_LoadLightObj(&light, GX_LIGHT0);
 	GX_SetNumChans(1);
 	GX_SetChanCtrl(GX_COLOR0, GX_ENABLE, GX_SRC_REG, GX_SRC_REG, GX_LIGHT0, GX_DF_CLAMP, GX_AF_NONE);
 	GX_SetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_REG, GX_SRC_REG, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
-	GX_SetChanAmbColor(GX_COLOR0A0, (GXColor) { 112, 112, 112, 255 });
+	GX_SetChanAmbColor(GX_COLOR0A0, (GXColor) { l->ambient[0], l->ambient[1], l->ambient[2], 255 });
 
 	GX_SetNumTexGens(1);
 	GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
@@ -2543,13 +2820,13 @@ static void setup(Mtx view) {
 /* A part into the display list being recorded: its state, then its
  * triangles inline (a list cannot call another), read back from its own
  * list: the same indexes. */
-static void record_part(const mii_mesh *mesh, const GXTexObj *tex, int texmap, int lod) {
+static void record_part(const mii_mesh *mesh, const GXTexObj *tex, int lod) {
 	uint32_t size, at = 0, w = mesh->nverts < 256 ? 1 : 2;
 	const uint8_t *d;
 
 	if (!mesh->count || !mesh->dl)
 		return;
-	part_state(mesh, tex, texmap);
+	part_state(mesh, tex);
 	d = part_list(mesh, lod, &size);
 	while (at + 3 <= size && (d[at] == (GX_TRIANGLESTRIP | GX_VTXFMT0) || d[at] == (GX_TRIANGLES | GX_VTXFMT0))) {
 		uint32_t n = (uint32_t) (d[at + 1] << 8 | d[at + 2]), i;
@@ -2615,9 +2892,11 @@ static const int head_opaque[] = { MII_PART_BEARD, MII_PART_NOSE, MII_PART_FOREH
  * GX_EndDispList libogc puts back its own copy of the state from before.
  * So the first list sets, before its first triangles, all it relies on
  * (the current matrix too, which libogc already thought set), and nothing
- * at its end: what follows a call (the matrix, culling, Z) is set again by
- * the caller through libogc, which then sends it. The second list draws on
- * the matrix draw_head makes current for the face's layers (head_mtx). */
+ * at its end: what follows a call (the matrix, culling, Z, TEV) is set
+ * again by the caller through libogc, which then sends it. Each list starts
+ * with the two TEV stages (head_tev), and each part sets all of stage 0.
+ * The second list draws on the matrix draw_head makes current for the
+ * face's layers (head_mtx). */
 static int compile_head(mii_model *model, int lod) {
 	uint32_t cap = 1024;
 	uint8_t *buf;
@@ -2628,17 +2907,18 @@ static int compile_head(mii_model *model, int lod) {
 	cap = (cap + 31) & ~31u;
 	if (!(buf = record_begin(cap)))
 		return 0;
+	head_tev();
 	GX_SetCurrentMtx(GX_PNMTX0);   /* sent with the first part */
 	for (i = 0; i < sizeof(head_opaque) / sizeof(head_opaque[0]); ++i) {
 		const mii_mesh *p = &model->part[head_opaque[i]];
 
 		if (head_opaque[i] == MII_PART_FOREHEAD && lod > 0) {
 			GX_SetCurrentMtx(GX_PNMTX1);
-			record_part(p, NULL, GX_TEXMAP0, lod);
+			record_part(p, NULL, lod);
 			GX_SetCurrentMtx(GX_PNMTX0);
 			continue;
 		}
-		record_part(p, p->tex >= 0 && p->tex < MII_TEX_COUNT ? &model->tex[p->tex].obj : NULL, GX_TEXMAP0, lod);
+		record_part(p, p->tex >= 0 && p->tex < MII_TEX_COUNT ? &model->tex[p->tex].obj : NULL, lod);
 	}
 	model->head_dl[lod][0] = record_end(buf, &model->head_dl_size[lod][0]);
 	if (!model->head_dl[lod][0])
@@ -2648,11 +2928,12 @@ static int compile_head(mii_model *model, int lod) {
 		model->head_dl[lod][0] = NULL;
 		return 0;
 	}
+	head_tev();
 	if (model->part[MII_PART_NOSELINE].count)
-		record_part(&model->part[MII_PART_NOSELINE], &model->tex[MII_TEX_NOSELINE].obj, GX_TEXMAP0, lod);
+		record_part(&model->part[MII_PART_NOSELINE], &model->tex[MII_TEX_NOSELINE].obj, lod);
 	if (model->part[MII_PART_GLASS].count) {
 		GX_SetCullMode(GX_CULL_NONE);
-		record_part(&model->part[MII_PART_GLASS], &model->tex[MII_TEX_GLASS].obj, GX_TEXMAP0, lod);
+		record_part(&model->part[MII_PART_GLASS], &model->tex[MII_TEX_GLASS].obj, lod);
 	}
 	model->head_dl[lod][1] = record_end(buf, &model->head_dl_size[lod][1]);
 	if (!model->head_dl[lod][1]) {
@@ -2675,7 +2956,7 @@ static int compile_head(mii_model *model, int lod) {
  *   camera. */
 static void head_mtx(Mtx view, Mtx head, int level) {
 	float tol, k;
-	Mtx in, t, mv, inv, nrm;
+	Mtx in, t, mv, nrm;
 
 	load_to(view, head, GX_PNMTX0);
 	if (level <= 0)
@@ -2687,13 +2968,39 @@ static void head_mtx(Mtx view, Mtx head, int level) {
 	guMtxConcat(head, in, t);
 	load_to(view, t, GX_PNMTX1);
 	guMtxConcat(view, head, mv);
-	if (guMtxInverse(mv, inv))
-		guMtxTranspose(inv, nrm);
-	else
-		guMtxCopy(mv, nrm);
+	normal_mtx(mv, nrm);
 	mv[2][3] += 1.2f * tol;
 	GX_LoadPosMtxImm(mv, GX_PNMTX2);
 	GX_LoadNrmMtxImm(nrm, GX_PNMTX2);
+}
+
+/* Set while capture() draws: the head's translucent layers (the face, the
+ * nose line, the glasses) go twice, so the copy keeps their alpha. The
+ * opaque parts write alpha 255 (GX_SetDstAlpha); the layers first blend
+ * their colour and leave the alpha, then, colour off, add their alpha under
+ * what is there (ONE, INVSRCALPHA: a + (1 - a) dst): a glasses' soft edge
+ * over the background stays as see-through as it is drawn, not opaque. */
+static int xlu_alpha;
+
+/* Sets up pass `pass` of the translucent layers; 0 when there is none. */
+static int xlu_pass(int pass) {
+	if (!xlu_alpha)
+		return pass == 0;
+	if (pass == 0) {   /* the colour */
+		GX_SetDstAlpha(GX_FALSE, 0);
+		GX_SetAlphaUpdate(GX_FALSE);
+	} else if (pass == 1) {   /* the alpha */
+		GX_SetColorUpdate(GX_FALSE);
+		GX_SetAlphaUpdate(GX_TRUE);
+		GX_SetBlendMode(GX_BM_BLEND, GX_BL_ONE, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
+	} else {   /* back as capture() draws the rest */
+		GX_SetColorUpdate(GX_TRUE);
+		GX_SetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
+		GX_SetDstAlpha(GX_TRUE, 255);
+		return 0;
+	}
+	GX_SetCullMode(GX_CULL_BACK);   /* the glasses left it off */
+	return 1;
 }
 
 static void draw_head(const mii_model *model, int expression, Mtx view, Mtx head, int lod) {
@@ -2701,20 +3008,28 @@ static void draw_head(const mii_model *model, int expression, Mtx view, Mtx head
 	mii_model *mm = (mii_model *) model;   /* the lists are made on first use */
 	int built = model->part[MII_PART_FACELINE].lods;
 	int level = lod > 0 && built ? (lod < built ? lod : built) : 0;   /* as far as built */
+	int pass;
 	unsigned i;
 
 	if (expression < 0 || expression >= MII_EXPR_COUNT || !model->mask[expression].gx)
 		expression = MII_EXPR_NORMAL;   /* not built (mii_model_opts.expressions) */
 	head_mtx(view, head, level);
+	head_tev();   /* through libogc: its copy as the lists leave the GPU but stage 0 */
 	/* The display lists, once there is a face to put between them. */
 	if (model->mask[expression].gx && (model->head_dl[level][0] || compile_head(mm, level))) {
 		GX_CallDispList(model->head_dl[level][0], model->head_dl_size[level][0]);
 		GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_FALSE);   /* the layers over the face */
 		if (level > 0)
 			GX_SetCurrentMtx(GX_PNMTX2);
-		draw_mesh_lod(&model->part[MII_PART_MASK], &model->mask[expression].obj, level);
-		GX_CallDispList(model->head_dl[level][1], model->head_dl_size[level][1]);
-		/* What the lists changed, through libogc so it sends it (above). */
+		for (pass = 0; xlu_pass(pass); ++pass) {
+			draw_mesh_lod(&model->part[MII_PART_MASK], &model->mask[expression].obj, level);
+			GX_CallDispList(model->head_dl[level][1], model->head_dl_size[level][1]);
+		}
+		/* What the lists changed, through libogc so it sends it (above).
+		 * Stage 0's TEV order shares a register with stage 1's, its
+		 * konstant selects one with the swap tables: libogc sends each
+		 * whole from its copy. */
+		head_tev_end();
 		GX_SetCullMode(GX_CULL_BACK);
 		GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
 		GX_SetCurrentMtx(GX_PNMTX0);
@@ -2737,18 +3052,20 @@ static void draw_head(const mii_model *model, int expression, Mtx view, Mtx head
 	if (level > 0)
 		GX_SetCurrentMtx(GX_PNMTX2);
 	GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_FALSE);
-	for (i = 0; i < sizeof(translucent) / sizeof(translucent[0]); ++i) {
-		const mii_mesh *p = &model->part[translucent[i]];
+	for (pass = 0; xlu_pass(pass); ++pass)
+		for (i = 0; i < sizeof(translucent) / sizeof(translucent[0]); ++i) {
+			const mii_mesh *p = &model->part[translucent[i]];
 
-		if (!p->count)
-			continue;
-		if (translucent[i] == MII_PART_MASK && !model->mask[expression].gx)
-			continue;   /* a GPU face not drawn yet (mii_model_make_faces) */
-		if (translucent[i] == MII_PART_GLASS)
-			GX_SetCullMode(GX_CULL_NONE);
-		draw_mesh_lod(p, translucent[i] == MII_PART_MASK ? &model->mask[expression].obj :
-					  &model->tex[p->tex].obj, level);
-	}
+			if (!p->count)
+				continue;
+			if (translucent[i] == MII_PART_MASK && !model->mask[expression].gx)
+				continue;   /* a GPU face not drawn yet (mii_model_make_faces) */
+			if (translucent[i] == MII_PART_GLASS)
+				GX_SetCullMode(GX_CULL_NONE);
+			draw_mesh_lod(p, translucent[i] == MII_PART_MASK ? &model->mask[expression].obj :
+						  &model->tex[p->tex].obj, level);
+		}
+	head_tev_end();
 	GX_SetCullMode(GX_CULL_BACK);
 	GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
 	GX_SetCurrentMtx(GX_PNMTX0);
@@ -2756,14 +3073,17 @@ static void draw_head(const mii_model *model, int expression, Mtx view, Mtx head
 
 /* The Wii body's shadow (mii_body_shadow): the Mii Channel's mt_shadow, a
  * quad of its colour whose alpha is the texture's intensity, blended over
- * what is under it, testing Z but not writing it, after the Mii. */
+ * what is under it, testing Z but not writing it, after the Mii. In a
+ * capture it goes twice, as the head's translucent layers (xlu_pass): its
+ * fading edge keeps its alpha in the copy, not opaque over the clear black.
+ * Stage 0 back as head_tev_end leaves it. */
 static void draw_shadow(const mii_model *model, const mii_pose *pose, Mtx view, Mtx root) {
 	const mii_body *body = model->body;
 	static const float corner[4][2] = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } };
 	float sm[3][4];
 	Mtx m;
 	GXTexObj tex;
-	int i;
+	int i, pass;
 
 	if (!mii_body_shadow(model, pose, sm))
 		return;
@@ -2784,18 +3104,21 @@ static void draw_shadow(const mii_model *model, const mii_pose *pose, Mtx view, 
 	GX_SetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_TEXA);
 	GX_SetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
 	GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_FALSE);
-	GX_SetCullMode(GX_CULL_NONE);
 	GX_ClearVtxDesc();
 	GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
 	GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
 	GX_SetVtxAttrFmt(GX_VTXFMT1, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
 	GX_SetVtxAttrFmt(GX_VTXFMT1, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
-	GX_Begin(GX_QUADS, GX_VTXFMT1, 4);
-	for (i = 0; i < 4; ++i) {
-		GX_Position3f32(corner[i][0], 0, corner[i][1]);
-		GX_TexCoord2f32((corner[i][0] + 1) / 2, (corner[i][1] + 1) / 2);
+	for (pass = 0; xlu_pass(pass); ++pass) {
+		GX_SetCullMode(GX_CULL_NONE);   /* xlu_pass culls the back */
+		GX_Begin(GX_QUADS, GX_VTXFMT1, 4);
+		for (i = 0; i < 4; ++i) {
+			GX_Position3f32(corner[i][0], 0, corner[i][1]);
+			GX_TexCoord2f32((corner[i][0] + 1) / 2, (corner[i][1] + 1) / 2);
+		}
+		GX_End();
 	}
-	GX_End();
+	head_tev_end();
 	GX_SetCullMode(GX_CULL_BACK);
 	GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
 	GX_ClearVtxDesc();
@@ -2816,7 +3139,7 @@ static void draw_body(const mii_model *model, const mii_pose *pose, Mtx view, Mt
 	float (*pn)[3][3] = mm->pal_nrm + mm->pal_size * mm->pal_next;
 	float (*pe)[3][4] = mm->pal_env + mm->pal_size * mm->pal_next;
 	int env = body->env.gx != NULL;
-	Mtx mv, inv, nmv, head, t;
+	Mtx mv, nmv, head, t;
 	GXTexObj tex;
 	int i, j, k, id;
 
@@ -2827,8 +3150,9 @@ static void draw_body(const mii_model *model, const mii_pose *pose, Mtx view, Mt
 		const float (*b)[3] = body->bone[body->head].bind_rot;
 		Mtx bt;
 
-		/* On the paired-single unit: each bone a matrix concatenation, its
-		 * scale a column scale (ps_guMtxApplyScale). */
+		/* Each bone a matrix concatenation (the C one: libogc's paired-single
+		 * one is broken, see the top), its scale a column scale on the
+		 * paired-single unit (ps_guMtxApplyScale). */
 		mii_body_world(model, pose, bw);
 		for (i = 0; i < body->nbones; ++i)
 			guMtxApplyScale(bw[i], bp[i], model->bone_scale[i][0], model->bone_scale[i][1],
@@ -2851,10 +3175,7 @@ static void draw_body(const mii_model *model, const mii_pose *pose, Mtx view, Mt
 	if (env)
 		DCZeroRange(pe, sizeof(float) * 12 * mm->pal_size);
 	guMtxConcat(view, root, mv);
-	if (guMtxInverse(mv, inv))
-		guMtxTranspose(inv, nmv);
-	else
-		guMtxCopy(mv, nmv);
+	normal_mtx(mv, nmv);
 	for (id = 0; id < body->nmatrices; ++id) {
 		int bone = body->matrix_bone[id];
 
@@ -2948,11 +3269,11 @@ static void draw_body(const mii_model *model, const mii_pose *pose, Mtx view, Mt
 	PROF_ADD(body, t2);
 	guMtxCopy(mm->last_head, head);
 	mtx_mul(head, root, head);
-	mtx_rot(t, 'y', pose->head_yaw);
+	guMtxRotRad(t, 'y', pose->head_yaw);
 	mtx_mul(head, head, t);
-	mtx_rot(t, 'x', -pose->head_pitch);
+	guMtxRotRad(t, 'x', -pose->head_pitch);
 	mtx_mul(head, head, t);
-	mtx_rot(t, 'z', pose->head_roll);
+	guMtxRotRad(t, 'z', pose->head_roll);
 	mtx_mul(head, head, t);
 	{
 		PROF_T(t3);
@@ -2963,8 +3284,9 @@ static void draw_body(const mii_model *model, const mii_pose *pose, Mtx view, Mt
 		draw_shadow(model, pose, view, root);
 }
 
+static const mii_pose still;   /* a NULL pose: standing still */
+
 void mii_draw(const mii_model *model, const mii_pose *pose, Mtx view, Mtx place) {
-	static const mii_pose still = { 0 };
 	Mtx root, m, t, s, part;
 	float sx, sy;
 	int side;
@@ -2977,19 +3299,19 @@ void mii_draw(const mii_model *model, const mii_pose *pose, Mtx view, Mtx place)
 	++mii_profile.draws;
 	{
 		PROF_T(ts);
-		setup(view);
+		setup(view, pose->light);
 		PROF_ADD(setup, ts);
 	}
 #else
-	setup(view);
+	setup(view, pose->light);
 #endif
 	if (place)
 		guMtxCopy(place, root);
 	else
 		guMtxIdentity(root);
-	mtx_rot(m, 'y', pose->yaw);
+	guMtxRotRad(m, 'y', pose->yaw);
 	mtx_mul(root, root, m);
-	mtx_trans(m, 0, pose->bob, 0);
+	guMtxTrans(m, 0, pose->bob, 0);
 	mtx_mul(root, root, m);
 
 	if (pose->head_only) {
@@ -3002,92 +3324,142 @@ void mii_draw(const mii_model *model, const mii_pose *pose, Mtx view, Mtx place)
 	}
 	sx = model->body_scale[0];
 	sy = model->body_scale[1];
+	head_tev();   /* the built body's parts are plain parts: their konstant, lit */
 
 	/* Legs and shoes: from the hips, swinging about X. */
 	for (side = 0; side < 2; ++side) {
 		float x = side ? -model->hip[0] : model->hip[0];
 
-		mtx_trans(t, x, model->hip[1], 0);
+		guMtxTrans(t, x, model->hip[1], 0);
 		mtx_mul(m, root, t);
-		mtx_rot(t, 'x', pose->leg_swing[side]);
+		guMtxRotRad(t, 'x', pose->leg_swing[side]);
 		mtx_mul(m, m, t);
-		mtx_scale(s, sx, sy, sx);
+		guMtxScale(s, sx, sy, sx);
 		mtx_mul(part, m, s);
 		load(view, part);
-		draw_mesh(&model->part[MII_BODY_LEG], NULL);
-		mtx_trans(t, 0, -model->hip[1] + model->shoe[0] * sy, model->shoe[1]);
+		draw_mesh_lod(&model->part[MII_BODY_LEG], NULL, 0);
+		guMtxTrans(t, 0, -model->hip[1] + model->shoe[0] * sy, model->shoe[1]);
 		mtx_mul(part, m, t);
-		mtx_scale(s, sx, sy, sx);
+		guMtxScale(s, sx, sy, sx);
 		mtx_mul(part, part, s);
 		load(view, part);
-		draw_mesh(&model->part[MII_BODY_SHOE], NULL);
+		draw_mesh_lod(&model->part[MII_BODY_SHOE], NULL, 0);
 	}
 	/* Hips and torso; breathing fills the chest a little. */
-	mtx_scale(s, sx, sy, sx);
+	guMtxScale(s, sx, sy, sx);
 	mtx_mul(part, root, s);
 	load(view, part);
-	draw_mesh(&model->part[MII_BODY_HIPS], NULL);
-	mtx_scale(s, sx * (1 + 0.025f * pose->breathe), sy * (1 + 0.012f * pose->breathe),
+	draw_mesh_lod(&model->part[MII_BODY_HIPS], NULL, 0);
+	guMtxScale(s, sx * (1 + 0.025f * pose->breathe), sy * (1 + 0.012f * pose->breathe),
 			  sx * (1 + 0.04f * pose->breathe));
 	mtx_mul(part, root, s);
 	load(view, part);
-	draw_mesh(&model->part[MII_BODY_TORSO], NULL);
+	draw_mesh_lod(&model->part[MII_BODY_TORSO], NULL, 0);
 	/* Arms: out to the side about Z, forward about X; a hand at the end. */
 	for (side = 0; side < 2; ++side) {
 		float x = side ? -model->shoulder[0] : model->shoulder[0];
 		float raise = side ? -pose->arm_raise[side] : pose->arm_raise[side];
 
-		mtx_trans(t, x, model->shoulder[1], model->shoulder[2]);
+		guMtxTrans(t, x, model->shoulder[1], model->shoulder[2]);
 		mtx_mul(m, root, t);
-		mtx_rot(t, 'z', raise + (side ? -0.12f : 0.12f));
+		guMtxRotRad(t, 'z', raise + (side ? -0.12f : 0.12f));
 		mtx_mul(m, m, t);
-		mtx_rot(t, 'x', -pose->arm_swing[side]);
+		guMtxRotRad(t, 'x', -pose->arm_swing[side]);
 		mtx_mul(m, m, t);
-		mtx_scale(s, sx, sy, sx);
+		guMtxScale(s, sx, sy, sx);
 		mtx_mul(part, m, s);
 		load(view, part);
-		draw_mesh(&model->part[MII_BODY_ARM], NULL);
-		mtx_trans(t, 0, -model->arm_len * sy, 0);
+		draw_mesh_lod(&model->part[MII_BODY_ARM], NULL, 0);
+		guMtxTrans(t, 0, -model->arm_len * sy, 0);
 		mtx_mul(part, m, t);
-		mtx_scale(s, (sx + sy) / 2, (sx + sy) / 2, (sx + sy) / 2);
+		guMtxScale(s, (sx + sy) / 2, (sx + sy) / 2, (sx + sy) / 2);
 		mtx_mul(part, part, s);
 		load(view, part);
-		draw_mesh(&model->part[MII_BODY_HAND], NULL);
+		draw_mesh_lod(&model->part[MII_BODY_HAND], NULL, 0);
 	}
 	/* Neck and head. */
-	mtx_trans(t, 0, model->head_y - 2, 0);
+	guMtxTrans(t, 0, model->head_y - 2, 0);
 	mtx_mul(part, root, t);
 	load(view, part);
-	draw_mesh(&model->part[MII_BODY_NECK], NULL);
-	mtx_trans(t, 0, model->head_y, 0);
+	draw_mesh_lod(&model->part[MII_BODY_NECK], NULL, 0);
+	guMtxTrans(t, 0, model->head_y, 0);
 	mtx_mul(m, root, t);
-	mtx_rot(t, 'y', pose->head_yaw);
+	guMtxRotRad(t, 'y', pose->head_yaw);
 	mtx_mul(m, m, t);
-	mtx_rot(t, 'x', -pose->head_pitch);
+	guMtxRotRad(t, 'x', -pose->head_pitch);
 	mtx_mul(m, m, t);
-	mtx_rot(t, 'z', pose->head_roll);
+	guMtxRotRad(t, 'z', pose->head_roll);
 	mtx_mul(m, m, t);
 	draw_head(model, pose->expression, view, m, pose->lod);
 }
 
+/* ---- The GPU's time ------------------------------------------------------------- */
+
+#define GPU_TOKEN_BEGIN 0x4D49   /* "MI" */
+#define GPU_TOKEN_END 0x4D4A
+static volatile uint64_t gpu_began;
+static volatile int gpu_have_begin;
+static volatile uint32_t gpu_ticks;
+static volatile GXDrawSyncCallback gpu_prev;   /* the app's: every other token */
+
+/* The pixel engine's token interrupt. Two tokens close together can come
+ * as one interrupt that reads the second: an end without its begin, dropped.
+ * Any other token is the app's: passed to the callback it had set. */
+static void gpu_token(u16 token) {
+	uint64_t now = gettime();
+	GXDrawSyncCallback prev;
+
+	if (token == GPU_TOKEN_BEGIN) {
+		gpu_began = now;
+		gpu_have_begin = 1;
+	} else if (token == GPU_TOKEN_END) {
+		if (gpu_have_begin)
+			gpu_ticks = (uint32_t) (now - gpu_began);
+		gpu_have_begin = 0;
+	} else if ((prev = gpu_prev))
+		prev(token);
+}
+
+void mii_gpu_begin(void) {
+	/* Ours in front of whatever the app set since the last call (GX returns
+	 * it): set again each time, so an app's callback set later is chained
+	 * too, not left to take the place of ours. With interrupts off, so no
+	 * token of the app's comes between the swap and gpu_prev. */
+	u32 level = IRQ_Disable();
+	GXDrawSyncCallback prev = GX_SetDrawSyncCallback(gpu_token);
+
+	if (prev != gpu_token)
+		gpu_prev = prev;
+	IRQ_Restore(level);
+	GX_SetDrawSync(GPU_TOKEN_BEGIN);
+}
+
+void mii_gpu_end(void) {
+	GX_SetDrawSync(GPU_TOKEN_END);
+}
+
+uint32_t mii_gpu_ticks(void) {
+	return gpu_ticks;
+}
+
 /* ---- Capture ------------------------------------------------------------------ */
 
-static int capture(const mii_model *model, const mii_pose *pose, const mii_fx_state *fx, int w, int h,
-				   float fovy, guVector eye, guVector target, float stretch_x, GXColor bg, GXColor clear,
-				   void *dst) {
-	int ss = 2 * w <= 640 && 2 * h <= 528 ? 2 : 1;   /* supersampled, box-filtered down */
+/* The Mii (and fx) drawn with proj and view into the EFB's top-left ss times
+ * w x h pixels and copied to dst, w x h RGBA8, box-filtered when ss is 2;
+ * the area first cleared to bg (with clear_first) and after to `clear`. */
+static int capture_with(const mii_model *model, const mii_pose *pose, const mii_fx_state *fx, int w, int h, int ss,
+						Mtx44 proj, Mtx view, int clear_first, GXColor bg, GXColor clear, void *dst) {
 	int ew = w * ss, eh = h * ss;
-	Mtx44 proj;
-	Mtx view;
-	guVector up = { 0, 1, 0 };
 
 	if (!model || !dst || w <= 0 || h <= 0 || w % 4 || h % 4 || ew > 640 || eh > 528 ||
 			((uintptr_t) dst & 31))
 		return MII_E_ARG;
-	/* The capture needs alpha: RGBA6. A pixel-format change takes effect
-	 * only after GX_PixModeSync(), so one follows each change. */
+	/* The capture needs alpha: RGBA6, not dithered (RFL's icon: a dithered
+	 * RGBA6 EFB leaves its pattern in the RGBA8 copy). A pixel-format change
+	 * takes effect only after GX_PixModeSync(), so one follows each change. */
 	GX_SetPixelFmt(GX_PF_RGBA6_Z24, GX_ZC_LINEAR);
 	GX_PixModeSync();
+	GX_SetDither(GX_FALSE);
 	GX_SetCopyFilter(GX_FALSE, NULL, GX_FALSE, NULL);
 	GX_SetViewport(0, 0, ew, eh, 0, 1);
 	GX_SetScissor(0, 0, ew, eh);
@@ -3097,20 +3469,22 @@ static int capture(const mii_model *model, const mii_pose *pose, const mii_fx_st
 	 * the real copy overwrites below), Z too whatever the caller left (a
 	 * copy clears Z only while Z writes are on). */
 	GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
-	GX_SetCopyClear(bg, 0x00FFFFFF);
-	GX_SetTexCopySrc(0, 0, ew, eh);
-	GX_SetTexCopyDst(w, h, GX_TF_RGBA8, ss > 1 ? GX_TRUE : GX_FALSE);
-	GX_CopyTex(dst, GX_TRUE);
-	GX_PixModeSync();
-
-	guPerspective(proj, fovy, (float) w * stretch_x / h, 10, 4000);
+	if (clear_first) {
+		GX_SetCopyClear(bg, 0x00FFFFFF);
+		GX_SetTexCopySrc(0, 0, ew, eh);
+		GX_SetTexCopyDst(w, h, GX_TF_RGBA8, ss > 1 ? GX_TRUE : GX_FALSE);
+		GX_CopyTex(dst, GX_TRUE);
+		GX_PixModeSync();
+	}
 	GX_LoadProjectionMtx(proj, GX_PERSPECTIVE);
-	guLookAt(view, &eye, &up, &target);
-	/* Every pixel the Mii covers is opaque in the copy. */
+	/* Every pixel the Mii's opaque parts cover is opaque in the copy; its
+	 * translucent layers keep their own alpha (xlu_alpha). */
 	GX_SetDstAlpha(GX_TRUE, 255);
+	xlu_alpha = 1;
 	mii_draw(model, pose, view, NULL);
-	if (fx)
-		mii_fx_draw(fx, view);
+	xlu_alpha = 0;
+	if (fx)   /* blended particles keep their alpha too (issue #62) */
+		mii_fx_draw_alpha(fx, view);
 	GX_SetDstAlpha(GX_FALSE, 0);
 
 	GX_SetCopyClear(clear, 0x00FFFFFF);
@@ -3121,75 +3495,107 @@ static int capture(const mii_model *model, const mii_pose *pose, const mii_fx_st
 	GX_PixModeSync();
 	GX_SetPixelFmt(GX_PF_RGB8_Z24, GX_ZC_LINEAR);
 	GX_PixModeSync();   /* back to the caller's format before it draws again */
+	GX_SetDither(GX_TRUE);   /* and GX_Init's dither */
 	GX_InvalidateTexAll();
 	return MII_OK;
 }
 
-/* The whole Mii in view, from the front: fovy 20 degrees, the distance that
- * fits its height and width (with margin on each side) in aspect. */
-static void frame(const mii_model *model, const mii_pose *pose, float aspect, float margin,
-				  guVector *eye, guVector *target) {
-	float top, half, t = tanf(20 * (float) M_PI / 360), need_h, need_w;
+static int capture(const mii_model *model, const mii_pose *pose, const mii_fx_state *fx, int w, int h,
+				   float fovy, guVector eye, guVector target, float stretch_x, GXColor bg, GXColor clear,
+				   void *dst) {
+	int ss = 2 * w <= 640 && 2 * h <= 528 ? 2 : 1;   /* supersampled, box-filtered down */
+	Mtx44 proj;
+	Mtx view;
+	guVector up = { 0, 1, 0 };
 
-	mii_model_bounds(model, pose->head_only, &top, &half);
-	need_h = top * (1 + 2 * margin) / 2;
-	need_w = half * (1 + 2 * margin) / aspect;
-	target->x = 0;
-	target->y = top / 2;
-	target->z = 0;
-	*eye = *target;
-	eye->z = (need_h > need_w ? need_h : need_w) / t;
+	guPerspective(proj, fovy, (float) w * stretch_x / h, 10, 4000);
+	guLookAt(view, &eye, &up, &target);
+	return capture_with(model, pose, fx, w, h, ss, proj, view, 1, bg, clear, dst);
 }
 
-int mii_view(const mii_model *model, const mii_pose *pose, float aspect, float margin, Mtx44 proj,
-			 Mtx view) {
-	static const mii_pose still = { 0 };
-	guVector eye, target, up = { 0, 1, 0 };
+/* ---- Smooth edges (mii_smooth) ------------------------------------------------- */
 
-	float top, half, r, near;
-
-	if (!model || !proj || !view || !(aspect > 0))
+int mii_smooth_init(mii_smooth *sm, int w, int h) {
+	if (!sm)
 		return MII_E_ARG;
-	if (!pose)
-		pose = &still;
-	frame(model, pose, aspect, margin, &eye, &target);
-	/* Near and far just around the Mii, so a depth range of any size spends
-	 * its precision on the Mii: with 10 and 4000 a Mii 400 away had about
-	 * 0.4% of the range, and a narrow viewport depth band left the face's
-	 * layers (mask, nose line, glasses) a few dozen Z steps to fight over. */
-	mii_model_bounds(model, pose->head_only, &top, &half);
-	r = top + half;   /* more than the Mii reaches from its centre, any pose */
-	near = eye.z - r > 1 ? eye.z - r : 1;
-	guPerspective(proj, 20, aspect, near, eye.z + r);
-	guLookAt(view, &eye, &up, &target);
+	memset(sm, 0, sizeof(*sm));
+	w = (w + 3) & ~3;
+	h = (h + 3) & ~3;
+	if (w <= 0 || h <= 0 || w > 320 || h > 264)
+		return MII_E_ARG;
+	if (!(sm->tex = memalign(32, (size_t) w * h * 4)))
+		return MII_E_MEM;
+	sm->w = w;
+	sm->h = h;
+	/* The GPU writes it (the copy) and reads it; the CPU never touches it,
+	 * but a dirty line of the allocator's must not land on it later. */
+	DCInvalidateRange(sm->tex, (u32) w * h * 4);
+	GX_InitTexObj(&sm->obj, sm->tex, w, h, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+	GX_InitTexObjLOD(&sm->obj, GX_LINEAR, GX_LINEAR, 0, 0, 0, GX_FALSE, GX_FALSE, GX_ANISO_1);
 	return MII_OK;
 }
 
-float mii_pixels_tall(const mii_model *model, Mtx view, Mtx place, Mtx44 proj, float viewport_h) {
-	float top, half, at[3] = { 0, 0, 0 }, up = 1, z;
-	int i;
+void mii_smooth_free(mii_smooth *sm) {
+	if (!sm)
+		return;
+	free(sm->tex);
+	memset(sm, 0, sizeof(*sm));
+}
 
-	if (!model || !view || !proj)
-		return 0;
-	mii_model_bounds(model, 0, &top, &half);
-	if (place) {
-		/* The Mii's middle, and its height, as placed. */
-		for (i = 0; i < 3; ++i)
-			at[i] = place[i][1] * top / 2 + place[i][3];
-		up = sqrtf(place[0][1] * place[0][1] + place[1][1] * place[1][1] + place[2][1] * place[2][1]);
-	} else {
-		at[1] = top / 2;
-	}
-	z = -(view[2][0] * at[0] + view[2][1] * at[1] + view[2][2] * at[2] + view[2][3]);
-	if (z < 1)   /* at or behind the camera: as near as can be */
-		return 1e9f;
-	return top * up * proj[1][1] * viewport_h / 2 / z;
+int mii_smooth_capture(mii_smooth *sm, const mii_model *model, const mii_pose *pose, Mtx44 proj, Mtx view) {
+	if (!sm || !sm->tex || !proj || !view)
+		return MII_E_ARG;
+	/* Cleared to 0 after: black with alpha 0 in RGBA6 is all bits clear, so
+	 * black in the caller's RGB8 too (and an efb_clear caller's next copy
+	 * finds the corner as it left it). */
+	return capture_with(model, pose ? pose : &still, NULL, sm->w, sm->h, 2, proj, view, !sm->efb_clear,
+						(GXColor) { 0, 0, 0, 0 }, (GXColor) { 0, 0, 0, 0 }, sm->tex);
+}
+
+void mii_smooth_draw(const mii_smooth *sm) {
+	Mtx44 p;
+	Mtx m;
+
+	if (!sm || !sm->tex)
+		return;
+	guOrtho(p, 1, -1, -1, 1, 0.5f, 1.5f);
+	GX_LoadProjectionMtx(p, GX_ORTHOGRAPHIC);
+	guMtxIdentity(m);
+	GX_LoadPosMtxImm(m, GX_PNMTX0);
+	GX_SetCurrentMtx(GX_PNMTX0);
+	GX_ClearVtxDesc();
+	GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
+	GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
+	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
+	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
+	GX_SetNumChans(0);
+	GX_SetNumTexGens(1);
+	GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
+	GX_LoadTexObj((GXTexObj *) &sm->obj, GX_TEXMAP0);
+	GX_SetNumTevStages(1);
+	GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLORNULL);
+	GX_SetTevOp(GX_TEVSTAGE0, GX_REPLACE);
+	/* Colour times alpha already: add it over what is there. */
+	GX_SetBlendMode(GX_BM_BLEND, GX_BL_ONE, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
+	GX_SetAlphaCompare(GX_GREATER, 0, GX_AOP_AND, GX_ALWAYS, 0);
+	GX_SetZCompLoc(GX_FALSE);
+	GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
+	GX_SetCullMode(GX_CULL_NONE);
+	GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
+	GX_Position3f32(-1, 1, -1);
+	GX_TexCoord2f32(0, 0);
+	GX_Position3f32(1, 1, -1);
+	GX_TexCoord2f32(1, 0);
+	GX_Position3f32(1, -1, -1);
+	GX_TexCoord2f32(1, 1);
+	GX_Position3f32(-1, -1, -1);
+	GX_TexCoord2f32(0, 1);
+	GX_End();
 }
 
 int mii_capture(const mii_model *model, const mii_pose *pose, int w, int h, float margin,
 				float stretch_x, GXColor clear, void *dst) {
-	static const mii_pose still = { 0 };
-	guVector eye, target;
+	float e[3], t[3];
 
 	if (!model || w <= 0 || h <= 0)
 		return MII_E_ARG;
@@ -3197,9 +3603,9 @@ int mii_capture(const mii_model *model, const mii_pose *pose, int w, int h, floa
 		pose = &still;
 	if (stretch_x <= 0)
 		stretch_x = 1;
-	frame(model, pose, (float) w * stretch_x / h, margin, &eye, &target);
-	return capture(model, pose, NULL, w, h, 20, eye, target, stretch_x,
-				   (GXColor) { 0, 0, 0, 0 }, clear, dst);
+	frame(model, pose->head_only, (float) w * stretch_x / h, margin, MII_VIEW_FOVY, e, t);
+	return capture(model, pose, NULL, w, h, MII_VIEW_FOVY, (guVector) { e[0], e[1], e[2] }, (guVector) { t[0], t[1], t[2] },
+				   stretch_x, (GXColor) { 0, 0, 0, 0 }, clear, dst);
 }
 
 int mii_icon(const mii_model *model, int expression, int size, GXColor background, void *dst) {
@@ -3216,7 +3622,7 @@ int mii_icon_fx(const mii_model *model, int expression, const mii_fx_state *fx, 
 	memset(&pose, 0, sizeof(pose));
 	pose.head_only = 1;
 	pose.expression = expression;
-	return capture(model, &pose, fx, size, size, 2 * atan2f(43.2f, 500) * 180 / (float) M_PI, eye, target,
+	return capture(model, &pose, fx, size, size, MII_ICON_FOVY, eye, target,
 				   1, background, (GXColor) { 0, 0, 0, 255 }, dst);
 }
 

@@ -18,7 +18,7 @@
 #include <stdio.h>
 #include "ogc_compat.h"              /* WS_LIBOGC3 */
 #define HBC_AGENT_LAYOUT_ONLY
-#include "../../deps/hbc_agent/sdk/hbc_agent.h"
+#include "../../deps/hbc_agent/sdk/hbc_agent/hbc_agent.h"
 #include "ws_crash.h"
 #include "perf_prof.h"
 #if WS_LIBOGC3

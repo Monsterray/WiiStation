@@ -9,6 +9,7 @@
  *   mii_import / mii_store      .mii files: 74 bytes, or 76 with a CRC
  *   mii_db_load / _save         RFL_DB.dat: the Mii Channel's 100 Miis and
  *                               the hidden database of Miis met elsewhere
+ *   mii_exchange_*              the Wii Menu's daily Mii exchange, its Mii
  *   mii_remote_read / _write    the 10 Miis a Wii Remote carries
  *
  * Building:
@@ -39,11 +40,11 @@
  *     table that points to it, and reads it back. It refuses a file someone
  *     else changed since it was loaded (MII_E_CHANGED).
  *   - A Remote keeps two copies of its Miis. mii_remote_write writes first
- *     the copy that is not whole, then the other, each read back, so a
+ *     the copy a reader does not take, then the other, each read back, so a
  *     whole set survives an interruption. A Remote whose copies are both broken
- *     reads as MII_E_FORMAT, never as an empty set to write over.
+ *     reads as MII_E_FORMAT, never as an empty set, and is never written over.
  *
- * docs/mii.md has the formats, their sources and the proof on a Wii. This
+ * docs/mii/README.md has the formats, their sources and the proof on a Wii. This
  * file and mii.c are in the public domain: copy them into your project.
  */
 
@@ -57,7 +58,7 @@
 extern "C" {
 #endif
 
-#define MII_VERSION "1.1.0"      /* sdk/mii, as of HBC 1.10.13 */
+#define MII_VERSION "2.1.0"      /* sdk/mii's data API; 2.1.0: the daily Mii exchange, mii_hidden_pick, mii_db_format, mii_letter_face; 2.0.1: mii_remote_free_slot takes a secret slot; 2.0.0 (HBC 1.16.5): mii_remote_get include_secret, the Wii Menu's RFL conventions (README, "Versions"); 1.1.1 (HBC 1.11.0): a failed MAC lookup is asked again */
 
 enum {
 	MII_OK = 0,
@@ -80,8 +81,10 @@ enum {
 	MII_E_DENIED = -14,     /* IOS refused the file */
 	MII_E_NO_FILE = -15,    /* no RFL_DB.dat: the Mii Channel has never been opened on
 	                           this Wii. The library does not create one. */
-	MII_E_UNSUPPORTED = -16 /* this libogc's Wii Remote table was not found: the Remote
+	MII_E_UNSUPPORTED = -16,/* this libogc's Wii Remote table was not found: the Remote
 	                           calls need devkitPro's libogc (3.x) */
+	MII_E_ISOLATED = -17    /* mingling is off on this Wii (mii_db_isolated): no Mii
+	                           leaves it by the daily exchange */
 };
 
 const char *mii_strerror(int result);
@@ -233,6 +236,21 @@ void mii_id_make(uint8_t id[MII_ID_SIZE], uint64_t ticks, const uint8_t mac[6]);
  * that Wii (RFL's "home" Mii). */
 uint32_t mii_id_home(const uint8_t mac[6]);
 
+#ifndef MII_NO_OGC
+/* This Wii's Wi-Fi MAC address, which RFL builds its IDs from. Just after
+ * an IOS reload (an app launched from HBC) IOS's network module takes a few
+ * seconds to start: the first call waits for it, up to 8 s. The answer is
+ * kept; after a failure (MII_E_IO) the next call asks once more, at once.
+ * It needs no net_init(). */
+int mii_wifi_mac(uint8_t mac[6]);
+/* A new creation ID on m, from this Wii's clock and Wi-Fi MAC. Each call
+ * gives a new ID, even within the same 4 seconds. */
+int mii_make_id(mii *m);
+/* 1 if m was made on this Wii: its ID's second word is this Wii's, and it
+ * is not a DS or temporary ID (RFLiIsMyHomeID). */
+int mii_is_home(const mii *m);
+#endif
+
 /* ---- Files: .mii and the 76-byte form --------------------------------------------
  * CRC-16/XMODEM (polynomial 0x1021, start 0), as every Mii CRC on the Wii. */
 uint16_t mii_crc16(const void *data, size_t size);
@@ -247,8 +265,9 @@ int mii_import(const void *file, size_t size, mii *m);
 /* ---- The Mii database: /shared2/menu/FaceLib/RFL_DB.dat ------------------------
  * 100 slots in the Mii Channel's order (its plaza), and the hidden database:
  * up to 10,000 Miis this Wii has met (on letters, from Remotes, by
- * mingling), oldest first, that the Mii Channel never shows but games can
- * see. A program that only reads one Mii can use mii_get. */
+ * mingling), oldest first, that games can see; the Mii Channel shows them
+ * only as the Mii Parade's crowd, newest first. A program that only reads
+ * one Mii can use mii_get. */
 #define MII_DB_SLOTS 100
 #define MII_HIDDEN_SLOTS 10000
 #define MII_DB_FILE_SIZE 0xBE6C0u   /* 779,968 bytes, as the Wii Menu makes it */
@@ -265,6 +284,23 @@ typedef struct {
 	uint8_t dirty[MII_HIDDEN_SLOTS / 8];   /* hidden Miis whose data changed */
 } mii_db;
 
+#ifndef MII_NO_OGC
+/* Read RFL_DB.dat (about 780 KB, from the heap) and check it, into a zeroed
+ * or freed mii_db. Any title may. MII_E_NO_FILE if the Mii Channel has never
+ * been opened. If the Wi-Fi MAC cannot be read, db->home stays 0 and other
+ * Wiis' Miis are stored as given. */
+int mii_db_load(mii_db *db);
+/* Write the changes back, then read them back. MII_E_CHANGED if someone else
+ * wrote the file since it was loaded. After MII_E_IO or MII_E_VERIFY, call it
+ * again: a save that did not finish may be retried over its own half-written
+ * file. The Wii Menu, the Mii Channel and any game using RFL keep their own
+ * copy while they run and would write over it, so save from your own
+ * program, not alongside one of those. */
+int mii_db_save(mii_db *db);
+
+/* One Mii from the 100 slots, without keeping the database. */
+int mii_get(int slot, mii *m);
+#endif
 /* Use a database already in memory (MII_DB_FILE_SIZE bytes, kept by the
  * caller and not freed by mii_db_free): MII_E_FORMAT unless the Wii could
  * read it. For PC tools; on a Wii, mii_db_save would write it over the Wii's
@@ -290,7 +326,9 @@ int mii_db_put(mii_db *db, int slot, const mii *m);
 int mii_db_add(mii_db *db, const mii *m);
 int mii_db_remove(mii_db *db, int slot);
 /* 1 if the Mii Channel's mingling is off for the whole Wii ("isolation").
- * RFL then stores Miis put on a Remote as local only; do the same. */
+ * RFL then stores Miis put on a Remote as local only; do the same. Also 1
+ * with no database (NULL, or none attached), as RFLiGetIsolation answers when
+ * the database is missing or broken. */
 int mii_db_isolated(const mii_db *db);
 
 /* The hidden database, oldest first:
@@ -299,15 +337,67 @@ int mii_db_isolated(const mii_db *db);
 int mii_hidden_count(const mii_db *db);
 int mii_hidden_first(const mii_db *db);
 int mii_hidden_next(const mii_db *db, int index);
-/* Hidden Miis keep no birthday, favourite or creator's name. */
+/* Hidden Miis keep no birthday, favourite or creator's name. MII_E_FORMAT
+ * if the data and its table name different Miis, or the Mii fails mii_check
+ * (RFL calls it broken). */
 int mii_hidden_get(const mii_db *db, int index, mii *m);
 int mii_hidden_find(const mii_db *db, const uint8_t id[MII_ID_SIZE]);
 /* Add or update a copy of a Mii, as RFL does: in its own place if there,
  * else in a free one, else in place of the oldest. Returns the index.
  * MII_E_INVALID if it fails mii_check, has a temporary ID or is local only;
- * MII_E_EXISTS if it is in the 100 slots. Isolation is not checked. */
+ * MII_E_EXISTS if it is in the 100 slots, or is one of this Wii's own
+ * (db->home) already in the hidden database, which RFL never updates.
+ * Isolation is not checked. */
 int mii_hidden_put(mii_db *db, const mii *m);
 int mii_hidden_remove(mii_db *db, int index);
+
+/* Up to n hidden Miis, their indexes into out, as RFL's "middle database"
+ * picks them for games (RFLInitMiddleDB, RFLUpdateMiddleDBAsync):
+ *   MII_PICK_RANDOM  n at random from those of that sex (MII_MALE,
+ *                    MII_FEMALE or MII_ANY); *seed is any number and is
+ *                    advanced, as in mii_random
+ *   MII_PICK_OLDEST  the n oldest, MII_PICK_NEWEST the n newest; sex must be
+ *                    MII_ANY (MII_E_ARG): the Wii Menu's RFL filters by sex
+ *                    only its random picks
+ * Returns how many: Miis mii_hidden_get refuses are left out, so it can be
+ * fewer than n even when there are more. */
+enum { MII_PICK_RANDOM, MII_PICK_OLDEST, MII_PICK_NEWEST };
+int mii_hidden_pick(const mii_db *db, int how, int sex, int n, int *out, uint32_t *seed);
+
+/* A new RFL_DB.dat in memory (size MII_DB_FILE_SIZE), as RFL formats one:
+ * no Miis, and isolation on, as the Wii Menu makes a database that a Mii
+ * reaches before the Mii Channel ever ran. mii_db_attach takes it.
+ * mii_db_load never makes the file: it returns MII_E_NO_FILE. */
+int mii_db_format(uint8_t *file, size_t size);
+
+/* ---- The daily Mii exchange ----------------------------------------------------
+ * Once a day the Wii Menu, at start-up, sends one Mii to up to 8 of the Wii's
+ * friends in a letter that the other Wii's Menu reads unseen into its hidden
+ * database. These calls are the Mii's half; sending is the letter's
+ * (sdk/mboard; README, "The daily Mii exchange"). Dates are month 1-12 and
+ * day 1-31, the Wii's local time (localtime(): tm_mon + 1, tm_mday). */
+#define MII_EXCHANGE_APP_ID 0x48414341u   /* "HACA", the letter's application ID */
+#define MII_EXCHANGE_FRIENDS 8            /* at most this many friends, at random */
+
+/* 1 if the Wii Menu would send today: mingling on (not mii_db_isolated) and
+ * no exchange yet on this month and day. */
+int mii_exchange_due(const mii_db *db, int month, int day);
+/* The Mii to send, as the 74 bytes for the letter: one picked at random
+ * from up to 100 random hidden Miis and up to 20 random Miis of the 100
+ * slots, all valid and not local only; sent not favourite and not local
+ * only. *seed as in mii_random. MII_E_ISOLATED if mingling is off,
+ * MII_E_EMPTY if no Mii may go. */
+int mii_exchange_pick(const mii_db *db, uint32_t *seed, uint8_t face[MII_SIZE]);
+/* Record a sent exchange, after the letter is sent; then mii_db_save. */
+int mii_exchange_sent(mii_db *db, int month, int day);
+/* The date of the last exchange; MII_E_EMPTY if none. */
+int mii_exchange_last(const mii_db *db, int *month, int *day);
+
+/* A Mii for any other letter, as the Wii Menu puts it on one
+ * (RFLiSetOfficial2NWC24Msg): not favourite, and local only when isolated
+ * (mii_db_isolated). MII_E_INVALID, nothing written, if it fails mii_check:
+ * the other Wii would drop it. */
+int mii_letter_face(const mii *m, int isolated, uint8_t face[MII_SIZE]);
 
 /* ---- The Miis on a Wii Remote ------------------------------------------------------
  * Ten slots, in the Remote's own memory (EEPROM): the Mii Channel's "Wii
@@ -323,54 +413,7 @@ typedef struct {
 	                            Remote (neither copy there): an empty set */
 } mii_remote;
 
-/* Both copies, as read from the Remote (2 x MII_REMOTE_BLOCK bytes). Like
- * RFL it drops slots marked deleted and Miis the Wii would refuse, so
- * writing the set back removes those. MII_E_FORMAT if a copy is there but
- * neither copy's CRC is right: do not write over that Remote. */
-int mii_remote_parse(const uint8_t *mem, size_t size, mii_remote *r);
-/* One copy for writing. */
-void mii_remote_build(const mii_remote *r, uint8_t block[MII_REMOTE_BLOCK]);
-int mii_remote_get(const mii_remote *r, int slot, mii *m);  /* MII_E_EMPTY for none */
-/* The first empty slot, or MII_E_FULL. */
-int mii_remote_free_slot(const mii_remote *r);
-/* A copy of the Mii into the slot you name, used or not: find an empty one
- * with mii_remote_free_slot. Stored not favourite (RFL clears it), and as one
- * of the Wii's own (its secret bit cleared). MII_E_INVALID unless it passes
- * mii_check. When mii_db_isolated, set local_only first, as RFL does. */
-int mii_remote_put(mii_remote *r, int slot, const mii *m);
-int mii_remote_remove(mii_remote *r, int slot);
-
 #ifndef MII_NO_OGC
-/* ---- On the Wii -------------------------------------------------------------- */
-
-/* Read RFL_DB.dat (about 780 KB, from the heap) and check it, into a zeroed
- * or freed mii_db. Any title may. MII_E_NO_FILE if the Mii Channel has never
- * been opened. If the Wi-Fi MAC cannot be read, db->home stays 0 and other
- * Wiis' Miis are stored as given. */
-int mii_db_load(mii_db *db);
-/* Write the changes back, then read them back. MII_E_CHANGED if someone else
- * wrote the file since it was loaded. After MII_E_IO or MII_E_VERIFY, call it
- * again: a save that did not finish may be retried over its own half-written
- * file. The Wii Menu, the Mii Channel and any game using RFL keep their own
- * copy while they run and would write over it, so save from your own
- * program, not alongside one of those. */
-int mii_db_save(mii_db *db);
-
-/* One Mii from the 100 slots, without keeping the database. */
-int mii_get(int slot, mii *m);
-
-/* This Wii's Wi-Fi MAC address, which RFL builds its IDs from. Just after
- * an IOS reload (an app launched from HBC) IOS's network module takes a few
- * seconds to start: the first call waits for it, up to 8 s. The answer is
- * kept; after a failure (MII_E_IO) the next call asks once more, at once.
- * It needs no net_init(). */
-int mii_wifi_mac(uint8_t mac[6]);
-/* A new creation ID on m, from this Wii's clock and Wi-Fi MAC. Each call
- * gives a new ID, even within the same 4 seconds. */
-int mii_make_id(mii *m);
-/* 1 if m was made on this Wii. */
-int mii_is_home(const mii *m);
-
 /* chan 0-3: WPAD_Init() first, and the Remote connected (WPAD_Probe(chan,
  * NULL) == WPAD_ERR_NONE; a few seconds after WPAD_Init, or a button press). */
 int mii_remote_read(int chan, mii_remote *r);
@@ -378,10 +421,32 @@ int mii_remote_read(int chan, mii_remote *r);
  * as a backup; mii_remote_parse reads them. */
 int mii_remote_read_raw(int chan, uint8_t mem[2 * MII_REMOTE_BLOCK]);
 /* Write r to both copies, each read back. It reads the Remote first and
- * writes first the copy that is not whole, so the other survives an
- * interruption. */
+ * writes first the copy a reader does not take, so the other survives an
+ * interruption. MII_E_FORMAT, nothing written, if the Remote holds a damaged
+ * set (mii_remote_parse). */
 int mii_remote_write(int chan, const mii_remote *r);
 #endif
+/* Both copies, as read from the Remote (2 x MII_REMOTE_BLOCK bytes). Like
+ * RFL it drops slots marked deleted and Miis the Wii would refuse, so
+ * writing the set back removes those. MII_E_FORMAT if a copy is there but
+ * neither copy's CRC is right: do not write over that Remote. */
+int mii_remote_parse(const uint8_t *mem, size_t size, mii_remote *r);
+/* One copy for writing. */
+void mii_remote_build(const mii_remote *r, uint8_t block[MII_REMOTE_BLOCK]);
+/* MII_E_EMPTY for none. A secret slot (one that came from the hidden
+ * database) reads as empty too unless include_secret, as RFL's own reader
+ * (RFLiGetControllerData) skips it unless asked. */
+int mii_remote_get(const mii_remote *r, int slot, mii *m, int include_secret);
+/* The first empty slot, else the first secret slot (RFL hides those, and the
+ * Mii Channel refills them with random hidden Miis on every save), or
+ * MII_E_FULL. */
+int mii_remote_free_slot(const mii_remote *r);
+/* A copy of the Mii into the slot you name, used or not: find an empty one
+ * with mii_remote_free_slot. Stored not favourite (RFL clears it), and as one
+ * of the Wii's own (its secret bit cleared). MII_E_INVALID unless it passes
+ * mii_check. When mii_db_isolated, set local_only first, as RFL does. */
+int mii_remote_put(mii_remote *r, int slot, const mii *m);
+int mii_remote_remove(mii_remote *r, int slot);
 
 #ifdef __cplusplus
 }

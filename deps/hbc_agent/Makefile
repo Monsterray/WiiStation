@@ -1,12 +1,15 @@
-# libhbcagent.a for WiiStation: the Homebrew Channel's in-app agent (sdk/hbc_agent.h), from
-# hbc-reborn commit bdf44d2 (HBC 1.12.1), built against the same libogc as the rest of WiiStation
-# (libogc v3 by default since 5.13.0, libogc2 with LIBOGC=2). The files are hbc-reborn's, unchanged: since HBC 1.8.3 the agent knows
-# libogc2 itself (sdk/hbc_agent/ogc_flavor.h), and its crash hook is an assembly entry
-# (ogc_exc.S) as libogc2's exception table needs -- tested on the bench Wii in HBC 1.8.5.
-# The one file added here is channel/channelapp/title_id.h, which HBC's channel Makefile
-# generates (TITLE ?= OHBC) and config.h includes.
-# To update: copy the same files from a newer hbc-reborn commit (git show <rev>:<path>, not
-# its working tree) and build.
+# libhbcagent.a for WiiStation: the Homebrew Channel's in-app agent (sdk/hbc_agent/hbc_agent.h), from
+# hbc-reborn commit 7179140 (HBC 1.16.11, hbc_agent 1.1.6), built against the same libogc as the rest
+# of WiiStation (libogc v3 by default since 5.13.0, libogc2 with LIBOGC=2). The files are
+# hbc-reborn's, unchanged, in its own layout: sdk/hbc_agent, sdk/hbc_netlog, sdk/wiispk (the
+# overlay's Find), channel/channelapp/source (HBC's file, transfer, TCP and discovery code) and
+# channel/channelapp/config.h. The agent tells libogc v3 from libogc2 itself (ogc_flavor.h), and its
+# crash hook is an assembly entry (ogc_exc.S) as libogc2's exception table needs. With no
+# title_id.h, config.h takes HBC's default title ID (OHBC), so WiiStation adds no file of its own.
+# This Makefile is WiiStation's: hbc-reborn's sdk/hbc_agent/Makefile writes the library next to its
+# sources; this one writes lib/libhbcagent.a, which src/wii/Makefile_Wii_common.mk links.
+# To update: copy the same files from a newer hbc-reborn commit (git show <rev>:<path> or git
+# archive, not its working tree), add to SRC any new source its sdk/hbc_agent/Makefile names, build.
 #
 #   scripts/build.sh builds it (top Makefile); by hand, libogc2:
 #   make -C deps/hbc_agent LIBOGC=2 DEVKITPRO=/c/devkitPro DEVKITPPC=/c/devkitPro/devkitPPC-r41-2
@@ -24,7 +27,7 @@ HBC_SRC = channel/channelapp/source
 BUILD = build
 
 # libogc: LIBOGC=3 (exported by scripts/build.sh; the default) builds against devkitPro's libogc v3
-# headers and AGENT_TUXEDO=1. LIBOGC=2 is libogc2.
+# headers (ogc_flavor.h then sets AGENT_TUXEDO). LIBOGC=2 is libogc2.
 LIBOGC ?= 3
 ifeq ($(LIBOGC),3)
 OGC_INC = $(DEVKITPRO)/libogc/include
@@ -38,14 +41,15 @@ endif
 CFLAGS = -DGEKKO -mrvl -mcpu=750 -meabi -mhard-float -O2 -Wall \
 	-DDEVSTREAM_SLOTS=2 -DDEVSTREAM_WORKER_STACK=16384 \
 	-I$(HBC_SRC) -Isdk -I$(AGENT) \
-	-I$(OGC_INC)$(if $(filter 3,$(LIBOGC)), -DAGENT_TUXEDO=1) -I$(DEVKITPRO)/portlibs/ppc/include
+	-I$(OGC_INC) -I$(DEVKITPRO)/portlibs/ppc/include
 
-SRC = $(AGENT)/agent.c $(AGENT)/safety.c $(AGENT)/way_out.c $(AGENT)/alloc_wrap.c $(AGENT)/info.c $(AGENT)/ogc_exc.S $(AGENT)/overlay.c $(AGENT)/ov_ui.c $(AGENT)/ov_draw.c \
+SRC = $(AGENT)/agent.c $(AGENT)/safety.c $(AGENT)/way_out.c $(AGENT)/sysmenu.c $(AGENT)/alloc_wrap.c $(AGENT)/info.c \
+	$(AGENT)/portable.c $(AGENT)/ogc_exc.S $(AGENT)/overlay.c $(AGENT)/ov_ui.c $(AGENT)/ov_draw.c \
 	sdk/wiispk/wiispk.c \
-	$(HBC_SRC)/devfile.c $(HBC_SRC)/devstream.c $(HBC_SRC)/tcp.c $(HBC_SRC)/zmem.c
+	$(HBC_SRC)/devfile.c $(HBC_SRC)/devstream.c $(HBC_SRC)/tcp.c $(HBC_SRC)/discover.c $(HBC_SRC)/zmem.c
 OBJ = $(addprefix $(BUILD)/,$(notdir $(patsubst %.S,%.o,$(SRC:.c=.o))))
-HDR = sdk/hbc_agent.h sdk/hbc_netlog.h $(wildcard $(HBC_SRC)/*.h) $(wildcard $(AGENT)/*.h) \
-	sdk/wiispk/wiispk.h channel/channelapp/config.h channel/channelapp/title_id.h
+HDR = sdk/hbc_netlog/hbc_netlog.h $(wildcard $(HBC_SRC)/*.h) $(wildcard $(AGENT)/*.h) \
+	sdk/wiispk/wiispk.h channel/channelapp/config.h
 
 lib/libhbcagent.a: $(OBJ) | lib
 	rm -f $@

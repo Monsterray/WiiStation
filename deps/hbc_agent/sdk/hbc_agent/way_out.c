@@ -1,4 +1,4 @@
-// The way out when an app stops (../hbc_agent.h, "The way out"): back to
+// The way out when an app stops (hbc_agent.h, "The way out"): back to
 // HBC even when IOS has wedged.
 //
 // libogc's __reload() jumps to the reload stub at 0x80001800. The stub turns
@@ -27,17 +27,21 @@
 //     HW_RESETS (bit 0, RSTBINB, "System reset. Set to zero to reboot
 //     system", WiiBrew Hardware/Hollywood Registers; HBC's own panic.c does
 //     it), which needs no IOS at all (HBC_WAY_RESET).
-// A reset reboots the console as a power-on does: boot2, then the System
-// Menu, or Priiloader and whatever it is set to boot. The agent asks
-// Priiloader for nothing (its "Abra" word would force its autoboot, and an
-// autoboot of the app that wedged would loop). A reset is not tried again
+// A reset reboots the console: boot2, then the System Menu, or Priiloader,
+// which picks by state.dat's type (docs/devnet.md, "The way out"): while an
+// app runs that is 0 or 0xFF, so its autoboot. The agent writes no state.dat
+// (type 2 would be a NAND write through an IOS that may be wedged, and would
+// hand the choice to "Return to") and asks Priiloader for nothing (its "Abra"
+// word would force its autoboot, and an autoboot of the app that wedged would
+// loop). When a reset libogc tried returns (hbc_leave()), way_out_reset()
+// tries the two resets alone. A reset is not tried again
 // within 10 minutes of the last one (the crash block's reset_s, when it
 // outlives the reset), so a Wii that wedges again at once stops instead of
 // looping. Last, the stub anyway (HBC_WAY_STUB_ANYWAY).
 //
 // Each choice is written to the crash block's way_out and the kept log before
 // it is taken, and drawn on the TV (screen_note()), which a power cycle does
-// not lose: the capture card shows how far it got. tests/way_out_host runs
+// not lose: the capture card shows how far it got. tests/host/way_out_host runs
 // this file on the PC against a model of the IPC registers (WAY_OUT_HOST).
 
 #ifndef WAY_OUT_HOST
@@ -80,7 +84,7 @@ static u32 ints_off(void) {
 #endif
 
 // Set by a test app to make the agent see a failure it cannot cause itself:
-// HBC_WAY_TEST_* bits (tests/agent_app's wayout mode). Never set otherwise.
+// HBC_WAY_TEST_* bits (tests/apps/agent_app's wayout mode). Never set otherwise.
 u32 hbc_agent_way_out_test;
 enum {
 	WAY_TEST_STUCK_FD = 1,     // fd 3's close gets no reply
@@ -394,13 +398,25 @@ static launch_end launch_hbc(u64 title, const char **why) {
 	return LAUNCH_UNSURE;
 }
 
-static bool ahbprot_open(void) {
-	return !(hbc_agent_way_out_test & WAY_TEST_AHBPROT) && hw_read(HW_AHBPROT) == 0xffffffff;
+// ---- AHBPROT: the agent's one check -------------------------------------------
+//
+// The PowerPC reaches Hollywood's 0x0d8xxxxx registers only with AHBPROT open
+// (meta.xml <ahb_access/>, kept by any IOS reload). Every other read or write
+// of one in the agent comes after this, so a closed AHBPROT touches none.
+
+bool agent_ahbprot_open(void) {
+	return hw_read(HW_AHBPROT) == 0xffffffff;
 }
 
-// On a Wii U, HW_RESETS is not shown to reboot into the vWii: STM only.
-static bool vwii(void) {
-	return (hw_read(HW_CHIPREVID) >> 16) == 0xcafe;
+// A Wii U in Wii mode. Without AHBPROT HW_CHIPREVID cannot be read: false.
+bool agent_vwii(void) {
+	return agent_ahbprot_open() && (hw_read(HW_CHIPREVID) >> 16) == 0xcafe;
+}
+
+// The way out may reset through HW_RESETS: AHBPROT open, and not a vWii
+// (nothing shows HW_RESETS reboots back into the vWii: STM only there).
+bool agent_hw_reset_open(void) {
+	return !(hbc_agent_way_out_test & WAY_TEST_AHBPROT) && agent_ahbprot_open() && !agent_vwii();
 }
 
 // Returns only when nothing happened (Dolphin ignores the bit).
@@ -527,12 +543,27 @@ static u32 way_out_run(u64 title, bool stub, bool may_reset,
 		note(HBC_WAY_STM_RESET, "agent: way out: STM hot reset\n");
 		stm_reset();
 	}
-	if (ahbprot_open() && !vwii()) {
+	if (agent_hw_reset_open()) {
 		note(HBC_WAY_RESET, "agent: way out: system reset (HW_RESETS)\n");
 		hw_reset();
 	}
 	note(HBC_WAY_STUB_ANYWAY, "agent: way out: nothing reset the Wii: the reload stub anyway\n");
 	return HBC_WAY_STUB_ANYWAY;
+}
+
+// After a reset libogc tried returned (hbc_leave()): the Wii Menu's fallback
+// when its own launch fails is STM's hot reset (__OSHotReset), so the same,
+// then HW_RESETS. No closes and no launch: the user asked to leave the app,
+// not for HBC. Returns only when neither reset the Wii.
+static void way_out_reset(void (*note)(u32 way, const char *text)) {
+	used = 0;
+	ipc_drain();
+	note(HBC_WAY_STM_RESET, "agent: way out: the reset did not happen: STM hot reset\n");
+	stm_reset();
+	if (agent_hw_reset_open()) {
+		note(HBC_WAY_RESET, "agent: way out: system reset (HW_RESETS)\n");
+		hw_reset();
+	}
 }
 
 #ifndef WAY_OUT_HOST
@@ -620,5 +651,12 @@ void agent_leave(void) {
 	note_and_show(HBC_WAY_STUB_ANYWAY, "agent: way out: no reload stub to go to: stopped\n");
 	for (;;)
 		;
+}
+
+void agent_reset_only(void) {
+	u32 level = ints_off();
+
+	way_out_reset(note_and_show);
+	_CPU_ISR_Restore(level);
 }
 #endif

@@ -67,7 +67,7 @@ release" in 5.13.0. We are at 5.19.
 
 **1. Our own tools come with the repo.**
 - `hbc.py` (standard library only) comes as a git submodule of the public hbc-reborn repo,
-  `deps/hbc-reborn` (`shallow = true` in `.gitmodules`), pinned at 485f510 (HBC 1.16.0). Scripts
+  `deps/hbc-reborn` (`shallow = true` in `.gitmodules`), pinned at 7179140 (HBC 1.16.11, hbc-reborn develop; was 485f510, HBC 1.16.0). Scripts
   call `deps/hbc-reborn/tools/hbc.py`. A clone needs `git submodule update --init deps/hbc-reborn`
   (or `git clone --recursive`); an update is a checkout of a newer commit and a commit here. No
   vendored copy, so no copy-check test.
@@ -152,6 +152,6 @@ Estimate: steps 1-7 are one focused session for one agent; step 8 is a second sh
    install, the root zips or the Makefile branches.
 2. A direct (no-queue) level-3 run on the dev Wii? **Answer: later, a separate step.**
 3. `hbc.py`: a copy or a git submodule? **Answer: submodule** of the public
-   https://github.com/Monsterray/hbc-reborn at `deps/hbc-reborn`, pinned at 485f510 (HBC 1.16.0),
+   https://github.com/Monsterray/hbc-reborn at `deps/hbc-reborn`, pinned at 7179140 (HBC 1.16.11, hbc-reborn develop; was 485f510, HBC 1.16.0),
    `shallow = true`. Scripts call `deps/hbc-reborn/tools/hbc.py`; there is no `HBC_PY` name and
    no vendored-copy check test.

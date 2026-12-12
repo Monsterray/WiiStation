@@ -1,5 +1,5 @@
 // The in-app agent: HBC's developer protocol (docs/devnet.md) inside a
-// running app, plus a crash recorder. See ../hbc_agent.h for the API.
+// running app, plus a crash recorder. See hbc_agent.h for the API.
 //
 // One thread, below the app's, accepts connections on the Wiiload port and
 // answers HBCV, HBCS, HBCF (the same file requests as HBC, from
@@ -34,6 +34,7 @@
 #include <stddef.h>
 #include <ogc/context.h>
 #include <ogc/libversion.h>
+#include <ogc/machine/asm.h>   // C sees only its frame offsets and SPR numbers
 // libogc2 r1 (September 2026, the first to define _LIBOGC2_REVISION_) names
 // frame_context's fields in lower case; the layout is unchanged.
 #endif
@@ -42,11 +43,12 @@
 #include "devfile.h"
 #include "devstream.h"
 #include "tcp.h"
+#include "discover.h"
 #include "agent_int.h"
 
 #define HBC_NETLOG_LAYOUT_ONLY
-#include "../hbc_netlog.h"
-#include "../hbc_agent.h"
+#include "../hbc_netlog/hbc_netlog.h"
+#include "hbc_agent.h"
 
 #define AGENT_STACK (12 * 1024)
 #define AGENT_PROTO 4
@@ -91,6 +93,9 @@ static volatile int state;
 static volatile u32 gen, abandoned = ~0u;
 static volatile u32 agent_ended = ~0u, monitor_ended = ~0u;   // the last generation that ended
 static volatile s32 listen_sock = -1;
+// UDP discovery (HBCU) on the same port. Kept here, like listen_sock, so a
+// stop that gives up on the thread can still free the port for the app.
+static volatile s32 discover_sock = -1;
 static volatile bool in_request;
 #if AGENT_TUXEDO
 static PPCExcptPanicFn prev_panic;
@@ -114,22 +119,24 @@ volatile bool agent_listen_enabled = true;
 
 // ---- The app's recent output, for the overlay's Log page ----------------
 
-#define LOG_SIZE 8192
+#define LOG_SIZE AGENT_LOG_SIZE
 
-static char log_ring[LOG_SIZE], log_line[LOG_SIZE + 1];
+// Kept static: log_write runs at any time and the crash path reads it, so
+// neither may malloc.
+static char log_ring[LOG_SIZE];
 static u32 log_head, log_len;
+static u32 log_writes;   // how many writes so far: the overlay copies only after a new one
 static const devoptab_t *log_prev_out, *log_prev_err;
 
 static ssize_t log_write(const devoptab_t *prev, struct _reent *r, void *fd, const char *ptr,
 						 size_t len) {
-	u32 level, i;
+	u32 level;
 
+	// Interrupts off for two memcpy of at most LOG_SIZE bytes in all.
 	_CPU_ISR_Disable(level);
-	for (i = 0; i < len; ++i) {
-		log_ring[log_head] = ptr[i];
-		log_head = (log_head + 1) % LOG_SIZE;
-	}
-	log_len = log_len + len > LOG_SIZE ? LOG_SIZE : log_len + len;
+	log_head = agent_ring_put(log_ring, LOG_SIZE, log_head, ptr, len);
+	log_len = len >= LOG_SIZE || log_len + len > LOG_SIZE ? LOG_SIZE : log_len + len;
+	log_writes++;
 	_CPU_ISR_Restore(level);
 	if (prev && prev->write_r)
 		prev->write_r(r, fd, ptr, len);
@@ -256,16 +263,23 @@ static void lastlog_at_exit(void) {
 		lastlog_write(HBC_LASTLOG_EXIT);
 }
 
-const char *agent_log_text(void) {
-	u32 level, start, i;
+u32 agent_log_text(char *dst, u32 size) {
+	u32 level, start, n, i;
 
+	if (!dst || !size)
+		return 0;
 	_CPU_ISR_Disable(level);
-	start = (log_head + LOG_SIZE - log_len) % LOG_SIZE;
-	for (i = 0; i < log_len; ++i)
-		log_line[i] = log_ring[(start + i) % LOG_SIZE];
-	log_line[log_len] = 0;
+	n = log_len < size - 1 ? log_len : size - 1;
+	start = (log_head + LOG_SIZE - n) % LOG_SIZE;
+	for (i = 0; i < n; ++i)
+		dst[i] = log_ring[(start + i) % LOG_SIZE];
+	dst[n] = 0;
 	_CPU_ISR_Restore(level);
-	return log_line;
+	return n;
+}
+
+u32 agent_log_writes(void) {
+	return log_writes;
 }
 
 // ---- App slots beside Exit ------------------------------------------------
@@ -294,7 +308,7 @@ void hbc_agent_set_slot_menu(int slot, const char *label, const char *title,
 	hbc_agent_set_slot(slot, label, NULL, NULL);
 	snprintf(slots[slot].title, sizeof(slots[slot].title), "%s", title ? title : "");
 	slots[slot].items = label ? items : NULL;
-	slots[slot].count = label && items ? (count > 12 ? 12 : count) : 0;
+	slots[slot].count = label && items ? agent_menu_count(count) : 0;
 }
 
 const hbc_agent_item *agent_slot_menu(int slot, const char **title, int *count) {
@@ -312,6 +326,16 @@ const char *agent_slot_label(int slot) {
 void agent_slot_press(int slot) {
 	if (slots[slot].press)
 		slots[slot].press(slots[slot].user);
+}
+
+void agent_slot_item_press(int arg) {
+	int slot = arg / 16, i;
+
+	if (slot < 0 || slot > 1)
+		return;
+	i = agent_menu_item(arg, slots[slot].count);
+	if (i >= 0 && slots[slot].items[i].press)
+		slots[slot].items[i].press(slots[slot].items[i].user);
 }
 
 // ---- Keys from the PC (HBCK), for driving the overlay without hands ------
@@ -333,6 +357,17 @@ int agent_key_pop(void) {
 	}
 	_CPU_ISR_Restore(level);
 	return k;
+}
+
+// Drop every queued key. The overlay takes one key per 12 frames, so keys
+// typed faster than that are still queued when it closes, and a queued 'h'
+// would open HOME again.
+void agent_key_clear(void) {
+	u32 level;
+
+	_CPU_ISR_Disable(level);
+	key_head = key_count = 0;
+	_CPU_ISR_Restore(level);
 }
 
 bool hbc_agent_home_pending(void) {
@@ -364,6 +399,10 @@ static void push_keys(const u8 *k, u32 n) {
 			key_count++;
 		}
 	_CPU_ISR_Restore(level);
+}
+
+void hbc_agent_push_keys(const char *k) {
+	push_keys((const u8 *) k, strlen(k));
 }
 
 // ---- The picture on the TV (HBCP) ----------------------------------------
@@ -411,7 +450,7 @@ static void send_screen(s32 s) {
 }
 
 static u16 get_u16(const u8 *p);
-static int lasting_json(char *buf, size_t size);
+static int lasting_json(char *buf, int size);
 
 bool hbc_agent_handle(s32 s, const u8 *hdr) {
 	if (!memcmp(hdr, "HBCK", 4)) {
@@ -454,10 +493,6 @@ static u16 get_u16(const u8 *p) {
 	return (p[0] << 8) | p[1];
 }
 
-static u32 uptime_ms(void) {
-	return agent_uptime_ms();
-}
-
 // Copy src into dst (size bytes) with anything JSON would need to quote
 // replaced by '?'.
 static void json_safe(char *dst, const char *src, size_t size) {
@@ -482,28 +517,32 @@ static u32 stack_used(void) {
 	return AGENT_STACK - i;
 }
 
-static s32 status_json(char *buf, size_t size) {
+// Each part is added with agent_jcat up to lim, so a reply that would not fit
+// never runs past buf: it ends at the last whole member instead, with
+// "truncated":true (agent_json_end).
+static int status_json(char *buf, int size) {
 	hbc_netlog_block *block = (hbc_netlog_block *) HBC_NETLOG_ADDR;
 	const devfile_transfer *last = &devfile_last;
 	struct mallinfo heap = mallinfo();
 	char name[48], version[32], dev[8];
 	u32 ip = net_gethostip();
 	bool first = true;
-	s32 n;
+	int n = 0, lim = size - AGENT_JSON_TAIL, mark = 0;
 	u32 i;
 
 	json_safe(name, cfg.name, sizeof(name));
 	json_safe(version, cfg.version, sizeof(version));
 
-	n = snprintf(buf, size,
-			"{\"agent\":true,\"version\":\"%s\",\"proto\":%d,\"app\":\"%s\","
+	agent_jcat(buf, &n, lim,
+			"{\"agent\":true,\"version\":\"%s\",\"agent_version\":\"%d.%d.%d\",\"proto\":%d,\"app\":\"%s\","
 			"\"app_version\":\"%s\",\"uptime_ms\":%u,\"ios\":%d,\"ios_revision\":%d,"
 			"\"ahbprot\":%s,\"arena1_free\":%u,\"arena2_free\":%u,\"heap_free\":%u,\"heap_arena\":%u,"
 			"\"agent_stack_used\":%u,\"agent_stack_size\":%u,"
 			"\"ip\":\"%u.%u.%u.%u\",\"exit_requested\":%s,\"inserted\":[",
-			CHANNEL_VERSION_STR, AGENT_PROTO, name, version, uptime_ms(),
+			CHANNEL_VERSION_STR, HBC_AGENT_VERSION_MAJOR, HBC_AGENT_VERSION_MINOR,
+			HBC_AGENT_VERSION_PATCH, AGENT_PROTO, name, version, agent_uptime_ms(),
 			IOS_GetVersion(), IOS_GetRevision(),
-			read32(0x0d800064) == 0xffffffff ? "true" : "false",
+			agent_ahbprot_open() ? "true" : "false",
 			SYS_GetArena1Size(), SYS_GetArena2Size(), heap.fordblks, heap.arena,
 			stack_used(), AGENT_STACK,
 			ip >> 24, (ip >> 16) & 0xff, (ip >> 8) & 0xff, ip & 0xff,
@@ -517,66 +556,64 @@ static s32 status_json(char *buf, size_t size) {
 		snprintf(probe, sizeof(probe), "%s:", device_names[i]);
 		if (FindDevice(probe) < 0)
 			continue;
-		n += snprintf(buf + n, size - n, "%s\"%s\"", first ? "" : ",", device_names[i]);
+		agent_jcat(buf, &n, lim, "%s\"%s\"", first ? "" : ",", device_names[i]);
 		if (first)
 			strcpy(dev, device_names[i]);
 		first = false;
 	}
 	if (dev[0])
-		n += snprintf(buf + n, size - n, "],\"device\":\"%s\"", dev);
+		agent_jcat(buf, &n, lim, "],\"device\":\"%s\"", dev);
 	else
-		n += snprintf(buf + n, size - n, "],\"device\":null");
+		agent_jcat(buf, &n, lim, "],\"device\":null");
+	agent_json_mark(n, size, &mark);
 
 	DCInvalidateRange(block, sizeof(*block));
-	if (block->magic == HBC_NETLOG_MAGIC && block->check == hbc_netlog_check(block) &&
-			block->port)
-		n += snprintf(buf + n, size - n, ",\"log\":\"%u.%u.%u.%u:%u\"",
+	if (hbc_netlog_valid(block))
+		agent_jcat(buf, &n, lim, ",\"log\":\"%u.%u.%u.%u:%u\"",
 				block->ip >> 24, (block->ip >> 16) & 0xff, (block->ip >> 8) & 0xff,
 				block->ip & 0xff, block->port);
 	else
-		n += snprintf(buf + n, size - n, ",\"log\":null");
+		agent_jcat(buf, &n, lim, ",\"log\":null");
+	agent_json_mark(n, size, &mark);
 
 	if (last->op)
-		n += snprintf(buf + n, size - n, ",\"last\":{\"op\":\"%c\",\"bytes\":%u,"
+		agent_jcat(buf, &n, lim, ",\"last\":{\"op\":\"%c\",\"bytes\":%u,"
 				"\"wire\":%u,\"ms\":%u,\"net_ms\":%u,\"disk_ms\":%u,\"cpu_ms\":%u}",
 				last->op, last->bytes, last->st.wire,
 				(u32) ticks_to_millisecs(last->total),
 				(u32) ticks_to_millisecs(last->st.net),
 				(u32) ticks_to_millisecs(last->st.disk),
 				(u32) ticks_to_millisecs(last->st.cpu));
+	agent_json_mark(n, size, &mark);
 	if (agent_wpad_handles)
-		n += snprintf(buf + n, size - n, ",\"wpad_handles\":%s",
+		agent_jcat(buf, &n, lim, ",\"wpad_handles\":%s",
 				agent_wpad_handles() ? "true" : "false");
+	agent_json_mark(n, size, &mark);
 	if (agent_remote_diag) {
-		n += snprintf(buf + n, size - n, ",\"remotes\":");
-		n += agent_remote_diag(buf + n, size - n);
+		agent_jcat(buf, &n, lim, ",\"remotes\":");
+		n += agent_remote_diag(buf + n, lim - n);
 	}
+	agent_json_mark(n, size, &mark);
 	// What the HOME overlay cost the last time it was open.
 	if (agent_overlay_cost_json)
-		n += agent_overlay_cost_json(buf + n, size - n);
-	n += snprintf(buf + n, size - n, ",\"agent_idle_wakes\":%u,\"agent_idle_us\":%u,"
+		n += agent_overlay_cost_json(buf + n, lim - n);
+	agent_json_mark(n, size, &mark);
+	agent_jcat(buf, &n, lim, ",\"agent_idle_wakes\":%u,\"agent_idle_us\":%u,"
 			"\"agent_request_ms\":%u", idle_wakes, (u32) ticks_to_microsecs(idle_ticks),
 			(u32) ticks_to_millisecs(request_ticks));
+	agent_json_mark(n, size, &mark);
 	if (agent_overlay_state)
-		n += agent_overlay_state(buf + n, size - n);
-	n += safety_json(buf + n, size - n);
-	n += lasting_json(buf + n, size - n);
+		n += agent_overlay_state(buf + n, lim - n);
+	agent_json_mark(n, size, &mark);
+	n += safety_json(buf + n, lim - n);
+	agent_json_mark(n, size, &mark);
+	n += lasting_json(buf + n, lim - n);
+	agent_json_mark(n, size, &mark);
 	// The Wii's clock, the one file times (op L, S) come from.
-	n += snprintf(buf + n, size - n, ",\"time\":%lld", (long long) time(NULL));
-	n += snprintf(buf + n, size - n, ",\"tcp_last_failure\":\"%s\"}", tcp_last_failure());
-	return n;
-}
-
-static void write_block(hbc_netlog_block *block, u32 ip, u16 port) {
-	memset(block, 0, sizeof(*block));
-	if (port) {
-		block->magic = HBC_NETLOG_MAGIC;
-		block->version = HBC_NETLOG_VERSION;
-		block->ip = ip;
-		block->port = port;
-		block->check = hbc_netlog_check(block);
-	}
-	DCFlushRange(block, sizeof(*block));
+	agent_jcat(buf, &n, lim, ",\"time\":%lld", (long long) time(NULL));
+	agent_json_mark(n, size, &mark);
+	agent_jcat(buf, &n, lim, ",\"tcp_last_failure\":\"%s\"}", tcp_last_failure());
+	return agent_json_end(buf, n, size, mark);
 }
 
 // HBCN: the log target for the apps after this one, in low memory, where
@@ -584,11 +621,14 @@ static void write_block(hbc_netlog_block *block, u32 ip, u16 port) {
 // written as the app stops (lastlog_write): nothing of the agent's touches
 // the app's MEM2 while it runs.
 static void set_log_target(u32 ip, u16 port) {
-	write_block((hbc_netlog_block *) HBC_NETLOG_ADDR, ip, port);
+	hbc_netlog_block *block = (hbc_netlog_block *) HBC_NETLOG_ADDR;
+
+	hbc_netlog_fill(block, ip, port);
+	DCFlushRange(block, sizeof(*block));
 }
 
 // Leaves the app for HBC, through the reload stub like any other exit().
-static void __attribute__((noreturn)) agent_exit(void) {
+void agent_exit(void) {
 	exit_requested = true;
 
 	if (cfg.app_polls_exit) {
@@ -606,10 +646,6 @@ static void __attribute__((noreturn)) agent_exit(void) {
 	exit(0);
 }
 
-void agent_request_exit(void) {
-	agent_exit();
-}
-
 // The Power button (safety.c): the app's on_exit, then libogc powers off,
 // writing back SD and USB on the way (safety.c's reset function).
 void agent_power_off(void) {
@@ -623,14 +659,19 @@ void agent_power_off(void) {
 }
 
 static void handle(s32 s, const u8 *hdr, u32 client_ip) {
-	static char json[4096];
-
 	if (!memcmp(hdr, "HBCV", 4)) {
 		static const char version[] = CHANNEL_VERSION_STR " agent";
 
 		tcp_write(s, (const u8 *) version, sizeof(version), NULL, NULL);
 	} else if (!memcmp(hdr, "HBCS", 4)) {
-		devfile_reply(s, 0, json, status_json(json, sizeof(json)));
+		// Taken for this reply only (4 KB), not kept static.
+		char *json = malloc(4096);
+
+		if (json)
+			devfile_reply(s, 0, json, status_json(json, 4096));
+		else
+			devfile_reply(s, -ENOMEM, NULL, 0);
+		free(json);
 	} else if (!memcmp(hdr, "HBCF", 4)) {
 		devfile_handle(s, hdr, cfg.priority + AGENT_TRANSFER_BOOST, cfg.priority, NULL);
 		devstream_release();
@@ -639,17 +680,18 @@ static void handle(s32 s, const u8 *hdr, u32 client_ip) {
 		devfile_reply(s, 0, NULL, 0);
 	} else if (!memcmp(hdr, "HBCL", 4)) {
 		// The log so far: the same header line as HBC's kept log, "live".
-		static char reply[64 + LOG_SIZE];
-		const char *text = agent_log_text();
-		int n = snprintf(reply, 64, "HBCL 1 live %u %s\n", (unsigned) uptime_ms(), cfg.name);
-		size_t len = strlen(text);
+		char *reply = malloc(AGENT_HBCL_HEADER + HBC_LASTLOG_SIZE + 1);
 
-		if (len > HBC_LASTLOG_SIZE) {
-			text += len - HBC_LASTLOG_SIZE;
-			len = HBC_LASTLOG_SIZE;
+		if (reply) {
+			int n = agent_hbcl_header(reply, agent_uptime_ms(), record_name());
+
+			// the newest HBC_LASTLOG_SIZE bytes
+			n += agent_log_text(reply + n, HBC_LASTLOG_SIZE + 1);
+			devfile_reply(s, 0, reply, n);
+		} else {
+			devfile_reply(s, -ENOMEM, NULL, 0);
 		}
-		memcpy(reply + n, text, len);
-		devfile_reply(s, 0, reply, n + len);
+		free(reply);
 	} else if (hbc_agent_handle(s, hdr)) {
 	} else if (!memcmp(hdr, "HBCX", 4)) {
 		devfile_reply(s, 0, NULL, 0);
@@ -702,7 +744,7 @@ static s32 net_start(u32 my) {
 static void *agent_thread(void *arg) {
 	struct sockaddr_in sa;
 	u32 len_sa, mask = 0, my = (u32) arg;
-	s32 ls = -1, s;
+	s32 ls = -1, udp = -1, s;
 	u8 hdr[16];
 
 	while (my == gen) {
@@ -712,6 +754,10 @@ static void *agent_thread(void *arg) {
 			if (ls >= 0) {
 				net_close(ls);
 				ls = listen_sock = -1;
+			}
+			if (udp >= 0) {
+				net_close(udp);
+				udp = discover_sock = -1;
 			}
 			usleep(AGENT_ACCEPT_POLL_MS * 1000);
 			continue;
@@ -731,6 +777,9 @@ static void *agent_thread(void *arg) {
 				nap(my, AGENT_RETRY_MS);
 				continue;
 			}
+			s = discover_open();
+			if (s >= 0)
+				udp = discover_sock = s;
 		}
 
 		// Wait for a connection without spinning. IOS may not report a
@@ -739,6 +788,10 @@ static void *agent_thread(void *arg) {
 			struct pollsd sd = { ls, 0x0003, 0 };  // POLLIN
 
 			net_poll(&sd, 1, AGENT_ACCEPT_POLL_MS);
+		}
+		if (udp >= 0 && discover_poll(udp, mask, record_name(), true) < 0) {
+			net_close(udp);
+			udp = discover_sock = -1;
 		}
 		if (!may_listen(my))
 			continue;
@@ -759,6 +812,12 @@ static void *agent_thread(void *arg) {
 			ls = listen_sock = -1;
 			if (s == -ENETRESET && my == gen)
 				net_deinit();
+			if (udp >= 0) {
+				// net_deinit has already dropped it.
+				if (s != -ENETRESET)
+					net_close(udp);
+				udp = discover_sock = -1;
+			}
 			continue;
 		}
 
@@ -776,6 +835,10 @@ static void *agent_thread(void *arg) {
 	if (ls >= 0 && my != abandoned) {
 		net_close(ls);
 		listen_sock = -1;
+	}
+	if (udp >= 0 && my != abandoned) {
+		net_close(udp);
+		discover_sock = -1;
 	}
 	agent_ended = my;
 	return NULL;
@@ -799,7 +862,7 @@ static void agent_record_kind(u32 kind, u32 code, const char *reason, u32 exid, 
 	b->dar = dar;
 	b->dsisr = dsisr;
 	b->sp = sp;
-	b->uptime_ms = start_ticks ? uptime_ms() : 0;
+	b->uptime_ms = start_ticks ? agent_uptime_ms() : 0;
 	b->kind = kind;
 	b->code = code;
 	if (reason)
@@ -903,7 +966,11 @@ static void __attribute__((noinline)) fatal_record(u32 code, const char *fmt, va
 
 	vsnprintf(reason, sizeof(reason), fmt, ap);
 	printf("%s: fatal (%u): %s\n", cfg.name ? cfg.name : "app", (unsigned) code, reason);
+#ifdef AGENT_HOST
+	sp = 0;   // tests/host/hbc_agent_host: a PC has no r1, and no back chain to walk
+#else
 	__asm__ volatile ("mr %0,1" : "=r" (sp));
+#endif
 	agent_record_kind(HBC_CRASH_FATAL, code, reason, 0, pc, mfmsr(), pc, 0, 0, sp, 0, 0);
 	safety_on_death();
 	lastlog_write(HBC_LASTLOG_FATAL);
@@ -993,10 +1060,11 @@ static void lasting_lose(int slot) {
 }
 
 // HBCS: ,"agent_mem":{...}, where the lasting block is.
-static int lasting_json(char *buf, size_t size) {
-	return snprintf(buf, size, ",\"agent_mem\":{\"addr\":\"%08x\",\"bytes\":%u,\"from\":\"%s\"}",
-					(unsigned) (u32) lasting, (unsigned) lasting_total(),
-					!lasting ? "none" : lasting_arena ? "arena2_top" : "heap");
+static int lasting_json(char *buf, int size) {
+	return agent_jcat(buf, &(int) { 0 }, size,
+					  ",\"agent_mem\":{\"addr\":\"%08x\",\"bytes\":%u,\"from\":\"%s\"}",
+					  (unsigned) (u32) lasting, (unsigned) lasting_total(),
+					  !lasting ? "none" : lasting_arena ? "arena2_top" : "heap");
 }
 
 volatile bool agent_overlay_open;
@@ -1081,8 +1149,10 @@ static void *watchdog(void *arg) {
 	return NULL;
 }
 
+// Only while the agent runs: it reads cfg (hang_s) as it starts, which
+// hbc_agent_init() sets.
 u32 agent_monitor_start(void) {
-	if (state == AGENT_STOPPED || wd_thread != LWP_THREAD_NULL || wd_stack)
+	if (state != AGENT_RUNNING || wd_thread != LWP_THREAD_NULL || wd_stack)
 		return 0;
 	wd_stack = agent_lasting(AGENT_MEM_WATCHDOG);
 	if (!wd_stack || LWP_CreateThread(&wd_thread, watchdog, (void *) gen, wd_stack,
@@ -1098,7 +1168,7 @@ bool agent_monitor_running(void) {
 }
 
 void hbc_agent_alive(void) {
-	if (state == AGENT_STOPPED)
+	if (state != AGENT_RUNNING)
 		return;
 	alive_at = gettime();
 	if (alive_thread)
@@ -1160,11 +1230,22 @@ static void remove_crash_hook(void) {
 // entry, agent_exc_entry, builds libogc's frame and calls agent_exc(), which
 // records the crash and then shows libogc's own crash screen.
 _Static_assert(offsetof(frame_context, FC_SRR0) == AGENT_EXC_SRR0 - AGENT_EXC_NUMBER &&
+			   offsetof(frame_context, FC_SRR1) == AGENT_EXC_SRR1 - AGENT_EXC_NUMBER &&
 			   offsetof(frame_context, FC_GPR[1]) == AGENT_EXC_GPR(1) - AGENT_EXC_NUMBER &&
 			   offsetof(frame_context, FC_GQR[0]) == AGENT_EXC_GQR(0) - AGENT_EXC_NUMBER &&
 			   offsetof(frame_context, FC_CR) == AGENT_EXC_CR - AGENT_EXC_NUMBER &&
+			   offsetof(frame_context, FC_LR) == AGENT_EXC_LR - AGENT_EXC_NUMBER &&
+			   offsetof(frame_context, FC_CTR) == AGENT_EXC_CTR - AGENT_EXC_NUMBER &&
 			   offsetof(frame_context, FC_XER) == AGENT_EXC_XER - AGENT_EXC_NUMBER,
 			   "ogc_exc.S's frame offsets must match this libogc's frame_context");
+// And libogc's own assembly view of the frame (ogc_flavor.h keeps a copy:
+// asm.h's register names break ogc_exc.S's %r1).
+_Static_assert(AGENT_EXC_FRAME == EXCEPTION_FRAME_END && AGENT_EXC_NUMBER == EXCEPTION_NUMBER &&
+			   AGENT_EXC_SRR0 == SRR0_OFFSET && AGENT_EXC_SRR1 == SRR1_OFFSET &&
+			   AGENT_EXC_GPR(1) == GPR1_OFFSET && AGENT_EXC_GQR(0) == GQR0_OFFSET &&
+			   AGENT_EXC_CR == CR_OFFSET && AGENT_EXC_LR == LR_OFFSET &&
+			   AGENT_EXC_CTR == CTR_OFFSET && AGENT_EXC_XER == XER_OFFSET,
+			   "ogc_flavor.h's frame must match this libogc's ogc/machine/asm.h");
 
 typedef void (*agent_exc_fn)(frame_context *);
 extern agent_exc_fn _exceptionhandlertable[NUM_EXCEPTIONS];
@@ -1263,7 +1344,8 @@ s32 hbc_agent_init(const hbc_agent_config *config) {
 
 	// Start the network now, so hbc_agent_net_wait() and hbc_netlog_init()
 	// see a start-up in progress rather than none.
-	if (net_get_status() < 0 && net_get_status() != -EBUSY)
+	res = net_get_status();
+	if (res < 0 && res != -EBUSY)
 		net_init_async(NULL, NULL);
 
 	stack = agent_lasting(AGENT_MEM_STACK);
@@ -1273,15 +1355,16 @@ s32 hbc_agent_init(const hbc_agent_config *config) {
 								   cfg.priority) : -ENOMEM;
 	if (res) {
 		thread = LWP_THREAD_NULL;
-		hbc_agent_stop();   // undo the rest; frees the stack
+		hbc_agent_stop();   // undo the rest; the stack's slice is kept for a new init
 		return res < 0 ? res : -EAGAIN;
 	}
 	return 0;
 }
 
-// Waits up to deadline for a thread of generation `old` to end, then joins
-// it and frees its stack. False if it did not end (blocked in IOS): it is
-// left to end by itself, its stack with it.
+// Waits up to a second from start for a thread of generation `old` to end,
+// then joins it and lets go of its stack (a lasting slice, kept for a new
+// hbc_agent_init()). False if it did not end (blocked in IOS): it is left to
+// end by itself, and that slice comes from the heap from then on.
 static bool end_thread(lwp_t *t, u8 **stk, int slot, volatile u32 *ended, u32 old, u64 start) {
 	bool done;
 
@@ -1322,6 +1405,9 @@ s32 hbc_agent_stop(void) {
 		if (listen_sock >= 0)
 			net_close(listen_sock);   // so the app can bind the port
 		listen_sock = -1;
+		if (discover_sock >= 0)
+			net_close(discover_sock);
+		discover_sock = -1;
 		res = -ETIMEDOUT;
 	}
 	if (!end_thread(&wd_thread, &wd_stack, AGENT_MEM_WATCHDOG, &monitor_ended, old, start))

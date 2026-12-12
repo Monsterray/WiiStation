@@ -1,7 +1,8 @@
 /* players.c -- the Miis on this Wii as players (players.h, Docs/reference/ACHIEVEMENTS.md, Players and Miis).
  *
  * A thread reads the Mii database (mii_db_load, about 0.7 s on the bench Wii) and makes
- * every coin plain at once; then, with the face models (sd:/mii/RFL_Res.dat), it builds one
+ * every coin plain at once; then, with the face models (sd:/wiimenu/mii/RFL_Res.dat, or
+ * sd:/mii/RFL_Res.dat where an HBC before 1.16.2 saved it: mii_art_read), it builds one
  * Mii's model at a time. The menu's thread draws that model's head into the EFB's corner
  * between frames (mii_icon) and lays it on the coin. Nothing here writes the database. */
 #include <gccore.h>

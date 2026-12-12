@@ -14,7 +14,7 @@
 #include <ogc/lwp_watchdog.h>
 #include <mbedtls/platform_time.h>
 #include "achievement_clock_test.h"
-#include "../deps/hbc_agent/sdk/hbc_agent.h"
+#include "../deps/hbc_agent/sdk/hbc_agent/hbc_agent.h"
 mbedtls_ms_time_t mbedtls_ms_time(void)
 {
     return (mbedtls_ms_time_t)ticks_to_millisecs(SYS_Time());

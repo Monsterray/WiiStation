@@ -1,4 +1,4 @@
-// The agent's safety tools (../hbc_agent.h, "Safety tools"): what turns a
+// The agent's safety tools (hbc_agent.h, "Safety tools"): what turns a
 // silent failure into a report, and what keeps an app's last moments from
 // doing damage.
 //
@@ -48,6 +48,7 @@
 #endif
 
 #include "agent_int.h"
+#include "portable.h"
 
 // ---- Small, exception-safe text -------------------------------------------
 
@@ -99,7 +100,7 @@ static bool marks;             // marker words under it
 #define DABR_DW 2              // data write
 #define DABR_BT 4              // with address translation on, as the app runs
 
-static volatile u32 button;    // 1 Reset, 2 Power, from the interrupt
+static volatile unsigned button;   // 1 Reset, 2 Power, from the interrupt; the first kept
 static bool took_reset, took_power;
 static resetcallback prev_reset;  // what the app had, for safety_stop()
 static powercallback prev_power;
@@ -283,7 +284,8 @@ static const char *lwp_state(u32 s) {
 }
 #endif
 
-// One thread: its priority (libogc's LWP_* scale, 127 highest; -1 idle),
+// One thread: its priority (libogc's LWP_* scale: 127 highest on libogc 3
+// and 1.x, 255 on libogc2; -1 for libogc 3's idle thread),
 // state, stack pointer and room left, then where it is: the return
 // addresses up its stack chain, nearest first. A thread that is not running
 // was switched out inside libogc, so the first few are libogc's own wait;
@@ -354,7 +356,7 @@ static void thread_list(void) {
 			if (!thread_ok(k))
 				continue;
 			core = k->cur_prio;
-			thread_line(&t, line, k == _thr_executing, core >= 128 ? 255 ^ core : -1,
+			thread_line(&t, line, k == _thr_executing, agent_prio_from_core(core),
 						lwp_state(k->cur_state), k->context.FC_GPR[1], (u32) k->stack);
 			++n;
 		}
@@ -397,11 +399,11 @@ void __attribute__((weak, noreturn)) abort(void) {
 static void on_reset(u32 irq, void *ctx) {
 	(void) irq;
 	(void) ctx;
-	button = 1;
+	agent_button_press(&button, 1);
 }
 
 static void on_power(void) {
-	button = 2;
+	agent_button_press(&button, 2);
 }
 
 // A handler that does nothing: libogc 3's defaults are a bare blr.
@@ -582,7 +584,7 @@ void safety_poll(bool from_monitor) {
 		button = 0;
 		if (b == 1) {
 			printf("%s: Reset pressed: exiting to HBC\n", cfg->name ? cfg->name : "app");
-			agent_request_exit();
+			agent_exit();
 		}
 		printf("%s: Power pressed: switching off\n", cfg->name ? cfg->name : "app");
 		agent_power_off();
@@ -698,53 +700,53 @@ void safety_stop(void) {
 	bytes_held = 0;
 }
 
-s32 safety_json(char *buf, size_t size) {
-	s32 n;
+int safety_json(char *buf, int size) {
+	int n = 0;
 
-	n = snprintf(buf, size, ",\"safety\":{\"stack_guard\":\"%s\"",
-				 guard ? "breakpoint" : marks ? "marker" : "off");
+	agent_jcat(buf, &n, size, ",\"safety\":{\"stack_guard\":\"%s\"",
+			   guard ? "breakpoint" : marks ? "marker" : "off");
 	if (stk_hi)
-		n += snprintf(buf + n, size - n, ",\"main_stack\":{\"size\":%u,\"deepest\":%u}",
-					  (unsigned) (stk_hi - stk_lo), (unsigned) stack_deepest());
-	n += snprintf(buf + n, size - n, ",\"reset\":%s,\"power\":%s,\"flush_at_exit\":%s",
-				  took_reset ? "true" : "false", took_power ? "true" : "false",
-				  off & HBC_AGENT_NO_FLUSH || !UNMOUNT ? "false" : "true");
+		agent_jcat(buf, &n, size, ",\"main_stack\":{\"size\":%u,\"deepest\":%u}",
+				   (unsigned) (stk_hi - stk_lo), (unsigned) stack_deepest());
+	agent_jcat(buf, &n, size, ",\"reset\":%s,\"power\":%s,\"flush_at_exit\":%s",
+			   took_reset ? "true" : "false", took_power ? "true" : "false",
+			   off & HBC_AGENT_NO_FLUSH || !UNMOUNT ? "false" : "true");
 	// The way out (way_out.c): checked, and whether a system reset is open
-	// to it now (AHBPROT, which the app's IOS reloads may have changed).
-	n += snprintf(buf + n, size - n, ",\"way_out\":{\"ios_check\":%s,\"hw_reset\":%s}",
-				  off & HBC_AGENT_NO_IOS_CHECK ? "false" : "true",
-				  read32(0x0d800064) == 0xffffffff ? "true" : "false");
+	// to it now (AHBPROT, which the app's IOS reloads may have changed, and
+	// not a vWii).
+	agent_jcat(buf, &n, size, ",\"way_out\":{\"ios_check\":%s,\"hw_reset\":%s}",
+			   off & HBC_AGENT_NO_IOS_CHECK ? "false" : "true",
+			   agent_hw_reset_open() ? "true" : "false");
 	if (frames_on) {
 		u32 r = retraces, f = flips;
 
-		n += snprintf(buf + n, size - n, ",\"frames\":{\"fps\":%u,\"flips\":%u,\"retraces\":%u,"
-					  "\"worst_ms\":%u,\"late\":%u,\"single_buffer\":%s}",
-					  (unsigned) (checks ? fps : r ? f * 60 / r : 0), (unsigned) f,
-					  (unsigned) r, (unsigned) (worst_gap * 1000 / 60), (unsigned) late,
-					  r > 120 && f < 2 ? "true" : "false");
+		agent_jcat(buf, &n, size, ",\"frames\":{\"fps\":%u,\"flips\":%u,\"retraces\":%u,"
+				   "\"worst_ms\":%u,\"late\":%u,\"single_buffer\":%s}",
+				   (unsigned) (checks ? fps : r ? f * 60 / r : 0), (unsigned) f,
+				   (unsigned) r, (unsigned) (worst_gap * 1000 / 60), (unsigned) late,
+				   r > 120 && f < 2 ? "true" : "false");
 	} else {
-		n += snprintf(buf + n, size - n, ",\"frames\":null");
+		agent_jcat(buf, &n, size, ",\"frames\":null");
 	}
 	if (stub_copy)
-		n += snprintf(buf + n, size - n, ",\"stub\":{\"changed_at_ms\":%u}",
-					  (unsigned) stub_changed_ms);
+		agent_jcat(buf, &n, size, ",\"stub\":{\"changed_at_ms\":%u}",
+				   (unsigned) stub_changed_ms);
 	else
-		n += snprintf(buf + n, size - n, ",\"stub\":null");
+		agent_jcat(buf, &n, size, ",\"stub\":null");
 	if (mem_on && checks)
-		n += snprintf(buf + n, size - n, ",\"mem_low\":{\"mem1\":%u,\"mem2\":%u,\"heap\":%u}",
-					  (unsigned) low_mem1, (unsigned) low_mem2, (unsigned) low_heap);
+		agent_jcat(buf, &n, size, ",\"mem_low\":{\"mem1\":%u,\"mem2\":%u,\"heap\":%u}",
+				   (unsigned) low_mem1, (unsigned) low_mem2, (unsigned) low_heap);
 	else
-		n += snprintf(buf + n, size - n, ",\"mem_low\":null");
+		agent_jcat(buf, &n, size, ",\"mem_low\":null");
 	if (&agent_alloc)
-		n += snprintf(buf + n, size - n, ",\"alloc_failures\":{\"count\":%u,\"last_size\":%u,"
-					  "\"last_from\":\"%08x\"}", (unsigned) agent_alloc.count,
-					  (unsigned) agent_alloc.last_size, (unsigned) agent_alloc.last_from);
+		agent_jcat(buf, &n, size, ",\"alloc_failures\":{\"count\":%u,\"last_size\":%u,"
+				   "\"last_from\":\"%08x\"}", (unsigned) agent_alloc.count,
+				   (unsigned) agent_alloc.last_size, (unsigned) agent_alloc.last_from);
 	else
-		n += snprintf(buf + n, size - n, ",\"alloc_failures\":null");
-	n += snprintf(buf + n, size - n, ",\"cost\":{\"checks\":%u,\"check_us\":%u,"
-				  "\"retraces\":%u,\"retrace_us\":%u,\"bytes\":%u}}",
-				  (unsigned) checks, (unsigned) ticks_to_microsecs(check_ticks),
-				  (unsigned) retrace_calls, (unsigned) ticks_to_microsecs(retrace_ticks),
-				  (unsigned) bytes_held);
-	return n;
+		agent_jcat(buf, &n, size, ",\"alloc_failures\":null");
+	return agent_jcat(buf, &n, size, ",\"cost\":{\"checks\":%u,\"check_us\":%u,"
+					  "\"retraces\":%u,\"retrace_us\":%u,\"bytes\":%u}}",
+					  (unsigned) checks, (unsigned) ticks_to_microsecs(check_ticks),
+					  (unsigned) retrace_calls, (unsigned) ticks_to_microsecs(retrace_ticks),
+					  (unsigned) bytes_held);
 }

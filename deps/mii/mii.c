@@ -1,5 +1,5 @@
 /*
- * mii.c - Miis from homebrew; see mii.h and docs/mii.md. Public domain.
+ * mii.c - Miis from homebrew; see mii.h and docs/mii/README.md. Public domain.
  *
  * In order: bytes and the CRC, a Mii (its bit fields, the check, names,
  * new Miis, the creation ID), files, the database (RFL_DB.dat: the 100
@@ -9,7 +9,7 @@
  *
  * The layouts and rules are RFL's, the Mii library the Wii Menu and games
  * link (RVLFaceLib in the Wii Menu decompilation, koopthekoopa/wii-ipl);
- * docs/mii.md names the source of each. The code is written from those
+ * docs/mii/README.md names the source of each. The code is written from those
  * descriptions, not copied.
  */
 
@@ -74,6 +74,7 @@ const char *mii_strerror(int result) {
 	case MII_E_DENIED: return "IOS refused the file";
 	case MII_E_NO_FILE: return "no Mii database: the Mii Channel has never been opened";
 	case MII_E_UNSUPPORTED: return "this libogc's Wii Remote table was not found";
+	case MII_E_ISOLATED: return "mingling is off on this Wii";
 	}
 	return result >= 0 ? "done" : "unknown error";
 }
@@ -204,6 +205,8 @@ int mii_check(const mii *m, const char **why) {
 	const char *bad = NULL;
 	size_t i;
 
+	if (why)
+		*why = NULL;
 	if (!m)
 		return MII_E_ARG;
 	for (i = 0; i < sizeof(limits) / sizeof(limits[0]) && !bad; ++i) {
@@ -472,8 +475,9 @@ void mii_id_make(uint8_t id[MII_ID_SIZE], uint64_t ticks, const uint8_t mac[6]) 
 	put32(id + 4, mii_id_home(mac));
 }
 
+/* RFLiIsMyHomeID: neither a DS nor a temporary ID. */
 static int is_home(const uint8_t id[MII_ID_SIZE], uint32_t home) {
-	return get32(id + 4) == home && !(get32(id) & MII_ID_DS);
+	return get32(id + 4) == home && !(get32(id) & (MII_ID_DS | MII_ID_TEMP));
 }
 
 /* ---- Files -------------------------------------------------------------------------- */
@@ -499,6 +503,9 @@ int mii_import(const void *file, size_t size, mii *m) {
  *   0x00000  "RNOD"
  *   0x00004  100 Miis, 0x4A bytes each
  *   0x01CEC  bit 31: isolation (mingling off)
+ *   0x01CFD  the month (0-11), and 0x01CFE the day (1-31), of the Wii
+ *            Menu's last daily Mii exchange by mail (makeNWC24MsgforExchange_,
+ *            OSCalendarTime's mon and mday; 0 and 0 for never)
  *   0x01D00  "RNHD", then the hidden database's head and tail (s16, -1 for
  *            none) and 10,000 table nodes of 12 bytes: a creation ID, then
  *            u16 sex:1 next:15 and u16 pad:1 prev:15 (signed 15-bit indexes;
@@ -606,12 +613,16 @@ static int links_ok(const mii_db *db) {
 	return prev == t && n == used;
 }
 
+/* Both magics and the CRC: the part RFL reads as one. */
+static int header_ok(const uint8_t *file) {
+	return get32(file) == 0x524e4f44 && get32(file + DB_HIDDEN) == 0x524e4844 && !mii_crc16(file, DB_SIZE);
+}
+
 int mii_db_attach(mii_db *db, uint8_t *file, size_t size) {
 	if (!db || !file)
 		return MII_E_ARG;
 	memset(db, 0, sizeof(*db));
-	if (size != MII_DB_FILE_SIZE || get32(file) != 0x524e4f44 || get32(file + DB_HIDDEN) != 0x524e4844 ||
-			mii_crc16(file, DB_SIZE))
+	if (size != MII_DB_FILE_SIZE || !header_ok(file))
 		return MII_E_FORMAT;
 	db->file = file;
 	if (!links_ok(db)) {
@@ -666,7 +677,7 @@ int mii_db_find(const mii_db *db, const uint8_t id[MII_ID_SIZE]) {
 }
 
 int mii_db_isolated(const mii_db *db) {
-	return db && db->file && (get32(db->file + DB_ISOLATION) & 0x80000000u) ? 1 : 0;
+	return !db || !db->file || (get32(db->file + DB_ISOLATION) & 0x80000000u) ? 1 : 0;
 }
 
 /* RFLiClearTableData: no ID, and next and prev -1 (0x7FFF), as RFL's format
@@ -726,10 +737,6 @@ int mii_db_add(mii_db *db, const mii *m) {
 
 	if (!db || !db->file || !m)
 		return MII_E_ARG;
-	if (storable(m) < 0)
-		return MII_E_INVALID;
-	if (mii_db_find(db, m->id) >= 0)
-		return MII_E_EXISTS;
 	if ((i = mii_db_free_slot(db)) < 0)
 		return i;
 	r = mii_db_put(db, i, m);
@@ -809,16 +816,18 @@ int mii_hidden_get(const mii_db *db, int index, mii *m) {
 	memset(raw, 0, sizeof(raw));
 	memcpy(raw, h, 0x36);
 	mii_unpack(raw, m);
-	return MII_OK;
+	/* As RFLiLoadCachedHiddenData: a Mii the Wii would refuse is broken. */
+	return mii_check(m, NULL) == MII_OK ? MII_OK : MII_E_FORMAT;
 }
 
 static void dirty(mii_db *db, int i) {
 	db->dirty[i >> 3] |= (uint8_t) (1 << (i & 7));
 }
 
-/* RFLiOneDataToHiddenDB and writeData_ (RFL_HiddenDatabase.c). */
+/* RFLiOneDataToHiddenDB and writeData_ (RFL_HiddenDatabase.c; the Wii Menu
+ * 4.3's RFL checked to match). */
 int mii_hidden_put(mii_db *db, const mii *m) {
-	uint8_t raw[MII_SIZE], *h, *n;
+	uint8_t raw[MII_SIZE], *h;
 	int i, t;
 
 	if (!db || !db->file || !m)
@@ -829,6 +838,8 @@ int mii_hidden_put(mii_db *db, const mii *m) {
 		return MII_E_EXISTS;
 
 	i = mii_hidden_find(db, m->id);
+	if (i >= 0 && db->home && is_home(m->id, db->home))
+		return MII_E_EXISTS;     /* RFL never updates this Wii's own Mii there */
 	if (i < 0) {
 		for (i = 0; i < MII_HIDDEN_SLOTS && !mii_id_empty(node_at(db, i)); ++i)
 			;
@@ -841,6 +852,9 @@ int mii_hidden_put(mii_db *db, const mii *m) {
 		}
 		t = tail(db);
 		clear_node(db, i);
+		memcpy(node_at(db, i), m->id, MII_ID_SIZE);
+		/* The sex bit: set only on a new node, as RFL does. */
+		put16(node_at(db, i) + 8, m->sex ? 0x8000 : 0);
 		set_prev(db, i, t);
 		set_next(db, i, -1);
 		if (t >= 0)
@@ -856,10 +870,6 @@ int mii_hidden_put(mii_db *db, const mii *m) {
 	memcpy(h, raw, 0x36);
 	memset(h + 0x36, 0, HMII - 0x36);
 	dirty(db, i);
-
-	n = node_at(db, i);
-	memcpy(n, m->id, MII_ID_SIZE);
-	put16(n + 8, (uint16_t) ((get16(n + 8) & 0x7fff) | (m->sex ? 0x8000 : 0)));
 	seal(db);
 	return i;
 }
@@ -871,6 +881,186 @@ int mii_hidden_remove(mii_db *db, int index) {
 		return MII_E_EMPTY;
 	unlink_hidden(db, index);   /* RFL leaves the 0x40 bytes of data */
 	seal(db);
+	return MII_OK;
+}
+
+/* RFL's shuffle (updateHiddenRandom_, makeNWC24MsgforExchange_; the Wii
+ * Menu's code): position i swaps with one of the others, picked from the
+ * time-base tick and stepped on by a linear congruence, each its own. */
+static void shuffle(uint16_t *a, int count, uint32_t *r, uint32_t add, uint32_t mul) {
+	int i;
+
+	for (i = 0; i < count - 1; ++i) {
+		int t = (int) (((*r >> 16) + *r) & 0xffff) % (count - 1);
+		uint16_t tmp;
+
+		if (t >= i)
+			++t;
+		tmp = a[t];
+		a[t] = a[i];
+		a[i] = tmp;
+		*r = (*r + add) * mul;
+	}
+}
+
+/* updateHiddenRandom_ and updateHiddenOld_ (the Wii Menu 4.3's RFL): the
+ * random kind shuffles every node of that sex (the node's sex bit), in
+ * index order, and takes the first n; both drop Miis RFL finds broken
+ * (checkHiddenData_). The by-age kind has no sex filter in the Menu's
+ * build. */
+int mii_hidden_pick(const mii_db *db, int how, int sex, int n, int *out, uint32_t *seed) {
+	static uint16_t all[MII_HIDDEN_SLOTS];
+	uint32_t s = 0;
+	int i, count = 0, got = 0;
+	mii m;
+
+	if (!db || !db->file || n < 0 || (n && !out) || (sex != MII_ANY && sex != MII_MALE && sex != MII_FEMALE))
+		return MII_E_ARG;
+	if (how == MII_PICK_OLDEST || how == MII_PICK_NEWEST) {
+		if (sex != MII_ANY)
+			return MII_E_ARG;
+		/* Bounded, so a broken chain cannot loop. */
+		for (i = how == MII_PICK_OLDEST ? head(db) : tail(db); i >= 0 && got < n && count++ < MII_HIDDEN_SLOTS;
+		     i = how == MII_PICK_OLDEST ? node_next(db, i) : node_prev(db, i))
+			if (mii_hidden_get(db, i, &m) == MII_OK)
+				out[got++] = i;
+		return got;
+	}
+	if (how != MII_PICK_RANDOM)
+		return MII_E_ARG;
+	if (!seed)
+		seed = &s;
+	for (i = 0; i < MII_HIDDEN_SLOTS; ++i)
+		if (hidden_ok(db, i) && (sex == MII_ANY || (int) (get16(node_at(db, i) + 8) >> 15) == sex))
+			all[count++] = (uint16_t) i;
+	shuffle(all, count, seed, 0x046ac055u, 0x04f8bb63u);
+	for (i = 0; i < count && i < n; ++i)
+		if (mii_hidden_get(db, all[i], &m) == MII_OK)
+			out[got++] = all[i];
+	return got;
+}
+
+/* RFLiFormatAsync: the magics, the hidden table empty (head, tail and every
+ * link -1), and bit 31 of 0x1CEC, isolation. */
+int mii_db_format(uint8_t *file, size_t size) {
+	mii_db db;
+	int i;
+
+	if (!file || size != MII_DB_FILE_SIZE)
+		return MII_E_ARG;
+	memset(file, 0, size);
+	db.file = file;
+	put32(file, 0x524e4f44);
+	put32(file + DB_ISOLATION, 0x80000000u);
+	put32(file + DB_HIDDEN, 0x524e4844);
+	set_head(&db, -1);
+	set_tail(&db, -1);
+	for (i = 0; i < MII_HIDDEN_SLOTS; ++i)
+		clear_node(&db, i);
+	seal(&db);
+	return MII_OK;
+}
+
+/* ---- The daily Mii exchange ---------------------------------------------------------
+ * makeNWC24MsgforExchange_ (the Wii Menu 4.3, 0x814e9630; RFL_NWC24.c with
+ * RFL_BUILD < 20080306). */
+
+#define DB_EXCHANGE_MONTH 0x1CFD
+#define DB_EXCHANGE_DAY 0x1CFE
+#define EXCHANGE_HIDDEN 100
+#define EXCHANGE_SLOTS 20
+
+static int date_ok(int month, int day) {
+	return month >= 1 && month <= 12 && day >= 1 && day <= 31;
+}
+
+int mii_exchange_due(const mii_db *db, int month, int day) {
+	if (!db || !db->file || !date_ok(month, day))
+		return MII_E_ARG;
+	if (mii_db_isolated(db))
+		return 0;
+	return !(db->file[DB_EXCHANGE_MONTH] == month - 1 && db->file[DB_EXCHANGE_DAY] == day);
+}
+
+int mii_exchange_sent(mii_db *db, int month, int day) {
+	if (!db || !db->file || !date_ok(month, day))
+		return MII_E_ARG;
+	db->file[DB_EXCHANGE_MONTH] = (uint8_t) (month - 1);
+	db->file[DB_EXCHANGE_DAY] = (uint8_t) day;
+	seal(db);
+	return MII_OK;
+}
+
+int mii_exchange_last(const mii_db *db, int *month, int *day) {
+	int mo, d;
+
+	if (!db || !db->file || !month || !day)
+		return MII_E_ARG;
+	mo = db->file[DB_EXCHANGE_MONTH] + 1;
+	d = db->file[DB_EXCHANGE_DAY];
+	if (!date_ok(mo, d))
+		return MII_E_EMPTY;
+	*month = mo;
+	*day = d;
+	return MII_OK;
+}
+
+/* The candidates: the hidden ones first (up to 100 random, not local only),
+ * then up to 20 of the slots' valid, not local only Miis in random order;
+ * then one of them at random. Hidden ones go without a birthday or a
+ * creator's name (RFLiConvertHRaw2Raw). */
+int mii_exchange_pick(const mii_db *db, uint32_t *seed, uint8_t face[MII_SIZE]) {
+	int hidden[EXCHANGE_HIDDEN], cand[EXCHANGE_HIDDEN + EXCHANGE_SLOTS];
+	uint16_t slots[MII_DB_SLOTS];
+	uint32_t s = 0;
+	int i, n, total = 0, nslots = 0;
+	mii m;
+
+	if (!db || !db->file || !face)
+		return MII_E_ARG;
+	if (mii_db_isolated(db))
+		return MII_E_ISOLATED;
+	if (!seed)
+		seed = &s;
+	n = mii_hidden_pick(db, MII_PICK_RANDOM, MII_ANY, EXCHANGE_HIDDEN, hidden, seed);
+	for (i = 0; i < n; ++i)
+		if (mii_hidden_get(db, hidden[i], &m) == MII_OK && !m.local_only)
+			cand[total++] = hidden[i];
+	for (i = 0; i < MII_DB_SLOTS; ++i)
+		if (mii_db_get(db, i, &m) == MII_OK && mii_check(&m, NULL) == MII_OK && !m.local_only)
+			slots[nslots++] = (uint16_t) i;
+	shuffle(slots, nslots, seed, 0x02ed47b1u, 0x032ed8b7u);
+	for (i = 0; i < nslots && i < EXCHANGE_SLOTS; ++i)
+		cand[total++] = -1 - slots[i];       /* a slot */
+	if (!total)
+		return MII_E_EMPTY;
+	i = cand[*seed % (uint32_t) total];
+	if (i >= 0) {
+		mii_hidden_get(db, i, &m);
+		m.birth_month = m.birth_day = 0;
+	} else {
+		mii_db_get(db, -1 - i, &m);
+	}
+	m.favorite = 0;
+	m.local_only = 0;
+	mii_pack(&m, face);
+	return MII_OK;
+}
+
+/* RFLiSetOfficial2NWC24Msg: favourite off (bit 0 of the first halfword),
+ * local only (bit 2 of the halfword at 0x20) when isolated. */
+int mii_letter_face(const mii *m, int isolated, uint8_t face[MII_SIZE]) {
+	mii copy;
+
+	if (!m || !face)
+		return MII_E_ARG;
+	if (mii_check(m, NULL) < 0)
+		return MII_E_INVALID;
+	copy = *m;
+	copy.favorite = 0;
+	if (isolated)
+		copy.local_only = 1;
+	mii_pack(&copy, face);
 	return MII_OK;
 }
 
@@ -887,6 +1077,26 @@ int mii_hidden_remove(mii_db *db, int index) {
 #define RC_SLOTS 0x008
 #define RC_DELETED 0x2EC
 #define RC_CRC 0x2EE
+#define RNCD 0x524e4344
+
+static int whole(const uint8_t *block) {
+	return get32(block) == RNCD && !mii_crc16(block, MII_REMOTE_BLOCK);
+}
+
+/* The copy mii_remote_write writes first: the one a reader does not take, so
+ * the other still holds a whole set, old or new, whatever happens part way.
+ * Neither copy whole: a new Remote has neither at all (an empty set), but a
+ * magic with a bad CRC is a set damaged or misread, never one to write over
+ * (RFL fails its load too): MII_E_FORMAT. */
+static int write_first(const uint8_t *mem) {
+	if (whole(mem))
+		return 1;
+	if (whole(mem + MII_REMOTE_BLOCK))
+		return 0;
+	if (get32(mem) == RNCD || get32(mem + MII_REMOTE_BLOCK) == RNCD)
+		return MII_E_FORMAT;
+	return 0;
+}
 
 int mii_remote_parse(const uint8_t *mem, size_t size, mii_remote *r) {
 	int c, i;
@@ -895,11 +1105,13 @@ int mii_remote_parse(const uint8_t *mem, size_t size, mii_remote *r) {
 		return MII_E_ARG;
 	memset(r, 0, sizeof(*r));
 	r->copy = -1;
+	if ((c = write_first(mem)) < 0)
+		return c;
 	for (c = 0; c < 2; ++c) {
 		const uint8_t *b = mem + c * MII_REMOTE_BLOCK;
 		uint16_t deleted;
 
-		if (get32(b) != 0x524e4344 || mii_crc16(b, MII_REMOTE_BLOCK))
+		if (!whole(b))
 			continue;
 		r->copy = (int8_t) c;
 		r->secret = get16(b + RC_SECRET) & 0x3ff;
@@ -918,14 +1130,12 @@ int mii_remote_parse(const uint8_t *mem, size_t size, mii_remote *r) {
 		}
 		return MII_OK;
 	}
-	/* Neither copy whole. A new Remote has neither at all: an empty set. A
-	 * magic with a bad CRC is a set damaged or misread: never one to write
-	 * over (RFL fails its load too). */
-	if (get32(mem) == 0x524e4344 || get32(mem + MII_REMOTE_BLOCK) == 0x524e4344)
-		return MII_E_FORMAT;
-	return MII_OK;
+	return MII_OK;               /* a new Remote */
 }
 
+/* The first empty slot, else the first secret one: RFL's reader hides a
+ * secret slot, and the Mii Channel clears and refills those with random
+ * hidden Miis on every save (fillHiddenData_), so they are free to it. */
 int mii_remote_free_slot(const mii_remote *r) {
 	int i;
 
@@ -934,6 +1144,9 @@ int mii_remote_free_slot(const mii_remote *r) {
 	for (i = 0; i < MII_REMOTE_SLOTS; ++i)
 		if (mii_id_empty(r->raw[i] + 0x18))
 			return i;
+	for (i = 0; i < MII_REMOTE_SLOTS; ++i)
+		if (r->secret >> i & 1)
+			return i;
 	return MII_E_FULL;
 }
 
@@ -941,17 +1154,18 @@ void mii_remote_build(const mii_remote *r, uint8_t block[MII_REMOTE_BLOCK]) {
 	int i;
 
 	memset(block, 0, MII_REMOTE_BLOCK);
-	put32(block, 0x524e4344);
+	put32(block, RNCD);
 	put16(block + RC_SECRET, r->secret & 0x3ff);
 	for (i = 0; i < MII_REMOTE_SLOTS; ++i)
 		memcpy(block + RC_SLOTS + i * MII_SIZE, r->raw[i], MII_SIZE);
 	put16(block + RC_CRC, mii_crc16(block, RC_CRC));
 }
 
-int mii_remote_get(const mii_remote *r, int slot, mii *m) {
+/* RFLiGetControllerData: a secret slot only when asked for. */
+int mii_remote_get(const mii_remote *r, int slot, mii *m, int include_secret) {
 	if (!r || !m || slot < 0 || slot >= MII_REMOTE_SLOTS)
 		return MII_E_ARG;
-	if (mii_id_empty(r->raw[slot] + 0x18))
+	if (mii_id_empty(r->raw[slot] + 0x18) || (!include_secret && (r->secret >> slot & 1)))
 		return MII_E_EMPTY;
 	mii_unpack(r->raw[slot], m);
 	return MII_OK;
@@ -1245,8 +1459,7 @@ int mii_get(int slot, mii *m) {
 	}
 	r = nand_read(fd, 0, head_part, DB_SIZE);
 	IOS_Close(fd);
-	if (r == MII_OK && (get32(head_part) != 0x524e4f44 || get32(head_part + DB_HIDDEN) != 0x524e4844 ||
-			mii_crc16(head_part, DB_SIZE)))
+	if (r == MII_OK && !header_ok(head_part))
 		r = MII_E_FORMAT;
 	if (r == MII_OK) {
 		memset(&db, 0, sizeof(db));
@@ -1429,14 +1642,9 @@ int mii_remote_read(int chan, mii_remote *r) {
 	return mii_remote_parse(mem, sizeof(mem), r);
 }
 
-static int whole(const u8 *block) {
-	return get32(block) == 0x524e4344 && !mii_crc16(block, MII_REMOTE_BLOCK);
-}
-
-/* Each copy written, then read back, before the other is touched. The copy
- * written first is the one that is not whole now (read again here, not taken
- * from r): whatever happens part way, the other copy still holds a whole set,
- * old or new, and a reader takes it. */
+/* Each copy written, then read back, before the other is touched, in
+ * write_first's order from the Remote as it is now (read again here, not
+ * taken from r). */
 int mii_remote_write(int chan, const mii_remote *r) {
 	struct wiimote_t *wm;
 	int k, first, res;
@@ -1447,7 +1655,8 @@ int mii_remote_write(int chan, const mii_remote *r) {
 		return res;
 	if ((res = rm_read(wm, MII_REMOTE_ADDR, rm_mem, sizeof(rm_mem))) < 0)
 		return res;
-	first = whole(rm_mem) && !whole(rm_mem + MII_REMOTE_BLOCK) ? 1 : 0;
+	if ((first = write_first(rm_mem)) < 0)
+		return first;
 	mii_remote_build(r, rm_block);
 	for (k = 0; k < 2; ++k) {
 		u32 addr = MII_REMOTE_ADDR + (u32) (first ^ k) * MII_REMOTE_BLOCK;

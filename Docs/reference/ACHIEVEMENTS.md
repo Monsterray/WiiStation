@@ -540,8 +540,9 @@ with an account on the bench Wii (see the check column below and [Official mode 
 ### The Mii SDK (hbc-reborn `sdk/mii`)
 
 WiiStation uses hbc-reborn's Mii SDK, vendored as `deps/mii` from the same commit as the HBC
-agent (`deps/hbc_agent`, HBC 1.12.1, bdf44d2). It is public domain: `mii.c`/`mii.h` (data and
-the database), `miidraw.c`/`miidraw.h`/`miibody.c` (drawing with GX). Its README is the reference;
+agent (`deps/hbc_agent`; hbc-reborn 7179140, HBC 1.16.11: mii 2.1.0, drawing 2.6.0). It is public
+domain: `mii.c`/`mii.h` (data and the database), `miidraw.c`/`miidraw.h`/`miibody.c`/`miifx.c`
+(drawing with GX; drawing needs all six files). Its README is the reference;
 what this plan uses:
 
 | Need | SDK call | Notes |
@@ -549,7 +550,7 @@ what this plan uses:
 | Read the Miis | `mii_db_load`, `mii_db_get` for slots 0-99, `mii_db_free` | About 0.7 s: once, on a thread, never in the frame loop. **WiiStation never saves** (`mii_db_save`, `_put`, `_add`, `_remove` are not called anywhere). `MII_E_NO_FILE`: the Mii Channel was never opened, so no Miis |
 | Identity | `mii.id` (the creation ID) | The key is its 16 hex characters. Slot and name are not stable |
 | Name, color | `mii_get_name`, `mii.fav_color` (0-11, `mii_color_name`) | The coin's color is the favorite color, as HBC's picker draws it |
-| Coin faces | `mii_res_load`, `mii_model_build` (32-64 px face, normal expression only), `mii_icon`, `mii_model_free` | Needs `sd:/mii/RFL_Res.dat`, which the user saves with HBC's HOME > HBC > Save Mii faces (Nintendo's file: never shipped, never copied by us). Without it a coin shows the name's initial on the favorite color |
+| Coin faces | `mii_res_load`, `mii_model_build` (32-64 px face, normal expression only), `mii_icon`, `mii_model_free` | Needs `RFL_Res.dat` in `sd:/wiimenu/mii` (HBC 1.16.2 on) or `sd:/mii` (older HBCs; the SDK looks there second), which the user saves with HBC's HOME > HBC > Save Wii Menu art (Nintendo's file: never shipped, never copied by us). Without it a coin shows the name's initial on the favorite color |
 
 Rules the SDK sets that touch WiiStation:
 

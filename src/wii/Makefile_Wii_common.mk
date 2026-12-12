@@ -84,7 +84,7 @@ SOURCES		:=	../../release/sd/wiistation/lang ../../release/sd/wiistation/fonts \
 # Official mode (achievements_official.c; the HTTPS transport is src/wii/ra_transport.c).
 SOURCES += ../../deps/rcheevos/src/runtime ../../deps/rcheevos/src/util
 SOURCES += ../../deps/rcheevos/src/client ../../deps/rcheevos/src/api ../../deps/rcheevos/src/hash
-# hbc-reborn's Mii SDK (public domain, HBC 1.12.1 bdf44d2): the Miis as players (src/features/players/players.c)
+# hbc-reborn's Mii SDK (public domain; mii 2.1.0, drawing 2.6.0, hbc-reborn 7179140): the Miis as players (src/features/players/players.c)
 SOURCES += ../../deps/mii
 
 DATA		:=	data

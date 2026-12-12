@@ -3,8 +3,9 @@
  * The Miis come from the Mii Channel's database through hbc-reborn's Mii SDK (deps/mii),
  * read only: WiiStation never writes it. A Mii's key is its creation ID as 16 hex
  * characters. Each Mii has a coin: a disc in its favorite color (a gold rim for a
- * favorite), with its head on it once sd:/mii/RFL_Res.dat is there (HBC's HOME > HBC >
- * Save Mii faces), its initial before that and without it. */
+ * favorite), with its head on it once sd:/wiimenu/mii/RFL_Res.dat is there (HBC 1.16.2 on:
+ * HOME > HBC > Save Wii Menu art; older HBCs saved sd:/mii/RFL_Res.dat, which the SDK still
+ * reads), its initial before that and without it. */
 #ifndef PLAYERS_H
 #define PLAYERS_H
 
@@ -33,7 +34,7 @@ void players_start(void);
 int players_count(void);
 const player_mii *players_get(int i);
 /* The face models: 0 not known yet, 1 loaded, negative: the MII_E_* code (MII_E_NO_FILE:
- * no sd:/mii/RFL_Res.dat, HBC's HOME > HBC > Save Mii faces makes it). */
+ * no RFL_Res.dat in sd:/wiimenu/mii or sd:/mii; HBC's HOME > HBC > Save Wii Menu art makes it). */
 int players_faces(void);
 int players_find(const char *key);       /* the index of a key, or -1 */
 /* players_get's order: the Miis last seated first (playersRecent), then the database's. The

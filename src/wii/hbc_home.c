@@ -12,7 +12,7 @@
  * through the same fade as Exit to Loader (Gui.cpp, ws_shutdown = 2). */
 #include <gccore.h>
 #include <wiiuse/wpad.h>
-#include "../../deps/hbc_agent/sdk/hbc_agent.h"
+#include "../../deps/hbc_agent/sdk/hbc_agent/hbc_agent.h"
 #include "hbc_home.h"
 #include "lab_net.h"
 #include "ws_crash.h"

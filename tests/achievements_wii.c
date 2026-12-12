@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../deps/hbc_agent/sdk/hbc_agent.h"
+#include "../deps/hbc_agent/sdk/hbc_agent/hbc_agent.h"
 #include "../src/features/achievements/achievements.h"
 
 int achievements_test_main(int argc, char **argv);

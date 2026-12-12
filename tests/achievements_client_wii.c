@@ -3,7 +3,7 @@
 #include <fat.h>
 #include <stdio.h>
 #include <string.h>
-#include "../deps/hbc_agent/sdk/hbc_agent.h"
+#include "../deps/hbc_agent/sdk/hbc_agent/hbc_agent.h"
 #include "test_framework.h"
 TEST_FRAMEWORK_DECLARATIONS()
 void test_client(void);

@@ -13,7 +13,7 @@ WTMP=$(cygpath -w "${TMPDIR:-$here}" 2>/dev/null || echo "$here")
 make -s -C "$repo/deps/hbc_agent" LIBOGC=3 DEVKITPRO=$DEVKITPRO DEVKITPPC=$DEVKITPPC TMP="$WTMP" TEMP="$WTMP"
 cd "$here"
 powerpc-eabi-gcc -DGEKKO -mrvl -mcpu=750 -meabi -mhard-float -O2 -Wall \
-	-I$DEVKITPRO/libogc/include -I"$repo/deps/hbc_agent/sdk" gxaa.c -o gxaa.elf \
+	-I$DEVKITPRO/libogc/include -I"$repo/deps/hbc_agent/sdk/hbc_agent" gxaa.c -o gxaa.elf \
 	-L$DEVKITPRO/libogc/lib/wii -L$DEVKITPRO/portlibs/ppc/lib -L"$repo/deps/hbc_agent/lib" \
 	-lhbcagent -lwiiuse -lbte -lfat -logc -lz -lm
 elf2dol gxaa.elf gxaa.dol
