@@ -40,9 +40,24 @@ with `# verdict: needs vsig`; under `--base` a frame or audio dump on one side o
 | Tier | What | Seeded with |
 |---|---|---|
 | smoke | every commit | `host` (`tests/run_all.sh`), `smoke_chain` (smoke.txt, both games end), `boot_smoke` |
-| area NAME | a change touches the area | `lc`: LC1 `lc_identity` (quick_gate on one gate DOL, LockedCache=0 vs 3, every per-vblank record equal, `lcdma: ok`), LC2 `lc_selftest_hw` (devwii and lrwii, `lcdma: ok` with qpeak>=1 qend=0 bad_words=0), LC4 `lc_mask` (host); `smb`: `smb_gol` (reported) |
-| changed [BASE] | the areas of the files changed since the merge base with BASE (default develop), including uncommitted and untracked files | the union of their area tests; an area with none is a SKIP |
+| area NAME | a change touches the area | `lc`: LC1 `lc_identity` (quick_gate on one gate DOL, LockedCache=0 vs 3, every per-vblank record equal, `lcdma: ok`, side A `lc: mask=0`), LC2 `lc_selftest_hw` (devwii and lrwii, `lcdma: ok` with qpeak>=1 qend=0 bad_words=0), LC3 `lc_frames_hw` (devwii, `lc_frames.txt`: a Spyro replay with LockedCache 0 then 3 in one boot, 4 `dump` lines each, every VRAM and TV-picture dump pair byte-identical, `lc: mask=0` and `lc: mask=3` both shown), LC4 `lc_mask` (host: the mask helpers, and `lc_configure()`/`lc_report()` from `lc.c` itself); `smb`: `smb_cache` (host), `smb_gol` (reported); `cheats`: `cheats_host` (host) |
+| changed [BASE] | the areas of the files changed since the merge base with BASE (default develop), including uncommitted and untracked files | the union of their area tests; an area with none is a SKIP (allowed only when the area says `untested`, as `docs` does); a changed file that maps to no area is printed and makes the tier INCOMPLETE |
 | release | a release candidate | every test with tier `release` |
 
-The path-to-area map is `[area.*].paths` in the manifest (`{a,b}`, `**`, `*`, `[ch]`). The design behind all this, with
+The path-to-area map is `[area.*].paths` in the manifest (`{a,b}`, `**`, `*`, `[ch]`). Every tracked file maps to at
+least one area: `tests/test_tier_test.py` fails on a file that maps to none. The design behind all this, with
 the inventory of the existing tests and the SMB and locked-cache plans: `.runs/scratch/test-design/TEST_TIERS.md` (local).
+
+## Builds
+
+A tier builds each preset its tests name once, as its own DOL: `build/WiiSXRX_tier_<preset>.dol` from
+`build/tier_<preset>/` (`WS_DEBUG_NAME`, `scripts/build.sh`), then copies it into the tier folder (`dols/`).
+`build/WiiSXRX_debug.dol` (the DOL movies are recorded with) and `build/WiiSXRX_Release.dol` are never written: the
+runner takes their md5 before and after each build, and a build that changed one is a FAIL. Manifest builds are debug
+builds (`build = "debug PRESET"`).
+
+## Judging fields beyond `expect`
+
+- `expect_a`: regexes for the first run of an `ab` pair (`lc_identity` checks side A really ran with `lc: mask=0`).
+- `same_dumps = [A, B]`: every `dump` file of chain game A (`vram_gNN[_dKK].bin`, `xfb_...`) equals game B's byte for
+  byte; the number of dumps is the `dump` lines of the game's input script. A missing or empty file is NO-RESULTS.

@@ -105,8 +105,14 @@ settings) to its vtable, its selector and its traps; start there before adding o
 ## Reading, asking, checking
 
 - **A run's result: the VERDICT first.** Every `wsx.sh run`, `chain` and `menu` ends with
-  `VERDICT NAME: OK|CHECK|NO-RESULTS|DIFFERS | speed per game` and at most 6 lines saying why
-  and where to look (`.runs/NAME/verdict.txt`, `verdict.json`). Read those lines, not
+  `VERDICT NAME: OK|RAN|CHECK|NO-RESULTS|DIFFERS | speed per game` and at most 6 lines saying why
+  and where to look (`.runs/NAME/verdict.txt`, `verdict.json`), and exits with it: 0 OK or RAN
+  (RAN: the chain has no `#expect` / `# verdict:` line, so it ran and nothing was judged), 1 CHECK
+  or DIFFERS, 2 NO-RESULTS (evidence missing: no perf block, a probe gate the chain needs is off,
+  under `--base` a dump on one side only), 3 WII-LOST (`wii_run.py`). To run a set of tests with
+  pass rules, use `wsx.sh test smoke | area NAME | changed [BASE] | release [--list]`
+  (`tests/manifest.toml`, `Docs/testing/TEST_TIERS.md`; summary in `.runs/test_<tier>_<stamp>/summary.txt`;
+  it builds its own `build/WiiSXRX_tier_<preset>.dol`, never the debug DOL). Read those lines, not
   perf.log, run.log or frame images; open a log only at the file:line the verdict names, or
   with `wsx.sh triage`/`table --detail` when you need the *why*. `--base NAME` puts speed,
   frames and audio against an earlier run in the same verdict. Start long runs with the Bash
