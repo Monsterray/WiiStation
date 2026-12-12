@@ -2,7 +2,7 @@
 
 `scripts/chains/` holds the chain files that `wsx.sh chain`, `wii_lab.py` and `wii_run.py` run: one file, one or more
 games in one boot, each with its own settings and input script (format: `.claude/skills/wiistation-diagnostics/references/measuring.md`; every script reads chain files through `scripts/chainfile.py`, which follows WiiStation's own parser).
-This page sorts the 267 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
+This page sorts the 268 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
 in docs and scripts, use counts in `baselines/bench.sqlite`, every game checked against the library).
 
 Nothing here is to be deleted: the investigation records are kept as the exact setup behind a past result. New chains go into the matching table; `tests/chains_doc_test.py` checks that every file in `scripts/chains` has one row.
@@ -19,7 +19,7 @@ Nothing here is to be deleted: the investigation records are kept as the exact s
 - A chain whose TV pictures (`xfb <vblank>` lines) are to be judged carries a `# verdict: xfb_flat [--max-flat F] [--per-game K]` comment line: `run_verdict.py` then runs `scripts/xfb_flat.py` and says CHECK on a flat picture.
 - `python scripts/library_check.py` checks that every game a chain names is in the library.
 
-## Standing suites and regression checks (35)
+## Standing suites and regression checks (36)
 
 Run these when a change touches their area; the skill and AGENTS.md name most of them.
 
@@ -41,6 +41,7 @@ Run these when a change touches their area; the skill and AGENTS.md name most of
 | `hangtest` | 1 | The hang watchdog (src/wii/ws_crash.c): the input script spins the emulation thread at | scripts/wii_clean.py, unattended-run.md |
 | `lab_check` | 1 | lab connection check | Docs/plans/PARKED_BUGS.md |
 | `lc_ab` | 6 | The locked cache on and off, same game, same boot: a hardware session runs this file | Docs/reference/LOCKED_CACHE.md, measuring.md, scripts/chain_compare.py |
+| `lc_v3_ab` | 6 | Issue #38: the locked cache DMA on the libogc v3 build (lc.c's own helpers), LockedCache 0 vs 2 in three games, one boot; the debug self-test line `lcdma:` (hardware) | Docs/reference/LOCKED_CACHE.md |
 | `library20` | 17 | every game of the library (games.tsv), 1200 vblanks each, no input: intros and demos (regression and anomaly sweeps) | CONTRIBUTING.md, Docs/plans/GAMES_TO_GET.md, Docs/reference/MEMORY_MAP.md +3 |
 | `loader_fixes` | 26 | Loader fixes G1-G8: unreadable PBP/CBN/CHD refused with the reason, extension case, cue forms (unquoted, tabs, folders, long lines), a 2 GiB track file, long and 9-disc playlists; each game is PadTest in another dress (`scripts/loader_fixtures.py`). Needs a debug (PERF_PROF) build. | Docs/reference/DISC_CHANGE.md |
 | `long_play` | 2 | The user's 10-minute sessions (2026-09-30), one boot: a soak of real play. | Docs/reference/ACHIEVEMENTS.md, Docs/research/ACHIEVEMENTS_NOTES.md, scripts/autoinput/bit15_spyro.txt +3 |
@@ -207,8 +208,8 @@ last column holds the result; keep the chain so that result can be reproduced.
 | `gx_dol_spyro` | 3 | GX quality trials in Dolphin (Docs/guide/GX_QUALITY.md): the user's Spyro play, TV pictures at | Docs/guide/GX_QUALITY.md |
 | `gx_quality_ab` | 9 | GX picture trials on the bench Wii (Docs/guide/GX_QUALITY.md). Dolphin cannot show these: it ignores | Docs/guide/GX_QUALITY.md |
 | `io_ab` | 4 | Storage and state check (libogc3 move, 2026-10-11): the same game from SD and from the SMB | Docs/history/LIBOGC3_PLAN.md |
-| `lc34` | 5 | The mdec region (LockedCache bit 4) on and off, same game, same boot, in Dolphin. |  |
-| `lc_mdec_ab` | 2 | MDEC locked cache on the bench Wii: FF7 (opening FMV) with LockedCache 0 and 4 (try/lc-step34) | Docs/reference/LOCKED_CACHE.md |
+| `lc34` | 5 | OLD RECORD: the mdec region (LockedCache bit 4) on and off; the region is gone, so both sides now run with the cache off. |  |
+| `lc_mdec_ab` | 2 | OLD RECORD: MDEC locked cache on the bench Wii, FF7 with LockedCache 0 and 4 (try/lc-step34); bit 4 names no region now, so off vs off. | Docs/reference/LOCKED_CACHE.md |
 | `limiter_debt_ab` | 2 | The frame limiter's debt bound: 12.5 ms (0) against 125 ms (1), same boot. Spyro's attract | SETTINGS.md |
 | `missing_track` | 2 | A cue whose FILE is missing must fail the load with a message naming the file; the next game, a good one, must still load and run. | scripts/run_verdict.py |
 | `newgames_boot` | 12 | boot test of the games added 2026-10-21: 40 s each, no input (formats: cue, multi-track cue, ccd+sub) | Docs/testing/TEST_REGIMEN.md |
