@@ -45,7 +45,7 @@ MANIFEST = os.path.join(REPO, 'tests', 'manifest.toml')
 PLATFORMS = ('host', 'dolphin', 'devwii', 'lrwii')
 TIERS = ('smoke', 'area', 'release')
 FIELDS = {'id', 'area', 'tiers', 'platform', 'build', 'cmd', 'chain', 'args', 'ab', 'expect', 'needs_probes', 'judge',
-          'note', 'timeout_s', 'skips_allowed', 'same_dumps', 'expect_a'}
+          'note', 'timeout_s', 'skips_allowed', 'same_dumps', 'expect_a', 'xfb_mask'}
 AREA_FIELDS = {'paths', 'untested'}
 VERDICT_STATUS = {'OK': 'PASS', 'RAN': 'RAN', 'CHECK': 'FAIL', 'DIFFERS': 'FAIL', 'NO-RESULTS': 'NO-RESULTS',
                   'WII-LOST': 'WII-LOST'}
@@ -123,6 +123,8 @@ def problems(areas, tests, repo=REPO):
                            'of dump lines' % tid)
         if t.get('judge', 'verdict') not in ('verdict', 'report'):
             out.append('%s: judge is "verdict" or "report"' % tid)
+        if t.get('xfb_mask') is not None and (t['xfb_mask'] not in XFB_MASKS or sd is None):
+            out.append('%s: xfb_mask is one of %s, with same_dumps' % (tid, ', '.join(XFB_MASKS)))
         if t.get('expect_a') and t.get('ab') is None:
             out.append('%s: expect_a is for the first run of an ab pair' % tid)
         for rx in t.get('expect', []) + t.get('expect_a', []) + t.get('skips_allowed', []):
@@ -250,12 +252,102 @@ def dump_files(game, n):
     return ['%s_g%02d%s.bin' % (kind, game, ('_d%02d' % k) if k > 1 else '') for k in range(1, n + 1) for kind in ('vram', 'xfb')]
 
 
+# ---- the FPS overlay's box in a TV picture (an xfb dump), from the code that draws it ----
+# showFpsAndDebugInfo() (src/plugins/gpu/soft/drawGX.c, called from gpuPlugin.c flipEGL with FPS on) draws, in IplFont's
+# 640x480 units (IPLFont.cpp drawInit: guOrtho 0..480 down, pjL..pjR across):
+#   IplFont_drawString(10,35,fpsInfo, 1.0, false)             fpsInfo: "FPS %.1f  VPS %.2f  %d%%" (oldGpuFps.c)
+#   IplFont_drawString(10,(24*i+60),text[i], 0.5, false)      line 0 (DBG_MEMFREEINFO) every frame: DEBUG.c check_heap_space,
+#                                                             "%dKB MEM1 (%dKB / %dKB MEM2)"
+# Each glyph is a CH_FONT_WIDTH x CH_FONT_HEIGHT (24 x 24) cell times the scale, the pen moving by (advance + 1) * scale.
+# The other debug lines (text[1..], event text such as "flipEGL 0") are NOT in the mask: they show the same events in
+# both runs, and a difference there is a FAIL like any other. tests/test_tier_test.py checks these lines are still in
+# the source as written here.
+OVERLAY_LINES = ((10, 35, 1.0, 'FPS 9999.9  VPS 9999.99  9999%'),
+                 (10, 60, 0.5, '99999KB MEM1 (99999KB / 99999KB MEM2)'))   # 9 = the widest digit of the font
+OVERLAY_CELL = 24
+OVERLAY_PROJECTIONS = ((0, 640), (-104, 744))   # IPLFont.cpp drawInit: 4:3, and 16:9 pillarbox (the run's mode is unknown)
+OVERLAY_PAD = 2   # XFB pixels around the box: the copy's vertical filter and the YUYV pair reach one pixel out
+XFB_MASKS = ('fps_overlay',)
+
+
+def font_advances():
+    """{char code: the widest advance of that character over the menu fonts} (release/sd/wiistation/fonts/*.dat: per
+    glyph a 2-byte code, a 2-byte advance and a 24x24 IA8 cell; scripts/genfont.py read_dat)."""
+    import glob
+    import struct
+    out = {}
+    for path in glob.glob(os.path.join(REPO, 'release', 'sd', 'wiistation', 'fonts', '*.dat')):
+        with open(path, 'rb') as f:
+            data = f.read()
+        entry = 4 + OVERLAY_CELL * OVERLAY_CELL * 2
+        for i in range(len(data) // entry):
+            code, adv = struct.unpack('>HH', data[i * entry:i * entry + 4])
+            out[code] = max(out.get(code, 0), adv)
+    return out
+
+
+def overlay_box(w, h):
+    """(x0, y0, x1, y1), end exclusive, of the FPS overlay in a w x h TV picture: the union of OVERLAY_LINES at their
+    longest under both projections, scaled to the picture (x by w over the projection's width, y by h / 480), padded."""
+    adv = font_advances()
+    digit = max(adv.get(ord(c), 0) for c in '0123456789')
+    ux0 = uy0 = 1e9
+    ux1 = uy1 = -1e9
+    for x, y, scale, text in OVERLAY_LINES:
+        pen = sum(((digit if c.isdigit() else adv.get(ord(c), OVERLAY_CELL)) + 1) * scale for c in text)
+        ux0, ux1 = min(ux0, x), max(ux1, x + pen + OVERLAY_CELL * scale)
+        uy0, uy1 = min(uy0, y), max(uy1, y + OVERLAY_CELL * scale)
+    xs = [(u - l) * w / (r - l) for l, r in OVERLAY_PROJECTIONS for u in (ux0, ux1)]
+    import math
+    x0 = max(0, (int(min(xs)) - OVERLAY_PAD) & ~1)              # whole YUYV pairs
+    x1 = min(w, (math.ceil(max(xs)) + OVERLAY_PAD + 1) & ~1)
+    y0 = max(0, int(uy0 * h / 480) - OVERLAY_PAD)
+    y1 = min(h, math.ceil(uy1 * h / 480) + OVERLAY_PAD)
+    return x0, y0, x1, y1
+
+
+def xfb_diff(a, b, mask):
+    """(status, text) of two xfb dumps (perf_prof.c: 8-byte header w, h big-endian, then w x h YUYV) compared outside
+    the box of mask (None: every byte). A file whose size is not its header's is NO-RESULTS; another picture size, or
+    a byte that differs outside the box, is FAIL; else (None, how much the box hid)."""
+    import struct
+    dims = []
+    for d in (a, b):
+        w, h = struct.unpack('>II', d[:8]) if len(d) >= 8 else (0, 0)
+        if not (0 < w <= 1024 and 0 < h <= 1024) or len(d) != 8 + w * h * 2:
+            return 'NO-RESULTS', 'not an xfb dump (%d bytes, header %dx%d)' % (len(d), w, h)
+        dims.append((w, h))
+    if dims[0] != dims[1]:
+        return 'FAIL', 'picture sizes differ: %dx%d and %dx%d' % (dims[0] + dims[1])
+    w, h = dims[0]
+    box = overlay_box(w, h) if mask else (0, 0, 0, 0)
+    hidden = 0
+    for row in range(h):
+        o = 8 + row * w * 2
+        ra, rb = a[o:o + w * 2], b[o:o + w * 2]
+        if ra == rb:
+            continue
+        for x in range(w):
+            if ra[2 * x:2 * x + 2] != rb[2 * x:2 * x + 2]:
+                if box[0] <= x < box[2] and box[1] <= row < box[3]:
+                    hidden += 1
+                else:
+                    return 'FAIL', 'differs at x=%d y=%d, outside the %s box x %d-%d y %d-%d' % (
+                        x, row, mask or 'no', box[0], box[2] - 1, box[1], box[3] - 1)
+    return None, ('%d pixels differ inside the %s box x %d-%d y %d-%d' % (hidden, mask, box[0], box[2] - 1, box[1], box[3] - 1)
+                  if hidden else '')
+
+
 def check_same_dumps(t, run):
-    """(status, reason) of same_dumps = [A, B]: every dump file of chain game A equals game B's byte for byte. A file
-    missing or empty on either side is NO-RESULTS; a pair that differs is FAIL; all equal: (None, 'N pairs')."""
+    """(status, reason) of same_dumps = [A, B]: every dump file of chain game A equals game B's byte for byte, except
+    that with xfb_mask = "fps_overlay" an xfb pair may differ inside the FPS overlay's box (overlay_box; VRAM dumps are
+    always whole). A file missing or empty on either side, or an xfb dump of the wrong size, is NO-RESULTS; a pair that
+    differs is FAIL; all equal: (None, 'N pairs')."""
     ga, gb = t['same_dumps']
+    mask = t.get('xfb_mask')
     n = dump_lines(t['chain'], ga)
     pairs = list(zip(dump_files(ga, n), dump_files(gb, n)))
+    masked = []
     for fa, fb in pairs:
         data = []
         for f in (fa, fb):
@@ -266,9 +358,18 @@ def check_same_dumps(t, run):
                 data.append(b'')
             if not data[-1]:
                 return 'NO-RESULTS', 'no dump %s (or empty) in %s' % (f, run)
-        if data[0] != data[1]:
+        if fa.startswith('xfb'):
+            st, why = xfb_diff(data[0], data[1], mask)
+            if st:
+                return st, '%s / %s: %s' % (fa, fb, why)
+            if why:
+                masked.append(why)
+        elif data[0] != data[1]:
             at = next((i for i, (x, y) in enumerate(zip(*data)) if x != y), min(map(len, data)))
             return 'FAIL', '%s and %s differ (%d and %d bytes, first at byte %d)' % (fa, fb, len(data[0]), len(data[1]), at)
+    if masked:
+        return None, '%d dump pairs identical outside the %s box; %d xfb pairs differ inside it (last: %s)' % (
+            len(pairs), mask, len(masked), masked[-1])
     return None, '%d dump pairs identical' % len(pairs)
 
 

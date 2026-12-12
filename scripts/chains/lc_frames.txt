@@ -1,7 +1,9 @@
 CHAIN
 # LC3 (tests/manifest.toml lc_frames_hw): the same Spyro replay twice in one boot, LockedCache=0 then 3, on a Wii (devwii).
-# Four `dump` lines per game (scripts/autoinput/lc3_spyro.txt): every vram/xfb dump of game 1 must equal game 2's byte for
-# byte, and perf.log must show both "lc: mask=0 " and "lc: mask=3 ". A missing dump is NO-RESULTS.
+# Four `dump` lines per game (scripts/autoinput/lc3_spyro.txt): every vram dump of game 1 must equal game 2's byte for
+# byte, every xfb dump too outside the FPS overlay's box (xfb_mask "fps_overlay": the overlay stays on, as in every
+# unattended run, and its numbers differ), and perf.log must show both "lc: mask=0 " and "lc: mask=3 ". A missing dump
+# is NO-RESULTS.
 # FrameRate=3 (Unlimited): the replay is exact at any speed and the run is shorter.
 5000 sd:/wiistation/lc3_spyro.txt PadAutoAssign=1 ControllerType=0 PadType2=1 FrameRate=3 LockedCache=0
 sd:/wiistation/isos/Spyro the Dragon

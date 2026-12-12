@@ -204,13 +204,19 @@ class Judge(unittest.TestCase):
         same = lambda f: f.replace("_g01", "_g02")
         d = run_dir("RAN", log)   # game 2 wrote what game 1 wrote
         for g1 in tt.dump_files(1, 4):
-            Path(d, g1).write_bytes(b"picture " + g1.encode().replace(b"_g01", b""))
-            Path(d, same(g1)).write_bytes(b"picture " + g1.encode().replace(b"_g01", b""))
+            body = xfb_bytes(seed=len(g1)) if g1.startswith("xfb") else b"vram " + g1.encode().replace(b"_g01", b"")
+            Path(d, g1).write_bytes(body)
+            Path(d, same(g1)).write_bytes(body)
         self.assertEqual(tt.judge(t, d), ("PASS", "8 dump pairs identical"))
-        Path(d, "xfb_g02_d03.bin").write_bytes(b"picture xfb_d03.biX")
+        Path(d, "vram_g02_d03.bin").write_bytes(b"vram vram_d03.biX")
         st, why = tt.judge(t, d)
         self.assertEqual(st, "FAIL")
-        self.assertIn("xfb_g01_d03.bin and xfb_g02_d03.bin differ", why)
+        self.assertIn("vram_g01_d03.bin and vram_g02_d03.bin differ", why)
+        Path(d, "vram_g02_d03.bin").write_bytes(Path(d, "vram_g01_d03.bin").read_bytes())
+        Path(d, "xfb_g02_d03.bin").write_bytes(xfb_bytes(seed=len("xfb_g01_d03.bin"), poke=[(300, 200)]))
+        st, why = tt.judge(t, d)
+        self.assertEqual(st, "FAIL")   # no xfb_mask: every pixel counts
+        self.assertIn("xfb_g01_d03.bin / xfb_g02_d03.bin: differs at x=300 y=200", why)
         os.remove(os.path.join(d, "xfb_g02_d03.bin"))
         st, why = tt.judge(t, d)
         self.assertEqual(st, "NO-RESULTS")
@@ -219,6 +225,64 @@ class Judge(unittest.TestCase):
         self.assertEqual(tt.judge(t, d)[0], "NO-RESULTS")
         e = run_dir("RAN", "lc: mask=3 x\n")   # the cache-off side is not in the log
         self.assertEqual(tt.judge(t, e)[0], "FAIL")
+
+    def test_fps_overlay_mask(self):
+        box = tt.overlay_box(640, 480)
+        x0, y0, x1, y1 = box
+        # the overlay's two lines (drawGX.c y 35 and 60, x 10) are inside, the game's picture below is not
+        self.assertTrue(x0 <= 10 and y0 <= 35 and y1 >= 60 + 12 and y1 <= 100 and x1 < 640, box)
+        # the first devwii run's overlay differences (2026-12-12): rows 36-68, x 18-311
+        self.assertTrue(x0 <= 18 and x1 > 311 and y0 <= 36 and y1 > 68, box)
+        self.assertEqual(tt.overlay_box(640, 240)[1::2], (int(35 * 240 / 480) - 2, -(-(60 + 12) * 240 // 480) + 2))
+        base = xfb_bytes(seed=7)
+        inside = xfb_bytes(seed=7, poke=[(x0 + 20, y0 + 5), (x1 - 1, y1 - 1)])
+        self.assertEqual(tt.xfb_diff(base, base, "fps_overlay"), (None, ""))
+        st, why = tt.xfb_diff(base, inside, "fps_overlay")
+        self.assertIsNone(st)
+        self.assertIn("2 pixels differ inside the fps_overlay box", why)
+        self.assertEqual(tt.xfb_diff(base, inside, None)[0], "FAIL")   # no mask: the same bytes fail
+        # the negative cases: one pixel just outside the box on each side is a FAIL
+        for x, y in ((x1, y0 + 5), (x0 + 20, y1), (x0 + 20, 300), (639, 479)):
+            st, why = tt.xfb_diff(base, xfb_bytes(seed=7, poke=[(x0 + 20, y0 + 5), (x, y)]), "fps_overlay")
+            self.assertEqual(st, "FAIL", (x, y))
+            self.assertIn("differs at x=%d y=%d, outside the fps_overlay box" % (x, y), why)
+        # a dump of the wrong size, or a header that does not match it, is NO-RESULTS; another picture size is FAIL
+        self.assertEqual(tt.xfb_diff(base, base[:-2], "fps_overlay")[0], "NO-RESULTS")
+        self.assertEqual(tt.xfb_diff(base[:6], base, "fps_overlay")[0], "NO-RESULTS")
+        self.assertEqual(tt.xfb_diff(base, xfb_bytes(h=240), "fps_overlay")[0], "FAIL")
+        # in a test: the mask is named, applied to xfb pairs only
+        t = dict(id="t", chain="lc_frames.txt", same_dumps=[1, 2], xfb_mask="fps_overlay")
+        d = run_dir("RAN")
+        for g1 in tt.dump_files(1, 4):
+            Path(d, g1).write_bytes(xfb_bytes(seed=3) if g1.startswith("xfb") else b"vram")
+            Path(d, g1.replace("_g01", "_g02")).write_bytes(
+                xfb_bytes(seed=3, poke=[(x0 + 30, y0 + 10)]) if g1.startswith("xfb") else b"vram")
+        st, why = tt.judge(t, d)
+        self.assertEqual(st, "PASS")
+        self.assertIn("4 xfb pairs differ inside it", why)
+        Path(d, "vram_g02_d02.bin").write_bytes(b"vraX")   # VRAM has no mask
+        self.assertEqual(tt.judge(t, d)[0], "FAIL")
+
+    def test_overlay_lines_are_the_code(self):
+        """The box follows these draw calls and formats: a change to one of them must change OVERLAY_LINES too."""
+        root = SCRIPTS.parent
+        draw = (root / "src/plugins/gpu/soft/drawGX.c").read_text(errors="replace")
+        self.assertIn("IplFont_drawString(10,35,fpsInfo, 1.0, false);", draw)
+        self.assertIn("IplFont_drawString(10,(24*i+60),text[i], 0.5, false);", draw)
+        self.assertIn('"FPS %.1f  VPS %.2f  %d%%"', (root / "src/plugins/gpu/soft/oldGpuFps.c").read_text(errors="replace"))
+        self.assertIn('"%dKB MEM1 (%dKB / %dKB MEM2)"', (root / "src/wii/DEBUG.c").read_text(errors="replace"))
+        self.assertIn("pjL = -104; pjR = 744;", (root / "src/ui/libgui/IPLFont.cpp").read_text(errors="replace"))
+        self.assertEqual([ln[:3] for ln in tt.OVERLAY_LINES], [(10, 35, 1.0), (10, 60, 0.5)])
+        self.assertTrue(tt.font_advances(), "no release/sd/wiistation/fonts/*.dat")
+
+
+def xfb_bytes(w=640, h=480, seed=0, poke=()):
+    """An xfb dump (8-byte header w, h, then YUYV) with a pattern; poke = pixels (x, y) to change."""
+    import struct
+    px = bytearray((i * 7 + seed) & 0xFF for i in range(w * h * 2))
+    for x, y in poke:
+        px[(y * w + x) * 2] ^= 0x55
+    return struct.pack(">II", w, h) + bytes(px)
 
 
 class Tier(unittest.TestCase):

@@ -20,6 +20,9 @@
 #   same_dumps  two game numbers of the chain ([1, 2]): every `dump` file of the first (vram_gNN[_dKK].bin, xfb_...) must
 #               equal the second's byte for byte; the number of dumps is the `dump` lines of the game's input script; a
 #               missing or empty file is NO-RESULTS, a pair that differs FAIL
+#   xfb_mask    "fps_overlay": with same_dumps, an xfb pair may differ inside the FPS overlay's box only (scripts/test_tier.py
+#               overlay_box, from showFpsAndDebugInfo's draw calls, per picture size); VRAM dumps stay whole; an xfb dump
+#               whose size is not its header's is NO-RESULTS
 #   needs_probes  probe gates perf.log's version line must show on (vsig, cpu, ...): else NO-RESULTS
 #   judge       "verdict" (default) | "report": the run's verdict is printed, never judged (a rule under the noise); RAN
 #   note        why, in one line (printed in the plan)
@@ -158,7 +161,8 @@ build = "debug light"
 chain = "lc_frames.txt"
 expect = ["^lc: mask=0 ", "^lc: mask=3 "]
 same_dumps = [1, 2]
-note = "LC3: a Spyro replay with LockedCache 0 then 3 in one boot: all 4 VRAM and TV-picture dumps byte-identical"
+xfb_mask = "fps_overlay"
+note = "LC3: a Spyro replay with LockedCache 0 then 3 in one boot: all 4 VRAM dumps byte-identical, TV pictures outside the FPS overlay"
 timeout_s = 3600
 
 [[test]]
