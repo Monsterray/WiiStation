@@ -38,7 +38,7 @@ update must keep them: libsmb2's own Wii port had never run.
   libsmb2's POLLOUT polls (the one on the "connecting" socket, and any with a request queued)
   return at once: on an established socket IOS answers POLLOUT at once (wii-bench fact
   net-ios-tcp.poll.established-idle). Long polls in the synchronous calls are POLLIN waits for
-  the server's reply (smb_gol on the LRWii, 2026-12-12: none of 20 ms or more in one run, 11 in
+  the server's reply (smb_gol on the LRWii, 2026-12-12: none of 20 ms or more in one run, 13 in
   another, 0.46 and 0.75 s the longest).
 - `lib/sync.c`: the poll error says its errno.
 

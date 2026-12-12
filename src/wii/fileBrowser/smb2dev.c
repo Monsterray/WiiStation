@@ -1401,7 +1401,7 @@ void smb2dev_bench_report(FILE *out)
 	bench_log[bench_log_n] = 0;
 	fputs(bench_log, out);
 	bench_log_n = 0;
-	/* totals since boot; the slow ones (>= 20 ms) once each, times from the first of them */
+	/* totals since boot; the slow ones (>= 20 ms) since the last report, times from the first of them */
 	fprintf(out, "smbpoll: out_polls=%u out_poll_us=%llu slow=%u\n", smb2_wii_out_polls,
 	        smb2_wii_out_poll_us, smb2_wii_slow_n);
 	for (i = 0; i < smb2_wii_slow_n; i++) {
@@ -1411,6 +1411,7 @@ void smb2dev_bench_report(FILE *out)
 		        (unsigned)(ticks_to_microsecs(diff_ticks(smb2_wii_slow[0].tb, s->tb)) / 1000), s->us,
 		        s->timo, s->events, s->revents, s->ret, s->sends);
 	}
+	smb2_wii_slow_n = 0;   /* each report lists only the slow polls since the last one */
 }
 #endif /* PERF_PROF */
 
