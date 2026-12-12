@@ -258,6 +258,20 @@ struct smb2_wii_counters {
         unsigned long long poll_us, recv_us, send_us, recv_bytes;
 } smb2_wii_count;
 
+/* The slow polls (SMB2_WII_SLOW_US and longer), first SMB2_WII_SLOW_MAX of them, for the perf
+ * report's "smbpoll:" lines (smb2dev.c): which poll sets wait, and how long */
+#define SMB2_WII_SLOW_US  20000
+#define SMB2_WII_SLOW_MAX 24
+struct smb2_wii_slow_poll {
+        unsigned long long tb;   /* gettime() at its start */
+        unsigned us, sends;      /* sends: smb2_wii_count.sends when it ended */
+        int timo, ret;
+        unsigned short events, revents;
+} smb2_wii_slow[SMB2_WII_SLOW_MAX];
+unsigned smb2_wii_slow_n;
+unsigned smb2_wii_out_polls;               /* the polls that asked for POLLOUT, and their time */
+unsigned long long smb2_wii_out_poll_us;
+
 /* The most one recv or send asks for. hbc-reborn's tests/netblock on the bench Wii
  * (2026-10-08): plain TCP received 0.80 MB/s in 4 KB calls, 1.03-1.06 MB/s in 16 KB ones,
  * and no more in direct IOS calls of 32-128 KB. An SMB reply comes in slower than that,
@@ -432,10 +446,29 @@ int poll(struct pollfd *fds, unsigned int nfds, int timo)
                 sds[i].revents = 0;
         }
         {
+                u16 ev = (u16)fds[0].events;   /* the caller's copy: net_poll copies sds back from IOS */
                 u64 t0 = gettime();
+                u32 us;
+
                 ret = net_poll(sds, nfds, timo);
+                us = (u32)ticks_to_microsecs(diff_ticks(t0, gettime()));
                 smb2_wii_count.polls++;
-                smb2_wii_count.poll_us += ticks_to_microsecs(diff_ticks(t0, gettime()));
+                smb2_wii_count.poll_us += us;
+                if (ev & POLLOUT) {
+                        smb2_wii_out_polls++;
+                        smb2_wii_out_poll_us += us;
+                }
+                if (us >= SMB2_WII_SLOW_US && smb2_wii_slow_n < SMB2_WII_SLOW_MAX) {
+                        struct smb2_wii_slow_poll *s = &smb2_wii_slow[smb2_wii_slow_n++];
+
+                        s->tb = t0;
+                        s->us = us;
+                        s->timo = timo;
+                        s->events = ev;
+                        s->revents = (u16)sds[0].revents;
+                        s->ret = ret;
+                        s->sends = smb2_wii_count.sends;
+                }
         }
         if (ret < 0)
                 return net_result(ret);
