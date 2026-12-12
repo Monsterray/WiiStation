@@ -99,9 +99,10 @@ static void coopClick(void *, int id)
 typedef char coop_names_match[NUM_INDICATORS == COOP_NUM_BUTTONS ? 1 : -1];
 
 /* The look of a button the player has (lit) and of one it has not (grey, still pressable):
- * focus, inactive, active, selected, label */
-static GXColor litColors[5]   = {MC_BTN_FOCUS_TINT, MC_COOP_UNLIT, MC_WHITE, MC_WHITE, MC_WHITE};
-static GXColor unlitColors[5] = {MC_BTN_FOCUS_TINT, MC_COOP_UNLIT, MC_COOP_UNLIT, MC_WHITE, MC_MID_GRAY};
+ * focus, inactive, active, selected, label. Focus is the standard focus face, untinted, as on
+ * every other page (MenuColors.h: focus is not a color; it was a red tint here until 2026-12-11). */
+static GXColor litColors[5]   = {MC_WHITE, MC_COOP_UNLIT, MC_WHITE, MC_WHITE, MC_WHITE};
+static GXColor unlitColors[5] = {MC_WHITE, MC_COOP_UNLIT, MC_COOP_UNLIT, MC_WHITE, MC_MID_GRAY};
 
 static char *buttonStrings[NUM_FRAME_BUTTONS];
 static char titleString[64];
@@ -172,7 +173,14 @@ void CustomizeCoopFrame::activateSubmenu(int submenu)
 	 * ignores alpha, so grey it is), and still pressable: A turns one on or off */
 	for (int i = 0; i < NUM_INDICATORS; i++)
 	{
-		editor->button(NUM_PRESETS + i)->setButtonColors(lit[i] ? litColors : unlitColors);
+		menu::Button *b = editor->button(NUM_PRESETS + i);
+		b->setButtonColors(lit[i] ? litColors : unlitColors);
+		/* the grey label of a button it has not, on the rose focus face: the light grey a dim
+		 * list row takes there (MenuGlue), as the 120 grey did not read on it */
+		if (lit[i])
+			b->clearLabelFocusColor();
+		else
+			b->setLabelFocusColor(MC_ABSENT_FOCUS);
 	}
 }
 

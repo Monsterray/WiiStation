@@ -59,7 +59,7 @@ static constexpr GXColor MC_WARNING     = {184,  49,  47, 255};	/* a warning lin
 /* Text and marks on the dark rows and panels (the list rows, the facts strip, the shot panel): MC_WHITE for
  * labels and values, MC_GRAYED for a thing that is not there */
 static constexpr GXColor MC_ROW_TEXT    = {200, 200, 200, 255};	/* a list's row texts, the facts strip's and shot panel's keys, a live scroll thumb */
-static constexpr GXColor MC_ABSENT_FOCUS = {235, 210, 210, 255};	/* the same row focused (160 gray did not read on the focus face) */
+static constexpr GXColor MC_ABSENT_FOCUS = {235, 210, 210, 255};	/* the same row focused (160 gray did not read on the focus face); a Co-Op button the player has not, focused */
 static constexpr GXColor MC_FOLDER      = {254, 213,  95, 255};	/* a folder row: its label and its icon */
 static constexpr GXColor MC_DEAD        = {110, 110, 110, 255};	/* a list's arrow or scroll thumb with nowhere to go */
 
@@ -83,7 +83,6 @@ static constexpr GXColor MC_NOTE_WARNING = {255, 210, 110, 255};	/* a message's 
 static constexpr GXColor MC_NOTE        = {170, 230, 170, 255};	/* a message's other notes */
 
 /* Button looks (focus, inactive, active, selected, label: Button::setButtonColors) */
-static constexpr GXColor MC_BTN_FOCUS_TINT = {255, 100, 100, 255};	/* Co-Op's buttons: a red tint over the focus face */
 static constexpr GXColor MC_BTN_INACTIVE_FACE = {200, 200, 200, 255};	/* a button, inactive (Button, Disc Change) */
 static constexpr GXColor MC_BTN_FADED   = {255, 255, 255,  90};	/* Disc Change: the disc in the drive, a label not a choice */
 static constexpr GXColor MC_BTN_ARROW   = {225, 225, 225, 255};	/* the cycle arrows of an active value button */
