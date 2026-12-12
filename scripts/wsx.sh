@@ -91,6 +91,10 @@
 #                                   with --input or alone (a walk); KEEP_FRAMES=1 keeps the frames
 #                                   Output: .runs/menu_NAME/ (before_after.png, input.txt)
 #   scripts/wsx.sh audio A B                              two runs' audio dumps, sample by sample (wav_compare.py --exact)
+#   scripts/wsx.sh test smoke|area NAME|changed [BASE]|release [--list] [--no-wii] [--only ID,..] [--dol PATH]
+#                                   the test tiers (scripts/test_tier.py, tests/manifest.toml, Docs/testing/TEST_TIERS.md):
+#                                   builds each preset once, runs and judges each test, writes .runs/test_<tier>_<stamp>/
+#                                   summary.txt + summary.json; exit 0 PASS, 1 FAIL (a FAIL, NO-RESULTS or WII-LOST), 5 INCOMPLETE
 #   scripts/wsx.sh last                                   summary of the newest run
 #   scripts/wsx.sh runs                                   list runs
 #
@@ -1083,6 +1087,11 @@ wait)
 		fi
 		sleep 5
 	done
+	;;
+
+test)
+	"$PYTHON" "$REPO/scripts/test_tier.py" "$@"
+	exit $?
 	;;
 
 summary)

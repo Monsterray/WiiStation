@@ -1,0 +1,150 @@
+# The test manifest: what each test runs, on what, and what counts as a pass (Docs/testing/TEST_TIERS.md).
+# `scripts/wsx.sh test smoke | area NAME | changed [BASE] | release [--list]` reads it (scripts/test_tier.py);
+# tests/test_tier_test.py checks it (every field, every chain, every area named).
+#
+# A test:
+#   id          unique, a word
+#   area        the areas it belongs to ([area.*] below)
+#   tiers       "smoke", "area", "release"
+#   platform    "host" | "dolphin" | "devwii" | "lrwii", or a list (the test runs once on each)
+#   build       wsx.sh build arguments ("debug light", "debug gate"); the runner builds each once. Not for host.
+#   cmd         host: the command (repo root, bash). dolphin with no chain: a command that makes run {run} (.runs/{run})
+#               from DOL {dol}; its exit code is a judgment (0 pass, 1 fail, 2 no results)
+#   chain       a chain file (scripts/chains/); the runner runs it: wsx.sh chain (Dolphin) or wii_run.py (a Wii)
+#   args        more wsx.sh chain / wii_run.py arguments
+#   ab          two settings strings: the chain runs twice on one DOL (Dolphin, in parallel), then abcmp.py compares
+#               the per-vblank records of the two runs (exit 0 = every record equal) and checks --preset (the full record)
+#   expect      regexes that must each match a line of the run's perf.log (of the second run of an ab pair). A regex
+#               that starts "^word:" whose word: has no line at all is NO-RESULTS (no evidence), else unmatched is FAIL
+#   needs_probes  probe gates perf.log's version line must show on (vsig, cpu, ...): else NO-RESULTS
+#   judge       "verdict" (default) | "report": the run's verdict is printed, never judged (a rule under the noise); RAN
+#   note        why, in one line (printed in the plan)
+#   timeout_s   the limit for the whole test
+#   skips_allowed  regexes of SKIP reasons this test may print outside the release tier (release allows none)
+
+[area.lc]
+paths = ["src/wii/lc.[ch]", "deps/opengx/gc_gl.c", "src/plugins/dfsound/dfspu.c"]
+
+[area.smb]
+paths = ["src/wii/fileBrowser/smb2dev.c", "src/wii/fileBrowser/smb_cache.h", "src/wii/fileBrowser/fileBrowser-SMB.c", "deps/libsmb2/**"]
+
+[area.cd]
+paths = ["src/core/cdriso.c", "src/core/cdrom.c", "src/core/decode_xa.c", "src/core/ppf.c", "src/features/disc/**", "deps/libchdr/**",
+         "src/wii/fileBrowser/{m3u,next_disc,disc_serial,iso9660,fileBrowser-libfat,fileBrowser-DVD}.c", "src/wii/{game_load,disc_change}.cpp"]
+
+[area.gx]
+paths = ["src/plugins/gpu/gles/**", "src/plugins/gpu/lib/**", "deps/opengx/**", "src/wii/vi_encoder.c"]
+
+[area.softgpu]
+paths = ["src/plugins/gpu/soft/**"]
+
+[area.audio]
+paths = ["src/plugins/dfsound/**", "src/core/spu.c"]
+
+[area.cpu]
+paths = ["src/core/{r3000a,psxinterpreter,lightrec,psxcounters,psxdma,psxhw,psxmem,mdec,psxbios}.c", "src/core/gte*.c",
+         "deps/lightrec/**", "deps/lightning/**"]
+
+[area.input]
+paths = ["src/wii/{PadSSSPSX,PadWiiSX,PlugPAD,coop,wpad_leds}.c", "src/core/sio.c", "src/wii/HidController/**", "src/wii/gc_input/**",
+         "deps/wiidrc/**", "deps/wupc*/**"]
+
+[area.menu]
+paths = ["src/ui/**", "src/features/players/**", "src/features/cover_art/**",
+         "src/wii/fileBrowser/{explorer_info,cover_index}.c", "src/wii/fileBrowser/recent_*.c"]
+
+[area.ach]
+paths = ["src/features/achievements/**", "deps/rcheevos/**", "src/wii/ra_transport.c"]
+
+[area.state]
+paths = ["src/wii/statetool.cpp", "src/core/misc.c"]
+
+[area.platform]
+paths = ["src/wii/GamecubeMain.cpp", "src/wii/boot_guard.c", "src/wii/ws_crash.c", "src/wii/mem2_manager.c", "src/wii/Makefile*",
+         "scripts/build.sh", "deps/hbc_agent/**"]
+
+[area.tools]
+paths = ["scripts/**", "tests/**"]
+
+# ---- smoke: every commit ----
+
+[[test]]
+id = "host"
+area = ["tools", "menu", "platform"]
+tiers = ["smoke", "area", "release"]
+platform = "host"
+cmd = "bash tests/run_all.sh"
+note = "every host test (C/C++ suites, achievements under ASan in WSL, Python unittests)"
+timeout_s = 600
+skips_allowed = ["^cheats: the chtdb parse \\(no CHTDB\\)", "^pointer_art's Wii Menu half", "^cover_pack_test\\.test_resize_without_pillow"]
+
+[[test]]
+id = "smoke_chain"
+area = ["platform"]
+tiers = ["smoke", "release"]
+platform = "dolphin"
+build = "debug light"
+chain = "smoke.txt"
+args = ["--fast", "--secs", "300"]
+expect = ["^=== chain 1/2 end vblanks=[1-9]", "^=== chain 2/2 end vblanks=[1-9]"]
+note = "a chain boots its second game and powers off (Crash 3, MediEvil, 600 vblanks each)"
+timeout_s = 420
+
+[[test]]
+id = "boot_smoke"
+area = ["platform", "gx"]
+tiers = ["smoke", "release"]
+platform = "dolphin"
+build = "debug light"
+cmd = "DOL={dol} bash tests/boot_smoke/run.sh {run}"
+note = "four games through the real BIOS show a picture, each with its own dump files (tests/boot_smoke/check.py)"
+timeout_s = 600
+
+# ---- area lc (Docs/testing/TEST_TIERS.md section 5) ----
+
+[[test]]
+id = "lc_identity"
+area = ["lc"]
+tiers = ["area", "release"]
+platform = "dolphin"
+build = "debug gate"
+chain = "quick_gate.txt"
+args = ["--fast", "--secs", "1500", "--env", "XFB_RAM=1", "--set", "FPS=0"]
+ab = ["LockedCache=0", "LockedCache=3"]
+needs_probes = ["vsig"]
+expect = ["^lcdma: ok", "^lc: mask=3 "]
+note = "LC1: LockedCache=3 against 0 on one gate DOL: every per-vblank record equal (abcmp.py), the self-test ok"
+timeout_s = 1500
+
+[[test]]
+id = "lc_selftest_hw"
+area = ["lc"]
+tiers = ["area", "release"]
+platform = ["devwii", "lrwii"]
+build = "debug light"
+chain = "lc_selftest.txt"
+expect = ["^lcdma: ok .*qpeak=[1-9][0-9]* qend=0 bad_words=0 "]
+note = "LC2: the DMA self-test on a Wii reads the queue register (qpeak>=1), ends empty, every word right"
+timeout_s = 3600
+
+[[test]]
+id = "lc_mask"
+area = ["lc"]
+tiers = ["area", "release"]
+platform = "host"
+cmd = "sh tests/menu_engine/run.sh lc_mask"
+note = "LC4: LockedCache bits beyond the regions are dropped and reported, never on (issue #43)"
+timeout_s = 120
+
+# ---- area smb ----
+
+[[test]]
+id = "smb_gol"
+area = ["smb", "audio"]
+tiers = ["area", "release"]
+platform = "devwii"
+build = "debug light"
+chain = "smb_gol.txt"
+judge = "report"
+note = "share vs card silences: the rule (at most 1 more) is under devwii's spread (4, 5, 8, 23 more, 2026-12-12): reported, not judged"
+timeout_s = 3600
