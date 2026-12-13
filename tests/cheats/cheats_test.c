@@ -278,6 +278,38 @@ static FILE *open2(const char *dir, const char *name, const char *mode)
 	return fopen(p, mode);
 }
 
+/* The largest body the Wii reads (cheats_wii.c BODY_MAX is 256 KiB): the host buffer holds one of that size.
+ * Silent Hill's "60 FPS" patch is 105 KB (chtdb patches/SLUS-00707.cht). */
+#define BODY_BUF (256 * 1024 + 1)
+
+/* A body longer than 64 KiB (a real patch is): scan and a big enough buffer agree, a small buffer cuts it */
+static void t_bigbody(void)
+{
+	FILE *f = tmpfile();
+	cheat_index ix;
+	char *big = (char *)malloc(BODY_BUF), small[64];
+	int i, n;
+
+	memset(&ix, 0, sizeof ix);
+	check(f && big, "a big body: temp file");
+	if (!f || !big) {
+		free(big);
+		return;
+	}
+	fputs("[Big]\n", f);
+	for (i = 0; i < 2000; i++)
+		fputs("; a long comment line of the kind a patch carries\n", f);
+	fputs("80010000 0001\n[Next]\n80010002 0002\n", f);
+	rewind(f);
+	n = cht_scan(f, &ix, NULL, 0);
+	check(n == 2 && ix.e[0].len > 65536, "a big body: 2 cheats, the first over 64 KiB");
+	check(n == 2 && cht_body(f, &ix.e[0], big, BODY_BUF) == (int)ix.e[0].len, "a big body: read whole");
+	check(n == 2 && cht_body(f, &ix.e[0], small, sizeof small) == (int)sizeof small - 1, "a big body: a small buffer cuts it");
+	cht_free(&ix);
+	fclose(f);
+	free(big);
+}
+
 static void t_reader(const char *fixtures)
 {
 	cheat_index ix;
@@ -387,7 +419,7 @@ static void t_chtdb(const char *list)
 	unsigned long files = 0, cheats = 0, refused = 0, lines = 0;
 	uint32_t biggest = 0;
 	char biggestName[96] = "", path[1024];
-	char *body = (char *)malloc(1 << 16);
+	char *body = (char *)malloc(BODY_BUF);
 	cheat_line *l = (cheat_line *)malloc(4096 * sizeof *l);
 	int t;
 	clock_t t0 = clock();
@@ -423,10 +455,13 @@ static void t_chtdb(const char *list)
 				snprintf(biggestName, sizeof biggestName, "%s (%d cheats, %u bytes)", base, n, (unsigned)ix.bytes);
 			}
 			for (i = 0; i < n; i++) {
-				int k, m = cht_body(f, &ix.e[i], body, 1 << 16);
+				int k, m = cht_body(f, &ix.e[i], body, BODY_BUF);
 				cheats++;
 				if (m < 0 || (uint32_t)m != ix.e[i].len) {
-					check(0, "a whole body");
+					char msg[400];
+					snprintf(msg, sizeof msg, "a whole body: %s cheat %d \"%s\" read %d, indexed %u", base, i,
+						 cht_name(&ix, i), m, (unsigned)ix.e[i].len);
+					check(0, msg);
 					continue;
 				}
 				m = cht_program(body, cht_value(&ix.e[i], body), l, 4096);
@@ -495,6 +530,7 @@ int main(int argc, char **argv)
 	t_conditions();
 	t_special();
 	t_reader(argv[1]);
+	t_bigbody();
 	t_list(argv[2]);
 	t_block();
 	if (argc > 3 && argv[3][0])
