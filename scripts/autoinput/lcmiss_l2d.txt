@@ -1,0 +1,2 @@
+# locked-cache candidates: sample l2d (hprof.c hprofevent)
+hprofevent 2

@@ -42,6 +42,8 @@ unsigned hprof_win_lo[8], hprof_win_hi[8];
  * instead of the divide helpers (a leaf function from the ELF: memset, memcpy) */
 unsigned hprof_watch_addr, hprof_watch_size;
 int hprof_win_n;
+/* "hprofevent <n>" input line: 0 cycles, 1 L1D misses, 2 L2 data misses (below) */
+unsigned hprof_event;
 
 #if PERF_PROF_HPROF
 #if PERF_PROF_PMC
@@ -60,6 +62,40 @@ int hprof_win_n;
  * exception at 0x00000F00, or a program exception at idle's mtmsr (2026-10-01). Idle samples
  * were none anyway: the doze stops the clock. */
 #define HPROF_MMCR0 (0x04000000u | 0x08000000u | 0x00008000u | (1u << 6))
+
+/* "hprofevent <n>" input line: what a sample is.
+ *   0  cycles: PMC1 select 1, every HPROF_PERIOD cycles (the default)
+ *   1  L1 data-cache misses: PMC3 event 5, every HPROF_L1D_PERIOD misses
+ *   2  L2 data misses: PMC3 event 7, every HPROF_L2D_PERIOD misses
+ * The two miss events are verified on both dev Wiis (wii-bench fact
+ * cpu-cache.miss-counters.pmc, 750CL manual tables 11-5 to 11-8). A miss profile says which code
+ * misses the data cache, which is what the locked cache can remove; a cycle profile cannot tell a
+ * stall from work. Dolphin counts neither event, so there a miss profile has no samples.
+ * MMCR0 then: ENINT, FCM0, PMCjCE (0x4000: PMC2-4 overflow), PMC1 off; MMCR1 PMC3SELECT bits
+ * 27-31 (LSB first, Dolphin's UReg_MMCR1). The event is taken at each re-arm, so a line read
+ * after the game started switches at the next sample. */
+#define HPROF_L1D_PERIOD 1000u
+#define HPROF_L2D_PERIOD 250u
+static unsigned hp_event_now;
+static void hprof_arm_counter(void)
+{
+	unsigned ev = hprof_event <= 2 ? hprof_event : 0;
+	hp_event_now = ev;
+	if (!ev) {
+		mtmmcr1(0);
+		__asm__ volatile ("isync");
+		mtpmc1(0x80000000u - HPROF_PERIOD);
+		__asm__ volatile ("isync");
+		mtmmcr0(HPROF_MMCR0);
+	} else {
+		mtmmcr1((ev == 1 ? 5u : 7u) << 27);
+		__asm__ volatile ("isync");
+		mtpmc3(0x80000000u - (ev == 1 ? HPROF_L1D_PERIOD : HPROF_L2D_PERIOD));
+		__asm__ volatile ("isync");
+		mtmmcr0(0x04000000u | 0x08000000u | 0x00004000u);
+	}
+	__asm__ volatile ("isync");
+}
 
 extern char code_buffer_mem1[];             /* lightrec.c */
 #if !WS_LIBOGC3
@@ -104,10 +140,7 @@ rearm:
 	 * (SRR0 = 0xF00, MSR[RI] clear: an unrecoverable crash, 2026-10-01); Dolphin never did. */
 	mtmmcr0(0);
 	__asm__ volatile ("isync");
-	mtpmc1(0x80000000u - HPROF_PERIOD);
-	__asm__ volatile ("isync");
-	mtmmcr0(HPROF_MMCR0);
-	__asm__ volatile ("isync");
+	hprof_arm_counter();
 }
 
 #if WS_LIBOGC3
@@ -285,18 +318,22 @@ void hprof_start(void)
 		mtmsr(mfmsr() | MSR_PM);
 	}
 #endif
-	mtmmcr1(0);
-	mtpmc1(0x80000000u - HPROF_PERIOD);
-	__asm__ volatile ("isync");
-	mtmmcr0(HPROF_MMCR0);
-	__asm__ volatile ("isync");
+	hprof_arm_counter();
+}
+
+/* the sample's unit in the file header: the period, with the event in the top byte */
+static u32 hp_period_word(void)
+{
+	return hp_event_now == 1 ? (1u << 24) | HPROF_L1D_PERIOD
+	     : hp_event_now == 2 ? (2u << 24) | HPROF_L2D_PERIOD : HPROF_PERIOD;
 }
 
 /* the perf.log "hprof:" line */
 void hprof_report(FILE *f)
 {
-	fprintf(f, "hprof: samples=%u text=%u jit=%u other=%u period=%u", hp_total,
-		hp_total - hp_jit - hp_other, hp_jit, hp_other, HPROF_PERIOD);
+	fprintf(f, "hprof: samples=%u text=%u jit=%u other=%u period=%u event=%s", hp_total,
+		hp_total - hp_jit - hp_other, hp_jit, hp_other, hp_period_word() & 0xFFFFFF,
+		hp_event_now == 1 ? "l1d_miss" : hp_event_now == 2 ? "l2d_miss" : "cycles");
 #if WS_LIBOGC3
 	fprintf(f, " nested=%u", hp_nested);   /* through the default handler, which resets the FPU owner */
 #endif
@@ -309,7 +346,7 @@ void hprof_flush(int game)
 {
 	char path[40];
 	FILE *f;
-	u32 hdr[8] = { 0x48505232, HPROF_BASE, HPROF_SHIFT, HPROF_N, HPROF_PERIOD, hp_total, hp_jit, hp_other };
+	u32 hdr[8] = { 0x48505232, HPROF_BASE, HPROF_SHIFT, HPROF_N, hp_period_word(), hp_total, hp_jit, hp_other };
 	if (!hist)
 		return;
 	if (ws_pathf(path, sizeof path, WS_ROOT "hprof_%02d.bin", game) && (f = fopen(path, "wb"))) {

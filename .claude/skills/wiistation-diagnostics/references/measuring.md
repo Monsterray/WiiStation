@@ -42,6 +42,11 @@ python scripts/hprof_view.py .runs/NAME/hprof_01.bin --elf DOL.elf --callers
   so LR is the caller. Found 2026-10-01: `timeGetTime()` (limiter) and `perf_now_us()` (probes)
   divided a u64 per call; both now multiply by 2^24/60.75.
 - Samples land only with MSR[EE] on. Time in exception handlers shows at the next instruction.
+- `hprofevent 1` / `hprofevent 2` input lines sample L1 data-cache misses (PMC3 event 5, one
+  sample per 1000) or L2 data misses (PMC3 event 7, per 250) instead of cycles: which code
+  misses the data cache (the locked-cache question). Wii only: Dolphin counts neither, so its
+  profile is empty. `hprof_view.py` reads the event from the file; `--lines N` lists the busiest
+  32-byte buckets by source line. Example: `scripts/chains/lc_miss_profile.txt`.
 - `hprof <from> <to>` input lines (up to 8) sample only those vblanks (a slow stretch alone). `hprofwatch ADDR SIZE` (hex, `powerpc-eabi-nm -S` of the ELF) makes `hprof_view.py --callers` show the callers of that leaf (memset, memcpy) instead of the divide helpers.
 - **libogc v3: the 0xF00 handler is `hprof_pm_entry` (hprof.c), never tuxedo's
   `PPCExcptDefaultHandler`.** The default handler is the crash path: its "FP spill" `stfiwx`

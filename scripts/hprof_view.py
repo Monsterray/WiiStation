@@ -55,6 +55,7 @@ def main():
     ap.add_argument("--top", type=int, default=40)
     ap.add_argument("--min", type=float, default=0.0, help="hide functions under this percent")
     ap.add_argument("--callers", action="store_true", help="the 64-bit divide helpers' callers")
+    ap.add_argument("--lines", type=int, default=0, help="also the N busiest 32-byte buckets by source line")
     a = ap.parse_args()
 
     base, shift, period, total, jit, other, counts, lr = load(a.profile)
@@ -102,9 +103,15 @@ def main():
 
     per, unknown = by_function(counts)
     text = total - jit - other
+    event, period = period >> 24, period & 0xFFFFFF   # hprof.c: "hprofevent" in the top byte
     ms = period / 729000.0   # one sample, in ms
     pct = lambda c: 100.0 * c / total if total else 0.0
-    print(f"{a.profile}: {total} samples ({total * ms / 1000:.1f} s at {period} cycles each)")
+    if event:
+        what = {1: "L1 data-cache misses", 2: "L2 data misses"}.get(event, f"event {event}")
+        print(f"{a.profile}: {total} samples of {period} {what} each ({total * period} misses);"
+              f" the ms column is not time")
+    else:
+        print(f"{a.profile}: {total} samples ({total * ms / 1000:.1f} s at {period} cycles each)")
     idle = per.get("idle_func", 0)
     print(f"  text {pct(text):5.1f}%   jit {pct(jit):5.1f}%   other {pct(other):5.1f}%"
           f"   text without a symbol {pct(unknown):4.1f}%   idle_func {pct(idle):4.1f}%")
@@ -115,6 +122,15 @@ def main():
         if pct(c) < a.min:
             break
         print(f"  {c:8d} {pct(c):6.2f} {100.0 * c / busy if busy else 0:6.2f} {c * ms:8.0f}  {name}")
+    if a.lines:
+        top = sorted(((c, i) for i, c in enumerate(counts) if c), reverse=True)[:a.lines]
+        addrs = [f"{base + (i << shift):08x}" for _, i in top]
+        lines = subprocess.run([NM.replace("-nm", "-addr2line"), "-f", "-C", "-e", a.elf] + addrs,
+                               capture_output=True, text=True).stdout.splitlines()
+        print("  by 32-byte bucket (function, source line of the bucket's first instruction):")
+        for k, ((c, _), ad) in enumerate(zip(top, addrs)):
+            fn, ln = (lines[2 * k:2 * k + 2] + ["?", "?"])[:2]
+            print(f"  {c:8d} {pct(c):6.2f}  {ad}  {fn}  {ln}")
 
 
 if __name__ == "__main__":

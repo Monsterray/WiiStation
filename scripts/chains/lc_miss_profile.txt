@@ -1,0 +1,53 @@
+CHAIN
+# Locked-cache candidates, phase 1: where Broadway misses the data cache (try/lc-candidates, 2026-12-12).
+# Each game three times with an hprof build: a cycle profile, an L1D-miss profile (PMC3 event 5,
+# one sample per 1000 misses) and an L2 data-miss profile (PMC3 event 7, per 250). Dolphin counts
+# neither miss event: run it on a Wii. LockedCache=0 throughout (the full 32 KiB L1D).
+# Build: bash scripts/wsx.sh build debug hprof (run lcmiss_hw1 of 2026-12-12 used .runs/scratch/lcmiss/hprof_miss.dol), then
+# python scripts/wii_run.py NAME scripts/chains/lc_miss_profile.txt --dol DOL --wii devwii
+# python scripts/hprof_view.py .runs/NAME/hprof_NN.bin --elf <the DOL's ELF> --top 30 --lines 30
+2400 sd:/wiistation/lcmiss_spyro_cyc.txt LockedCache=0
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+2400 sd:/wiistation/lcmiss_spyro_l1d.txt LockedCache=0
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+2400 sd:/wiistation/lcmiss_spyro_l2d.txt LockedCache=0
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+1800 sd:/wiistation/lcmiss_cyc.txt LockedCache=0
+sd:/wiistation/isos/Crash Bandicoot 3 - Warped
+Crash Bandicoot 3 - Warped [U] [SCUS-94244].cue
+1800 sd:/wiistation/lcmiss_l1d.txt LockedCache=0
+sd:/wiistation/isos/Crash Bandicoot 3 - Warped
+Crash Bandicoot 3 - Warped [U] [SCUS-94244].cue
+1800 sd:/wiistation/lcmiss_l2d.txt LockedCache=0
+sd:/wiistation/isos/Crash Bandicoot 3 - Warped
+Crash Bandicoot 3 - Warped [U] [SCUS-94244].cue
+1800 sd:/wiistation/lcmiss_cyc.txt LockedCache=0
+sd:/wiistation/isos/Crash Bash
+Crash Bash [U] [SCUS-94570].cue
+1800 sd:/wiistation/lcmiss_l1d.txt LockedCache=0
+sd:/wiistation/isos/Crash Bash
+Crash Bash [U] [SCUS-94570].cue
+1800 sd:/wiistation/lcmiss_l2d.txt LockedCache=0
+sd:/wiistation/isos/Crash Bash
+Crash Bash [U] [SCUS-94570].cue
+1800 sd:/wiistation/lcmiss_cyc.txt LockedCache=0
+sd:/wiistation/isos/Final Fantasy VII/Final Fantasy VII 1
+Final Fantasy VII [U] [Disc 1] [SCUS-94163].cue
+1800 sd:/wiistation/lcmiss_l1d.txt LockedCache=0
+sd:/wiistation/isos/Final Fantasy VII/Final Fantasy VII 1
+Final Fantasy VII [U] [Disc 1] [SCUS-94163].cue
+1800 sd:/wiistation/lcmiss_l2d.txt LockedCache=0
+sd:/wiistation/isos/Final Fantasy VII/Final Fantasy VII 1
+Final Fantasy VII [U] [Disc 1] [SCUS-94163].cue
+1800 sd:/wiistation/lcmiss_cyc.txt LockedCache=0
+sd:/wiistation/isos/Medievil
+Medievil [U] [SCUS-94227].cue
+1800 sd:/wiistation/lcmiss_l1d.txt LockedCache=0
+sd:/wiistation/isos/Medievil
+Medievil [U] [SCUS-94227].cue
+1800 sd:/wiistation/lcmiss_l2d.txt LockedCache=0
+sd:/wiistation/isos/Medievil
+Medievil [U] [SCUS-94227].cue

@@ -1,0 +1,3 @@
+# memcpy/memset callers by L1D misses (lc-candidates): hprofwatch = memset (newlib leaf) in the hprof_miss ELF
+hprofevent 1
+hprofwatch 8036b888 180

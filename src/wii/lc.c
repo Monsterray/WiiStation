@@ -20,13 +20,15 @@ char lockedCache = 0;   /* the setting; all regions off until a Wii has measured
  *   why      the measurement that justified trying it (share of wall, 11-game chain, Dolphin)
  *   fill     fixed contents to copy in when it is laid out, or NULL for scratch
  *
- * Candidates that are not here yet, and why:
- *   - the PSX scratchpad (1 KB, the guest's hottest data). Lightrec reaches guest memory
- *     through MMU page mappings (src/wii/vm/vm.c), 4 KB pages, and the scratchpad shares its
- *     page with the hardware registers; putting it here needs a page mapped onto the locked
- *     cache's physical range. Try it with a Wii to hand.
- *   - the FMV frame conversion (UploadScreen / LoadTextureMovie, 4.2% of wall in Micro
- *     Machines): the same band pattern as LC_TEX_TILE, once that one is measured.
+ * Candidates that are not here, and why (the bench Wii's miss profile of 2026-12-12,
+ * Docs/reference/LOCKED_CACHE.md): a table or state that fits here is already L1-hot, so
+ * moving it can remove only the misses the L2 catches, 0.15-0.43% of wall for all code
+ * together. The PSX scratchpad is under 0.07% of wall in Spyro (and needs an MMU page mapped
+ * onto the locked cache); the SPU channel state, the GTE tables, Lightrec's map table and
+ * the memory LUTs do not show in the miss profile at all. The two streams the profile did
+ * find (the GPU's image write, the 24-bit FMV source) were tried as regions, and plain
+ * dcbt/dcbz prefetch on them and on memcpy's callers was tried too: no gain on the bench
+ * Wii, all removed again (LOCKED_CACHE.md, "Tried and removed").
  * --------------------------------------------------------------------------------------- */
 extern const short gauss[];   /* src/plugins/dfsound/gauss_i.h, via src/plugins/dfsound/dfspu.c */
 

@@ -2,7 +2,7 @@
 
 `scripts/chains/` holds the chain files that `wsx.sh chain`, `wii_lab.py` and `wii_run.py` run: one file, one or more
 games in one boot, each with its own settings and input script (format: `.claude/skills/wiistation-diagnostics/references/measuring.md`; every script reads chain files through `scripts/chainfile.py`, which follows WiiStation's own parser).
-This page sorts the 275 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
+This page sorts the 277 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
 in docs and scripts, use counts in `baselines/bench.sqlite`, every game checked against the library).
 
 Nothing here is to be deleted: the investigation records are kept as the exact setup behind a past result. New chains go into the matching table; `tests/chains_doc_test.py` checks that every file in `scripts/chains` has one row.
@@ -132,7 +132,7 @@ with `scripts/autoinput/ctr_vs4.txt`, `ctr_a1.txt` and `ctr_vs4_rep.txt`) came b
 | `spyro_determinism` | 4 | Spyro to vblank 600 four times in one boot: twice with the CD read-ahead thread, twice |  |
 | `usb_read` | 1 | USB storage still mounts and reads with the USB pad reader started before the usb: mount |  |
 
-## Area tests cited by a doc (103)
+## Area tests cited by a doc (104)
 
 Tests for one area (achievements, bit 15, GX quality, CD, formats, PBP, light gun, Tiger Temple, ...). The doc named in the
 last column holds the result; keep the chain so that result can be reproduced.
@@ -217,6 +217,7 @@ last column holds the result; keep the chain so that result can be reproduced.
 | `gx_dol_spyro` | 3 | GX quality trials in Dolphin (Docs/guide/GX_QUALITY.md): the user's Spyro play, TV pictures at | Docs/guide/GX_QUALITY.md |
 | `gx_quality_ab` | 9 | GX picture trials on the bench Wii (Docs/guide/GX_QUALITY.md). Dolphin cannot show these: it ignores | Docs/guide/GX_QUALITY.md |
 | `io_ab` | 4 | Storage and state check (libogc3 move, 2026-10-11): the same game from SD and from the SMB | Docs/history/LIBOGC3_PLAN.md |
+| `lc_miss_profile` | 15 | Where Broadway misses the data cache: five games, each with an hprof cycle, L1D-miss and L2D-miss profile (`hprofevent`); hprof build, bench Wii only (Dolphin counts neither miss event) | Docs/reference/LOCKED_CACHE.md, measuring.md |
 | `limiter_debt_ab` | 2 | The frame limiter's debt bound: 12.5 ms (0) against 125 ms (1), same boot. Spyro's attract | SETTINGS.md |
 | `missing_track` | 2 | A cue whose FILE is missing must fail the load with a message naming the file; the next game, a good one, must still load and run. | scripts/run_verdict.py |
 | `newgames_boot` | 12 | boot test of the games added 2026-10-21: 40 s each, no input (formats: cue, multi-track cue, ccd+sub) | Docs/testing/TEST_REGIMEN.md |
@@ -243,7 +244,7 @@ last column holds the result; keep the chain so that result can be reproduced.
 | `tiger_temple_spots` | 1 | Tiger Temple: the sampling profiler over the two short slow spots only (Dolphin: instructions) | dolphin-pitfalls.md |
 | `tobal2_boot` | 1 | Tobal 2: 640x480i, must still render under OpenGX | Docs/plans/PARKED_BUGS.md |
 
-## Investigation records (77)
+## Investigation records (78)
 
 One-off runs from a finished investigation; no doc names them. Kept as the setup of the result, not for reuse.
 Every chain here carries a `#record` line (decision Q6, 2026-12-12: records stay in `scripts/chains`, marked, not moved):
@@ -338,6 +339,12 @@ The mdec locked-cache region is gone (issue #43): these files now run the cache 
 |---|---|---|---|
 | `lc34` | 5 | OLD RECORD: the mdec region (LockedCache bit 4) on and off; the region is gone, so both sides now run with the cache off. |  |
 | `lc_mdec_ab` | 2 | OLD RECORD: MDEC locked cache on the bench Wii, FF7 with LockedCache 0 and 4 (try/lc-step34); bit 4 names no region now, so off vs off. | Docs/reference/LOCKED_CACHE.md |
+
+### Data-cache miss profile (2026-12-12)
+
+| Chain | Games | What it is for | Cited by |
+|---|---|---|---|
+| `lc_memcpy_callers` | 6 | Who calls memcpy and memset, by L1D misses (`hprofwatch`); its addresses fit only the hprof ELF it names; bench Wii only | Docs/reference/LOCKED_CACHE.md |
 
 ### Movie integration runs (2026-11-18)
 

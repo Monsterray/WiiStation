@@ -1,0 +1,2 @@
+# locked-cache candidates: sample cyc (hprof.c hprofevent)
+hprofevent 0

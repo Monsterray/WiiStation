@@ -1,0 +1,25 @@
+CHAIN
+# Who calls memcpy and memset, weighted by L1D misses (try/lc-candidates, 2026-12-12). hprof build
+#record
+# .runs/scratch/lcmiss/hprof_miss.dol (the branch's first, pre-squash commit): the hprofwatch addresses in the
+# *_wmc/_wms scripts are memcpy and memset in that ELF only (powerpc-eabi-nm -S); a rebuilt DOL needs new addresses.
+# python scripts/wii_run.py NAME scripts/chains/lc_memcpy_callers.txt --dol .runs/scratch/lcmiss/hprof_miss.dol --wii devwii
+# python scripts/hprof_view.py .runs/NAME/hprof_NN.bin --elf .runs/scratch/lcmiss/hprof_miss.elf --callers
+2400 sd:/wiistation/lcmiss_spyro_l1d_wmc.txt LockedCache=0
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+2400 sd:/wiistation/lcmiss_spyro_l1d_wms.txt LockedCache=0
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+1800 sd:/wiistation/lcmiss_l1d_wmc.txt LockedCache=0
+sd:/wiistation/isos/Medievil
+Medievil [U] [SCUS-94227].cue
+1800 sd:/wiistation/lcmiss_l1d_wms.txt LockedCache=0
+sd:/wiistation/isos/Medievil
+Medievil [U] [SCUS-94227].cue
+1800 sd:/wiistation/lcmiss_l1d_wms.txt LockedCache=0
+sd:/wiistation/isos/Crash Bandicoot 3 - Warped
+Crash Bandicoot 3 - Warped [U] [SCUS-94244].cue
+1800 sd:/wiistation/lcmiss_l1d_wmc.txt LockedCache=0
+sd:/wiistation/isos/Final Fantasy VII/Final Fantasy VII 1
+Final Fantasy VII [U] [Disc 1] [SCUS-94163].cue
