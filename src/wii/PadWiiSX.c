@@ -271,6 +271,8 @@ unsigned autoinput_labend_vblank = 0;
 #ifdef PERF_PROF
 unsigned autoinput_shotbench_vbl = 0;
 int autoinput_shotbench_fresh = 0;
+/* "smbdrop <vblank>": debug builds shut the share's socket down then (perf_prof.c, smb2dev_drop; test smb_reconnect) */
+unsigned autoinput_smbdrop_vbl = 0;
 #endif
 
 /* statetool_vblank, once per vblank: 1 when the game should stop for the menu now */
@@ -478,6 +480,7 @@ void autoinput_load(void)
 					continue;
 				}
 			}
+			if (sscanf(line, "smbdrop %u", &v) == 1) { autoinput_smbdrop_vbl = v; continue; }
 #endif
 			if (sscanf(line, "achdump %u", &v) == 1) { statetool_achdump(v); continue; }
 			{
@@ -600,6 +603,9 @@ void autoinput_reset(const char *path)
 	memset(autoinput_padkeys, 0, sizeof(autoinput_padkeys));
 	memset(autoinput_padkeys_frame, 0, sizeof(autoinput_padkeys_frame));
 	autoinput_atrace_vbl = 0;
+#ifdef PERF_PROF
+	autoinput_smbdrop_vbl = 0;
+#endif
 	statetool_reset();
 	/* Parse it now, not at the first pad poll: a game that polls late (FF7: vblank 876)
 	 * otherwise learns of a "dump 700" after vblank 700, and a chain's game can end

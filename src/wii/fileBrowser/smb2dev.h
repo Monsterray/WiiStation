@@ -113,7 +113,17 @@ int smb2dev_cread(const char *path, unsigned long long off, void *dst, unsigned 
  * "smbbench_ms:"). Nothing of the emulator is in the path, so it separates the link and the NAS
  * from the stream pump. Returns 0 or a negative errno. */
 int smb2dev_bench(const char *dir);
+/* The mount rounds (a chain line with SmbBench=2, test smb_mount_timing): 5 times what the menu does to show a
+ * game of the share: a bare TCP connect to port 445 (connect_us), libsmb2's whole connect (login_us: TCP,
+ * negotiate, session setup, tree connect), the listing of the folder above `dir` (list_us, n= entries), a
+ * stat of up to 20 of its entries (stat_p50_us/stat_p90_us), an open and close of the largest file of `dir`
+ * (open_us). perf.log "smbmnt:" lines, one per round and one with each step's p90. Before a game: no file
+ * may be open. Returns 0 or a negative errno. */
+int smb2dev_mount_bench(const char *dir);
 void smb2dev_bench_report(FILE *out);   /* writes the lines kept so far to out, then forgets them */
+/* The input script's "smbdrop <vblank>" (test smb_reconnect): shut the share's socket down, as a dropped link
+ * would; the device then fails what is in flight and connects again on the next read. perf.log "smbdrop:". */
+void smb2dev_drop(unsigned vblank);
 #endif
 
 #ifdef __cplusplus

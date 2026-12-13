@@ -1167,9 +1167,10 @@ char AutobootPath[1024];
 struct chainEntry {
 	unsigned vbl; char input[128]; char path[256]; char rom[256]; char state[48]; char discprompt[48];
 	char set[CHAIN_SETS][32]; int nset;
-	bool smbBench;   /* SmbBench=1: PERF_PROF builds run the share's raw-read benchmark first (smb2dev_bench) */
+	int smbBench;   /* SmbBench=N, bits: PERF_PROF builds first run the share's raw-read benchmark (1, smb2dev_bench)
+	                 * and the mount rounds (2, smb2dev_mount_bench) */
 };
-bool AutobootSmbBench;   /* the running entry's smbBench, read by MenuContext::Autoboot */
+int AutobootSmbBench;   /* the running entry's smbBench, read by MenuContext::Autoboot */
 static chainEntry *chainList;   /* CHAIN_MAX of them (75 KB) in MEM2, taken by chainLoad */
 
 /* A chain step is timed in vblanks, which stop while a modal page (the disc change prompt) waits for a press. So
@@ -1277,7 +1278,7 @@ static int chainLoad(FILE *f)
 		e->state[0] = 0;
 		e->discprompt[0] = 0;
 		e->nset = 0;
-		e->smbBench = false;
+		e->smbBench = 0;
 		e->vbl = tok ? strtoul(tok, NULL, 10) : 0;
 		if (!e->vbl)
 			continue;
@@ -1287,7 +1288,7 @@ static int chainLoad(FILE *f)
 			else if (!strncasecmp(tok, "DiscPrompt=", 11))   /* the disc change prompt's keys: "R.A" (disc_change.h) */
 				snprintf(e->discprompt, sizeof e->discprompt, "%s", tok + 11);
 			else if (!strncasecmp(tok, "SmbBench=", 9))
-				e->smbBench = atoi(tok + 9) != 0;
+				e->smbBench = atoi(tok + 9);
 			else if (strchr(tok, '=')) {
 				if (e->nset < CHAIN_SETS)
 					snprintf(e->set[e->nset++], sizeof e->set[0], "%s", tok);

@@ -79,6 +79,9 @@
 #include "smb2dev.h"
 #include "smb_cache.h"      /* which block to reuse (host-tested) */
 #include "../perf_prof.h"   /* PERF_PROF: g_perf.xa_stream_on */
+#ifdef PERF_PROF
+#include <zlib.h>           /* crc32: the bytes the raw-read benchmark got */
+#endif
 
 #define BLOCK_BITS     4
 #define SMB_BLOCKS     (1 << BLOCK_BITS)   /* 16 blocks, 256 KB in all, never freed */
@@ -1219,10 +1222,15 @@ static int smb_dirclose(struct _reent *r, DIR_ITER *ds)
 #define BENCH_ROUNDS   2
 #define BENCH_LOG_MAX  (24 * 1024)
 #define BENCH_EDGES    5
-static struct { u64 t0; int busy; } bslot[BENCH_SLOTS];
+static struct { u64 t0, off; u8 *buf; int busy; } bslot[BENCH_SLOTS];
 static u32 bench_lat[BENCH_LAT_MAX];
-static unsigned bench_n, bench_fail;
+static unsigned bench_n, bench_fail, bench_reqs;
 static u64 bench_bytes;
+/* What the bytes were (test smb_bytes, scripts/smb_check.py): the sum, mod 2^32, of zlib's crc32 of each
+ * reply seeded with the low 32 bits of its file offset. A sum, as the replies of four in flight may come
+ * in any order; the seed ties each reply to where it was read from. The host sums the same over the
+ * library's copy of the file (start=, reqs= and req= give every offset). */
+static u32 bench_crc;
 static char bench_log[BENCH_LOG_MAX];
 static unsigned bench_log_n;
 
@@ -1254,6 +1262,8 @@ static void bench_cb(struct smb2_context *c, int status, void *command_data, voi
 	bench_bytes += (u32)status;
 	if (bench_n < BENCH_LAT_MAX)
 		bench_lat[bench_n++] = us;
+	bench_reqs++;
+	bench_crc += (u32)crc32((uLong)(u32)bslot[i].off, bslot[i].buf, (uInt)status);
 }
 
 static int cmp_u32(const void *a, const void *b)
@@ -1268,13 +1278,14 @@ static void bench_pattern(smb_file *f, u8 *buf, unsigned depth, u32 len, u64 *po
 {
 	static const u32 edge_ms[BENCH_EDGES] = { 20, 40, 80, 160, 320 };
 	u32 hist[BENCH_EDGES + 1] = { 0 };
-	u64 t0 = gettime(), elapsed_us, pt, wait_us = 0;
+	u64 t0 = gettime(), elapsed_us, pt, wait_us = 0, start = *pos;
 	unsigned i, k, busy;
 	struct smb2_wii_counters c0 = smb2_wii_count;   /* the socket calls this pattern cost */
 
 	memset(bslot, 0, sizeof bslot);
-	bench_n = bench_fail = 0;
+	bench_n = bench_fail = bench_reqs = 0;
 	bench_bytes = 0;
+	bench_crc = 0;
 	for (;;) {
 		int open = ticks_to_millisecs(diff_ticks(t0, gettime())) < BENCH_RUN_MS && !broken && !bench_fail;
 		struct pollsd p;
@@ -1286,6 +1297,8 @@ static void bench_pattern(smb_file *f, u8 *buf, unsigned depth, u32 len, u64 *po
 					*pos = 0;
 				bslot[i].busy = 1;
 				bslot[i].t0 = gettime();
+				bslot[i].off = *pos;
+				bslot[i].buf = buf + i * len;
 				if (smb2_pread_async(ctx, f->fh, buf + i * len, len, *pos, bench_cb, (void *)i) < 0) {
 					bslot[i].busy = 0;
 					bench_fail++;
@@ -1321,14 +1334,15 @@ static void bench_pattern(smb_file *f, u8 *buf, unsigned depth, u32 len, u64 *po
 	}
 	bench_say("smbbench: round=%d depth=%u req=%u n=%u fail=%u kibs=%u p50_ms=%u p90_ms=%u max_ms=%u"
 	          " hist_ms=<20/<40/<80/<160/<320/more:%u/%u/%u/%u/%u/%u"
-	          " recvs=%u recv_ms=%llu recv_kib=%llu wait_ms=%llu elapsed_ms=%llu\n",
+	          " recvs=%u recv_ms=%llu recv_kib=%llu wait_ms=%llu elapsed_ms=%llu start=%llu reqs=%u bytes=%llu crc=%08x\n",
 	          round, depth, (unsigned)len, bench_n, bench_fail,
 	          elapsed_us ? (unsigned)(bench_bytes * 1000000ull / 1024 / elapsed_us) : 0,
 	          bench_n ? bench_lat[bench_n / 2] / 1000 : 0, bench_n ? bench_lat[bench_n * 9 / 10] / 1000 : 0,
 	          bench_n ? bench_lat[bench_n - 1] / 1000 : 0,
 	          hist[0], hist[1], hist[2], hist[3], hist[4], hist[5],
 	          smb2_wii_count.recvs - c0.recvs, (smb2_wii_count.recv_us - c0.recv_us) / 1000,
-	          (smb2_wii_count.recv_bytes - c0.recv_bytes) / 1024, wait_us / 1000, elapsed_us / 1000);
+	          (smb2_wii_count.recv_bytes - c0.recv_bytes) / 1024, wait_us / 1000, elapsed_us / 1000,
+	          start, bench_reqs, bench_bytes, (unsigned)bench_crc);
 }
 
 /* The folder's largest file, "dir/name": the disc image of a game's folder. Lock held. */
@@ -1382,6 +1396,146 @@ int smb2dev_bench(const char *dir)
 	LWP_MutexUnlock(lock);
 	free(buf);
 	return 0;
+}
+
+#define MNT_ROUNDS 5
+#define MNT_STATS  20
+
+static u32 us_since(u64 t0)
+{
+	return (u32)ticks_to_microsecs(diff_ticks(t0, gettime()));
+}
+
+static int cmp_u32_n(u32 *v, unsigned n, unsigned pct)   /* sorts v; the value at pct % (n > 0) */
+{
+	qsort(v, n, sizeof v[0], cmp_u32);
+	return n ? (int)v[n * pct / 100] : 0;
+}
+
+/* A bare TCP connect to the server's SMB port, closed at once: the network's part of a connect. The address is
+ * numeric, as libsmb2's own getaddrinfo on the Wii (compat.c) takes it. */
+static int tcp_connect_us(u32 *us)
+{
+	struct sockaddr_in sa;
+	s32 fd, ret;
+	u64 t0;
+
+	memset(&sa, 0, sizeof sa);
+	sa.sin_len = sizeof sa;
+	sa.sin_family = AF_INET;
+	sa.sin_port = htons(445);
+	sa.sin_addr.s_addr = inet_addr(cfg_ip);
+	fd = net_socket(AF_INET, SOCK_STREAM, IPPROTO_IP);
+	if (fd < 0)
+		return -1;
+	t0 = gettime();
+	ret = net_connect(fd, (struct sockaddr *)&sa, sizeof sa);
+	*us = us_since(t0);
+	net_close(fd);
+	return ret < 0 ? -1 : 0;
+}
+
+int smb2dev_mount_bench(const char *dir)
+{
+	static char names[MNT_STATS][NAME_MAX + 1];
+	static u32 stat_all[MNT_ROUNDS * MNT_STATS];
+	static char parent[256], path[512], big[256];
+	u32 step[5][MNT_ROUNDS], st[MNT_STATS];
+	const char *d = share_path(dir), *slash = strrchr(d, '/');
+	unsigned r, i, k, n = 0, ns, nall = 0, errors = 0;
+	u64 size, t0;
+	int big_ok;
+
+	if (!mounted || !ctx)
+		return -ENODEV;
+	snprintf(parent, sizeof parent, "%.*s", slash ? (int)(slash - d) : 0, d);
+	LWP_MutexLock(lock);
+	for (i = 0; i < SMB_OPEN_MAX; i++)
+		if (open_files[i]) {   /* a new context would leave its handle behind */
+			LWP_MutexUnlock(lock);
+			bench_say("smbmnt: skipped: a file of the share is open\n");
+			return -EBUSY;
+		}
+	big_ok = bench_pick(d, big, sizeof big, &size) == 0;
+	for (r = 0; r < MNT_ROUNDS; r++) {
+		struct smb2dir *dh;
+		struct smb2dirent *e;
+		struct smb2fh *fh;
+		unsigned err = 0;
+
+		for (k = 0; k < 5; k++)
+			step[k][r] = 0;
+		if (tcp_connect_us(&step[0][r]) < 0)
+			err |= 1;
+		t0 = gettime();
+		if (connect_ctx() < 0)
+			err |= 2;
+		step[1][r] = us_since(t0);
+		ns = 0;
+		if (ctx) {
+			t0 = gettime();
+			dh = smb2_opendir(ctx, parent);
+			n = 0;
+			if (dh) {
+				while ((e = smb2_readdir(ctx, dh))) {
+					if (ns < MNT_STATS && strcmp(e->name, ".") && strcmp(e->name, ".."))
+						snprintf(names[ns++], sizeof names[0], "%s", e->name);
+					n++;
+				}
+				smb2_closedir(ctx, dh);
+			} else
+				err |= 4;
+			step[2][r] = us_since(t0);
+			for (i = 0; i < ns; i++) {
+				struct smb2_stat_64 s;
+
+				snprintf(path, sizeof path, "%s%s%s", parent, parent[0] ? "/" : "", names[i]);
+				t0 = gettime();
+				if (smb2_stat(ctx, path, &s) < 0)
+					err |= 8;
+				st[i] = us_since(t0);
+				stat_all[nall++] = st[i];
+			}
+			t0 = gettime();
+			if (!big_ok || !(fh = smb2_open(ctx, big, O_RDONLY)))
+				err |= 16;
+			else
+				smb2_close(ctx, fh);
+			step[4][r] = us_since(t0);
+		} else
+			err |= 32;
+		step[3][r] = cmp_u32_n(st, ns, 90);
+		bench_say("smbmnt: round=%u connect_us=%u login_us=%u list_us=%u n=%u stat_n=%u stat_p50_us=%u stat_p90_us=%u"
+		          " open_us=%u err=%u\n", r + 1, step[0][r], step[1][r], step[2][r], n, ns,
+		          ns ? st[ns / 2] : 0, step[3][r], step[4][r], err);
+		if (err) {
+			errors++;
+			if (err & 32)
+				note_error("mount round");
+		}
+	}
+	if (!ctx)   /* the last round's connect failed: the game still needs one */
+		connect_ctx();
+	for (k = 0; k < 5; k++)
+		cmp_u32_n(step[k], MNT_ROUNDS, 90);
+	bench_say("smbmnt: rounds=%u errors=%u connect_p90_us=%u login_p90_us=%u list_p90_us=%u stat_p90_us=%u open_p90_us=%u"
+	          " n=%u stat_n=%u\n", MNT_ROUNDS, errors, step[0][MNT_ROUNDS * 9 / 10], step[1][MNT_ROUNDS * 9 / 10],
+	          step[2][MNT_ROUNDS * 9 / 10], cmp_u32_n(stat_all, nall, 90), step[4][MNT_ROUNDS * 9 / 10], n, nall);
+	LWP_MutexUnlock(lock);
+	return errors ? -EIO : 0;
+}
+
+void smb2dev_drop(unsigned vblank)
+{
+	s32 fd = -1, ret = -1;
+
+	LWP_MutexLock(lock);
+	if (ctx)
+		fd = smb2_get_fd(ctx);
+	if (fd >= 0)
+		ret = net_shutdown(fd, SHUT_RDWR);
+	LWP_MutexUnlock(lock);
+	bench_say("smbdrop: vblank=%u fd=%d ret=%d\n", vblank, (int)fd, (int)ret);
 }
 
 /* deps/libsmb2/lib/compat.c: the slow polls of the synchronous calls (mount, stat, open, listing) */

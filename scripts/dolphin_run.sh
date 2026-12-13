@@ -30,7 +30,8 @@
 #                         is for a run that browses to another one.
 #          DOLPHIN_ARGS   extra arguments appended verbatim, e.g. "-C Graphics.Settings.OverlayStats=True"
 #          SMB_FROM=FILE  add the smb* / RomDirSMB lines of FILE (a settings.ini with the
-#                         share login) to the run's settings, unread and unprinted
+#                         share login) to the run's settings, unread and unprinted;
+#                         SMB_FROM=shared: the settings.ini of the user's own Dolphin card
 #          CARDS=1        put your own memory cards (the shared card's saves/*.mcd) on the
 #                         test card. Default: none, so every game starts from a fresh card
 #                         and a run does not change when you save a game in your own window
@@ -252,6 +253,9 @@ stage_card_files() {
   # SMB_FROM=<settings.ini>: the share settings (smb* and RomDirSMB lines) of the user's own
   # file, appended unread and unprinted -- the password stays out of logs and run folders; the
   # staged settings.ini is removed after the run like the rest.
+  # SMB_FROM=shared: the settings.ini of the user's own Dolphin card ($SHARED), which holds the share login
+  # (tests/manifest.toml names it so, with no path of this PC).
+  [ "${SMB_FROM:-}" = shared ] && SMB_FROM="$SHARED/settings.ini"
   [ -n "${SMB_FROM:-}" ] && { echo >> "$S/settings.ini"; grep -E '^[[:space:]]*(smb[A-Za-z]+|RomDirSMB)[[:space:]]*=' "$SMB_FROM" >> "$S/settings.ini"; echo "share settings: from $SMB_FROM"; }
   if [ -n "$ABOOT" ]; then cp "$ABOOT" "$S/autoboot.txt"; fi
   [ -n "$CARDFILES" ] && cp -r "$OUT/card/"* "$S/"

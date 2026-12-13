@@ -33,7 +33,7 @@
 #endif
 
 extern bool AutobootBios;      /* GamecubeMain.cpp: autoboot.txt said "BIOS" */
-extern bool AutobootSmbBench;  /* GamecubeMain.cpp: the chain line said SmbBench=1 */
+extern int AutobootSmbBench;  /* GamecubeMain.cpp: the chain line's SmbBench=N (bits: 1 reads, 2 mount rounds) */
 void Func_ExecuteBios();       /* SettingsFrame.cpp */
 void Func_LoadFromSD();        /* ExplorerSources.cpp */
 void Func_LoadFromDVD();       /* ExplorerSources.cpp */
@@ -699,11 +699,15 @@ void MenuContext::Autoboot()
 	{
 		fileBrowser_waitForShare("smb:/");   /* a game on the share: the network thread mounts it after start-up */
 #ifdef PERF_PROF
-		if (AutobootSmbBench) {   /* a chain line's SmbBench=1: the raw reads first, over the game's folder */
+		if (AutobootSmbBench & 2) {   /* SmbBench=2: the mount rounds (connect, list, stat, open), test smb_mount_timing */
+			int r = smb2dev_mount_bench(AutobootPath);
+			hb_phase("smb mount rounds", r ? "failed" : "done");
+		}
+		if (AutobootSmbBench & 1) {   /* SmbBench=1: the raw reads, over the game's folder */
 			int r = smb2dev_bench(AutobootPath);
 			hb_phase("smb bench", r ? "failed" : "done");
-			AutobootSmbBench = false;
 		}
+		AutobootSmbBench = 0;
 #endif
 		Func_LoadFromSamba();
 	}

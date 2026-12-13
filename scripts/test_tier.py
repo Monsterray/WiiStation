@@ -45,7 +45,8 @@ MANIFEST = os.path.join(REPO, 'tests', 'manifest.toml')
 PLATFORMS = ('host', 'dolphin', 'devwii', 'lrwii')
 TIERS = ('smoke', 'area', 'release')
 FIELDS = {'id', 'area', 'tiers', 'platform', 'build', 'cmd', 'chain', 'args', 'ab', 'expect', 'needs_probes', 'judge',
-          'note', 'timeout_s', 'skips_allowed', 'same_dumps', 'expect_a', 'xfb_mask'}
+          'note', 'timeout_s', 'skips_allowed', 'same_dumps', 'expect_a', 'xfb_mask', 'same_cd', 'smb_crc', 'smb_ref'}
+SMB_REFS = ('mount', 'latency')   # smb_ref kinds (scripts/smb_check.py): a stored reference per Wii
 AREA_FIELDS = {'paths', 'untested'}
 VERDICT_STATUS = {'OK': 'PASS', 'RAN': 'RAN', 'CHECK': 'FAIL', 'DIFFERS': 'FAIL', 'NO-RESULTS': 'NO-RESULTS',
                   'WII-LOST': 'WII-LOST'}
@@ -125,6 +126,14 @@ def problems(areas, tests, repo=REPO):
             out.append('%s: judge is "verdict" or "report"' % tid)
         if t.get('xfb_mask') is not None and (t['xfb_mask'] not in XFB_MASKS or sd is None):
             out.append('%s: xfb_mask is one of %s, with same_dumps' % (tid, ', '.join(XFB_MASKS)))
+        sc = t.get('same_cd')
+        if sc is not None and not (isinstance(sc, list) and len(sc) == 2 and all(isinstance(g, int) and g >= 1 for g in sc)
+                                   and sc[0] != sc[1] and t.get('chain')):
+            out.append('%s: same_cd is two game numbers of its chain' % tid)
+        if t.get('smb_crc') is not None and (t['smb_crc'] is not True or not t.get('chain')):
+            out.append('%s: smb_crc = true, on a chain test' % tid)
+        if t.get('smb_ref') is not None and (t['smb_ref'] not in SMB_REFS or not set(plats) <= {'devwii', 'lrwii'}):
+            out.append('%s: smb_ref is one of %s, on a Wii test (the reference is per Wii)' % (tid, ', '.join(SMB_REFS)))
         if t.get('expect_a') and t.get('ab') is None:
             out.append('%s: expect_a is for the first run of an ab pair' % tid)
         for rx in t.get('expect', []) + t.get('expect_a', []) + t.get('skips_allowed', []):
@@ -408,7 +417,9 @@ def judge(t, run, cmd_rc=None, ab=None):
     reason = ('verdict %s: %s' % (v['status'], '; '.join(v.get('reasons', []))[:150])) if v and status != 'PASS' else ''
     if t.get('judge') == 'report':
         if status in ('PASS', 'RAN', 'FAIL'):
-            return 'RAN', 'reported, not judged: verdict %s%s' % (v['status'], (' (' + reason + ')') if reason else '')
+            st, why = smb_judgments(t, run)   # printed, as the rest: what the rule would say
+            more = ('; would be %s: %s' % (st or 'PASS', why)) if why else ''
+            return 'RAN', 'reported, not judged: verdict %s%s%s' % (v['status'], (' (' + reason + ')') if reason else '', more)
         return status, reason
     if status not in ('PASS', 'RAN'):
         return status, reason
@@ -436,12 +447,36 @@ def judge(t, run, cmd_rc=None, ab=None):
         if st:
             return st, why
         judged = True
+    notes = []
     if t.get('same_dumps'):
         st, why = check_same_dumps(t, run)
         if st:
             return st, why
-        return 'PASS', why
-    return ('PASS', '') if judged else ('RAN', 'nothing to judge: no expect, probe, ab or #expect in the chain')
+        notes.append(why)
+        judged = True
+    if any(t.get(k) for k in ('same_cd', 'smb_crc', 'smb_ref')):
+        st, why = smb_judgments(t, run)
+        if st:
+            return st, why
+        notes.append(why)
+        judged = True
+    return ('PASS', '; '.join(n for n in notes if n)) if judged else ('RAN', 'nothing to judge: no expect, probe, ab or #expect in the chain')
+
+
+def smb_judgments(t, run):
+    """(status or None, text) of the share fields (scripts/smb_check.py): same_cd [A, B] (the disc bytes two chain games
+    got are the same), smb_crc (the raw-read benchmark's bytes are the library copy's), smb_ref KIND (against the stored
+    reference of the test's Wii in $GAME_LIBRARY/refs/smb_KIND/). The first that is not a pass, or every text."""
+    import smb_check
+    out = []
+    if t.get('same_cd'):
+        out.append(smb_check.same_cd(run, *t['same_cd']))
+    if t.get('smb_crc'):
+        out.append(smb_check.crc(run))
+    if t.get('smb_ref'):
+        out.append(smb_check.judge_ref(t['smb_ref'], t['platform'], run))
+    bad = next((o for o in out if o[0]), None)
+    return bad if bad else (None, '; '.join(w for _, w in out if w))
 
 
 def tier_result(results, tier):

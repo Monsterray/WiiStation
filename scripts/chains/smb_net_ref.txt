@@ -1,0 +1,21 @@
+CHAIN
+# The references of S2 smb_mount_timing and S4 smb_latency on one Wii: five times the mount rounds and the raw-read benchmark
+# (SmbBench=3) in one boot; each line is one measurement. Two boots per Wii give the 10, then:
+#   python scripts/smb_check.py ref mount WII .runs/A .runs/B ; python scripts/smb_check.py ref latency WII .runs/A .runs/B
+# which write $GAME_LIBRARY/refs/smb_mount/WII.json and smb_latency/WII.json with where they came from. Debug DOL (PERF_PROF);
+# wii_run.py NAME CHAIN --wii devwii|lrwii (the Wii's own share). About 6 minutes.
+60 SmbBench=3
+smb:/Modding Systems/PSX/ROMs/Game of Life, The
+Game of Life, The (USA).cue
+60 SmbBench=3
+smb:/Modding Systems/PSX/ROMs/Game of Life, The
+Game of Life, The (USA).cue
+60 SmbBench=3
+smb:/Modding Systems/PSX/ROMs/Game of Life, The
+Game of Life, The (USA).cue
+60 SmbBench=3
+smb:/Modding Systems/PSX/ROMs/Game of Life, The
+Game of Life, The (USA).cue
+60 SmbBench=3
+smb:/Modding Systems/PSX/ROMs/Game of Life, The
+Game of Life, The (USA).cue

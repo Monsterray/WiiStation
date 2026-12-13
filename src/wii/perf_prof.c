@@ -1478,6 +1478,14 @@ void perf_vblank_tick(void)
 			vtl_skip(gettime() - t);
 		}
 	}
+	{	/* "smbdrop <vblank>": the share's socket shut down then, once a game (test smb_reconnect) */
+		extern unsigned autoinput_smbdrop_vbl;
+		if (autoinput_smbdrop_vbl && frame_counter >= autoinput_smbdrop_vbl) {
+			unsigned v = autoinput_smbdrop_vbl;
+			autoinput_smbdrop_vbl = 0;
+			smb2dev_drop(v);
+		}
+	}
 }
 
 void perf_present_tick(unsigned long long present_us)

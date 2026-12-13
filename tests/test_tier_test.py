@@ -51,7 +51,9 @@ class Manifest(unittest.TestCase):
         lc = {t["id"] for t in tt.select(tests, "area", "lc")}
         self.assertEqual(lc, {"lc_identity", "lc_selftest_hw@devwii", "lc_selftest_hw@lrwii", "lc_frames_hw", "lc_mask"})
         smb = {t["id"]: t for t in tt.select(tests, "area", "smb")}
-        self.assertEqual(set(smb), {"smb_cache", "smb_gol"})
+        self.assertEqual(set(smb), {"smb_cache", "smb_gol", "smb_bytes", "smb_bytes_hw", "smb_reconnect", "smb_reconnect_hw",
+                                    "smb_mount_timing@lrwii", "smb_mount_timing@devwii", "smb_latency@lrwii",
+                                    "smb_latency@devwii"})
         self.assertEqual(smb["smb_gol"]["judge"], "report")
         ident = next(t for t in tests if t["id"] == "lc_identity")
         self.assertEqual(ident["expect_a"], ["^lc: mask=0 "])   # side A really ran with the cache off

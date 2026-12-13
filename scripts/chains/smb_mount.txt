@@ -1,0 +1,10 @@
+CHAIN
+# S2 smb_mount_timing (tests/manifest.toml): before the game, 5 mount rounds (SmbBench=2, smb2dev_mount_bench): a bare TCP
+# connect to port 445, libsmb2's whole connect (the login), the listing of the ROMs folder, a stat of 20 of its entries, an
+# open and close of the game's image. perf.log "smbmnt:" lines. Judged by scripts/smb_check.py against the Wii's stored
+# reference ($GAME_LIBRARY/refs/smb_mount/<wii>.json, from smb_net_ref.txt): no round in error, each step's p90 at most 2x
+# the reference's median. Debug DOL (PERF_PROF); wii_run.py NAME CHAIN --wii devwii|lrwii (the Wii's own share).
+#expect ^smbmnt: rounds=5 errors=0
+60 SmbBench=2
+smb:/Modding Systems/PSX/ROMs/Game of Life, The
+Game of Life, The (USA).cue

@@ -196,6 +196,83 @@ judge = "report"
 note = "share vs card silences: the rule (at most 1 more) is under devwii's spread (4, 5, 8, 23 more, 2026-12-12): reported, not judged"
 timeout_s = 3600
 
+# S1-S4 (Docs/testing/TEST_TIERS.md "SMB"; judged by scripts/smb_check.py). Dolphin reaches the share with the login of the
+# user's own Dolphin card (SMB_FROM=shared); a Wii uses the share its own settings.ini holds.
+
+[[test]]
+id = "smb_bytes"
+area = ["smb"]
+tiers = ["area", "release"]
+platform = "dolphin"
+build = "debug light"
+chain = "smb_bytes.txt"
+args = ["--fast", "--secs", "900", "--env", "SMB_FROM=shared"]
+needs_probes = ["vsig"]
+same_cd = [1, 2]
+smb_crc = true
+note = "S1: Game of Life from the share then the card: the disc bytes the guest got the same (vsig cd), the raw reads' sums = the library copy's"
+timeout_s = 1200
+
+[[test]]
+id = "smb_bytes_hw"
+area = ["smb"]
+tiers = ["area", "release"]
+platform = "lrwii"
+build = "debug light"
+chain = "smb_bytes.txt"
+same_cd = [1, 2]
+smb_crc = true
+note = "S1 on the LRWii (its Wi-Fi, its share login)"
+timeout_s = 3600
+
+[[test]]
+id = "smb_reconnect"
+area = ["smb"]
+tiers = ["area", "release"]
+platform = "dolphin"
+build = "debug light"
+chain = "smb_reconnect.txt"
+args = ["--fast", "--secs", "900", "--env", "SMB_FROM=shared"]
+needs_probes = ["vsig"]
+same_cd = [1, 2]
+note = "S3: smbdrop shuts the socket at vblank 900: reconnects=1, last_error says why, the game ends, the disc bytes as with no drop"
+timeout_s = 1200
+
+[[test]]
+id = "smb_reconnect_hw"
+area = ["smb"]
+tiers = ["area", "release"]
+platform = "lrwii"
+build = "debug light"
+chain = "smb_reconnect.txt"
+same_cd = [1, 2]
+note = "S3 on the LRWii"
+timeout_s = 3600
+
+[[test]]
+id = "smb_mount_timing"
+area = ["smb"]
+tiers = ["area", "release"]
+platform = ["lrwii", "devwii"]
+build = "debug light"
+chain = "smb_mount.txt"
+smb_ref = "mount"
+note = "S2: 5 mount rounds (connect, login, list, stat 20, open): no error, each step's p90 <= 2x the Wii's stored median (refs/smb_mount)"
+timeout_s = 3600
+
+[[test]]
+id = "smb_latency"
+area = ["smb"]
+tiers = ["area", "release"]
+platform = ["lrwii", "devwii"]
+build = "debug light"
+chain = "smb_bench.txt"
+smb_ref = "latency"
+note = "S4: raw reads at 1 in flight: the 16 KB p90 <= 1.5x the Wii's stored median (refs/smb_latency); the histogram: smb_check.py latency RUN"
+timeout_s = 3600
+
+# S5 smb_stream (lrwii only) and S6 smb_sweep are not here yet: Docs/testing/TEST_TIERS.md "SMB" says how they plug in.
+
 # ---- area cheats ----
 
 [[test]]

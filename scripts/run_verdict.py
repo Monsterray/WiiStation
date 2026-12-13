@@ -24,7 +24,8 @@ written last and is what `wsx.sh wait NAME` waits for.
 --base RUN_DIR: also compare with an earlier run of the same test -- the speed change per game
 (matched by name, printed, never judged), frames (frame_compare.py) and audio (wav_compare.py --exact).
 A dump on one side only is NO-RESULTS; neither side with one is said in one line ("not compared").
-A chain with a game from the share and the same game from the card also gets audio_silence.py's verdict.
+A chain with a game from the share and the same game from the card also gets audio_silence.py's verdict, unless it
+says `# verdict: audio off` (a pair that is not an audio test: smb_bytes.txt).
 --needs PROBE[,PROBE]: probe gates the test needs (the names of perf.log line 2, "# version V probes trace=0
 vsig=1 ..."); one that is 0 or absent is NO-RESULTS. A chain asks the same with a `# verdict: needs PROBE...` line.
 --menu-rc N: a menu comparison's result (menu_compare.py: 0 same, 1 differs, 2 the walk did not
@@ -226,6 +227,16 @@ def chain_checks(d):
     return [m.split() for m in re.findall(r'^#\s*verdict:\s*xfb_flat\b(.*)$', text, re.M)]
 
 
+def chain_audio_off(d):
+    """A chain whose share and card games are not an audio test says `# verdict: audio off` (smb_bytes.txt: its share
+    game runs a raw-read benchmark first, and only the bytes are judged): the share/card silence rule is not applied."""
+    try:
+        text = open(os.path.join(d, 'chain.txt'), encoding='utf-8', errors='replace').read()
+    except OSError:
+        return False
+    return bool(re.search(r'^#\s*verdict:\s*audio\s+off\s*$', text, re.M))
+
+
 def chain_needs(d):
     """The probe gates a chain asks for with `# verdict: needs PROBE [PROBE...]` lines (chain.txt)."""
     try:
@@ -327,7 +338,7 @@ def main():
         status = 'CHECK'
 
     audio_lines = []
-    if rows and not menu and a.menu_rc is None:   # a chain with a share game and its card control: is the share as audible?
+    if rows and not menu and a.menu_rc is None and not chain_audio_off(d):   # a share game and its card control: as audible?
         audio, audio_lines = judge(silences(d))
         judged = judged or bool(audio_lines)
         if audio == 'CHECK':

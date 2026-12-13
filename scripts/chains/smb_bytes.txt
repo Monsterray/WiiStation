@@ -1,0 +1,15 @@
+CHAIN
+# S1 smb_bytes (tests/manifest.toml smb_bytes, smb_bytes_hw): the same game from the share, then from the card, one boot.
+# Judged by scripts/smb_check.py: the bytes the guest got are the same (same_cd: vsig's cd hash at every count of sectors
+# read that both games pass through), and the raw-read benchmark's sums equal the library copy's (smb_crc). The share game
+# runs on other guest time by design (cdrom.c puts a read off while the share has not delivered it), so guest RAM, cycle
+# and pc are reported, not compared. Not an audio test (smb_gol is): the share/card silence rule is off here.
+# verdict: audio off
+# Debug DOL (PERF_PROF). Dolphin: wsx.sh chain NAME smb_bytes.txt --env SMB_FROM=shared. A Wii: wii_run.py (its own share).
+#expect ^smbbench: round=2 depth=4 .* fail=0 kibs=
+1500 BiosDevice=1 BootThruBios=1 SmbBench=1
+smb:/Modding Systems/PSX/ROMs/Game of Life, The
+Game of Life, The (USA).cue
+1500 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Game of Life, The
+Game of Life, The (USA).cue
