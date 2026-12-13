@@ -12,9 +12,10 @@
 Exit code 0 pass (or a report), 1 fail, 2 no results (a line, file or reference missing).
 
 stream (S5). The same game from the share and from the card in one boot, after a SmbBench=1 step (a game with
-"smbbench:" lines is the gate, never a pair). The link gate: the rate is 16 KiB over the median p50_ms of the 16 KB
-1-in-flight benchmark rounds; below the reference's min_kibs the run is NO-RESULTS "link too slow" (the LRWii's link runs
-~500-630 KiB/s in one boot and ~100-125 in the next: a slow boot is not the share code's fault). Then each share game
+"smbbench:" lines is the gate, never a pair). The link gate: the rate is 16 KiB over the median time of the 16 KB
+1-in-flight benchmark requests (every request of the step's rounds, "smbbench_ms:"); below the reference's min_kibs the
+run is NO-RESULTS "link too slow" (the LRWii's link runs ~500-630 KiB/s in one boot and ~100-125 in the next: a slow
+boot is not the share code's fault; the floor is what the game's 2x stream needs, see STREAM_MIN_KIBS). Then each share game
 may have at most the reference's k more audible silences (audio_silence.py) than its card control. Not judged, printed
 and written to RUN/smb_stream.json: the silences of 100 ms and more (share and card) and the share game's traced replies
 ("smbtr:" lines) of 100 ms and more. k and min_kibs live in the reference ($GAME_LIBRARY/refs/smb_stream/WII.json, with
@@ -26,6 +27,11 @@ off while the share has not delivered the sector (cdrNetDefer), so the same sect
 cycle and pc part. What must not change is the stream of bytes: at every count of sectors both games' records stop at,
 the hash must be the same. Fewer than MIN_COMMON such counts is NO-RESULTS; a record shorter than the chain's vblanks for
 the game is NO-RESULTS (it did not reach its end). Where ram/cycle/pc first part is printed, never judged.
+Two more rules keep it from passing on the bytes of the game's load only. A share game against a card game (S1) must read
+at least MIN_SHARE_FRACTION of the card game's sectors, else NO-RESULTS (a slow link). When one of the games has an
+"smbdrop:" line (S3), at least MIN_AFTER_DROP of the common counts must lie past the count that game had at the drop's
+vblank (at=): else FAIL when the dropped game read fewer than that many sectors after the drop while the other game read
+on, and NO-RESULTS when neither did.
 
 crc. smb2dev.c bench_pattern prints per pattern start= (file offset), reqs= (replies), req= (bytes each) and crc= (the sum
 mod 2^32 of zlib's crc32 of each reply, seeded with the low 32 bits of its offset); requests go out in offset order and
@@ -53,16 +59,25 @@ sys.path.insert(0, HERE)
 import chainfile  # noqa: E402
 
 MIN_COMMON = 50
+# S1: a share game must read at least this part of its card game's sectors. Game of Life loads its first 307 sectors
+# (29% of the card game's 1061 in 1500 vblanks), then streams; 0.4 makes the comparison reach past the load. The slow
+# LRWii boot of 2026-12-12 (.runs/smbt_s1_lr1, ~105 KiB/s) read 468 (44%).
+MIN_SHARE_FRACTION = 0.4
+# S3: sector counts in common after the drop (the bytes the dropped game got through the reconnect)
+MIN_AFTER_DROP = 50
 MOUNT_FACTOR = 2.0
 LATENCY_FACTOR = 1.5
 STEPS = ('connect', 'login', 'list', 'stat', 'open')
 CLUSTERS = ((35, 50), (190, 230))   # delayed-ACK steps: Linux 40 ms, Windows 200 ms (the Nagle lead)
 # S5 (Docs/testing/TEST_TIERS.md "SMB"): written into a new stream reference; the judge reads the reference's own values.
-# K: the LRWii's share-minus-card silences over 10 runs (2026-12-12, sp_lr1..10) were 1,0,0,1,0,0,19,1,0,0, the 19 a
-# share stall (169 of 171 traced replies >= 100 ms); devwii 3,0. MIN_KIBS: the LRWii's fast boots read 16 KB in a p50 of
-# 26-32 ms (500-630 KiB/s), its slow ones 131-160 ms (100-125 KiB/s); 450 sits in the gap.
+# K: the LRWii's share-minus-card silences over 20 runs were 1,0,0,1,0,0,19,1,0,0 (smb_gol, sp_lr1..10) and
+# 0,2,0,6,2,0,1,2,1,0 (smb_stream, sf_st_lr01..10, 2026-12-12): two of 20 over 2, and a FAIL is run once more.
+# MIN_KIBS: the stream's need, not a measured trouble point. Over those 10 gated runs (500-592 KiB/s) and 4 earlier ones
+# (380-592) the rate did not predict the silences (571 KiB/s gave +6 and +0; 380 gave +0). Game of Life reads 150 sectors/s
+# (2x: 125 sectors per 50 vblanks in vsig's cdn), 344.5 KiB/s; +10% margin for the gate's sampling: 380. The slow LRWii
+# boots (100-125 KiB/s) stay below it.
 STREAM_K = 2
-STREAM_MIN_KIBS = 450
+STREAM_MIN_KIBS = 380
 LONG_MS = 100   # silences and replies of this and more are counted, never judged
 
 
@@ -133,11 +148,52 @@ def same_cd(run, a, b):
         if maps[0][n] != maps[1][n]:
             return 'FAIL', 'disc bytes differ: after %d sectors game %d hash %08x, game %d %08x (%s)' % (
                 n, a, maps[0][n], b, maps[1][n], guest)
+    tot = [max(m or [0]) for m in maps]
+    extra = []
+    # S3: the comparison must cover the bytes the dropped game got after the drop (the reconnect's). Before the
+    # MIN_COMMON check: a game that stops at the drop is a FAIL, whatever else it read.
+    drop = drop_vblank(run, (a, b))
+    if drop is not None:
+        d, vbl = drop
+        fields, rows = recs[d]
+        at = rows[max(1, min(vbl, len(rows))) - 1][fields.index('cdn')] if rows else 0
+        after = [n for n in common if n > at]
+        if len(after) < MIN_AFTER_DROP:
+            got, other = tot[d] - at, tot[1 - d] - at
+            if got < MIN_AFTER_DROP <= other:
+                return 'FAIL', ('after the drop at vblank %d (sector %d) game %d read %d more sectors, game %d (no drop) %d: '
+                                'the disc did not come after the reconnect' % (vbl, at, (a, b)[d], got, (a, b)[1 - d], other))
+            return 'NO-RESULTS', ('only %d sector counts in common after the drop at vblank %d (sector %d; games read %d and %d '
+                                  'sectors); %d needed: the comparison does not reach the reconnect' % (
+                                      len(after), vbl, at, tot[0], tot[1], MIN_AFTER_DROP))
+        extra.append('%d of them after the drop at vblank %d (sector %d)' % (len(after), vbl, at))
     if len(common) < MIN_COMMON:
         return 'NO-RESULTS', 'only %d sector counts in common (games read %d and %d sectors); %d needed' % (
-            len(common), max(maps[0] or [0]), max(maps[1] or [0]), MIN_COMMON)
-    return None, 'disc bytes the same at %d sector counts (games read %d and %d sectors); %s' % (
-        len(common), max(maps[0]), max(maps[1]), guest)
+            len(common), tot[0], tot[1], MIN_COMMON)
+    # S1: a share game against a card game must read far enough into the game (past its load) to be worth comparing
+    devs = [games[g - 1].device for g in (a, b)]
+    if devs.count('smb') == 1:
+        s = devs.index('smb')
+        if tot[s] < MIN_SHARE_FRACTION * tot[1 - s]:
+            return 'NO-RESULTS', ('the share game %d read %d sectors, the card game %d %d (%.0f%%); at least %.0f%% '
+                                  'needed: too little of the game to compare (a slow link)' % (
+                                      (a, b)[s], tot[s], (a, b)[1 - s], tot[1 - s], 100.0 * tot[s] / tot[1 - s],
+                                      100 * MIN_SHARE_FRACTION))
+        extra.insert(0, 'share read %d of the card\'s %d sectors' % (tot[s], tot[1 - s]))
+    return None, 'disc bytes the same at %d sector counts (games read %d and %d sectors%s); %s' % (
+        len(common), tot[0], tot[1], ''.join('; ' + e for e in extra), guest)
+
+
+def drop_vblank(run, games):
+    """(index into games, vblank) of the game whose perf.log part has the "smbdrop:" line (at=, the vblank the socket went
+    down; vblank= on builds before it waited for a request in flight), or None."""
+    ps = parts(run)
+    for i, g in enumerate(games):
+        for ln in ps.get(g, []):
+            if ln.startswith('smbdrop: '):
+                v = kv(ln)
+                return i, int(v.get('at', v.get('vblank', 0)))
+    return None
 
 
 # ---- crc ----
@@ -251,12 +307,16 @@ def latency_value(entry):
 # ---- stream (S5) ----
 
 def link_rate(run):
-    """(KiB/s, median p50 ms) of the run's 16 KB 1-in-flight benchmark rounds, or (None, None) when it has none."""
-    p50 = [int(kv(ln)['p50_ms']) for lines in parts(run).values() for ln in lines
-           if ln.startswith('smbbench: round=') and ' depth=1 req=16384 ' in ln and 'p50_ms=' in ln]
-    if not p50:
+    """(KiB/s, median ms) of the run's 16 KB 1-in-flight benchmark requests: the median of every request's time
+    ("smbbench_ms:" lines, 270-550 requests in a SmbBench=1 step), or, on a log without those, of the rounds' p50_ms.
+    (None, None) when it has neither."""
+    ms = [x for e in latency(run) for x in e['req'].get(16384, [])]
+    if not ms:
+        ms = [int(kv(ln)['p50_ms']) for lines in parts(run).values() for ln in lines
+              if ln.startswith('smbbench: round=') and ' depth=1 req=16384 ' in ln and 'p50_ms=' in ln]
+    if not ms:
         return None, None
-    med = statistics.median(p50)
+    med = statistics.median(ms)
     return int(16 * 1000 / max(med, 1)), med
 
 
@@ -293,12 +353,12 @@ def judge_stream(ref, run):
     k, floor = ref['k'], ref['min_kibs']
     rate, p50 = link_rate(run)
     pairs = stream(run)
-    fields = dict(kibs=rate, p50_ms=p50, min_kibs=floor, k=k, pairs=pairs, wii=ref.get('wii'))
+    fields = dict(kibs=rate, median_ms=p50, min_kibs=floor, k=k, pairs=pairs, wii=ref.get('wii'))
     res = None
     if rate is None:
         res = 'NO-RESULTS', 'no 16 KB 1-in-flight "smbbench: round=" line: no link rate (a SmbBench=1 step first, debug build)'
     elif rate < floor:
-        res = 'NO-RESULTS', 'link too slow: %d KiB/s (16 KB p50 %s ms) < %d KiB/s; the silences are not judged (%s)' % (
+        res = 'NO-RESULTS', 'link too slow: %d KiB/s (16 KB median %s ms) < %d KiB/s; the silences are not judged (%s)' % (
             rate, p50, floor, '; '.join(stream_text(p) for p in pairs) or 'no pair')
     elif not pairs:
         res = 'NO-RESULTS', 'no share game with a card control of the same game (and no smbbench line)'
@@ -361,7 +421,8 @@ def make_ref(kind, wii, runs, lib=None):
     stat = {k: dict(median=statistics.median([v[k] for v in vals]), min=min(v[k] for v in vals),
                     max=max(v[k] for v in vals)) for k in keys} if vals else {}
     rule = {'mount': 'each step p90 <= %.1f x median' % MOUNT_FACTOR,
-            'stream': 'link >= min_kibs KiB/s (16 KiB / median p50 of the 16 KB 1-in-flight rounds), else NO-RESULTS; '
+            'stream': 'link >= min_kibs KiB/s (16 KiB / the median time of every 16 KB 1-in-flight benchmark request), '
+                      'else NO-RESULTS; '
                       'then share minus card audible silences <= k per pair; a FAIL is run once more (test_tier.py '
                       'rerun_on_fail) and fails only if the rerun fails too'}.get(
         kind, 'p90 of 16 KB requests at 1 in flight <= %.1f x median' % LATENCY_FACTOR)
@@ -440,7 +501,7 @@ def main(argv):
         return 0
     elif cmd == 'stream' and len(rest) == 1:
         rate, p50 = link_rate(rest[0])
-        print('link: %s' % ('%d KiB/s (16 KB p50 %s ms)' % (rate, p50) if rate else 'no 16 KB 1-in-flight smbbench round'))
+        print('link: %s' % ('%d KiB/s (16 KB median %s ms)' % (rate, p50) if rate else 'no 16 KB 1-in-flight smbbench round'))
         for p in stream(rest[0]):
             print(stream_text(p))
         return 0

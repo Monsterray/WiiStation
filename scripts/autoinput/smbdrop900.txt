@@ -1,3 +1,0 @@
-# smb_reconnect (scripts/chains/smb_reconnect.txt): debug builds shut the share's socket down at vblank 900, while the game
-# reads its disc; the device must connect again and the game go on with the same bytes.
-smbdrop 900

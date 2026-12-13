@@ -226,7 +226,7 @@ args = ["--secs", "900", "--env", "SMB_FROM=shared"]
 needs_probes = ["vsig"]
 same_cd = [1, 2]
 smb_crc = true
-note = "S1: Game of Life from the share then the card: the disc bytes the guest got the same (vsig cd), the raw reads' sums = the library copy's"
+note = "S1: Game of Life from the share then the card: the disc bytes the guest got the same (vsig cd; the share game reads >= 40% of the card game's sectors), the raw reads' sums = the library copy's"
 timeout_s = 1200
 
 [[test]]
@@ -251,7 +251,7 @@ chain = "smb_reconnect.txt"
 args = ["--secs", "900", "--env", "SMB_FROM=shared"]
 needs_probes = ["vsig"]
 same_cd = [1, 2]
-note = "S3: smbdrop shuts the socket at vblank 900: reconnects=1, last_error says why, the game ends, the disc bytes as with no drop"
+note = "S3: smbdrop shuts the socket from vblank 780 on, at the first vblank with a request pending (mid-stream): reconnects=1, last_error says why, the game ends, the disc bytes as with no drop at >= 50 sector counts after the drop"
 timeout_s = 1200
 
 [[test]]
@@ -298,7 +298,7 @@ build = "debug light"
 chain = "smb_stream.txt"
 smb_ref = "stream"
 rerun_on_fail = true
-note = "S5: SmbBench gate (link < min_kibs 450 KiB/s: NO-RESULTS), then Game of Life share vs card: at most k = 2 more audible silences (refs/smb_stream/lrwii.json: 1,0,0,1,0,0,19,1,0,0 over 10 runs, 2026-12-12); a FAIL reruns once"
+note = "S5: SmbBench gate (link < min_kibs 380 KiB/s, the 2x stream's 344.5 + 10%: NO-RESULTS, rerun once), then Game of Life share vs card: at most k = 2 more audible silences (refs/smb_stream/lrwii.json: 20 runs, 2026-12-12); a FAIL reruns once"
 timeout_s = 3600
 
 [[test]]

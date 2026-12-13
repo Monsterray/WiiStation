@@ -1,13 +1,15 @@
 CHAIN
 # S3 smb_reconnect (tests/manifest.toml smb_reconnect, smb_reconnect_hw): the same game from the share twice, one boot. Game 1's
-# input script shuts the share's socket down at vblank 900 (smbdrop, debug builds): the device connects again once
+# input script shuts the share's socket down from vblank 780 on, at the first vblank with a request in flight (smbdrop,
+# debug builds; autoinput/smbdrop780.txt: the game streams its disc then): the device connects again once
 # (reconnects=1), says why (last_error), and the game runs to its end. Game 2 is the same game with no drop. Judged:
-# these #expect lines, and scripts/smb_check.py same_cd: the bytes the guest got are the same as without the drop.
+# these #expect lines, and scripts/smb_check.py same_cd: the bytes the guest got are the same as without the drop, at
+# 50 or more sector counts past the one game 1 had at the drop (at=).
 # Debug DOL (PERF_PROF). Dolphin: wsx.sh chain NAME smb_reconnect.txt --env SMB_FROM=shared, real time (--fast trips the boot guard). A Wii: wii_run.py.
-#expect ^smbdrop: vblank=900 fd=[0-9]+ ret=0$
+#expect ^smbdrop: vblank=780 at=[0-9]+ pending=[1-9][0-9]* fd=[0-9]+ ret=0$
 #expect ^smb: .* reconnects=1 .*last_error="[^"]+"
 #expect !^smb: .* reconnects=([2-9]|[1-9][0-9])
-1500 sd:/wiistation/smbdrop900.txt BiosDevice=1 BootThruBios=1
+1500 sd:/wiistation/smbdrop780.txt BiosDevice=1 BootThruBios=1
 smb:/Modding Systems/PSX/ROMs/Game of Life, The
 Game of Life, The (USA).cue
 #expect ^smb: .* reconnects=0

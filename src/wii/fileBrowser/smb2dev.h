@@ -122,8 +122,10 @@ int smb2dev_bench(const char *dir);
 int smb2dev_mount_bench(const char *dir);
 void smb2dev_bench_report(FILE *out);   /* writes the lines kept so far to out, then forgets them */
 /* The input script's "smbdrop <vblank>" (test smb_reconnect): shut the share's socket down, as a dropped link
- * would; the device then fails what is in flight and connects again on the next read. perf.log "smbdrop:". */
-void smb2dev_drop(unsigned vblank);
+ * would; the device then fails what is in flight and connects again on the next read. Called each vblank (now) from
+ * the armed vblank on: it waits for one with a request pending, unless force. Returns 1 when it dropped. perf.log
+ * "smbdrop: vblank=<armed> at=<now> pending=<requests out>". */
+int smb2dev_drop(unsigned vblank, unsigned now, int force);
 #endif
 
 #ifdef __cplusplus

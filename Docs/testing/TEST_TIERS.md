@@ -112,9 +112,9 @@ The share tests need a debug (PERF_PROF) build: their evidence is debug-only per
 
 | Test | Platform | Chain | Rule |
 |---|---|---|---|
-| S1 `smb_bytes`, `smb_bytes_hw` | Dolphin; lrwii | `smb_bytes.txt` | `same_cd [1, 2]` and `smb_crc` |
+| S1 `smb_bytes`, `smb_bytes_hw` | Dolphin; lrwii | `smb_bytes.txt` | `same_cd [1, 2]` (the share game reads >= 40% of the card game's sectors) and `smb_crc` |
 | S2 `smb_mount_timing` | lrwii, devwii | `smb_mount.txt` | `#expect smbmnt: rounds=5 errors=0`; `smb_ref = "mount"` |
-| S3 `smb_reconnect`, `smb_reconnect_hw` | Dolphin; lrwii | `smb_reconnect.txt` | `#expect` one `smbdrop:`, `reconnects=1` with a `last_error`, never 2 or more; `same_cd [1, 2]` |
+| S3 `smb_reconnect`, `smb_reconnect_hw` | Dolphin; lrwii | `smb_reconnect.txt` | `#expect` one `smbdrop:`, `reconnects=1` with a `last_error`, never 2 or more; `same_cd [1, 2]` with >= 50 common sector counts after the drop |
 | S4 `smb_latency` | lrwii, devwii | `smb_bench.txt` | `smb_ref = "latency"` |
 | S5 `smb_stream` | lrwii | `smb_stream.txt` | `smb_ref = "stream"`: link gate, then at most k more audible silences; `rerun_on_fail` |
 | S5 `smb_stream_ctr` | lrwii | `ctr_smb_sd.txt` | reported (`judge = "report"`): share minus card 4 and 5 on a clean build, over k |
@@ -125,6 +125,18 @@ The share tests need a debug (PERF_PROF) build: their evidence is debug-only per
   `cd` is a running hash of every sector the game got (sector number and 2352 bytes) and `cdn` their count, and at every
   count both games' records pass through the hash must be the same. Fewer than 50 such counts, or a record that ends
   before the chain's vblanks for the game, is NO-RESULTS. Where ram/cycle/pc first part is printed, never judged.
+  Two rules keep it from passing on the game's load alone (audit c8892751, findings 7 and 11: Game of Life reads its
+  first 307 sectors by vblank 850, then nothing until 1050, then streams to 1061 sectors by 1500):
+  - **S1: the share game must read at least 40% of the card game's sectors** (`MIN_SHARE_FRACTION`), else NO-RESULTS
+    (a slow link, not a byte error). The load is 29% of the card game's 1061; the slow LRWii boot `.runs/smbt_s1_lr1`
+    (~105 KiB/s) read 468 (44%).
+  - **S3: at least 50 common sector counts past the one the dropped game had at the drop** (`MIN_AFTER_DROP`; the drop
+    vblank is `at=` of the `smbdrop:` line). If the dropped game read fewer than 50 sectors after the drop while the
+    other game read on: FAIL (the disc did not come after the reconnect); if neither did: NO-RESULTS. The drop moved
+    from vblank 900 (the game read nothing from 850 to 1050, so no request was ever in flight) to **780**, mid-stream
+    (2.5 sectors a vblank from 700 to 850 on Dolphin and a fast link, about 1 a vblank to 1050 on a slow one), and
+    `smbdrop` now waits for a vblank with a request pending (`pending=` in the line, at most 120 vblanks, then anyway);
+    the chain's `#expect` asks for `pending=` 1 or more.
 - **The raw bytes (`smb_crc`).** `SmbBench=1` reads the largest file of the game's share folder in three patterns; each
   `smbbench: round=` line carries `start=`, `reqs=`, `req=` and `crc=` (the sum of crc32 of each reply, seeded with its
   offset), which `smb_check.py crc` recomputes from the library copy (`$GAME_LIBRARY/games/<folder>/<file>`, same size).
@@ -144,6 +156,14 @@ The share tests need a debug (PERF_PROF) build: their evidence is debug-only per
   (`smbdrop: vblank=900 ret=0`, `reconnects=1`, 447 counts). LRWii, same DOL: S1 `.runs/smbt_s1_lr1` PASS (137 counts:
   the share game read 468 sectors in its 1500 vblanks, the card game 1061; the benchmark ran at ~105 KiB/s, 5.5 MB equal
   to the library copy), S3 `.runs/smbt_s3_lr1` PASS (199 counts, `reconnects=1`).
+  With the new rules (debug light DOL md5 abd07074, 2026-12-12; runs in `.claude/worktrees/smb-tests-fix/.runs`): S1
+  Dolphin `sf_s1_d1` PASS (447 counts, share 1061 of 1061 sectors, 240.5 MB equal); S3 Dolphin `sf_s3_d1` PASS
+  (`smbdrop: vblank=780 at=786 pending=1`, `reconnects=1`, 447 counts, 343 after the drop at sector 246). LRWii: S1
+  `sf_s1_lr1` PASS (345 counts, share 941 of 1061 sectors = 89%, 26.1 MB equal, link 571 KiB/s); S3 `sf_s3_lr1` PASS
+  (`at=781 pending=1`, `reconnects=1` with `last_error="read: smb2_service: POLLERR, ..."`, 328 counts, 269 after the
+  drop at sector 234). Under the new rules the earlier runs still pass: `smbt_s1_lr1` 468 of 1061 (44%), and the drop at
+  900 had 318 (`smbt_s3_d2`) and 172 (`smbt_s3_lr1`) counts after it, all read from vblank 1050 on, after a reconnect
+  with nothing in flight.
 - **References** (2026-12-12, 10 measurements each, DOLs 0f0c0e3a and 71137de1, commit dd15ed3e): devwii
   `.runs/smbt_ref2_dev1` + `smbt_ref2_dev2`, lrwii `.runs/smbt_ref2_lr1` + `smbt_ref3_lr1`. Every mount step but stat
   has max/median over 2x (devwii connect 3.6, login 4.4, list 7.1, stat 1.2, open 18.2; lrwii 7.3, 2.2, 3.8, 1.2, 19.2:
@@ -161,33 +181,39 @@ The share tests need a debug (PERF_PROF) build: their evidence is debug-only per
   `smb_stream.txt` on the LRWii: a 60-vblank `SmbBench=1` step, then Game of Life from the share and from the card
   (`# verdict: audio off`: run_verdict's own 1-silence rule is off, the judge below replaces it). `smb_check.py`
   (`smb_ref = "stream"`) reads `k` and `min_kibs` from `$GAME_LIBRARY/refs/smb_stream/lrwii.json`:
-  1. **Link gate.** The rate is 16 KiB over the median `p50_ms` of the 16 KB 1-in-flight benchmark rounds. Below
-     `min_kibs` (450) the run is NO-RESULTS "link too slow", never CHECK: a slow boot is the Wi-Fi, not the share code.
-     The runner runs it once more (PASS-RERUN if the rerun passes, "link too slow twice" if not).
-     Why the p50 and not the rounds' `kibs=`: on the fast LRWii boot (`.runs/smbt_ref2_lr1`) the 16 KB rounds' `kibs` is
-     363-543 (it counts the gaps between requests) while the p50 is 26-32 ms (500-630 KiB/s); the slow boots read
-     131-160 ms (100-125 KiB/s; `smbt_ref3_lr1`, `smbt_s1_lr1`). 450 sits in that gap.
+  1. **Link gate.** The rate is 16 KiB over the median time of every 16 KB 1-in-flight benchmark request (the
+     `smbbench_ms:` lines, 233-552 requests a boot; before 2026-12-12 the median of the two rounds' `p50_ms`, which one
+     slow round could move: `tt1212_193226` 49 and 32 ms). Below `min_kibs` (380) the run is NO-RESULTS "link too
+     slow", never CHECK: a slow boot is the Wi-Fi, not the share code. Why 380: the rate did not predict the silences in
+     any run (10 gated LRWii boots at 500-592 KiB/s gave +0 to +6, 571 KiB/s both +6 and +0; `tt1212_193226` at 380
+     gave +0), and no boot in them was slow, so the floor is what the stream needs: Game of Life reads 150 sectors/s (2x,
+     125 sectors per 50 vblanks in vsig's `cdn`), 344.5 KiB/s, plus 10% for the gate's own sampling. The slow LRWii boots
+     (100-125 KiB/s; `smbt_ref3_lr1`, `smbt_s1_lr1`) stay below it. Why not the rounds' `kibs=`: it counts the gaps
+     between requests (363-543 on a fast boot, `.runs/smbt_ref2_lr1`). A link-too-slow run is run once more
+     (PASS-RERUN if the rerun passes, "link too slow twice" if not).
   2. **Rule.** Each share game (a game with `smbbench:` lines is the gate, never a pair) has at most `k` (2) more audible
      silences (`silence: total=`, `scripts/audio_silence.py`) than the card game of the same rom. No silence line or no
      XA on either side is NO-RESULTS. A FAIL runs the test once more (`rerun_on_fail`): FAIL only if the rerun is over
      `k` too.
   3. **Reported, never judged** (in the reason and in `RUN/smb_stream.json`): the silences of 100 ms and more on each
      side, and the share game's traced replies (`smbtr:`) of 100 ms and more.
-  4. **Where k comes from** (`smb_check.py ref stream lrwii RUN...`, the file keeps every pair and its provenance): share
-     minus card on the LRWii over 10 runs of `smb_gol.txt` (debug light DOL md5 e48e8534, develop c7677542, 2026-12-12,
-     `.claude/worktrees/smb-spread/.runs/sp_lr1..10`): 1, 0, 0, 1, 0, 0, 19, 1, 0, 0; the 19 (`sp_lr7`) came with 169 of
-     171 traced replies at 100 ms or more, every reply slow as in a slow-link boot, the case the gate now takes out.
-     devwii gave 3 and 0 (`sp_dw1/2`); card silences were 0 in all 12 runs. k = 2 is one above the most of the other 9.
+  4. **Where k comes from** (`smb_check.py ref stream lrwii RUN...`, the file keeps every pair, the link per run and
+     the provenance; the earlier file is `lrwii.2026-12-12-k2-450.json` beside it): share minus card on the LRWii over
+     20 runs. 10 of `smb_gol.txt` (debug light DOL md5 e48e8534, develop c7677542, `.claude/worktrees/smb-spread/.runs/
+     sp_lr1..10`, no link rate): 1, 0, 0, 1, 0, 0, 19, 1, 0, 0. 10 of `smb_stream.txt` (DOL abd07074, try/smb-tests-fix,
+     `.claude/worktrees/smb-tests-fix/.runs/sf_st_lr01..10`): 0, 2, 0, 6, 2, 0, 1, 2, 1, 0. Two of 20 are over 2: `sp_lr7`
+     (19; 143 of 171 traced replies >= 300 ms) and `sf_st_lr04` (6, at a 571 KiB/s gate; 25 replies >= 300 ms, max 951
+     ms, and the share game played 76 XA sectors to the card's 81). The silences follow the stream's own reply tail
+     (replies >= 300 ms: 0-14 in the runs with +0..+2), not the boot's median, so the gate cannot take such runs out;
+     `rerun_on_fail` does (a FAIL needs two in a row). devwii: `sp_dw1/2` +3, +0; `sf_st_dw1/2` +0, +0 at 492 and 470
+     KiB/s. Card silences were 0 in all 24 runs. k stays 2.
   5. **CTR** (`smb_stream_ctr`, `ctr_smb_sd.txt`, no gate): share minus card 4 (`sp_ctr1`, 5 vs 1) and 5 (`sp_ctr2`, 6 vs
      1) on the same clean DOL, over k: reported. `smb_gol` (devwii) stays reported as before.
-- **Measured S5** on the LRWii (debug light DOL md5 71137de1, 2026-12-12): `.runs/tt1212_193226_smb_stream` NO-RESULTS,
-  link 395 KiB/s (the two 16 KB rounds' p50 49 and 32 ms: a boot that sped up during the benchmark; the stream itself
-  had 0 extra silences and 34 of 487 replies >= 100 ms); `tt1212_193646_smb_stream` PASS, 592 KiB/s, +0 (judged after
-  the run: its waiting runner was stopped, the queue job ran to the end); `tt1212_193712_smb_stream` PASS through
-  `wsx.sh test area smb --only smb_stream`, 592 KiB/s, +1, 38 of 487 replies >= 100 ms; in the whole-area run
-  (`.runs/test_area_smb_1212_194304`) `tt1212_194304_smb_stream` PASS, 524 KiB/s, +0, and `smb_stream_ctr` share 2 vs
-  card 1 (+1, verdict OK). Open: whether 450 is too high a floor; a boot between 300 and 450 KiB/s carried the stream
-  once (one run is no reason to move it).
+- **Measured S5** on the LRWii (debug light DOL md5 71137de1, 2026-12-12): `.runs/tt1212_193226_smb_stream` (link 395
+  KiB/s under the old two-p50 rule, 380 with every request: PASS under the new floor, +0), `tt1212_193646` 592 +0,
+  `tt1212_193712` 592 +1, `tt1212_194304` 524 +0 (with `smb_stream_ctr` share 2 vs card 1). With the new gate (DOL
+  abd07074): `sf_st_lr01..10` 516/500/500/571/551/571/592/551/571/551 KiB/s, +0/+2/+0/+6/+2/+0/+1/+2/+1/+0: PASS except
+  `sf_st_lr04` (FAIL alone; the runner would run it again).
 
 **S6 later.** S6 `smb_sweep` (`smb_bios_a/b/c` with each share line paired to an `sd:` line: per pair `#expect` loaded
 and `same_cd`) plugs in as a manifest entry in area `smb`; it needs only `same_cd` per pair (a list of pairs would extend
