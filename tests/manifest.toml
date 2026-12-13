@@ -100,7 +100,7 @@ platform = "host"
 cmd = "bash tests/run_all.sh"
 note = "every host test (C/C++ suites, achievements under ASan in WSL, Python unittests)"
 timeout_s = 600
-skips_allowed = ["^cheats: the chtdb parse \\(no CHTDB\\)", "^pointer_art's Wii Menu half", "^cover_pack_test\\.test_resize_without_pillow"]
+skips_allowed = []  # CHTDB and the Wii Menu cursor.ash are installed through ~/wii-tools.env and $GAME_LIBRARY: a skip is a missing install
 
 [[test]]
 id = "smoke_chain"
@@ -206,4 +206,4 @@ platform = "host"
 cmd = "sh tests/menu_engine/run.sh cheats"
 note = "the cheat engine and .cht parser on their fixtures (and the whole chtdb when CHTDB is set)"
 timeout_s = 300
-skips_allowed = ["^cheats: the chtdb parse \\(no CHTDB\\)"]
+skips_allowed = []

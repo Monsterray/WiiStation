@@ -299,15 +299,13 @@ class CoverPackTest(unittest.TestCase):
         src = (FIX / "psxcovers" / "covers" / "default" / "SCUS-94900.jpg").read_bytes()
         self.assertEqual((self.pack / "box" / "SCUS94900.jpg").read_bytes(), src)
 
-    # ---- Pillow (skipped when it is not installed)
+    # ---- Pillow (the "without" case hides Pillow, so it runs whether or not it is installed)
     def test_resize_without_pillow_is_a_clear_error(self):
-        try:
-            import PIL  # noqa: F401
-            self.skipTest("Pillow is installed")
-        except ImportError:
-            pass
+        import unittest.mock
+        hidden = {k: None for k in ("PIL", "PIL.Image")}  # None in sys.modules makes the import raise ImportError
         e = io.StringIO()
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(e):
+        with unittest.mock.patch.dict(sys.modules, hidden), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(e):
             code = cp.main(["--psxcovers", str(FIX / "psxcovers"), "--resize", "64", "--out", str(self.out)])
         self.assertEqual(code, 2)
         self.assertIn("Pillow", e.getvalue())
