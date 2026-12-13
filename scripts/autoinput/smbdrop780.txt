@@ -1,0 +1,5 @@
+# smb_reconnect (scripts/chains/smb_reconnect.txt): debug builds shut the share's socket down at the first vblank from 780
+# on with a request in flight (at most 120 vblanks later, then anyway). Game of Life streams its disc at 2.5 sectors a vblank
+# from vblank 700 to 850 (Dolphin and a fast Wii link; a slow link 1 a vblank to 1050): 780 is in the middle of it, about
+# sector 200 of 1061. The device must connect again and the game go on with the same bytes.
+smbdrop 780

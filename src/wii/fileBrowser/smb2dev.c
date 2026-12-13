@@ -1530,17 +1530,21 @@ int smb2dev_mount_bench(const char *dir)
 	return errors ? -EIO : 0;
 }
 
-void smb2dev_drop(unsigned vblank)
+int smb2dev_drop(unsigned vblank, unsigned now, int force)
 {
 	s32 fd = -1, ret = -1;
+	int pend = pending;   /* a heuristic read (cache_lock not taken): only when the drop goes */
 
+	if (!pend && !force)
+		return 0;   /* nothing in flight: wait for a vblank with a request out (S3 tests the in-flight failure) */
 	LWP_MutexLock(lock);
 	if (ctx)
 		fd = smb2_get_fd(ctx);
 	if (fd >= 0)
 		ret = net_shutdown(fd, SHUT_RDWR);
 	LWP_MutexUnlock(lock);
-	bench_say("smbdrop: vblank=%u fd=%d ret=%d\n", vblank, (int)fd, (int)ret);
+	bench_say("smbdrop: vblank=%u at=%u pending=%d fd=%d ret=%d\n", vblank, now, pend, (int)fd, (int)ret);
+	return 1;
 }
 
 /* deps/libsmb2/lib/compat.c: the slow polls of the synchronous calls (mount, stat, open, listing) */

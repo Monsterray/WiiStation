@@ -529,10 +529,14 @@ hashes in UploadScreen, OpenGX texel checks). The pattern to grep for is a loop 
     stay open on the share), and each round and pattern calls `ws_alive()`: 48 s of benchmark,
     the rounds and a slow load had passed the agent's 60 s hang watchdog on the LRWii
     (.runs/smbt_ref2_lr2, "no hbc_agent_alive() for 60 s").
-  - Input-script line `smbdrop <vblank>`: at that vblank the share's socket is shut down
-    (`smb2dev_drop`, `net_shutdown`), once; perf.log `smbdrop: vblank= fd= ret=`. The device must
-    reconnect (`smb: ... reconnects=1 last_error="..."`). Test S3 smb_reconnect, input script
-    `scripts/autoinput/smbdrop900.txt` (it goes on the card through the chain line).
+  - Input-script line `smbdrop <vblank>`: from that vblank on, at the first vblank with a share
+    request pending (at most 120 vblanks later, then anyway), the share's socket is shut down
+    (`smb2dev_drop`, `net_shutdown`), once; perf.log `smbdrop: vblank=<armed> at=<vblank it went>
+    pending=<requests out> fd= ret=`. The device must reconnect (`smb: ... reconnects=1
+    last_error="..."`). Test S3 smb_reconnect, input script `scripts/autoinput/smbdrop780.txt` (it
+    goes on the card through the chain line; vblank 780 is mid-stream in Game of Life). Before
+    2026-12-12 the drop was at 900, while the game read nothing (sector count 307 from 850 to 1050),
+    and the line had no `at=`/`pending=`.
   - Dolphin reaches the share with `SMB_FROM=shared` (dolphin_run.sh / `wsx.sh --env`): the login
     of the user's own Dolphin card's settings.ini, taken unread. A Wii uses its own settings.ini's.
   - **Never `--fast` with a share game in Dolphin.** Unthrottled, guest time runs 30x or more ahead

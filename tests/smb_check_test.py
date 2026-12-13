@@ -44,12 +44,12 @@ def vsig(rows):
     return struct.pack(">2I", 0x56534732, len(rows)) + b"".join(struct.pack(">7I", *r) for r in rows)
 
 
-def cd_rows(n=100, per=2, skew=0, poke=None):
-    """n vblanks reading `per` sectors each from vblank skew on: (ram, cycle, pc, cd, cdn, 0, 0); poke = a sector count
-    whose hash is wrong"""
+def cd_rows(n=100, per=2, skew=0, poke=None, stop=None):
+    """n vblanks reading `per` sectors each from vblank skew on (to vblank stop): (ram, cycle, pc, cd, cdn, 0, 0); poke = a
+    sector count whose hash is wrong"""
     rows, h, cdn = [], 0, 0
     for v in range(n):
-        if v >= skew:
+        if v >= skew and (stop is None or v < stop):
             for _ in range(per):
                 cdn += 1
                 h = (h * 16777619 + cdn) & 0xFFFFFFFF
@@ -91,6 +91,50 @@ class SameCd(unittest.TestCase):
         t = dict(id="t", chain="smb_reconnect.txt", same_cd=[1, 2])
         self.assertEqual(tt.judge(t, run(a=cd_rows(), b=cd_rows()))[0], "PASS")
         self.assertEqual(tt.judge(t, run(a=cd_rows(), b=cd_rows(poke=10)))[0], "FAIL")
+
+    def test_s1_share_game_must_read_enough_of_the_card_game(self):
+        chain = CHAIN.replace("100", "300")
+        st, why = sc.same_cd(run(a=cd_rows(n=300, stop=100), b=cd_rows(n=300), chain=chain), 1, 2)   # 200 of 600: 33%
+        self.assertEqual(st, "NO-RESULTS")
+        self.assertIn("the share game 1 read 200 sectors, the card game 2 600 (33%); at least 40%", why)
+        st, why = sc.same_cd(run(a=cd_rows(n=300, stop=125), b=cd_rows(n=300), chain=chain), 1, 2)   # 250 of 600: 42%
+        self.assertIsNone(st, why)
+        self.assertIn("share read 250 of the card's 600 sectors", why)
+
+
+RECON = "CHAIN\n100\nsmb:/%s\nSome Game.cue\n100\nsmb:/%s\nSome Game.cue\n" % (SHARE, SHARE)
+
+
+def drop_run(a, b, line="smbdrop: vblank=28 at=30 pending=1 fd=1 ret=0"):
+    """an S3 run: game 1 (a) has the smbdrop line, game 2 (b) has none"""
+    return run(line + "\n" + end(1) + end(2), a=a, b=b, chain=RECON)
+
+
+class SameCdAfterDrop(unittest.TestCase):
+    """S3: the bytes compared must include those the dropped game got after the drop (the reconnect's)."""
+
+    def test_reads_after_the_drop_pass(self):
+        st, why = sc.same_cd(drop_run(cd_rows(), cd_rows()), 1, 2)
+        self.assertIsNone(st, why)
+        self.assertIn("70 of them after the drop at vblank 30 (sector 60)", why)
+
+    def test_no_reads_after_the_drop_fails(self):
+        st, why = sc.same_cd(drop_run(cd_rows(stop=30), cd_rows()), 1, 2)   # every match is before the drop
+        self.assertEqual(st, "FAIL")
+        self.assertIn("after the drop at vblank 30 (sector 60) game 1 read 0 more sectors, game 2 (no drop) 140", why)
+
+    def test_all_matches_before_the_drop_do_not_pass(self):
+        # the dropped game reads on, the other game stops: nothing after the drop to compare
+        st, why = sc.same_cd(drop_run(cd_rows(), cd_rows(stop=30)), 1, 2)
+        self.assertEqual(st, "NO-RESULTS")
+        self.assertIn("only 0 sector counts in common after the drop", why)
+        st, why = sc.same_cd(drop_run(cd_rows(), cd_rows(), "smbdrop: vblank=90 at=90 pending=0 fd=1 ret=0"), 1, 2)
+        self.assertEqual(st, "NO-RESULTS")   # a drop too late: 10 counts after it
+
+    def test_older_line_without_at_uses_vblank(self):
+        st, why = sc.same_cd(drop_run(cd_rows(), cd_rows(), "smbdrop: vblank=40 fd=1 ret=0"), 1, 2)
+        self.assertIsNone(st, why)
+        self.assertIn("60 of them after the drop at vblank 40 (sector 80)", why)
 
 
 def bench_lines(data, start, reqs, req, crc=None, size=None, fail=0):
@@ -182,12 +226,14 @@ STREAM_CHAIN = ("CHAIN\n# verdict: audio off\n60 B=1 SmbBench=1\nsmb:/%s\nSome G
                 "2400 B=1\nsd:/wiistation/isos/Some Game\nSome Game.cue\n" % (SHARE, SHARE))
 
 
-def stream_run(share, card=0, p50=28, xa=500, long_share=None, slow=0, bench=True):
-    """an S5 run: game 1 the SmbBench gate (16 KB 1-in-flight p50 `p50` ms, twice), game 2 the share with `share`
-    silences (long_share of them 100-249 ms, the rest 20-49) and `slow` of 10 traced replies at 150 ms, game 3 the card"""
+def stream_run(share, card=0, p50=28, xa=500, long_share=None, slow=0, bench=True, samples=()):
+    """an S5 run: game 1 the SmbBench gate (16 KB 1-in-flight p50 `p50` ms, twice; `samples`: per round, the request
+    times of its "smbbench_ms:" line), game 2 the share with `share` silences (long_share of them 100-249 ms, the rest
+    20-49) and `slow` of 10 traced replies at 150 ms, game 3 the card"""
     ls = share if long_share is None else long_share
-    g1 = ("smbbench: round=%d depth=1 req=16384 n=50 fail=0 kibs=400 p50_ms=%d p90_ms=1 max_ms=1 start=0 reqs=1 bytes=1 crc=0\n"
-          % (1, p50) + "smbbench: round=2 depth=1 req=16384 n=50 fail=0 kibs=400 p50_ms=%d p90_ms=1 start=0\n" % p50) if bench else ""
+    g1 = "".join("smbbench_ms: round=%d depth=1 req=16384 %s\n" % (i + 1, ",".join(map(str, ms))) for i, ms in enumerate(samples))
+    g1 += ("smbbench: round=%d depth=1 req=16384 n=50 fail=0 kibs=400 p50_ms=%d p90_ms=1 max_ms=1 start=0 reqs=1 bytes=1 crc=0\n"
+           % (1, p50) + "smbbench: round=2 depth=1 req=16384 n=50 fail=0 kibs=400 p50_ms=%d p90_ms=1 start=0\n" % p50) if bench else ""
     tr = "".join("smbtr: #%d +0ms sec=0 len=16384 far pend=0 lat=%dms ev=-\n" % (i, 150 if i < slow else 30) for i in range(10))
     blk = lambda n, s, l: ("--- perf\nxa: sectors=%d\nsilence: min_ms=20 total=%d guest=%d host=0 guest_hist=%d/0/%d/0/0 "
                            "host_hist=0/0/0/0/0\n=== chain %d/3 end vblanks=2400 set=B=1 at=x rom=Some Game.cue ===\n"
@@ -210,7 +256,7 @@ class Stream(unittest.TestCase):
         sc.library = self.old
 
     def test_reference_keeps_k_floor_and_values(self):
-        self.assertEqual((self.ref["k"], self.ref["min_kibs"], self.ref["extra_per_run"]), (2, 450, [1, 0, 0, 19]))
+        self.assertEqual((self.ref["k"], self.ref["min_kibs"], self.ref["extra_per_run"]), (2, 380, [1, 0, 0, 19]))
         self.assertEqual(self.ref["stats"]["extra"]["max"], 19)
         self.assertEqual(self.ref["provenance"]["wii"], "lrwii")
 
@@ -234,6 +280,13 @@ class Stream(unittest.TestCase):
         Path(path).write_text(json.dumps(dict(self.ref, k=0, min_kibs=600)))
         self.assertEqual(sc.judge_ref("stream", "lrwii", stream_run(1, p50=20), self.lib)[0], "FAIL")
         self.assertEqual(sc.judge_ref("stream", "lrwii", stream_run(0, p50=28), self.lib)[0], "NO-RESULTS")   # 571 < 600
+
+    def test_link_rate_is_the_median_of_every_request(self):
+        # rounds of 10 requests at 49 ms and 30 at 28 ms: every request's median is 28 ms (571 KiB/s); the median of the two
+        # rounds' p50s would be 38.5 ms (415 KiB/s)
+        r = stream_run(0, p50=40, samples=([49] * 10, [28] * 30))
+        self.assertEqual(sc.link_rate(r), (571, 28))
+        self.assertEqual(sc.link_rate(stream_run(0, p50=40)), (400, 40))   # no smbbench_ms lines: the rounds' p50s
 
     def test_slow_link_missing_gate_or_audio_is_no_results(self):
         st, why = sc.judge_ref("stream", "lrwii", stream_run(9, p50=140), self.lib)
