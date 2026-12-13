@@ -187,6 +187,9 @@ Next version (in develop, not released yet):
 * Co-Op players 5 to 8 light two or three Wii Remote LEDs (P5 = 1+4, P6 = 2+4,
   P7 = 3+4, P8 = 1+2+3).
 * The dev Playground pages are built when first opened (66 KB less memory).
+* Settings, Audio: Output Stereo | Mono. Mono plays the left and right channels mixed
+  on both speakers, on the CPU and the DSP sound driver alike, at the same speed and
+  pitch (settings.ini key SoundOutput; the change starts at the next game).
 
 Ver 6.0.0 (2026-11-09), the first GitHub release. What changed for players, how to upgrade and the known
 issues: Docs/guide/RELEASE_NOTES_6.0.0.md (https://github.com/Monsterray/WiiStation/releases).

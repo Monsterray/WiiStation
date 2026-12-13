@@ -190,6 +190,8 @@ static const SetRow AUD_ROWS[] =
 	                             SEG_FLAG_ACT("SoundRateControl", setAct<SA_SYNC_RATE>, litSyncRate) } },
 	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE_THEN("Interpolation", applyInterpolation) } },
 	{ eng::ROW_CHOICE, NULL, { SEG_SET("SoundDriver", SOUND_HW_ACCEL_ON /* DSP */), SEG_SET("SoundDriver", SOUND_HW_ACCEL_OFF /* CPU */) } },
+	/* Output Stereo | Mono (2026-12-13): the 6th row, which Regular density holds (Docs/plans/MENU_PLAN.md, Audio tab) */
+	{ eng::ROW_CHOICE, NULL, { SEG_SET("SoundOutput", SOUND_OUTPUT_STEREO), SEG_SET("SoundOutput", SOUND_OUTPUT_MONO) } },
 };
 
 /* Memcard Type is two small cycles, one per card, each after its card number (the engine's Row::prefix). */

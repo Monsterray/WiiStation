@@ -26,6 +26,7 @@
  */
 
 #include "out.h"
+#include "downmix.h"
 #include "ratectl.h"
 #include "resample.h"
 #include "../../core/psxcommon.h"
@@ -40,7 +41,6 @@
 
 char audioEnabled;          /* the "Audio" setting; also read by the menu */
 unsigned int aesndAttenuation = 3;   /* see aesnd_set_volume() */
-int iDisStereo = 0;
 
 /* Each buffer MUST be a whole number of DSP_STREAMBUFFER_SIZE (1152) bytes. AESND's
  * stream mode copies an application buffer into the DSP in 1152-byte chunks and zero-fills
@@ -60,6 +60,18 @@ int iDisStereo = 0;
 #define CUBE_BUFFERS      8
 #define CUBE_BUSY_BUFFERS 5                         /* keep roughly this much queued */
 typedef char cube_buf_is_whole_chunks[(CUBE_BUF_BYTES % DSP_STREAMBUFFER_SIZE) == 0 && (CUBE_BUF_BYTES % 32) == 0 ? 1 : -1];
+
+/* Mono (SoundOutput = Mono, latched in iDisStereo when the driver opens): the voice is
+ * VOICE_MONO16 and the ring holds one 16-bit sample per frame, the downmix of each stereo
+ * frame (downmix.h). A buffer keeps its 1152 FRAMES, so it is half the bytes (2304, two
+ * whole DSP chunks, still a multiple of 32) and the queue depth, the throttle and the rate
+ * control's target stay the same in milliseconds. Before 2026-12-13 the format line read
+ * iDisStereo, nothing set it, and the feed always wrote stereo: had anything set it, the DSP
+ * would have read each stereo frame as two mono ones, at half speed. */
+#define CUBE_MONO_BUF_BYTES (CUBE_BUF_FRAMES * 2)
+typedef char cube_mono_buf_is_whole_chunks[(CUBE_MONO_BUF_BYTES % DSP_STREAMBUFFER_SIZE) == 0 && (CUBE_MONO_BUF_BYTES % 32) == 0 ? 1 : -1];
+static int frame_bytes = 4;                         /* 4 stereo, 2 mono: set by cube_init */
+static int buf_bytes = CUBE_BUF_BYTES;              /* CUBE_BUF_FRAMES * frame_bytes */
 
 /* One AESND request is a 2 ms DSP frame: 96 output frames at 48000 Hz. */
 #define CUBE_DSP_FRAME_OUT 96
@@ -119,7 +131,7 @@ static void cube_callback(AESNDPB *pb, u32 state)
     }
 
     if (filled != played) {
-        AESND_SetVoiceBuffer(pb, ring[played % CUBE_BUFFERS], CUBE_BUF_BYTES);
+        AESND_SetVoiceBuffer(pb, ring[played % CUBE_BUFFERS], buf_bytes);
         played++;
 #ifdef PERF_PROF
         perf_silence(1, g_perf.out_dry_cur / 48);   /* a dry run ends: 48 output frames a millisecond */
@@ -158,13 +170,15 @@ static int cube_init(void)
     filled = played = 0;
     fill_used = 0;
     primed = 0;
+    frame_bytes = iDisStereo ? 2 : 4;
+    buf_bytes = CUBE_BUF_FRAMES * frame_bytes;
     ratectl_init(&rate, CUBE_TARGET_FRAMES, RATECTL_CUBE);
 
     voice = AESND_AllocateVoice(cube_callback);
     if (voice == NULL)
         return -1;
 
-    AESND_SetVoiceFormat(voice, iDisStereo ? VOICE_MONO16 : VOICE_STEREO16);
+    AESND_SetVoiceFormat(voice, iDisStereo ? VOICE_MONO16 : VOICE_STEREO16);   /* the ring's format: see CUBE_MONO_BUF_BYTES */
     voice_rate = resample_active() ? WII_SPU_FREQ : PS_SPU_FREQ;
     AESND_SetVoiceFrequency(voice, voice_rate);    /* cube_feed follows the resampler mode and nudges this */
     aesnd_set_volume();
@@ -231,25 +245,30 @@ static int cube_feed(void *data, int bytes)
         }
 
         dst   = ring[filled % CUBE_BUFFERS];
-        space = CUBE_BUF_BYTES - fill_used;
-        chunk = bytes < space ? bytes : space;
+        space = (buf_bytes - fill_used) / frame_bytes;   /* in frames: the input is stereo, the ring may be mono */
+        chunk = bytes / 4 < space ? bytes / 4 : space;
+        if (chunk == 0)
+            break;                                       /* a partial frame: the mixer never sends one */
 
 #if PERF_PROF_GATE
         perf_drv_u32((unsigned)(filled % CUBE_BUFFERS));   /* VSG5 "drv": which buffer and offset the chunk goes to */
         perf_drv_u32((unsigned)fill_used);
 #endif
-        memcpy(dst + fill_used, src, chunk);
+        if (frame_bytes == 2)
+            downmix_frames((short *)(dst + fill_used), (const short *)src, chunk);
+        else
+            memcpy(dst + fill_used, src, chunk * 4);
 #if PERF_PROF_GATE
-        perf_drv_bytes(dst + fill_used, chunk); /* VSG5 "drv": the bytes as stored (read back from the buffer, so a bug in the copy shows) */
+        perf_drv_bytes(dst + fill_used, chunk * frame_bytes); /* VSG5 "drv": the bytes as stored (read back from the buffer, so a bug in the copy shows) */
         stall_t0 = 0;                           /* a chunk went in: the next full ring starts a new 3 s wait */
 #endif
-        fill_used += chunk;
-        src       += chunk;
-        bytes     -= chunk;
+        fill_used += chunk * frame_bytes;
+        src       += chunk * 4;
+        bytes     -= chunk * 4;
 
-        if (fill_used == CUBE_BUF_BYTES) {
+        if (fill_used == buf_bytes) {
             /* The DSP fetches this by DMA and never sees the cache. */
-            DCFlushRange(dst, CUBE_BUF_BYTES);
+            DCFlushRange(dst, buf_bytes);
             fill_used = 0;
             filled++;       /* publish only after the flush */
         }
@@ -272,7 +291,7 @@ static int cube_feed(void *data, int bytes)
      * path does not run at all; the converter keeps its nominal ratio and the voice the frequency cube_init gave it.
      * Coverage then shows these lines as not run (cov_gate), instead of running them with a pinned 0 ppm. */
     {
-        int queued = (int)cube_queued() * CUBE_BUF_FRAMES + fill_used / 4;
+        int queued = (int)cube_queued() * CUBE_BUF_FRAMES + fill_used / frame_bytes;
         const int resampling = resample_active();
         /* dt in 44.1 kHz frames, the controller's unit (as sdl.c): the interpolating modes fed
          * 48 kHz frames, which would run the loop's time constants about 9% fast. */

@@ -42,6 +42,15 @@ enum soundHwAccel
 	SOUND_HW_ACCEL_ON
 };
 
+/* SoundOutput: Stereo, or Mono = (L + R) / 2 on both speakers (src/plugins/dfsound/downmix.h,
+ * applied in both output drivers' feed). Read when a game starts, with the driver. */
+extern char soundOutput;
+enum soundOutput
+{
+	SOUND_OUTPUT_STEREO=0,
+	SOUND_OUTPUT_MONO
+};
+
 /* dfsound's legacy tempo pull-back (DF_SPUasync): when the output driver runs low, generate
  * extra audio so it never starves. Keeps sound continuous when the core is slower than real
  * time, at the price of the SPU consuming CD-XA faster than the drive delivers it. Off by

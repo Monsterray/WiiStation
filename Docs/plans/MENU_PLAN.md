@@ -202,7 +202,8 @@ The Achievements-off page has no title: the message, and one centered button to 
 **Settings tabs** (agreed): **Video** (Advanced; Screen Mode 4:3 | 16:9 | Force 16:9, Display Interlaced + 240p, Frame Rate cycle + NTSC (was Force NTSC), Filters Off | Near | Bilinear + Trap, Show FPS; Regular, 6 rows, option B chosen 2026-11-04 on `sheet_6_video_options.png`: Deflicker moves to Advanced Graphics beside Deflicker Level, Frame Skip to Advanced > GPU; no setting removed),
 **Input** (the tab keeps the name Input, Monty 2026-11-04; Configure Input + Configure Buttons; PSX Pad Type Digital | Analog | Stick Pad (was Stick D-pad), Rumble, Light Gun, Auto Load Slot, Save
 Configs (was Save Button Configs)), **Saves** (memory cards and save states only: Memcard Autosave, Save Memcards To,
-Memcard Type, Save States Device), **Audio** (Advanced; Enable, Sync, Interpolation, Sound Driver),
+Memcard Type, Save States Device), **Audio** (Advanced; Enable, Sync, Interpolation, Sound Driver; Output Stereo | Mono added 2026-12-13 as the
+6th row, Regular density's limit),
 **System** (was General: Advanced, Achievements, Memory; Select BIOS, Boot Through BIOS + Execute BIOS,
 Save / Load Settings, Language).
 

@@ -20,6 +20,7 @@
 #include <string.h>
 #include <SDL/SDL.h>
 #include "out.h"
+#include "downmix.h"
 #include "../../core/coredebug.h"
 #include "../../wii/DEBUG.h"
 #include "../../core/psxcommon.h"
@@ -263,6 +264,7 @@ static int sdl_busy(void) {
 
 static int sdl_feed(void *pSound, int lBytes) {
     const short *p = (const short *)pSound;
+    const int mono = iDisStereo;            /* out.h; the device stays stereo (opened once per session) */
     int wp;
 #if PERF_PROF_GATE
     unsigned long long stall_t0 = 0;
@@ -290,8 +292,14 @@ static int sdl_feed(void *pSound, int lBytes) {
 #if PERF_PROF_GATE
         perf_drv_u32((unsigned)wp);         /* VSG5 "drv": where in the ring the frame goes (a ring-index bug moves it) */
 #endif
-        pSndBuffer[wp]     = p[0];
-        pSndBuffer[wp + 1] = p[1];
+        if (mono) {                         /* Mono output: both channels carry the downmix */
+            short m = downmix_sample(p[0], p[1]);
+            pSndBuffer[wp]     = m;
+            pSndBuffer[wp + 1] = m;
+        } else {
+            pSndBuffer[wp]     = p[0];
+            pSndBuffer[wp + 1] = p[1];
+        }
 #if PERF_PROF_GATE
         perf_drv_bytes(&pSndBuffer[wp], 4); /* VSG5 "drv": the frame as stored (read back from the ring, so a bug in the store shows) */
         stall_t0 = 0;                       /* a frame went in: the next full ring starts a new 3 s wait */

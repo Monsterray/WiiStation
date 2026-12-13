@@ -2,7 +2,7 @@
 
 `scripts/chains/` holds the chain files that `wsx.sh chain`, `wii_lab.py` and `wii_run.py` run: one file, one or more
 games in one boot, each with its own settings and input script (format: `.claude/skills/wiistation-diagnostics/references/measuring.md`; every script reads chain files through `scripts/chainfile.py`, which follows WiiStation's own parser).
-This page sorts the 277 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
+This page sorts the 278 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
 in docs and scripts, use counts in `baselines/bench.sqlite`, every game checked against the library).
 
 Nothing here is to be deleted: the investigation records are kept as the exact setup behind a past result. New chains go into the matching table; `tests/chains_doc_test.py` checks that every file in `scripts/chains` has one row.
@@ -132,7 +132,7 @@ with `scripts/autoinput/ctr_vs4.txt`, `ctr_a1.txt` and `ctr_vs4_rep.txt`) came b
 | `spyro_determinism` | 4 | Spyro to vblank 600 four times in one boot: twice with the CD read-ahead thread, twice |  |
 | `usb_read` | 1 | USB storage still mounts and reads with the USB pad reader started before the usb: mount |  |
 
-## Area tests cited by a doc (104)
+## Area tests cited by a doc (105)
 
 Tests for one area (achievements, bit 15, GX quality, CD, formats, PBP, light gun, Tiger Temple, ...). The doc named in the
 last column holds the result; keep the chain so that result can be reproduced.
@@ -220,6 +220,7 @@ last column holds the result; keep the chain so that result can be reproduced.
 | `lc_miss_profile` | 15 | Where Broadway misses the data cache: five games, each with an hprof cycle, L1D-miss and L2D-miss profile (`hprofevent`); hprof build, bench Wii only (Dolphin counts neither miss event) | Docs/reference/LOCKED_CACHE.md, measuring.md |
 | `limiter_debt_ab` | 2 | The frame limiter's debt bound: 12.5 ms (0) against 125 ms (1), same boot. Spyro's attract | SETTINGS.md |
 | `missing_track` | 2 | A cue whose FILE is missing must fail the load with a message naming the file; the next game, a good one, must still load and run. | scripts/run_verdict.py |
+| `mono_ab` | 4 | Mono output (`SoundOutput=1`) against stereo, DSP and CPU driver, one boot: the pace must not move (speed 1.00x, no extra silences). Hardware (real time, rate control on). | Docs/reference/SOUND_SYSTEM.md 4.3 |
 | `newgames_boot` | 12 | boot test of the games added 2026-10-21: 40 s each, no input (formats: cue, multi-track cue, ccd+sub) | Docs/testing/TEST_REGIMEN.md |
 | `pbp_frogger_cbn` | 1 | PBP study: Frogger CBN, idle 90 s, against the CUE (is the CD-DA delay a compressed-image thing?) | Docs/plans/PARKED_BUGS.md |
 | `pbp_frogger_chd` | 1 | PBP study: Frogger CHD, idle 90 s, against the CUE (is the CD-DA delay a compressed-image thing?) | Docs/plans/PARKED_BUGS.md |
