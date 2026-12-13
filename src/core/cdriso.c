@@ -38,9 +38,11 @@
 
 #include <ogc/lwp.h>
 #include <ogc/mutex.h>
+#include <ogc/machine/processor.h>   /* _CPU_ISR_Disable: the read-ahead's tag handoff */
 
 #include <sys/time.h>
 #include <unistd.h>
+#include <fcntl.h>     /* open: the read-ahead's own descriptor */
 
 #include "../wii/DEBUG.h"
 #include "../wii/perf_prof.h"
@@ -67,6 +69,20 @@ static bool subChanRaw = FALSE;
 static bool multifile = FALSE;
 
 static unsigned char cdbuffer[CD_FRAMESIZE_RAW];
+/* The sector ISOgetBuffer hands out: cdbuffer, or the read-ahead ring's copy of it (pf_raw_take), which then
+ * is not copied to cdbuffer first. Set by cdread_normal on a ring hit; cd_secp_own puts it back to cdbuffer. */
+static const unsigned char *cd_secp = cdbuffer;
+
+/* The sector ISOgetBuffer hands out, into cdbuffer if it is in the ring: before anything may move the ring's
+ * window away from it (another position taken, the ring freed). The old code kept the last sector there, and a
+ * failed read or a CDDA read through cdHandle left it alone; cdrom.c may still hand it out (Irq1Pending). */
+static void cd_secp_own(void)
+{
+	if (cd_secp != cdbuffer) {
+		memcpy(cdbuffer, cd_secp, CD_FRAMESIZE_RAW);
+		cd_secp = cdbuffer;
+	}
+}
 static unsigned char subbuffer[SUB_FRAMESIZE];
 /* The .sub's read cache (sub_cache.c). Its 48 KB window buffer is in MEM2 and exists only
  * while a .sub is open: most games have none. */
@@ -366,22 +382,32 @@ static void cdimg_seek_advance(FILE *f, off_t pos, int nread)
  * exactly the moments that are already expensive (level loads, FMV, XA music), so the
  * stall lands on top of the work.
  *
- * With CdPrefetch on, a second thread owns a second FILE* on the same image and keeps a
- * ring of the PF_SLOTS sectors after the emulator's last read filled. The emulator's read
- * becomes a memcpy from the ring when the sector is there, and the thread is kicked after
- * every read so it stays ahead. It runs at a HIGHER priority than the emulator thread
+ * With CdPrefetch on, a second thread owns a second handle on the same image and keeps a
+ * ring of the file after the emulator's last read filled. The emulator's read is served
+ * from the ring when the sector is there, and the thread is kicked when the emulator moves
+ * on so it stays ahead. It runs at a HIGHER priority than the emulator thread
  * (PF_PRIO, above the default 64): the frame limiter busy-waits, so a lower-priority
  * thread would never run; a higher-priority one preempts just long enough to issue the
  * read, then blocks in the driver's I/O wait and gives the CPU back. libfat serialises
  * the two handles with its partition mutex and newlib's FILE locking keeps the streams
  * apart, so no lock of our own is needed. Single producer, single consumer, one core:
- * each slot carries its byte position as a tag, set to -1 while the thread writes it and
- * checked again after the emulator copies it out, so a slot overwritten mid-copy is
- * simply treated as a miss.
+ * each slot carries its position as a tag, set to -1 while the thread writes it (a miss
+ * for the emulator).
  *
  * Dolphin backs the SD card with a host file, so its reads never stall; this thread can
- * only be judged on hardware (perf.log `cd:` line: pf_hit/pf_miss/pf_reads). Off by
- * default until that has been done.
+ * only be judged on hardware (perf.log `cd:` line: pf_hit/pf_miss/pf_reads). On by default
+ * since 2026-10-01 (SETTINGS.md, CdPrefetch).
+ *
+ * Raw images (2026-12-13): the ring holds PF_CHUNKS chunks of the file, each pf_raw_chunk()
+ * bytes at a chunk-aligned file offset, which the thread read()s on a file descriptor of its
+ * own straight into the ring; a sector is handed out where it lies (pf_raw_take, cd_secp,
+ * ISOgetBuffer). Before, each sector went card -> libfat's cache page (libdvm dvm_cache.c
+ * memcpy) -> the stdio buffer (fread's memcpy) -> its slot -> cdbuffer (pf_take's memcpy):
+ * three CPU copies, 84% of the CD path's L1D misses in the bench Wii's miss profile (Spyro,
+ * 2026-12-12). Now no stdio copy and no slot copy; and libdvm reads a whole cache page
+ * (64 card sectors, 32 KiB-aligned on the card) into a 32-byte-aligned buffer directly, so
+ * where the image's clusters lie on such a boundary the card's data reaches the game with no
+ * CPU copy before cdrom.c's. The miss path is unchanged (stdio on cdHandle).
  *
  * Decode-ahead for compressed images (.pbp, .cbn, .chd) is the same thread, ring and
  * handoff with a block (PBP: 16 sectors, CBN: 1, CHD: one hunk) in each slot and the block
@@ -393,7 +419,6 @@ static void cdimg_seek_advance(FILE *f, off_t pos, int nread)
  * it touches -- its own FILE*, z_stream and chd_file (none of them is thread-safe) -- and
  * only reads compr_img's index. If it never gets the CPU, every block is a miss and the
  * emulator decodes it itself, as before. */
-#define PF_SLOTS 32
 #define PF_PRIO  66
 #define PF_MAX_SLOTS 64
 #define DA_PRIO  48
@@ -409,11 +434,25 @@ static int da_slots(unsigned int blockbytes)
 		return n;
 	return 4 * blockbytes <= 512 * 1024 ? 4 : 2;
 }
-static volatile long pf_tag[PF_MAX_SLOTS];   /* per slot: its position (bytes, or block number), -1 = empty/being written */
+#define PF_CHUNK_MIN (32 * 1024)   /* libdvm's cache page (64 sectors of 512 B): a read of a whole page skips the cache */
+#define PF_CHUNKS 4                /* raw ring: the chunk of the last sector taken, the next one, and two more ahead */
+/* Raw ring chunk: one libdvm page, or the CdBuffer size when that is bigger (fewer, longer card reads;
+ * a USB read costs about 3 ms whatever its size, fact storage-usb.ios58.raw-read-sweep). */
+static int pf_raw_chunk(void)
+{
+	size_t n = cd_stdio_buffer_bytes();
+	return n > PF_CHUNK_MIN ? (int)n : PF_CHUNK_MIN;
+}
+static volatile long pf_tag[PF_MAX_SLOTS];   /* per slot: its position (bytes: a chunk's start, or block number), -1 = empty/being written */
+static volatile int pf_len[PF_MAX_SLOTS];    /* raw ring: bytes the chunk holds (less than a chunk at the end of the file) */
 static unsigned char *pf_data;               /* pf_nslots slots of pf_slotbytes, MEM2 */
 static int pf_nslots, pf_slotbytes;
-static int (*pf_fetch)(long pos, unsigned char *dst);   /* fills one slot; runs on the thread */
-static FILE *pf_handle;
+static int pf_raw;                           /* raw image: slots are file chunks (pf_raw_take); else decoded blocks (pf_take) */
+static int pf_chunk_shift;                   /* raw: log2(pf_slotbytes) */
+static unsigned char pf_bounce[CD_FRAMESIZE_RAW + SUB_FRAMESIZE];   /* raw: a sector that runs past the ring's end */
+static int (*pf_fetch)(long pos, unsigned char *dst);   /* fills one slot, returns its bytes (0 = failed); runs on the thread */
+static FILE *pf_handle;                      /* decode-ahead's own stream */
+static int pf_fd = -1;                       /* read-ahead's own file descriptor: no stdio buffer between the card and the ring */
 static lwp_t pf_thread = LWP_THREAD_NULL;
 static sem_t pf_sem = LWP_SEM_NULL;
 static volatile int pf_active, pf_quit;
@@ -457,18 +496,28 @@ static void pf_mem_print(void)
 #define PF_MEM(k) ((void)0)
 #endif
 
+/* Read-ahead: the chunk at pos (a multiple of the chunk size), straight into its slot. Returns the bytes read:
+ * a whole chunk, less at the end of the file, 0 past it or on an error. */
 static int pf_read_at(long pos, unsigned char *dst)
 {
-	if (pos != pf_filepos && fseek(pf_handle, pos, SEEK_SET)) {
+	int got = 0;
+	if (pos != pf_filepos && lseek(pf_fd, (off_t)pos, SEEK_SET) != (off_t)pos) {
 		pf_filepos = -1;
 		return 0;
 	}
-	if (fread(dst, 1, pf_secbytes, pf_handle) != (size_t)pf_secbytes) {
-		pf_filepos = -1;
-		return 0;
+	while (got < pf_slotbytes) {
+		ssize_t n = read(pf_fd, dst + got, pf_slotbytes - got);
+		if (n <= 0) {
+			if (n < 0) {
+				pf_filepos = -1;
+				return 0;
+			}
+			break;                      /* the end of the file */
+		}
+		got += (int)n;
 	}
-	pf_filepos = pos + pf_secbytes;
-	return 1;
+	pf_filepos = pos + got;
+	return got;
 }
 
 #define DA_CBUF_BYTES (CD_FRAMESIZE_RAW * 16 + 100)   /* = sizeof compr_img->buff_compressed */
@@ -536,6 +585,11 @@ static void pf_free(void)
 		fclose(pf_handle);          /* its stdio buffer is released with the others in ISOclose */
 		pf_handle = NULL;
 	}
+	if (pf_fd >= 0) {
+		close(pf_fd);
+		pf_fd = -1;
+	}
+	cd_secp_own();                  /* it may point into the ring (the thread is joined) */
 	if (pf_data) {
 		_mem2_free(pf_data);
 		pf_data = NULL;
@@ -570,24 +624,45 @@ static void *pf_main(void *arg)
 		LWP_SemWait(pf_sem);
 		if (pf_quit)
 			break;
-		next = pf_want;
+		next = -1;
 		while (!pf_quit) {
-			long want = pf_want;
+			long want, lo, hi, at;
 			unsigned long i;
-			if (next < want)
-				next = want;                                            /* the emulator jumped ahead: follow it */
-			if (next - want >= (long)(pf_nslots - 1) * pf_secbytes)
-				break;                                                  /* far enough ahead; sleep until kicked */
-			i = (unsigned long)(next / pf_secbytes) & (pf_nslots - 1);
-			if (pf_tag[i] != next) {
+			int n, refill;
+			u32 level;
+			/* The units (chunks, or blocks) to hold, lo..hi, one per slot. Raw: from the chunk of the sector
+			 * the emulator took last (want is the position after it), which is never refilled while it may
+			 * be in use (pf_raw_take); lo + 1 holds the rest of a sector that crosses into it. Blocks: the
+			 * nslots - 1 after the one taken (pf_take copies it out). Read pf_want, pick the unit and clear
+			 * its tag with interrupts off: pf_raw_take checks and publishes the same way. */
+			_CPU_ISR_Disable(level);
+			want = pf_want;
+			if (pf_raw) {
+				lo = want - pf_secbytes;
+				lo = lo > 0 ? lo >> pf_chunk_shift : 0;
+				hi = lo + pf_nslots - 1;
+			} else {
+				lo = want;
+				hi = want + pf_nslots - 2;
+			}
+			if (next < lo)
+				next = lo;                                              /* the emulator jumped ahead: follow it */
+			i = (unsigned long)next & (pf_nslots - 1);
+			at = pf_raw ? next << pf_chunk_shift : next;
+			refill = next <= hi && pf_tag[i] != at;
+			if (refill)
 				pf_tag[i] = -1;
+			_CPU_ISR_Restore(level);
+			if (next > hi)
+				break;                                                  /* far enough ahead; sleep until kicked */
+			if (refill) {
 				PF_BUSY(1);
-				if (!pf_fetch(next, pf_data + i * pf_slotbytes)) {
-					PF_BUSY(0);
-					break;                                              /* end of image or error: wait for the next kick */
-				}
+				n = pf_fetch(at, pf_data + i * pf_slotbytes);
 				PF_BUSY(0);
-				pf_tag[i] = next;
+				if (n <= 0)
+					break;                                              /* end of image or error: wait for the next kick */
+				pf_len[i] = n;
+				pf_tag[i] = at;
 				PERF_INC(cd_pf_reads);
 #ifdef PERF_PROF
 				if (++pf_nfetch == 1)
@@ -596,7 +671,7 @@ static void *pf_main(void *arg)
 					PF_MEM(4);
 #endif
 			}
-			next += pf_secbytes;
+			next++;
 		}
 	}
 	return NULL;
@@ -691,6 +766,58 @@ static int pf_take(long pos, void *dest)
 	return 0;
 }
 
+/* Raw read-ahead: where the sector at pos (pf_secbytes long) is in the ring, or NULL (a miss: read it yourself;
+ * the thread is kicked after that read, pf_kick_late). keep = 1: the caller makes it cd_secp; 0: it copies it
+ * out at once (then cd_secp is copied into cdbuffer first, while the ring still holds it).
+ *
+ * The pointer is good until the next call. With interrupts off (no thread switch), the chunk tags are checked
+ * and on a hit the new position is published (pf_want); from then on the thread does not pick the chunk the
+ * sector starts in or the next one (pf_main's lo and lo + 1), and it picks a chunk and clears its tag with
+ * interrupts off too, so a refill it began before has its tag at -1 and shows as a miss here. A sector that
+ * runs from the ring's last slot into its first is put together in pf_bounce. The thread is kicked only when
+ * the sector starts in another chunk than the last: within one, its window (lo..hi) has not moved. */
+static const unsigned char *pf_raw_take(long pos, int keep)
+{
+	const long chunk = pf_slotbytes, c = pos >> pf_chunk_shift, off = pos & (chunk - 1);
+	const unsigned long i = (unsigned long)c & (pf_nslots - 1), j = (i + 1) & (pf_nslots - 1);
+	const long rest = off + pf_secbytes - chunk;   /* > 0: the bytes in the next chunk */
+	long prev_lo;
+	int hit;
+	u32 level;
+	if (!keep)
+		cd_secp_own();
+	_CPU_ISR_Disable(level);
+	prev_lo = pf_want > pf_secbytes ? (pf_want - pf_secbytes) >> pf_chunk_shift : 0;
+	hit = pf_tag[i] == pos - off
+		&& (rest <= 0 ? pf_len[i] >= off + pf_secbytes
+		              : pf_len[i] == chunk && pf_tag[j] == pos - off + chunk && pf_len[j] >= rest);
+	if (hit)
+		pf_want = pos + pf_secbytes;
+	_CPU_ISR_Restore(level);
+	if (hit) {
+		const unsigned char *p = pf_data + i * chunk + off;
+		if (rest > 0 && j != i + 1) {
+			memcpy(pf_bounce, p, chunk - off);
+			memcpy(pf_bounce + (chunk - off), pf_data, rest);   /* j == 0 */
+			p = pf_bounce;
+		}
+		PERF_INC(cd_pf_hit);
+		if (c != prev_lo)
+			LWP_SemPost(pf_sem);
+		return p;
+	}
+	cd_secp_own();                  /* still held: pf_want has not moved */
+	pf_want = pos + pf_secbytes;
+	PERF_INC(cd_pf_miss);
+#ifdef PERF_PROF
+	pf_missed = pf_busy ? 2 : 1;
+	if (pf_busy)
+		PERF_INC(cd_pf_bmiss);
+#endif
+	pf_late = 1;
+	return NULL;
+}
+
 static void pf_stop(void)
 {
 	if (!pf_active)
@@ -734,16 +861,29 @@ static void pf_start(const char *path, int secbytes, int slotbytes, int nslots, 
 	pf_nfetch = 0;
 #endif
 	PF_MEM(0);
+	pf_raw = fetch == pf_read_at;
 	pf_data = (unsigned char *)_mem2_memalign(32, nslots * slotbytes + extra);
-	pf_handle = fopen(path, "rb");
+	if (pf_raw)
+		pf_fd = open(path, O_RDONLY);   /* read(): straight from libfat into the ring, no stdio buffer */
+	else
+		pf_handle = fopen(path, "rb");
 	PF_MEM(1);
-	if (pf_data == NULL || pf_handle == NULL || nslots < 2) {
+	/* raw: a chunk is a power of two (pf_raw_take masks), at least a whole sector, and the ring has the
+	 * window pf_main and pf_raw_take need (the last sector's two chunks and one more) */
+	if (pf_data == NULL || (pf_raw ? pf_fd < 0 : pf_handle == NULL) || nslots < 2
+	    || (pf_raw && (nslots < 3 || (slotbytes & (slotbytes - 1)) || slotbytes < secbytes))) {
 		SysPrintf("cdriso: prefetch not started\n");
 		goto fail;
 	}
-	cd_attach_stdio_buffer(pf_handle);
-	for (i = 0; i < nslots; i++)
+	if (pf_handle)
+		cd_attach_stdio_buffer(pf_handle);
+	pf_chunk_shift = 0;
+	while ((1 << pf_chunk_shift) < slotbytes)
+		pf_chunk_shift++;
+	for (i = 0; i < nslots; i++) {
 		pf_tag[i] = -1;
+		pf_len[i] = 0;
+	}
 	pf_cbuf = pf_data + nslots * slotbytes;
 	pf_z.zalloc = pf_zalloc;        /* uncompress2_pcsx keeps them (pf_free's end clears them) */
 	pf_z.zfree = pf_zfree;
@@ -1835,8 +1975,17 @@ static int cdread_normal(FILE *f, unsigned int base, void *dest, int sector)
 	int ret;
 	off_t pos = cd_sector_offset(base, sector, CD_FRAMESIZE_RAW);
 	unsigned long long t0 = perf_now_us();
-	int prefetched = pf_active && f == cdHandle;   /* only started for an image under 2 GiB: pf_take's long is exact */
-	if ((prefetched && pf_take((long)pos, dest)) || cd_net_take(f, pos, dest, CD_FRAMESIZE_RAW)) {
+	int prefetched = pf_active && f == cdHandle;   /* only started for an image under 2 GiB: pf_raw_take's long is exact */
+	const unsigned char *p;
+	if (prefetched && (p = pf_raw_take((long)pos, dest == cdbuffer)) != NULL) {
+		if (dest == cdbuffer)
+			cd_secp = p;                /* ISOgetBuffer hands out the ring's copy: no memcpy */
+		else
+			memcpy(dest, p, CD_FRAMESIZE_RAW);   /* CDDA through cdHandle */
+		perf_cd_done(t0, CD_FRAMESIZE_RAW);
+		return CD_FRAMESIZE_RAW;
+	}
+	if (cd_net_take(f, pos, dest, CD_FRAMESIZE_RAW)) {
 		perf_cd_done(t0, CD_FRAMESIZE_RAW);
 		return CD_FRAMESIZE_RAW;
 	}
@@ -1869,8 +2018,15 @@ static int cdread_sub_mixed(FILE *f, unsigned int base, void *dest, int sector)
 	off_t pos = cd_sector_offset(base, sector, CD_FRAMESIZE_RAW + SUB_FRAMESIZE);
 	unsigned long long t0 = perf_now_us();
 
-	if ((pf_active && f == cdHandle && pf_take((long)pos, pf_mixed))
-	    || cd_net_take(f, pos, pf_mixed, CD_FRAMESIZE_RAW + SUB_FRAMESIZE)) {
+	const unsigned char *p;
+	if (pf_active && f == cdHandle && (p = pf_raw_take((long)pos, 0)) != NULL) {
+		pf_mixed_pos = pos;
+		memcpy(dest, p, CD_FRAMESIZE_RAW);
+		memcpy(pf_mixed + CD_FRAMESIZE_RAW, p + CD_FRAMESIZE_RAW, SUB_FRAMESIZE);   /* for cdread_sub_sub_mixed */
+		perf_cd_done(t0, CD_FRAMESIZE_RAW);
+		return CD_FRAMESIZE_RAW;
+	}
+	if (cd_net_take(f, pos, pf_mixed, CD_FRAMESIZE_RAW + SUB_FRAMESIZE)) {
 		pf_mixed_pos = pos;
 		memcpy(dest, pf_mixed, CD_FRAMESIZE_RAW);
 		perf_cd_done(t0, CD_FRAMESIZE_RAW);
@@ -2136,8 +2292,11 @@ static int cdread_2048(FILE *f, unsigned int base, void *dest, int sector)
 	off_t pos = cd_sector_offset(base, sector, 2048);
 	unsigned long long t0 = perf_now_us();
 
-	if ((pf_active && f == cdHandle && pf_take((long)pos, (char *)dest + 12 * 2))
-	    || cd_net_take(f, pos, (char *)dest + 12 * 2, 2048)) {
+	const unsigned char *p;
+	if (pf_active && f == cdHandle && (p = pf_raw_take((long)pos, 0)) != NULL) {
+		memcpy((char *)dest + 12 * 2, p, 2048);   /* after the header this function makes up */
+		ret = 2048;
+	} else if (cd_net_take(f, pos, (char *)dest + 12 * 2, 2048)) {
 		ret = 2048;
 	} else {
 		cdimg_seek(f, pos);
@@ -2165,7 +2324,7 @@ static unsigned char * CALLBACK ISOgetBuffer_chd(void) {
 #endif // USE_LIBCHDR
 
 static unsigned char * CALLBACK ISOgetBuffer(void) {
-	return cdbuffer + 12;
+	return (unsigned char *)cd_secp + 12;   /* nobody writes through it (cdrom.c copies it to cdr.Transfer) */
 }
 
 static void PrintTracks(void) {
@@ -2412,13 +2571,12 @@ static long CALLBACK ISOopen(void) {
 	if (big_image)
 		;
 	else if (cdimg_read_func == cdread_normal)
-		pf_start(cd_main_path, CD_FRAMESIZE_RAW, CD_FRAMESIZE_RAW, PF_SLOTS, pf_read_at);
+		pf_start(cd_main_path, CD_FRAMESIZE_RAW, pf_raw_chunk(), PF_CHUNKS, pf_read_at);
 	else if (cdimg_read_func == cdread_2048)
-		pf_start(cd_main_path, 2048, 2048, PF_SLOTS, pf_read_at);
+		pf_start(cd_main_path, 2048, pf_raw_chunk(), PF_CHUNKS, pf_read_at);
 	else if (cdimg_read_func == cdread_sub_mixed) {
 		pf_mixed_pos = -1;
-		pf_start(cd_main_path, CD_FRAMESIZE_RAW + SUB_FRAMESIZE, CD_FRAMESIZE_RAW + SUB_FRAMESIZE,
-			PF_SLOTS, pf_read_at);
+		pf_start(cd_main_path, CD_FRAMESIZE_RAW + SUB_FRAMESIZE, pf_raw_chunk(), PF_CHUNKS, pf_read_at);
 	}
 	else if (cdimg_read_func == cdread_compressed)
 		pf_start(cd_main_path, 1, CD_FRAMESIZE_RAW << compr_img->block_shift,
@@ -2482,6 +2640,7 @@ static long CALLBACK ISOclose(void) {
 	UnloadSBI();
 
 	memset(cdbuffer, 0, sizeof(cdbuffer));
+	cd_secp = cdbuffer;
 	CDR_getBuffer = ISOgetBuffer;
 
 	return 0;
@@ -2576,7 +2735,7 @@ static long CALLBACK ISOreadTrack(unsigned char *time) {
 	if (pregapOffset && sector >= pregapOffset)
 		sector -= 2 * 75;
 
-	ret = cdimg_read_func(cdHandle, 0, cdbuffer, sector);
+	ret = cdimg_read_func(cdHandle, 0, cdbuffer, sector);   /* cdread_normal may point cd_secp into the ring instead */
 	if (ret <= 0)
 		return 0;
 #ifdef PERF_PROF
