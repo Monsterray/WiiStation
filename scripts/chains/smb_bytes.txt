@@ -5,7 +5,7 @@ CHAIN
 # runs on other guest time by design (cdrom.c puts a read off while the share has not delivered it), so guest RAM, cycle
 # and pc are reported, not compared. Not an audio test (smb_gol is): the share/card silence rule is off here.
 # verdict: audio off
-# Debug DOL (PERF_PROF). Dolphin: wsx.sh chain NAME smb_bytes.txt --env SMB_FROM=shared. A Wii: wii_run.py (its own share).
+# Debug DOL (PERF_PROF). Dolphin: wsx.sh chain NAME smb_bytes.txt --env SMB_FROM=shared, real time (--fast trips the boot guard). A Wii: wii_run.py (its own share).
 #expect ^smbbench: round=2 depth=4 .* fail=0 kibs=
 1500 BiosDevice=1 BootThruBios=1 SmbBench=1
 smb:/Modding Systems/PSX/ROMs/Game of Life, The

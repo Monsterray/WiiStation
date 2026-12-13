@@ -70,3 +70,47 @@ builds (`build = "debug PRESET"`).
   (`scripts/test_tier.py overlay_box`). The other debug lines are not masked. An xfb dump whose size is not its header's
   is NO-RESULTS. `tests/test_tier_test.py` checks the draw calls are still those, and that a pixel just outside the box
   FAILs.
+- `same_cd = [A, B]`, `smb_crc = true`, `smb_ref = "mount" | "latency"`: the share fields, judged by
+  `scripts/smb_check.py` (next section).
+
+## SMB (area `smb`)
+
+The share tests need a debug (PERF_PROF) build: their evidence is debug-only perf.log lines (`smbbench:`, `smbmnt:`,
+`smbdrop:`, vsig). Probes and input lines: the skill's `references/measuring.md`, "SMB shares".
+
+| Test | Platform | Chain | Rule |
+|---|---|---|---|
+| S1 `smb_bytes`, `smb_bytes_hw` | Dolphin; lrwii | `smb_bytes.txt` | `same_cd [1, 2]` and `smb_crc` |
+| S2 `smb_mount_timing` | lrwii, devwii | `smb_mount.txt` | `#expect smbmnt: rounds=5 errors=0`; `smb_ref = "mount"` |
+| S3 `smb_reconnect`, `smb_reconnect_hw` | Dolphin; lrwii | `smb_reconnect.txt` | `#expect` one `smbdrop:`, `reconnects=1` with a `last_error`, never 2 or more; `same_cd [1, 2]` |
+| S4 `smb_latency` | lrwii, devwii | `smb_bench.txt` | `smb_ref = "latency"` |
+
+- **Disc bytes, not guest state (`same_cd`).** A game from the share runs on other guest time by design: cdrom.c's
+  cdrNetDefer puts a drive read off while the share has not delivered the sector, so the same sector reaches the game at
+  another vblank and guest RAM, cycle and pc part from the card's run. What must not change is the stream of bytes: vsig's
+  `cd` is a running hash of every sector the game got (sector number and 2352 bytes) and `cdn` their count, and at every
+  count both games' records pass through the hash must be the same. Fewer than 50 such counts, or a record that ends
+  before the chain's vblanks for the game, is NO-RESULTS. Where ram/cycle/pc first part is printed, never judged.
+- **The raw bytes (`smb_crc`).** `SmbBench=1` reads the largest file of the game's share folder in three patterns; each
+  `smbbench: round=` line carries `start=`, `reqs=`, `req=` and `crc=` (the sum of crc32 of each reply, seeded with its
+  offset), which `smb_check.py crc` recomputes from the library copy (`$GAME_LIBRARY/games/<folder>/<file>`, same size).
+- **Timing against the Wii's own reference (`smb_ref`).** Mount and latency times depend on the Wi-Fi of each Wii, so each
+  Wii has its own reference in the game library, outside the repo: `$GAME_LIBRARY/refs/smb_mount/<wii>.json` and
+  `smb_latency/<wii>.json`. `smb_net_ref.txt` measures both five times in one boot; two boots per Wii, then
+  `smb_check.py ref mount WII RUN_A RUN_B` (and `latency`) write the file: every measurement, the median, min and max per
+  step, the rule, and where it came from (commit, DOL md5, date, Wii, runs). Mount: no round in error and each step's p90
+  (with 5 rounds, the slowest) at most 2x the reference median; latency: the p90 of 16 KB requests at 1 in flight at most
+  1.5x the median. A factor must be above the spread the reference itself shows (rule 3): where the reference's
+  max/median is above the factor, the test is `judge = "report"` and its note gives the spread.
+- **Dolphin runs in real time, never `--fast`.** Unthrottled guest time runs 30x or more ahead of the host's network while
+  the guest waits on a socket, and the 90 s boot guard fired during the share's mount (.runs/smbt_s1_d1, 2026-12-12).
+  Dolphin reaches the share with `--env SMB_FROM=shared` (the login of the user's own Dolphin card); a Wii uses its own.
+- **Measured** (debug light DOL md5 328a393e, 2026-12-12): S1 Dolphin `.runs/smbt_s1_d2` PASS, 447 common sector counts
+  (1061 sectors each), the benchmark's 211.9 MB equal to the library copy; S3 Dolphin `.runs/smbt_s3_d2` PASS
+  (`smbdrop: vblank=900 ret=0`, `reconnects=1`, 447 counts).
+
+**S5 and S6 later.** S5 `smb_stream` (lrwii only: a `SmbBench=1` step whose rate gates the rest, below 450 KiB/s
+NO-RESULTS "link too slow", then the `smb_gol` and `ctr_smb_sd` pairs with K = the measured lrwii spread of share minus card
+silences) and S6 `smb_sweep` (`smb_bios_a/b/c` with each share line paired to an `sd:` line: per pair `#expect` loaded
+and `same_cd`) plug in as manifest entries in area `smb`: S6 needs only `same_cd` per pair (a list of pairs would extend
+the field), S5 a rate gate in `smb_check.py` and a stored spread under `$GAME_LIBRARY/refs/` like the others.

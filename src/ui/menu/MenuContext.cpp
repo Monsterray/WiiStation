@@ -700,6 +700,16 @@ void MenuContext::Autoboot()
 		fileBrowser_waitForShare("smb:/");   /* a game on the share: the network thread mounts it after start-up */
 #ifdef PERF_PROF
 		if (AutobootSmbBench & 2) {   /* SmbBench=2: the mount rounds (connect, list, stat, open), test smb_mount_timing */
+			/* In a chain the last game is still loaded, its image open on the share, and the rounds need none open
+			 * ("smbmnt: skipped", games 2-5 of .runs/smbt_ref_dev1): close it as loadISO() would, which then has
+			 * nothing to close. Not after a BIOS shell run (executedBios): loadISO() closes again then. */
+			extern bool executedBios;   /* SettingsFrame.cpp */
+			if (hasLoadedISO && !executedBios) {
+				hb_phase("smb mount rounds: close the last game", "");
+				SysClose();
+				hasLoadedISO = FALSE;
+				perf_mem_closed();   /* "gameclose:", as loadISO() prints it */
+			}
 			int r = smb2dev_mount_bench(AutobootPath);
 			hb_phase("smb mount rounds", r ? "failed" : "done");
 		}

@@ -512,8 +512,34 @@ hashes in UploadScreen, OpenGX texel checks). The pattern to grep for is a loop 
   (5.7-6.7 s: data sent ahead of a jump is wasted and in the way), recv sizes (data never
   piles up), SO_RCVBUF, a wait before recv, a connection per file. Wi-Fi noise between runs
   in one boot is up to 5x: interleave A/B lines and repeat them (.runs/hw_pipe_ab*).
-- Correctness check: the same game from SD and from the share must end in the same
-  `state:` (Ape Escape 1200 vblanks: ram=c1f11dea).
+- Correctness check: the same game from SD and from the share must get the same disc bytes.
+  Since cdrNetDefer (src/core/cdrom.c) puts a drive read off while the share has not delivered
+  the sector, a share game runs on other guest time, so `state:` ram/cycle/pc may part from the
+  card's (the old "same `state:`" rule held only before it). The judged check is
+  `scripts/smb_check.py same-cd RUN A B`: vsig's `cd` hash (a running hash of every sector the
+  game got) at every sector count both games pass through, at least 50 counts (test S1 smb_bytes).
+- Share test probes (debug/PERF_PROF builds only; tests S1-S4, Docs/testing/TEST_TIERS.md "SMB"):
+  - Chain token `SmbBench=N` on a share line, a bit mask: 1 = the raw-read benchmark before the
+    game (`smbbench:` / `smbbench_ms:` lines; each pattern line has `crc=`, the sum of crc32 of
+    each reply seeded with its offset, which `smb_check.py crc` checks against the library copy),
+    2 = 5 mount rounds (`smbmnt: round=N connect_us= login_us= list_us= n= stat_n= stat_p50_us=
+    stat_p90_us= open_us= err=` per round, then `smbmnt: rounds=5 errors= <step>_p90_us=`; all in
+    us; with 5 rounds the "p90" is the slowest round). 3 = both.
+  - Input-script line `smbdrop <vblank>`: at that vblank the share's socket is shut down
+    (`smb2dev_drop`, `net_shutdown`), once; perf.log `smbdrop: vblank= fd= ret=`. The device must
+    reconnect (`smb: ... reconnects=1 last_error="..."`). Test S3 smb_reconnect, input script
+    `scripts/autoinput/smbdrop900.txt` (it goes on the card through the chain line).
+  - Dolphin reaches the share with `SMB_FROM=shared` (dolphin_run.sh / `wsx.sh --env`): the login
+    of the user's own Dolphin card's settings.ini, taken unread. A Wii uses its own settings.ini's.
+  - **Never `--fast` with a share game in Dolphin.** Unthrottled, guest time runs 30x or more ahead
+    of the host's network while the guest waits on a socket: the mount took 90 guest seconds in about 2.4
+    host seconds, the boot guard (src/wii/boot_guard.c, 90 s per start-up stage) fired, and its
+    exit to HBC ended in an STM hot reset that Dolphin ignores: the run hung to its limit with no
+    perf block (.runs/smbt_s1_d1, 2026-12-12; hb.log shows the `autoboot: open the folder` phase
+    reaching vi=3600). guest-time numbers (`smbmnt:`, `smbbench:`) are only meaningful on a Wii.
+  - References for S2/S4 live outside the repo: `$GAME_LIBRARY/refs/smb_mount/<wii>.json` and
+    `smb_latency/<wii>.json`, written by `smb_check.py ref KIND WII RUN...` from two
+    `smb_net_ref.txt` boots (each holds every measurement, median/min/max and where it came from).
 - Trap found: per-open malloc/free of the 128 KB windows made the second share game in a
   boot crash in Lightrec (fault site 6, map count 0). Not a use-after-free: the windows
   landed in the hole of the freed Lightrec state, the next game's 2.5 MB calloc failed with

@@ -2,7 +2,7 @@
 
 `scripts/chains/` holds the chain files that `wsx.sh chain`, `wii_lab.py` and `wii_run.py` run: one file, one or more
 games in one boot, each with its own settings and input script (format: `.claude/skills/wiistation-diagnostics/references/measuring.md`; every script reads chain files through `scripts/chainfile.py`, which follows WiiStation's own parser).
-This page sorts the 270 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
+This page sorts the 274 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
 in docs and scripts, use counts in `baselines/bench.sqlite`, every game checked against the library).
 
 Nothing here is to be deleted: the investigation records are kept as the exact setup behind a past result. New chains go into the matching table; `tests/chains_doc_test.py` checks that every file in `scripts/chains` has one row.
@@ -19,7 +19,7 @@ Nothing here is to be deleted: the investigation records are kept as the exact s
 - A chain whose TV pictures (`xfb <vblank>` lines) are to be judged carries a `# verdict: xfb_flat [--max-flat F] [--per-game K]` comment line: `run_verdict.py` then runs `scripts/xfb_flat.py` and says CHECK on a flat picture.
 - `python scripts/library_check.py` checks that every game a chain names is in the library.
 
-## Standing suites and regression checks (38)
+## Standing suites and regression checks (42)
 
 Run these when a change touches their area; the skill and AGENTS.md name most of them.
 
@@ -59,6 +59,10 @@ Run these when a change touches their area; the skill and AGENTS.md name most of
 | `replay_rest` | 3 | FF7, Ape Escape, Crash Bash recordings (from play.txt): main vs phase 2 replay A/B | Docs/plans/ACCURACY.md, Docs/research/ACHIEVEMENTS_NOTES.md, Docs/reference/BACKENDS.md +3 |
 | `boot_smoke` | 4 | Boot smoke test: The Game of Life, SpongeBob SuperSponge and Toy Story 2 (once "black") show a picture, and Chef's Luv Shack gets past PRESS START; per-game dump files. `bash tests/boot_smoke/run.sh`. | unattended-run.md, tests/boot_smoke/check.py |
 | `smoke` | 2 | Two short games: proves a chain boots its second game and powers off at the end. | CONTRIBUTING.md, measuring.md |
+| `smb_bytes` | 2 | S1 of tests/manifest.toml (`smb_bytes`, `smb_bytes_hw`): Game of Life from the share with the raw-read benchmark (`SmbBench=1`), then from the card, one boot, debug DOL. `scripts/smb_check.py same-cd` (the disc bytes the guest got: vsig's `cd` hash at every common sector count) and `crc` (the benchmark's sums against the library copy). Dolphin in real time, never `--fast` (the boot guard fires during the share's mount). Needs the game on the card. | tests/manifest.toml, Docs/testing/TEST_TIERS.md |
+| `smb_reconnect` | 2 | S3 of tests/manifest.toml: the same game from the share twice, one boot; game 1's input script (`autoinput/smbdrop900.txt`) shuts the share's socket at vblank 900 (`smbdrop`): one reconnect, a `last_error`, the disc bytes as in game 2. Dolphin in real time. | tests/manifest.toml, Docs/testing/TEST_TIERS.md |
+| `smb_mount` | 1 | S2 of tests/manifest.toml (`smb_mount_timing`): 5 mount rounds before the game (`SmbBench=2`, perf.log `smbmnt:`), judged against the Wii's stored reference (`$GAME_LIBRARY/refs/smb_mount/<wii>.json`). devwii or lrwii. | tests/manifest.toml, Docs/testing/TEST_TIERS.md |
+| `smb_net_ref` | 5 | The references of S2 and S4 on one Wii: mount rounds and the raw-read benchmark (`SmbBench=3`) five times in one boot; two boots per Wii, then `smb_check.py ref mount WII RUN_A RUN_B` and the same with `latency`. | tests/manifest.toml, Docs/testing/TEST_TIERS.md |
 | `spyro_speech` | 1 | Spyro through the level-intro speech (scripts/autoinput/spyro_speech.txt) to vblank 5400, rate | measuring.md, scripts/autoinput/spyro_mouth_trace.txt, scripts/autoinput/spyro_mouth_xfb.txt +2 |
 | `statecheck3` | 3 | statecheck in every game of a chain: PadTest DX three times, "statecheck 120 60" each. | test-roms.md |
 | `thread_check` | 8 | Thread leak check: eight games of 10 s, read-ahead on (2026-09-30). |  |
