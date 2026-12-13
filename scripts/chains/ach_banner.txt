@@ -1,5 +1,6 @@
 CHAIN
 # Official mode's two notices at a game's start: the game card, then the Hardcore warning as a black banner
+#record
 #   wii_lab.py ach_banner scripts/chains/ach_banner.txt --dol debug
 1200 sd:/wiistation/ach_banner_late.txt Achievements=3 AchievementSpectator=1 FPS=0
 sd:/wiistation/isos/Spyro the Dragon

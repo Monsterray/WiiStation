@@ -28,6 +28,12 @@
 #   note        why, in one line (printed in the plan)
 #   timeout_s   the limit for the whole test
 #   skips_allowed  regexes of SKIP reasons this test may print outside the release tier (release allows none)
+#   same_cd, smb_crc, smb_ref  the share judges (scripts/smb_check.py); smb_ref = "mount" | "latency" | "stream", against the
+#               Wii's stored reference in $GAME_LIBRARY/refs/smb_KIND/<wii>.json
+#   rerun_on_fail  true: a FAIL runs the test once more; FAIL only if the rerun fails too (both runs named in the result)
+#
+# A chain with a `#record` line is a run record (Docs/testing/CHAINS.md "Investigation records"), not a test: only a
+# judge = "report" test may name it.
 
 # Every tracked file maps to at least one area (tests/test_tier_test.py checks it): `test changed` makes a changed file that
 # maps to none INCOMPLETE. An area may say `untested = "why"`: its SKIP in `test changed` is allowed (outside release).
@@ -276,7 +282,30 @@ judge = "report"
 note = "S4: raw reads at 1 in flight, the 16 KB p90 against 1.5x the Wii's stored median (refs/smb_latency): reported, the references' max/median is over 1.5x (devwii 1.60, 42-85 ms; lrwii 1.67, 35-194 ms: its link ran at ~570 KiB/s in one boot, ~115 in the other; 2026-12-12); the histogram: smb_check.py latency RUN"
 timeout_s = 3600
 
-# S5 smb_stream (lrwii only) and S6 smb_sweep are not here yet: Docs/testing/TEST_TIERS.md "SMB" says how they plug in.
+[[test]]
+id = "smb_stream"
+area = ["smb", "audio"]
+tiers = ["area", "release"]
+platform = "lrwii"
+build = "debug light"
+chain = "smb_stream.txt"
+smb_ref = "stream"
+rerun_on_fail = true
+note = "S5: SmbBench gate (link < min_kibs 450 KiB/s: NO-RESULTS), then Game of Life share vs card: at most k = 2 more audible silences (refs/smb_stream/lrwii.json: 1,0,0,1,0,0,19,1,0,0 over 10 runs, 2026-12-12); a FAIL reruns once"
+timeout_s = 3600
+
+[[test]]
+id = "smb_stream_ctr"
+area = ["smb", "audio"]
+tiers = ["area", "release"]
+platform = "lrwii"
+build = "debug light"
+chain = "ctr_smb_sd.txt"
+judge = "report"
+note = "S5 CTR: the 14400-vblank movie from the share then the card; share minus card silences were 4 and 5 on a clean build (2026-12-12, sp_ctr1/2), over k = 2: reported, not judged"
+timeout_s = 3600
+
+# S6 smb_sweep is not here yet: Docs/testing/TEST_TIERS.md "SMB" says how it plugs in.
 
 # ---- area cheats ----
 

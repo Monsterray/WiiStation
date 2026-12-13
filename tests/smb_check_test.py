@@ -178,6 +178,107 @@ class Refs(unittest.TestCase):
         self.assertEqual(cl, "35-49 ms: 2, 190-229 ms: 1")
 
 
+STREAM_CHAIN = ("CHAIN\n# verdict: audio off\n60 B=1 SmbBench=1\nsmb:/%s\nSome Game.cue\n2400 B=1\nsmb:/%s\nSome Game.cue\n"
+                "2400 B=1\nsd:/wiistation/isos/Some Game\nSome Game.cue\n" % (SHARE, SHARE))
+
+
+def stream_run(share, card=0, p50=28, xa=500, long_share=None, slow=0, bench=True):
+    """an S5 run: game 1 the SmbBench gate (16 KB 1-in-flight p50 `p50` ms, twice), game 2 the share with `share`
+    silences (long_share of them 100-249 ms, the rest 20-49) and `slow` of 10 traced replies at 150 ms, game 3 the card"""
+    ls = share if long_share is None else long_share
+    g1 = ("smbbench: round=%d depth=1 req=16384 n=50 fail=0 kibs=400 p50_ms=%d p90_ms=1 max_ms=1 start=0 reqs=1 bytes=1 crc=0\n"
+          % (1, p50) + "smbbench: round=2 depth=1 req=16384 n=50 fail=0 kibs=400 p50_ms=%d p90_ms=1 start=0\n" % p50) if bench else ""
+    tr = "".join("smbtr: #%d +0ms sec=0 len=16384 far pend=0 lat=%dms ev=-\n" % (i, 150 if i < slow else 30) for i in range(10))
+    blk = lambda n, s, l: ("--- perf\nxa: sectors=%d\nsilence: min_ms=20 total=%d guest=%d host=0 guest_hist=%d/0/%d/0/0 "
+                           "host_hist=0/0/0/0/0\n=== chain %d/3 end vblanks=2400 set=B=1 at=x rom=Some Game.cue ===\n"
+                           % (xa, s, s, s - l, l, n))
+    log = (g1 + "--- perf\nxa: sectors=0\n=== chain 1/3 end vblanks=60 set=B=1,SmbBench=1 at=x rom=Some Game.cue ===\n"
+           + tr + blk(2, share, ls) + blk(3, card, 0))
+    return run(log, chain=STREAM_CHAIN)
+
+
+class Stream(unittest.TestCase):
+    """S5 smb_stream: the link gate, k extra silences from the stored reference, the >= 100 ms counts reported."""
+
+    def setUp(self):
+        self.lib = tmp()
+        _, self.ref = sc.make_ref("stream", "lrwii", [stream_run(x) for x in (1, 0, 0, 19)], self.lib)
+        self.old = sc.library
+        sc.library = lambda: self.lib
+
+    def tearDown(self):
+        sc.library = self.old
+
+    def test_reference_keeps_k_floor_and_values(self):
+        self.assertEqual((self.ref["k"], self.ref["min_kibs"], self.ref["extra_per_run"]), (2, 450, [1, 0, 0, 19]))
+        self.assertEqual(self.ref["stats"]["extra"]["max"], 19)
+        self.assertEqual(self.ref["provenance"]["wii"], "lrwii")
+
+    def test_within_k_passes_and_reports_long_silences(self):
+        r = stream_run(2, long_share=1, slow=3)
+        st, why = sc.judge_ref("stream", "lrwii", r, self.lib)
+        self.assertIsNone(st, why)
+        self.assertIn("link 571 KiB/s", why)
+        self.assertIn(">= 100 ms: share 1 card 0; share replies >= 100 ms: 3 of 10", why)
+        f = json.loads(Path(r, "smb_stream.json").read_text())
+        self.assertEqual((f["status"], f["kibs"], f["pairs"][0]["extra"], f["pairs"][0]["long_share"]), ("PASS", 571, 2, 1))
+
+    def test_planted_three_extra_fails(self):
+        st, why = sc.judge_ref("stream", "lrwii", stream_run(3, card=0), self.lib)
+        self.assertEqual(st, "FAIL")
+        self.assertIn("more than 2 extra", why)
+        self.assertIsNone(sc.judge_ref("stream", "lrwii", stream_run(5, card=3), self.lib)[0])   # +2 over a noisy card
+
+    def test_k_comes_from_the_reference(self):
+        path = sc.ref_path("stream", "lrwii", self.lib)
+        Path(path).write_text(json.dumps(dict(self.ref, k=0, min_kibs=600)))
+        self.assertEqual(sc.judge_ref("stream", "lrwii", stream_run(1, p50=20), self.lib)[0], "FAIL")
+        self.assertEqual(sc.judge_ref("stream", "lrwii", stream_run(0, p50=28), self.lib)[0], "NO-RESULTS")   # 571 < 600
+
+    def test_slow_link_missing_gate_or_audio_is_no_results(self):
+        st, why = sc.judge_ref("stream", "lrwii", stream_run(9, p50=140), self.lib)
+        self.assertEqual(st, "NO-RESULTS")
+        self.assertIn("link too slow: 114 KiB/s", why)
+        self.assertEqual(sc.judge_ref("stream", "lrwii", stream_run(0, bench=False), self.lib)[0], "NO-RESULTS")
+        self.assertEqual(sc.judge_ref("stream", "lrwii", stream_run(0, xa=0), self.lib)[0], "NO-RESULTS")
+        self.assertEqual(sc.judge_ref("stream", "devwii", stream_run(0), self.lib)[0], "NO-RESULTS")   # no devwii reference
+
+    def runner(self, runs):
+        """with_rerun over a fake run_wii that hands out these run folders in order, judged by the real judge"""
+        t = dict(id="smb_stream", platform="lrwii", chain="smb_stream.txt", smb_ref="stream", rerun_on_fail=True)
+        left, names = list(runs), []
+
+        def fake(t, out, dol, stamp, suffix=""):
+            names.append(suffix)
+            d = left.pop(0)
+            st, why = tt.judge(t, d)
+            return dict(status=st, reason=why, run=d)
+        return tt.with_rerun(fake, t, "out", "x.dol", "s"), names
+
+    def test_rerun_fail_twice_is_fail(self):
+        r, names = self.runner([stream_run(3), stream_run(4)])
+        self.assertEqual((r["status"], names), ("FAIL", ["", "_r2"]))
+        self.assertIn("failed twice", r["reason"])
+        self.assertEqual(len(r["runs"]), 2)
+
+    def test_rerun_fail_then_pass_is_pass_with_a_note(self):
+        a, b = stream_run(3), stream_run(1)
+        r, _ = self.runner([a, b])
+        self.assertEqual(r["status"], "PASS")
+        self.assertIn("rerun: passed on the second run", r["reason"])
+        self.assertIn(os.path.basename(a), r["reason"])
+        self.assertEqual(r["runs"], [a, b])
+
+    def test_slow_link_is_no_results_and_not_rerun(self):
+        r, names = self.runner([stream_run(9, p50=140)])
+        self.assertEqual((r["status"], names), ("NO-RESULTS", [""]))
+        self.assertIn("link too slow", r["reason"])
+
+    def test_pass_is_not_rerun(self):
+        r, names = self.runner([stream_run(0)])
+        self.assertEqual((r["status"], names), ("PASS", [""]))
+
+
 class Manifest(unittest.TestCase):
     def test_fields_are_checked(self):
         areas = {"smb": ["x"]}
@@ -190,6 +291,9 @@ class Manifest(unittest.TestCase):
             self.assertIn(want, text)
         self.assertEqual(tt.problems(areas, [dict(base, id="ok", platform=["lrwii", "devwii"], smb_ref="latency",
                                                   same_cd=[1, 2], smb_crc=True)]), [])
+        self.assertEqual(tt.problems(areas, [dict(base, id="s5", platform="lrwii", smb_ref="stream", rerun_on_fail=True)]), [])
+        self.assertIn("e: rerun_on_fail = true", "\n".join(tt.problems(areas, [dict(base, id="e", platform="lrwii",
+                                                                                  rerun_on_fail=2)])))
 
 
 if __name__ == "__main__":

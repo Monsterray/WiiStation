@@ -20,6 +20,8 @@ the bench queue), and judges each against its manifest entry on top of its run's
   --dol PATH     boot this DOL in every Dolphin and Wii test instead of building
 
 Per test: PASS | FAIL | NO-RESULTS | RAN (ran, nothing judged, or judge = "report") | SKIP (with its reason) | WII-LOST.
+A test with rerun_on_fail = true runs once more after a FAIL and fails only if the rerun fails too (both runs named).
+A chain with a `#record` line (a run record, not a test) is refused in any test but judge = "report".
 Writes .runs/test_<tier>_<stamp>/summary.txt and summary.json, plus one log per test and the DOLs it built.
 The tier: PASS (exit 0) when every test is PASS or an allowed SKIP; FAIL (exit 1) on any FAIL, NO-RESULTS or
 WII-LOST; INCOMPLETE (exit 5) otherwise (a RAN, a SKIP that is not allowed). 2 = usage or manifest error.
@@ -45,8 +47,9 @@ MANIFEST = os.path.join(REPO, 'tests', 'manifest.toml')
 PLATFORMS = ('host', 'dolphin', 'devwii', 'lrwii')
 TIERS = ('smoke', 'area', 'release')
 FIELDS = {'id', 'area', 'tiers', 'platform', 'build', 'cmd', 'chain', 'args', 'ab', 'expect', 'needs_probes', 'judge',
-          'note', 'timeout_s', 'skips_allowed', 'same_dumps', 'expect_a', 'xfb_mask', 'same_cd', 'smb_crc', 'smb_ref'}
-SMB_REFS = ('mount', 'latency')   # smb_ref kinds (scripts/smb_check.py): a stored reference per Wii
+          'note', 'timeout_s', 'skips_allowed', 'same_dumps', 'expect_a', 'xfb_mask', 'same_cd', 'smb_crc', 'smb_ref',
+          'rerun_on_fail'}
+SMB_REFS = ('mount', 'latency', 'stream')   # smb_ref kinds (scripts/smb_check.py): a stored reference per Wii
 AREA_FIELDS = {'paths', 'untested'}
 VERDICT_STATUS = {'OK': 'PASS', 'RAN': 'RAN', 'CHECK': 'FAIL', 'DIFFERS': 'FAIL', 'NO-RESULTS': 'NO-RESULTS',
                   'WII-LOST': 'WII-LOST'}
@@ -113,6 +116,11 @@ def problems(areas, tests, repo=REPO):
                 out.append('%s: cmd is for host and dolphin tests' % tid)
         if t.get('chain') and not os.path.isfile(os.path.join(repo, 'scripts', 'chains', t['chain'])):
             out.append('%s: no chain scripts/chains/%s' % (tid, t['chain']))
+        elif t.get('chain') and t.get('judge', 'verdict') != 'report' and is_record(os.path.join(repo, 'scripts', 'chains', t['chain'])):
+            out.append('%s: scripts/chains/%s is a run record (#record line), not a test: only judge = "report" may run it'
+                       % (tid, t['chain']))
+        if t.get('rerun_on_fail') is not None and t['rerun_on_fail'] is not True:
+            out.append('%s: rerun_on_fail = true (a FAIL runs the test once more)' % tid)
         if t.get('ab') is not None and (len(t['ab']) != 2 or not t.get('chain') or plats != ['dolphin']):
             out.append('%s: ab is two settings strings of a Dolphin chain test' % tid)
         sd = t.get('same_dumps')
@@ -144,6 +152,16 @@ def problems(areas, tests, repo=REPO):
         if not isinstance(t.get('timeout_s', 0), int) or t.get('timeout_s', 0) <= 0:
             out.append('%s: timeout_s must be a positive number of seconds' % tid)
     return out
+
+
+def is_record(path):
+    """A chain file with a `#record` line is the exact setup behind a past result (Docs/testing/CHAINS.md, "Investigation
+    records"), not a test: no judged test may run it."""
+    try:
+        with open(path, encoding='utf-8', errors='replace') as f:
+            return any(ln.strip() == '#record' for ln in f)
+    except OSError:
+        return False
 
 
 def glob_re(pat):
@@ -568,8 +586,22 @@ def run_host(t, out, tier):
     return dict(status='PASS', reason=('%d allowed skips' % len(skips)) if skips else '', log=log, skips=skips)
 
 
-def run_dolphin(t, out, dol, stamp):
-    name = 'tt%s_%s' % (stamp, t['id'].replace('@', '_'))
+def with_rerun(fn, t, *args):
+    """fn(t, *args) (run_dolphin or run_wii); with rerun_on_fail a FAIL runs the test once more (run name suffix _r2):
+    PASS on the rerun is a PASS that says so, FAIL again a FAIL, and anything else the rerun's status. Both runs are named
+    in the reason and in `runs`."""
+    r = fn(t, *args)
+    if r['status'] != 'FAIL' or not t.get('rerun_on_fail'):
+        return r
+    r2 = fn(t, *args, suffix='_r2')
+    first = 'run 1 FAIL [%s]: %s' % (os.path.basename(r.get('run') or '-'), r.get('reason', ''))
+    second = 'rerun %s [%s]: %s' % (r2['status'], os.path.basename(r2.get('run') or '-'), r2.get('reason', ''))
+    head = {'PASS': 'rerun: passed on the second run', 'FAIL': 'failed twice'}.get(r2['status'], 'rerun %s' % r2['status'])
+    return dict(r2, reason='%s; %s; %s' % (head, first, second), runs=[r.get('run'), r2.get('run')], rerun=True)
+
+
+def run_dolphin(t, out, dol, stamp, suffix=''):
+    name = 'tt%s_%s%s' % (stamp, t['id'].replace('@', '_'), suffix)
     log = os.path.join(out, t['id'] + '.log')
     run = os.path.join(REPO, '.runs', name)
     to = t.get('timeout_s', 900)
@@ -609,8 +641,8 @@ def run_dolphin(t, out, dol, stamp):
     return dict(status=st, reason=why, log=log, run=runs[1])
 
 
-def run_wii(t, out, dol, stamp):
-    name = 'tt%s_%s' % (stamp, t['id'].replace('@', '_'))
+def run_wii(t, out, dol, stamp, suffix=''):
+    name = 'tt%s_%s%s' % (stamp, t['id'].replace('@', '_'), suffix)
     log = os.path.join(out, t['id'] + '.log')
     run = os.path.join(REPO, '.runs', name)
     rc = sh([sys.executable, 'scripts/wii_run.py', name, 'scripts/chains/' + t['chain'], '--dol', dol, '--wii', t['platform']]
@@ -717,11 +749,11 @@ def main(argv=None):
     for t in need:
         if t['platform'] == 'dolphin' and t['id'] not in results:
             s = time.time()
-            done(t, run_dolphin(t, out, dols[t['build']][0], stamp), time.time() - s)
+            done(t, with_rerun(run_dolphin, t, out, dols[t['build']][0], stamp), time.time() - s)
     wt = [t for t in need if t['platform'] in wii and t['id'] not in results]
     if wt:
         with concurrent.futures.ThreadPoolExecutor(2) as ex:   # one job per Wii; the queue serialises each Wii
-            futs = {ex.submit(run_wii, t, out, dols[t['build']][0], stamp): (t, time.time()) for t in wt}
+            futs = {ex.submit(with_rerun, run_wii, t, out, dols[t['build']][0], stamp): (t, time.time()) for t in wt}
             for f in concurrent.futures.as_completed(futs):
                 t, s = futs[f]
                 done(t, f.result(), time.time() - s)

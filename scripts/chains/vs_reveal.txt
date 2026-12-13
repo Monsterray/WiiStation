@@ -1,5 +1,6 @@
 CHAIN
 # Vagrant Story title screen under OpenGX, traced (vs_reveal_trace.txt = the user movie + trace/dump lines)
+#record
 12380 sd:/wiistation/vs_reveal_trace.txt PadAutoAssign=1 ControllerType=0 PadType2=1 gpuPlugin=2
 sd:/wiistation/isos/Vagrant Story (USA)
 Vagrant Story (USA).cue

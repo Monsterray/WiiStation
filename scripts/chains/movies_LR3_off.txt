@@ -1,5 +1,6 @@
 CHAIN
 # integration movie runs for the living-room Wii (achievements off: lab_settings.ini leaves them at 0), games on its card
+#record
 35835 sd:/wiistation/crash3_long_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
 sd:/wiistation/isos/Crash Bandicoot 3 - Warped
 Crash Bandicoot 3 - Warped [U] [SCUS-94244].cue

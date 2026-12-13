@@ -1,5 +1,6 @@
 CHAIN
 # 2026-11-18 integration: every recorded movie, set B, achievements: Achievements=3 AchievementSpectator=1
+#record
 14160 sd:/wiistation/bomberman_party_edition_usa_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1 Achievements=3 AchievementSpectator=1
 sd:/wiistation/isos/Bomberman - Party Edition (USA)
 Bomberman - Party Edition (USA).cue

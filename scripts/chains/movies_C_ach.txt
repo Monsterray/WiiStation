@@ -1,5 +1,6 @@
 CHAIN
 # 2026-11-18 integration: every recorded movie, set C, achievements: Achievements=3 AchievementSpectator=1
+#record
 14161 sd:/wiistation/legacy_of_kain_soul_reaver_u_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1 Achievements=3 AchievementSpectator=1
 sd:/wiistation/isos/Legacy of Kain - Soul Reaver [U]
 Legacy of Kain - Soul Reaver [U] [SLUS-00708].cue

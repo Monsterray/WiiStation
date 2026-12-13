@@ -1,5 +1,6 @@
 CHAIN
 # Gex's FMV intro, 15 s, for frame-dump comparisons of the 24-bit present path.
+#record
 900
 sd:/wiistation/isos/Gex (USA)
 Gex (USA).cue

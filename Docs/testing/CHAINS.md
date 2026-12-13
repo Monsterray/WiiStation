@@ -2,7 +2,7 @@
 
 `scripts/chains/` holds the chain files that `wsx.sh chain`, `wii_lab.py` and `wii_run.py` run: one file, one or more
 games in one boot, each with its own settings and input script (format: `.claude/skills/wiistation-diagnostics/references/measuring.md`; every script reads chain files through `scripts/chainfile.py`, which follows WiiStation's own parser).
-This page sorts the 274 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
+This page sorts the 275 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
 in docs and scripts, use counts in `baselines/bench.sqlite`, every game checked against the library).
 
 Nothing here is to be deleted: the investigation records are kept as the exact setup behind a past result. New chains go into the matching table; `tests/chains_doc_test.py` checks that every file in `scripts/chains` has one row.
@@ -11,6 +11,8 @@ Nothing here is to be deleted: the investigation records are kept as the exact s
 
 - A chain on a release DOL is a boot check only: the release build has no PERF_PROF counters, so it cannot be judged by speed, silences or request counts. Measuring chains name a debug DOL.
 - Line 2 is a `#` comment that says what the chain is for, which build and which Wii (if not Dolphin).
+- A chain kept only as the setup of a past result gets a `#record` line (after that comment) and a row under
+  "Investigation records": a judged test in `tests/manifest.toml` may not name it.
 - A line is at most 254 characters (WiiStation reads it into 256 bytes). `wsx.sh chain` refuses a longer one, and
   WiiStation prints "chain: ERROR a line is longer than ..." and starts no chain.
 - A `State=` step counts its vblanks from the state's own, after the load: `State=x` with 500 runs 500 vblanks past the load.
@@ -19,7 +21,7 @@ Nothing here is to be deleted: the investigation records are kept as the exact s
 - A chain whose TV pictures (`xfb <vblank>` lines) are to be judged carries a `# verdict: xfb_flat [--max-flat F] [--per-game K]` comment line: `run_verdict.py` then runs `scripts/xfb_flat.py` and says CHECK on a flat picture.
 - `python scripts/library_check.py` checks that every game a chain names is in the library.
 
-## Standing suites and regression checks (42)
+## Standing suites and regression checks (43)
 
 Run these when a change touches their area; the skill and AGENTS.md name most of them.
 
@@ -61,6 +63,7 @@ Run these when a change touches their area; the skill and AGENTS.md name most of
 | `smoke` | 2 | Two short games: proves a chain boots its second game and powers off at the end. | CONTRIBUTING.md, measuring.md |
 | `smb_bytes` | 2 | S1 of tests/manifest.toml (`smb_bytes`, `smb_bytes_hw`): Game of Life from the share with the raw-read benchmark (`SmbBench=1`), then from the card, one boot, debug DOL. `scripts/smb_check.py same-cd` (the disc bytes the guest got: vsig's `cd` hash at every common sector count) and `crc` (the benchmark's sums against the library copy). Dolphin in real time, never `--fast` (the boot guard fires during the share's mount). Needs the game on the card. | tests/manifest.toml, Docs/testing/TEST_TIERS.md |
 | `smb_reconnect` | 2 | S3 of tests/manifest.toml: the same game from the share twice, one boot; game 1's input script (`autoinput/smbdrop900.txt`) shuts the share's socket at vblank 900 (`smbdrop`): one reconnect, a `last_error`, the disc bytes as in game 2. Dolphin in real time. | tests/manifest.toml, Docs/testing/TEST_TIERS.md |
+| `smb_stream` | 3 | S5 of tests/manifest.toml (LRWii): the raw-read benchmark (`SmbBench=1`, 60 vblanks) gates the boot, then Game of Life from the share and from the card. `scripts/smb_check.py` against `$GAME_LIBRARY/refs/smb_stream/lrwii.json`: link below its `min_kibs` (450) is NO-RESULTS "link too slow", else at most `k` (2) more audible silences on the share; a FAIL runs once more. `smb_check.py stream RUN` prints the pairs, the link and the >= 100 ms counts. Needs the game on the card. | tests/manifest.toml, Docs/testing/TEST_TIERS.md |
 | `smb_mount` | 1 | S2 of tests/manifest.toml (`smb_mount_timing`): 5 mount rounds before the game (`SmbBench=2`, perf.log `smbmnt:`), judged against the Wii's stored reference (`$GAME_LIBRARY/refs/smb_mount/<wii>.json`). devwii or lrwii. | tests/manifest.toml, Docs/testing/TEST_TIERS.md |
 | `smb_net_ref` | 5 | The references of S2 and S4 on one Wii: mount rounds and the raw-read benchmark (`SmbBench=3`) five times in one boot; two boots per Wii, then `smb_check.py ref mount WII RUN_A RUN_B` and the same with `latency`. | tests/manifest.toml, Docs/testing/TEST_TIERS.md |
 | `spyro_speech` | 1 | Spyro through the level-intro speech (scripts/autoinput/spyro_speech.txt) to vblank 5400, rate | measuring.md, scripts/autoinput/spyro_mouth_trace.txt, scripts/autoinput/spyro_mouth_xfb.txt +2 |
@@ -119,8 +122,8 @@ with `scripts/autoinput/ctr_vs4.txt`, `ctr_a1.txt` and `ctr_vs4_rep.txt`) came b
 | `smb_bios_c` | 5 | The same, set C: more disc formats. |  |
 | `smb_ccd` | 2 | CloneCD (.ccd/.img/.sub) from the share through the real BIOS: the .sub file's scattered small reads. |  |
 | `smb_gex2_release` | 1 | Gex 2 from the share, real BIOS, release DOL: a boot check only (a release DOL keeps no PERF_PROF counters). |  |
-| `smb_gol` | 2 | Game of Life (XA speech) from the share, then from the card, one boot, debug DOL: the share may have at most 1 more audible silence than the card. `scripts/audio_silence.py` judges it; `wii_run.py NAME CHAIN --smb-from <settings.ini>` prints it in the VERDICT line. Needs the game on the card (`--send-isos`). **Only meaningful on a Wii whose link carries the stream**: the game needs about 2x the CD rate, roughly 290-350 kB/s from the share. devwii's Wi-Fi reads 250-330 KiB/s (`.runs/smb_bench_dw*`), so every build fails the rule there (22-24 silences more than the card, whatever the code does); the LRWii reads 450-660 KiB/s (`.runs/smb_bench_lr*`) and is the Wii to judge on. Run the `SmbBench` chain (`smb_bench`) first and check the link is above that rate. |  |
-| `ctr_smb_sd` | 2 | Crash Team Racing, the 14400-vblank recorded movie, from the share and then from the card, one boot, debug DOL (PERF_PROF): the share may have at most 1 more audible silence than the card (`scripts/audio_silence.py`). The regression chain for the share's stream path: a long XA-and-data race with far jumps between XA stretches. perf.log `smbtr:`, `smbstall:` (what each put-off drive read waited on) and `silev:` (each silence) say why; `.runs/an.py`-style tables of them were how the cache refetch (`smb_cache.h`) and the window depth were found. Needs the game on the card (`isos/Crash Team Racing`) and the movie `crash_team_racing_play.txt`. Judge on the LRWii (`wii_lab.py ... --wii 192.168.8.243`), never devwii (its link is below the stream rate). Open: 34-57 silences after the cache fix (11-20), mostly host-output dry runs that no share stall lines up with. | |
+| `smb_gol` | 2 | Game of Life (XA speech) from the share, then from the card, one boot, debug DOL: the share may have at most 1 more audible silence than the card. `scripts/audio_silence.py` judges it; `wii_run.py NAME CHAIN --smb-from <settings.ini>` prints it in the VERDICT line. Needs the game on the card (`--send-isos`). **Only meaningful on a Wii whose link carries the stream**: the game needs about 2x the CD rate, roughly 290-350 kB/s from the share. devwii's Wi-Fi reads 250-330 KiB/s (`.runs/smb_bench_dw*`), so every build fails the rule there (22-24 silences more than the card, whatever the code does); the LRWii reads 450-660 KiB/s (`.runs/smb_bench_lr*`) and is the Wii to judge on. Run the `SmbBench` chain (`smb_bench`) first and check the link is above that rate. `smb_stream` (S5) does both in one boot and judges it. |  |
+| `ctr_smb_sd` | 2 | Crash Team Racing, the 14400-vblank recorded movie, from the share and then from the card, one boot, debug DOL (PERF_PROF): the share may have at most 1 more audible silence than the card (`scripts/audio_silence.py`); in `tests/manifest.toml` it is `smb_stream_ctr`, reported, not judged (share minus card 4 and 5 on 2026-12-12, above S5's k = 2). The regression chain for the share's stream path: a long XA-and-data race with far jumps between XA stretches. perf.log `smbtr:`, `smbstall:` (what each put-off drive read waited on) and `silev:` (each silence) say why; `.runs/an.py`-style tables of them were how the cache refetch (`smb_cache.h`) and the window depth were found. Needs the game on the card (`isos/Crash Team Racing`) and the movie `crash_team_racing_play.txt`. Judge on the LRWii (`wii_lab.py ... --wii 192.168.8.243`), never devwii (its link is below the stream rate). Open: 34-57 silences after the cache fix (11-20), mostly host-output dry runs that no share stall lines up with. | |
 | `smb_bench` | 1 | The share's raw-read benchmark (PERF_PROF build, chain token `SmbBench=1`, `smb2dev_bench`): 1x16 KB, 1x64 KB and 4x16 KB requests in flight over the largest file of the game folder, 8 s each, twice; perf.log `smbbench:` (KiB/s, p50/p90/max latency, histogram, socket-call cost) and `smbbench_ms:` (every request). Tells the link from the NAS from the stream pump. `wii_run.py NAME scripts/chains/smb_bench.txt`; on the LRWii through the queue with `wii_lab.py ... --wii 192.168.8.243`. | |
 | `smb_only` | 1 | SMB share only (libogc3 HAVE_POLL_H fix check). wii_lab.py --smb-from <settings.ini> |  |
 | `spyro600` | 1 | Spyro to vblank 600 (the title), read-ahead on: game 1 of thread_check.txt alone. |  |
@@ -129,7 +132,7 @@ with `scripts/autoinput/ctr_vs4.txt`, `ctr_a1.txt` and `ctr_vs4_rep.txt`) came b
 | `spyro_determinism` | 4 | Spyro to vblank 600 four times in one boot: twice with the CD read-ahead thread, twice |  |
 | `usb_read` | 1 | USB storage still mounts and reads with the USB pad reader started before the usb: mount |  |
 
-## Area tests cited by a doc (105)
+## Area tests cited by a doc (103)
 
 Tests for one area (achievements, bit 15, GX quality, CD, formats, PBP, light gun, Tiger Temple, ...). The doc named in the
 last column holds the result; keep the chain so that result can be reproduced.
@@ -214,8 +217,6 @@ last column holds the result; keep the chain so that result can be reproduced.
 | `gx_dol_spyro` | 3 | GX quality trials in Dolphin (Docs/guide/GX_QUALITY.md): the user's Spyro play, TV pictures at | Docs/guide/GX_QUALITY.md |
 | `gx_quality_ab` | 9 | GX picture trials on the bench Wii (Docs/guide/GX_QUALITY.md). Dolphin cannot show these: it ignores | Docs/guide/GX_QUALITY.md |
 | `io_ab` | 4 | Storage and state check (libogc3 move, 2026-10-11): the same game from SD and from the SMB | Docs/history/LIBOGC3_PLAN.md |
-| `lc34` | 5 | OLD RECORD: the mdec region (LockedCache bit 4) on and off; the region is gone, so both sides now run with the cache off. |  |
-| `lc_mdec_ab` | 2 | OLD RECORD: MDEC locked cache on the bench Wii, FF7 with LockedCache 0 and 4 (try/lc-step34); bit 4 names no region now, so off vs off. | Docs/reference/LOCKED_CACHE.md |
 | `limiter_debt_ab` | 2 | The frame limiter's debt bound: 12.5 ms (0) against 125 ms (1), same boot. Spyro's attract | SETTINGS.md |
 | `missing_track` | 2 | A cue whose FILE is missing must fail the load with a message naming the file; the next game, a good one, must still load and run. | scripts/run_verdict.py |
 | `newgames_boot` | 12 | boot test of the games added 2026-10-21: 40 s each, no input (formats: cue, multi-track cue, ccd+sub) | Docs/testing/TEST_REGIMEN.md |
@@ -242,9 +243,13 @@ last column holds the result; keep the chain so that result can be reproduced.
 | `tiger_temple_spots` | 1 | Tiger Temple: the sampling profiler over the two short slow spots only (Dolphin: instructions) | dolphin-pitfalls.md |
 | `tobal2_boot` | 1 | Tobal 2: 640x480i, must still render under OpenGX | Docs/plans/PARKED_BUGS.md |
 
-## Investigation records (75)
+## Investigation records (77)
 
 One-off runs from a finished investigation; no doc names them. Kept as the setup of the result, not for reuse.
+Every chain here carries a `#record` line (decision Q6, 2026-12-12: records stay in `scripts/chains`, marked, not moved):
+`wsx.sh chain` and `wii_run.py` still run them, but `tests/manifest.toml` refuses one in a judged test (only
+`judge = "report"` may name it; `scripts/test_tier.py` `is_record`), and `tests/chains_doc_test.py` checks that the
+rows of this section and the files with the line are the same set.
 
 ### Ape Escape (JIT burst, locked cache, XFB colour, picture checks)
 
@@ -324,6 +329,15 @@ One-off runs from a finished investigation; no doc names them. Kept as the setup
 | `tiger_temple_7k` | 2 | Tiger Temple race, first 7000 vblanks (the slow stretch 6173-6758), GxMask 0 vs 1: GPU profile |  |
 | `tiger_temple_mask` | 2 | The user's Tiger Temple race (CTR), OpenGX: GxMask Accurate vs Fast on the bench Wii (speed, bit-15 cost) |  |
 | `tiger_temple_trace` | 1 | Tiger Temple: primitive traces of a fast frame and the worst slow stretch (Dolphin) |  |
+
+### Old records (LockedCache bit 4, 2026-12-12)
+
+The mdec locked-cache region is gone (issue #43): these files now run the cache off on both sides.
+
+| Chain | Games | What it is for | Cited by |
+|---|---|---|---|
+| `lc34` | 5 | OLD RECORD: the mdec region (LockedCache bit 4) on and off; the region is gone, so both sides now run with the cache off. |  |
+| `lc_mdec_ab` | 2 | OLD RECORD: MDEC locked cache on the bench Wii, FF7 with LockedCache 0 and 4 (try/lc-step34); bit 4 names no region now, so off vs off. | Docs/reference/LOCKED_CACHE.md |
 
 ### Movie integration runs (2026-11-18)
 

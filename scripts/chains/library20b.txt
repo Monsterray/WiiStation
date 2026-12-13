@@ -1,5 +1,6 @@
 CHAIN
 # library20.txt games 10-17 in their own boot (written when Gex 3 seemed to stop the frame dump; that was a bad split, 2026-10-12)
+#record
 1200
 sd:/wiistation/isos/Gex 3 - Deep Cover Gecko
 Gex 3 - Deep Cover Gecko [NTSC-U] [SLUS-00806].ccd

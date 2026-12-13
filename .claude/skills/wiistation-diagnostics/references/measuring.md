@@ -544,6 +544,10 @@ hashes in UploadScreen, OpenGX texel checks). The pattern to grep for is a loop 
   - References for S2/S4 live outside the repo: `$GAME_LIBRARY/refs/smb_mount/<wii>.json` and
     `smb_latency/<wii>.json`, written by `smb_check.py ref KIND WII RUN...` from two
     `smb_net_ref.txt` boots (each holds every measurement, median/min/max and where it came from).
+  - S5 `smb_stream` (LRWii): `smb_check.py stream RUN` prints the boot's link rate (16 KiB over the
+    median p50 of the 16 KB 1-in-flight `smbbench:` rounds) and each share/card silence pair with
+    the >= 100 ms counts; the judge reads `k` and `min_kibs` from `refs/smb_stream/lrwii.json`
+    (link below the floor: NO-RESULTS "link too slow"). Docs/testing/TEST_TIERS.md "SMB".
 - Trap found: per-open malloc/free of the 128 KB windows made the second share game in a
   boot crash in Lightrec (fault site 6, map count 0). Not a use-after-free: the windows
   landed in the hole of the freed Lightrec state, the next game's 2.5 MB calloc failed with

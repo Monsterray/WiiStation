@@ -53,8 +53,11 @@ class Manifest(unittest.TestCase):
         smb = {t["id"]: t for t in tt.select(tests, "area", "smb")}
         self.assertEqual(set(smb), {"smb_cache", "smb_gol", "smb_bytes", "smb_bytes_hw", "smb_reconnect", "smb_reconnect_hw",
                                     "smb_mount_timing@lrwii", "smb_mount_timing@devwii", "smb_latency@lrwii",
-                                    "smb_latency@devwii"})
+                                    "smb_latency@devwii", "smb_stream", "smb_stream_ctr"})
         self.assertEqual(smb["smb_gol"]["judge"], "report")
+        self.assertEqual((smb["smb_stream"]["platform"], smb["smb_stream"]["smb_ref"], smb["smb_stream"]["rerun_on_fail"]),
+                         ("lrwii", "stream", True))
+        self.assertEqual(smb["smb_stream_ctr"]["judge"], "report")
         ident = next(t for t in tests if t["id"] == "lc_identity")
         self.assertEqual(ident["expect_a"], ["^lc: mask=0 "])   # side A really ran with the cache off
         frames = next(t for t in tests if t["id"] == "lc_frames_hw")
@@ -88,6 +91,31 @@ class Manifest(unittest.TestCase):
         self.assertIn("c: same_dumps", text)
         self.assertIn("d: expect_a is for the first run of an ab pair", text)
         self.assertEqual(tt.problems(areas, [dict(wii, id="ok", chain="lc_frames.txt", same_dumps=[1, 2])]), [])
+
+    def test_record_chains_are_refused_in_judged_tests(self):
+        # Q6 (2026-12-12): run records stay in scripts/chains with a `#record` line; a judged test may not name one
+        areas = {"lc": ["src/wii/lc.c"]}
+        wii = dict(area=["lc"], tiers=["area"], platform="devwii", build="debug light", timeout_s=5)
+        self.assertTrue(tt.is_record(os.path.join(tt.REPO, "scripts", "chains", "lc34.txt")))
+        self.assertFalse(tt.is_record(os.path.join(tt.REPO, "scripts", "chains", "lc_selftest.txt")))
+        for chain in ("lc34.txt", "lc_mdec_ab.txt", "lc5_ape_def.txt", "lc_wii_speed_off.txt"):
+            text = "\n".join(tt.problems(areas, [dict(wii, id="r", chain=chain)]))
+            self.assertIn("r: scripts/chains/%s is a run record" % chain, text)
+            self.assertIn("is a run record", "\n".join(tt.problems(areas, [dict(wii, id="r", chain=chain, judge="verdict")])))
+            self.assertEqual(tt.problems(areas, [dict(wii, id="r", chain=chain, judge="report")]), [])
+        d = tempfile.mkdtemp()
+        try:   # the marker is a whole line: a comment that mentions #record is not one
+            os.makedirs(os.path.join(d, "scripts", "chains"))
+            for name, text in (("m.txt", "CHAIN\n#record\n60\nsd:/x\ny.cue\n"), ("c.txt", "CHAIN\n# not a #record\n60\nsd:/x\ny.cue\n")):
+                with open(os.path.join(d, "scripts", "chains", name), "w", newline="\n") as f:
+                    f.write(text)
+            self.assertIn("run record", "\n".join(tt.problems(areas, [dict(wii, id="m", chain="m.txt")], repo=d)))
+            self.assertEqual(tt.problems(areas, [dict(wii, id="c", chain="c.txt")], repo=d), [])
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+        _, tests = tt.load()   # the manifest itself names no record in a judged test (load() would raise)
+        self.assertTrue(all(t.get("judge") == "report" or not tt.is_record(os.path.join(tt.REPO, "scripts", "chains", t["chain"]))
+                            for t in tests if t.get("chain")))
 
 
 @unittest.skipUnless(HAVE_TOML, "Python 3.11+ (tomllib) reads tests/manifest.toml")

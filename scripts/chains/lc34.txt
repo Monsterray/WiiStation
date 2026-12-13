@@ -1,5 +1,6 @@
 CHAIN
 # OLD RECORD (2026-12-12, issue #43): LockedCache=4 names no region since the mdec region was removed;
+#record
 # lc.c drops bits beyond the regions (perf.log "lc: mask=0 ignored=4"), so both sides run with the cache OFF.
 # Kept as the setup of a past result. Do not read it as an A/B of the locked cache.
 # The mdec region (LockedCache bit 4) on and off, same game, same boot, in Dolphin.

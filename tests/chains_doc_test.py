@@ -65,6 +65,15 @@ class ChainsDoc(unittest.TestCase):
                 bad.append(f"{k}: doc {games}, file {len(chainfile.parse(str(path)))}")
         self.assertEqual(bad, [])
 
+    def test_records_carry_the_marker(self):
+        # Q6 (2026-12-12): the chains under "Investigation records" and the files with a `#record` line are one set
+        records = {k for section, k, games in doc_rows() if section.startswith("## Investigation records") and games != "-"}
+        marked = {key(p) for p in CHAINS.iterdir() if p.suffix == ".txt" and any(
+            ln.strip() == "#record" for ln in p.read_text(encoding="utf-8", errors="replace").splitlines())}
+        self.assertEqual(sorted(records - marked), [], "records in Docs/testing/CHAINS.md with no #record line")
+        self.assertEqual(sorted(marked - records), [], "#record chains not under Investigation records")
+        self.assertIn("lc34", marked)
+
 
 if __name__ == "__main__":
     unittest.main()

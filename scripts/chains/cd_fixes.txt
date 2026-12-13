@@ -1,5 +1,6 @@
 CHAIN
 # CD fixes: Spyro 2 CCD (reference) vs the same disc as a cdrdao .toc with interleaved subchannel (read-ahead on, off), and Frogger picked by its .mds and its .mdf
+#record
 3000 sd:/wiistation/none.txt PadAutoAssign=1 ControllerType=1
 sd:/wiistation/isos/Spyro the Dragon 2 - Ripto's Rage
 Spyro the Dragon 2 - Ripto's Rage [NTSC-U] [SCUS-94425].ccd

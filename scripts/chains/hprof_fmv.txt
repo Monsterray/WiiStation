@@ -1,5 +1,6 @@
 CHAIN
 # Two FMV-heavy intros for the sampling profiler (PROBES=hprof): where a 24-bit present
+#record
 # spends the Wii's time. 30 s each.
 1800
 sd:/wiistation/isos/Micro Machines V3 (USA)

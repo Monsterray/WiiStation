@@ -13,8 +13,12 @@ runs the tests that `tests/manifest.toml` names for a tier and says, for each, w
    (`skips_allowed`) outside the release tier; release allows none.
 3. **A rule under the noise is reported, not judged** (`judge = "report"`): the run's verdict is printed and the test is
    RAN. `smb_gol`'s rule (at most 1 more silence on the share) is under devwii's spread (4, 5, 8, 23 more, 2026-12-12).
+   A rule just above the noise may instead run once more on a FAIL (`rerun_on_fail = true`): the test fails only if the
+   rerun fails too, and the result names both runs (S5 `smb_stream`).
 4. **A test must be able to fail.** Each judgment in `tests/test_tier_test.py` and `tests/run_verdict_honest_test.py`
    has its negative case.
+5. **A run record is not a test.** A chain with a `#record` line (Docs/testing/CHAINS.md, "Investigation records") is
+   refused in any test but `judge = "report"`: the manifest does not load (`problems`), so the runner does not start.
 
 ## Results
 
@@ -40,7 +44,7 @@ with `# verdict: needs vsig`; under `--base` a frame or audio dump on one side o
 | Tier | What | Seeded with |
 |---|---|---|
 | smoke | every commit | `host` (`tests/run_all.sh`), `smoke_chain` (smoke.txt, both games end), `boot_smoke` |
-| area NAME | a change touches the area | `lc`: LC1 `lc_identity` (quick_gate on one gate DOL, LockedCache=0 vs 3, every per-vblank record equal, `lcdma: ok`, side A `lc: mask=0`), LC2 `lc_selftest_hw` (devwii and lrwii, `lcdma: ok` with qpeak>=1 qend=0 bad_words=0), LC3 `lc_frames_hw` (devwii, `lc_frames.txt`: a Spyro replay with LockedCache 0 then 3 in one boot, 4 `dump` lines each, every VRAM and TV-picture dump pair byte-identical, `lc: mask=0` and `lc: mask=3` both shown), LC4 `lc_mask` (host: the mask helpers, and `lc_configure()`/`lc_report()` from `lc.c` itself); `smb`: `smb_cache` (host), `smb_gol` (reported), S1 `smb_bytes` (Dolphin) and `smb_bytes_hw` (lrwii), S3 `smb_reconnect` and `smb_reconnect_hw`, S2 `smb_mount_timing` and S4 `smb_latency` (lrwii and devwii, reported; "SMB" below); `cheats`: `cheats_host` (host) |
+| area NAME | a change touches the area | `lc`: LC1 `lc_identity` (quick_gate on one gate DOL, LockedCache=0 vs 3, every per-vblank record equal, `lcdma: ok`, side A `lc: mask=0`), LC2 `lc_selftest_hw` (devwii and lrwii, `lcdma: ok` with qpeak>=1 qend=0 bad_words=0), LC3 `lc_frames_hw` (devwii, `lc_frames.txt`: a Spyro replay with LockedCache 0 then 3 in one boot, 4 `dump` lines each, every VRAM and TV-picture dump pair byte-identical, `lc: mask=0` and `lc: mask=3` both shown), LC4 `lc_mask` (host: the mask helpers, and `lc_configure()`/`lc_report()` from `lc.c` itself); `smb`: `smb_cache` (host), `smb_gol` (reported), S1 `smb_bytes` (Dolphin) and `smb_bytes_hw` (lrwii), S3 `smb_reconnect` and `smb_reconnect_hw`, S2 `smb_mount_timing` and S4 `smb_latency` (lrwii and devwii, reported), S5 `smb_stream` (lrwii) and `smb_stream_ctr` (lrwii, reported); "SMB" below; `cheats`: `cheats_host` (host) |
 | changed [BASE] | the areas of the files changed since the merge base with BASE (default develop), including uncommitted and untracked files | the union of their area tests; an area with none is a SKIP (allowed only when the area says `untested`, as `docs` does); a changed file that maps to no area is printed and makes the tier INCOMPLETE |
 | release | a release candidate | every test with tier `release` |
 
@@ -70,8 +74,11 @@ builds (`build = "debug PRESET"`).
   (`scripts/test_tier.py overlay_box`). The other debug lines are not masked. An xfb dump whose size is not its header's
   is NO-RESULTS. `tests/test_tier_test.py` checks the draw calls are still those, and that a pixel just outside the box
   FAILs.
-- `same_cd = [A, B]`, `smb_crc = true`, `smb_ref = "mount" | "latency"`: the share fields, judged by
+- `same_cd = [A, B]`, `smb_crc = true`, `smb_ref = "mount" | "latency" | "stream"`: the share fields, judged by
   `scripts/smb_check.py` (next section).
+- `rerun_on_fail = true`: a FAIL runs the test once more (run name suffix `_r2`); PASS on the rerun is a PASS whose
+  reason starts "rerun: passed on the second run" and names the first run; FAIL again is "failed twice"; a NO-RESULTS or
+  WII-LOST rerun keeps that status. A NO-RESULTS first run is never rerun. `summary.json` lists both in `runs`.
 
 ## SMB (area `smb`)
 
@@ -84,6 +91,8 @@ The share tests need a debug (PERF_PROF) build: their evidence is debug-only per
 | S2 `smb_mount_timing` | lrwii, devwii | `smb_mount.txt` | `#expect smbmnt: rounds=5 errors=0`; `smb_ref = "mount"` |
 | S3 `smb_reconnect`, `smb_reconnect_hw` | Dolphin; lrwii | `smb_reconnect.txt` | `#expect` one `smbdrop:`, `reconnects=1` with a `last_error`, never 2 or more; `same_cd [1, 2]` |
 | S4 `smb_latency` | lrwii, devwii | `smb_bench.txt` | `smb_ref = "latency"` |
+| S5 `smb_stream` | lrwii | `smb_stream.txt` | `smb_ref = "stream"`: link gate, then at most k more audible silences; `rerun_on_fail` |
+| S5 `smb_stream_ctr` | lrwii | `ctr_smb_sd.txt` | reported (`judge = "report"`): share minus card 4 and 5 on a clean build, over k |
 
 - **Disc bytes, not guest state (`same_cd`).** A game from the share runs on other guest time by design: cdrom.c's
   cdrNetDefer puts a drive read off while the share has not delivered the sector, so the same sector reaches the game at
@@ -123,8 +132,37 @@ The share tests need a debug (PERF_PROF) build: their evidence is debug-only per
   fast LRWii boot) is the near tail of that peak (40-49 is always below 30-39), and `190-229 ms` has 0-4 per game. In the slow LRWii boot 16 KB takes 100-250 ms in one hump (190-229: 4-12
   of 104-116) and 64 KB 545 ms: the link's rate, not a timer.
 
-**S5 and S6 later.** S5 `smb_stream` (lrwii only: a `SmbBench=1` step whose rate gates the rest, below 450 KiB/s
-NO-RESULTS "link too slow", then the `smb_gol` and `ctr_smb_sd` pairs with K = the measured lrwii spread of share minus card
-silences) and S6 `smb_sweep` (`smb_bios_a/b/c` with each share line paired to an `sd:` line: per pair `#expect` loaded
-and `same_cd`) plug in as manifest entries in area `smb`: S6 needs only `same_cd` per pair (a list of pairs would extend
-the field), S5 a rate gate in `smb_check.py` and a stored spread under `$GAME_LIBRARY/refs/` like the others.
+- **S5 `smb_stream`: is the share as audible as the card, on a link that carries the stream?** One boot of
+  `smb_stream.txt` on the LRWii: a 60-vblank `SmbBench=1` step, then Game of Life from the share and from the card
+  (`# verdict: audio off`: run_verdict's own 1-silence rule is off, the judge below replaces it). `smb_check.py`
+  (`smb_ref = "stream"`) reads `k` and `min_kibs` from `$GAME_LIBRARY/refs/smb_stream/lrwii.json`:
+  1. **Link gate.** The rate is 16 KiB over the median `p50_ms` of the 16 KB 1-in-flight benchmark rounds. Below
+     `min_kibs` (450) the run is NO-RESULTS "link too slow", never CHECK: a slow boot is the Wi-Fi, not the share code.
+     Why the p50 and not the rounds' `kibs=`: on the fast LRWii boot (`.runs/smbt_ref2_lr1`) the 16 KB rounds' `kibs` is
+     363-543 (it counts the gaps between requests) while the p50 is 26-32 ms (500-630 KiB/s); the slow boots read
+     131-160 ms (100-125 KiB/s; `smbt_ref3_lr1`, `smbt_s1_lr1`). 450 sits in that gap.
+  2. **Rule.** Each share game (a game with `smbbench:` lines is the gate, never a pair) has at most `k` (2) more audible
+     silences (`silence: total=`, `scripts/audio_silence.py`) than the card game of the same rom. No silence line or no
+     XA on either side is NO-RESULTS. A FAIL runs the test once more (`rerun_on_fail`): FAIL only if the rerun is over
+     `k` too.
+  3. **Reported, never judged** (in the reason and in `RUN/smb_stream.json`): the silences of 100 ms and more on each
+     side, and the share game's traced replies (`smbtr:`) of 100 ms and more.
+  4. **Where k comes from** (`smb_check.py ref stream lrwii RUN...`, the file keeps every pair and its provenance): share
+     minus card on the LRWii over 10 runs of `smb_gol.txt` (debug light DOL md5 e48e8534, develop c7677542, 2026-12-12,
+     `.claude/worktrees/smb-spread/.runs/sp_lr1..10`): 1, 0, 0, 1, 0, 0, 19, 1, 0, 0; the 19 (`sp_lr7`) came with 169 of
+     171 traced replies at 100 ms or more, every reply slow as in a slow-link boot, the case the gate now takes out.
+     devwii gave 3 and 0 (`sp_dw1/2`); card silences were 0 in all 12 runs. k = 2 is one above the most of the other 9.
+  5. **CTR** (`smb_stream_ctr`, `ctr_smb_sd.txt`, no gate): share minus card 4 (`sp_ctr1`, 5 vs 1) and 5 (`sp_ctr2`, 6 vs
+     1) on the same clean DOL, over k: reported. `smb_gol` (devwii) stays reported as before.
+- **Measured S5** on the LRWii (debug light DOL md5 71137de1, 2026-12-12): `.runs/tt1212_193226_smb_stream` NO-RESULTS,
+  link 395 KiB/s (the two 16 KB rounds' p50 49 and 32 ms: a boot that sped up during the benchmark; the stream itself
+  had 0 extra silences and 34 of 487 replies >= 100 ms); `tt1212_193646_smb_stream` PASS, 592 KiB/s, +0 (judged after
+  the run: its waiting runner was stopped, the queue job ran to the end); `tt1212_193712_smb_stream` PASS through
+  `wsx.sh test area smb --only smb_stream`, 592 KiB/s, +1, 38 of 487 replies >= 100 ms; in the whole-area run
+  (`.runs/test_area_smb_1212_194304`) `tt1212_194304_smb_stream` PASS, 524 KiB/s, +0, and `smb_stream_ctr` share 2 vs
+  card 1 (+1, verdict OK). Open: whether 450 is too high a floor; a boot between 300 and 450 KiB/s carried the stream
+  once (one run is no reason to move it).
+
+**S6 later.** S6 `smb_sweep` (`smb_bios_a/b/c` with each share line paired to an `sd:` line: per pair `#expect` loaded
+and `same_cd`) plugs in as a manifest entry in area `smb`; it needs only `same_cd` per pair (a list of pairs would extend
+the field).

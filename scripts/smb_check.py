@@ -5,10 +5,20 @@
   smb_check.py crc RUN              the raw-read benchmark's sums equal the library copy's (S1)
   smb_check.py mount RUN            the mount rounds' p90 per step, every game (S2 smb_mount_timing)
   smb_check.py latency RUN          the 1-in-flight request latencies of the raw-read benchmark, as a histogram (S4)
+  smb_check.py stream RUN           the share/card silence pairs and the link rate of a run (S5 smb_stream), not judged
   smb_check.py ref KIND WII RUN..   write the reference $GAME_LIBRARY/refs/smb_KIND/WII.json from runs (every game of
-                                    each that has the lines is one measurement); KIND mount or latency
+                                    each that has the lines is one measurement); KIND mount, latency or stream
   smb_check.py judge KIND WII RUN   a run against that reference
 Exit code 0 pass (or a report), 1 fail, 2 no results (a line, file or reference missing).
+
+stream (S5). The same game from the share and from the card in one boot, after a SmbBench=1 step (a game with
+"smbbench:" lines is the gate, never a pair). The link gate: the rate is 16 KiB over the median p50_ms of the 16 KB
+1-in-flight benchmark rounds; below the reference's min_kibs the run is NO-RESULTS "link too slow" (the LRWii's link runs
+~500-630 KiB/s in one boot and ~100-125 in the next: a slow boot is not the share code's fault). Then each share game
+may have at most the reference's k more audible silences (audio_silence.py) than its card control. Not judged, printed
+and written to RUN/smb_stream.json: the silences of 100 ms and more (share and card) and the share game's traced replies
+("smbtr:" lines) of 100 ms and more. k and min_kibs live in the reference ($GAME_LIBRARY/refs/smb_stream/WII.json, with
+the runs they came from); `ref stream` writes STREAM_K and STREAM_MIN_KIBS there.
 
 same-cd. vsig_NN.bin (perf_prof.c) holds per vblank cd, a running FNV hash of every sector the game got (cdriso.c, sector
 number and 2352 bytes), and cdn, their count. A game from the share runs on other guest time by design: cdrom.c puts a read
@@ -47,6 +57,13 @@ MOUNT_FACTOR = 2.0
 LATENCY_FACTOR = 1.5
 STEPS = ('connect', 'login', 'list', 'stat', 'open')
 CLUSTERS = ((35, 50), (190, 230))   # delayed-ACK steps: Linux 40 ms, Windows 200 ms (the Nagle lead)
+# S5 (Docs/testing/TEST_TIERS.md "SMB"): written into a new stream reference; the judge reads the reference's own values.
+# K: the LRWii's share-minus-card silences over 10 runs (2026-12-12, sp_lr1..10) were 1,0,0,1,0,0,19,1,0,0, the 19 a
+# share stall (169 of 171 traced replies >= 100 ms); devwii 3,0. MIN_KIBS: the LRWii's fast boots read 16 KB in a p50 of
+# 26-32 ms (500-630 KiB/s), its slow ones 131-160 ms (100-125 KiB/s); 450 sits in the gap.
+STREAM_K = 2
+STREAM_MIN_KIBS = 450
+LONG_MS = 100   # silences and replies of this and more are counted, never judged
 
 
 def kv(line):
@@ -231,6 +248,78 @@ def latency_value(entry):
     return pct(entry['req'].get(16384, []), 90)
 
 
+# ---- stream (S5) ----
+
+def link_rate(run):
+    """(KiB/s, median p50 ms) of the run's 16 KB 1-in-flight benchmark rounds, or (None, None) when it has none."""
+    p50 = [int(kv(ln)['p50_ms']) for lines in parts(run).values() for ln in lines
+           if ln.startswith('smbbench: round=') and ' depth=1 req=16384 ' in ln and 'p50_ms=' in ln]
+    if not p50:
+        return None, None
+    med = statistics.median(p50)
+    return int(16 * 1000 / max(med, 1)), med
+
+
+def stream(run):
+    """[{game, rom, share, card, extra, long_share, long_card, slow_replies, replies, xa}] of each share game with a card
+    control of the same rom (audio_silence.silences); games with "smbbench:" lines (the gate step) are left out. share or
+    card None: the game has no silence line."""
+    import audio_silence
+    ps = parts(run)
+    bench = {n for n, lines in ps.items() if any(ln.startswith('smbbench: ') for ln in lines)}
+    rows = [r for r in audio_silence.silences(run) if r['n'] not in bench]
+    cards = {r['rom']: r for r in rows if r['device'] == 'sd'}
+    out = []
+    for r in rows:
+        c = cards.get(r['rom'])
+        if r['device'] != 'smb' or c is None:
+            continue
+        lat = [int(m) for ln in ps.get(r['n'], []) if ln.startswith('smbtr: ') for m in re.findall(r' lat=(\d+)ms', ln)]
+        out.append(dict(game=r['n'], card_game=c['n'], rom=r['rom'], share=r['total'], card=c['total'],
+                        extra=None if r['total'] is None or c['total'] is None else r['total'] - c['total'],
+                        long_share=sum(r['hist'][2:]), long_card=sum(c['hist'][2:]), xa=min(r['xa'], c['xa']),
+                        slow_replies=sum(x >= LONG_MS for x in lat), replies=len(lat)))
+    return out
+
+
+def stream_text(p):
+    return ('game %d share %s vs card %s audible silences (+%s); >= %d ms: share %d card %d; share replies >= %d ms: %d of %d '
+            'traced' % (p['game'], p['share'], p['card'], p['extra'], LONG_MS, p['long_share'], p['long_card'], LONG_MS,
+                        p['slow_replies'], p['replies']))
+
+
+def judge_stream(ref, run):
+    """(status or None, text) of an S5 run against a stream reference (k, min_kibs); writes RUN/smb_stream.json."""
+    k, floor = ref['k'], ref['min_kibs']
+    rate, p50 = link_rate(run)
+    pairs = stream(run)
+    fields = dict(kibs=rate, p50_ms=p50, min_kibs=floor, k=k, pairs=pairs, wii=ref.get('wii'))
+    res = None
+    if rate is None:
+        res = 'NO-RESULTS', 'no 16 KB 1-in-flight "smbbench: round=" line: no link rate (a SmbBench=1 step first, debug build)'
+    elif rate < floor:
+        res = 'NO-RESULTS', 'link too slow: %d KiB/s (16 KB p50 %s ms) < %d KiB/s; the silences are not judged (%s)' % (
+            rate, p50, floor, '; '.join(stream_text(p) for p in pairs) or 'no pair')
+    elif not pairs:
+        res = 'NO-RESULTS', 'no share game with a card control of the same game (and no smbbench line)'
+    else:
+        gone = next((p for p in pairs if p['extra'] is None or not p['xa']), None)
+        if gone:
+            res = 'NO-RESULTS', 'game %d: %s' % (gone['game'], 'no silence line (PERF_PROF build?)' if gone['extra'] is None
+                                                  else 'no XA played on the share or the card: nothing to compare')
+        else:
+            worse = next((p for p in pairs if p['extra'] > k), None)
+            text = 'link %d KiB/s; %s' % (rate, '; '.join(stream_text(p) for p in pairs))
+            res = ('FAIL', '%s: more than %d extra silences' % (text, k)) if worse else (None, '%s; at most %d extra' % (text, k))
+    fields.update(status=res[0] or 'PASS', text=res[1])
+    try:
+        with open(os.path.join(run, 'smb_stream.json'), 'w', encoding='utf-8', newline='\n') as f:
+            json.dump(fields, f, indent=1)
+    except OSError:
+        pass
+    return res
+
+
 # ---- references ----
 
 def ref_path(kind, wii, lib=None):
@@ -256,6 +345,9 @@ def measurements(kind, runs):
     for r in runs:
         if kind == 'mount':
             vals += [dict(m, run=os.path.basename(r)) for m in mount(r) if not m['errors']]
+        elif kind == 'stream':
+            rate = link_rate(r)[0]
+            vals += [dict(p, kibs=rate, run=os.path.basename(r.rstrip('/\\'))) for p in stream(r) if p['extra'] is not None]
         else:
             vals += [dict(p90_16k=latency_value(e), p50_16k=pct(e['req'].get(16384, []), 50),
                           p90_64k=pct(e['req'].get(65536, []), 90), game=e['game'], run=os.path.basename(r))
@@ -265,13 +357,18 @@ def measurements(kind, runs):
 
 def make_ref(kind, wii, runs, lib=None):
     vals = measurements(kind, runs)
-    keys = STEPS if kind == 'mount' else ('p90_16k', 'p50_16k', 'p90_64k')
+    keys = {'mount': STEPS, 'stream': ('extra', 'share', 'card', 'long_share')}.get(kind, ('p90_16k', 'p50_16k', 'p90_64k'))
     stat = {k: dict(median=statistics.median([v[k] for v in vals]), min=min(v[k] for v in vals),
                     max=max(v[k] for v in vals)) for k in keys} if vals else {}
-    ref = dict(kind=kind, wii=wii, unit='us' if kind == 'mount' else 'ms', n=len(vals), stats=stat, values=vals,
-               rule=('each step p90 <= %.1f x median' % MOUNT_FACTOR) if kind == 'mount' else
-               ('p90 of 16 KB requests at 1 in flight <= %.1f x median' % LATENCY_FACTOR),
-               provenance=provenance(runs, wii))
+    rule = {'mount': 'each step p90 <= %.1f x median' % MOUNT_FACTOR,
+            'stream': 'link >= min_kibs KiB/s (16 KiB / median p50 of the 16 KB 1-in-flight rounds), else NO-RESULTS; '
+                      'then share minus card audible silences <= k per pair; a FAIL is run once more (test_tier.py '
+                      'rerun_on_fail) and fails only if the rerun fails too'}.get(
+        kind, 'p90 of 16 KB requests at 1 in flight <= %.1f x median' % LATENCY_FACTOR)
+    ref = dict(kind=kind, wii=wii, unit={'mount': 'us', 'stream': 'silences'}.get(kind, 'ms'), n=len(vals), stats=stat,
+               values=vals, rule=rule, provenance=provenance(runs, wii))
+    if kind == 'stream':
+        ref.update(k=STREAM_K, min_kibs=STREAM_MIN_KIBS, extra_per_run=[v['extra'] for v in vals])
     path = ref_path(kind, wii, lib)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'w', encoding='utf-8', newline='\n') as f:
@@ -287,6 +384,8 @@ def judge_ref(kind, wii, run, lib=None):
             ref = json.load(f)
     except (OSError, ValueError):
         return 'NO-RESULTS', 'no reference %s (smb_check.py ref %s %s RUN...)' % (path, kind, wii)
+    if kind == 'stream':
+        return judge_stream(ref, run)
     if kind == 'mount':
         got = mount(run)
         if not got:
@@ -315,6 +414,7 @@ def judge_ref(kind, wii, run, lib=None):
 
 
 EXIT = {None: 0, 'FAIL': 1, 'NO-RESULTS': 2}
+KINDS = ('mount', 'latency', 'stream')
 
 
 def main(argv):
@@ -338,12 +438,18 @@ def main(argv):
                     e['game'], req, len(ms), pct(ms, 50), pct(ms, 90), max(ms), cl))
                 print('  ' + h)
         return 0
-    elif cmd == 'ref' and len(rest) >= 3 and rest[0] in ('mount', 'latency'):
+    elif cmd == 'stream' and len(rest) == 1:
+        rate, p50 = link_rate(rest[0])
+        print('link: %s' % ('%d KiB/s (16 KB p50 %s ms)' % (rate, p50) if rate else 'no 16 KB 1-in-flight smbbench round'))
+        for p in stream(rest[0]):
+            print(stream_text(p))
+        return 0
+    elif cmd == 'ref' and len(rest) >= 3 and rest[0] in KINDS:
         path, ref = make_ref(rest[0], rest[1], rest[2:])
         print('%s: %d measurements; %s' % (path, ref['n'], '; '.join(
             '%s median %s (%s-%s)' % (k, v['median'], v['min'], v['max']) for k, v in ref['stats'].items())))
         return 0 if ref['n'] else 2
-    elif cmd == 'judge' and len(rest) == 3 and rest[0] in ('mount', 'latency'):
+    elif cmd == 'judge' and len(rest) == 3 and rest[0] in KINDS:
         st, why = judge_ref(rest[0], rest[1], rest[2])
     else:
         print(__doc__)

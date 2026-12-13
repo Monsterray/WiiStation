@@ -1,0 +1,17 @@
+CHAIN
+# S5 smb_stream (tests/manifest.toml smb_stream, LRWii only): the share's raw-read benchmark (SmbBench=1) gates the boot,
+# then Game of Life (XA speech) from the share and from the card. Judged by scripts/smb_check.py against
+# $GAME_LIBRARY/refs/smb_stream/lrwii.json: link rate (16 KiB / median p50 of the 16 KB 1-in-flight rounds) below its
+# min_kibs is NO-RESULTS "link too slow"; else the share may have at most k more audible silences than the card, and
+# the test runner runs a FAIL once more (rerun_on_fail). The silence rule is the judge's, so run_verdict's own is off here.
+# verdict: audio off
+# Debug DOL (PERF_PROF). A Wii: wii_run.py NAME scripts/chains/smb_stream.txt --wii lrwii (its own share login).
+60 BiosDevice=1 BootThruBios=1 SmbBench=1
+smb:/Modding Systems/PSX/ROMs/Game of Life, The
+Game of Life, The (USA).cue
+2400 BiosDevice=1 BootThruBios=1
+smb:/Modding Systems/PSX/ROMs/Game of Life, The
+Game of Life, The (USA).cue
+2400 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Game of Life, The
+Game of Life, The (USA).cue

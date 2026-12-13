@@ -1,5 +1,6 @@
 CHAIN
 # 2026-11-18 integration: every recorded movie, set D, achievements: Achievements=3 AchievementSpectator=1
+#record
 14400 sd:/wiistation/vagrant_story_usa_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1 Achievements=3 AchievementSpectator=1
 sd:/wiistation/isos/Vagrant Story (USA)
 Vagrant Story (USA).cue
