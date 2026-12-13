@@ -27,10 +27,10 @@ def tearDownModule():
         shutil.rmtree(d, ignore_errors=True)
 
 
-def run_dir(status="OK", log="", reasons=()):
+def run_dir(status="OK", log="", reasons=(), compare=()):
     d = tempfile.mkdtemp()
     DIRS.append(d)
-    Path(d, "verdict.json").write_text(json.dumps(dict(status=status, reasons=list(reasons))))
+    Path(d, "verdict.json").write_text(json.dumps(dict(status=status, reasons=list(reasons), compare=list(compare))))
     Path(d, "perf.log").write_text(
         "# run started x\n# version 6.0.0 probes trace=0 gpu=0 cpu=1 vsig=1 spu=0\n" + log, newline="\n")
     return d
@@ -74,9 +74,9 @@ class Manifest(unittest.TestCase):
 
     def test_problems_are_found(self):
         areas = {"lc": ["src/wii/lc.c"]}
-        bad = [dict(id="x y", area=["nope"], tiers=["often"], platform="wii", chain="none.txt", timeout_s=0, colour=1)]
+        bad = [dict(id="x y", area=["nope"], tiers=["often"], platform="wii", chain="none.txt", timeout_s=0, color=1)]
         text = "\n".join(tt.problems(areas, bad))
-        for want in ("id must be a word", "unknown field colour", "no area nope", "tiers must be", "platform must be",
+        for want in ("id must be a word", "unknown field color", "no area nope", "tiers must be", "platform must be",
                      "no chain scripts/chains/none.txt", "timeout_s"):
             self.assertIn(want, text)
         self.assertEqual(tt.problems(areas, [dict(id="ok", area=["lc"], tiers=["area"], platform="host", cmd="true",
@@ -196,11 +196,42 @@ class Judge(unittest.TestCase):
         DIRS.append(empty)
         self.assertEqual(tt.judge(self.T, empty)[0], "NO-RESULTS")   # no verdict.json
 
-    def test_report_is_never_judged(self):
+    # run_verdict.py's reason and audio_silence.judge's compare lines, as a share-vs-card chain writes them
+    WORSE = ["audio: a share game is audibly worse than its card control, or played no XA"]
+    SIL = "audio: Game of Life, The: share %d audible silences >20 ms (guest 1, host 0; 0/0/0/1/0 by x ms) vs card 0%s"
+
+    def test_report_measurement_over_the_reference_is_reported(self):
         t = dict(id="t", judge="report")
-        self.assertEqual(tt.judge(t, run_dir("CHECK", reasons=["audio: WORSE"]))[0], "RAN")
-        self.assertEqual(tt.judge(t, run_dir("OK"))[0], "RAN")
-        self.assertEqual(tt.judge(t, run_dir("NO-RESULTS"))[0], "NO-RESULTS")
+        st, why = tt.judge(t, run_dir("CHECK", reasons=self.WORSE, compare=[self.SIL % (5, " -- WORSE")]))
+        self.assertEqual(st, "REPORTED")
+        self.assertIn("share 5 audible silences", why)
+        self.assertEqual(tt.judge(t, run_dir("OK", compare=[self.SIL % (0, "")]))[0], "REPORTED")
+
+    def test_report_correctness_checks_stay_judged(self):
+        t = dict(id="t", judge="report")
+        expect = "chain game 1: perf.log or its messages in tty.log lacks /^smbmnt: rounds=5 errors=0/"   # a failed #expect
+        st, why = tt.judge(t, run_dir("CHECK", reasons=self.WORSE + [expect], compare=[self.SIL % (5, " -- WORSE")]))
+        self.assertEqual(st, "FAIL")
+        self.assertIn("smbmnt: rounds=5 errors=0", why)
+        self.assertNotIn("audibly worse", why)
+        self.assertEqual(tt.judge(t, run_dir("CHECK", reasons=["fatal: code=3"]))[0], "FAIL")
+        self.assertEqual(tt.judge(dict(t, expect=["^lcdma: ok"]), run_dir("OK", "lcdma: fail\n", compare=[self.SIL % (0, "")]))[0],
+                         "FAIL")
+        for v in ("NO-RESULTS", "WII-LOST"):
+            self.assertEqual(tt.judge(t, run_dir(v, compare=[self.SIL % (0, "")]))[0], v)
+
+    def test_report_without_its_measurement_is_no_results(self):
+        t = dict(id="t", judge="report")
+        st, why = tt.judge(t, run_dir("OK"))
+        self.assertEqual(st, "NO-RESULTS")
+        self.assertIn("nothing measured", why)
+        self.assertEqual(tt.judge(t, run_dir("RAN"))[0], "NO-RESULTS")
+        gone = "audio: Game of Life, The: no XA played (share): nothing to judge"
+        self.assertEqual(tt.judge(t, run_dir("CHECK", reasons=self.WORSE, compare=[gone]))[0], "NO-RESULTS")
+
+    def test_judged_test_still_fails_on_the_silence_rule(self):
+        self.assertEqual(tt.judge(dict(id="t"), run_dir("CHECK", reasons=self.WORSE, compare=[self.SIL % (5, " -- WORSE")]))[0],
+                         "FAIL")
 
     def test_needs_probes(self):
         self.assertEqual(tt.judge(dict(id="t", needs_probes=["vsig"]), run_dir("RAN"))[0], "PASS")
@@ -325,6 +356,43 @@ class Tier(unittest.TestCase):
         for bad in ("FAIL", "NO-RESULTS", "WII-LOST"):
             self.assertEqual(tt.tier_result(r("PASS", "RAN", bad), "area"), "FAIL")
         self.assertEqual(tt.tier_result([dict(status="SKIP", allowed=False)], "smoke"), "INCOMPLETE")
+
+    def test_reported_passes_every_tier(self):
+        r = lambda *s: [dict(status=x) for x in s]
+        for tier in ("smoke", "area", "release"):
+            self.assertEqual(tt.tier_result(r("PASS", "REPORTED", "REPORTED"), tier), "PASS")
+            self.assertEqual(tt.tier_result(r("PASS", "REPORTED", "NO-RESULTS"), tier), "FAIL")
+            self.assertEqual(tt.tier_result(r("REPORTED", "RAN"), tier), "INCOMPLETE")
+
+    def run_twice(self, first, second, t=None):
+        """with_rerun over a fake run that returns `first`, then `second` (status, reason)"""
+        t = t or dict(id="t", rerun_on_fail=True)
+        left, names = [first, second], []
+
+        def fake(t, suffix=""):
+            names.append(suffix)
+            st, why = left.pop(0)
+            return dict(status=st, reason=why, run=os.path.join("runs", "run" + suffix))
+        return tt.with_rerun(fake, t), names
+
+    def test_fail_then_pass_is_pass_rerun(self):
+        r, names = self.run_twice(("FAIL", "planted"), ("PASS", ""))
+        self.assertEqual((r["status"], names, r["runs"]),
+                         ("PASS-RERUN", ["", "_r2"], [os.path.join("runs", "run"), os.path.join("runs", "run_r2")]))
+        self.assertIn("run 1 FAIL [run]: planted", r["reason"])
+        self.assertIn("[run_r2]", r["reason"])
+        rows = [dict(status="PASS"), r]
+        self.assertEqual(tt.tier_result(rows, "area"), "PASS")
+        self.assertEqual(tt.tier_result(rows, "smoke"), "PASS")
+        self.assertEqual(tt.tier_result(rows, "release"), "INCOMPLETE")   # a release passes first time
+
+    def test_no_rerun_without_the_field_or_after_other_no_results(self):
+        r, names = self.run_twice(("FAIL", "x"), ("PASS", ""), t=dict(id="t"))
+        self.assertEqual((r["status"], names), ("FAIL", [""]))
+        r, names = self.run_twice(("NO-RESULTS", "no verdict.json"), ("PASS", ""))
+        self.assertEqual((r["status"], names), ("NO-RESULTS", [""]))
+        r, names = self.run_twice(("PASS", ""), ("FAIL", "x"))
+        self.assertEqual((r["status"], names), ("PASS", [""]))
 
 
 if __name__ == "__main__":

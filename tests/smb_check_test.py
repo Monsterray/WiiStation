@@ -172,6 +172,27 @@ class Refs(unittest.TestCase):
         self.assertEqual(sc.judge_ref("latency", "devwii", run(lat_lines([10] * 9 + [46]) + end(1)), self.lib)[0], "FAIL")
         self.assertEqual(sc.judge_ref("latency", "devwii", run("wall: x\n" + end(1)), self.lib)[0], "NO-RESULTS")
 
+    def test_report_reports_the_factor_and_judges_the_rest(self):
+        """judge = "report" (S2, S4): over the reference's factor is REPORTED, a mount round in error or a missing line
+        is not"""
+        old, sc.library = sc.library, lambda: self.lib
+        self.addCleanup(setattr, sc, "library", old)
+        sc.make_ref("mount", "lrwii", [run(MNT % (0, c) + end(1)) for c in (2000, 2200, 2400)], self.lib)
+        sc.make_ref("latency", "devwii", [run(lat_lines([10] * 9 + [p]) + end(1)) for p in (20, 30, 40)], self.lib)
+        mnt = dict(id="s2", judge="report", smb_ref="mount", platform="lrwii")
+        st, why = tt.judge(mnt, run(MNT % (0, 9000) + end(1)))   # 4x the median: only the factor
+        self.assertEqual(st, "REPORTED", why)
+        self.assertIn("over the reference (reported): game 1: connect p90 9000 us > 2.0 x the lrwii median", why)
+        self.assertEqual(tt.judge(mnt, run(MNT % (0, 2000) + end(1))), ("REPORTED", "mount rounds within 2.0x of lrwii's "
+                                                                     "medians: connect 2 ms login 40 ms list 30 ms stat 5 ms open 8 ms"))
+        st, why = tt.judge(mnt, run(MNT % (2, 2000) + end(1)))   # a round in error is a failed check, not a measurement
+        self.assertEqual((st, why), ("FAIL", "game 1: 2 mount rounds in error (smbmnt: lines)"))
+        self.assertEqual(tt.judge(mnt, run("wall: x\n" + end(1)))[0], "NO-RESULTS")
+        self.assertEqual(tt.judge(dict(mnt, judge="verdict"), run(MNT % (0, 9000) + end(1)))[0], "FAIL")   # judged: a FAIL
+        lat = dict(id="s4", judge="report", smb_ref="latency", platform="devwii")
+        self.assertEqual(tt.judge(lat, run(lat_lines([10] * 9 + [200]) + end(1)))[0], "REPORTED")
+        self.assertEqual(tt.judge(lat, run("wall: x\n" + end(1)))[0], "NO-RESULTS")
+
     def test_histogram_shows_the_delayed_ack_steps(self):
         h, cl = sc.histogram([12, 15, 41, 44, 205, 400])
         self.assertEqual(h, "10-19:2 40-49:2 200-209:1 300+:1")
@@ -261,18 +282,39 @@ class Stream(unittest.TestCase):
         self.assertIn("failed twice", r["reason"])
         self.assertEqual(len(r["runs"]), 2)
 
-    def test_rerun_fail_then_pass_is_pass_with_a_note(self):
+    def test_rerun_fail_then_pass_is_pass_rerun(self):
         a, b = stream_run(3), stream_run(1)
         r, _ = self.runner([a, b])
-        self.assertEqual(r["status"], "PASS")
-        self.assertIn("rerun: passed on the second run", r["reason"])
+        self.assertEqual(r["status"], "PASS-RERUN")
+        self.assertIn("passed on the rerun after a FAIL", r["reason"])
         self.assertIn(os.path.basename(a), r["reason"])
+        self.assertIn(os.path.basename(b), r["reason"])
         self.assertEqual(r["runs"], [a, b])
+        self.assertEqual(tt.tier_result([r], "area"), "PASS")
+        self.assertEqual(tt.tier_result([r], "release"), "INCOMPLETE")
 
-    def test_slow_link_is_no_results_and_not_rerun(self):
-        r, names = self.runner([stream_run(9, p50=140)])
-        self.assertEqual((r["status"], names), ("NO-RESULTS", [""]))
-        self.assertIn("link too slow", r["reason"])
+    def test_slow_link_reruns_once(self):
+        a, b = stream_run(9, p50=140), stream_run(1)
+        r, names = self.runner([a, b])
+        self.assertEqual((r["status"], names, r["runs"]), ("PASS-RERUN", ["", "_r2"], [a, b]))
+        self.assertIn("passed on the rerun after the link was too slow", r["reason"])
+        self.assertIn("run 1 NO-RESULTS [%s]: link too slow: 114 KiB/s" % os.path.basename(a), r["reason"])
+        r, names = self.runner([stream_run(9, p50=140), stream_run(0, p50=140)])
+        self.assertEqual((r["status"], names), ("NO-RESULTS", ["", "_r2"]))
+        self.assertTrue(r["reason"].startswith("link too slow twice"), r["reason"])
+        r, names = self.runner([stream_run(9, p50=140), stream_run(4)])   # slow, then over k: the rerun's FAIL
+        self.assertEqual((r["status"], names), ("FAIL", ["", "_r2"]))
+
+    def test_slow_link_text_is_what_the_runner_matches(self):
+        st, why = sc.judge_ref("stream", "lrwii", stream_run(0, p50=140), self.lib)
+        self.assertEqual(st, "NO-RESULTS")
+        self.assertIn(tt.LINK_SLOW, why)
+
+    def test_report_stream_over_k_is_reported(self):
+        t = dict(id="ctr", judge="report", smb_ref="stream", platform="lrwii")
+        st, why = tt.judge(t, stream_run(5, card=0))
+        self.assertEqual(st, "REPORTED", why)
+        self.assertIn("over the reference (reported)", why)
 
     def test_pass_is_not_rerun(self):
         r, names = self.runner([stream_run(0)])

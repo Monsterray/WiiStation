@@ -11,10 +11,16 @@ runs the tests that `tests/manifest.toml` names for a tier and says, for each, w
    evidence line, or a probe gate that is off, is NO-RESULTS. NO-RESULTS fails every tier.
 2. **A skip is a result.** A SKIP is printed with its reason and counted. A test may allow named skips
    (`skips_allowed`) outside the release tier; release allows none.
-3. **A rule under the noise is reported, not judged** (`judge = "report"`): the run's verdict is printed and the test is
-   RAN. `smb_gol`'s rule (at most 1 more silence on the share) is under devwii's spread (4, 5, 8, 23 more, 2026-12-12).
-   A rule just above the noise may instead run once more on a FAIL (`rerun_on_fail = true`): the test fails only if the
-   rerun fails too, and the result names both runs (S5 `smb_stream`).
+3. **A measurement under the noise is reported, not judged; its correctness checks are judged** (`judge = "report"`).
+   Only the measurement against a reference factor is reported: the `smb_ref` timing rules (a mount step's p90 over 2x
+   the Wii's median, the 16 KB p90 over 1.5x, more than k extra silences) and the share-vs-card silence counts
+   (run_verdict's audio rule, `smb_gol` and `smb_stream_ctr`). Everything else stays judged as in any test: the run's
+   other CHECK reasons (an `#expect` line, a crash), `expect`, `needs_probes`, `same_cd`, `smb_crc`, an `smb_ref` round
+   in error (S2 `smbmnt: ... errors=` above 0), and a missing line is NO-RESULTS. A report test that passed its checks
+   and gave its measurement is REPORTED; one with no measurement at all (no `smb_ref`, no silence count) is NO-RESULTS.
+   `smb_gol`'s rule (at most 1 more silence on the share) is under devwii's spread (4, 5, 8, 23 more, 2026-12-12).
+   A rule just above the noise may instead run once more on a FAIL (`rerun_on_fail = true`): FAIL then PASS is
+   PASS-RERUN, FAIL twice a FAIL, and the result names both runs (S5 `smb_stream`).
 4. **A test must be able to fail.** Each judgment in `tests/test_tier_test.py` and `tests/run_verdict_honest_test.py`
    has its negative case.
 5. **A run record is not a test.** A chain with a `#record` line (Docs/testing/CHAINS.md, "Investigation records") is
@@ -25,15 +31,29 @@ runs the tests that `tests/manifest.toml` names for a tier and says, for each, w
 | Per test | Meaning |
 |---|---|
 | PASS | everything it names was there and right |
+| REPORTED | a `judge = "report"` test: its correctness checks passed and it gave its measurement, which is printed (rule 3) |
+| PASS-RERUN | a FAIL (`rerun_on_fail`) or a link-gate NO-RESULTS ("link too slow"), then PASS on the one rerun; both runs named |
 | FAIL | a check failed (an `expect` line wrong, records differ, command exit 1, verdict CHECK or DIFFERS, build failed) |
-| NO-RESULTS | the evidence is missing (no line of the kind, no verdict, probe off, record not full, timed out) |
-| RAN | it ran and nothing was judged (no rule, or `judge = "report"`) |
+| NO-RESULTS | the evidence is missing (no line of the kind, no verdict, probe off, record not full, timed out, a report test's measurement) |
+| RAN | it ran and nothing was judged (no rule) |
 | SKIP (reason) | not run: `--no-wii`, an area with no tests, a host-test skip |
 | WII-LOST | the Wii did not come back (wii_run.py) |
 
-The tier is PASS (exit 0) when every test is PASS or an allowed SKIP, FAIL (exit 1) on any FAIL, NO-RESULTS or WII-LOST,
-and INCOMPLETE (exit 5) otherwise. Output: `.runs/test_<tier>_<stamp>/summary.txt` and `summary.json` (one line per test:
-result, seconds, reason, run folder), a log per test, and the DOLs the runner built (`dols/`).
+The tier (`TEST <tier>: RESULT | 6 PASS, 6 REPORTED | N s`, the exit code of `wsx.sh test`):
+
+| Tier result | Exit | When |
+|---|---|---|
+| FAIL | 1 | any FAIL, NO-RESULTS or WII-LOST (a report test's included) |
+| PASS | 0 | every test PASS, REPORTED, PASS-RERUN or an allowed SKIP; in `release` only PASS and REPORTED (no SKIP, no PASS-RERUN: a release passes first time) |
+| INCOMPLETE | 5 | otherwise: a RAN, a SKIP that is not allowed, a PASS-RERUN in `release` |
+
+Exit 2 is a usage or manifest error. Output: `.runs/test_<tier>_<stamp>/summary.txt` and `summary.json` (one line per
+test: result, seconds, reason, run folder), a log per test, and the DOLs the runner built (`dols/`).
+
+`wsx.sh test rejudge .runs/test_<tier>_<stamp>` judges a finished tier's run folders again under today's manifest and
+rules, with no build and no run, and writes `rejudge.txt` there (host tests, ab pairs and `cmd` tests keep their saved
+result, marked "(saved)"). The area run `.runs/test_area_smb_1212_194304` was INCOMPLETE (6 PASS, 6 RAN) under the
+old rule 3; rejudged it is PASS, 6 PASS, 6 REPORTED.
 
 The runs' own verdicts (`run_verdict.py`, which `wsx.sh run` and `chain` now exit with: 0 OK or RAN, 1 CHECK or DIFFERS,
 2 NO-RESULTS) feed this: a chain with no `#expect` or `# verdict:` line is **RAN**, not OK; a chain can ask for probe gates
@@ -76,9 +96,14 @@ builds (`build = "debug PRESET"`).
   FAILs.
 - `same_cd = [A, B]`, `smb_crc = true`, `smb_ref = "mount" | "latency" | "stream"`: the share fields, judged by
   `scripts/smb_check.py` (next section).
-- `rerun_on_fail = true`: a FAIL runs the test once more (run name suffix `_r2`); PASS on the rerun is a PASS whose
-  reason starts "rerun: passed on the second run" and names the first run; FAIL again is "failed twice"; a NO-RESULTS or
-  WII-LOST rerun keeps that status. A NO-RESULTS first run is never rerun. `summary.json` lists both in `runs`.
+- `rerun_on_fail = true`: a FAIL runs the test once more (run name suffix `_r2`); PASS on the rerun is PASS-RERUN, its
+  reason "passed on the rerun after a FAIL" with both runs named; FAIL again is "failed twice"; a NO-RESULTS or WII-LOST
+  rerun keeps that status. `summary.json` lists both in `runs`. PASS-RERUN passes smoke, area and changed, and makes
+  `release` INCOMPLETE.
+- The link gate: a NO-RESULTS whose reason has "link too slow:" (`smb_check.py` `judge_stream`, S5) runs once more in
+  any test, `rerun_on_fail` or not: the boot's Wi-Fi was slow, not the share code. PASS then is PASS-RERUN ("passed on
+  the rerun after the link was too slow"), slow again is NO-RESULTS "link too slow twice". Any other NO-RESULTS first
+  run is never rerun.
 
 ## SMB (area `smb`)
 
@@ -138,6 +163,7 @@ The share tests need a debug (PERF_PROF) build: their evidence is debug-only per
   (`smb_ref = "stream"`) reads `k` and `min_kibs` from `$GAME_LIBRARY/refs/smb_stream/lrwii.json`:
   1. **Link gate.** The rate is 16 KiB over the median `p50_ms` of the 16 KB 1-in-flight benchmark rounds. Below
      `min_kibs` (450) the run is NO-RESULTS "link too slow", never CHECK: a slow boot is the Wi-Fi, not the share code.
+     The runner runs it once more (PASS-RERUN if the rerun passes, "link too slow twice" if not).
      Why the p50 and not the rounds' `kibs=`: on the fast LRWii boot (`.runs/smbt_ref2_lr1`) the 16 KB rounds' `kibs` is
      363-543 (it counts the gaps between requests) while the p50 is 26-32 ms (500-630 KiB/s); the slow boots read
      131-160 ms (100-125 KiB/s; `smbt_ref3_lr1`, `smbt_s1_lr1`). 450 sits in that gap.

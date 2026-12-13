@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """test_tier.py smoke | area NAME | changed [BASE] | release   [--list] [--no-wii] [--only ID,..] [--dol PATH]
+test_tier.py rejudge .runs/test_<tier>_<stamp>
 
 The test runner (Docs/testing/TEST_TIERS.md): reads tests/manifest.toml, picks the tier's tests, builds each build
 preset once as its own DOL (build/WiiSXRX_tier_<preset>.dol, WS_DEBUG_NAME: build/WiiSXRX_debug.dol and _Release.dol
@@ -18,13 +19,20 @@ the bench queue), and judges each against its manifest entry on top of its run's
   --no-wii       Wii tests are SKIP ("no Wii run"): the tier cannot PASS, it is INCOMPLETE at best
   --only ID,..   only these tests (ids as in the manifest; a test on two Wiis is ID@devwii, ID@lrwii)
   --dol PATH     boot this DOL in every Dolphin and Wii test instead of building
+  rejudge DIR    judge a finished tier's run folders again under today's manifest and rules (no build, no run); prints
+                 the summary it would write now and writes it to DIR/rejudge.txt
 
-Per test: PASS | FAIL | NO-RESULTS | RAN (ran, nothing judged, or judge = "report") | SKIP (with its reason) | WII-LOST.
-A test with rerun_on_fail = true runs once more after a FAIL and fails only if the rerun fails too (both runs named).
+Per test: PASS | REPORTED | PASS-RERUN | FAIL | NO-RESULTS | RAN | SKIP (with its reason) | WII-LOST.
+  REPORTED    a judge = "report" test: its correctness checks passed (verdict, #expect, expect, probes, same_cd,
+              smb_crc, an smb_ref with no round in error) and it gave its measurement; the measurement against a
+              reference factor (smb_ref timing, share-vs-card silences) is printed, never judged
+  PASS-RERUN  FAIL (rerun_on_fail) or a link-gate NO-RESULTS ("link too slow"), then PASS on the one rerun; both runs named
+  RAN         ran and nothing was judged
 A chain with a `#record` line (a run record, not a test) is refused in any test but judge = "report".
 Writes .runs/test_<tier>_<stamp>/summary.txt and summary.json, plus one log per test and the DOLs it built.
-The tier: PASS (exit 0) when every test is PASS or an allowed SKIP; FAIL (exit 1) on any FAIL, NO-RESULTS or
-WII-LOST; INCOMPLETE (exit 5) otherwise (a RAN, a SKIP that is not allowed). 2 = usage or manifest error.
+The tier: FAIL (exit 1) on any FAIL, NO-RESULTS or WII-LOST; PASS (exit 0) when every test is PASS, REPORTED, an
+allowed SKIP or PASS-RERUN, except in `release`, which allows no SKIP and no PASS-RERUN (a release passes first time);
+INCOMPLETE (exit 5) otherwise (a RAN, a SKIP that is not allowed, a PASS-RERUN in release). 2 = usage or manifest error.
 """
 import argparse
 import concurrent.futures
@@ -416,9 +424,20 @@ def log_lines(run):
         return []
 
 
+# What a judge = "report" test reports instead of judging: a measurement against a reference factor. Everything else
+# (the run's other CHECK reasons, #expect, expect, probes, same_cd, smb_crc, an smb_ref round in error) stays judged.
+AUDIO_RULE = 'audio: a share game is audibly worse'   # run_verdict.py's reason for audio_silence.py's share-vs-card rule
+AUDIO_MISSING = ('no silence line', 'no XA played')   # audio_silence.judge lines with no count: no evidence (NO-RESULTS)
+FACTOR_RX = re.compile(r' > [\d.]+ x the \S+ median | more than \d+ extra silences')   # smb_check.judge_ref over its factor
+LINK_SLOW = 'link too slow:'   # smb_check.judge_stream's link gate (NO-RESULTS): the boot's Wi-Fi, so one rerun
+
+
 def judge(t, run, cmd_rc=None, ab=None):
     """(status, reason) of one finished test from its run folder (the second run of an ab pair), the exit code of its
-    cmd (cmd tests), and ab = (abcmp exit, its line, preset line, the first run's folder)."""
+    cmd (cmd tests), and ab = (abcmp exit, its line, preset line, the first run's folder). A judge = "report" test is
+    judged like any other except for its measurement against a reference factor (AUDIO_RULE, FACTOR_RX), which is
+    printed: REPORTED when the rest passed and the measurement is there, NO-RESULTS when it is not."""
+    report = t.get('judge') == 'report'
     v = read_verdict(run) if run else None
     if run and v is None:
         return 'NO-RESULTS', 'no verdict.json in %s' % run
@@ -433,14 +452,17 @@ def judge(t, run, cmd_rc=None, ab=None):
             return st, 'run A: ' + why
     status = VERDICT_STATUS.get(v['status'], 'NO-RESULTS') if v else 'PASS'
     reason = ('verdict %s: %s' % (v['status'], '; '.join(v.get('reasons', []))[:150])) if v and status != 'PASS' else ''
-    if t.get('judge') == 'report':
-        if status in ('PASS', 'RAN', 'FAIL'):
-            st, why = smb_judgments(t, run)   # printed, as the rest: what the rule would say
-            more = ('; would be %s: %s' % (st or 'PASS', why)) if why else ''
-            return 'RAN', 'reported, not judged: verdict %s%s%s' % (v['status'], (' (' + reason + ')') if reason else '', more)
-        return status, reason
+    audio = []   # report: the share-vs-card silence counts (verdict.json compare lines), the measurement
+    if report and v:
+        if v['status'] == 'CHECK':   # the silence rule alone is a measurement; any other reason is a failed check
+            other = [r for r in v.get('reasons', []) if not r.startswith(AUDIO_RULE)]
+            status, reason = ('FAIL', 'verdict CHECK: %s' % '; '.join(other)[:150]) if other else ('PASS', '')
+        audio = [c for c in v.get('compare', []) if c.startswith('audio: ')]
     if status not in ('PASS', 'RAN'):
         return status, reason
+    gone = next((a for a in audio if any(m in a for m in AUDIO_MISSING)), None)
+    if gone:
+        return 'NO-RESULTS', gone[:200]
     judged = status == 'PASS'
     if cmd_rc is not None:
         if cmd_rc != 0:
@@ -473,18 +495,25 @@ def judge(t, run, cmd_rc=None, ab=None):
         notes.append(why)
         judged = True
     if any(t.get(k) for k in ('same_cd', 'smb_crc', 'smb_ref')):
-        st, why = smb_judgments(t, run)
+        st, why = smb_judgments(t, run, report)
         if st:
             return st, why
         notes.append(why)
         judged = True
+    if report:
+        if not (t.get('smb_ref') or audio):
+            return 'NO-RESULTS', ('nothing measured: no smb_ref and no share-vs-card silence line (audio: in verdict.json)'
+                                  + ('; ' + '; '.join(n for n in notes if n) if any(notes) else ''))[:300]
+        return 'REPORTED', '; '.join(n for n in notes + audio if n)
     return ('PASS', '; '.join(n for n in notes if n)) if judged else ('RAN', 'nothing to judge: no expect, probe, ab or #expect in the chain')
 
 
-def smb_judgments(t, run):
+def smb_judgments(t, run, report=False):
     """(status or None, text) of the share fields (scripts/smb_check.py): same_cd [A, B] (the disc bytes two chain games
     got are the same), smb_crc (the raw-read benchmark's bytes are the library copy's), smb_ref KIND (against the stored
-    reference of the test's Wii in $GAME_LIBRARY/refs/smb_KIND/). The first that is not a pass, or every text."""
+    reference of the test's Wii in $GAME_LIBRARY/refs/smb_KIND/). The first that is not a pass, or every text. With
+    report, an smb_ref FAIL over the reference's factor (FACTOR_RX) is a text "over the reference (reported)", not a FAIL;
+    an smb_ref FAIL of another kind (a mount round in error) stays a FAIL."""
     import smb_check
     out = []
     if t.get('same_cd'):
@@ -492,16 +521,22 @@ def smb_judgments(t, run):
     if t.get('smb_crc'):
         out.append(smb_check.crc(run))
     if t.get('smb_ref'):
-        out.append(smb_check.judge_ref(t['smb_ref'], t['platform'], run))
+        st, why = smb_check.judge_ref(t['smb_ref'], t['platform'], run)
+        if report and st == 'FAIL' and FACTOR_RX.search(why):
+            st, why = None, 'over the reference (reported): ' + why
+        out.append((st, why))
     bad = next((o for o in out if o[0]), None)
     return bad if bad else (None, '; '.join(w for _, w in out if w))
 
 
 def tier_result(results, tier):
-    """PASS, FAIL or INCOMPLETE for a tier's results [{status, allowed}]."""
+    """PASS, FAIL or INCOMPLETE for a tier's results [{status, allowed}]: FAIL on any FAIL, NO-RESULTS or WII-LOST;
+    PASS when every test is PASS, REPORTED, PASS-RERUN or an allowed SKIP, but release allows no SKIP and no PASS-RERUN
+    (a release passes first time); else INCOMPLETE."""
     if any(r['status'] in ('FAIL', 'NO-RESULTS', 'WII-LOST') for r in results):
         return 'FAIL'
-    if all(r['status'] == 'PASS' or (r['status'] == 'SKIP' and r.get('allowed') and tier != 'release') for r in results):
+    ok = {'PASS', 'REPORTED'} | (set() if tier == 'release' else {'PASS-RERUN'})
+    if all(r['status'] in ok or (r['status'] == 'SKIP' and r.get('allowed') and tier != 'release') for r in results):
         return 'PASS'
     return 'INCOMPLETE'
 
@@ -587,17 +622,23 @@ def run_host(t, out, tier):
 
 
 def with_rerun(fn, t, *args):
-    """fn(t, *args) (run_dolphin or run_wii); with rerun_on_fail a FAIL runs the test once more (run name suffix _r2):
-    PASS on the rerun is a PASS that says so, FAIL again a FAIL, and anything else the rerun's status. Both runs are named
-    in the reason and in `runs`."""
+    """fn(t, *args) (run_dolphin or run_wii), run once more (run name suffix _r2) after a FAIL of a test with
+    rerun_on_fail, or after the link gate's NO-RESULTS (LINK_SLOW, smb_check.judge_stream: the boot's Wi-Fi, any test).
+    PASS on the rerun is PASS-RERUN (a pass, except in the release tier); anything else is the rerun's status. Both runs
+    are named in the reason and in `runs`."""
     r = fn(t, *args)
-    if r['status'] != 'FAIL' or not t.get('rerun_on_fail'):
+    slow = r['status'] == 'NO-RESULTS' and LINK_SLOW in r.get('reason', '')
+    if not (slow or (r['status'] == 'FAIL' and t.get('rerun_on_fail'))):
         return r
     r2 = fn(t, *args, suffix='_r2')
-    first = 'run 1 FAIL [%s]: %s' % (os.path.basename(r.get('run') or '-'), r.get('reason', ''))
+    first = 'run 1 %s [%s]: %s' % (r['status'], os.path.basename(r.get('run') or '-'), r.get('reason', ''))
     second = 'rerun %s [%s]: %s' % (r2['status'], os.path.basename(r2.get('run') or '-'), r2.get('reason', ''))
-    head = {'PASS': 'rerun: passed on the second run', 'FAIL': 'failed twice'}.get(r2['status'], 'rerun %s' % r2['status'])
-    return dict(r2, reason='%s; %s; %s' % (head, first, second), runs=[r.get('run'), r2.get('run')], rerun=True)
+    again = r2['status'] == r['status'] and (not slow or LINK_SLOW in r2.get('reason', ''))
+    head = ('passed on the rerun after %s' % ('the link was too slow' if slow else 'a FAIL') if r2['status'] == 'PASS' else
+            ('link too slow twice' if slow else 'failed twice') if again else 'rerun %s' % r2['status'])
+    status = 'PASS-RERUN' if r2['status'] == 'PASS' else r2['status']
+    return dict(r2, status=status, reason='%s; %s; %s' % (head, first, second), runs=[r.get('run'), r2.get('run')],
+                rerun=True)
 
 
 def run_dolphin(t, out, dol, stamp, suffix=''):
@@ -654,6 +695,50 @@ def run_wii(t, out, dol, stamp, suffix=''):
     return dict(status=st, reason=why, log=log, run=run)
 
 
+def summary_lines(label, res, rows, secs):
+    """summary.txt: "TEST LABEL: RESULT | 6 PASS, 6 REPORTED | N s", then one line per test."""
+    counts = {}
+    for r in rows:
+        counts[r['status']] = counts.get(r['status'], 0) + 1
+    head = 'TEST %s: %s | %s | %.0f s' % (label, res, ', '.join('%d %s' % (n, s) for s, n in sorted(counts.items())), secs)
+    return [head] + ['%-10s %-26s %-8s %6.0f s  %s%s' % (r['status'], r['id'], r['platform'], r.get('secs', 0),
+                                                       r.get('reason', ''), ('  [%s]' % r['run']) if r.get('run') else '')
+                     for r in rows]
+
+
+def rejudge(folder, tests):
+    """`test_tier.py rejudge DIR`: the tier in DIR (summary.json) judged again under today's manifest and rules, from its
+    run folders, with no build and no run. A rerun is replayed from the saved runs (a first run that fails now but had no
+    saved rerun is NO-RESULTS "no saved rerun"). Host tests, rows that are not runs, ab pairs and cmd tests (their exit
+    code is not saved) keep their saved result, marked "(saved)". Prints the summary and writes DIR/rejudge.txt."""
+    with open(os.path.join(folder, 'summary.json'), encoding='utf-8') as f:
+        s = json.load(f)
+    by = {t['id']: t for t in tests}
+    rows = []
+    for old in s['tests']:
+        t = by.get(old['id'])
+        runs = [x for x in (old.get('runs') or [old.get('run')]) if x]
+        if t is None or t['platform'] == 'host' or t.get('ab') or t.get('cmd') or not runs:
+            rows.append(dict(old, reason=('(saved) ' + old.get('reason', '')).strip()))
+            continue
+        left = list(runs)
+
+        def saved(t, suffix=''):
+            if not left:
+                return dict(status='NO-RESULTS', reason='no saved rerun', run=None)
+            x = left.pop(0)
+            st, why = judge(t, x)
+            return dict(status=st, reason=why, run=x)
+        rows.append(dict(with_rerun(saved, t), id=old['id'], platform=old['platform'], secs=old.get('secs', 0)))
+    res = tier_result(rows, s['tier'])
+    label = 'rejudge %s%s' % (s['tier'], (' ' + s['name']) if s.get('name') else '')
+    lines = summary_lines(label, res, rows, s.get('secs', 0)) + ['(was: %s)' % s.get('result')]
+    with open(os.path.join(folder, 'rejudge.txt'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('\n'.join(lines) + '\n')
+    print('\n'.join(lines))
+    return EXIT[res]
+
+
 def plan_line(t):
     what = t.get('cmd') or ('chain %s %s' % (t['chain'], ' '.join(t.get('args', []))))
     if t.get('ab'):
@@ -663,7 +748,7 @@ def plan_line(t):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(add_help=False)
-    ap.add_argument('tier', choices=('smoke', 'area', 'changed', 'release'))
+    ap.add_argument('tier', choices=('smoke', 'area', 'changed', 'release', 'rejudge'))
     ap.add_argument('name', nargs='?')
     ap.add_argument('--list', action='store_true')
     ap.add_argument('--no-wii', action='store_true')
@@ -676,6 +761,11 @@ def main(argv=None):
     except (ValueError, OSError, ImportError) as e:
         print('test: %s' % e)
         return 2
+    if a.tier == 'rejudge':
+        if not a.name or not os.path.isfile(os.path.join(a.name, 'summary.json')):
+            print('test rejudge DIR: DIR is a tier folder with a summary.json (.runs/test_<tier>_<stamp>)')
+            return 2
+        return rejudge(a.name, tests)
     extra = []   # results that are not runs: an area with no tests
     if a.tier == 'area':
         if a.name not in areas:
@@ -752,7 +842,7 @@ def main(argv=None):
             done(t, with_rerun(run_dolphin, t, out, dols[t['build']][0], stamp), time.time() - s)
     wt = [t for t in need if t['platform'] in wii and t['id'] not in results]
     if wt:
-        with concurrent.futures.ThreadPoolExecutor(2) as ex:   # one job per Wii; the queue serialises each Wii
+        with concurrent.futures.ThreadPoolExecutor(2) as ex:   # one job per Wii; the queue serializes each Wii
             futs = {ex.submit(with_rerun, run_wii, t, out, dols[t['build']][0], stamp): (t, time.time()) for t in wt}
             for f in concurrent.futures.as_completed(futs):
                 t, s = futs[f]
@@ -760,14 +850,8 @@ def main(argv=None):
 
     rows = [results[t['id']] for t in picked] + extra
     res = tier_result(rows, a.tier)
-    counts = {}
-    for r in rows:
-        counts[r['status']] = counts.get(r['status'], 0) + 1
     secs = time.time() - t0
-    head = 'TEST %s: %s | %s | %.0f s' % (label, res, ', '.join('%d %s' % (n, s) for s, n in sorted(counts.items())), secs)
-    lines = [head] + ['%-10s %-26s %-8s %6.0f s  %s%s' % (r['status'], r['id'], r['platform'], r.get('secs', 0),
-                                                        r.get('reason', ''), ('  [%s]' % r['run']) if r.get('run') else '')
-                      for r in rows]
+    lines = summary_lines(label, res, rows, secs)
     with open(os.path.join(out, 'summary.txt'), 'w', encoding='utf-8', newline='\n') as f:
         f.write('\n'.join(lines) + '\n')
     with open(os.path.join(out, 'summary.json'), 'w', encoding='utf-8', newline='\n') as f:

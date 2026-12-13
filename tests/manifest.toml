@@ -24,13 +24,20 @@
 #               overlay_box, from showFpsAndDebugInfo's draw calls, per picture size); VRAM dumps stay whole; an xfb dump
 #               whose size is not its header's is NO-RESULTS
 #   needs_probes  probe gates perf.log's version line must show on (vsig, cpu, ...): else NO-RESULTS
-#   judge       "verdict" (default) | "report": the run's verdict is printed, never judged (a rule under the noise); RAN
+#   judge       "verdict" (default) | "report": a measurement under the noise. Reported, never judged: the measurement
+#               against a reference factor (smb_ref's timing rules: mount p90 over 2x, 16 KB p90 over 1.5x, more than k
+#               extra silences; run_verdict's share-vs-card silence rule). Judged as in any test: the verdict's other
+#               CHECK reasons (#expect lines, crashes), expect, needs_probes, same_cd, smb_crc, an smb_ref round in error;
+#               a missing line is NO-RESULTS. Passed with its measurement: REPORTED (a pass in every tier); no
+#               measurement (no smb_ref, no silence count): NO-RESULTS
 #   note        why, in one line (printed in the plan)
 #   timeout_s   the limit for the whole test
 #   skips_allowed  regexes of SKIP reasons this test may print outside the release tier (release allows none)
 #   same_cd, smb_crc, smb_ref  the share judges (scripts/smb_check.py); smb_ref = "mount" | "latency" | "stream", against the
 #               Wii's stored reference in $GAME_LIBRARY/refs/smb_KIND/<wii>.json
-#   rerun_on_fail  true: a FAIL runs the test once more; FAIL only if the rerun fails too (both runs named in the result)
+#   rerun_on_fail  true: a FAIL runs the test once more; FAIL only if the rerun fails too; FAIL then PASS is PASS-RERUN, a
+#               pass except in release (both runs named in the result). The link gate's NO-RESULTS ("link too slow",
+#               smb_ref = "stream") is rerun once in any test
 #
 # A chain with a `#record` line is a run record (Docs/testing/CHAINS.md "Investigation records"), not a test: only a
 # judge = "report" test may name it.

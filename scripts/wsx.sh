@@ -95,7 +95,10 @@
 #                                   the test tiers (scripts/test_tier.py, tests/manifest.toml, Docs/testing/TEST_TIERS.md):
 #                                   builds each preset once as build/WiiSXRX_tier_<preset>.dol (WS_DEBUG_NAME; the debug and
 #                                   release DOLs stay as they are), runs and judges each test, writes .runs/test_<tier>_<stamp>/
-#                                   summary.txt + summary.json; exit 0 PASS, 1 FAIL (a FAIL, NO-RESULTS or WII-LOST), 5 INCOMPLETE
+#                                   summary.txt + summary.json; exit 0 PASS (every test PASS, REPORTED, PASS-RERUN or an
+#                                   allowed SKIP; release: PASS and REPORTED only), 1 FAIL (a FAIL, NO-RESULTS or WII-LOST),
+#                                   5 INCOMPLETE (a RAN, a SKIP not allowed, a PASS-RERUN in release), 2 usage/manifest
+#   scripts/wsx.sh test rejudge .runs/test_<tier>_<stamp>   judge a finished tier's runs again (no build, no run)
 #   scripts/wsx.sh last                                   summary of the newest run
 #   scripts/wsx.sh runs                                   list runs
 #
