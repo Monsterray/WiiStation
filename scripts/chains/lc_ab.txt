@@ -1,7 +1,7 @@
 CHAIN
 # The locked cache on and off, same game, same boot: a hardware session runs this file
-# as it is. LockedCache is a bit per region in src/wii/lc.c (1 spu-gauss, 2 tex-tile,
-# 4 mdec). MediEvil idles through its intro FMV -- the mdec region's game.
+# as it is. LockedCache is a bit per region in src/wii/lc.c (1 spu-gauss, 2 tex-tile;
+# 3 = both; bit 4, the old mdec region, is gone). MediEvil idles through its intro FMV (texture uploads).
 # bash scripts/wsx.sh chain NAME lc_ab.txt --secs 900
 3600 sd:/wiistation/spyro_title.txt LockedCache=0
 sd:/wiistation/isos/Spyro the Dragon
@@ -18,6 +18,6 @@ Crash Bash [U] [SCUS-94570].cue
 2400 LockedCache=0
 sd:/wiistation/isos/Medievil
 Medievil [U] [SCUS-94227].cue
-2400 LockedCache=4
+2400 LockedCache=3
 sd:/wiistation/isos/Medievil
 Medievil [U] [SCUS-94227].cue
