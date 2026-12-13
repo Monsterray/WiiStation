@@ -350,7 +350,7 @@ The mdec locked-cache region is gone (issue #43): these files now run the cache 
 
 | Chain | Games | What it is for | Cited by |
 |---|---|---|---|
-| `tex_mem1_ab` | 20 | OpenGX texture pages in MEM1 vs MEM2 (`GxTexMem1` 0, 16, 0, 16 per game, one boot): Tiger Temple, Spyro, FF7, Crash 3 recordings and MediEvil's FMV; bench Wii, speed DOL | Docs/reference/MEMORY_MAP.md |
+| `tex_mem1_ab` | 20 | OpenGX texture pages in MEM1 vs MEM2 (`GxTexMem1` 0, 16, 0, 16 per game, one boot; the setting is removed, the chain is a record): Tiger Temple, Spyro, FF7, Crash 3 recordings and MediEvil's FMV; bench Wii, speed DOL | Docs/reference/MEMORY_MAP.md |
 
 ### Movie integration runs (2026-11-18)
 

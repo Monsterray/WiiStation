@@ -227,7 +227,6 @@ static void ogx_SetVtxAttrFmt(u8 fmt, u32 attr, u32 cnt, u32 type, u32 frac)
 /* Phase 1 profiling: timed GX_DrawDone wrapper. DrawDone stalls Broadway
  * until the GP goes idle, so the gettick pair is noise next to the wait. */
 static void perf_drawdone(void);
-static void ogx_tex_free(void *p);   /* a texture page: MEM1 pool slot or MEM2 (ogx_tex_alloc) */
 /* One per GX_DrawDone: every draw queued before it is finished. A texture records the
  * epoch of the last draw that used it (checkLoadTextureObj); if that is not the current
  * epoch, no draw that can still be running reads it, and it can be rewritten or freed
@@ -1239,9 +1238,9 @@ void glDeleteTextures(GLsizei n, const GLuint *textures)
         int i = *texlist++;
         if (!(i < 0 || i >= _MAX_GL_TEX)) {
             if (texture_list[i].data != 0)
-                ogx_tex_free(texture_list[i].data);
+                _mem2_free(texture_list[i].data);
             if (texture_list[i].semiTransData != 0)
-                ogx_tex_free(texture_list[i].semiTransData);
+                _mem2_free(texture_list[i].semiTransData);
             texture_list[i].data = 0;
             texture_list[i].semiTransData = 0;
             texture_list[i].used = 0;
@@ -2000,88 +1999,9 @@ int ogx_tex_alloc_failed;
 /* perf.log "texmem: ... atfail": the first failure's moment -- what the textures held then. */
 unsigned ogx_fail_n, ogx_fail_data_kb, ogx_fail_semi_kb, ogx_fail_mem2_kb, ogx_fail_want;
 void ogx_tex_mem(unsigned *n, unsigned *data_kb, unsigned *semi_kb);
-
-/* MEM1 texture pages (setting GxTexMem1 = how many, 0 = none). The GP samples a 256x256
- * 16-bit texture from MEM2 at 0.69x of MEM1 speed when its texture cache misses (bench
- * fact gx.texcache.sweep), so the first GxTexMem1 full pages (and semi copies) a game
- * allocates go to a MEM1 pool. The pool is taken once, the first time it is wanted, and
- * only if MEM1 keeps OGX_M1_MARGIN unclaimed after it: malloc never spills into MEM2
- * (MALLOC_MEM2 = 0), so a short MEM1 is a NULL elsewhere. A page that finds no free slot
- * goes to MEM2 as before. Freeing and reuse follow the same waits as MEM2 pages. */
-#define OGX_M1_SLOT   (256 * 256 * 2)
-#define OGX_M1_MAX    16
-#ifndef OGX_M1_MARGIN   /* a measuring build may pass a smaller one (-D through PROBES=) */
-#define OGX_M1_MARGIN (2u << 20)
-#endif
-extern char gxTexMem1;
-static unsigned char *ogx_m1_pool;
-static int ogx_m1_slots;          /* slots in the pool (0 until taken) */
-static unsigned ogx_m1_busy;      /* bit per slot in use */
-static int ogx_m1_tried;          /* the pool was asked for once (taken or refused) */
-unsigned ogx_m1_takes, ogx_m1_full, ogx_m1_peak, ogx_m1_refused_kb;
-
-static unsigned ogx_m1_count(void)
-{
-    unsigned b = ogx_m1_busy, n = 0;
-    for (; b; b &= b - 1)
-        n++;
-    return n;
-}
-
-/* perf.log "texmem: ... m1:" */
-void ogx_tex_m1_stats(unsigned *slots, unsigned *busy)
-{
-    *slots = ogx_m1_slots;
-    *busy = ogx_m1_count();
-}
-
-static void *ogx_m1_take(int bytes)
-{
-    int i, want = gxTexMem1;
-    if (want <= 0 || bytes != OGX_M1_SLOT)
-        return NULL;
-    if (!ogx_m1_tried) {
-        unsigned avail = (unsigned)SYS_GetArena1Size();
-        int fit = avail > OGX_M1_MARGIN ? (int)((avail - OGX_M1_MARGIN) / OGX_M1_SLOT) : 0;
-        ogx_m1_tried = 1;
-        if (want > OGX_M1_MAX)
-            want = OGX_M1_MAX;
-        if (fit < want) {
-            ogx_m1_refused_kb = (unsigned)(want - fit) * (OGX_M1_SLOT >> 10);
-            want = fit;
-        }
-        if (want > 0 && (ogx_m1_pool = memalign(32, want * OGX_M1_SLOT)) != NULL)
-            ogx_m1_slots = want;
-    }
-    for (i = 0; i < ogx_m1_slots && i < gxTexMem1; i++)
-        if (!(ogx_m1_busy & (1u << i))) {
-            ogx_m1_busy |= 1u << i;
-            ogx_m1_takes++;
-            if (ogx_m1_count() > ogx_m1_peak)
-                ogx_m1_peak = ogx_m1_count();
-            return ogx_m1_pool + i * OGX_M1_SLOT;
-        }
-    ogx_m1_full++;
-    return NULL;
-}
-
-/* Every texture page goes back through here: a MEM1 slot is marked free, anything else is MEM2's */
-static void ogx_tex_free(void *p)
-{
-    unsigned char *c = p;
-    if (ogx_m1_pool && c >= ogx_m1_pool && c < ogx_m1_pool + ogx_m1_slots * OGX_M1_SLOT) {
-        ogx_m1_busy &= ~(1u << ((c - ogx_m1_pool) / OGX_M1_SLOT));
-        return;
-    }
-    _mem2_free(p);
-}
-
 static void *ogx_tex_alloc(int bytes)
 {
-    void *p = ogx_m1_take(bytes);
-    if (p)
-        return p;
-    p = _mem2_memalign(32, bytes);
+    void *p = _mem2_memalign(32, bytes);
     if (!p) {
         if (!ogx_fail_want) {
             ogx_tex_mem(&ogx_fail_n, &ogx_fail_data_kb, &ogx_fail_semi_kb);
@@ -2101,10 +2021,10 @@ void glInitRGBATextures( GLsizei width, GLsizei height )
     int he = height; //(height + 3) & ~(unsigned int)3;
 
     if (currtex->data != 0)
-        ogx_tex_free(currtex->data);
+        _mem2_free(currtex->data);
     if (currtex->semiTransData != 0)
     {
-        ogx_tex_free(currtex->semiTransData);
+        _mem2_free(currtex->semiTransData);
         currtex->semiTransData = 0;
     }
 
@@ -2897,11 +2817,11 @@ int glTexImage2D(GLenum target, GLint level, GLint internalFormat, GLsizei width
     if (wi != currtex->w || he != currtex->h) {
         if (currtex->data != 0)
         {
-            ogx_tex_free(currtex->data);
+            _mem2_free(currtex->data);
         }
         if (currtex->semiTransData != 0)
         {
-            ogx_tex_free(currtex->semiTransData);
+            _mem2_free(currtex->semiTransData);
             currtex->semiTransData = 0;
         }
 

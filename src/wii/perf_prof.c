@@ -1880,16 +1880,10 @@ void perf_report(void)
 			unsigned tn, tkb, skb;
 			ogx_tex_mem(&tn, &tkb, &skb);
 			extern unsigned ogx_fail_n, ogx_fail_data_kb, ogx_fail_semi_kb, ogx_fail_mem2_kb, ogx_fail_want;
-			extern void ogx_tex_m1_stats(unsigned *slots, unsigned *busy);
-			extern unsigned ogx_m1_takes, ogx_m1_full, ogx_m1_peak, ogx_m1_refused_kb;
-			unsigned m1s, m1b;
-			ogx_tex_m1_stats(&m1s, &m1b);
-			fprintf(f, "texmem: live=%u data_kb=%u semi_kb=%u flushes=%lu | atfail: live=%u data_kb=%u semi_kb=%u mem2_kb=%u want=%u | subcache max=%lu wraps=%lu"
-				" | m1: slots=%u busy=%u peak=%u takes=%u full=%u refused_kb=%u\n",
+			fprintf(f, "texmem: live=%u data_kb=%u semi_kb=%u flushes=%lu | atfail: live=%u data_kb=%u semi_kb=%u mem2_kb=%u want=%u | subcache max=%lu wraps=%lu\n",
 				tn, tkb, skb, (unsigned long)g_perf.ogx_tex_flush,
 				ogx_fail_n, ogx_fail_data_kb, ogx_fail_semi_kb, ogx_fail_mem2_kb, ogx_fail_want,
-				(unsigned long)g_perf.subcache_max, (unsigned long)g_perf.subcache_wraps,
-				m1s, m1b, ogx_m1_peak, ogx_m1_takes, ogx_m1_full, ogx_m1_refused_kb);
+				(unsigned long)g_perf.subcache_max, (unsigned long)g_perf.subcache_wraps);
 		}
 		fprintf(f, "gpu: tex_hit=%lu miss=%lu resets=%lu loads=%lu bytes=%llu batches=%lu\n",
 			(unsigned long)g_perf.gx_tex_hits, (unsigned long)g_perf.gx_tex_misses,
