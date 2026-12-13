@@ -81,6 +81,7 @@
 #include "../perf_prof.h"   /* PERF_PROF: g_perf.xa_stream_on */
 #ifdef PERF_PROF
 #include <zlib.h>           /* crc32: the bytes the raw-read benchmark got */
+#include "../ws_crash.h"    /* ws_alive: the benchmarks are progress for the agent's hang watchdog */
 #endif
 
 #define BLOCK_BITS     4
@@ -1390,6 +1391,9 @@ int smb2dev_bench(const char *dir)
 			/* a region of its own per run: the NAS's read-ahead cache holds nothing of it */
 			pos = (f.size / (BENCH_ROUNDS * 3 + 1)) * (u64)((r - 1) * 3 + k + 1) & ~(u64)(64 * 1024 - 1);
 			bench_pattern(&f, buf, pat[k].depth, pat[k].len, &pos, r);
+			/* The menu loop is not running: 6 x 8 s here, the mount rounds and the game's load passed the agent's
+			 * 60 s watchdog on the LRWii (.runs/smbt_ref2_lr2, "no hbc_agent_alive() for 60 s"). */
+			ws_alive();
 		}
 	if (ctx && !broken)
 		smb2_close(ctx, f.fh);
@@ -1513,6 +1517,7 @@ int smb2dev_mount_bench(const char *dir)
 			if (err & 32)
 				note_error("mount round");
 		}
+		ws_alive();   /* progress for the agent's watchdog, as in smb2dev_bench */
 	}
 	if (!ctx)   /* the last round's connect failed: the game still needs one */
 		connect_ctx();

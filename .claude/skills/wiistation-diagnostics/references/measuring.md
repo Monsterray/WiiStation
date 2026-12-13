@@ -524,7 +524,11 @@ hashes in UploadScreen, OpenGX texel checks). The pattern to grep for is a loop 
     each reply seeded with its offset, which `smb_check.py crc` checks against the library copy),
     2 = 5 mount rounds (`smbmnt: round=N connect_us= login_us= list_us= n= stat_n= stat_p50_us=
     stat_p90_us= open_us= err=` per round, then `smbmnt: rounds=5 errors= <step>_p90_us=`; all in
-    us; with 5 rounds the "p90" is the slowest round). 3 = both.
+    us; with 5 rounds the "p90" is the slowest round). 3 = both. Both run in Autoboot before the
+    game, with the menu loop stopped: in a chain the last game is closed first (its image would
+    stay open on the share), and each round and pattern calls `ws_alive()`: 48 s of benchmark,
+    the rounds and a slow load had passed the agent's 60 s hang watchdog on the LRWii
+    (.runs/smbt_ref2_lr2, "no hbc_agent_alive() for 60 s").
   - Input-script line `smbdrop <vblank>`: at that vblank the share's socket is shut down
     (`smb2dev_drop`, `net_shutdown`), once; perf.log `smbdrop: vblank= fd= ret=`. The device must
     reconnect (`smb: ... reconnects=1 last_error="..."`). Test S3 smb_reconnect, input script

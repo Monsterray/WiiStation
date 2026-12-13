@@ -40,7 +40,7 @@ with `# verdict: needs vsig`; under `--base` a frame or audio dump on one side o
 | Tier | What | Seeded with |
 |---|---|---|
 | smoke | every commit | `host` (`tests/run_all.sh`), `smoke_chain` (smoke.txt, both games end), `boot_smoke` |
-| area NAME | a change touches the area | `lc`: LC1 `lc_identity` (quick_gate on one gate DOL, LockedCache=0 vs 3, every per-vblank record equal, `lcdma: ok`, side A `lc: mask=0`), LC2 `lc_selftest_hw` (devwii and lrwii, `lcdma: ok` with qpeak>=1 qend=0 bad_words=0), LC3 `lc_frames_hw` (devwii, `lc_frames.txt`: a Spyro replay with LockedCache 0 then 3 in one boot, 4 `dump` lines each, every VRAM and TV-picture dump pair byte-identical, `lc: mask=0` and `lc: mask=3` both shown), LC4 `lc_mask` (host: the mask helpers, and `lc_configure()`/`lc_report()` from `lc.c` itself); `smb`: `smb_cache` (host), `smb_gol` (reported); `cheats`: `cheats_host` (host) |
+| area NAME | a change touches the area | `lc`: LC1 `lc_identity` (quick_gate on one gate DOL, LockedCache=0 vs 3, every per-vblank record equal, `lcdma: ok`, side A `lc: mask=0`), LC2 `lc_selftest_hw` (devwii and lrwii, `lcdma: ok` with qpeak>=1 qend=0 bad_words=0), LC3 `lc_frames_hw` (devwii, `lc_frames.txt`: a Spyro replay with LockedCache 0 then 3 in one boot, 4 `dump` lines each, every VRAM and TV-picture dump pair byte-identical, `lc: mask=0` and `lc: mask=3` both shown), LC4 `lc_mask` (host: the mask helpers, and `lc_configure()`/`lc_report()` from `lc.c` itself); `smb`: `smb_cache` (host), `smb_gol` (reported), S1 `smb_bytes` (Dolphin) and `smb_bytes_hw` (lrwii), S3 `smb_reconnect` and `smb_reconnect_hw`, S2 `smb_mount_timing` and S4 `smb_latency` (lrwii and devwii, reported; "SMB" below); `cheats`: `cheats_host` (host) |
 | changed [BASE] | the areas of the files changed since the merge base with BASE (default develop), including uncommitted and untracked files | the union of their area tests; an area with none is a SKIP (allowed only when the area says `untested`, as `docs` does); a changed file that maps to no area is printed and makes the tier INCOMPLETE |
 | release | a release candidate | every test with tier `release` |
 
@@ -107,7 +107,21 @@ The share tests need a debug (PERF_PROF) build: their evidence is debug-only per
   Dolphin reaches the share with `--env SMB_FROM=shared` (the login of the user's own Dolphin card); a Wii uses its own.
 - **Measured** (debug light DOL md5 328a393e, 2026-12-12): S1 Dolphin `.runs/smbt_s1_d2` PASS, 447 common sector counts
   (1061 sectors each), the benchmark's 211.9 MB equal to the library copy; S3 Dolphin `.runs/smbt_s3_d2` PASS
-  (`smbdrop: vblank=900 ret=0`, `reconnects=1`, 447 counts).
+  (`smbdrop: vblank=900 ret=0`, `reconnects=1`, 447 counts). LRWii, same DOL: S1 `.runs/smbt_s1_lr1` PASS (137 counts:
+  the share game read 468 sectors in its 1500 vblanks, the card game 1061; the benchmark ran at ~105 KiB/s, 5.5 MB equal
+  to the library copy), S3 `.runs/smbt_s3_lr1` PASS (199 counts, `reconnects=1`).
+- **References** (2026-12-12, 10 measurements each, DOLs 0f0c0e3a and 71137de1, commit dd15ed3e): devwii
+  `.runs/smbt_ref2_dev1` + `smbt_ref2_dev2`, lrwii `.runs/smbt_ref2_lr1` + `smbt_ref3_lr1`. Every mount step but stat
+  has max/median over 2x (devwii connect 3.6, login 4.4, list 7.1, stat 1.2, open 18.2; lrwii 7.3, 2.2, 3.8, 1.2, 19.2:
+  single rounds of 450-570 ms where the median is 25-145 ms), and the 16 KB p90 over 1.5x (devwii 1.60, 42-85 ms; lrwii
+  1.67, 35-194 ms). So S2 and S4 are reported, not judged. The LRWii's link is not steady: one boot read 16 KB in a median
+  28 ms (~570 KiB/s), the next 135-149 ms (~115 KiB/s), as S1's benchmark did; S5 must gate on the boot's own rate.
+- **The Nagle / delayed-ACK lead (S4): not seen.** A delayed-ACK stall adds a fixed step (about 40 ms on Linux, 200 ms on
+  Windows) whatever the size, so the 1-in-flight histogram would have a second peak there. On both Wiis it has one peak
+  and its time follows the bytes: 16 KB peaks at 20-39 ms (`.runs/smbt_ref_dev1` game 1: 20-29 ms 300 of 456, 30-39
+  105, 40-49 18, falling off after), 64 KB at 90-109 ms. The `35-49 ms` count (52-131 of 316-523 per game, devwii and the
+  fast LRWii boot) is the near tail of that peak (40-49 is always below 30-39), and `190-229 ms` has 0-4 per game. In the slow LRWii boot 16 KB takes 100-250 ms in one hump (190-229: 4-12
+  of 104-116) and 64 KB 545 ms: the link's rate, not a timer.
 
 **S5 and S6 later.** S5 `smb_stream` (lrwii only: a `SmbBench=1` step whose rate gates the rest, below 450 KiB/s
 NO-RESULTS "link too slow", then the `smb_gol` and `ctr_smb_sd` pairs with K = the measured lrwii spread of share minus card
