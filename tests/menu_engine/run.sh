@@ -349,6 +349,14 @@ t_lc_mask() {   # with src/wii/lc.c itself: lc_configure() and lc_report() (libo
 	"$d/t" "$d/lc_report.txt"
 }
 
+# A command queue for every Wii Remote slot on libogc 3.1 (src/wii/wpad_queue.c, issue #40): libogc's queue
+# function and lwp_queue are modelled in the test, its headers in tests/host/ogc_stub, memalign in memalign_stub.
+t_wpad_queue() {
+	"$cc" $CF -I"$root/tests/host/ogc_stub" -I"$root/tests/host/memalign_stub" -o "$d/t" \
+		"$root/tests/wpad_queue_test.c" "$root/src/wii/wpad_queue.c" || nobuild
+	"$d/t"
+}
+
 # The GTE's UNR divider (src/core/gte_divider.c).
 t_gte_divider() {
 	"$cc" $CF -o "$d/t" "$root/tests/gte_divider_test.c" || nobuild
@@ -491,7 +499,7 @@ t_cheats() {
 
 SUITES="text_fit wide_text menu_engine menu_pages menu_colors explorer_info recent_list ws_file bios_pick mcd_io ws_paths button_files cover_index
 disc_serial cd_boot cd_formats focus_marks seats pointer_art next_disc m3u cdimg_util cdimg_util_posix psx_analog
-psx_trigger hid_layout sub_cache smb_cache config_parse players_recent dither lc_mask gte_divider gte_fuzz texinval xa_zigzag
+psx_trigger hid_layout sub_cache smb_cache config_parse players_recent dither lc_mask wpad_queue gte_divider gte_fuzz texinval xa_zigzag
 clut_key cover_art shot_pack resample menu_text_center disc_serial_py release_skeleton container_ab cheats"
 [ $# -gt 0 ] && SUITES="$*"
 
