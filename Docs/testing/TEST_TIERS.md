@@ -68,6 +68,11 @@ with `# verdict: needs vsig`; under `--base` a frame or audio dump on one side o
 | changed [BASE] | the areas of the files changed since the merge base with BASE (default develop), including uncommitted and untracked files | the union of their area tests; an area with none is a SKIP (allowed only when the area says `untested`, as `docs` does); a changed file that maps to no area is printed and makes the tier INCOMPLETE |
 | release | a release candidate | every test with tier `release` |
 
+Behavior-neutral changes (refactors, cleanups, build or toolchain changes: anything that must not change what a game
+does) also run `wsx.sh abcheck --quick BASE_DOL NEW_DOL` before they are committed: 9 games, about 2 to 3 min plus
+the two gate builds, best answer `SAME (quick)` (`Docs/testing/TEST_METHOD.md`). A change meant to alter behavior
+(timing, CD, the CPU core) skips it: it differs by design. Rule set 2026-12-13.
+
 The path-to-area map is `[area.*].paths` in the manifest (`{a,b}`, `**`, `*`, `[ch]`). Every tracked file maps to at
 least one area: `tests/test_tier_test.py` fails on a file that maps to none. The design behind all this, with
 the inventory of the existing tests and the SMB and locked-cache plans: `.runs/scratch/test-design/TEST_TIERS.md` (local).
