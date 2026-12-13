@@ -192,6 +192,14 @@ extern "C" { char efbSyncSetting = 0; }
  * 2/3 = and anisotropic 2x/4x; GxColor 1 = RGBA6 EFB dithered as the game asks, 2 = RGB565
  * anti-aliased EFB (240p mode, at most 264 lines; else as 0) dithered as the game asks */
 extern "C" { char gxTexMin = 0, gxColor = 0; }
+/* OpenGX texture pages in MEM1 (deps/opengx/gc_gl.c ogx_tex_alloc): how many 256x256 pages
+ * (128 KiB each) may live in a MEM1 pool instead of MEM2. 0 = all in MEM2. A measuring knob,
+ * not in the menu; a chain line can set it per game. A test build may change the default
+ * (-DGX_TEX_MEM1_DEFAULT=N through PROBES=). */
+#ifndef GX_TEX_MEM1_DEFAULT
+#define GX_TEX_MEM1_DEFAULT 0
+#endif
+extern "C" { char gxTexMem1 = GX_TEX_MEM1_DEFAULT; }
 /* OpenGX bit 15 (STP / mask bit, Docs/reference/STP_BIT15.md): 0 Accurate = kept per pixel in the EFB
  * depth, the mask check exact (deps/opengx/gc_gl.c OGX_ZC_SET); 1 Fast = the 5.14.0 tile guess
  * and P.E.Op.S.'s depth mask. Applied at the next present (the texture cache is rebuilt). */
@@ -370,6 +378,8 @@ static SettingOption OPTIONS[] =
   /* The locked cache: one bit per region in src/wii/lc.c's table, 0 = all off. Not in the
    * menu -- it is for measuring, and a chained autoboot can set it per game. */
   { "LockedCache", &lockedCache, 0, 127 },
+  /* OpenGX texture pages in a MEM1 pool (gxTexMem1 above): for chain lines and measuring only */
+  { "GxTexMem1", &gxTexMem1, 0, 16 },
   /* When a chained game's VRAM is dumped (chain_end_vram_sync): for chain lines only */
   { "ChainDump", &chainDump, 0, 1 },
   /* The disc a multi-disc PBP boots: for chain lines only */

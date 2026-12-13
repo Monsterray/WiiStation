@@ -2,7 +2,7 @@
 
 `scripts/chains/` holds the chain files that `wsx.sh chain`, `wii_lab.py` and `wii_run.py` run: one file, one or more
 games in one boot, each with its own settings and input script (format: `.claude/skills/wiistation-diagnostics/references/measuring.md`; every script reads chain files through `scripts/chainfile.py`, which follows WiiStation's own parser).
-This page sorts the 277 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
+This page sorts the 278 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
 in docs and scripts, use counts in `baselines/bench.sqlite`, every game checked against the library).
 
 Nothing here is to be deleted: the investigation records are kept as the exact setup behind a past result. New chains go into the matching table; `tests/chains_doc_test.py` checks that every file in `scripts/chains` has one row.
@@ -244,7 +244,7 @@ last column holds the result; keep the chain so that result can be reproduced.
 | `tiger_temple_spots` | 1 | Tiger Temple: the sampling profiler over the two short slow spots only (Dolphin: instructions) | dolphin-pitfalls.md |
 | `tobal2_boot` | 1 | Tobal 2: 640x480i, must still render under OpenGX | Docs/plans/PARKED_BUGS.md |
 
-## Investigation records (78)
+## Investigation records (79)
 
 One-off runs from a finished investigation; no doc names them. Kept as the setup of the result, not for reuse.
 Every chain here carries a `#record` line (decision Q6, 2026-12-12: records stay in `scripts/chains`, marked, not moved):
@@ -345,6 +345,12 @@ The mdec locked-cache region is gone (issue #43): these files now run the cache 
 | Chain | Games | What it is for | Cited by |
 |---|---|---|---|
 | `lc_memcpy_callers` | 6 | Who calls memcpy and memset, by L1D misses (`hprofwatch`); its addresses fit only the hprof ELF it names; bench Wii only | Docs/reference/LOCKED_CACHE.md |
+
+### MEM1 texture pages (2026-12-13)
+
+| Chain | Games | What it is for | Cited by |
+|---|---|---|---|
+| `tex_mem1_ab` | 20 | OpenGX texture pages in MEM1 vs MEM2 (`GxTexMem1` 0, 16, 0, 16 per game, one boot): Tiger Temple, Spyro, FF7, Crash 3 recordings and MediEvil's FMV; bench Wii, speed DOL | Docs/reference/MEMORY_MAP.md |
 
 ### Movie integration runs (2026-11-18)
 

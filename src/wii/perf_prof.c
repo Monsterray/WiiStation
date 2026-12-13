@@ -1880,18 +1880,27 @@ void perf_report(void)
 			unsigned tn, tkb, skb;
 			ogx_tex_mem(&tn, &tkb, &skb);
 			extern unsigned ogx_fail_n, ogx_fail_data_kb, ogx_fail_semi_kb, ogx_fail_mem2_kb, ogx_fail_want;
-			fprintf(f, "texmem: live=%u data_kb=%u semi_kb=%u flushes=%lu | atfail: live=%u data_kb=%u semi_kb=%u mem2_kb=%u want=%u | subcache max=%lu wraps=%lu\n",
+			extern void ogx_tex_m1_stats(unsigned *slots, unsigned *busy);
+			extern unsigned ogx_m1_takes, ogx_m1_full, ogx_m1_peak, ogx_m1_refused_kb;
+			unsigned m1s, m1b;
+			ogx_tex_m1_stats(&m1s, &m1b);
+			fprintf(f, "texmem: live=%u data_kb=%u semi_kb=%u flushes=%lu | atfail: live=%u data_kb=%u semi_kb=%u mem2_kb=%u want=%u | subcache max=%lu wraps=%lu"
+				" | m1: slots=%u busy=%u peak=%u takes=%u full=%u refused_kb=%u\n",
 				tn, tkb, skb, (unsigned long)g_perf.ogx_tex_flush,
 				ogx_fail_n, ogx_fail_data_kb, ogx_fail_semi_kb, ogx_fail_mem2_kb, ogx_fail_want,
-				(unsigned long)g_perf.subcache_max, (unsigned long)g_perf.subcache_wraps);
+				(unsigned long)g_perf.subcache_max, (unsigned long)g_perf.subcache_wraps,
+				m1s, m1b, ogx_m1_peak, ogx_m1_takes, ogx_m1_full, ogx_m1_refused_kb);
 		}
 		fprintf(f, "gpu: tex_hit=%lu miss=%lu resets=%lu loads=%lu bytes=%llu batches=%lu\n",
 			(unsigned long)g_perf.gx_tex_hits, (unsigned long)g_perf.gx_tex_misses,
 			(unsigned long)g_perf.gx_tex_resets, (unsigned long)g_perf.gx_tex_loads,
 			g_perf.gx_tex_bytes, (unsigned long)g_perf.gx_batches);
-		fprintf(f, "gpu: drawdone=%lu dd_skip=%lu drawdone_us=%llu convert_us=%llu present_us=%llu\n",
+		fprintf(f, "gpu: drawdone=%lu dd_skip=%lu drawdone_us=%llu convert_us=%llu present_us=%llu"
+			" efb_dd_us=%llu gp_lag_us=%llu gp_lag_n=%lu gp_lag_max_us=%llu\n",
 			(unsigned long)g_perf.gx_drawdone, (unsigned long)g_perf.gx_drawdone_skip, g_perf.gx_drawdone_us,
-			g_perf.gx_convert_us, g_perf.present_us);
+			g_perf.gx_convert_us, g_perf.present_us, (unsigned long long)ticks_to_microsecs(g_perf.gx_efb_dd_ticks),
+			(unsigned long long)ticks_to_microsecs(g_perf.pres_gp_lag_ticks), (unsigned long)g_perf.pres_gp_lag_n,
+			(unsigned long long)ticks_to_microsecs(g_perf.pres_gp_lag_max_ticks));
 		fprintf(f, "texk: conv_us=%llu conv=%lu texels=%llu tile_us=%llu tile=%lu mdec_us=%llu mdec=%lu\n",
 			(unsigned long long)ticks_to_microsecs(g_perf.ogx_conv_ticks), (unsigned long)g_perf.ogx_conv_calls,
 			g_perf.ogx_conv_texels,

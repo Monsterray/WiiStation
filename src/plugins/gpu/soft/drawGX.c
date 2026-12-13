@@ -180,6 +180,11 @@ static void gc_vout_copydone(void)
 #endif
 }
 
+#ifdef PERF_PROF
+/* when gx_vout_render queued the copy: its draw-done interrupt measures the GP's backlog */
+static unsigned long long gx_present_issue_ticks;
+#endif
+
 static void gx_vout_copydone(void)
 {
 	/* GX draw-done callbacks are global.  A lifecycle drain from another
@@ -187,6 +192,15 @@ static void gx_vout_copydone(void)
 	if (!gx_present_inflight)
 		return;
 
+#ifdef PERF_PROF
+	{
+		unsigned long long lag = perf_now_ticks() - gx_present_issue_ticks;
+		g_perf.pres_gp_lag_ticks += lag;
+		g_perf.pres_gp_lag_n++;
+		if (lag > g_perf.pres_gp_lag_max_ticks)
+			g_perf.pres_gp_lag_max_ticks = lag;
+	}
+#endif
 	gc_vout_copydone();
 	gx_present_inflight = 0;
 }
@@ -254,6 +268,9 @@ int gx_vout_render(short canSwapFrameBuf)
 	}
 	GX_PixModeSync();
 	GX_SetDrawDoneCallback(gx_vout_copydone);
+#ifdef PERF_PROF
+	gx_present_issue_ticks = perf_now_ticks();
+#endif
 	GX_SetDrawDone();
 #if PERF_PROF_GATE
 	/* gate and cov builds: the present is synchronous (no host-timed inflight skip) and its finished
