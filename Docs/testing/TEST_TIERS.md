@@ -137,6 +137,16 @@ The share tests need a debug (PERF_PROF) build: their evidence is debug-only per
     (2.5 sectors a vblank from 700 to 850 on Dolphin and a fast link, about 1 a vblank to 1050 on a slow one), and
     `smbdrop` now waits for a vblank with a request pending (`pending=` in the line, at most 120 vblanks, then anyway);
     the chain's `#expect` asks for `pending=` 1 or more.
+  - **Per sector, not per count, when the run has `cds_NN.bin`** (debug builds from 2026-12-12: every sector a game
+    read, its number and an FNV of its 2352 bytes, `perf_prof.c`). The running hash assumes both games ask for the same
+    sectors in the same order, and Game of Life does not: it streams in overlapping windows (190334-190337, back to
+    190334, ...) and whether one more sector arrives before its seek back depends on when the drive delivers it, which
+    share timing moves. S3 failed so on the LRWii (`tt1212_210641_smb_reconnect_hw`: game 1's 394th read was sector
+    190345, game 2's 190341) and on devwii (`rcb_dv2`, the game without the drop read the extra sector), each time with
+    every read holding the library copy's bytes (`scripts/cds_cmp.py RUN 1 2 --image BIN`). So with cds files a sector
+    both games read must hold the same bytes in both and each time a game reads it, every read must hold the library
+    copy's bytes when the `.cue` names one `.bin` found under `$GAME_LIBRARY/games/<folder>/`, the 50 are distinct
+    sectors both read, and S3's 50 are checked reads after the drop. Where the read order parts is printed, never judged.
 - **The raw bytes (`smb_crc`).** `SmbBench=1` reads the largest file of the game's share folder in three patterns; each
   `smbbench: round=` line carries `start=`, `reqs=`, `req=` and `crc=` (the sum of crc32 of each reply, seeded with its
   offset), which `smb_check.py crc` recomputes from the library copy (`$GAME_LIBRARY/games/<folder>/<file>`, same size).

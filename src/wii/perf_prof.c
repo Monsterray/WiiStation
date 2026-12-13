@@ -665,6 +665,13 @@ typedef struct { u32 ram, cycle, pc, cd, cdn, jitb, cleans;
 } vsig_t;
 static vsig_t *vsig;
 u32 vsig_cd, vsig_cdn;
+/* Every CD sector the game got, in order (cdriso.c ISOreadTrack), beside vsig: when two games' cd hashes part, this
+ * says which sector and how (another sector's bytes, zeros, a stale block). cds_NN.bin, "CDS1": u32 magic 0x43445331,
+ * u32 n, then n records of 3 u32: sector, FNV-1a of its 2352 bytes, vblank (vsig's record index). scripts/cds_cmp.py. */
+#define CDS_MAX 16384
+typedef struct { u32 sector, hash, vbl; } cds_t;
+static cds_t *cds;
+static u32 cds_n;
 extern unsigned int lightrec_jit_blocks, lightrec_code_cleans;   /* deps/lightrec */
 static unsigned int vsig_jit0, vsig_cleans0;   /* their values when this game began (perf_mem_closed) */
 
@@ -847,6 +854,19 @@ int perf_feed_stall(unsigned long long *t0)
 	return 1;
 }
 #endif
+
+void perf_cd_sector(int sector, u32 hash)
+{
+#if PERF_PROF_VSIG
+	if (!cds)   /* here, not with vsig: the first game reads its first sectors before its first vblank record */
+		cds = (cds_t *)_mem2_malloc(CDS_MAX * sizeof(cds_t));
+#endif
+	if (cds && cds_n < CDS_MAX) {
+		cds[cds_n].sector = (u32)sector;
+		cds[cds_n].hash = hash;
+		cds[cds_n++].vbl = vtl_n;
+	}
+}
 
 static void vsig_take(vsig_t *g)
 {
@@ -1068,6 +1088,13 @@ void perf_vtl_flush(int game)
 		fwrite(vsig, sizeof(vsig_t), vtl_n, f);
 		fclose(f);
 	}
+	if (cds && ws_pathf(path, sizeof path, WS_DEBUG_DIR "cds_%02d.bin", game) && (f = fopen(path, "wb"))) {
+		unsigned ch[2] = { 0x43445331, cds_n };   /* "CDS1", then a cds_t per sector read */
+		fwrite(ch, sizeof ch, 1, f);
+		fwrite(cds, sizeof(cds_t), cds_n, f);
+		fclose(f);
+	}
+	cds_n = 0;
 #if PERF_PROF_GATE
 	/* the presents of this game: frm_NN.bin, "FRM2" (layout above vsig_t's use); always written, so a
 	 * missing file means the run did not finish this game */
@@ -1150,6 +1177,7 @@ void perf_mem_closed(void)
 	perf_log_close(f);
 	/* the per-vblank signature's host-side counters start again with the next game */
 	vsig_cd = vsig_cdn = 0;
+	cds_n = 0;
 	vsig_jit0 = lightrec_jit_blocks;
 	vsig_cleans0 = lightrec_code_cleans;
 }

@@ -313,6 +313,7 @@ def main():
     wants = RESULTS + [f"vram_{i:02d}.bin" for i in range(1, games + 1)] \
         + [f"vtl_{i:02d}.bin" for i in range(1, games + 1)]   # per-vblank timelines (scripts/vtl_view.py)
     wants += [f"vsig_{i:02d}.bin" for i in range(1, games + 1)]   # per-vblank guest signatures (scripts/vsig_cmp.py)
+    wants += [f"cds_{i:02d}.bin" for i in range(1, games + 1)]   # every CD sector each game got (scripts/cds_cmp.py)
     wants += [f"hprof_{i:02d}.bin" for i in range(1, games + 1)]   # PROBES=hprof (scripts/hprof_view.py); empty otherwise
     # "xfb <vblank>" TV pictures, numbered across the chain (scripts/xfb2png.py); empty otherwise
     lines = lambda word: max([sum(l.startswith(word + " ") for l in p.read_text(errors="replace").splitlines())

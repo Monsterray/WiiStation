@@ -3,8 +3,9 @@ CHAIN
 # input script shuts the share's socket down from vblank 780 on, at the first vblank with a request in flight (smbdrop,
 # debug builds; autoinput/smbdrop780.txt: the game streams its disc then): the device connects again once
 # (reconnects=1), says why (last_error), and the game runs to its end. Game 2 is the same game with no drop. Judged:
-# these #expect lines, and scripts/smb_check.py same_cd: the bytes the guest got are the same as without the drop, at
-# 50 or more sector counts past the one game 1 had at the drop (at=).
+# these #expect lines, and scripts/smb_check.py same_cd: the bytes the guest got are the same as without the drop and
+# as the library copy, per sector (cds_NN.bin; the order may differ by a sector at a seek back), at 50 or more checked
+# reads past game 1's drop (at=).
 # Debug DOL (PERF_PROF). Dolphin: wsx.sh chain NAME smb_reconnect.txt --env SMB_FROM=shared, real time (--fast trips the boot guard). A Wii: wii_run.py.
 #expect ^smbdrop: vblank=780 at=[0-9]+ pending=[1-9][0-9]* fd=[0-9]+ ret=0$
 #expect ^smb: .* reconnects=1 .*last_error="[^"]+"

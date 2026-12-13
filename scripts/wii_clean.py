@@ -2,7 +2,7 @@
 
 Deletes from sd:/wiistation, and from the play build's debuglogs/ (less the play.log, hb.log, dvd.log
 and vtl_<session>.bin it keeps there), only what wii_lab.py runs leave there: their logs (perf, hb, dvd,
-tty, lab, atrace, ptrace, vramio, crumb, ...), dumps (vram*, vsig_*, vtl_*, hprof_*, aq_*, xfb*.bin), run
+tty, lab, atrace, ptrace, vramio, crumb, ...), dumps (vram*, vsig_*, vtl_*, hprof_*, aq_*, cds_*, xfb*.bin), run
 inputs (autoboot/autoinput, and input scripts that are copies of scripts/autoinput/*.txt),
 and stale files (settingsRX2022.cfg, smbtrace.log). settings.ini is never deleted (nor read:
 an SMB password may be in it); a run's settings are lab_settings.ini, which stays (only a lab run

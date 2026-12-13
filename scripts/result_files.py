@@ -58,6 +58,7 @@ SERIES = [
     ("frm", 64, 1, "sd"),                # presented frames (gate and cov builds; scripts/abcmp.py)
     ("cov", 64, 3, "sd"),                # block coverage (PROBES=cov; a game that failed to load leaves a gap)
     ("aq", 64, 1, "sd clean"),           # the output driver's requests (scripts/aq_cmp.py)
+    ("cds", 64, 1, "sd clean"),          # every CD sector a game got, hashed (scripts/cds_cmp.py)
     ("xfb", 99, 1, "sd clean"),          # "xfb <vblank>" TV pictures (scripts/xfb2png.py)
     ("hprof", 16, 1, "sd clean"),        # sampling profiles (PROBES=hprof; scripts/hprof_view.py)
     ("vram", 64, 1, "sd bench:1 clean"), # per-game VRAM snapshots (PadTest DX matrix, perf_prof.c)

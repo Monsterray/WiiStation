@@ -2589,13 +2589,17 @@ static long CALLBACK ISOreadTrack(unsigned char *time) {
 		 * alone and hand out their decoded block, so PBP/CBN/CHD hashed stale bytes and never
 		 * matched the same disc as a CUE (2026-10-21; the sectors were always identical) */
 		extern u32 vsig_cd, vsig_cdn;
+		extern void perf_cd_sector(int sector, u32 hash);
 		const unsigned char *sec = CDR_getBuffer() - 12;
-		u32 h = vsig_cd ^ (u32)sector;
+		u32 h = vsig_cd ^ (u32)sector, hs = 2166136261u;   /* hs: this sector's bytes alone (cds_NN.bin) */
 		int k;
-		for (k = 0; k < CD_FRAMESIZE_RAW; k++)
+		for (k = 0; k < CD_FRAMESIZE_RAW; k++) {
 			h = (h ^ sec[k]) * 16777619u;
+			hs = (hs ^ sec[k]) * 16777619u;
+		}
 		vsig_cd = h;
 		vsig_cdn++;
+		perf_cd_sector(sector, hs);
 	}
 #endif
 

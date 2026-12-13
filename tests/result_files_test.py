@@ -39,7 +39,7 @@ class Lists(unittest.TestCase):
     def test_sdimage_collect(self):
         self.assertEqual(sdimage_collect.SINGLE, ["perf.log", "ptrace.log", "players.ini", "vramio.log", "usbpad.log",
                                                   "padtrace.csv", "tty.log", "atrace.log", "xfb.bin", "pcring.log", "vram.bin"])
-        self.assertEqual(sdimage_collect.SERIES, [("vtl", 64, 1), ("vsig", 64, 1), ("frm", 64, 1), ("cov", 64, 3), ("aq", 64, 1),
+        self.assertEqual(sdimage_collect.SERIES, [("vtl", 64, 1), ("vsig", 64, 1), ("frm", 64, 1), ("cov", 64, 3), ("aq", 64, 1), ("cds", 64, 1),
                                                   ("xfb", 99, 1), ("hprof", 16, 1), ("vram", 64, 1)])
 
     def test_wii_clean_lists(self):
@@ -48,7 +48,7 @@ class Lists(unittest.TestCase):
                                                          "emu.log", "crumb.log", "smbtrace.log", "padtrace.csv", "quit.log",
                                                          "explorer_time.log"]))
         self.assertEqual(sorted(wii_clean.DUMPS), sorted(["vram_*.bin", "vsig_*.bin", "vtl_*.bin", "hprof_*.bin", "aq_*.bin",
-                                                          "xfb_*.bin"]))
+                                                          "cds_*.bin", "xfb_*.bin"]))
 
     def test_ranked_tags_rank_every_row(self):
         """A tag written TAG:N somewhere has an N on every row (a plain one would sort first)."""

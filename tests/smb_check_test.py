@@ -137,6 +137,103 @@ class SameCdAfterDrop(unittest.TestCase):
         self.assertIn("60 of them after the drop at vblank 40 (sector 80)", why)
 
 
+def sector_bytes(s):
+    return bytes(((s * 7 + i * 13) ^ (s >> 3)) & 0xFF for i in range(2352))
+
+
+def windows(n, extra=(), start=100):
+    """n reads the way Game of Life streams: windows of 4 sectors, each starting 3 on (190334-190337, back to 190335 ...);
+    a window whose number is in extra reads one sector more before the seek back (the drive delivered it in time)"""
+    out, s, w = [], start, 0
+    while len(out) < n:
+        out += list(range(s, s + 4 + (w in extra)))
+        s, w = s + 3, w + 1
+    return out[:n]
+
+
+def reads_run(reads_a, reads_b, perf="", poke=None, per=2, vblanks=100, chain=RECON):
+    """a run with vsig_NN.bin and cds_NN.bin of two games reading these sectors, `per` a vblank; poke = (game, read
+    index): that read gets other bytes"""
+    d = run(perf, chain=chain)
+    for g, reads in ((1, reads_a), (2, reads_b)):
+        rows, recs, h, cdn = [], [], 0, 0
+        for v in range(vblanks):
+            for _ in range(per):
+                if cdn < len(reads):
+                    s = reads[cdn]
+                    b = sector_bytes(s) if poke != (g, cdn) else bytes(2352)
+                    hs = sc.fnv(b)
+                    h ^= s
+                    for x in b:
+                        h = ((h ^ x) * 16777619) & 0xFFFFFFFF
+                    recs.append((s, hs, v + 1))
+                    cdn += 1
+            rows.append((v, v, 0x80010000, h, cdn, 0, 0))
+        Path(d, "vsig_%02d.bin" % g).write_bytes(vsig(rows))
+        Path(d, "cds_%02d.bin" % g).write_bytes(struct.pack(">2I", sc.CDS_MAGIC, len(recs))
+                                                 + b"".join(struct.pack(">3I", *r) for r in recs))
+    return d
+
+
+def library_with(sectors):
+    """a $GAME_LIBRARY with games/Some Game/Some Game.cue naming one .bin of these many sectors"""
+    lib = tmp()
+    g = Path(lib, "games", "Some Game")
+    g.mkdir(parents=True)
+    Path(g, "Some Game.cue").write_text('FILE "Some Game.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n')
+    Path(g, "Some Game.bin").write_bytes(b"".join(sector_bytes(s) for s in range(sectors)))
+    return lib
+
+
+class SameSectors(unittest.TestCase):
+    """same_cd with cds_NN.bin: per sector, whatever order the guest asked for them in (tt1212_210641_smb_reconnect_hw)."""
+
+    def test_one_more_sector_before_a_seek_back_passes(self):
+        """The LRWii FAIL of 2026-12-12: the same sectors with the same bytes, but one game read one sector more in one
+        window, so from there on the running hash parts. Per sector it is the same disc."""
+        d = reads_run(windows(200), windows(200, extra={30}))
+        os.remove(os.path.join(d, "cds_01.bin"))
+        st, why = sc.same_cd(d, 1, 2, lib="")   # the running hash alone: the false FAIL
+        self.assertEqual(st, "FAIL", why)
+        st, why = sc.same_cd(reads_run(windows(200), windows(200, extra={30})), 1, 2, lib="")
+        self.assertIsNone(st, why)
+        self.assertIn("read order parts at read 125 (sector 193 against 194; not judged", why)
+
+    def test_other_bytes_for_a_sector_both_read_fail(self):
+        st, why = sc.same_cd(reads_run(windows(200), windows(200, extra={30}), poke=(2, 150)), 1, 2, lib="")
+        self.assertEqual(st, "FAIL")
+        self.assertIn("disc bytes differ: sector", why)
+
+    def test_one_game_reading_a_sector_twice_with_other_bytes_fails(self):
+        st, why = sc.same_cd(reads_run(windows(200), windows(200), poke=(1, 4)), 1, 2, lib="")   # read 5 = sector 103 again
+        self.assertEqual(st, "FAIL")
+        self.assertIn("game 1 read sector 103 twice with other bytes (reads 4 and 5", why)
+
+    def test_library_copy(self):
+        lib = library_with(400)
+        st, why = sc.same_cd(reads_run(windows(200), windows(200)), 1, 2, lib=lib)
+        self.assertIsNone(st, why)
+        self.assertIn("every read of games 1 and 2 the library copy's bytes", why)
+        # a sector only game 1 read, with other bytes: no other game to compare with, the library copy catches it
+        a = windows(200)
+        a[199] = 390
+        st, why = sc.same_cd(reads_run(a, windows(200), poke=(1, 199)), 1, 2, lib=lib)
+        self.assertEqual(st, "FAIL")
+        self.assertIn("game 1 read 200 (vblank 100): sector 390 does not hold the library copy's bytes", why)
+
+    def test_drop_counts_checked_reads_after_it(self):
+        line = "smbdrop: vblank=28 at=30 pending=1 fd=1 ret=0\n" + end(1) + end(2)
+        st, why = sc.same_cd(reads_run(windows(200), windows(200), perf=line), 1, 2, lib="")
+        self.assertIsNone(st, why)
+        self.assertIn("140 checked reads after the drop at vblank 30 (read 60)", why)
+        st, why = sc.same_cd(reads_run(windows(60), windows(200), perf=line), 1, 2, lib="")   # game 1 stops at the drop
+        self.assertEqual(st, "FAIL")
+        self.assertIn("game 1 read 0 more sectors, game 2 (no drop) 140: the disc did not come after the reconnect", why)
+        st, why = sc.same_cd(reads_run(windows(200), windows(60), perf=line), 1, 2, lib="")
+        self.assertEqual(st, "NO-RESULTS")
+        self.assertIn("only 1 checked reads after the drop", why)   # sector 145: game 1 starts its next window on game 2's last read
+
+
 def bench_lines(data, start, reqs, req, crc=None, size=None, fail=0):
     with tempfile.TemporaryFile() as f:
         f.write(data)

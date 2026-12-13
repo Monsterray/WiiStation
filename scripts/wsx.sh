@@ -418,7 +418,7 @@ run)
 	rm -rf "$dir/card" "$dir/frames"
 	# what the last run under this name collected: a result this run does not produce must not stay behind
 	rm -f "$dir"/*.log "$dir"/vram*.bin "$dir"/vram*.png "$dir"/xfb*.bin "$dir"/*.wav
-	rm -f "$dir"/vsig_*.bin "$dir"/frm_*.bin "$dir"/vtl_*.bin "$dir"/cov_*.bin "$dir"/aq_*.bin   # per-game files: a stale vsig_20.bin of a longer run would be read as a game of this one
+	rm -f "$dir"/vsig_*.bin "$dir"/frm_*.bin "$dir"/vtl_*.bin "$dir"/cov_*.bin "$dir"/aq_*.bin "$dir"/cds_*.bin   # per-game files: a stale vsig_20.bin of a longer run would be read as a game of this one
 	rm -f "$dir/dolphin.rc" "$dir/triage.txt" "$dir/verdict.json" "$dir/verdict.txt"
 	date +%s > "$dir/running"   # until run_verdict.py writes verdict.json (wsx.sh wait)
 	for c in "${cards[@]:-}"; do [ -n "$c" ] && mkdir -p "$dir/card" && cp -r "$c" "$dir/card/"; done

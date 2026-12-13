@@ -247,7 +247,7 @@ stage_card_files() {
   # (WS_DEBUG_DIR, src/wii/ws_paths.h), where its own vtl_<session>.bin and play.log stay.
   local d
   for d in "$S" "$S/debuglogs"; do
-    rm -f "$d/perf.log" "$d/usbpad.log" "$d/tty.log" "$d/ptrace.log" "$d/vramio.log" "$d/atrace.log" "$d/lab.log" "$d/pcring.log" "$d/padtrace.csv" "$d/xfb.bin" "$d/vram.bin" "$d/"xfb_*.bin "$d/"vram_*.bin "$d/"vtl_[0-9][0-9].bin "$d/"hprof_*.bin "$d/"vsig_*.bin "$d/"frm_*.bin "$d/"cov_*.bin "$d/"aq_*.bin
+    rm -f "$d/perf.log" "$d/usbpad.log" "$d/tty.log" "$d/ptrace.log" "$d/vramio.log" "$d/atrace.log" "$d/lab.log" "$d/pcring.log" "$d/padtrace.csv" "$d/xfb.bin" "$d/vram.bin" "$d/"xfb_*.bin "$d/"vram_*.bin "$d/"vtl_[0-9][0-9].bin "$d/"hprof_*.bin "$d/"vsig_*.bin "$d/"frm_*.bin "$d/"cov_*.bin "$d/"aq_*.bin "$d/"cds_*.bin
   done
   cp "${AIN:-$P/autoinput.txt}" "$S/autoinput.txt"; cp "${SET:-$P/settingsRX2022.cfg}" "$S/settings.ini"
   # SMB_FROM=<settings.ini>: the share settings (smb* and RomDirSMB lines) of the user's own

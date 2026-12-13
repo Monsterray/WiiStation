@@ -32,6 +32,17 @@ at least MIN_SHARE_FRACTION of the card game's sectors, else NO-RESULTS (a slow 
 "smbdrop:" line (S3), at least MIN_AFTER_DROP of the common counts must lie past the count that game had at the drop's
 vblank (at=): else FAIL when the dropped game read fewer than that many sectors after the drop while the other game read
 on, and NO-RESULTS when neither did.
+Per sector, when the run has cds_NN.bin (debug builds from 2026-12-12, perf_prof.c: every sector read, its number and an
+FNV of its bytes). The running hash assumes both games ask for the same sectors in the same order, and they need not: a
+game that streams in overlapping windows (Game of Life re-reads 190341.. after 190344) gets one sector more or less
+before its seek back depending on when the drive delivers it, which share timing moves (tt1212_210641_smb_reconnect_hw,
+LRWii: game 1 read 190345 as its 394th sector, game 2 190341, both with the image's bytes; every later step matched the
+library copy). So with cds files the judgment is per sector, whatever the order: a sector both games read must hold the
+same bytes in both (and the same bytes each time a game reads it), and, when the library copy of a single-file .cue is
+found ($GAME_LIBRARY/games/<folder name>/<its .bin>), every read must hold the copy's bytes. MIN_COMMON counts distinct
+sectors read by both, MIN_AFTER_DROP the checked reads of the dropped game after the drop's vblank (checked: the other
+game read that sector too, or the library copy was found). Where the read order first parts is printed, never judged.
+Without cds files the running hash is judged.
 
 crc. smb2dev.c bench_pattern prints per pattern start= (file offset), reqs= (replies), req= (bytes each) and crc= (the sum
 mod 2^32 of zlib's crc32 of each reply, seeded with the low 32 bits of its offset); requests go out in offset order and
@@ -113,7 +124,119 @@ def load_vsig(path):
     return fields, [struct.unpack('>%dI' % k, d[8 + 4 * k * i:8 + 4 * k * (i + 1)]) for i in range(n)]
 
 
-def same_cd(run, a, b):
+CDS_MAGIC = 0x43445331   # "CDS1", perf_prof.c cds_NN.bin
+SECTOR = 2352
+
+
+def load_cds(run, g):
+    """[(sector, fnv of its bytes, vblank)] of every sector chain game g read, or None (no cds_NN.bin: an older build)."""
+    import struct
+    try:
+        with open(os.path.join(run, 'cds_%02d.bin' % g), 'rb') as f:
+            d = f.read()
+    except OSError:
+        return None
+    if len(d) < 8 or struct.unpack('>I', d[:4])[0] != CDS_MAGIC:
+        return None
+    n = min(struct.unpack('>I', d[4:8])[0], (len(d) - 8) // 12)
+    return [struct.unpack('>3I', d[8 + 12 * i:20 + 12 * i]) for i in range(n)]
+
+
+def fnv(b):
+    h = 2166136261
+    for x in b:
+        h = ((h ^ x) * 16777619) & 0xFFFFFFFF
+    return h
+
+
+def library_image(game, lib=None):
+    """The library copy of a chain game's disc when its .cue names one BINARY file: $GAME_LIBRARY/games/<folder name>/
+    <that file>, sector N at N * 2352 (cdriso.c ISOreadTrack's sector of a single-file image). None when not found."""
+    lib = library() if lib is None else lib
+    if not lib or not game.file.lower().endswith('.cue'):
+        return None
+    d = os.path.join(lib, 'games', os.path.basename(game.folder.rstrip('/')))
+    try:
+        with open(os.path.join(d, game.file), encoding='utf-8', errors='replace') as f:
+            files = re.findall(r'^\s*FILE\s+"([^"]+)"\s+BINARY', f.read(), re.M | re.I)
+    except OSError:
+        return None
+    path = os.path.join(d, files[0]) if len(files) == 1 else None
+    return path if path and os.path.isfile(path) else None
+
+
+def same_sectors(run, games, a, b, cds, lib=None):
+    """same_cd from cds_NN.bin: (status or None, text). See the module text ("Per sector")."""
+    names = (a, b)
+    seen = []
+    for g, recs in zip(names, cds):
+        m = {}
+        for i, (s, h, v) in enumerate(recs):
+            if m.setdefault(s, (h, i, v))[0] != h:
+                return 'FAIL', 'game %d read sector %d twice with other bytes (reads %d and %d, vblanks %d and %d)' % (
+                    g, s, m[s][1] + 1, i + 1, m[s][2], v)
+        seen.append(m)
+    common = set(seen[0]) & set(seen[1])
+    for i, (s, h, v) in enumerate(cds[0]):
+        if s in common and seen[1][s][0] != h:
+            o = seen[1][s]
+            return 'FAIL', 'disc bytes differ: sector %d, game %d read %d (vblank %d) %08x, game %d read %d (vblank %d) %08x' % (
+                s, a, i + 1, v, h, b, o[1] + 1, o[2], o[0])
+    image = [library_image(games[g - 1], lib) if g <= len(games) else None for g in names]
+    checked_by_image = [False, False]
+    for k, (g, recs, path) in enumerate(zip(names, cds, image)):
+        if not path:
+            continue
+        with open(path, 'rb') as f:
+            want = {}
+            for i, (s, h, v) in enumerate(recs):
+                if s not in want:
+                    f.seek(s * SECTOR)
+                    want[s] = fnv(f.read(SECTOR))
+                if want[s] != h:
+                    return 'FAIL', 'game %d read %d (vblank %d): sector %d does not hold the library copy\'s bytes (%s)' % (
+                        g, i + 1, v, s, path)
+        checked_by_image[k] = True
+    tot = [len(c) for c in cds]
+    first = next((i for i in range(min(tot)) if cds[0][i][0] != cds[1][i][0]), None)
+    order = ('read order the same for %d reads' % min(tot) if first is None else
+             'read order parts at read %d (sector %d against %d; not judged: share timing)' % (
+                 first + 1, cds[0][first][0], cds[1][first][0]))
+    extra = []
+    if any(checked_by_image):
+        extra.append('every read of game%s %s the library copy\'s bytes' % (
+            's' if all(checked_by_image) else '', ' and '.join(str(g) for g, c in zip(names, checked_by_image) if c)))
+    drop = drop_vblank(run, names)
+    if drop is not None:
+        d, vbl = drop
+        at = sum(1 for r in cds[d] if r[2] <= vbl)
+        after = [r for r in cds[d][at:] if checked_by_image[d] or r[0] in common]
+        if len(after) < MIN_AFTER_DROP:
+            got, other = tot[d] - at, tot[1 - d] - at
+            if got < MIN_AFTER_DROP <= other:
+                return 'FAIL', ('after the drop at vblank %d (read %d) game %d read %d more sectors, game %d (no drop) %d: '
+                                'the disc did not come after the reconnect' % (vbl, at, names[d], got, names[1 - d], other))
+            return 'NO-RESULTS', ('only %d checked reads after the drop at vblank %d (read %d; games read %d and %d '
+                                  'sectors); %d needed: the comparison does not reach the reconnect' % (
+                                      len(after), vbl, at, tot[0], tot[1], MIN_AFTER_DROP))
+        extra.append('%d checked reads after the drop at vblank %d (read %d)' % (len(after), vbl, at))
+    if len(common) < MIN_COMMON:
+        return 'NO-RESULTS', 'only %d sectors read by both games (games read %d and %d sectors); %d needed' % (
+            len(common), tot[0], tot[1], MIN_COMMON)
+    devs = [games[g - 1].device for g in names]
+    if devs.count('smb') == 1:
+        s = devs.index('smb')
+        if tot[s] < MIN_SHARE_FRACTION * tot[1 - s]:
+            return 'NO-RESULTS', ('the share game %d read %d sectors, the card game %d %d (%.0f%%); at least %.0f%% '
+                                  'needed: too little of the game to compare (a slow link)' % (
+                                      names[s], tot[s], names[1 - s], tot[1 - s], 100.0 * tot[s] / tot[1 - s],
+                                      100 * MIN_SHARE_FRACTION))
+        extra.insert(0, 'share read %d of the card\'s %d sectors' % (tot[s], tot[1 - s]))
+    return None, 'disc bytes the same in %d sectors both games read (games read %d and %d sectors%s); %s' % (
+        len(common), tot[0], tot[1], ''.join('; ' + e for e in extra), order)
+
+
+def same_cd(run, a, b, lib=None):
     """(status or None, text): None = the bytes are the same."""
     games = chainfile.parse(os.path.join(run, 'chain.txt')) if os.path.isfile(os.path.join(run, 'chain.txt')) else []
     recs = []
@@ -128,6 +251,9 @@ def same_cd(run, a, b):
             return 'NO-RESULTS', 'game %d has %d vblanks in its record, the chain asks for %s: it did not reach its end' % (
                 g, len(rows), want)
         recs.append((fields, rows))
+    cds = [load_cds(run, g) for g in (a, b)]
+    if all(c is not None for c in cds):
+        return same_sectors(run, games, a, b, cds, lib)
     maps = []
     for fields, rows in recs:
         ic, ik = fields.index('cd'), fields.index('cdn')
