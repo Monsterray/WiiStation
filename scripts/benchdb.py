@@ -52,7 +52,9 @@ CREATE INDEX IF NOT EXISTS results_game ON results(game);
 
 PRESETS = {   # scripts/build.sh's presets, by the gates that tell them apart
     'speed': dict(trace=0, gpu=0, vsig=0, gpusplit=0, pmc=0, hprof=0, play=0),
-    'light': dict(trace=0, gpu=0, vsig=1, gpusplit=0, pmc=0, hprof=0),
+    'light': dict(trace=0, gpu=0, vsig=1, vsig_every=60, gpusplit=0, pmc=0, hprof=0),
+    # light before vsig_every (2026-12-13): a vsig record at every vblank, much dearer than light; never compare the two
+    'light1': dict(trace=0, gpu=0, vsig=1, vsig_every=1, gpusplit=0, pmc=0, hprof=0),
     'deep': dict(trace=0, gpu=0, vsig=1, gpusplit=1, texcheck=0),
     'texcheck': dict(gpusplit=1, texcheck=1),
     'pmc': dict(vsig=0, pmc=1),
@@ -60,6 +62,7 @@ PRESETS = {   # scripts/build.sh's presets, by the gates that tell them apart
     'play': dict(play=1),
     'all': dict(trace=1, gpu=1, vsig=1),
 }
+GATE_DEFAULTS = {'vsig_every': 1}   # gates an older perf.log does not name: its build took a vsig record at every vblank
 
 
 def connect():
@@ -87,7 +90,7 @@ def version_at(sha):
 
 def preset_of(g):
     for name, want in PRESETS.items():
-        if all(g.get(k) == v for k, v in want.items()):
+        if all(g.get(k, GATE_DEFAULTS.get(k)) == v for k, v in want.items()):
             return name
     return 'custom'
 
@@ -135,6 +138,15 @@ def run_id(run):
     return os.path.relpath(run, REPO).replace('\\', '/')
 
 
+def probe_line(text):
+    """(version, {gate: value}) from perf.log's "# version V probes trace=0 vsig=1 vsig_every=60 ..." line, or (None, {}).
+    Gates the line does not name are left out (preset_of reads them as GATE_DEFAULTS)."""
+    m = re.search(r'^# version (\S+) probes (.*)$', text, re.M)
+    if not m:
+        return None, {}
+    return m.group(1), {k: int(v) for k, v in re.findall(r'(\w+)=(\d+)', m.group(2))}
+
+
 def ingest(db, run, note=None, quiet=False):
     log = log_path(run)
     if not os.path.isfile(log):
@@ -146,11 +158,8 @@ def ingest(db, run, note=None, quiet=False):
     info = run_info(run)
     m = re.search(r'^# run started (.*?), build (.*)$', text, re.M)
     started, build = (m.group(1), m.group(2)) if m else (None, None)
-    gates, version, src = {}, None, None
-    m = re.search(r'^# version (\S+) probes (.*)$', text, re.M)
-    if m:
-        version, src = m.group(1), 'log'
-        gates = {k: int(v) for k, v in re.findall(r'(\w+)=(\d+)', m.group(2))}
+    version, gates = probe_line(text)
+    src = 'log' if version else None
     sha = info.get('commit')
     dol = os.path.join(run, 'boot.dol')
     if not version and os.path.isfile(dol):   # older builds: the version string compiled into the DOL

@@ -28,6 +28,8 @@ A chain with a game from the share and the same game from the card also gets aud
 says `# verdict: audio off` (a pair that is not an audio test: smb_bytes.txt).
 --needs PROBE[,PROBE]: probe gates the test needs (the names of perf.log line 2, "# version V probes trace=0
 vsig=1 ..."); one that is 0 or absent is NO-RESULTS. A chain asks the same with a `# verdict: needs PROBE...` line.
+`vsig` is met by any vsig record, also preset light's every 60th vblank (vsig_every=60); `vsig_per_vblank` asks for a
+record at every vblank (vsig=1 and vsig_every=1, or a log from before vsig_every, which always had one).
 --menu-rc N: a menu comparison's result (menu_compare.py: 0 same, 1 differs, 2 the walk did not
 move, other: failed).
 --no-write: print the verdict only; no verdict.txt / verdict.json, and `running` stays (wii_run.py, for a lost Wii).
@@ -259,6 +261,9 @@ def probe_gates(d):
     return {k: int(v) for k, v in re.findall(r'(\w+)=(\d+)', m.group(1))} if m else None
 
 
+VSIG_PER_VBLANK = 'vsig_per_vblank'   # a need, not a gate: vsig=1 and a record at every vblank (vsig_every=1 or absent)
+
+
 def probe_reasons(d, needs):
     """A NO-RESULTS reason for each needed probe gate the build does not have (perf.log line 2)."""
     if not needs:
@@ -266,8 +271,18 @@ def probe_reasons(d, needs):
     gates = probe_gates(d)
     if gates is None:
         return ['no probe line (perf.log line 2): cannot show the build has %s' % ', '.join(needs)]
-    return ['the build lacks probe %s (perf.log line 2: %s=%s)' % (p, p, gates.get(p, 'absent'))
-            for p in needs if not gates.get(p)]
+    out = []
+    for p in needs:
+        if p == VSIG_PER_VBLANK:
+            every = gates.get('vsig_every', 1)   # a line without it: a build from before PERF_PROF_VSIG_EVERY, every vblank
+            if not gates.get('vsig'):
+                out.append('the build lacks probe vsig (perf.log line 2: vsig=%s)' % gates.get('vsig', 'absent'))
+            elif every != 1:
+                out.append('the build records vsig at one vblank in %d, not at each (perf.log line 2: vsig_every=%d, '
+                           'preset light): build deep or gate' % (every, every))
+        elif not gates.get(p):
+            out.append('the build lacks probe %s (perf.log line 2: %s=%s)' % (p, p, gates.get(p, 'absent')))
+    return out
 
 
 def picture_reasons(d):
