@@ -196,6 +196,11 @@ extern "C" { char gxTexMin = 0, gxColor = 0; }
  * depth, the mask check exact (deps/opengx/gc_gl.c OGX_ZC_SET); 1 Fast = the 5.14.0 tile guess
  * and P.E.Op.S.'s depth mask. Applied at the next present (the texture cache is rebuilt). */
 extern "C" { char gxMask = 0; }
+/* GxFifo: the GX command FIFO in MEM1, in 64 KiB steps: 1 = 64 KiB (the default, libogc's minimum), 4 = 256 KiB
+ * (issue #55: the 64 KiB FIFO fills hundreds of times a game while the GP is mostly idle). Not in the menu: for
+ * measuring; a chained autoboot can set it per game. Boot and the menu start on 64 KiB; go() applies the
+ * value (gxFifoConfigure, libgui/GraphicsGX.cpp). */
+extern "C" { char gxFifo = 1; }
 /* The soft GPU plugins' pixel pipeline (src/plugins/gpu/soft/acc.c, SETTINGS.md): 0 Accurate = PS1 rules
  * (the PS1 dither matrix, mask set/check on every write, exact semi-transparency, CLUT and
  * texture caches), 1 Hi-Fi = the same rules without dither and with rounded 8-bit blending,
@@ -370,6 +375,8 @@ static SettingOption OPTIONS[] =
   /* The locked cache: one bit per region in src/wii/lc.c's table, 0 = all off. Not in the
    * menu -- it is for measuring, and a chained autoboot can set it per game. */
   { "LockedCache", &lockedCache, 0, 127 },
+  /* The GX command FIFO in 64 KiB steps (gxFifo above): not in the menu, a chain line can set it per game */
+  { "GxFifo", &gxFifo, 1, 4 },
   /* When a chained game's VRAM is dumped (chain_end_vram_sync): for chain lines only */
   { "ChainDump", &chainDump, 0, 1 },
   /* The disc a multi-disc PBP boots: for chain lines only */
@@ -2403,6 +2410,7 @@ extern "C" {
 extern "C" void GL_flip05Drop(void);
 int gpu_menu_stop_wait(int menu);		/* src/plugins/gpu/gles/gpuPlugin.c */
 void applyCopyFilter(void);			/* libgui/GraphicsGX.cpp: Deflicker, Deflicker Level */
+void gxFifoConfigure(int steps);	/* libgui/GraphicsGX.cpp: the GxFifo setting */
 void filterTourStart(void);
 void filterTourStop(void);
 
@@ -2427,6 +2435,7 @@ void go(void) {
 	stop = statetool_pending();
 	achievements_wait_loaded(8000);   /* Official: the set parses here, not in the game (the menu waited already) */
 	players_idle();   /* the Mii faces thread and its models: menu only */
+	gxFifoConfigure(gxFifo);   /* the FIFO size this game runs with, before perf_reset's counters start */
 	perf_reset();
 	lc_configure((unsigned char)lockedCache);   /* the regions this game runs with */
 

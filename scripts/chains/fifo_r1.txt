@@ -1,0 +1,32 @@
+CHAIN
+# GxFifo A/B round (#55): per game (1, 4) KiB-steps in this order
+3600 sd:/wiistation/spyro_tornado_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1 GxFifo=1
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+3600 sd:/wiistation/spyro_tornado_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1 GxFifo=4
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+7200 sd:/wiistation/final_fantasy_vii_1_play.txt PadAutoAssign=1 ControllerType=0 GxFifo=1
+sd:/wiistation/isos/Final Fantasy VII/Final Fantasy VII 1
+Final Fantasy VII [U] [Disc 1] [SCUS-94163].cue
+7200 sd:/wiistation/final_fantasy_vii_1_play.txt PadAutoAssign=1 ControllerType=0 GxFifo=4
+sd:/wiistation/isos/Final Fantasy VII/Final Fantasy VII 1
+Final Fantasy VII [U] [Disc 1] [SCUS-94163].cue
+14760 sd:/wiistation/tiger_temple_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1 GxFifo=1
+sd:/wiistation/isos/Crash Team Racing
+Crash Team Racing [U] [SCUS-94426].cue
+14760 sd:/wiistation/tiger_temple_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1 GxFifo=4
+sd:/wiistation/isos/Crash Team Racing
+Crash Team Racing [U] [SCUS-94426].cue
+3600 sd:/wiistation/crash3_long_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1 GxFifo=1
+sd:/wiistation/isos/Crash Bandicoot 3 - Warped
+Crash Bandicoot 3 - Warped [U] [SCUS-94244].cue
+3600 sd:/wiistation/crash3_long_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1 GxFifo=4
+sd:/wiistation/isos/Crash Bandicoot 3 - Warped
+Crash Bandicoot 3 - Warped [U] [SCUS-94244].cue
+2400 GxFifo=1
+sd:/wiistation/isos/Medievil
+Medievil [U] [SCUS-94227].cue
+2400 GxFifo=4
+sd:/wiistation/isos/Medievil
+Medievil [U] [SCUS-94227].cue

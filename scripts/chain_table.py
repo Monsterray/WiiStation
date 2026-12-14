@@ -34,7 +34,8 @@ there when a probe gains one.
   cpu   slices, the HLE soft calls, nested entries, BIOS, GTE
   lc    the locked cache: which regions, DMA traffic, waiting
   pmc   Broadway's counters (needs a PERF_PROF_PMC=1 build) and the GP's: gputil, gpheld, xfbusy,
-        gpwait in percent (PERF_PROF_GPUTIL; n/a in Dolphin)
+        gpwait in percent (PERF_PROF_GPUTIL; n/a in Dolphin), and the FIFO-full stalls: fifost (percent
+        of wall), fifo# (stalls), fifomax# (longest, us), fifokb# (the FIFO size, GxFifo)
 """
 import os
 import re
@@ -170,7 +171,9 @@ DETAIL = {
     'pmc': [('pmc1#', 'pmc', 'pmc1', '#'), ('pmc2#', 'pmc', 'pmc2', '#'),
             ('pmc3#', 'pmc', 'pmc3', '#'), ('pmc4#', 'pmc', 'pmc4', '#'),
             ('gputil', 'gputil', 'util_pm', 'p'), ('gpheld', 'gputil', 'held_pm', 'p'),
-            ('xfbusy', 'gputil', 'xf_pm', 'p'), ('gpwait', 'gputil', 'wait_pm', 'p'), ('ovf#', 'gputil', 'ovf', '#')],
+            ('xfbusy', 'gputil', 'xf_pm', 'p'), ('gpwait', 'gputil', 'wait_pm', 'p'), ('ovf#', 'gputil', 'ovf', '#'),
+            ('fifost', 'fifostall', 'us', '%'), ('fifo#', 'fifostall', 'n', '#'),
+            ('fifomax#', 'fifostall', 'max', '#'), ('fifokb#', 'fifostall', 'fifo_kb', '#')],
     # screen re-uploads (UploadScreen) asked for, done, and each early return that skipped one
     # the CD image (cd:, cdriso.c), the SD card's own commands beneath it (sd:, the driver
     # wrapper in fileBrowser-libfat.c; times real only on a Wii), read-ahead and CHD.

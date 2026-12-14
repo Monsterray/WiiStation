@@ -175,11 +175,74 @@ static void perf_gputil_read(void)
 	}
 }
 
+/* FIFO-full stalls (issue #55). libogc's CP interrupt handler (gx.c __GXCPInterruptHandler) suspends
+ * the GX thread when the FIFO passes its high watermark (overflow: GX_GetOverflowCount() goes up)
+ * and resumes it when the GP has drained it to the low watermark (underflow). Neither handler can be
+ * reached, so this wraps the whole interrupt: a stall opens when the count moved during the call and
+ * closes at the first later call that leaves the CP status saying underflow (the bit libogc acted on:
+ * it stays set while the GX thread, the only writer, is suspended). Both stamps are taken in the
+ * interrupt, so the time is the GX thread's suspension to within the interrupt's own latency; the
+ * scheduler may run a higher-priority thread before the GX thread, which is not counted. Other
+ * threads (sound, the read-ahead) run during a stall: it is the GX thread's time, not the CPU's. */
+static raw_irq_handler_t perf_fifo_cp_orig;
+
+static void perf_fifo_cp_irq(u32 irq, void *ctx)
+{
+	u32 ovf = GX_GetOverflowCount();
+	perf_fifo_cp_orig(irq, ctx);
+	if (g_perf.fifo_stall_open) {
+		u8 hi, lo, readIdle, cmdIdle, brk;
+		GX_GetGPStatus(&hi, &lo, &readIdle, &cmdIdle, &brk);
+		if (lo) {
+			uint64_t d = gettime() - g_perf.fifo_stall_t0;
+			g_perf.fifo_stall_ticks += d;
+			if (d > g_perf.fifo_stall_max)
+				g_perf.fifo_stall_max = d;
+			g_perf.fifo_stall_n++;
+			g_perf.fifo_stall_open = 0;
+		}
+	}
+	if (GX_GetOverflowCount() != ovf) {
+		g_perf.fifo_stall_t0 = gettime();
+		g_perf.fifo_stall_open = 1;
+	}
+}
+
+/* Once per boot: libogc's GX_Init set the handler and nothing sets it again. */
+static void perf_fifo_stall_hook(void)
+{
+	raw_irq_handler_t cur = IRQ_GetHandler(IRQ_PI_CP);
+	if (cur && cur != perf_fifo_cp_irq) {
+		perf_fifo_cp_orig = cur;
+		IRQ_Request(IRQ_PI_CP, perf_fifo_cp_irq, NULL);
+	}
+}
+
+/* "fifostall:" -- n stalls, us in total, the longest in us, since the game started, and the FIFO size in KiB
+ * (the GxFifo setting, libgui/GraphicsGX.cpp). ovf on the gputil line counts overflows; n here
+ * counts the stalls that ended (one may be open at the report). */
+static void perf_fifo_stall_report(FILE *f)
+{
+	extern unsigned gx_fifo_bytes;
+	uint64_t t, mx;
+	uint32_t n;
+	u32 level;
+	_CPU_ISR_Disable(level);   /* the interrupt writes the three */
+	t = g_perf.fifo_stall_ticks;
+	mx = g_perf.fifo_stall_max;
+	n = g_perf.fifo_stall_n;
+	_CPU_ISR_Restore(level);
+	fprintf(f, "fifostall: n=%lu us=%llu max=%llu fifo_kb=%u\n", (unsigned long)n,
+		(unsigned long long)ticks_to_microsecs(t), (unsigned long long)ticks_to_microsecs(mx),
+		gx_fifo_bytes >> 10);
+}
+
 /* Select the counters and clear them, at each game's start (perf_reset, main thread, no GX_Begin
  * open). The words are in the FIFO behind whatever the menu drew: the DrawDone makes the GP take
  * them before the clear, so no count of an older selection is left in the totals. */
 static void perf_gputil_start(void)
 {
+	perf_fifo_stall_hook();
 	volatile u8 *wg8 = (volatile u8 *)0xCC008000;
 	volatile u32 *wg32 = (volatile u32 *)0xCC008000;
 	*wg8 = 0x61; *wg32 = 0x2402C064;                    /* BP 0x24: rasterizer fields 4 and 3 */
@@ -2594,6 +2657,7 @@ void perf_report(void)
 		#endif
 		#if PERF_PROF_GPUTIL
 		perf_gputil_report(f, ticks_to_microsecs(gettime() - g_perf.wall_start_ticks));
+		perf_fifo_stall_report(f);
 		#endif
 		lc_report(f);
 		fprintf(f, "menu: frames=%lu menu_us=%llu draw_us=%llu strings=%lu glyphs=%lu texloads=%lu\n",

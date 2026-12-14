@@ -579,17 +579,69 @@ GXTexRegion * GXTexRegionCallback(const GXTexObj *obj, u8 mapid)
 }
 
 
+/* The GX command FIFO, in MEM1 (a FIFO in MEM2 hung the GP on hardware: wii-bench fact
+ * gx.fifo.in-mem2-hangs-gpu). Boot and the menu use libogc's minimum, 64 KiB; go() sets the GxFifo
+ * setting's size for each game (issue #55). perf_prof.c prints the size on its "fifostall:" line. */
+static void *gxFifoBuf;
+extern "C" { unsigned gx_fifo_bytes = GX_FIFO_MINSIZE; }
+extern "C" void SysPrintf(const char *fmt, ...);   /* GamecubeMain.cpp */
+
+/* A FIFO buffer: zeroed, and out of the data cache, so no dirty line of the memset is written back
+ * over commands the write-gather pipe has put there. */
+static void *gxFifoAlloc(u32 size)
+{
+	void *buf = memalign(32, size);
+	if (buf) {
+		memset(buf, 0, size);
+		DCFlushRange(buf, size);
+	}
+	return buf;
+}
+
+/* GxFifo (GamecubeMain.cpp): 1..4 steps of 64 KiB. A change waits for the GP to finish what it has,
+ * then points the CPU (PI) and the GP (CP) at a new buffer: libogc's GX_Init order, CPU side first.
+ * libogc sets the high watermark at size - 16 KiB and the low one at size / 2, so a bigger FIFO
+ * fills less often and drains longer each time it does. No change if the allocation fails. */
+extern "C" void gxFifoConfigure(int steps)
+{
+	static GXFifoObj fifo;
+	u32 size = (u32)(steps < 1 ? 1 : steps > 4 ? 4 : steps) * GX_FIFO_MINSIZE;
+	void *buf;
+
+	if (!gxFifoBuf || size == gx_fifo_bytes)
+		return;
+	buf = gxFifoAlloc(size);
+	if (!buf) {
+		SysPrintf("GxFifo: no %u KiB of MEM1 for the GX FIFO, staying at %u KiB\n",
+			(unsigned)(size >> 10), gx_fifo_bytes >> 10);
+		return;
+	}
+	GX_DrawDone();
+	{	/* the FIFO's last bytes are GX_Flush's padding: let the GP read them too (about 1 ms at most) */
+		u8 hi, lo, readIdle, cmdIdle, brk;
+		int n = 0;
+		do
+			GX_GetGPStatus(&hi, &lo, &readIdle, &cmdIdle, &brk);
+		while (!(readIdle && cmdIdle) && ++n < 10000);
+	}
+	GX_InitFifoBase(&fifo, buf, size);
+	GX_SetCPUFifo(&fifo);
+	GX_SetGPFifo(&fifo);
+	free(gxFifoBuf);
+	gxFifoBuf = buf;
+	gx_fifo_bytes = size;
+}
+
 void Graphics::init()
 {
 
 	f32 yscale;
 	u32 xfbHeight;
-	void *gpfifo = NULL;
 	GXColor background = MC_BLACK;
 
-	gpfifo = memalign(32,GX_FIFO_MINSIZE);
-	memset(gpfifo,0,GX_FIFO_MINSIZE);
-	GX_Init(gpfifo,GX_FIFO_MINSIZE);
+	gxFifoBuf = gxFifoAlloc(GX_FIFO_MINSIZE);
+	gx_fifo_bytes = GX_FIFO_MINSIZE;
+	GX_Init(gxFifoBuf,GX_FIFO_MINSIZE);
 	GX_SetCopyClear(background, GX_MAX_Z24);
 
 	GX_SetViewport(0,0,vmode->fbWidth,vmode->efbHeight,0,1);
