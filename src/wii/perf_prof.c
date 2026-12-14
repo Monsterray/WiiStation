@@ -899,6 +899,19 @@ static void vsig_take(vsig_t *g)
 	vsig_hash_init(&hs);
 	if (!lc_stream(w, VSIG_RAM_BYTES, vsig_chunk, &hs))
 		vsig_hash_words(&hs, w, VSIG_RAM_BYTES / 4, PERF_PROF_GATE);
+	if (vtl_n == 300) {   /* once a game: the CPU's own read must give the same (perf.log "vsigcheck: ok", else FAIL) */
+		vsig_hash_t c;
+		FILE *f;
+		vsig_hash_init(&c);
+		vsig_hash_words(&c, w, VSIG_RAM_BYTES / 4, PERF_PROF_GATE);
+		if ((f = perf_log_open())) {
+			fprintf(f, "vsigcheck: %s vblank=%u ram=%08x/%08x ramw=%08x/%08x ramf=%08x/%08x lc_used=%u\n",
+				c.ram == hs.ram && vsig_hash_ramw(&c) == vsig_hash_ramw(&hs) && c.ramf == hs.ramf ? "ok" : "FAIL",
+				vtl_n, (unsigned)hs.ram, (unsigned)c.ram, (unsigned)vsig_hash_ramw(&hs), (unsigned)vsig_hash_ramw(&c),
+				(unsigned)hs.ramf, (unsigned)c.ramf, lc_usage(NULL, 0));
+			perf_log_close(f);
+		}
+	}
 	g->ram = hs.ram;
 #if !PERF_PROF_GATE
 	g->ramw = vsig_hash_ramw(&hs);
@@ -931,113 +944,70 @@ static void vsig_take(vsig_t *g)
 }
 
 #if VSIG_BENCH
-/* PROBES="<light's defines> -DVSIG_BENCH=1": at vblank 600 of each game, time the ways to hash the
- * RAM (best of 3 each; the same RAM, the guest is stopped) and print one perf.log line
- * "vsigbench: name=us/hash ...". The ways that must give the same value as the old loop (cpu8)
- * print it, so a line also proves the locked-cache path reads what the CPU sees. The lc* ways
- * hash one 4 KiB chunk already in the locked cache 512 times: the CPU cost of a mixer alone. */
+/* PROBES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DVSIG_BENCH=1" (light plus this): at vblank 600 of each
+ * game, time the ways to read the RAM (best of 3; the guest is stopped, so the same RAM) and print one
+ * perf.log line "vsigbench: name=us[/ram[/ramw]] ...":
+ *   cpu8   the old loop: FNV-1a over every 8th word, CPU loads (one miss per 32-byte line)
+ *   vsig   what vsig_take does now: lc_stream + vsig_hash_words (ram must equal cpu8's)
+ *   cpuw   vsig_hash_words over the RAM with CPU loads (ram and ramw must equal vsig's)
+ *   dma    lc_stream with a callback that does nothing: the store of 2 MiB and the DMA alone
+ *   dcbst  DCStoreRange of the 2 MiB alone
+ *   lcw    the hash alone: vsig_hash_words 512 times over one 4 KiB chunk already in the locked cache
+ * Results of 2026-12-13 and the ways tried and dropped: src/wii/lc.c above lc_stream, vsig_hash.h. */
 #define VB_REP 3
-static u32 vb_fnv8(const u32 *w, unsigned n)
-{
-	u32 h = VSIG_FNV_BASIS, k;
-	for (k = 0; k < n; k += 8)
-		h = (h ^ w[k]) * VSIG_FNV_PRIME;
-	return h;
-}
 static void vb_cb_nop(void *ctx, const void *c, unsigned len) { (void)ctx; (void)c; (void)len; }
-static void vb_cb_fnv8(void *ctx, const void *c, unsigned len)
-{
-	u32 *h = (u32 *)ctx, k;
-	const u32 *w = (const u32 *)c;
-	for (k = 0; k < len / 4; k += 8)
-		*h = (*h ^ w[k]) * VSIG_FNV_PRIME;
-}
-static int vb_mode;   /* which mixer the lc* ways run 512 times over the chunk */
 static volatile u32 vb_sink;
-static void vb_cb_cpuonly(void *ctx, const void *c, unsigned len)
+static void vb_cb_hashonly(void *ctx, const void *c, unsigned len)
 {
-	const u32 *w = (const u32 *)c;
-	unsigned rep, k, n = len / 4;
+	unsigned rep;
 	(void)ctx;
 	for (rep = 0; rep < 512; rep++) {
-		if (vb_mode == 0) {          /* lcw: the candidate (vsig_hash_words: ram + 4 lanes, 2 words a step) */
-			vsig_hash_t s;
-			vsig_hash_init(&s);
-			vsig_hash_words(&s, w, n, 0);
-			vb_sink += s.ram ^ s.lane[0];
-		} else if (vb_mode == 1) {   /* lc8: the old mixer alone, every 8th word */
-			vb_sink += vb_fnv8(w, n);
-		} else if (vb_mode == 2) {   /* lcw1: 4 lanes, one word a step, h = rotl((h ^ w) * K16, 13) */
-			u32 a = 1, b = 2, cc = 3, d = 4;
-			for (k = 0; k < n; k += 4) {
-				a = (a ^ w[k]) * VSIG_K;     a = (a << 13) | (a >> 19);
-				b = (b ^ w[k + 1]) * VSIG_K; b = (b << 13) | (b >> 19);
-				cc = (cc ^ w[k + 2]) * VSIG_K; cc = (cc << 13) | (cc >> 19);
-				d = (d ^ w[k + 3]) * VSIG_K; d = (d << 13) | (d >> 19);
-			}
-			vb_sink += a ^ b ^ cc ^ d;
-		} else if (vb_mode == 3) {   /* lck32: 4 lanes, one word a step, the 32-bit FNV prime */
-			u32 a = 1, b = 2, cc = 3, d = 4;
-			for (k = 0; k < n; k += 4) {
-				a = (a ^ w[k]) * VSIG_FNV_PRIME;
-				b = (b ^ w[k + 1]) * VSIG_FNV_PRIME;
-				cc = (cc ^ w[k + 2]) * VSIG_FNV_PRIME;
-				d = (d ^ w[k + 3]) * VSIG_FNV_PRIME;
-			}
-			vb_sink += a ^ b ^ cc ^ d;
-		} else {                     /* lcf: FNV-1a over every word, one chain (the gate's ramf) */
-			u32 h = VSIG_FNV_BASIS;
-			for (k = 0; k < n; k++)
-				h = (h ^ w[k]) * VSIG_FNV_PRIME;
-			vb_sink += h;
-		}
+		vsig_hash_t s;
+		vsig_hash_init(&s);
+		vsig_hash_words(&s, (const u32 *)c, len / 4, 0);
+		vb_sink += s.ram ^ s.lane[0];
 	}
 }
 
 static void vsig_bench(void)
 {
 	extern s8 *psxM;
-	static const char *const names[] = { "cpu8", "cpuw", "dcbst", "lcen", "dma", "dma8", "dmaw",
-		"lcw", "lc8", "lcw1", "lck32", "lcf" };
+	static const char *const names[] = { "cpu8", "vsig", "cpuw", "dma", "dcbst", "lcw" };
 	enum { NW = sizeof names / sizeof names[0] };
 	const u32 *w = (const u32 *)psxM;
 	u64 best[NW];
-	u32 hash[NW], ramw[NW];
+	u32 ram[NW], ramw[NW];
 	int v, r;
+	u32 k;
 	FILE *f;
 	for (v = 0; v < NW; v++) {
 		best[v] = ~0ull;
-		hash[v] = ramw[v] = 0;
 		for (r = 0; r < VB_REP; r++) {
 			vsig_hash_t s;
-			u32 h = VSIG_FNV_BASIS;
 			u64 t0 = gettime(), t;
 			vsig_hash_init(&s);
 			switch (v) {
-			case 0: h = vb_fnv8(w, VSIG_RAM_BYTES / 4); break;
-			case 1: vsig_hash_words(&s, w, VSIG_RAM_BYTES / 4, 0); h = s.ram; break;
-			case 2: DCStoreRange((void *)w, VSIG_RAM_BYTES); break;
-			case 3: lc_stream(w, 32, vb_cb_nop, NULL); break;
-			case 4: lc_stream(w, VSIG_RAM_BYTES, vb_cb_nop, NULL); break;
-			case 5: lc_stream(w, VSIG_RAM_BYTES, vb_cb_fnv8, &h); break;
-			case 6: lc_stream(w, VSIG_RAM_BYTES, vsig_chunk, &s); h = s.ram; break;
-			default: vb_mode = v - 7; lc_stream(w, 4096, vb_cb_cpuonly, NULL); break;
+			case 0: for (k = 0; k < VSIG_RAM_BYTES / 4; k += 8) s.ram = (s.ram ^ w[k]) * VSIG_FNV_PRIME; break;
+			case 1: lc_stream(w, VSIG_RAM_BYTES, vsig_chunk, &s); break;
+			case 2: vsig_hash_words(&s, w, VSIG_RAM_BYTES / 4, 0); break;
+			case 3: lc_stream(w, VSIG_RAM_BYTES, vb_cb_nop, NULL); break;
+			case 4: DCStoreRange((void *)w, VSIG_RAM_BYTES); break;
+			default: lc_stream(w, 4096, vb_cb_hashonly, NULL); break;
 			}
 			t = gettime() - t0;
 			if (t < best[v])
 				best[v] = t;
-			hash[v] = h;
-			if (v == 1 || v == 6)
-				ramw[v] = vsig_hash_ramw(&s);
+			ram[v] = s.ram;
+			ramw[v] = vsig_hash_ramw(&s);
 		}
 	}
 	if ((f = perf_log_open())) {
 		fprintf(f, "vsigbench: vblank=%u lc_used=%u", vtl_n, lc_usage(NULL, 0));
 		for (v = 0; v < NW; v++) {
 			fprintf(f, " %s=%llu", names[v], (unsigned long long)ticks_to_microsecs(best[v]));
-			if (v == 0 || v == 1 || v == 5 || v == 6)
-				fprintf(f, "/%08x", (unsigned)hash[v]);
-			if (v == 1 || v == 6)
+			if (v <= 2)
+				fprintf(f, "/%08x", (unsigned)ram[v]);
+			if (v == 1 || v == 2)
 				fprintf(f, "/%08x", (unsigned)ramw[v]);
 		}
 		fprintf(f, "\n");

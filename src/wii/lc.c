@@ -219,18 +219,23 @@ void lc_wait(void)
 
 /* ---------------------------------------------------------------------------------------
  * lc_stream (lc.h): main memory through the cache after the regions, in chunks, the DMA running
- * up to nbuf-1 chunks ahead of fn. The CPU reads RAM it has not touched one miss at a time
- * (Broadway waits ~61 ns a 32-byte line in MEM1 and a dcbt does not overlap: facts
- * cpu-cache.dcbt.overlap, cpu-cache.lc.dma.mem1-to-lc), the DMA moves it at ~1350 MiB/s, and it
- * leaves the L1 and L2 as they were. The DMA reads memory, not the cache: every chunk is stored
- * (dcbst: dirty lines written back, all kept) before its transfer.
+ * up to nbuf-1 chunks ahead of fn. Why: the CPU reads memory it has not touched one miss at a
+ * time (~61 ns a 32-byte line in MEM1; a dcbt does not overlap: facts cpu-cache.dcbt.overlap),
+ * so the old vsig loop took 3.40 ms for 2 MiB and emptied the L2 each vblank; the DMA alone moves
+ * 2 MiB in 1.47 ms (1357 MiB/s) and leaves the L2 as it was.
+ *
+ * The DMA reads memory, not the cache, so the whole range is stored first (dcbst, dirty lines
+ * written back and kept; 0.36 ms for 2 MiB) with ONE sync. Bench Wii, 2026-12-13 (perf_prof.c
+ * VSIG_BENCH, vb_hw2..4): a store and sync per chunk, between transfers, ran the 2 MiB stream at
+ * 3.5 ms instead of 1.47 (the stores and syncs collide with the transfers); with the hash between
+ * them it came out within 0.06 ms of the one store up front, which is simpler. Chunks of 2 KiB or
+ * 1 KiB, a backoff between the DMAQL polls, and fill-drain batches were no faster.
  * --------------------------------------------------------------------------------------- */
 #define LC_STREAM_CHUNK_MAX 4096u   /* 128 lines: one transfer */
 
 static void lc_stream_load(void *lc, const void *mem, unsigned bytes)
 {
 #ifdef GEKKO
-	DCStoreRange((void *)mem, bytes);
 	lc_dma(1, lc, mem, bytes);
 #else   /* the host test: a DMA that completes at once */
 	memcpy(lc, mem, bytes);
@@ -251,11 +256,14 @@ int lc_stream(const void *src, unsigned bytes, lc_stream_fn fn, void *ctx)
 	nbuf = room / chunk;
 	if (nbuf < 2)
 		return 0;
-	if (!lc_hw_is_enabled()) {   /* no region on (LockedCache=0, the default): lock it for this call only */
+	if (!lc_hw_is_enabled()) {   /* no region on (LockedCache=0, the default): lock it for this call only (19 us) */
 		lc_hw_enable();
 		locked = 1;
 	}
 	base = (unsigned char *)LCGetBase() + used;
+#ifdef GEKKO
+	DCStoreRange((void *)src, bytes);   /* ends in a sync: memory holds every dirty line before a transfer reads it */
+#endif
 	lc_wait_queue(0);   /* a region's transfer still queued finishes first: the counts below are ours */
 	n = (bytes + chunk - 1) / chunk;
 	for (issued = 0; issued < n && issued < nbuf; issued++)
@@ -264,7 +272,9 @@ int lc_stream(const void *src, unsigned bytes, lc_stream_fn fn, void *ctx)
 	for (i = 0; i < n; i++) {
 		unsigned len = i == n - 1 ? bytes - i * chunk : chunk;
 		unsigned char *buf = base + (i % nbuf) * chunk;
-		lc_wait_queue(issued - i - 1);   /* FIFO: chunk i is in when at most the ones after it are queued */
+		/* FIFO: chunk i is in when at most the ones after it are queued. DMAQL counts the transfer in
+		 * progress: it reads 1 right after one request (fact cpu-cache.lc.dma.queue-length) */
+		lc_wait_queue(issued - i - 1);
 		fn(ctx, buf, len);
 		if (issued < n) {   /* into the buffer fn just finished with */
 			lc_stream_load(buf, s + issued * chunk, issued == n - 1 ? bytes - issued * chunk : chunk);

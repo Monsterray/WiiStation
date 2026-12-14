@@ -10,7 +10,8 @@
  *         of w1 for fixed h and w0 (VSIG_K is odd), and the end is a bijection of each lane: so a change in
  *         any ONE word, any number of its bits, always changes ramw. Changes in several words collide by
  *         chance only (about 2^-32 per comparison). The constant fits mulli's 16-bit immediate: Broadway's
- *         multiplier finishes early on it (perf_prof.c VSIG_BENCH measured the step costs).
+ *         multiplier finishes early on it. A lane step costs about as much as the DMA that feeds it
+ *         (perf_prof.c VSIG_BENCH: the stream with the lanes alone 2.08 ms, with ram too 2.37 ms).
  *   ramf  FNV-1a 32 over every u32 (the gate preset's VSG5 field, unchanged).
  *
  * The hash is fed in chunks (vsig_hash_words) of any multiple of 8 words, in address order. */

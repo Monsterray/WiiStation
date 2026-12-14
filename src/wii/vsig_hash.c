@@ -1,5 +1,7 @@
-/* The per-vblank signature's RAM hashes: definitions in vsig_hash.h. */
+/* The per-vblank signature's RAM hashes: definitions in vsig_hash.h. Debug builds and the host test only:
+ * release has no vsig_* symbol (scripts/probe_cost.py symbols). */
 #include "vsig_hash.h"
+#if defined(PERF_PROF) || !defined(GEKKO)
 
 static inline uint32_t rotl32(uint32_t x, int r) { return (x << r) | (x >> (32 - r)); }
 
@@ -18,7 +20,14 @@ void vsig_hash_words(vsig_hash_t *s, const uint32_t *w, unsigned n, int full)
 	uint32_t r = s->ram, a = s->lane[0], b = s->lane[1], c = s->lane[2], d = s->lane[3];
 	unsigned i;
 	for (i = 0; i < n; i += 8, w += 8) {
-		r = (r ^ w[0]) * VSIG_FNV_PRIME;
+		/* r = (r ^ w[0]) * 16777619, as (t * 403) + (t << 24): Broadway's multiplier finishes early on a
+		 * 16-bit factor (mulli); the empty asm keeps GCC from folding it back into one full mullw
+		 * (bench Wii: 2.37 ms against 2.45 for the whole vsig, perf_prof.c VSIG_BENCH) */
+		uint32_t t = r ^ w[0], u = t;
+#ifdef GEKKO
+		__asm__("" : "+r"(u));
+#endif
+		r = t * 403u + (u << 24);
 		STEP(a, w[0], w[1]);
 		STEP(b, w[2], w[3]);
 		STEP(c, w[4], w[5]);
@@ -46,3 +55,4 @@ uint32_t vsig_hash_ramw(const vsig_hash_t *s)
 	h ^= h >> 16;
 	return h;
 }
+#endif

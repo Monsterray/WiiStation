@@ -24,6 +24,8 @@ Built by `PERF_PROF_GATE` (preset `gate`; `cov` adds `PERF_PROF_COV` and `-fsani
 - `vsig_NN.bin` (magic `VSG5`, one record per emulated vblank, 13 big-endian words): RAM (every 8th word), cycle, pc, CD, JIT counters,
   `ramf` (every RAM word), `vram` (all VRAM the plugin holds), `spu` (mixer), `out` (resampled output), `drv` (bytes `sdl_feed`/`cube_feed` stored in the
   ring, with the ring indexes), `frm` (presents issued so far). Older magics: `VSG1`..`VSG4` are never PROVEN (`abcmp.py` `BASE` table).
+  Light and deep builds write `VSG6` (8 words: `VSG2` plus `ramw`, a hash of every RAM word, `src/wii/vsig_hash.h`); it is never PROVEN either.
+  Both read the RAM through the locked cache (`lc.c` `lc_stream`); perf.log `vsigcheck: ok` once a game says the CPU's own read agreed.
 - `frm_NN.bin` (magic `FRM2`, header: magic, count, issued; then per present: seq, vblank, hash of the finished XFB, hash of the display configuration, kind
   0 OpenGX copy, 1 soft copy, 2 mode-change black frame, 3 audio-feed-timeout marker with hash `0xBAD0F00D`). Cap 65,536 presents per game.
 - `cov_NN.bin` (magic `COV2`): block hits, recorded only while `go()` runs `psxCpu->Execute()` (the coverage window); `cov.json` has `version` 3, `window` `go`.
