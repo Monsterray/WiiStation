@@ -581,8 +581,13 @@ GXTexRegion * GXTexRegionCallback(const GXTexObj *obj, u8 mapid)
 
 /* The GX command FIFO, in MEM1 (a FIFO in MEM2 hung the GP on hardware: wii-bench fact
  * gx.fifo.in-mem2-hangs-gpu). Boot and the menu use libogc's minimum, 64 KiB; go() sets the GxFifo
- * setting's size for each game (issue #55). perf_prof.c prints the size on its "fifostall:" line. */
-static void *gxFifoBuf;
+ * setting's size for each game (issue #55). perf_prof.c prints the size on its "fifostall:" line.
+ * Neither buffer is ever freed: the boot one stays for 64 KiB, and the big one (GXFIFO_BIG, the
+ * setting's largest) is allocated the first time a game asks for more and serves every size above
+ * 64 KiB after that. Freeing and allocating at each switch grew the heap's arena, which never shrinks:
+ * 328 KiB of MEM1 lost after 64, 256, 64 KiB in one chain (Dolphin, 2026-12-13). */
+#define GXFIFO_BIG (4 * GX_FIFO_MINSIZE)
+static void *gxFifoBoot, *gxFifoBig;
 extern "C" { unsigned gx_fifo_bytes = GX_FIFO_MINSIZE; }
 extern "C" void SysPrintf(const char *fmt, ...);   /* GamecubeMain.cpp */
 
@@ -601,20 +606,27 @@ static void *gxFifoAlloc(u32 size)
 /* GxFifo (GamecubeMain.cpp): 1..4 steps of 64 KiB. A change waits for the GP to finish what it has,
  * then points the CPU (PI) and the GP (CP) at a new buffer: libogc's GX_Init order, CPU side first.
  * libogc sets the high watermark at size - 16 KiB and the low one at size / 2, so a bigger FIFO
- * fills less often and drains longer each time it does. No change if the allocation fails. */
+ * fills less often and drains longer each time it does. A size under 256 KiB uses the start of the
+ * big buffer. No change if the big buffer cannot be allocated. */
 extern "C" void gxFifoConfigure(int steps)
 {
 	static GXFifoObj fifo;
 	u32 size = (u32)(steps < 1 ? 1 : steps > 4 ? 4 : steps) * GX_FIFO_MINSIZE;
 	void *buf;
 
-	if (!gxFifoBuf || size == gx_fifo_bytes)
+	if (!gxFifoBoot || size == gx_fifo_bytes)
 		return;
-	buf = gxFifoAlloc(size);
-	if (!buf) {
-		SysPrintf("GxFifo: no %u KiB of MEM1 for the GX FIFO, staying at %u KiB\n",
-			(unsigned)(size >> 10), gx_fifo_bytes >> 10);
-		return;
+	if (size == GX_FIFO_MINSIZE)
+		buf = gxFifoBoot;
+	else {
+		if (!gxFifoBig)
+			gxFifoBig = gxFifoAlloc(GXFIFO_BIG);
+		if (!gxFifoBig) {
+			SysPrintf("GxFifo: no %u KiB of MEM1 for the GX FIFO, staying at %u KiB\n",
+				(unsigned)(GXFIFO_BIG >> 10), gx_fifo_bytes >> 10);
+			return;
+		}
+		buf = gxFifoBig;
 	}
 	GX_DrawDone();
 	{	/* the FIFO's last bytes are GX_Flush's padding: let the GP read them too (about 1 ms at most) */
@@ -627,8 +639,6 @@ extern "C" void gxFifoConfigure(int steps)
 	GX_InitFifoBase(&fifo, buf, size);
 	GX_SetCPUFifo(&fifo);
 	GX_SetGPFifo(&fifo);
-	free(gxFifoBuf);
-	gxFifoBuf = buf;
 	gx_fifo_bytes = size;
 }
 
@@ -639,9 +649,9 @@ void Graphics::init()
 	u32 xfbHeight;
 	GXColor background = MC_BLACK;
 
-	gxFifoBuf = gxFifoAlloc(GX_FIFO_MINSIZE);
+	gxFifoBoot = gxFifoAlloc(GX_FIFO_MINSIZE);
 	gx_fifo_bytes = GX_FIFO_MINSIZE;
-	GX_Init(gxFifoBuf,GX_FIFO_MINSIZE);
+	GX_Init(gxFifoBoot,GX_FIFO_MINSIZE);
 	GX_SetCopyClear(background, GX_MAX_Z24);
 
 	GX_SetViewport(0,0,vmode->fbWidth,vmode->efbHeight,0,1);
