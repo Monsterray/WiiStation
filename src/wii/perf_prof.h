@@ -514,6 +514,12 @@ typedef struct {
 	uint32_t gx_batches;          /* glDrawArrays batches submitted */
 	uint32_t present_frames;      /* emulated frames presented */
 	uint64_t present_us;          /* time inside present/flip */
+	uint64_t gx_efb_dd_ticks;     /* the EFB captures' GX_DrawDone waits (efbSync.inc; counted in
+	                               * gx_drawdone, not timed in gx_drawdone_us) */
+	uint64_t pres_gp_lag_ticks;   /* OpenGX present: from queueing the XFB copy (gx_vout_render) to
+	                               * its draw-done interrupt = the GP's backlog at the present */
+	uint64_t pres_gp_lag_max_ticks;
+	uint32_t pres_gp_lag_n;
 
 	/* CPU texture and decode kernels, timed to size them as locked-cache
 	 * candidates (perf.log "texk:" line). Ticks, converted at report time. */

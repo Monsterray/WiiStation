@@ -85,7 +85,7 @@ items:
 |---|---|---|
 | `psxM_buf` | 2.13 MB | emulated PSX main RAM (2 MB) plus the parallel-port and scratchpad windows |
 | `globalVram` | 2.00 MB | emulated PSX video RAM, shared by every GPU plugin |
-| `GXtexture` | 2.00 MB | the GX texture pages the OpenGX plugin draws from |
+| `GXtexture` | 2.00 MB | OpenGX's movie and 24-bit frame textures, and the soft plugins' frame texture (the OpenGX texture pages are in MEM2, below) |
 | `psxMemRLUT` + `psxMemWLUT` | 0.50 MB | the 64K-entry read and write address lookup tables |
 | `texturepart` | 0.25 MB | the staging buffer the CLUT expansion writes into |
 | `memb_mem_pool_pbufs` | 0.20 MB | lwIP network buffers |
@@ -159,6 +159,25 @@ This is why the Memory page is a set of readouts and not a set of settings: ever
 region above is reserved at a compile-time address, with the next region defined relative to
 the end of the previous one, so there is nothing a runtime setting could move. Changing the
 balance means changing that layout and rebuilding — which section 3 is about.
+
+### OpenGX texture pages: MEM2 is fine (measured 2026-12-13)
+
+The texture pages (256x256 RGB5A3, 128 KiB each, and as many semi-transparent copies; 14-29 live
+in a game, 2.8-5.9 MB) are in the MEM2 heap (`deps/opengx/gc_gl.c` `ogx_tex_alloc`). The bench fact
+`gx.texcache.sweep` has the GP sampling 256x256 textures from MEM2 at 0.69x of MEM1 when its texture
+cache misses, a pool of MEM1 pages was tried (hidden setting `GxTexMem1`, 0-16: the first N pages a game
+allocates in MEM1, taken once and only while 2 MiB of MEM1 stayed unclaimed after it) and has been removed (the
+change is commit da7bef4e on branch `try/tex-mem1`). On lrwii
+(480i), chain `tex_mem1_ab` (speed DOL with a 1 MiB margin, 16 pages = 2 MiB in MEM1; each game off,
+on, off, on in one boot): load Tiger Temple 45.8 -> 45.6%, Spyro 33.6 -> 33.35%, Crash 3 32.35 ->
+32.35%, MediEvil FMV 30.55 -> 30.65% (noise 0.3, a gain counts above 0.6). The GP is not
+texture-bound: its backlog when a frame is presented (perf.log `gpu: gp_lag_us / gp_lag_n`, the
+present's draw-done) is 1.53 ms in Tiger Temple, 1.56 ms in Spyro and 0.90 ms in Crash 3, the same
+with the pages in MEM1 (35%, 44% and 73% of the texture bytes); the CPU's waits for the GP
+(`drawdone_us` + `efb_dd_us`) are 3.0% of wall in Tiger Temple and 0.16% in Spyro, also unchanged.
+Each page fits one of the eight 128 KiB TMEM cache regions (`GraphicsGX.cpp`), so a page misses
+mostly after an upload invalidates it. The pages stay in MEM2; the 2 MiB of MEM1 the pool took was
+worth more as headroom (lowest MEM1 free in that chain 3084 KB before the pool, 964 KB with it).
 
 ## 3. The 9 MB glyph cache
 

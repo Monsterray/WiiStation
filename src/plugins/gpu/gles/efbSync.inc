@@ -258,7 +258,9 @@ static void efb_publish(int wait)
     {
         if (!wait)
             return;
-        GX_DrawDone();        /* the copy is before this in the command stream */
+        { unsigned long long dd_t0_ = perf_now_ticks();
+          GX_DrawDone();        /* the copy is before this in the command stream */
+          PERF_ADD(gx_efb_dd_ticks, perf_now_ticks() - dd_t0_); }
         PERF_INC(gx_drawdone);
     }
     DCInvalidateRange(s->pixels, s->size);
@@ -638,7 +640,9 @@ static int efb_capture_rect(int rx0, int ry0, int rx1, int ry1)
     mt1_ = perf_now_ticks();
 #endif
     GX_PixModeSync();
-    GX_DrawDone();
+    { unsigned long long dd_t0_ = perf_now_ticks();
+      GX_DrawDone();
+      PERF_ADD(gx_efb_dd_ticks, perf_now_ticks() - dd_t0_); }
     PERF_INC(gx_drawdone);
 #if PERF_PROF_GPUSPLIT
     g_perf.efb_mini_ticks[3] += perf_now_ticks() - mt1_;   /* the stall: the GPU drains */
