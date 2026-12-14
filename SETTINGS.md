@@ -58,7 +58,7 @@ To write the game's file, load the game, open the Settings menu, and select **Sa
 
 **Load Settings > This Game** sets the settings in the same order (1, 2, 3) now. It does nothing when the game has no file.
 
-These keys are never in a game's file: `lang`, `MenuFont`, `FileSortMode`, `TabWrap` (the menu), `Cheats`, `OfficialCheats`, `RomDirSD`, `RomDirUSB`, `ExplorerOpensOn`, `RomDirSMB`, `NativeDevice`, `StatesDevice`, `AchievementFile`, `AchievementLog`, `AchievementUTCOffset` (folders, devices and the clock), the Players seats `Player1` ... `Player2D`, `Player1P1` ... `Player2P8`, `PlayersRecent` and `PlayersOfficial` (in `players.ini`), and `smbipaddr`, `smbsharename`, `smbusername`, `smbpassword` (the network share and its login). They belong to the Wii, not to the game. **This Game** does not write them, and WiiStation ignores them in a game's file. A game file from 5.14.0 or earlier holds every key: WiiStation still reads it, and its other keys still replace the common file's values. The next **This Game** save writes only the differences. `FilterTour` is in no settings file (section 3).
+These keys are never in a game's file: `lang`, `MenuFont`, `FileSortMode`, `TabWrap` (the menu), `Cheats`, `OfficialCheats`, `RomDirSD`, `RomDirUSB`, `ExplorerOpensOn`, `RomDirSMB`, `NativeDevice`, `StatesDevice`, `AchievementFile`, `AchievementLog`, `AchievementUTCOffset` (folders, devices and the clock), the Players seats `Player1` ... `Player2D`, `Player1P1` ... `Player2P8` (in settings.ini), `PlayersRecent` and `PlayersOfficial` (in `players.ini`), and `smbipaddr`, `smbsharename`, `smbusername`, `smbpassword` (the network share and its login). They belong to the Wii, not to the game. **This Game** does not write them, and WiiStation ignores them in a game's file. A game file from 5.14.0 or earlier holds every key: WiiStation still reads it, and its other keys still replace the common file's values. The next **This Game** save writes only the differences. `FilterTour` is in no settings file (section 3).
 
 Versions 5.6.1 to 5.13.1 wrote the game's file as `<serial>.cfg`, and no version read it. WiiStation reads `<serial>.cfg` on a device when that device has no `<serial>.ini`. The next **This Game** save writes `<serial>.ini`. You can then delete the `.cfg` file.
 
@@ -337,11 +337,13 @@ for the definition format, state handling, persistence boundaries, and tests.
 
 Who plays on each PlayStation port, set in the Players menu (Main, Players): a Mii from the
 Mii Channel's database, read only, never written (Docs/reference/ACHIEVEMENTS.md, Players and Miis). The keys are per Wii: a
-game's file never holds them. **Every seat is empty when WiiStation starts**: the seats are not
-saved (`wiistation/players.ini` keeps only `PlayersRecent`, `PlayersOfficial` and the `[Accounts]`
-links; a `Player1=` line in an older `players.ini` is read and ignored). Seat the Miis in the Players
-menu each time; a seat then stays until WiiStation closes. A scripted run seats a Mii with a setting
-(`Player1="key"` in a settings file or a chain line).
+game's file never holds them. **Save Settings writes the seats** to settings.ini (`[Players]`), and
+the next start seats the same Miis (6.0.0 started with every seat empty; a settings.ini that 6.0.0
+saved has no seats, so it still starts empty). A seat changed in the Players menu and not saved stays
+until WiiStation closes, game loads included. A seated Mii that is no longer on the Wii plays as
+Guest, and the Players menu empties its seat. `wiistation/players.ini` keeps `PlayersRecent`,
+`PlayersOfficial` and the `[Accounts]` links; a `Player1=` line in an older `players.ini` is read and
+ignored. A scripted run seats a Mii with a setting (`Player1="key"` in a settings file or a chain line).
 
 Since 5.19.0 the seats decide who earns achievements in Local mode: every Mii seated on a port
 whose pad is connected, and Guest when none is (`Docs/reference/ACHIEVEMENTS.md`, "Unlock journal"). The
@@ -349,32 +351,32 @@ unlock journal gets a line per Mii, with its key; lines from before are Guest's.
 
 | Key | Values | Default | Menu | Effect |
 |---|---|---|---|---|
-| `Player1` | `"Key"` | empty | none, players.ini only (Main, Players sets it) | The Mii seated on port 1: its creation ID, 16 hex characters. Empty is Guest. |
-| `Player2` | `"Key"` | empty | none, players.ini only (Main, Players sets it) | The Mii seated on port 2: its creation ID, 16 hex characters. Empty is Guest. |
-| `Player1A` | `"Key"` | empty | none, players.ini only (Main, Players sets it) | The Mii seated on port 1A: its creation ID, 16 hex characters. Empty is Guest. |
-| `Player1B` | `"Key"` | empty | none, players.ini only (Main, Players sets it) | The Mii seated on port 1B: its creation ID, 16 hex characters. Empty is Guest. |
-| `Player1C` | `"Key"` | empty | none, players.ini only (Main, Players sets it) | The Mii seated on port 1C: its creation ID, 16 hex characters. Empty is Guest. |
-| `Player1D` | `"Key"` | empty | none, players.ini only (Main, Players sets it) | The Mii seated on port 1D: its creation ID, 16 hex characters. Empty is Guest. |
-| `Player2A` | `"Key"` | empty | none, players.ini only (Main, Players sets it) | The Mii seated on port 2A: its creation ID, 16 hex characters. Empty is Guest. |
-| `Player2B` | `"Key"` | empty | none, players.ini only (Main, Players sets it) | The Mii seated on port 2B: its creation ID, 16 hex characters. Empty is Guest. |
-| `Player2C` | `"Key"` | empty | none, players.ini only (Main, Players sets it) | The Mii seated on port 2C: its creation ID, 16 hex characters. Empty is Guest. |
-| `Player2D` | `"Key"` | empty | none, players.ini only (Main, Players sets it) | The Mii seated on port 2D: its creation ID, 16 hex characters. Empty is Guest. |
-| `Player1P1` | `"Key"` | empty | none, players.ini only (Main, Players sets it) | The Mii seated as Co-Op player 1 of port 1: its creation ID, 16 hex characters. Empty is Guest. |
-| `Player1P2` | `"Key"` | empty | none, players.ini only (Main, Players sets it) | The Mii seated as Co-Op player 2 of port 1: its creation ID, 16 hex characters. Empty is Guest. |
-| `Player1P3` | `"Key"` | empty | none, players.ini only (Main, Players sets it) | The Mii seated as Co-Op player 3 of port 1: its creation ID, 16 hex characters. Empty is Guest. |
-| `Player1P4` | `"Key"` | empty | none, players.ini only (Main, Players sets it) | The Mii seated as Co-Op player 4 of port 1: its creation ID, 16 hex characters. Empty is Guest. |
-| `Player1P5` | `"Key"` | empty | none, players.ini only (Main, Players sets it) | The Mii seated as Co-Op player 5 of port 1: its creation ID, 16 hex characters. Empty is Guest. |
-| `Player1P6` | `"Key"` | empty | none, players.ini only (Main, Players sets it) | The Mii seated as Co-Op player 6 of port 1: its creation ID, 16 hex characters. Empty is Guest. |
-| `Player1P7` | `"Key"` | empty | none, players.ini only (Main, Players sets it) | The Mii seated as Co-Op player 7 of port 1: its creation ID, 16 hex characters. Empty is Guest. |
-| `Player1P8` | `"Key"` | empty | none, players.ini only (Main, Players sets it) | The Mii seated as Co-Op player 8 of port 1: its creation ID, 16 hex characters. Empty is Guest. |
-| `Player2P1` | `"Key"` | empty | none, players.ini only (Main, Players sets it) | The Mii seated as Co-Op player 1 of port 2: its creation ID, 16 hex characters. Empty is Guest. |
-| `Player2P2` | `"Key"` | empty | none, players.ini only (Main, Players sets it) | The Mii seated as Co-Op player 2 of port 2: its creation ID, 16 hex characters. Empty is Guest. |
-| `Player2P3` | `"Key"` | empty | none, players.ini only (Main, Players sets it) | The Mii seated as Co-Op player 3 of port 2: its creation ID, 16 hex characters. Empty is Guest. |
-| `Player2P4` | `"Key"` | empty | none, players.ini only (Main, Players sets it) | The Mii seated as Co-Op player 4 of port 2: its creation ID, 16 hex characters. Empty is Guest. |
-| `Player2P5` | `"Key"` | empty | none, players.ini only (Main, Players sets it) | The Mii seated as Co-Op player 5 of port 2: its creation ID, 16 hex characters. Empty is Guest. |
-| `Player2P6` | `"Key"` | empty | none, players.ini only (Main, Players sets it) | The Mii seated as Co-Op player 6 of port 2: its creation ID, 16 hex characters. Empty is Guest. |
-| `Player2P7` | `"Key"` | empty | none, players.ini only (Main, Players sets it) | The Mii seated as Co-Op player 7 of port 2: its creation ID, 16 hex characters. Empty is Guest. |
-| `Player2P8` | `"Key"` | empty | none, players.ini only (Main, Players sets it) | The Mii seated as Co-Op player 8 of port 2: its creation ID, 16 hex characters. Empty is Guest. |
+| `Player1` | `"Key"` | empty | none, settings.ini only (Main, Players sets it; Save Settings writes it) | The Mii seated on port 1: its creation ID, 16 hex characters. Empty is Guest. |
+| `Player2` | `"Key"` | empty | none, settings.ini only (Main, Players sets it; Save Settings writes it) | The Mii seated on port 2: its creation ID, 16 hex characters. Empty is Guest. |
+| `Player1A` | `"Key"` | empty | none, settings.ini only (Main, Players sets it; Save Settings writes it) | The Mii seated on port 1A: its creation ID, 16 hex characters. Empty is Guest. |
+| `Player1B` | `"Key"` | empty | none, settings.ini only (Main, Players sets it; Save Settings writes it) | The Mii seated on port 1B: its creation ID, 16 hex characters. Empty is Guest. |
+| `Player1C` | `"Key"` | empty | none, settings.ini only (Main, Players sets it; Save Settings writes it) | The Mii seated on port 1C: its creation ID, 16 hex characters. Empty is Guest. |
+| `Player1D` | `"Key"` | empty | none, settings.ini only (Main, Players sets it; Save Settings writes it) | The Mii seated on port 1D: its creation ID, 16 hex characters. Empty is Guest. |
+| `Player2A` | `"Key"` | empty | none, settings.ini only (Main, Players sets it; Save Settings writes it) | The Mii seated on port 2A: its creation ID, 16 hex characters. Empty is Guest. |
+| `Player2B` | `"Key"` | empty | none, settings.ini only (Main, Players sets it; Save Settings writes it) | The Mii seated on port 2B: its creation ID, 16 hex characters. Empty is Guest. |
+| `Player2C` | `"Key"` | empty | none, settings.ini only (Main, Players sets it; Save Settings writes it) | The Mii seated on port 2C: its creation ID, 16 hex characters. Empty is Guest. |
+| `Player2D` | `"Key"` | empty | none, settings.ini only (Main, Players sets it; Save Settings writes it) | The Mii seated on port 2D: its creation ID, 16 hex characters. Empty is Guest. |
+| `Player1P1` | `"Key"` | empty | none, settings.ini only (Main, Players sets it; Save Settings writes it) | The Mii seated as Co-Op player 1 of port 1: its creation ID, 16 hex characters. Empty is Guest. |
+| `Player1P2` | `"Key"` | empty | none, settings.ini only (Main, Players sets it; Save Settings writes it) | The Mii seated as Co-Op player 2 of port 1: its creation ID, 16 hex characters. Empty is Guest. |
+| `Player1P3` | `"Key"` | empty | none, settings.ini only (Main, Players sets it; Save Settings writes it) | The Mii seated as Co-Op player 3 of port 1: its creation ID, 16 hex characters. Empty is Guest. |
+| `Player1P4` | `"Key"` | empty | none, settings.ini only (Main, Players sets it; Save Settings writes it) | The Mii seated as Co-Op player 4 of port 1: its creation ID, 16 hex characters. Empty is Guest. |
+| `Player1P5` | `"Key"` | empty | none, settings.ini only (Main, Players sets it; Save Settings writes it) | The Mii seated as Co-Op player 5 of port 1: its creation ID, 16 hex characters. Empty is Guest. |
+| `Player1P6` | `"Key"` | empty | none, settings.ini only (Main, Players sets it; Save Settings writes it) | The Mii seated as Co-Op player 6 of port 1: its creation ID, 16 hex characters. Empty is Guest. |
+| `Player1P7` | `"Key"` | empty | none, settings.ini only (Main, Players sets it; Save Settings writes it) | The Mii seated as Co-Op player 7 of port 1: its creation ID, 16 hex characters. Empty is Guest. |
+| `Player1P8` | `"Key"` | empty | none, settings.ini only (Main, Players sets it; Save Settings writes it) | The Mii seated as Co-Op player 8 of port 1: its creation ID, 16 hex characters. Empty is Guest. |
+| `Player2P1` | `"Key"` | empty | none, settings.ini only (Main, Players sets it; Save Settings writes it) | The Mii seated as Co-Op player 1 of port 2: its creation ID, 16 hex characters. Empty is Guest. |
+| `Player2P2` | `"Key"` | empty | none, settings.ini only (Main, Players sets it; Save Settings writes it) | The Mii seated as Co-Op player 2 of port 2: its creation ID, 16 hex characters. Empty is Guest. |
+| `Player2P3` | `"Key"` | empty | none, settings.ini only (Main, Players sets it; Save Settings writes it) | The Mii seated as Co-Op player 3 of port 2: its creation ID, 16 hex characters. Empty is Guest. |
+| `Player2P4` | `"Key"` | empty | none, settings.ini only (Main, Players sets it; Save Settings writes it) | The Mii seated as Co-Op player 4 of port 2: its creation ID, 16 hex characters. Empty is Guest. |
+| `Player2P5` | `"Key"` | empty | none, settings.ini only (Main, Players sets it; Save Settings writes it) | The Mii seated as Co-Op player 5 of port 2: its creation ID, 16 hex characters. Empty is Guest. |
+| `Player2P6` | `"Key"` | empty | none, settings.ini only (Main, Players sets it; Save Settings writes it) | The Mii seated as Co-Op player 6 of port 2: its creation ID, 16 hex characters. Empty is Guest. |
+| `Player2P7` | `"Key"` | empty | none, settings.ini only (Main, Players sets it; Save Settings writes it) | The Mii seated as Co-Op player 7 of port 2: its creation ID, 16 hex characters. Empty is Guest. |
+| `Player2P8` | `"Key"` | empty | none, settings.ini only (Main, Players sets it; Save Settings writes it) | The Mii seated as Co-Op player 8 of port 2: its creation ID, 16 hex characters. Empty is Guest. |
 | `PlayersRecent` | `"Keys"` | empty | none, players.ini only (Main, Players sets it) | The Miis last seated, most recent first: up to 15 keys, comma-separated. The Players menu lists them first, then the others in the Mii Channel's order. |
 | `PlayersOfficial` | `"Key"` | empty | none, players.ini only (Main, Players: a card's Official button, or a Mii's Edit page) | The Mii that plays Official (RetroAchievements), one per game, when it is seated on a port that plays and linked to an account. Empty, or that Mii not seated: port 1's Mii (1A with a multitap, 1 P1 with Co-Op) if it is linked. Official mode logs in with that Mii's account file at the next game load (`achievements/ra/<name>.ini`, or `ra_account.ini` for "*" and for no Mii); the other seated Miis earn Local. |
 

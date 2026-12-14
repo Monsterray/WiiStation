@@ -54,6 +54,7 @@ const GXColor PALE = MC_PLAYERS_PALE;
 struct Rect { int x, y, w, h; bool in(int px, int py) const { return px >= x && px < x + w && py >= y && py < y + h; } };
 
 using menu::glue::fill;
+using menu::glue::frame;
 using menu::glue::text;
 
 void ring(menu::Graphics &gfx, int x, int y, int inner, int outer, GXColor c)
@@ -96,8 +97,8 @@ void socket(menu::Graphics &gfx, int x, int y, int w, int h, bool lit)
 	const GXColor on = MC_PLAYERS_GOLD, off = MC_PLAYERS_SOCKET_PIN;
 	static const int pins[3] = {2, 3, 3};
 	int cw = (w - 16) / 3, ph = h * 56 / 100, pin = h > 14 ? 3 : 2;
-	fill(gfx, x, y, w, h, rim);
-	fill(gfx, x + 2, y + 2, w - 4, h - 4, hole);
+	fill(gfx, x, y, w, h, hole);
+	frame(gfx, x, y, w, h, -2, 0, rim);
 	for (int j = 0; j < 3; j++) {
 		int cx = x + 5 + j * (cw + 3), cy = y + (h - ph) / 2;
 		fill(gfx, cx, cy, cw, ph, wall);
@@ -109,8 +110,8 @@ void socket(menu::Graphics &gfx, int x, int y, int w, int h, bool lit)
 /* The Official button: lit (gold) on the Mii that plays Official, no On/Off text. */
 void officialButton(menu::Graphics &gfx, const Rect &b, bool on, bool enabled, float scale)
 {
-	fill(gfx, b.x - 1, b.y - 1, b.w + 2, b.h + 2, enabled ? MC_PLAYERS_OFFICIAL_EDGE : MC_LIGHT_GRAY);
 	fill(gfx, b.x, b.y, b.w, b.h, on ? GOLD : enabled ? MC_MID_GRAY : MC_PLAYERS_OFFICIAL_OFF);
+	frame(gfx, b.x, b.y, b.w, b.h, 0, 1, enabled ? MC_PLAYERS_OFFICIAL_EDGE : MC_LIGHT_GRAY);
 	textMid(b.x + b.w / 2, b.y + b.h / 2 - (int)(6 * scale), "Official", scale,
 	        on ? DARK : enabled ? MC_PLAYERS_OFFICIAL_TEXT : MC_LIGHT_GRAY);
 }
@@ -292,10 +293,13 @@ void PlayersBoard::layout()
 					seats[nSeats++] = 2 + p * 4 + k;
 			else
 				seats[nSeats++] = p;
+	/* The small cards are 12 units apart each way: two marked neighbors' frames (6 units outside each card, MarkDraw's
+	 * BOX_INK_OUT) meet and never overlap. At 8 across and 6 down the frame drawn later covered the other's side: a
+	 * card's right side showed 1 unit of its color and its bottom none (2026-12-11). */
 	bool big = coop < 0 && nSeats == 2;
 	for (int j = 0; j < nSeats; j++)
 		cards[j] = big ? (Rect){ 40 + j * 290, 66, 270, 186 }
-		               : (Rect){ 20 + (j % 4) * 152, 66 + (j / 4) * 96, 144, 90 };
+		               : (Rect){ 20 + (j % 4) * 153, 66 + (j / 4) * 99, 141, 87 };
 	const int last = onPage() > 0 ? onPage() - 1 : 0;
 	for (int s = 0; s <= menu::Input::NUM_SRC; s++) {   /* every controller's place, and the scratch one */
 		Spot &p = s < menu::Input::NUM_SRC ? spots[s] : scratch;
@@ -548,8 +552,8 @@ void PlayersBoard::drawCard(menu::Graphics &gfx, int c)
 	int seat = seats[c], mii = players_find(playerSeat[seat]);
 	bool big = r.w > 200, group = isGroup(seat), pad = padConnected(seat);
 
-	fill(gfx, r.x, r.y, r.w, r.h, MC_LIGHT_GRAY);
-	fill(gfx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, pad ? MC_PLAYERS_CARD_PAD : MC_PLAYERS_CARD);
+	fill(gfx, r.x, r.y, r.w, r.h, pad ? MC_PLAYERS_CARD_PAD : MC_PLAYERS_CARD);
+	frame(gfx, r.x, r.y, r.w, r.h, -1, 0, MC_LIGHT_GRAY);
 
 	if (big) {
 		text(r.x + 14, r.y + 6, PLAYERS_SEAT_NAMES[seat], 1.3f, DARK);
@@ -606,7 +610,7 @@ void PlayersBoard::drawCard(menu::Graphics &gfx, int c)
 
 /* The input step (PlayersFrame::input), before the board is drawn: the hover owner's pointer. The Miis carried are
  * Input's hands (the framework drag, Input::stepDrags, picked up and dropped through dragAt / dragEnd). A pointer B
- * that may turn into A+B waits in Input on every page (mark_pointer_wait), so a B press here is always a Back. */
+ * over a Mii (dragAt) may turn into A+B and waits in Input (mark_pointer_wait), so a B press here is always a Back. */
 void PlayersBoard::input(const menu::Input &in)
 {
 	layout();
@@ -708,11 +712,11 @@ void PlayersBoard::drawEdit(menu::Graphics &gfx)
 	int row = pointer ? (EDIT_ACCOUNT.in(px, py) ? 0 : EDIT_OFFICIAL.in(px, py) ? 1 : -1) : editRow;
 	const Rect &f = row == 0 ? EDIT_ACCOUNT : EDIT_OFFICIAL;
 	if (row >= 0)
-		fill(gfx, f.x - 3, f.y - 3, f.w + 6, f.h + 6, RED);
+		frame(gfx, f.x, f.y, f.w, f.h, 0, 3, RED);
 
 	text(40, EDIT_ACCOUNT.y + 9, "RetroAchievements account", 0.65f, DARK, 280);
-	fill(gfx, EDIT_ACCOUNT.x, EDIT_ACCOUNT.y, EDIT_ACCOUNT.w, EDIT_ACCOUNT.h, MC_LIGHT_GRAY);
-	fill(gfx, EDIT_ACCOUNT.x + 1, EDIT_ACCOUNT.y + 1, EDIT_ACCOUNT.w - 2, EDIT_ACCOUNT.h - 2, MC_PLAYERS_FIELD);
+	fill(gfx, EDIT_ACCOUNT.x, EDIT_ACCOUNT.y, EDIT_ACCOUNT.w, EDIT_ACCOUNT.h, MC_PLAYERS_FIELD);
+	frame(gfx, EDIT_ACCOUNT.x, EDIT_ACCOUNT.y, EDIT_ACCOUNT.w, EDIT_ACCOUNT.h, -1, 0, MC_LIGHT_GRAY);
 	text(EDIT_ACCOUNT.x + 12, EDIT_ACCOUNT.y + 9, !linked ? "None: earns Local" : !strcmp(acc, "*") ? "This Wii's account" : acc,
 	     0.65f, linked ? DARK : MID, EDIT_ACCOUNT.w - 24);
 
@@ -920,8 +924,8 @@ menu::Component *PlayersBoard::updateFocus(int direction, int buttonsPressed)
 		/* the Mii this remote's buttons picked: its pointer brings it along (one hold, Q30); A and B cannot go down while
 		 * it carries with A+B */
 		const int h = held();
-		if (b) {   /* B anywhere: put the pick back, else leave Co-Op, Back. Input let it through only when it was let go
-			    * with no A (mark_pointer_wait: a B that turned into an A+B drag is no press) */
+		if (b) {   /* B anywhere: put the pick back, else leave Co-Op, Back. Input lets it through on its press, or over
+			    * a Mii when it was let go with no A (mark_pointer_wait: a B that turned into an A+B drag is no press) */
 #ifdef PERF_PROF
 			SysPrintf("PW at=%d,%d coin=%d card=%d\n", x, y, coinAt(x, y), c);   /* where the pointer B ran */
 #endif

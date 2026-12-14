@@ -1,0 +1,39 @@
+# dsu_pointer steps: Save and Load Settings with their counts, and a seat saved with them.
+# Remote 1 seats the first Mii on port 1 (as drag.txt), goes back to Main, opens Settings > System,
+# presses Save Settings SD (the box: "N settings, M changed" against the staged file), OK, Save SD
+# again ("0 changed"), OK, Boot Through BIOS On, Load Settings SD ("1 changed": the file's Off), OK.
+#   KEEP_FRAMES=1 KEEP_PROFILE=1 wsx.sh menu NAME --dol DOL --pointer scripts/pointer/save_load.txt --secs 75
+# Then read the saved file back: python scripts/sdimage_read.py .profiles/menu_NAME/Load/WiiSD.raw
+#   wiistation/settings.ini OUT.ini; and a restart with it: players_open.txt with --settings OUT.ini.
+17 aim=415,242
++1.5 press A
++2.5 aim=50,306
++0.6 hold A+B
++0.5 move=80,270
++0.3 move=115,225
++0.3 move=150,185
++0.3 move=175,155
++1.0 release
++1.5 aim=600,120
++0.5 press B
++2.5 aim=415,182
++1.0 press A
++2.5 aim=551,42
++1.0 press A
++2.0 aim=300,279
++1.0 press A
++1.0 aim=600,460
++3.0 aim=319,405
++1.0 press A
++1.5 aim=300,279
++1.0 press A
++1.0 aim=600,460
++3.0 aim=319,405
++1.0 press A
++1.5 aim=356,223
++1.0 press A
++1.5 aim=300,335
++1.0 press A
++1.0 aim=600,460
++3.0 aim=319,405
++1.0 press A

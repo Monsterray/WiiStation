@@ -429,11 +429,16 @@ How the menu reads its controllers now. The pure rules are in `src/ui/libgui/Foc
   under it only when it comes onto that button, moves or presses (`mark_hover_takes`): a pointer at rest does not take
   the focus back from the D-pad. Every aimed remote presses its own target: `Cursor::updateCursor` runs each pointer
   event on what that remote's pointer is over, so two remotes on one frame are two presses.
-- **A pointer's B waits.** B is often the first button of an A+B drag. A B that goes down alone waits, and is Back on
-  the frame it is let go with no A between, on the screen or off it. The pointer leaving the screen does not end the
-  wait (Q14, Monty 2026-12-10): an A that joins it there is still a drag's, and the remote's A and B stay the
-  pointer's, not keys, while it waits. If A joins it, it is a drag and no Back (`mark_pointer_wait`); a page change or
-  a remote that disconnects drops the wait with no Back. An A that goes down while B is held is no Select
+- **B is Back on its press** (Monty 2026-12-11: "Make the B back activate on press not release"), for every
+  controller on every page: a pad's or a remote's key B, and an aimed remote's pointer B. One exception: **a pointer's B
+  over something A+B picks up waits**, because there it is often the first button of an A+B drag. `Input::fillEvents`
+  asks the focused frame, as the drag would (`Frame::dragAt` with A+B at the pointer; nothing is taken), only on the
+  frame a B goes down alone; today that is a Players Mii (a strip coin or a seated Mii on a card). There the B waits,
+  and is Back on the frame it is let go with no A between, on the screen or off it. The pointer leaving the screen does
+  not end the wait (Q14, Monty 2026-12-10): an A that joins it there is still a drag's, and the remote's A and B stay
+  the pointer's, not keys, while it waits. If A joins it, it is a drag and no Back (`mark_pointer_wait`); a page change
+  or a remote that disconnects drops the wait with no Back. Anywhere else the B is Back at once, so an A that joins it
+  later picks nothing up (the page has usually changed). An A that goes down while B is held is no Select
   (`mark_pointer_press`).
 - **The framework drag, one per remote** (`Input::stepDrags`, on the focused frame). When a remote's A and B go down
   together, or its A alone (`mark_drag_buttons`), the frame says what its pointer picks up there (`Frame::dragAt`).

@@ -78,6 +78,11 @@ void linkControls(const engine::Layout &lay, Of of, bool inactiveToo = false)
 
 /* A filled rectangle in a flat color, blended. */
 void fill(Graphics &gfx, int x, int y, int w, int h, GXColor c);
+/* The outline of the rectangle (x, y, w, h) in a flat color, from `from` to `to` EFB pixels outside its edges
+ * (Graphics::frameBox): (-1, 0) the 1-pixel edge of a card or field, (0, 3) a focus frame around it. Draw the face
+ * with fill first and the outline over it: an edge as a fill with the face inset by 1 unit lost its left or right
+ * side in 16:9, where a unit is 0.755 px. */
+void frame(Graphics &gfx, int x, int y, int w, int h, int from, int to, GXColor c);
 
 /* The facts strip under a list (engine::factsLayout: the explorer's game facts, the Cheats page's cheat): the panel,
  * then its texts. A frame that puts a picture in it (the explorer's cover) draws it between the two calls. The

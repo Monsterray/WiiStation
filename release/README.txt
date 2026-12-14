@@ -194,6 +194,12 @@ Next version (in develop, not released yet):
 * Settings, Audio: Output Stereo | Mono. Mono plays the left and right channels mixed
   on both speakers, on the CPU and the DSP sound driver alike, at the same speed and
   pitch (settings.ini key SoundOutput; the change starts at the next game).
+* Save Settings says how many settings it saved and how many of them changed from
+  the file before ("Saved settings to SD", "142 settings, 3 changed"). Load Settings
+  says how many settings the file set and how many differ from the ones in use before.
+* Players are remembered again: Save Settings writes the seated Miis to settings.ini
+  ([Players]) and the next start seats them. A Mii no longer on the Wii plays as
+  Guest, and the Players menu empties its seat.
 
 Ver 6.0.0 (2026-11-09), the first GitHub release. What changed for players, how to upgrade and the known
 issues: Docs/guide/RELEASE_NOTES_6.0.0.md (https://github.com/Monsterray/WiiStation/releases).

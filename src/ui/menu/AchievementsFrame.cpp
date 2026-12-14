@@ -425,13 +425,13 @@ void drawArrow(menu::Graphics &gfx, int x, int y, int dir)
 
 void drawBar(menu::Graphics &gfx, int x, int y, int w, int h, int percent, GXColor c)
 {
-	fill(gfx, x, y, w, h, MC_LIGHT_GRAY);
-	fill(gfx, x + 1, y + 1, w - 2, h - 2, MC_BOOK_BAR_TRACK);
+	fill(gfx, x, y, w, h, MC_BOOK_BAR_TRACK);
 	if (percent > 0)
 	{
 		int n = (w - 2) * (percent > 100 ? 100 : percent) / 100;
 		fill(gfx, x + 1, y + 1, n < 1 ? 1 : n, h - 2, c);
 	}
+	menu::glue::frame(gfx, x, y, w, h, -1, 0, MC_LIGHT_GRAY);   /* last: the edge stays a pixel in 16:9 too */
 }
 
 const char *typeName(unsigned char type)

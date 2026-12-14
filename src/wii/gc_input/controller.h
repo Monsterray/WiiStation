@@ -249,6 +249,9 @@ void screenshot_poll(int control, int held);
  * pad_probing set: screenshot_poll and analog_poll then do nothing, since no game reads. */
 int pad_menu_combo_held(void);
 extern int pad_probing;
+/* PlugPAD.c, every emulated vblank: any connected controller, seated or not, opens the menu with its
+ * menu combination or its Home (gc_input/menu_open.h has the rules) */
+void pad_menu_poll(void);
 /* PadSSSPSX.c: a driver reports whether the ANALOG combination is held each time it reads a
  * pad; the PlayStation pad being read presses its ANALOG button when it goes down. */
 void analog_poll(int held);

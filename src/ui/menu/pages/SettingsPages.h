@@ -128,70 +128,111 @@ struct SetRow
 
 /* The System tab is on the menu standard: the engine takes every position and width from the text. The
  * rows are in the display order: Advanced..Memory, Select BIOS, Boot Through BIOS (and Execute BIOS),
- * Save Settings, Load Settings, Select Language. This Game is drawn always, inactive with no game loaded. */
+ * Save Settings, Load Settings, Select Language. This Game is drawn always, inactive with no game loaded.
+ * Every row of a Settings tab carries its own help (the footer): the tabs do not fall back to the setting's
+ * text (SettingsFrame's SetBind), and tests/menu_pages_test.cpp checks that no row that takes focus is
+ * without one. */
 static const SetRow GEN_ROWS[] =
 {
 	{ eng::ROW_BUTTONS, NULL, { SEG_ACT("AdvancedPages", "Advanced", setAct<SA_PLUGINS_PAGE>),
 	                            SEG_ACT("AchievementsPage", "Achievements", setAct<SA_ACHIEVEMENTS_PAGE>),
-	                            SEG_ACT("MemoryPage", "Memory", setAct<SA_MEMORY_PAGE>) } },
+	                            SEG_ACT("MemoryPage", "Memory", setAct<SA_MEMORY_PAGE>) }, 0, false, NULL,
+	  { "Advanced: the CPU, GPU, SPU, CD and Input options.",
+	    "Achievements: the mode and its files. Memory: the Wii's memory in use now." } },
 	{ eng::ROW_CHOICE, NULL, { SEG_SET_ACT("BiosDevice", BIOSDEVICE_HLE, setAct<SA_BIOS_HLE>),
 	                           SEG_SET_ACT("BiosDevice", BIOSDEVICE_SD, setAct<SA_BIOS_SD>),
 	                           SEG_SET_ACT("BiosDevice", BIOSDEVICE_USB, setAct<SA_BIOS_USB>),
-	                           SEG_ACT("BiosDvd", "DVD", setAct<SA_BIOS_DVD>) } },
+	                           SEG_ACT("BiosDvd", "DVD", setAct<SA_BIOS_DVD>) }, 0, false, NULL,
+	  { "HLE: the built-in BIOS, no file needed. SD, USB: a PS1 BIOS file in wiistation/bios.",
+	    "HLE is used when the file is missing. DVD is not available yet." } },
 	{ eng::ROW_CHOICE, NULL, { SEG_SET("BootThruBios", BOOTTHRUBIOS_NO), SEG_SET("BootThruBios", BOOTTHRUBIOS_YES),
 	                           SEG_ACT("ExecuteBios", "Execute BIOS", setAct<SA_EXECUTE_BIOS>) }, 1, false, NULL, { "Boot Through BIOS: runs the BIOS start screen before a game (not HLE).", "Execute BIOS: ends the game, starts the BIOS shell. Needs a BIOS file." } },
 	{ eng::ROW_BUTTONS, "Save Settings", { SEG_ACT("SaveSettingsSD", "SD", setAct<SA_SAVE_SETTINGS_SD>),
 	                                       SEG_ACT("SaveSettingsUSB", "USB", setAct<SA_SAVE_SETTINGS_USB>),
-	                                       SEG_ACT_GAME("SaveSettingsGame", "This Game", setAct<SA_SAVE_SETTINGS_GAME>) } },
+	                                       SEG_ACT_GAME("SaveSettingsGame", "This Game", setAct<SA_SAVE_SETTINGS_GAME>) }, 0, false, NULL,
+	  { "SD, USB: writes every setting to settings.ini on that device.",
+	    "This Game: only the settings that differ, to this game's own file." } },
 	{ eng::ROW_BUTTONS, "Load Settings", { SEG_ACT("LoadSettingsSD", "SD", setAct<SA_LOAD_SETTINGS_SD>),
 	                                       SEG_ACT("LoadSettingsUSB", "USB", setAct<SA_LOAD_SETTINGS_USB>),
-	                                       SEG_ACT_GAME("LoadSettingsGame", "This Game", setAct<SA_LOAD_SETTINGS_GAME>) } },
-	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE_ACT("lang", setAct<SA_LANGUAGE>) } },
+	                                       SEG_ACT_GAME("LoadSettingsGame", "This Game", setAct<SA_LOAD_SETTINGS_GAME>) }, 0, false, NULL,
+	  { "SD, USB: reads settings.ini from that device. This Game: this game's own file.",
+	    "A new CPU core or GPU plugin restarts the game." } },
+	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE_ACT("lang", setAct<SA_LANGUAGE>) }, 0, false, NULL,
+	  { "The language of the menu text.",
+	    "A language other than English needs its font file in wiistation/fonts, or it is skipped." } },
 };
 
 /* The Video and Input tabs are on the menu standard too. */
 static const SetRow VID_ROWS[] =
 {
-	{ eng::ROW_BUTTONS, NULL, { SEG_ACT("AdvancedGraphics", "Advanced", setAct<SA_ADV_GFX_PAGE>) } },
+	{ eng::ROW_BUTTONS, NULL, { SEG_ACT("AdvancedGraphics", "Advanced", setAct<SA_ADV_GFX_PAGE>) }, 0, false, NULL,
+	  { "Advanced Graphics: dithering, movie color, gamma, deflicker,",
+	    "Soft Mode and the TV video mode." } },
 	{ eng::ROW_CHOICE, NULL, { SEG_SET("ScreenMode", SCREENMODE_4x3), SEG_SET("ScreenMode", SCREENMODE_16x9),
-	                           SEG_SET("ScreenMode", SCREENMODE_16x9_PILLARBOX) } },
+	                           SEG_SET("ScreenMode", SCREENMODE_16x9_PILLARBOX) }, 0, false, NULL,
+	  { "4:3: for a 4:3 TV. 16:9: fills a widescreen TV.",
+	    "Force 16:9: keeps the game 4:3 with side bars (soft GPUs)." } },
 	{ eng::ROW_BUTTONS, "Display", { SEG_FLAG("Interlaced"), SEG_FLAG_THEN("TVMode", applyOriginalMode) }, 0, false, NULL, { "Interlaced: 480-line pictures drawn one field at a time.", "240p: pictures of 288 lines or fewer show at 240p, on resume." } },
-	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE_ACT("FrameRate", setAct<SA_FRAME_RATE>), SEG_FLAG_ACT("ForceNTSC", setAct<SA_FORCE_NTSC>, NULL) } },
+	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE_ACT("FrameRate", setAct<SA_FRAME_RATE>), SEG_FLAG_ACT("ForceNTSC", setAct<SA_FORCE_NTSC>, NULL) }, 0, false, NULL,
+	  { "Frame Rate: Auto 60 or 50 Hz. TV: one frame per TV picture. PS1: a PS1's own rate.",
+	    "Unlimited: no frame limit. NTSC: runs every game as NTSC, a PAL one too." } },
 	{ eng::ROW_CHOICE, "Filters", { SEG_SET_AS_THEN("BilinearFilter", BILINEARFILTER_DISABLE, "Off", applyBilinear),
 	                                SEG_SET_THEN("BilinearFilter", BILINEARFILTER_NEAR, applyBilinear),
 	                                SEG_SET_THEN("BilinearFilter", BILINEARFILTER_ENABLE, applyBilinear),
-	                                SEG_FLAG_THEN("TrapFilter", applyTrapFilter) }, 1 },
-	{ eng::ROW_CHOICE, NULL, { SEG_SET("FPS", FPS_HIDE), SEG_SET("FPS", FPS_SHOW) } },
+	                                SEG_FLAG_THEN("TrapFilter", applyTrapFilter) }, 1, false, NULL,
+	  { "Off: smooth in OpenGX (movies sharp), sharp in the soft GPUs.",
+	    "Near: sharp. Bilinear: smooth. Trap: less color crawl on composite and S-Video." } },
+	{ eng::ROW_CHOICE, NULL, { SEG_SET("FPS", FPS_HIDE), SEG_SET("FPS", FPS_SHOW) }, 0, false, NULL,
+	  { "Shows the frame rate on the screen while a game runs.", NULL } },
 };
 
 static const SetRow INP_ROWS[] =
 {
 	{ eng::ROW_BUTTONS, NULL, { SEG_ACT("ConfigureInput", "Configure Input", setAct<SA_CONFIGURE_INPUT>),
-	                            SEG_ACT("ConfigureButtons", "Configure Buttons", setAct<SA_CONFIGURE_BUTTONS>) } },
-	/* Five pad types do not fit a Choice row (eng::MAX_SLOTS 4): one button steps through them. The help is the option's own. */
-	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE("ControllerType") } },
-	{ eng::ROW_CHOICE, NULL, { SEG_SET("RumbleEnabled", RUMBLE_DISABLE), SEG_SET("RumbleEnabled", RUMBLE_ENABLE) } },
-	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE("LightGun") } },
+	                            SEG_ACT("ConfigureButtons", "Configure Buttons", setAct<SA_CONFIGURE_BUTTONS>) }, 0, false, NULL,
+	  { "Configure Input: which controller plays on each PlayStation port, multitaps, Co-Op.",
+	    "Configure Buttons: each controller's button mapping, in slots." } },
+	/* Five pad types do not fit a Choice row (eng::MAX_SLOTS 4): one button steps through them. */
+	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE("ControllerType") }, 0, false, NULL,
+	  { "The pad the game sees. Digital: the original pad. Analog: DualShock.",
+	    "Stick Pad: the stick works the D-pad. Dual Analog, Analog Joystick: older pads." } },
+	{ eng::ROW_CHOICE, NULL, { SEG_SET("RumbleEnabled", RUMBLE_DISABLE), SEG_SET("RumbleEnabled", RUMBLE_ENABLE) }, 0, false, NULL,
+	  { "Turns the controller rumble on or off.", NULL } },
+	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE("LightGun") }, 0, false, NULL,
+	  { "GunCon, Justifier: a light gun. Mouse: the PS1 mouse. Off: the pad.",
+	    "The Wii Remote's pointer aims or moves it." } },
 	/* Auto Load Slot's cycle and the Instant Trigger flag share a row, as Frame Rate and NTSC do on Video (the page holds 6 rows) */
-	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE("LoadButtonSlot"), SEG_FLAG("InstantTrigger") } },
+	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE("LoadButtonSlot"), SEG_FLAG("InstantTrigger") }, 0, false, NULL,
+	  { "Auto Load Slot: the mapping at game start. Auto: the game's own, else the default.",
+	    "Instant Trigger: a light pull of an analog L or R trigger presses the button." } },
 	{ eng::ROW_CHOICE, "Save Configs", { SEG_ACT("SaveButtonsSD", "SD", setAct<SA_SAVE_BUTTONS_SD>),
-	                                     SEG_ACT("SaveButtonsUSB", "USB", setAct<SA_SAVE_BUTTONS_USB>) }, 0, true },	/* two segments that touch; actions, so none is lit */
+	                                     SEG_ACT("SaveButtonsUSB", "USB", setAct<SA_SAVE_BUTTONS_USB>) }, 0, true, NULL,	/* two segments that touch; actions, so none is lit */
+	  { "Writes the button mappings of every controller and slot to SD or USB.", NULL } },
 };
 
 static const SetRow AUD_ROWS[] =
 {
-	{ eng::ROW_BUTTONS, NULL, { SEG_ACT("AdvancedSound", "Advanced", setAct<SA_ADVANCED_SOUND>) } },
+	{ eng::ROW_BUTTONS, NULL, { SEG_ACT("AdvancedSound", "Advanced", setAct<SA_ADVANCED_SOUND>) }, 0, false, NULL,
+	  { "Advanced Sound: the output resampler, reverb, mixer precision, XA resampler.", NULL } },
 	/* The file keeps the historical "DisableXa" / "DisableCdda" keys (an inverted sense), so those two lit and click by hook. */
 	{ eng::ROW_BUTTONS, "Enable", { SEG_FLAG("Audio"), SEG_FLAG_ACT("DisableXa", setAct<SA_TOGGLE_XA>, litXa),
 	                                SEG_FLAG_ACT("DisableCdda", setAct<SA_TOGGLE_CDDA>, litCdda) }, 0, false, NULL, { "Audio: all sound. XA: the disc's speech and music streams.", "CDDA: the CD music tracks. A lit button plays; an unlit one is muted." } },
 	/* Sync is two settings, made exclusive by the hooks: no key of its own */
 	{ eng::ROW_CHOICE, "Sync", { SEG_PICK("SyncOff", "Off", setAct<SA_SYNC_OFF>, litSyncOff),
 	                             SEG_FLAG_ACT("SoundTempo", setAct<SA_SYNC_TEMPO>, litSyncTempo),
-	                             SEG_FLAG_ACT("SoundRateControl", setAct<SA_SYNC_RATE>, litSyncRate) } },
-	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE_THEN("Interpolation", applyInterpolation) } },
-	{ eng::ROW_CHOICE, NULL, { SEG_SET("SoundDriver", SOUND_HW_ACCEL_ON /* DSP */), SEG_SET("SoundDriver", SOUND_HW_ACCEL_OFF /* CPU */) } },
+	                             SEG_FLAG_ACT("SoundRateControl", setAct<SA_SYNC_RATE>, litSyncRate) }, 0, false, NULL,
+	  { "Rate: keeps the sound queue at its target by playing up to 0.5% faster or slower.",
+	    "Tempo: the old way; speech (XA) can get gaps. Off: neither." } },
+	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE_THEN("Interpolation", applyInterpolation) }, 0, false, NULL,
+	  { "How the PS1 voices are resampled. Simple is faster.",
+	    "Gaussian is the PS1's own and smoother. Applies at once." } },
+	{ eng::ROW_CHOICE, NULL, { SEG_SET("SoundDriver", SOUND_HW_ACCEL_ON /* DSP */), SEG_SET("SoundDriver", SOUND_HW_ACCEL_OFF /* CPU */) }, 0, false, NULL,
+	  { "DSP: the Wii's DSP plays 44100 Hz. CPU: converts to 48000 Hz, plays through SDL.",
+	    "The PS1 sound is the same. Read when a game starts." } },
 	/* Output Stereo | Mono (2026-12-13): the 6th row, which Regular density holds (Docs/plans/MENU_PLAN.md, Audio tab) */
-	{ eng::ROW_CHOICE, NULL, { SEG_SET("SoundOutput", SOUND_OUTPUT_STEREO), SEG_SET("SoundOutput", SOUND_OUTPUT_MONO) } },
+	{ eng::ROW_CHOICE, NULL, { SEG_SET("SoundOutput", SOUND_OUTPUT_STEREO), SEG_SET("SoundOutput", SOUND_OUTPUT_MONO) }, 0, false, NULL,
+	  { "Stereo: left and right as the game mixes them.",
+	    "Mono: both channels mixed on both speakers. Read when a game starts." } },
 };
 
 /* Memcard Type is two small cycles, one per card, each after its card number (the engine's Row::prefix). */
@@ -199,12 +240,18 @@ static const char *const SAV_PREFIX[2] = { "1", "2" };
 
 static const SetRow SAV_ROWS[] =
 {
-	{ eng::ROW_CHOICE, NULL, { SEG_SET("AutoSave", AUTOSAVE_DISABLE), SEG_SET("AutoSave", AUTOSAVE_ENABLE) } },
+	{ eng::ROW_CHOICE, NULL, { SEG_SET("AutoSave", AUTOSAVE_DISABLE), SEG_SET("AutoSave", AUTOSAVE_ENABLE) }, 0, false, NULL,
+	  { "On: the memory cards a game wrote are saved when you return to the menu.", NULL } },
 	{ eng::ROW_CHOICE, NULL, { SEG_SET("NativeDevice", NATIVESAVEDEVICE_SD), SEG_SET("NativeDevice", NATIVESAVEDEVICE_USB),
-	                           SEG_SET("NativeDevice", NATIVESAVEDEVICE_CARDA), SEG_SET("NativeDevice", NATIVESAVEDEVICE_CARDB) } },
+	                           SEG_SET("NativeDevice", NATIVESAVEDEVICE_CARDA), SEG_SET("NativeDevice", NATIVESAVEDEVICE_CARDB) }, 0, false, NULL,
+	  { "Where the memory card files are kept: SD, USB,",
+	    "or a GameCube memory card in slot A or B." } },
 	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE_TEXT("Memcard0File", setAct<SA_CARD_TYPE1>, textCard0),
-	                            SEG_CYCLE_TEXT("Memcard1File", setAct<SA_CARD_TYPE2>, textCard1) }, 0, false, SAV_PREFIX },
-	{ eng::ROW_CHOICE, NULL, { SEG_SET("StatesDevice", SAVESTATEDEVICE_SD), SEG_SET("StatesDevice", SAVESTATEDEVICE_USB) } },
+	                            SEG_CYCLE_TEXT("Memcard1File", setAct<SA_CARD_TYPE2>, textCard1) }, 0, false, SAV_PREFIX,
+	  { "Cards 1 and 2. Off: no card. Shared: one file for all games. Game: one file per game.",
+	    "A new card file is used from the next game load." } },
+	{ eng::ROW_CHOICE, NULL, { SEG_SET("StatesDevice", SAVESTATEDEVICE_SD), SEG_SET("StatesDevice", SAVESTATEDEVICE_USB) }, 0, false, NULL,
+	  { "Where the save state files are kept: SD or USB.", NULL } },
 };
 
 struct SetTab

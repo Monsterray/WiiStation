@@ -568,6 +568,8 @@ static char settingBaseNum[OPTION_COUNT];
 static char *settingBaseStr[OPTION_COUNT];   /* a string setting's base: a copy each */
 static char settingKeep[OPTION_COUNT];       /* 1 = setOption skips this setting in the read */
 static bool settingBaseSet;
+static char settingRead[OPTION_COUNT];       /* Load Settings: 1 = the file it reads set this setting */
+static char countingReads;                   /* setOption marks settingRead */
 
 static bool settingUnsaved(int i)
 {
@@ -669,22 +671,19 @@ static void settingsTake(SettingValues* v)
 
 /* Back to v, except the menu's unsaved changes that a game load keeps (settingKeep) and the
  * settings no file holds. */
-/* A Players seat (Player1 ... Player2P8). WiiStation starts with every seat empty: players.ini no
- * longer seats anyone (readPlayers; an old file's lines are read and ignored). The Players menu, a
- * chain's setting or a staged settings.ini seats a Mii, and the seat stays across game loads. */
+/* A Players seat (Player1 ... Player2P8). Save Settings writes the seats to settings.ini ([Players])
+ * and the next start seats the same Miis; players.ini seats no one (readPlayers; an old file's
+ * Player1= ... lines are read and ignored). The Players menu, a chain's setting or a settings file
+ * seats a Mii, and the seat stays across game loads. A seated Mii that is no longer on the Wii
+ * plays as Guest (ach_players.c) and the Players menu empties its seat. */
 static bool isSeat(int i)
 {
 	return OPTIONS[i].value >= playerSeat[0] && OPTIONS[i].value <= playerSeat[PLAYERS_SEATS - 1];
 }
-static bool seatsIgnored;   /* readPlayers is reading players.ini, or a player's run reads settings.ini */
-/* Only a scripted run (a lab run, or a Dolphin run that staged autoinput.txt) seats Miis from
- * settings.ini; 5.18.0 and 5.18.1 wrote Player* lines there, and an old card must still start empty. */
+static bool seatsIgnored;   /* readPlayers is reading players.ini */
 static void readSettingsIni(FILE* f)
 {
-	struct stat s;
-	seatsIgnored = !(lab_active() || !stat(WS_ROOT "autoinput.txt", &s));
 	readConfig(f);
-	seatsIgnored = false;
 }
 
 static void settingsPut(const SettingValues* v)
@@ -2154,16 +2153,20 @@ void setOption(char* key, char* valuePointer){
 				break;
 			if (readingShareOnly && !isShareKey(key))   /* labShareFromCard */
 				break;
-			if (seatsIgnored && isSeat(i))   /* seats start empty: players.ini's old Player1= ... lines are ignored */
+			if (seatsIgnored && isSeat(i))   /* players.ini's old Player1= ... lines are ignored: the seats are settings.ini's */
 				break;
 			if (readingFile && !settingStored(key, readingGameFile))   /* not this file's to set */
 				break;
 			if(isString) {
-				if(OPTIONS[i].max == CONFIG_STRING_TYPE)
+				if(OPTIONS[i].max == CONFIG_STRING_TYPE) {
 					strncpy(OPTIONS[i].value, valuePointer,
 					        CONFIG_STRING_SIZE-1);
-			} else if(value >= OPTIONS[i].min && value <= OPTIONS[i].max)
+					settingRead[i] |= countingReads;
+				}
+			} else if(value >= OPTIONS[i].min && value <= OPTIONS[i].max) {
 				*OPTIONS[i].value = value;
+				settingRead[i] |= countingReads;
+			}
 			break;
 		}
 	}
@@ -2197,10 +2200,9 @@ void readConfig(FILE* f){
 		frameRateMode = FRAMERATE_UNLIMITED;
 }
 
-/* The seats (the [Players] rows) live in players.ini, beside settings.ini on the boot device:
- * settings.ini was long enough. Only the recent list, the Official Mii and the account links are kept
- * there now (the seats start empty, isSeat); seat keys in settings.ini still seat (scripted runs). The
- * Players menu writes the file when it closes. */
+/* players.ini, beside settings.ini on the boot device, holds the recent list, the Official Mii and
+ * the account links. The seats are settings.ini's (Save Settings, isSeat); an old players.ini's
+ * seat lines are read and ignored. The Players menu writes the file when it closes. */
 static bool isPlayersRow(int i)
 {
 	if (!OPTIONS[i].value)
@@ -2240,14 +2242,15 @@ static void readPlayers(void)
 }
 
 /* The Miis last seated (players_used), the Official Mii and the account links to players.ini,
- * when one changed since the file was read or written (the seats are not written). */
+ * when one changed since the file was read or written. The seats are not written here: they stay
+ * unsaved until Save Settings writes them to settings.ini (a game load keeps them, settingKeep). */
 bool writePlayers(void)
 {
 	char path[40], tmp[48];
 	bool changed = playersLinksChanged;
 	players_used();
 	for (int i = 0; i < OPTION_COUNT; i++)
-		changed |= isPlayersRow(i) && settingUnsaved(i);
+		changed |= isPlayersRow(i) && !isSeat(i) && settingUnsaved(i);
 	if (!changed)
 		return true;
 	if (!ws_path(path, sizeof path, playersDev, WS_SUB_PLAYERS_INI))
@@ -2256,7 +2259,7 @@ bool writePlayers(void)
 	if (!f)
 		return false;
 	fprintf(f, "; WiiStation: the Miis last seated, the Official Mii and the accounts linked to Miis.\n"
-	           "; The seats are not kept: every seat is empty when WiiStation starts. The Players menu writes this file.\n"
+	           "; The seats are in settings.ini (Save Settings). The Players menu writes this file.\n"
 	           "; SETTINGS.md (Players) tells the keys.\n");
 	for (int i = 0; i < OPTION_COUNT; i++)
 		if (isPlayersRow(i) && OPTIONS[i].value && !isSeat(i))
@@ -2268,17 +2271,18 @@ bool writePlayers(void)
 	if (ws_atomic_commit(f, tmp, path))
 		return false;   /* nothing is marked saved: the next save tries again */
 	for (int i = 0; i < OPTION_COUNT; i++)
-		if (isPlayersRow(i) && OPTIONS[i].value)
+		if (isPlayersRow(i) && OPTIONS[i].value && !isSeat(i))
 			settingRemember(i);
 	playersLinksChanged = 0;
 	return true;
 }
 
-static void writeSettingLines(FILE* f){
+/* seats: the [Players] section and its seats (settings.ini); a state's copy leaves them out. */
+static void writeSettingLines(FILE* f, bool seats){
 	fprintf(f, "; WiiStation settings. Write one \"key = value\" on each line.\n"
 	           "; example_settings.ini and SETTINGS.md tell what each setting does.\n");
-	for(unsigned int i=0; i<sizeof(OPTIONS)/sizeof(OPTIONS[0]); ++i){
-		if(isPlayersRow(i))   /* players.ini's */
+	for(int i=0; i<OPTION_COUNT; ++i){
+		if(isPlayersRow(i) && !(seats && (OPTIONS[i].value ? isSeat(i) : true)))   /* the rest is players.ini's */
 			continue;
 		else if(!OPTIONS[i].value)   /* a section: its name and its comment */
 			fprintf(f, "\n[%s]\n; %s\n", OPTIONS[i].key, OPTIONS[i].note);
@@ -2293,7 +2297,7 @@ static void writeSettingLines(FILE* f){
 
 /* A save to a settings file. The caller calls settingsSaved() once the file is committed. */
 void writeConfig(FILE* f){
-	writeSettingLines(f);
+	writeSettingLines(f, true);
 }
 
 /* settings.ini was written (writeConfig) and committed: from here the menu's values are the
@@ -2317,6 +2321,9 @@ int writeGameConfig(FILE* f){
 	loadGameDefaults();   /* a built-in game default is the base too: Auto over CTR's 150% is saved */
 	settingsTake(&global);
 	settingsPut(&now);
+	for (int i = 0; i < OPTION_COUNT; i++)   /* settingsPut leaves the seats, and settings.ini's were read */
+		if (OPTIONS[i].value && isSeat(i) && now.str[i])
+			strcpy(OPTIONS[i].value, now.str[i]);
 	fprintf(f, "; WiiStation settings for one game: only what differs from settings.ini.\n"
 	           "; The game reads settings.ini, then this file. SETTINGS.md tells what each setting does.\n");
 	for (int i = 0; i < OPTION_COUNT; i++) {
@@ -2342,7 +2349,7 @@ int writeGameConfig(FILE* f){
 
 /* The settings written into a save state: a copy, not a save, so the menu's changes stay unsaved. */
 void writeConfigCopy(FILE* f){
-	writeSettingLines(f);
+	writeSettingLines(f, false);
 }
 
 /* Load Settings (the General tab): one settings file read over every setting it names, now, and
@@ -2350,24 +2357,32 @@ void writeConfigCopy(FILE* f){
  * game's own file as a game start reads it: the defaults, settings.ini, then the game's file
  * (gameSettingsFile) on top. The values read become the saved ones (nothing unsaved). The CPU
  * core and renderer are the caller's to apply (SettingsFrame.cpp: ApplyPluginSelection); the
- * BIOS, as at boot, at the next game start. False when there is no such file. */
+ * BIOS, as at boot, at the next game start. False when there is no such file.
+ * read: how many settings the file set (this game's: its own file's); changed: how many settings
+ * differ from the ones in effect before, after all of it (the BIOS fallback to HLE included). */
 extern "C" void VIDEO_SetTrapFilter(bool enable);
 void applyVideoGamma(void);
-bool loadSettingsNow(const char *dev)
+bool loadSettingsNow(const char *dev, int *read, int *changed)
 {
+	static SettingValues before;
 	char path[40];
 	bool ok;
+	settingsTake(&before);
+	memset(settingRead, 0, sizeof settingRead);
 	if (!dev) {
 		const char* game = gameSettingsFile(true);
 		ok = game != NULL;
 		if (ok) {
 			loadGlobalSettings();
 			loadGameDefaults();
+			countingReads = 1;
 			loadGameSettings(game);
 		}
 	} else {
+		countingReads = 1;
 		ok = ws_path(path, sizeof path, dev, WS_SUB_SETTINGS_INI) && loadSeparatelySettingItem(path);
 	}
+	countingReads = 0;
 	if (!ok)
 		return false;
 	rememberFileSettings();
@@ -2382,6 +2397,15 @@ bool loadSettingsNow(const char *dev)
 	setSpuReverb(soundReverb);
 	VIDEO_SetTrapFilter(trapFilter == TRAPFILTER_ENABLE);
 	applyVideoGamma();
+	*read = *changed = 0;
+	for (int i = 0; i < OPTION_COUNT; i++) {
+		if (!OPTIONS[i].value)
+			continue;
+		*read += settingRead[i];
+		if (OPTIONS[i].max == CONFIG_STRING_TYPE ? before.str[i] && strcmp(OPTIONS[i].value, before.str[i])
+		                                         : *OPTIONS[i].value != before.num[i])
+			(*changed)++;
+	}
 	return true;
 }
 

@@ -874,22 +874,72 @@ void Graphics::drawRect(int x, int y, int width, int height)
 	GX_End();
 }
 
-void Graphics::fillRect(int x, int y, int width, int height)
+/* One quad from (x0, y0) to (x1, y1), in menu units, the four corners in the current colors */
+void Graphics::quad(float x0, float y0, float x1, float y1)
 {
 	GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
-		GX_Position3f32((float) x,(float) y, depth );
+		GX_Position3f32(x0, y0, depth);
 		GX_Color4u8(appliedColor[0].r, appliedColor[0].g, appliedColor[0].b, appliedColor[0].a);
 		GX_TexCoord2f32(0.0f,0.0f);
-		GX_Position3f32((float) (x+width),(float) y, depth );
+		GX_Position3f32(x1, y0, depth);
 		GX_Color4u8(appliedColor[1].r, appliedColor[1].g, appliedColor[1].b, appliedColor[1].a);
 		GX_TexCoord2f32(0.0f,0.0f);
-		GX_Position3f32((float) (x+width),(float) (y+height), depth );
+		GX_Position3f32(x1, y1, depth);
 		GX_Color4u8(appliedColor[2].r, appliedColor[2].g, appliedColor[2].b, appliedColor[2].a);
 		GX_TexCoord2f32(0.0f,0.0f);
-		GX_Position3f32((float) x,(float) (y+height), depth );
+		GX_Position3f32(x0, y1, depth);
 		GX_Color4u8(appliedColor[3].r, appliedColor[3].g, appliedColor[3].b, appliedColor[3].a);
 		GX_TexCoord2f32(0.0f,0.0f);
 	GX_End();
+}
+
+/* A box's edges on whole EFB pixels: across snapX, down rounded (a unit is a pixel). An edge pair at least a unit apart
+ * stays at least a pixel apart. In 4:3 whole units are already whole pixels and nothing moves. */
+void Graphics::snapBox(float x0, float y0, float x1, float y1, float *L, float *T, float *R, float *B) const
+{
+	if (x1 < x0) { const float t = x0; x0 = x1; x1 = t; }
+	if (y1 < y0) { const float t = y0; y0 = y1; y1 = t; }
+	const float p = pixelW();
+	*L = snapX(x0); *R = snapX(x1);
+	*T = floorf(y0 + 0.5f); *B = floorf(y1 + 0.5f);
+	if (x1 - x0 >= 1.0f && *R - *L < 0.5f * p) *R = *L + p;
+	if (y1 - y0 >= 1.0f && *B - *T < 0.5f) *B = *T + 1.0f;
+}
+
+void Graphics::fillBox(float x0, float y0, float x1, float y1, int inset)
+{
+	float L, T, R, B;
+	snapBox(x0, y0, x1, y1, &L, &T, &R, &B);
+	const float p = pixelW();
+	L += inset * p; R -= inset * p; T += inset; B -= inset;
+	if (R - L < 0.5f * p || B - T < 0.5f)
+		return;
+	quad(L, T, R, B);
+}
+
+void Graphics::fillRect(int x, int y, int width, int height)
+{
+	fillBox((float)x, (float)y, (float)(x + width), (float)(y + height));
+}
+
+void Graphics::frameBox(float x0, float y0, float x1, float y1, int from, int to)
+{
+	float L, T, R, B;
+	snapBox(x0, y0, x1, y1, &L, &T, &R, &B);
+	if (to <= from)
+		return;
+	const float p = pixelW();
+	const float oL = L - to * p, oR = R + to * p, oT = T - to, oB = B + to;		/* the outer edge */
+	const float iL = L - from * p, iR = R + from * p, iT = T - from, iB = B + from;	/* the inner edge */
+	if (iR - iL < 0.5f * p || iB - iT < 0.5f)
+	{	/* nothing inside the outline: one box */
+		quad(oL, oT, oR, oB);
+		return;
+	}
+	quad(oL, oT, oR, iT);	/* top and bottom, the corners included */
+	quad(oL, iB, oR, oB);
+	quad(oL, iT, iL, iB);	/* left and right, between them */
+	quad(iR, iT, oR, iB);
 }
 
 void Graphics::fillTriangle(int x1, int y1, int x2, int y2, int x3, int y3)

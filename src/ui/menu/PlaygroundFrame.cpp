@@ -217,7 +217,7 @@ static char *optText[PG_OPT_COUNT];
 static char edTitle[32];
 /* setButtonColors (focus, inactive, active, selected, label): Co-Op's button the player's controller has not
  * (CustomizeCoopFrame.cpp), Disc Change's disc in the drive (DiscChangeFrame.cpp) */
-static GXColor coopColors[5] = { MC_BTN_FOCUS_TINT, MC_COOP_UNLIT, MC_COOP_UNLIT, MC_WHITE, MC_MID_GRAY };
+static GXColor coopColors[5] = { MC_WHITE, MC_COOP_UNLIT, MC_COOP_UNLIT, MC_WHITE, MC_MID_GRAY };
 static GXColor fadedColors[5] = { MC_WHITE, MC_BTN_FADED, MC_WHITE, MC_WHITE, MC_WHITE };
 
 /* The row's look: the select art, the plain (action) art, or the plain art with a cycle's arrows */
@@ -301,6 +301,7 @@ static void editorMake(menu::Frame *f)
 		case PGO_COOP:
 			b->setPlain(false);		/* Co-Op's buttons have the select art */
 			b->setButtonColors(coopColors);
+			b->setLabelFocusColor(MC_ABSENT_FOCUS);	/* as CustomizeCoopFrame's unlit button */
 			break;
 		case PGO_FADED:
 			b->setPlain(false);
@@ -400,7 +401,7 @@ static const PgColor COLORS[] = {
 	{ "MC_DEAD", MC_DEAD }, { "MC_PANEL", MC_PANEL }, { "MC_PANEL_EDGE", MC_PANEL_EDGE }, { "MC_ROW", MC_ROW },
 	{ "MC_EMPTY_BOX", MC_EMPTY_BOX }, { "MC_HINT_BAR", MC_HINT_BAR }, { "MC_FOCUS_FRAME", MC_FOCUS_FRAME }, { "MC_ROW_FOCUS", MC_ROW_FOCUS },
 	{ "MC_ROW_FOCUS_LINE", MC_ROW_FOCUS_LINE }, { "MC_BOX", MC_BOX }, { "MC_BOX_TRACK", MC_BOX_TRACK }, { "MC_BOX_BAR", MC_BOX_BAR },
-	{ "MC_NOTE_WARNING", MC_NOTE_WARNING }, { "MC_NOTE", MC_NOTE }, { "MC_BTN_FOCUS_TINT", MC_BTN_FOCUS_TINT },
+	{ "MC_NOTE_WARNING", MC_NOTE_WARNING }, { "MC_NOTE", MC_NOTE },
 	{ "MC_BTN_INACTIVE_FACE", MC_BTN_INACTIVE_FACE }, { "MC_BTN_FADED", MC_BTN_FADED }, { "MC_BTN_ARROW", MC_BTN_ARROW },
 };
 enum { NUM_COLORS = (int)(sizeof COLORS / sizeof COLORS[0]), COLOR_ROWS = (NUM_COLORS + 1) / 2 };

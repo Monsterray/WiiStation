@@ -1,0 +1,6 @@
+# dsu_pointer steps: remote 1 opens the Players page from Main and leaves the pointer off the seats,
+# to see who is seated at start (after save_load.txt: wsx.sh menu NAME --dol DOL
+# --pointer scripts/pointer/players_open.txt --settings SAVED.ini --secs 30).
+17 aim=415,242
++1.5 press A
++1.5 aim=600,460

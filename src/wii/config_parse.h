@@ -16,6 +16,7 @@
 #define CONFIG_PARSE_H
 
 #include <stdio.h>    /* FILE, fgets, fgetc */
+#include <stdlib.h>   /* malloc, realloc, free */
 #include <string.h>   /* memcpy, strchr */
 
 /* Every caller reads settings/chain lines into a buffer this big and hands the
@@ -149,6 +150,94 @@ static inline int config_chain_line(char* line, int size, FILE* f)
 			return 1;
 	}
 	return 0;
+}
+
+/* One settings file's settings, for the count that Save Settings shows (SettingsFrame.cpp):
+ * how many settings the new file holds, and how many of them the old file did not hold with
+ * the same value. A key on two lines keeps its last value, as the reader takes it. A value is
+ * kept as the reader sees it: the blanks at its end cut, the quotes taken off. */
+typedef struct { char* key; char* val; } config_kv;
+typedef struct { config_kv* kv; int n, cap; } config_table;
+
+static inline void config_table_free(config_table* t)
+{
+	int i;
+
+	for(i = 0; i < t->n; i++)
+		free(t->kv[i].key);   /* the value is in the same block */
+	free(t->kv);
+	t->kv = 0;
+	t->n = t->cap = 0;
+}
+
+/* The value of key, or NULL when the table does not hold it. */
+static inline const char* config_table_get(const config_table* t, const char* key)
+{
+	int i;
+
+	for(i = 0; i < t->n; i++)
+		if(!strcmp(t->kv[i].key, key))
+			return t->kv[i].val;
+	return 0;
+}
+
+/* Every setting of f into t (start with t zeroed). Returns the number of settings, -1 when
+ * memory ran out (t holds what was read until then). */
+static inline int config_table_read(config_table* t, FILE* f)
+{
+	char line[CONFIG_LINE_MAX];
+
+	while(config_getline(line, CONFIG_LINE_MAX, f)) {
+		char *l = config_line(line), *v, *e, *s;
+		size_t kl, vl;
+		int i;
+
+		if(!l || !(v = config_split(l)))
+			continue;
+		e = v + strlen(v);
+		while(e > v && (e[-1] == '\r' || e[-1] == '\n' || e[-1] == ' ' || e[-1] == '\t'))
+			*--e = 0;
+		if(*v == '"')
+			v = config_unquote(v);
+		kl = strlen(l) + 1;
+		vl = strlen(v) + 1;
+		if(!(s = (char*)malloc(kl + vl)))
+			return -1;
+		memcpy(s, l, kl);
+		memcpy(s + kl, v, vl);
+		for(i = 0; i < t->n && strcmp(t->kv[i].key, l); i++)
+			;
+		if(i < t->n)
+			free(t->kv[i].key);
+		else {
+			if(t->n == t->cap) {
+				int cap = t->cap ? t->cap * 2 : 64;
+				config_kv* kv = (config_kv*)realloc(t->kv, cap * sizeof *kv);
+				if(!kv) {
+					free(s);
+					return -1;
+				}
+				t->kv = kv;
+				t->cap = cap;
+			}
+			i = t->n++;
+		}
+		t->kv[i].key = s;
+		t->kv[i].val = s + kl;
+	}
+	return t->n;
+}
+
+/* How many settings of after the table before does not hold with the same value. */
+static inline int config_table_changed(const config_table* before, const config_table* after)
+{
+	int i, n = 0;
+
+	for(i = 0; i < after->n; i++) {
+		const char* old = config_table_get(before, after->kv[i].key);
+		n += !old || strcmp(old, after->kv[i].val) != 0;
+	}
+	return n;
 }
 
 #ifdef __cplusplus

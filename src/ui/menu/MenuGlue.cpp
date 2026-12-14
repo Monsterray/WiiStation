@@ -380,6 +380,14 @@ void fill(Graphics &gfx, int x, int y, int w, int h, GXColor c)
 	gfx.fillRect(x, y, w, h);
 }
 
+void frame(Graphics &gfx, int x, int y, int w, int h, int from, int to, GXColor c)
+{
+	gfx.setTEV(GX_PASSCLR);
+	gfx.setColor(c);
+	gfx.enableBlending(true);
+	gfx.frameBox((float)x, (float)y, (float)(x + w), (float)(y + h), from, to);
+}
+
 void factsPanel(Graphics &gfx, const engine::FactsBox &b)
 {
 	fill(gfx, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, MC_PANEL);

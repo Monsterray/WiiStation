@@ -762,6 +762,9 @@ void pad_vblank(void)
 	 * OpenGX: the mouse there kept the first movement it read. */
 	memset(gMouse, 0, sizeof(int) * 4);
 
+	/* The menu: every connected controller, whether or not the game reads a pad now (PlugPAD.c) */
+	pad_menu_poll();
+
 	for (pad = 0; pad < 10; pad++)
 	{
 		const int big = global.padVibF[pad][1] & 0xff;
