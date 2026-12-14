@@ -217,6 +217,65 @@ void lc_wait(void)
 #endif
 }
 
+/* ---------------------------------------------------------------------------------------
+ * lc_stream (lc.h): main memory through the cache after the regions, in chunks, the DMA running
+ * up to nbuf-1 chunks ahead of fn. The CPU reads RAM it has not touched one miss at a time
+ * (Broadway waits ~61 ns a 32-byte line in MEM1 and a dcbt does not overlap: facts
+ * cpu-cache.dcbt.overlap, cpu-cache.lc.dma.mem1-to-lc), the DMA moves it at ~1350 MiB/s, and it
+ * leaves the L1 and L2 as they were. The DMA reads memory, not the cache: every chunk is stored
+ * (dcbst: dirty lines written back, all kept) before its transfer.
+ * --------------------------------------------------------------------------------------- */
+#define LC_STREAM_CHUNK_MAX 4096u   /* 128 lines: one transfer */
+
+static void lc_stream_load(void *lc, const void *mem, unsigned bytes)
+{
+#ifdef GEKKO
+	DCStoreRange((void *)mem, bytes);
+	lc_dma(1, lc, mem, bytes);
+#else   /* the host test: a DMA that completes at once */
+	memcpy(lc, mem, bytes);
+#endif
+}
+
+int lc_stream(const void *src, unsigned bytes, lc_stream_fn fn, void *ctx)
+{
+	unsigned used = lc_usage(NULL, 0), room = LC_TOTAL_BYTES - used, chunk, nbuf, n, issued, i;
+	const unsigned char *s = (const unsigned char *)src;
+	unsigned char *base;
+	int locked = 0;
+
+	if (((uintptr_t)src | bytes) & 31)
+		return 0;
+	for (chunk = LC_STREAM_CHUNK_MAX; chunk >= 1024 && room / chunk < 2; chunk >>= 1)
+		;
+	nbuf = room / chunk;
+	if (nbuf < 2)
+		return 0;
+	if (!lc_hw_is_enabled()) {   /* no region on (LockedCache=0, the default): lock it for this call only */
+		lc_hw_enable();
+		locked = 1;
+	}
+	base = (unsigned char *)LCGetBase() + used;
+	lc_wait_queue(0);   /* a region's transfer still queued finishes first: the counts below are ours */
+	n = (bytes + chunk - 1) / chunk;
+	for (issued = 0; issued < n && issued < nbuf; issued++)
+		lc_stream_load(base + issued * chunk, s + issued * chunk,
+			issued == n - 1 ? bytes - issued * chunk : chunk);
+	for (i = 0; i < n; i++) {
+		unsigned len = i == n - 1 ? bytes - i * chunk : chunk;
+		unsigned char *buf = base + (i % nbuf) * chunk;
+		lc_wait_queue(issued - i - 1);   /* FIFO: chunk i is in when at most the ones after it are queued */
+		fn(ctx, buf, len);
+		if (issued < n) {   /* into the buffer fn just finished with */
+			lc_stream_load(buf, s + issued * chunk, issued == n - 1 ? bytes - issued * chunk : chunk);
+			issued++;
+		}
+	}
+	if (locked)
+		lc_hw_disable();
+	return 1;
+}
+
 #ifdef PERF_PROF
 /* Debug builds: prove the DMA once per boot, the first time the cache is locked. For each region
  * (at its offset with every region packed, before any fill): load a pattern from memory, store

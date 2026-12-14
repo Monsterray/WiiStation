@@ -651,8 +651,9 @@ static inline unsigned short vtl_u16(uint64_t ticks)
 	return ticks > 0xffff ? 0xffff : (unsigned short)ticks;
 }
 
-/* The guest's signature per vblank, beside the timeline: a hash of every 8th word of RAM
- * (0.45 ms a vblank on a Wii), the cycle count and the PC. Two runs that should be the same
+/* The guest's signature per vblank, beside the timeline: hashes of the RAM (every 8th word, and
+ * since VSG6 every word: vsig_hash.h; read through the locked cache, lc_stream), the cycle count
+ * and the PC. Two runs that should be the same
  * show where the guest first differs: scripts/vsig_cmp.py, vsig_NN.bin per chained game.
  * VSG2 adds what goes into the guest from the host, to tell which parted first: a hash of
  * every CD sector the game read (cdriso.c ISOreadTrack) and their count, and Lightrec's
@@ -661,6 +662,8 @@ typedef struct { u32 ram, cycle, pc, cd, cdn, jitb, cleans;
 #if PERF_PROF_GATE
 	u32 ramf, vram, spu, out;   /* gate record (PERF_PROF_GATE): full RAM, full VRAM, SPU mixer, resampled output */
 	u32 drv, frm;               /* VSG5: what the output driver stored (g_perf.drv_hash); presents issued so far (frm_n) */
+#else
+	u32 ramw;                   /* VSG6: every RAM word (vsig_hash.h), so a change in any word shows at its vblank */
 #endif
 } vsig_t;
 static vsig_t *vsig;
@@ -868,14 +871,38 @@ void perf_cd_sector(int sector, u32 hash)
 	}
 }
 
+#include "vsig_hash.h"
+
+static void vsig_chunk(void *ctx, const void *chunk, unsigned len)
+{
+	vsig_hash_words((vsig_hash_t *)ctx, (const u32 *)chunk, len / 4, PERF_PROF_GATE);
+}
+
+#ifndef VSIG_BENCH
+#define VSIG_BENCH 0
+#endif
+#if VSIG_BENCH
+static void vsig_bench(void);
+#endif
+
 static void vsig_take(vsig_t *g)
 {
 	extern s8 *psxM;
 	const u32 *w = (const u32 *)psxM;
-	u32 h = 2166136261u, k;
-	for (k = 0; k < 0x200000 / 4; k += 8)
-		h = (h ^ w[k]) * 16777619u;
-	g->ram = h;
+	vsig_hash_t hs;
+#if VSIG_BENCH
+	if (vtl_n == 600)
+		vsig_bench();
+#endif
+	/* the whole RAM through the locked cache (lc.c lc_stream), the DMA running ahead of the hash;
+	 * the CPU's own loads (the fallback) wait out a miss per 32-byte line */
+	vsig_hash_init(&hs);
+	if (!lc_stream(w, VSIG_RAM_BYTES, vsig_chunk, &hs))
+		vsig_hash_words(&hs, w, VSIG_RAM_BYTES / 4, PERF_PROF_GATE);
+	g->ram = hs.ram;
+#if !PERF_PROF_GATE
+	g->ramw = vsig_hash_ramw(&hs);
+#endif
 	g->cycle = psxRegs.cycle;
 	g->pc = psxRegs.pc;
 	g->cd = vsig_cd;
@@ -887,15 +914,13 @@ static void vsig_take(vsig_t *g)
 	 * psxVuw, the SPU mixer's running hash and the resampled output's */
 	{
 		extern unsigned short *psxVuw;
-		u32 hf = 2166136261u, hv = 2166136261u;
-		for (k = 0; k < 0x200000 / 4; k++)
-			hf = (hf ^ w[k]) * 16777619u;
+		u32 hv = 2166136261u, k;
 		if (psxVuw) {
 			const u32 *v = (const u32 *)psxVuw;
 			for (k = 0; k < 1024 * 512 / 2; k++)
 				hv = (hv ^ v[k]) * 16777619u;
 		}
-		g->ramf = hf;
+		g->ramf = hs.ramf;
 		g->vram = hv;
 		g->spu = (u32)g_perf.spu_feed_hash;
 		g->out = (u32)g_perf.rs_out_hash;
@@ -904,6 +929,122 @@ static void vsig_take(vsig_t *g)
 	}
 #endif
 }
+
+#if VSIG_BENCH
+/* PROBES="<light's defines> -DVSIG_BENCH=1": at vblank 600 of each game, time the ways to hash the
+ * RAM (best of 3 each; the same RAM, the guest is stopped) and print one perf.log line
+ * "vsigbench: name=us/hash ...". The ways that must give the same value as the old loop (cpu8)
+ * print it, so a line also proves the locked-cache path reads what the CPU sees. The lc* ways
+ * hash one 4 KiB chunk already in the locked cache 512 times: the CPU cost of a mixer alone. */
+#define VB_REP 3
+static u32 vb_fnv8(const u32 *w, unsigned n)
+{
+	u32 h = VSIG_FNV_BASIS, k;
+	for (k = 0; k < n; k += 8)
+		h = (h ^ w[k]) * VSIG_FNV_PRIME;
+	return h;
+}
+static void vb_cb_nop(void *ctx, const void *c, unsigned len) { (void)ctx; (void)c; (void)len; }
+static void vb_cb_fnv8(void *ctx, const void *c, unsigned len)
+{
+	u32 *h = (u32 *)ctx, k;
+	const u32 *w = (const u32 *)c;
+	for (k = 0; k < len / 4; k += 8)
+		*h = (*h ^ w[k]) * VSIG_FNV_PRIME;
+}
+static int vb_mode;   /* which mixer the lc* ways run 512 times over the chunk */
+static volatile u32 vb_sink;
+static void vb_cb_cpuonly(void *ctx, const void *c, unsigned len)
+{
+	const u32 *w = (const u32 *)c;
+	unsigned rep, k, n = len / 4;
+	(void)ctx;
+	for (rep = 0; rep < 512; rep++) {
+		if (vb_mode == 0) {          /* lcw: the candidate (vsig_hash_words: ram + 4 lanes, 2 words a step) */
+			vsig_hash_t s;
+			vsig_hash_init(&s);
+			vsig_hash_words(&s, w, n, 0);
+			vb_sink += s.ram ^ s.lane[0];
+		} else if (vb_mode == 1) {   /* lc8: the old mixer alone, every 8th word */
+			vb_sink += vb_fnv8(w, n);
+		} else if (vb_mode == 2) {   /* lcw1: 4 lanes, one word a step, h = rotl((h ^ w) * K16, 13) */
+			u32 a = 1, b = 2, cc = 3, d = 4;
+			for (k = 0; k < n; k += 4) {
+				a = (a ^ w[k]) * VSIG_K;     a = (a << 13) | (a >> 19);
+				b = (b ^ w[k + 1]) * VSIG_K; b = (b << 13) | (b >> 19);
+				cc = (cc ^ w[k + 2]) * VSIG_K; cc = (cc << 13) | (cc >> 19);
+				d = (d ^ w[k + 3]) * VSIG_K; d = (d << 13) | (d >> 19);
+			}
+			vb_sink += a ^ b ^ cc ^ d;
+		} else if (vb_mode == 3) {   /* lck32: 4 lanes, one word a step, the 32-bit FNV prime */
+			u32 a = 1, b = 2, cc = 3, d = 4;
+			for (k = 0; k < n; k += 4) {
+				a = (a ^ w[k]) * VSIG_FNV_PRIME;
+				b = (b ^ w[k + 1]) * VSIG_FNV_PRIME;
+				cc = (cc ^ w[k + 2]) * VSIG_FNV_PRIME;
+				d = (d ^ w[k + 3]) * VSIG_FNV_PRIME;
+			}
+			vb_sink += a ^ b ^ cc ^ d;
+		} else {                     /* lcf: FNV-1a over every word, one chain (the gate's ramf) */
+			u32 h = VSIG_FNV_BASIS;
+			for (k = 0; k < n; k++)
+				h = (h ^ w[k]) * VSIG_FNV_PRIME;
+			vb_sink += h;
+		}
+	}
+}
+
+static void vsig_bench(void)
+{
+	extern s8 *psxM;
+	static const char *const names[] = { "cpu8", "cpuw", "dcbst", "lcen", "dma", "dma8", "dmaw",
+		"lcw", "lc8", "lcw1", "lck32", "lcf" };
+	enum { NW = sizeof names / sizeof names[0] };
+	const u32 *w = (const u32 *)psxM;
+	u64 best[NW];
+	u32 hash[NW], ramw[NW];
+	int v, r;
+	FILE *f;
+	for (v = 0; v < NW; v++) {
+		best[v] = ~0ull;
+		hash[v] = ramw[v] = 0;
+		for (r = 0; r < VB_REP; r++) {
+			vsig_hash_t s;
+			u32 h = VSIG_FNV_BASIS;
+			u64 t0 = gettime(), t;
+			vsig_hash_init(&s);
+			switch (v) {
+			case 0: h = vb_fnv8(w, VSIG_RAM_BYTES / 4); break;
+			case 1: vsig_hash_words(&s, w, VSIG_RAM_BYTES / 4, 0); h = s.ram; break;
+			case 2: DCStoreRange((void *)w, VSIG_RAM_BYTES); break;
+			case 3: lc_stream(w, 32, vb_cb_nop, NULL); break;
+			case 4: lc_stream(w, VSIG_RAM_BYTES, vb_cb_nop, NULL); break;
+			case 5: lc_stream(w, VSIG_RAM_BYTES, vb_cb_fnv8, &h); break;
+			case 6: lc_stream(w, VSIG_RAM_BYTES, vsig_chunk, &s); h = s.ram; break;
+			default: vb_mode = v - 7; lc_stream(w, 4096, vb_cb_cpuonly, NULL); break;
+			}
+			t = gettime() - t0;
+			if (t < best[v])
+				best[v] = t;
+			hash[v] = h;
+			if (v == 1 || v == 6)
+				ramw[v] = vsig_hash_ramw(&s);
+		}
+	}
+	if ((f = perf_log_open())) {
+		fprintf(f, "vsigbench: vblank=%u lc_used=%u", vtl_n, lc_usage(NULL, 0));
+		for (v = 0; v < NW; v++) {
+			fprintf(f, " %s=%llu", names[v], (unsigned long long)ticks_to_microsecs(best[v]));
+			if (v == 0 || v == 1 || v == 5 || v == 6)
+				fprintf(f, "/%08x", (unsigned)hash[v]);
+			if (v == 1 || v == 6)
+				fprintf(f, "/%08x", (unsigned)ramw[v]);
+		}
+		fprintf(f, "\n");
+		perf_log_close(f);
+	}
+}
+#endif
 
 static void vtl_fill(vtl_t *v, uint64_t now)
 {
@@ -1083,7 +1224,10 @@ void perf_vtl_flush(int game)
 		fclose(f);
 	}
 	if (vsig && ws_pathf(path, sizeof path, WS_DEBUG_DIR "vsig_%02d.bin", game) && (f = fopen(path, "wb"))) {
-		unsigned vh[2] = { PERF_PROF_GATE ? 0x56534735 : 0x56534732, vtl_n };   /* "VSG5" (13 fields, format in the FRM1 comment above) or "VSG2", then a vsig_t per vblank */
+		/* "VSG5" (13 fields, format in the FRM1 comment above) or "VSG6" (8: ram cycle pc cd cdn jitb cleans ramw,
+		 * VSG2 plus ramw, vsig_hash.h), then a vsig_t per vblank. scripts/abcmp.py VSG_FORMATS reads them all. */
+		unsigned vh[2] = { PERF_PROF_GATE ? 0x56534735 : 0x56534736, vtl_n };
+		_Static_assert(sizeof(vsig_t) == (PERF_PROF_GATE ? 13 : 8) * 4, "vsig_t: update the magic and abcmp.py VSG_FORMATS");
 		fwrite(vh, sizeof vh, 1, f);
 		fwrite(vsig, sizeof(vsig_t), vtl_n, f);
 		fclose(f);

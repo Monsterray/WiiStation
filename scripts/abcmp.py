@@ -28,7 +28,8 @@ Per game it compares:
           first. VSG2 files hold ram (every 8th word), cycle, pc, cd, cdn, jitb, cleans; VSG3 files
           (build preset "gate") add ramf (every word), vram, spu, out; VSG4 added xfb, the front XFB sampled
           by VI phase (host timed: never PROVEN); VSG5 has drv (a hash of what the audio driver stored) and
-          frm (frames issued so far) instead. Only fields both runs have are compared, by name.
+          frm (frames issued so far) instead. VSG6 (light builds since 2026-12-13) is VSG2 plus ramw, a hash of
+          every RAM word (src/wii/vsig_hash.h). Only fields both runs have are compared, by name.
   frames: frm_NN.bin (FRM2) per game: the sequence of pictures the guest issued (a copy to the XFB, hashed
           once it completed; needs Dolphin's XFB copies in RAM, --env XFB_RAM=1, and --set FPS=0): the count,
           then the first differing frame (game, seq, issue vblank, and which of hash/cfg/kind/vbl).
@@ -60,6 +61,7 @@ VSG_FORMATS = {   # magic -> (name, fields)
     0x56534731: ("VSG1", BASE[:3]), 0x56534732: ("VSG2", BASE[:7]), 0x56534733: ("VSG3", BASE),
     0x56534734: ("VSG4", BASE + ["xfb"]),          # + a hash of the front XFB at the vblank (sampled by VI phase: host timed, never PROVEN)
     0x56534735: ("VSG5", BASE + ["drv", "frm"]),   # + drv: hash of what the audio driver stored; frm: frames issued so far
+    0x56534736: ("VSG6", BASE[:7] + ["ramw"]),     # the light builds: VSG2 + ramw, every RAM word (src/wii/vsig_hash.h; not ramf's FNV)
 }
 VSG_CUR = 0x56534735
 # frm_NN.bin (FRM2): u32 magic, u32 n (stored), u32 issued (total), then n entries of FRM_FIELDS (u32 each): one per picture the guest issued (a copy to the XFB)
@@ -69,11 +71,11 @@ FRM_TIMEOUT = 0xBAD0F00D   # the hash of a frame whose copy never completed (the
 FEED_KIND = 3   # kind of a marker record (hash FRM_TIMEOUT) the C side adds when an output driver's ring stayed full for 3 s (perf_feed_stall): not a frame
 FRM_KIND = {0: "OpenGX copy", 1: "soft copy", 2: "mode-change black frame", FEED_KIND: "audio feed timeout marker"}   # cfg: hash of the display setup, kind: how it was issued
 # a field that the two runs' formats share is compared by name; the order here breaks ties when two fields differ at the same vblank
-FIELDS3 = BASE + ["xfb", "drv", "frm"]
+FIELDS3 = BASE[:1] + ["ramw"] + BASE[1:] + ["xfb", "drv", "frm"]
 FULL = len(VSG_FORMATS[VSG_CUR][1])   # the full per-vblank record: VSG5
 # which part of the system a field points at
 WHAT = {"cd": "CD reads", "cdn": "CD reads", "jitb": "JIT", "cleans": "JIT", "cycle": "timing/cycles",
-        "pc": "CPU flow", "ram": "guest RAM", "ramf": "guest RAM", "vram": "GPU/VRAM", "spu": "SPU mixer",
+        "pc": "CPU flow", "ram": "guest RAM", "ramw": "guest RAM", "ramf": "guest RAM", "vram": "GPU/VRAM", "spu": "SPU mixer",
         "out": "audio output", "xfb": "picture on the TV (VI phase)", "drv": "audio driver output",
         "frm": "frames issued", "frames": "picture on the TV (frame sequence)"}
 VSG_FIELDS = {len(f): f for _, f in VSG_FORMATS.values()}   # row width -> field names (widths are distinct)

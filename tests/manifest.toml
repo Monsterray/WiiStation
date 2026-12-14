@@ -187,6 +187,15 @@ cmd = "sh tests/menu_engine/run.sh lc_mask"
 note = "LC4: LockedCache bits beyond the regions are dropped and reported, never on (issue #43); lc_configure and lc_report run"
 timeout_s = 120
 
+[[test]]
+id = "vsig_hash"
+area = ["lc", "tools"]
+tiers = ["area", "release"]
+platform = "host"
+cmd = "sh tests/menu_engine/run.sh vsig_hash"
+note = "LC5: the per-vblank RAM hashes (vsig_hash.c): old ram value kept, every single-bit flip seen by ramw, chunking and lc_stream give the same hashes"
+timeout_s = 120
+
 # ---- area smb ----
 
 [[test]]

@@ -14,7 +14,9 @@ vram, spu and out; VSG4 added xfb (the front XFB sampled by VI phase, host timed
 (a hash of what the audio driver stored) and frm (frames issued so far) instead. Two files of
 different formats are compared on the fields both have, by name. The frame files frm_NN.bin
 (FRM2: seq, issue vblank, hash, cfg, kind per picture) next to the vsig files are compared too:
-the frame counts and the first differing frame. The layout is in abcmp.py.
+the frame counts and the first differing frame. VSG6 (light builds) is VSG2 plus ramw, a hash of
+every RAM word (src/wii/vsig_hash.h), so a change in a word the 8th-word sample skips shows at its
+vblank too. The layout is in abcmp.py.
 """
 import os
 import struct
@@ -29,7 +31,7 @@ def load(path):
     d = open(path, "rb").read()
     magic, n = struct.unpack(">2I", d[:8])
     if magic not in abcmp.VSG_FORMATS:
-        sys.exit(f"{path}: not a VSG1..VSG5 file")
+        sys.exit(f"{path}: not a VSG1..VSG6 file")
     fields = abcmp.VSG_FORMATS[magic][1]
     k = len(fields)
     n = min(n, (len(d) - 8) // (4 * k))
