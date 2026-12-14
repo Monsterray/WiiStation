@@ -2,7 +2,7 @@
 
 `scripts/chains/` holds the chain files that `wsx.sh chain`, `wii_lab.py` and `wii_run.py` run: one file, one or more
 games in one boot, each with its own settings and input script (format: `.claude/skills/wiistation-diagnostics/references/measuring.md`; every script reads chain files through `scripts/chainfile.py`, which follows WiiStation's own parser).
-This page sorts the 279 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
+This page sorts the 281 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
 in docs and scripts, use counts in `baselines/bench.sqlite`, every game checked against the library).
 
 Nothing here is to be deleted: the investigation records are kept as the exact setup behind a past result. New chains go into the matching table; `tests/chains_doc_test.py` checks that every file in `scripts/chains` has one row.
@@ -132,7 +132,7 @@ with `scripts/autoinput/ctr_vs4.txt`, `ctr_a1.txt` and `ctr_vs4_rep.txt`) came b
 | `spyro_determinism` | 4 | Spyro to vblank 600 four times in one boot: twice with the CD read-ahead thread, twice |  |
 | `usb_read` | 1 | USB storage still mounts and reads with the USB pad reader started before the usb: mount |  |
 
-## Area tests cited by a doc (105)
+## Area tests cited by a doc (107)
 
 Tests for one area (achievements, bit 15, GX quality, CD, formats, PBP, light gun, Tiger Temple, ...). The doc named in the
 last column holds the result; keep the chain so that result can be reproduced.
@@ -209,6 +209,8 @@ last column holds the result; keep the chain so that result can be reproduced.
 | `format_cost_rayman_pbp` | 3 | Rayman CUE (51 tracks) vs CHD vs PBP (PSXPackager level 5, built from source) on the bench Wii (speed preset): the cost of reading each f... | Docs/testing/TEST_REGIMEN.md |
 | `format_study` | 6 | format study (2026-10-21): the same game in two formats, guest compared with vsig_cmp.py | Docs/testing/TEST_REGIMEN.md |
 | `gp_util` | 5 | GP-bound or not, per game, on devwii with a pmc build (`gputil:`): Spyro, FF7 opening and field, CTR Tiger Temple, Crash 3, MediEvil's FMV. | probes.md, PROBE_COST.md |
+| `fifo_r1` | 10 | GxFifo A/B for issue #55 on devwii with a pmc build: Spyro, FF7, CTR Tiger Temple, Crash 3, MediEvil, each at 64 and 256 KiB (round 1: 64 then 256). | PROBE_COST.md |
+| `fifo_r2` | 10 | GxFifo A/B for issue #55 on devwii with a pmc build: Spyro, FF7, CTR Tiger Temple, Crash 3, MediEvil, each at 64 and 256 KiB (round 2: 256 then 64). | PROBE_COST.md |
 | `gpu_fill` | 2 | GP0 02 fill placement (`tests/gpu_fill`: build, run and check with `tests/gpu_fill/run.sh`); needs `XFB_RAM=1` under Dolphin. | SETUP.md, tests/gpu_fill/run.sh |
 | `gun_reticle` | 4 | The light gun reticle and the Wii Remote LEDs (Docs/testing/GUN_MOUSE_TESTING.md). Needs a profile | Docs/plans/GAMES_TO_GET.md, Docs/testing/GUN_MOUSE_TESTING.md |
 | `gx_aa_ab` | 2 | 240p without and with GxColor=2 (AA), the same intro moment: xfb_01/02 base, xfb_03/04 AA. | Docs/guide/GX_QUALITY.md, scripts/autoinput/gx_ctr_aa4.txt |
