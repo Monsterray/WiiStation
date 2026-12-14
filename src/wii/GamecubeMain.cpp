@@ -196,11 +196,11 @@ extern "C" { char gxTexMin = 0, gxColor = 0; }
  * depth, the mask check exact (deps/opengx/gc_gl.c OGX_ZC_SET); 1 Fast = the 5.14.0 tile guess
  * and P.E.Op.S.'s depth mask. Applied at the next present (the texture cache is rebuilt). */
 extern "C" { char gxMask = 0; }
-/* GxFifo: the GX command FIFO in MEM1, in 64 KiB steps: 1 = 64 KiB (the default, libogc's minimum), 4 = 256 KiB
- * (issue #55: the 64 KiB FIFO fills hundreds of times a game while the GP is mostly idle). Not in the menu: for
- * measuring; a chained autoboot can set it per game. Boot and the menu start on 64 KiB; go() applies the
- * value (gxFifoConfigure, libgui/GraphicsGX.cpp). */
-extern "C" { char gxFifo = 1; }
+/* GxFifo: the GX command FIFO in MEM1, in 64 KiB steps: 4 = 256 KiB (the default since issue #55: the 64 KiB
+ * FIFO filled hundreds of times a game while the GP was mostly idle), 1 = 64 KiB (libogc's minimum, the size
+ * before). Not in the menu; a chained autoboot can set it per game. Boot and the menu start on 256 KiB; go()
+ * applies the value (gxFifoConfigure, libgui/GraphicsGX.cpp). */
+extern "C" { char gxFifo = 4; }
 /* The soft GPU plugins' pixel pipeline (src/plugins/gpu/soft/acc.c, SETTINGS.md): 0 Accurate = PS1 rules
  * (the PS1 dither matrix, mask set/check on every write, exact semi-transparency, CLUT and
  * texture caches), 1 Hi-Fi = the same rules without dither and with rounded 8-bit blending,
@@ -375,7 +375,7 @@ static SettingOption OPTIONS[] =
   /* The locked cache: one bit per region in src/wii/lc.c's table, 0 = all off. Not in the
    * menu -- it is for measuring, and a chained autoboot can set it per game. */
   { "LockedCache", &lockedCache, 0, 127 },
-  /* The GX command FIFO in 64 KiB steps (gxFifo above): not in the menu, a chain line can set it per game */
+  /* The GX command FIFO in 64 KiB steps, 4 = 256 KiB (gxFifo above): not in the menu, a chain line can set it per game */
   { "GxFifo", &gxFifo, 1, 4 },
   /* When a chained game's VRAM is dumped (chain_end_vram_sync): for chain lines only */
   { "ChainDump", &chainDump, 0, 1 },
