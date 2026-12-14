@@ -67,6 +67,7 @@ import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import abcmp  # noqa: E402
 import chainfile  # noqa: E402
 
 MIN_COMMON = 50
@@ -247,9 +248,11 @@ def same_cd(run, a, b, lib=None):
         if 'cd' not in fields or 'cdn' not in fields:
             return 'NO-RESULTS', 'vsig_%02d.bin has no cd hash (VSG1)' % g
         want = games[g - 1].vblanks if g <= len(games) else None
-        if want is None or len(rows) < want - 3:   # abcmp.py game_problem: the last vblanks of a game are not recorded
+        vbls = abcmp.vsig_vbls(rows, fields)   # a light build records every 60th vblank only (VSG7)
+        last = vbls[-1] if vbls else 0
+        if want is None or last < want - 3 - (abcmp.vsig_step(vbls) - 1):   # abcmp.py game_problem: the last vblanks are not recorded
             return 'NO-RESULTS', 'game %d has %d vblanks in its record, the chain asks for %s: it did not reach its end' % (
-                g, len(rows), want)
+                g, last, want)
         recs.append((fields, rows))
     cds = [load_cds(run, g) for g in (a, b)]
     if all(c is not None for c in cds):
@@ -267,9 +270,9 @@ def same_cd(run, a, b, lib=None):
     fa, ra = recs[0]
     fb, rb = recs[1]
     cols = [f for f in ('ram', 'cycle', 'pc') if f in fa and f in fb]
-    first = next((i for i in range(min(len(ra), len(rb))) if any(ra[i][fa.index(c)] != rb[i][fb.index(c)] for c in cols)), None)
-    guest = ('guest ram/cycle/pc the same at every vblank' if first is None else
-             'guest ram/cycle/pc part at vblank %d (not judged: share timing)' % (first + 1))
+    gfirst, gprev, _ = abcmp.vsig_first(fa, ra, fb, rb, cols)
+    guest = ('guest ram/cycle/pc the same at every vblank' if not gfirst else
+             'guest ram/cycle/pc part %s (not judged: share timing)' % abcmp.vblank_text(min(gfirst.values()), gprev))
     for n in common:
         if maps[0][n] != maps[1][n]:
             return 'FAIL', 'disc bytes differ: after %d sectors game %d hash %08x, game %d %08x (%s)' % (
@@ -282,7 +285,11 @@ def same_cd(run, a, b, lib=None):
     if drop is not None:
         d, vbl = drop
         fields, rows = recs[d]
-        at = rows[max(1, min(vbl, len(rows))) - 1][fields.index('cdn')] if rows else 0
+        # the sector count at the drop: the last record at or before its vblank (the first record if none)
+        at = 0
+        if rows:
+            vbls = abcmp.vsig_vbls(rows, fields)
+            at = rows[max([i for i, v in enumerate(vbls) if v <= vbl] or [0])][fields.index('cdn')]
         after = [n for n in common if n > at]
         if len(after) < MIN_AFTER_DROP:
             got, other = tot[d] - at, tot[1 - d] - at

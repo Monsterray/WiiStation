@@ -14,9 +14,11 @@ vram, spu and out; VSG4 added xfb (the front XFB sampled by VI phase, host timed
 (a hash of what the audio driver stored) and frm (frames issued so far) instead. Two files of
 different formats are compared on the fields both have, by name. The frame files frm_NN.bin
 (FRM2: seq, issue vblank, hash, cfg, kind per picture) next to the vsig files are compared too:
-the frame counts and the first differing frame. VSG6 (light builds) is VSG2 plus ramw, a hash of
-every RAM word (src/wii/vsig_hash.h), so a change in a word the 8th-word sample skips shows at its
-vblank too. The layout is in abcmp.py.
+the frame counts and the first differing frame. VSG6 is VSG2 plus ramw, a hash of every RAM word
+(src/wii/vsig_hash.h), so a change in a word the 8th-word sample skips shows at its vblank too.
+VSG7 (non-gate builds) adds vbl, the record's vblank: preset light records every 60th vblank only.
+Records are compared on the vblanks both files have, and a difference after a gap is printed as
+"between vblank A and B" (the same at A, different at B). The layout is in abcmp.py.
 """
 import os
 import struct
@@ -31,7 +33,7 @@ def load(path):
     d = open(path, "rb").read()
     magic, n = struct.unpack(">2I", d[:8])
     if magic not in abcmp.VSG_FORMATS:
-        sys.exit(f"{path}: not a VSG1..VSG6 file")
+        sys.exit(f"{path}: not a VSG1..VSG7 file")
     fields = abcmp.VSG_FORMATS[magic][1]
     k = len(fields)
     n = min(n, (len(d) - 8) // (4 * k))
@@ -57,26 +59,35 @@ def frames(pa, pb):
 
 def main():
     need(sys.argv, 3, "vsig_cmp.py A/vsig_NN.bin B/vsig_NN.bin")
-    (fna, a), (fnb, b) = load(req_file(sys.argv[1], 'vsig file')), load(req_file(sys.argv[2], 'vsig file'))
-    cols = [(fna.index(f), fnb.index(f), f) for f in abcmp.FIELDS3 if f in fna and f in fnb]   # the fields both formats have, by name
-    k = len(cols)
-    a = [tuple(r[ja] for ja, _, _ in cols) for r in a]
-    b = [tuple(r[jb] for _, jb, _ in cols) for r in b]
-    n = min(len(a), len(b))
-    print(f"{sys.argv[1]}: {len(a)} vblanks, {sys.argv[2]}: {len(b)} vblanks")
-    first = next((i for i in range(n) if a[i] != b[i]), None)
-    if first is None:
-        print(f"the same for all {n} vblanks")
+    (fna, ra), (fnb, rb) = load(req_file(sys.argv[1], 'vsig file')), load(req_file(sys.argv[2], 'vsig file'))
+    names = [f for f in abcmp.FIELDS3 if f in fna and f in fnb]   # the fields both formats have, by name (never vbl: the key)
+    k = len(names)
+    # keyed by vblank: a light build (VSG7) records every 60th only; compare the vblanks both have
+    a = {v: tuple(r[fna.index(f)] for f in names) for v, r in zip(abcmp.vsig_vbls(ra, fna), ra)}
+    b = {v: tuple(r[fnb.index(f)] for f in names) for v, r in zip(abcmp.vsig_vbls(rb, fnb), rb)}
+    common = sorted(set(a) & set(b))
+    print(f"{sys.argv[1]}: {len(a)} vblanks, {sys.argv[2]}: {len(b)} vblanks" +
+          ("" if len(common) == max(len(a), len(b)) else f", {len(common)} in both (compared)"))
+    first = {}
+    for j, f in enumerate(names):
+        d = next((v for v in common if a[v][j] != b[v][j]), None)
+        if d is not None:
+            first[f] = d
+    if not first:
+        print(f"the same for all {len(common)} vblanks" + ("" if len(common) == max(len(a), len(b)) else " both have"))
         frames(sys.argv[1], sys.argv[2])
         return
-    print(f"first difference at vblank {first + 1}:")
-    for j in range(k):
-        f = next((i for i in range(n) if a[i][j] != b[i][j]), None)
-        print(f"  {cols[j][2]:>6}: " + (f"first differs at vblank {f + 1}" if f is not None else "the same"))
-    for i in range(max(0, first - 2), min(n, first + 4)):
-        mark = " " if a[i] == b[i] else "*"
-        print(f" {mark} {i + 1:6d}  A " + " ".join(f"{cols[j][2]}={a[i][j]:08x}" for j in range(k)))
-        print(f"          B " + " ".join(f"{cols[j][2]}={b[i][j]:08x}" for j in range(k)))
+    e = min(first.values())
+    prev = max((v for v in common if v < e), default=0)
+    print(f"first difference {abcmp.vblank_text(e, prev)}:")
+    for f in names:
+        print(f"  {f:>6}: " + (f"first differs {abcmp.vblank_text(first[f], max((v for v in common if v < first[f]), default=0))}"
+                                 if f in first else "the same"))
+    i = common.index(e)
+    for v in common[max(0, i - 2):i + 4]:
+        mark = " " if a[v] == b[v] else "*"
+        print(f" {mark} {v:6d}  A " + " ".join(f"{names[j]}={a[v][j]:08x}" for j in range(k)))
+        print(f"          B " + " ".join(f"{names[j]}={b[v][j]:08x}" for j in range(k)))
     frames(sys.argv[1], sys.argv[2])
 
 

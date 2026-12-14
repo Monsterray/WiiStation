@@ -5,7 +5,7 @@
   cds_cmp.py RUN A --image BIN       one game against the image only
 
 cds_NN.bin, "CDS1": u32 magic, u32 n, then n records of 3 big-endian u32: the sector (ISOreadTrack's, the image
-offset / 2352 for a single-file image), an FNV-1a of its 2352 bytes, the vblank (vsig's record index). Where vsig's
+offset / 2352 for a single-file image), an FNV-1a of its 2352 bytes, the vblank (vsig's 1-based vblank). Where vsig's
 running cd hashes of two games part (smb_check.py same-cd), this says which read parted and how: another sector
 number (the guest asked for another sector), or the same sector with other bytes. With --image (a single-track
 .bin; the library copy) each read that does not hold the image's bytes is listed, with what it holds instead when

@@ -5,6 +5,8 @@ python -m unittest tests/vsig_format_test.py
   tests/vsig_hash_test.c pins for the C code (ram, ramw, ramf over the RAM pattern word k = k * 2654435761).
 - The readers (abcmp.load_vsig, vsig_cmp.py, smb_check.load_vsig) read VSG2, VSG5 and VSG6 files; a VSG6 file
   compared with a VSG2 one is compared on the 7 fields both have; a difference in ramw alone is found at its vblank.
+- VSG7 records carry their vblank (preset light: every 60th): vsig_cmp.py and abcmp.py compare the vblanks both files
+  have, name a difference after a gap "between vblank A and B", and a sparse game counts as finished.
 """
 import os
 import pathlib
@@ -123,6 +125,81 @@ class Formats(unittest.TestCase):
         out = self.cmp(a, b)
         self.assertIn("ram: first differs at vblank 4", out)
         self.assertNotIn("ramw", out)
+
+
+VSG7 = 0x56534737
+
+
+class Sparse(unittest.TestCase):
+    """VSG7: each record carries its vblank; preset light records every 60th (PERF_PROF_VSIG_EVERY). The tools compare the
+    vblanks both files have and say "between vblank A and B" after a gap."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = self.tmp.name
+        for s in ("a", "b"):
+            os.makedirs(os.path.join(self.d, s))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    @staticmethod
+    def rec(v, poke=0):
+        """the VSG7 record of vblank v (the same guest in every run unless poke flips ramw)"""
+        return tuple((v * 1000 + j) & M for j in range(7)) + (((v * 77) ^ poke) & M, v)
+
+    def files(self, va, vb, poke_b=None):
+        a, b = os.path.join(self.d, "a", "vsig_01.bin"), os.path.join(self.d, "b", "vsig_01.bin")
+        write_vsig(a, VSG7, [self.rec(v) for v in va])
+        write_vsig(b, VSG7, [self.rec(v, 1 if poke_b and v >= poke_b else 0) for v in vb])
+        return a, b
+
+    def cmp(self, a, b):
+        r = subprocess.run([sys.executable, str(REPO / "scripts" / "vsig_cmp.py"), a, b], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout
+
+    def test_vsg7_layout(self):
+        name, fields = abcmp.VSG_FORMATS[VSG7]
+        self.assertEqual((name, fields[-2:]), ("VSG7", ["ramw", "vbl"]))
+        self.assertNotIn("vbl", abcmp.FIELDS3, "vbl is the key, never a compared field")
+        self.assertEqual(abcmp.vsig_vbls([self.rec(60), self.rec(120)]), [60, 120])
+        self.assertEqual(abcmp.vsig_vbls([(1,) * 8] * 3), [1, 2, 3], "VSG6 and older: one record per vblank")
+        self.assertEqual(abcmp.vsig_step([60, 120]), 60)
+
+    def test_sparse_against_sparse(self):
+        a, b = self.files(range(60, 601, 60), range(60, 601, 60))
+        self.assertIn("the same for all 10 vblanks", self.cmp(a, b))
+        a, b = self.files(range(60, 601, 60), range(60, 601, 60), poke_b=150)
+        out = self.cmp(a, b)
+        self.assertIn("first difference between vblank 120 and 180", out)
+        self.assertIn("ramw: first differs between vblank 120 and 180", out)
+        self.assertIn("ram: the same", out)
+
+    def test_sparse_against_dense(self):
+        a, b = self.files(range(60, 601, 60), range(1, 601))
+        out = self.cmp(a, b)
+        self.assertIn("10 in both (compared)", out)
+        self.assertIn("the same for all 10 vblanks both have", out)
+        a, b = self.files(range(60, 601, 60), range(1, 601), poke_b=181)
+        self.assertIn("first difference between vblank 180 and 240", self.cmp(a, b))
+        a, b = self.files(range(1, 601), range(1, 601), poke_b=181)   # dense: the exact vblank, as before
+        self.assertIn("first difference at vblank 181", self.cmp(a, b))
+
+    def test_abcmp_helpers(self):
+        ra, rb = [self.rec(v) for v in range(60, 601, 60)], [self.rec(v, 1 if v >= 300 else 0) for v in range(1, 601)]
+        fields = abcmp.VSG_FORMATS[VSG7][1]
+        first, prev, n = abcmp.vsig_first(fields, ra, fields, rb, ["ram", "ramw"])
+        self.assertEqual((first, prev, n), ({"ramw": 300}, 240, 10))
+        self.assertEqual(abcmp.vblank_text(300, 240), "between vblank 240 and 300")
+        self.assertEqual(abcmp.vblank_text(300, 299), "at vblank 300")
+        res = {"same": False, "games": {1: {"vsig_first": first, "vsig_prev_same": prev, "state_diff": {}}}}
+        self.assertIn("between vblank 240 and 300: ramw hash", abcmp.verdict_core(res, self.d))
+        # a game is finished when its record reaches the chain's length, less up to one step for a sparse one
+        st, lim = {"ram": "1"}, [600]
+        self.assertIsNone(abcmp.game_problem(1, st, lim, ra))
+        self.assertIsNone(abcmp.game_problem(1, st, lim, ra[:-1]), "last record at 540 of 600: within one step")
+        self.assertEqual(abcmp.game_problem(1, st, lim, ra[:-2]), "has 480 of 600 vblanks")
+        self.assertEqual(abcmp.game_problem(1, st, lim, [self.rec(v) for v in range(1, 590)]), "has 589 of 600 vblanks")
 
 
 if __name__ == "__main__":

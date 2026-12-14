@@ -28,8 +28,10 @@ Per game it compares:
           first. VSG2 files hold ram (every 8th word), cycle, pc, cd, cdn, jitb, cleans; VSG3 files
           (build preset "gate") add ramf (every word), vram, spu, out; VSG4 added xfb, the front XFB sampled
           by VI phase (host timed: never PROVEN); VSG5 has drv (a hash of what the audio driver stored) and
-          frm (frames issued so far) instead. VSG6 (light builds since 2026-12-13) is VSG2 plus ramw, a hash of
-          every RAM word (src/wii/vsig_hash.h). Only fields both runs have are compared, by name.
+          frm (frames issued so far) instead. VSG6 is VSG2 plus ramw, a hash of every RAM word (src/wii/vsig_hash.h);
+          VSG7 (non-gate builds since 2026-12-13) adds vbl, the record's vblank: preset light records every 60th
+          vblank only, and then a difference is "between vblank A and B" (same at A, differs at B). Only fields
+          both runs have are compared, by name, and only on the vblanks both have.
   frames: frm_NN.bin (FRM2) per game: the sequence of pictures the guest issued (a copy to the XFB, hashed
           once it completed; needs Dolphin's XFB copies in RAM, --env XFB_RAM=1, and --set FPS=0): the count,
           then the first differing frame (game, seq, issue vblank, and which of hash/cfg/kind/vbl).
@@ -61,7 +63,10 @@ VSG_FORMATS = {   # magic -> (name, fields)
     0x56534731: ("VSG1", BASE[:3]), 0x56534732: ("VSG2", BASE[:7]), 0x56534733: ("VSG3", BASE),
     0x56534734: ("VSG4", BASE + ["xfb"]),          # + a hash of the front XFB at the vblank (sampled by VI phase: host timed, never PROVEN)
     0x56534735: ("VSG5", BASE + ["drv", "frm"]),   # + drv: hash of what the audio driver stored; frm: frames issued so far
-    0x56534736: ("VSG6", BASE[:7] + ["ramw"]),     # the light builds: VSG2 + ramw, every RAM word (src/wii/vsig_hash.h; not ramf's FNV)
+    0x56534736: ("VSG6", BASE[:7] + ["ramw"]),     # VSG2 + ramw, every RAM word (src/wii/vsig_hash.h; not ramf's FNV)
+    # VSG6 + vbl: the record's vblank (1-based). Non-gate builds; preset light takes every 60th vblank only (PERF_PROF_VSIG_EVERY),
+    # so two runs are compared on the vblanks both have (vsig_vbls). Every older format has a record per vblank.
+    0x56534737: ("VSG7", BASE[:7] + ["ramw", "vbl"]),
 }
 VSG_CUR = 0x56534735
 # frm_NN.bin (FRM2): u32 magic, u32 n (stored), u32 issued (total), then n entries of FRM_FIELDS (u32 each): one per picture the guest issued (a copy to the XFB)
@@ -96,6 +101,48 @@ def load_vsig(path):
     k = len(VSG_FORMATS[magic][1])
     n = min(n, (len(d) - 8) // (4 * k))
     return [struct.unpack(f">{k}I", d[8 + 4 * k * i:8 + 4 * k * (i + 1)]) for i in range(n)]
+
+
+def vsig_vbls(rows, fields=None):
+    """the 1-based vblank of each vsig record: the vbl field (VSG7, which may hold only every Nth vblank), else the record's
+    position (every older format has one record per vblank). fields: the format's field names (else taken from the row width)."""
+    if fields is None:
+        fields = VSG_FIELDS.get(len(rows[0]), []) if rows else []
+    if "vbl" in fields:
+        j = fields.index("vbl")
+        return [r[j] for r in rows]
+    return list(range(1, len(rows) + 1))
+
+
+def vsig_step(vbls):
+    """vblanks between two records (1 = every vblank; preset light: 60)"""
+    return vbls[1] - vbls[0] if len(vbls) > 1 else (vbls[0] if vbls else 1)
+
+
+def vsig_first(fa, ra, fb, rb, fields):
+    """compare two vsig records (field names, rows) on the vblanks both have: (first, prev, common) where first maps each of
+    `fields` that differs to the first common vblank where it does, prev is the last common vblank before the earliest of
+    those (0 if none: the guests may have parted anywhere after it), common the number of common vblanks"""
+    ia = {v: i for i, v in enumerate(vsig_vbls(ra, fa))}
+    ib = {v: i for i, v in enumerate(vsig_vbls(rb, fb))}
+    common = sorted(set(ia) & set(ib))
+    first = {}
+    for f in fields:
+        ja, jb = fa.index(f), fb.index(f)
+        d = next((v for v in common if ra[ia[v]][ja] != rb[ib[v]][jb]), None)
+        if d is not None:
+            first[f] = d
+    prev = 0
+    if first:
+        e = min(first.values())
+        prev = max((v for v in common if v < e), default=0)
+    return first, prev, len(common)
+
+
+def vblank_text(first, prev):
+    """"at vblank F" when the record before F was the vblank before it, else "between vblank P and F" (sparse records: the
+    guests were the same at P and differ at F)"""
+    return "at vblank %d" % first if first - prev <= 1 else "between vblank %d and %d" % (prev, first)
 
 
 def load_frm(path):
@@ -217,7 +264,7 @@ def format_note(res):
         return ""
     a, b = fm[0]
     return " [the two DOLs record different per-vblank fields (A %s, B %s): only the %d fields both have were compared]" % (
-        VSIG_NAME.get(a, a), VSIG_NAME.get(b, b), len(set(VSG_FIELDS[a]) & set(VSG_FIELDS[b])))
+        VSIG_NAME.get(a, a), VSIG_NAME.get(b, b), len(set(VSG_FIELDS[a]) & set(VSG_FIELDS[b]) - {"vbl"}))
 
 
 XFB_OPT = re.compile(r"^Graphics\.Hacks\.XFBToTextureEnable=(\S*)$")
@@ -333,7 +380,8 @@ def verdict_core(res, run_a):
                     what = "count (frame %d is the first one only one run issued)" % ff["seq"] if ff["parts"] == ["count"] else "/".join(ff["parts"])
                     return "DIFFER first at game %d (%s) vblank %d: frames: frame %d differs in %s (%s)" % (
                         g, names.get(g, "?"), f, ff["seq"], what, WHAT["frames"])
-                return "DIFFER first at game %d (%s) vblank %d: %s hash (%s)" % (g, names.get(g, "?"), f, k, WHAT[k])
+                return "DIFFER first at game %d (%s) %s: %s hash (%s)" % (
+                    g, names.get(g, "?"), vblank_text(f, r.get("vsig_prev_same", f - 1)).replace("at ", "", 1), k, WHAT[k])
             if r["state_diff"]:
                 return "DIFFER game %d (%s) end state only (no per-vblank record): %s" % (
                     g, names.get(g, "?"), ",".join(r["state_diff"]))
@@ -353,8 +401,10 @@ def game_problem(g, st, lim, v, frm=True):
         return "has no end state"
     if v is None:
         return "has no per-vblank record"
-    if lim[g - 1] and len(v) < lim[g - 1] - 3:
-        return f"has {len(v)} of {lim[g - 1]} vblanks"
+    vb = vsig_vbls(v)
+    last = vb[-1] if vb else 0
+    if lim[g - 1] and last < lim[g - 1] - 3 - (vsig_step(vb) - 1):   # a sparse record (light, VSG7) ends up to a step early
+        return f"has {last} of {lim[g - 1]} vblanks"
     if frm is None and v and len(v[0]) == FULL:
         return "has no readable frame file (frm_%02d.bin: missing, not FRM2, or shorter than its header says)" % g
     return None
@@ -523,18 +573,14 @@ def compare(a, b, flags):
         if va and vb:
             wa, wb = len(va[0]) if va[0] else 0, len(vb[0]) if vb[0] else 0
             na, nb = VSG_FIELDS.get(wa, []), VSG_FIELDS.get(wb, [])
-            cols = [(na.index(f), nb.index(f), f) for f in FIELDS3 if f in na and f in nb]   # the fields both formats have, by name
-            n = min(len(va), len(vb))
-            first = {}
-            for ja, jb, f in cols:
-                if "--skip-out" in flags and f == "out":
-                    continue
-                d = next((i for i in range(n) if va[i][ja] != vb[i][jb]), None)
-                if d is not None:
-                    first[f] = d + 1
+            cols = [f for f in FIELDS3 if f in na and f in nb]   # the fields both formats have, by name (never vbl: the key)
+            # on the vblanks both records have (a light build records every 60th only, VSG7)
+            first, prev, ncommon = vsig_first(na, va, nb, vb, [f for f in cols if not ("--skip-out" in flags and f == "out")])
             r["vsig_vblanks"] = (len(va), len(vb))
+            r["vsig_common"] = ncommon
             r["vsig_first"] = first
             r["vsig_first_any"] = min(first.values()) if first else None
+            r["vsig_prev_same"] = prev
             r["vsig_fields"] = len(cols)
             r["vsig_formats"] = (wa, wb)
             # distinct values per run in this game (a constant one means nothing reached the record): frame hashes, driver output hashes
@@ -607,10 +653,10 @@ def finish(res, a, flags, b=None):
             if "vsig_first" in r:
                 if r["vsig_first"]:
                     parts = sorted(r["vsig_first"].items(), key=lambda kv: (kv[1], FIELDS3.index(kv[0])))
-                    line += f" | first differs at vblank {r['vsig_first_any']}: " + ", ".join(
+                    line += f" | first differs {vblank_text(r['vsig_first_any'], r.get('vsig_prev_same', r['vsig_first_any'] - 1))}: " + ", ".join(
                         f"{k}@{v} ({WHAT[k]})" for k, v in parts)
                 elif not r.get("incomplete"):
-                    line += f" | vsig same ({r['vsig_vblanks'][0]} vblanks, {r['vsig_fields']} fields)"
+                    line += f" | vsig same ({r.get('vsig_common', r['vsig_vblanks'][0])} vblanks, {r['vsig_fields']} fields)"
             ff = r.get("frm_first")
             if ff:
                 line += " | frames differ at frame %d (issued at vblank %d): %s (A %s frames, B %s)" % (

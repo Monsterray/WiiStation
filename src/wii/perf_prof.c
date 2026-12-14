@@ -657,20 +657,26 @@ static inline unsigned short vtl_u16(uint64_t ticks)
  * show where the guest first differs: scripts/vsig_cmp.py, vsig_NN.bin per chained game.
  * VSG2 adds what goes into the guest from the host, to tell which parted first: a hash of
  * every CD sector the game read (cdriso.c ISOreadTrack) and their count, and Lightrec's
- * blocks compiled and code-buffer cleans (a full buffer frees the old blocks). */
+ * blocks compiled and code-buffer cleans (a full buffer frees the old blocks). VSG7 (non-gate builds) records its vblank:
+ * preset light takes one every 60th (PERF_PROF_VSIG_EVERY, perf_prof.h), the tools compare the vblanks both runs have. */
 typedef struct { u32 ram, cycle, pc, cd, cdn, jitb, cleans;
 #if PERF_PROF_GATE
 	u32 ramf, vram, spu, out;   /* gate record (PERF_PROF_GATE): full RAM, full VRAM, SPU mixer, resampled output */
 	u32 drv, frm;               /* VSG5: what the output driver stored (g_perf.drv_hash); presents issued so far (frm_n) */
 #else
 	u32 ramw;                   /* VSG6: every RAM word (vsig_hash.h), so a change in any word shows at its vblank */
+	u32 vbl;                    /* VSG7: the vblank of this record (vtl_n, 1-based); every PERF_PROF_VSIG_EVERY-th is taken */
 #endif
 } vsig_t;
+#if PERF_PROF_GATE && PERF_PROF_VSIG_EVERY != 1
+#error "the gate record (VSG5) is per vblank: PERF_PROF_VSIG_EVERY must be 1"
+#endif
 static vsig_t *vsig;
+static u32 vsig_n;   /* records taken in this game (vtl_n / PERF_PROF_VSIG_EVERY) */
 u32 vsig_cd, vsig_cdn;
 /* Every CD sector the game got, in order (cdriso.c ISOreadTrack), beside vsig: when two games' cd hashes part, this
  * says which sector and how (another sector's bytes, zeros, a stale block). cds_NN.bin, "CDS1": u32 magic 0x43445331,
- * u32 n, then n records of 3 u32: sector, FNV-1a of its 2352 bytes, vblank (vsig's record index). scripts/cds_cmp.py. */
+ * u32 n, then n records of 3 u32: sector, FNV-1a of its 2352 bytes, vblank (vtl_n: vsig's 1-based vblank). scripts/cds_cmp.py. */
 #define CDS_MAX 16384
 typedef struct { u32 sector, hash, vbl; } cds_t;
 static cds_t *cds;
@@ -915,6 +921,7 @@ static void vsig_take(vsig_t *g)
 	g->ram = hs.ram;
 #if !PERF_PROF_GATE
 	g->ramw = vsig_hash_ramw(&hs);
+	g->vbl = vtl_n;
 #endif
 	g->cycle = psxRegs.cycle;
 	g->pc = psxRegs.pc;
@@ -1064,7 +1071,8 @@ static void vtl_tick(void)
 	if (!vtl) {
 		vtl = (vtl_t *)_mem2_malloc(VTL_MAX * sizeof(vtl_t));
 #if PERF_PROF_VSIG
-		vsig = (vsig_t *)_mem2_malloc(VTL_MAX * sizeof(vsig_t));
+		vsig = (vsig_t *)_mem2_malloc((VTL_MAX / PERF_PROF_VSIG_EVERY + 1) * sizeof(vsig_t));
+		vsig_n = 0;
 #endif
 		if (!vtl)
 			return;
@@ -1072,8 +1080,8 @@ static void vtl_tick(void)
 	} else if (vtl_n < VTL_MAX && vtl_t0) {
 		vtl_t *v = &vtl[vtl_n++];
 #if PERF_PROF_VSIG
-		if (vsig)
-			vsig_take(&vsig[vtl_n - 1]);
+		if (vsig && vtl_n % PERF_PROF_VSIG_EVERY == 0)
+			vsig_take(&vsig[vsig_n++]);
 #endif
 		vtl_fill(v, now);
 	}
@@ -1194,12 +1202,13 @@ void perf_vtl_flush(int game)
 		fclose(f);
 	}
 	if (vsig && ws_pathf(path, sizeof path, WS_DEBUG_DIR "vsig_%02d.bin", game) && (f = fopen(path, "wb"))) {
-		/* "VSG5" (13 fields, format in the FRM1 comment above) or "VSG6" (8: ram cycle pc cd cdn jitb cleans ramw,
-		 * VSG2 plus ramw, vsig_hash.h), then a vsig_t per vblank. scripts/abcmp.py VSG_FORMATS reads them all. */
-		unsigned vh[2] = { PERF_PROF_GATE ? 0x56534735 : 0x56534736, vtl_n };
-		_Static_assert(sizeof(vsig_t) == (PERF_PROF_GATE ? 13 : 8) * 4, "vsig_t: update the magic and abcmp.py VSG_FORMATS");
+		/* "VSG5" (13 fields, format in the FRM1 comment above, a record per vblank) or "VSG7" (9: ram cycle pc cd cdn
+		 * jitb cleans ramw vbl: VSG2 plus ramw, vsig_hash.h, plus the record's vblank, a record every
+		 * PERF_PROF_VSIG_EVERY-th vblank), then the vsig_t records. scripts/abcmp.py VSG_FORMATS reads them all. */
+		unsigned vh[2] = { PERF_PROF_GATE ? 0x56534735 : 0x56534737, vsig_n };
+		_Static_assert(sizeof(vsig_t) == (PERF_PROF_GATE ? 13 : 9) * 4, "vsig_t: update the magic and abcmp.py VSG_FORMATS");
 		fwrite(vh, sizeof vh, 1, f);
-		fwrite(vsig, sizeof(vsig_t), vtl_n, f);
+		fwrite(vsig, sizeof(vsig_t), vsig_n, f);
 		fclose(f);
 	}
 	if (cds && ws_pathf(path, sizeof path, WS_DEBUG_DIR "cds_%02d.bin", game) && (f = fopen(path, "wb"))) {
@@ -1230,6 +1239,7 @@ void perf_vtl_flush(int game)
 	}
 	aq_n = 0;
 	vtl_n = 0;
+	vsig_n = 0;
 	vtl_t0 = 0;
 #if PERF_PROF_HPROF
 	hprof_flush(game);
