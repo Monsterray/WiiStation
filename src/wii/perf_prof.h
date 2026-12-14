@@ -105,6 +105,12 @@ void play_session_end(const char *why);   /* SysClose(), the chain's end */
 #ifndef PERF_PROF_VSIG
 #define PERF_PROF_VSIG 1
 #endif
+/* PERF_PROF_VSIG_EVERY N: the per-vblank signature is taken at every Nth vblank only (vblanks N, 2N, ...; each record
+ * carries its vblank number, "VSG7"). Preset light sets 60: 0.5% of wall over speed on the bench Wii instead of
+ * a whole RAM hash per vblank (Docs/testing/TEST_METHOD_DESIGN.md), and it still says whether two runs differ and in which second. gate and deep keep 1 (the exact first vblank). */
+#ifndef PERF_PROF_VSIG_EVERY
+#define PERF_PROF_VSIG_EVERY 1
+#endif
 /* PERF_PROF_GATE (preset "gate"): the per-vblank signature also holds a hash of every RAM word,
  * of the whole VRAM, of the SPU mixer, of the resampled output and of what the output driver stored
  * (the file is "VSG5"; Docs/testing/TEST_METHOD_DESIGN.md), and every present is synchronous and recorded in frm_NN.bin

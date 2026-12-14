@@ -61,6 +61,8 @@ back to the PC). Every build repeated to the second: the spread is 0-3 s of the 
 | all (build.sh default) | 2 | 489.5 | +70.6% | 55.8% | +22.8 |
 | gate | 2 | 980.5 | +241.6% | 99.8% | +66.8 |
 
+> Update 2026-12-14 (try/vsig-fast merged): the rows above are from before it. Light and deep now take the vsig hash every 60th vblank: speed +8.2% (310.5 s), light +8.7% (312.0 s), deep +49.7% (429.5 s) against release 287 s; see TEST_METHOD_DESIGN.md. The vsig rows below describe the hash at every vblank (`vsig_every=1`, benchdb preset `light1`).
+
 Per game, flat out (s): release Spyro 101, Crash Bash 81, Micro Machines V3 105; speed 105 / 86 / 118; light
 157 / 136 / 169; gate 325 / 302 / 354.
 
@@ -98,6 +100,6 @@ Found while measuring:
 - vsig (the per-vblank RAM hash, `PERF_PROF_VSIG`): 23.5% of a Wii frame, and FrameCap's pace spin 24%, on the FF7
   intro (2026-10-21, deep debug load 76% against a release-equivalent ~53%).
 - Dolphin, `play_cost.txt`, 2026-10-19 (Docs/guide/DEBUG_PLAY.md): play build +3.7%, light +14% against release.
-  The bench Wii's +61% for light (above) shows Dolphin's timing hides most of the probe cost: measure it on a Wii.
+  The bench Wii's +61% for light (above, measured before try/vsig-fast; light is +8.7% now, see TEST_METHOD_DESIGN.md) shows Dolphin's timing hides most of the probe cost: measure it on a Wii.
 - Bench Wii, library20, 2026-10-24 (benchdb): Crash Bash load 53.8% (light) against 32.9% (speed); Micro Machines V3
   51.1% against 30.8%.

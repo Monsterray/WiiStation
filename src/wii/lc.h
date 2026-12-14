@@ -77,6 +77,15 @@ void lc_wait(void);
  * wrong HID2 bits (lc.c). */
 void lc_wait_queue(unsigned n);
 
+/* Read `bytes` of main memory (src and bytes 32-byte aligned) through the locked cache after the
+ * regions, in order, chunk by chunk: fn(ctx, chunk, len) sees each chunk's copy in the locked cache
+ * (len a multiple of 32, at most 4 KiB) while the DMA fetches the next ones. For a one-pass reader of
+ * much more memory than the caches hold (perf_prof.c vsig: all 2 MiB of PSX RAM per vblank): about
+ * 3x the CPU's own miss-by-miss rate, and the L1/L2 keep what they held. Locks the cache for the call
+ * when no region has. Returns 0 (fn not called) when the source is unaligned or there is no room. */
+typedef void (*lc_stream_fn)(void *ctx, const void *chunk, unsigned len);
+int lc_stream(const void *src, unsigned bytes, lc_stream_fn fn, void *ctx);
+
 /* perf.log: which regions are on, where, and how much DMA they did. */
 void lc_report(FILE *f);
 

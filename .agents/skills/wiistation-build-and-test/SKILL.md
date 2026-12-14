@@ -20,8 +20,8 @@ bash scripts/wsx.sh build debug [light|speed|deep|pmc|hprof|play|all|min]
 ```
 
 devkitPPC r50 + libogc v3.1.0, through a POSIX shell only (`scripts/build.sh` pins the paths). `speed` for any
-speed or load number: every other preset but pmc carries the vsig RAM hash (bench Wii, 2026-12-13: speed +8% flat-out
-time against release, light +61%, vsig alone +21 load points; Docs/testing/PROBE_COST.md).
+speed or load number: every other preset but pmc carries the vsig RAM hash (bench Wii, 2026-12-13: speed +8.2% flat-out
+time against release, light +8.7% since vsig-fast (every 60th vblank; it was +61%), deep +49.7%; Docs/testing/PROBE_COST.md).
 
 ## Host tests
 

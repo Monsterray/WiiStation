@@ -10,7 +10,8 @@ reference) and once or more under OpenGX (gpuPlugin=2). The chain's end-of-game 
   colour       pixels whose 15-bit colour differs (GX and the soft rasterizer differ at edges
                and in blends anyway: context, not the measure)
   parted       the first vblank where the two guests' vsig differ (guest RAM, cycles, PC):
-               past it the two dumps are not the same guest moment
+               past it the two dumps are not the same guest moment; "P-F": between vblank P and F
+               (a light build records every 60th vblank only, VSG7)
 --png DIR writes DIR/bit15_NN.png per OpenGX entry: the reference's VRAM dimmed, bit 15 set in
 both = green, ref-only = red, ogx-only = cyan. Chain lines: scripts/chains/bit15_oracle.txt.
 Exit 1 when any OpenGX entry has a bit-15 difference.
@@ -33,17 +34,27 @@ def vram(run, n):
 
 
 def parted(run, a, b):
-    """first vblank where the two entries' vsig files differ, '-' if never, '?' if missing"""
+    """first vblank where the two entries' vsig files differ in ram, cycle or pc: 'F' when the record before it was the
+    vblank before (every vblank recorded), 'P-F' when the records have a gap (preset light: every 60th vblank; the same at
+    P, different at F); '-' if never, '?' if a file is missing or the two share no vblank"""
     try:
+        import abcmp
         from vsig_cmp import load
-        va = load(os.path.join(run, "vsig_%02d.bin" % a))
-        vb = load(os.path.join(run, "vsig_%02d.bin" % b))
+        fa, ra = load(os.path.join(run, "vsig_%02d.bin" % a))
+        fb, rb = load(os.path.join(run, "vsig_%02d.bin" % b))
     except (OSError, SystemExit, ImportError):
         return "?"
-    n = min(len(va), len(vb))
-    k = min(len(va[0]), len(vb[0]), 3) if n else 3      # ram, cycle, pc
-    first = next((i for i in range(n) if va[i][:k] != vb[i][:k]), None)
-    return "-" if first is None else str(first + 1)
+    cols = [f for f in ("ram", "cycle", "pc") if f in fa and f in fb]
+    va = {v: tuple(r[fa.index(f)] for f in cols) for v, r in zip(abcmp.vsig_vbls(ra, fa), ra)}
+    vb = {v: tuple(r[fb.index(f)] for f in cols) for v, r in zip(abcmp.vsig_vbls(rb, fb), rb)}
+    common = sorted(set(va) & set(vb))
+    if not common:
+        return "?"
+    first = next((v for v in common if va[v] != vb[v]), None)
+    if first is None:
+        return "-"
+    prev = max((v for v in common if v < first), default=0)
+    return str(first) if first - prev <= 1 else "%d-%d" % (prev, first)
 
 
 def main():

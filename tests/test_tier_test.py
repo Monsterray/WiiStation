@@ -51,7 +51,8 @@ class Manifest(unittest.TestCase):
         cost = next(t for t in tests if t["id"] == "probe_cost")
         self.assertEqual((cost["platform"], cost["judge"], cost["tiers"], cost.get("build")), ("devwii", "report", ["release"], None))
         lc = {t["id"] for t in tt.select(tests, "area", "lc")}
-        self.assertEqual(lc, {"lc_identity", "lc_selftest_hw@devwii", "lc_selftest_hw@lrwii", "lc_frames_hw", "lc_mask"})
+        self.assertEqual(lc, {"lc_identity", "lc_selftest_hw@devwii", "lc_selftest_hw@lrwii", "lc_frames_hw", "lc_mask",
+                              "vsig_hash"})
         smb = {t["id"]: t for t in tt.select(tests, "area", "smb")}
         self.assertEqual(set(smb), {"smb_cache", "smb_gol", "smb_bytes", "smb_bytes_hw", "smb_reconnect", "smb_reconnect_hw",
                                     "smb_mount_timing@lrwii", "smb_mount_timing@devwii", "smb_latency@lrwii",

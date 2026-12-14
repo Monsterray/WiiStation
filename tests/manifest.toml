@@ -26,7 +26,8 @@
 #   xfb_mask    "fps_overlay": with same_dumps, an xfb pair may differ inside the FPS overlay's box only (scripts/test_tier.py
 #               overlay_box, from showFpsAndDebugInfo's draw calls, per picture size); VRAM dumps stay whole; an xfb dump
 #               whose size is not its header's is NO-RESULTS
-#   needs_probes  probe gates perf.log's version line must show on (vsig, cpu, ...): else NO-RESULTS
+#   needs_probes  probe gates perf.log's version line must show on (vsig, cpu, ...): else NO-RESULTS; vsig_per_vblank =
+#               a vsig record at every vblank (not preset light's every 60th; scripts/run_verdict.py)
 #   judge       "verdict" (default) | "report": a measurement under the noise. Reported, never judged: the measurement
 #               against a reference factor (smb_ref's timing rules: mount p90 over 2x, 16 KB p90 over 1.5x, more than k
 #               extra silences; run_verdict's share-vs-card silence rule). Judged as in any test: the verdict's other
@@ -95,7 +96,7 @@ paths = ["src/wii/statetool.cpp", "src/core/misc.[ch]", "src/wii/fileBrowser/fil
 [area.platform]
 paths = ["src/wii/{GamecubeMain.cpp,GamecubePlugins.h,MEM2.h,version.h,wiiSXconfig.h,config_parse.h,plugins.c,profile.c,biosSelect.cpp}",
          "src/wii/{boot_guard,ws_crash,mem2_manager,DEBUG,TEXT,Plugin,ogc_compat,ws_paths,ws_file,bios_id,bios_pick,hbc_home,hb_probe,lab_net}.[ch]",
-         "src/wii/{perf_prof,hprof,play_log,framecap_wait}.[ch]", "src/wii/hprof_entry.s", "src/wii/Makefile*", "Makefile", ".gitmodules",
+         "src/wii/{perf_prof,hprof,play_log,framecap_wait,vsig_hash}.[ch]", "src/wii/hprof_entry.s", "src/wii/Makefile*", "Makefile", ".gitmodules",
          "scripts/build.sh", "deps/hbc_agent/**", "deps/hbc-reborn", "deps/hbc-reborn/**", "release/**"]
 
 [area.tools]
@@ -173,7 +174,7 @@ build = "debug gate"
 chain = "quick_gate.txt"
 args = ["--fast", "--secs", "1500", "--env", "XFB_RAM=1", "--set", "FPS=0"]
 ab = ["LockedCache=0", "LockedCache=3"]
-needs_probes = ["vsig"]
+needs_probes = ["vsig_per_vblank"]
 expect = ["^lcdma: ok", "^lc: mask=3 "]
 expect_a = ["^lc: mask=0 "]
 note = "LC1: LockedCache=3 against 0 on one gate DOL: every per-vblank record equal (abcmp.py), the self-test ok"
@@ -210,6 +211,15 @@ tiers = ["area", "release"]
 platform = "host"
 cmd = "sh tests/menu_engine/run.sh lc_mask"
 note = "LC4: LockedCache bits beyond the regions are dropped and reported, never on (issue #43); lc_configure and lc_report run"
+timeout_s = 120
+
+[[test]]
+id = "vsig_hash"
+area = ["lc", "platform", "tools"]
+tiers = ["area", "release"]
+platform = "host"
+cmd = "sh tests/menu_engine/run.sh vsig_hash"
+note = "LC5: the per-vblank RAM hashes (vsig_hash.c): old ram value kept, every single-bit flip seen by ramw, chunking and lc_stream give the same hashes"
 timeout_s = 120
 
 # ---- area smb ----

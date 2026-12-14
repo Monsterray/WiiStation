@@ -149,7 +149,7 @@ v_x=$(sed -n 's/.*<version>\(.*\)<\/version>.*/\1/p' release/sd/apps/WiiStation/
 #   PROBES=all    everything (the default, same as before)
 #   PROBES=light  no primitive tracing, no GX sample rings -- keeps every counter
 #   PROBES=min    also drops the per-slice CPU timing
-#   PROBES=speed  light without the vsig RAM hash: bench speed/load numbers (speed +8%, light +61% vs release)
+#   PROBES=speed  light without the vsig RAM hash: bench speed/load numbers (speed +8.2%, light +8.7%, deep +49.7% flat-out time vs release)
 #   PROBES=deep   light plus the GPU, GTE and SPU splits and the GP utilisation (chain_table.py --detail)
 #   PROBES=pmc    light plus Broadway's performance counters and the GP utilisation (gputil:), no vsig (hardware sessions)
 #   PROBES=hprof  light plus the sampling profiler, no vsig: its RAM hash is inlined into
@@ -160,9 +160,9 @@ v_x=$(sed -n 's/.*<version>\(.*\)<\/version>.*/\1/p' release/sd/apps/WiiStation/
 MAKE_EXTRA=()   # extra make variables of a preset (cov only)
 case "${PROBES:-all}" in
 	all)   PROBE_DEFINES="" ;;
-	light) PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0" ;;
+	light) PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_VSIG_EVERY=60" ;;   # vsig every 60th vblank (VSG7): +0.5% over speed
 	ach)   PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_ACHIEVEMENTS=1" ;;   # light + achperf: (evaluation, toast draws)
-	# speed: light without the per-vblank RAM hash (vsig: +49% flat-out Wii time, +21 load points, 2026-12-13,
+	# speed: light without the per-vblank RAM hash (the vsig hash at every vblank: +21 load points; light now takes it every 60th vblank, 2026-12-13,
 	# Docs/testing/PROBE_COST.md), for bench
 	# speed and load numbers. Every other preset keeps vsig for determinism checks; a speed
 	# figure from them is low (Tiger Temple: 0.98x deep, 1.00x speed, 2026-10-21).
