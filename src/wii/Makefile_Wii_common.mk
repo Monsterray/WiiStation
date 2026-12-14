@@ -133,9 +133,11 @@ else
 WRAP_VIDEO :=
 endif
 # v3 only: WPAD_ControlLed needs the wiimote_t of a channel, which wpad_leds.c records from
-# wiiuse_set_leds calls (libwiiuse keeps its table static).
+# wiiuse_set_leds calls (libwiiuse keeps its table static). wpad_queue.c puts all six command
+# queues in MEM2: libogc 3.1's 64 KiB kernel heap has room for three (Wii Remote 4, Balance
+# Board: issue #40). Twin of hbc-reborn's channel/channelapp/source/wpadqueue.c.
 ifeq ($(LIBOGC),3)
-WRAP_WPAD := ,-wrap,wiiuse_set_leds
+WRAP_WPAD := ,-wrap,wiiuse_set_leds,-wrap,wiiuse_init_cmd_queue
 else
 WRAP_WPAD :=
 endif
@@ -206,7 +208,7 @@ LANGFILES	:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.lang)))
 FONTFILES	:=	En.dat   # the built-in menu font; the other fonts beside it are card files
 CFILES		:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c)))
 ifneq ($(LIBOGC),3)
-CFILES		:=	$(filter-out ogc_compat.c wpad_leds.c,$(CFILES))   # the libogc v3 shims: v3 only
+CFILES		:=	$(filter-out ogc_compat.c wpad_leds.c wpad_queue.c,$(CFILES))   # the libogc v3 shims: v3 only
 endif
 CPPFILES	:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.cpp)))
 sFILES		:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.s)))
@@ -284,11 +286,12 @@ $(filter rc_%.o md5.o achievements.o,$(OFILES)): CFLAGS += -fno-fast-math -fno-l
 ra_transport.o: CFLAGS += $(RA_HTTPS_FLAGS)
 # rcheevos' allocations go to MEM2 (src/features/achievements/ws_rc_mem.c): MEM1 is the emulator's
 $(filter rc_%.o aes.o,$(OFILES)): CFLAGS += -Dmalloc=ws_rc_malloc -Dcalloc=ws_rc_calloc -Drealloc=ws_rc_realloc -Dfree=ws_rc_free -Dstrdup=ws_rc_strdup
-# The files that define -Wl,--wrap functions (__wrap_IOS_*, __wrap_wiiuse_set_leds, the VIDEO
-# and exception wraps) are kept out of LTO: GCC's LTO and --wrap do not mix reliably. With them
-# in, a few KB of unrelated code (5.17.0's clock learning) made the bench Wii's first SD ioctl
-# never return at start-up, every time; Dolphin never showed it (2026-10-24, Docs/plans/PARKED_BUGS.md).
-$(filter hb_probe.o ogc_compat.o wpad_leds.o ws_crash.o,$(OFILES)): CFLAGS += -fno-lto
+# The files that define -Wl,--wrap functions (__wrap_IOS_*, __wrap_wiiuse_set_leds and
+# _init_cmd_queue, the VIDEO and exception wraps) are kept out of LTO: GCC's LTO and --wrap do not
+# mix reliably. With them in, a few KB of unrelated code (5.17.0's clock learning) made the bench
+# Wii's first SD ioctl never return at start-up, every time; Dolphin never showed it (2026-10-24,
+# Docs/plans/PARKED_BUGS.md).
+$(filter hb_probe.o ogc_compat.o wpad_leds.o wpad_queue.o ws_crash.o,$(OFILES)): CFLAGS += -fno-lto
 $(filter rc_%.o aes.o achievements_official.o ra_transport.o,$(OFILES)): CFLAGS += -DRC_CLIENT_SUPPORTS_HASH -DRC_HASH_NO_ROM -DRC_HASH_NO_ZIP -DRC_HASH_NO_ENCRYPTED
 
 DEPENDS	:=	$(OFILES:.o=.d)

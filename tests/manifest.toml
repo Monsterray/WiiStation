@@ -76,7 +76,7 @@ paths = ["src/core/{r3000a,psxinterpreter,lightrec,psxcounters,psxdma,psxhw,psxm
          "src/core/gu_psasm.S", "src/core/ppc/**", "src/wii/vm/**", "deps/lightrec/**", "deps/lightning/**"]
 
 [area.input]
-paths = ["src/wii/{PadSSSPSX,PadWiiSX,PlugPAD,coop,wpad_leds,buttonfiles}.[ch]", "src/core/sio.[ch]", "src/wii/HidController/**",
+paths = ["src/wii/{PadSSSPSX,PadWiiSX,PlugPAD,coop,wpad_leds,wpad_queue,buttonfiles}.[ch]", "src/core/sio.[ch]", "src/wii/HidController/**",
          "src/wii/gc_input/**", "deps/wiidrc/**", "deps/wupc*", "deps/wupc*/**", "deps/patches/libwupc*"]
 
 [area.menu]

@@ -70,7 +70,7 @@ SUBSYSTEMS = [
     ("achievements", r"achievements|ach_|rc_|ra_transport|ra_fault", None),
     ("menu-ui", r"menu|explorer|cover|font|settings|config|lang|libgui|screenshot|players|theme|keyboard|PointerArt|vi_encoder", None),
     ("loader-fs", r"fileBrowser|smb|dvd|fat|chain|boot|GamecubeMain|plugins?\.c|Plugin\.c|database", None),
-    ("diagnostics", r"perf_prof|DEBUG|ws_crash|hb_|hbc_|lab_|hprof|lc\.c|ws_rc_mem|ogc_compat|wpad_leds|framecap_wait", None),
+    ("diagnostics", r"perf_prof|DEBUG|ws_crash|hb_|hbc_|lab_|hprof|lc\.c|ws_rc_mem|ogc_compat|wpad_leds|wpad_queue|framecap_wait", None),
 ]
 
 

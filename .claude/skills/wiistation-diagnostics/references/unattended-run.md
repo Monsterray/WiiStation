@@ -242,6 +242,15 @@ move during the run.
 - Two remotes connected at once (both `Source = 1`): neither has a pointer (no hand; A acts as
   a pad press), even with the second unbound. Each remote alone works. Issue #31; until it is
   understood, `scripts/pointer/two_remotes.txt` shows the fault, not two hands.
+- Four remotes connect (issue #40, 2026-12-13): `scripts/pointer/four_remotes.txt` has remote 4
+  alone walk the main menu (Down, Down, A opens Settings). Before `src/wii/wpad_queue.c` its
+  commands read address 0 (`faults in dolphin.log: 4`, PC in `__lwp_queue_get`) and the menu never
+  moved. A menu run's verdict does not count those faults: read the `faults in dolphin.log` line.
+- What wiiuse holds per slot (queue, connected, handshake, LED byte) in a live run:
+  `scripts/wpad_slots.py PORT --elf X.elf` with `DOLPHIN_ARGS="-C Dolphin.General.GDBPort=PORT"`
+  (recipe in its header). Take the port from a bind to port 0: a port in a Windows excluded range
+  (`netsh interface ipv4 show excludedportrange protocol=tcp`; they can move at each boot) does not bind and
+  Dolphin then waits at boot for ever, with no frame and no log line.
 - The menu's hand is the fist while A is held (`PointerArt.h`, `pa_pose_for`). A+B is the
   Players page's drag of a Mii coin (`PlayersFrame.cpp`, `readPointer`): `scripts/pointer/drag.txt`
   picks up the first coin, carries it to port 1's seat in `move=` steps and lets go (the Mii

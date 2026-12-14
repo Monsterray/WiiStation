@@ -187,6 +187,10 @@ Next version (in develop, not released yet):
 * Co-Op players 5 to 8 light two or three Wii Remote LEDs (P5 = 1+4, P6 = 2+4,
   P7 = 3+4, P8 = 1+2+3).
 * The dev Playground pages are built when first opened (66 KB less memory).
+* A fourth Wii Remote (or a Balance Board) should no longer crash WiiStation as it
+  connects: libogc 3.1 had room for only three remotes' command queues. Fixed in
+  Dolphin tests with four remotes; a check with four real remotes on a Wii is still
+  to come.
 
 Ver 6.0.0 (2026-11-09), the first GitHub release. What changed for players, how to upgrade and the known
 issues: Docs/guide/RELEASE_NOTES_6.0.0.md (https://github.com/Monsterray/WiiStation/releases).
