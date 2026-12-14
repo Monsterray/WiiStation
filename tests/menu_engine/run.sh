@@ -430,6 +430,22 @@ t_resample() {
 	[ $r -eq 0 ] && [ $bad -eq 0 ]
 }
 
+# The Mono output's mix (src/plugins/dfsound/downmix.h), used by both sound drivers. Mutants: C's truncating divide
+# (rounds odd negative sums the other way) and a 16-bit sum (wraps at full scale) must both fail the test.
+t_downmix() {
+	"$cc" $CF -o "$d/t" "$root/tests/downmix_test.c" || nobuild
+	"$d/t"; r=$?
+	n=0 bad=0
+	for m in 's/(l + r) >> 1/(l + r) \/ 2/' 's/(l + r) >> 1/(short)(l + r) >> 1/'; do
+		n=$((n + 1)); md="$d/m$n"; mkdir "$md"
+		sed "$m" "$root/src/plugins/dfsound/downmix.h" > "$md/downmix_mut.h"
+		if cmp -s "$root/src/plugins/dfsound/downmix.h" "$md/downmix_mut.h"; then echo "downmix mutant $n ($m) changes nothing: update run.sh"; bad=$((bad + 1)); continue; fi
+		"$cc" -std=c11 -w -O2 -I"$md" -DDOWNMIX_H='"downmix_mut.h"' -o "$md/t" "$root/tests/downmix_test.c" || nobuild
+		if "$md/t" > "$md/out.txt"; then echo "FAIL: downmix_test does not catch mutant $n: $m"; bad=$((bad + 1)); else echo "downmix mutant $n caught"; fi
+	done
+	[ $r -eq 0 ] && [ $bad -eq 0 ]
+}
+
 # Centered labels: the ink of every label lands within 1 px of the centre it is given (needs Pillow).
 t_menu_text_center() {
 	[ -n "$pyt" ] || { echo "SKIP menu_text_center: no python 3.8+ on PATH"; return 0; }
@@ -505,12 +521,8 @@ t_cheats() {
 
 SUITES="text_fit wide_text menu_engine menu_pages menu_colors explorer_info recent_list ws_file bios_pick mcd_io ws_paths button_files cover_index
 disc_serial cd_boot cd_formats focus_marks seats pointer_art next_disc m3u cdimg_util cdimg_util_posix psx_analog
-<<<<<<< HEAD
-psx_trigger hid_layout sub_cache smb_cache config_parse players_recent dither lc_mask vsig_hash gte_divider gte_fuzz texinval xa_zigzag
-=======
-psx_trigger hid_layout sub_cache smb_cache config_parse players_recent dither lc_mask wpad_queue gte_divider gte_fuzz texinval xa_zigzag
->>>>>>> try/wiimote4
-clut_key cover_art shot_pack resample menu_text_center disc_serial_py release_skeleton container_ab cheats"
+psx_trigger hid_layout sub_cache smb_cache config_parse players_recent dither lc_mask vsig_hash wpad_queue gte_divider gte_fuzz texinval xa_zigzag
+clut_key cover_art shot_pack resample downmix menu_text_center disc_serial_py release_skeleton container_ab cheats"
 [ $# -gt 0 ] && SUITES="$*"
 
 ms() { echo $(( $(date +%s%N) / 1000000 )); }

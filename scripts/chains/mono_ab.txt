@@ -1,0 +1,17 @@
+CHAIN
+# Mono output (SoundOutput=1) against stereo on the same game, same boot: the pace must not move (speed 1.00x, no
+# extra silences in the perf.log silence line). The DSP driver plays mono through a VOICE_MONO16 voice (cube.c), the
+# CPU driver writes the downmix to both channels (sdl.c). Real time, rate control on (the settings' defaults).
+# python scripts/wii_run.py NAME scripts/chains/mono_ab.txt --dol .runs/dols/X.dol --wii devwii
+2400 sd:/wiistation/spyro_title.txt SoundDriver=1 SoundOutput=0
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+2400 sd:/wiistation/spyro_title.txt SoundDriver=1 SoundOutput=1
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+2400 sd:/wiistation/spyro_title.txt SoundDriver=0 SoundOutput=0
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+2400 sd:/wiistation/spyro_title.txt SoundDriver=0 SoundOutput=1
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue

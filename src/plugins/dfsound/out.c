@@ -21,8 +21,10 @@
 static struct out_driver out_drivers[MAX_OUT_DRIVERS];
 struct out_driver *out_current;
 static int driver_count;
+int iDisStereo;             /* out.h */
 
 extern char soundHwAccel;   /* src/wii/wiiSXconfig.h */
+extern char soundOutput;    /* src/wii/wiiSXconfig.h: 0 Stereo, 1 Mono */
 
 #define REGISTER_DRIVER(d) { \
 	extern void out_register_##d(struct out_driver *drv); \
@@ -42,6 +44,7 @@ void SetupSound(void)
 #endif
 	}
 
+	iDisStereo = soundOutput ? 1 : 0;   /* read when a game starts, as the driver is */
 	const char *want = soundHwAccel ? "cube" : "sdl";
 	for (i = 0; i < driver_count; i++)
 		if (strcmp(out_drivers[i].name, want) == 0)

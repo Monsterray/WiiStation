@@ -13,6 +13,9 @@ struct out_driver {
 };
 
 extern struct out_driver *out_current;
+/* 1 = the Mono output setting (SoundOutput): latched by SetupSound before a driver's init,
+ * so a driver opened for a game plays one format for the whole game. Each driver downmixes
+ * in its feed with downmix.h (sdl.c: L = R = M; cube.c: a VOICE_MONO16 ring). */
 extern int        iDisStereo;
 
 void SetupSound(void);

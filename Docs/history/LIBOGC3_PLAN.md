@@ -121,4 +121,6 @@ All 5 steps are done: step 5's default switch is f59cfd9 (merge) and 26d0aea (de
 **Open:**
 - Remove the libogc2 build (`LIBOGC=2`, `*_ogc2.dol`) after one release on v3 (not done yet).
 - Not checked on v3: Wii U Pro Controller, Wii U GamePad, USB HID pads (need hands).
-- DVD on v3: the bench Wii's drive is broken; needs another Wii.
+- DVD on v3: the bench Wii's drive is broken; needs another Wii. Done 2026-12-13 on LRWii (WS_TEST2
+  disc, drive 2007-02-13, debug DOL): spin-up 5.8 s, chain `dvd2_all` 10/10 games ran at 0.99-1.00x,
+  no fatal (one run's DOL never connected back; the rerun was OK).

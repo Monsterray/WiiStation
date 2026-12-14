@@ -191,6 +191,9 @@ Next version (in develop, not released yet):
   connects: libogc 3.1 had room for only three remotes' command queues. Fixed in
   Dolphin tests with four remotes; a check with four real remotes on a Wii is still
   to come.
+* Settings, Audio: Output Stereo | Mono. Mono plays the left and right channels mixed
+  on both speakers, on the CPU and the DSP sound driver alike, at the same speed and
+  pitch (settings.ini key SoundOutput; the change starts at the next game).
 
 Ver 6.0.0 (2026-11-09), the first GitHub release. What changed for players, how to upgrade and the known
 issues: Docs/guide/RELEASE_NOTES_6.0.0.md (https://github.com/Monsterray/WiiStation/releases).

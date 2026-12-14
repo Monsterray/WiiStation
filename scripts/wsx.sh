@@ -90,7 +90,9 @@
 #                                   a DSU server on a free port; only the remotes the steps name are on);
 #                                   with --input or alone (a walk); KEEP_FRAMES=1 keeps the frames
 #                                   Output: .runs/menu_NAME/ (before_after.png, input.txt)
-#   scripts/wsx.sh audio A B                              two runs' audio dumps, sample by sample (wav_compare.py --exact)
+#   scripts/wsx.sh audio A B [--mono [--tol N]]           two runs' audio dumps, sample by sample (wav_compare.py --exact);
+#                                                         --mono: B (SoundOutput=1) == (A.L + A.R) >> 1 at one delay
+#                                                         (CPU driver: exact at 0; DSP driver: 576 frames, --tol 1)
 #   scripts/wsx.sh test smoke|area NAME|changed [BASE]|release [--list] [--no-wii] [--only ID,..] [--dol PATH]
 #                                   the test tiers (scripts/test_tier.py, tests/manifest.toml, Docs/testing/TEST_TIERS.md):
 #                                   builds each preset once as build/WiiSXRX_tier_<preset>.dol (WS_DEBUG_NAME; the debug and
@@ -643,7 +645,9 @@ frames)
 audio)
 	wa=$(ls "$RUNS/$1"/*dspdump1.wav 2>/dev/null | head -1); wb=$(ls "$RUNS/$2"/*dspdump1.wav 2>/dev/null | head -1)
 	[ -n "$wa" ] && [ -n "$wb" ] || { echo "no *dspdump1.wav in both runs (run them without --nodump)"; exit 2; }
-	"$PYTHON" "$REPO/scripts/wav_compare.py" "$wa" "$wb" --exact | tail -3
+	# --mono [--tol N]: B is A's chain with SoundOutput=1; B.L == B.R == (A.L + A.R) >> 1 at one delay (wav_compare.py)
+	mode=(--exact); [ "${3:-}" = --mono ] && mode=("${@:3}")
+	"$PYTHON" "$REPO/scripts/wav_compare.py" "$wa" "$wb" "${mode[@]}" | tail -4; exit "${PIPESTATUS[0]}"
 	;;
 
 menu)

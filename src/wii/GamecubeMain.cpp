@@ -148,6 +148,7 @@ char mdecChroma;
 char fmvColour;
 extern char audioEnabled;   // defined in src/plugins/dfsound/cube.c alongside the output drivers
 char soundHwAccel;          // read by src/plugins/dfsound/out.c when it picks an output driver
+char soundOutput;           // SoundOutput: 0 Stereo, 1 Mono; read by src/plugins/dfsound/out.c with the driver (iDisStereo)
 char soundTempo;            // dfsound: legacy pull-back of the mixer clock when the output runs low
 char soundReverb;           // dfsound: SPU reverb bus on/off (Advanced Sound page)
 char soundMixerPrecision;   // dfsound: round instead of truncate in the voice mixer (Advanced Sound page)
@@ -278,6 +279,7 @@ static const char* const OPT_GXMASK[]        = { "Accurate", "Fast" };
 static const char* const OPT_VIDEOMODE[]     = { "Auto", "NTSC", "PAL 50", "PAL 60", "480p" };
 static const char* const OPT_RESAMPLE[]      = { "Hold", "Linear", "Cubic" };
 static const char* const OPT_OUTPUT[]        = { "CPU", "DSP" };
+static const char* const OPT_CHANNELS[]      = { "Stereo", "Mono" };
 static const char* const OPT_INTERP[]        = { "Simple", "Gaussian" };
 static const char* const OPT_SPEED[]         = { "Auto", "50%", "75%", "100%", "125%", "150%", "200%", "300%" };
 static const char* const OPT_FRAMERATE[]     = { "Auto", "TV", "PS1", "Unlimited" };
@@ -338,6 +340,7 @@ static SettingOption OPTIONS[] =
   { "Audio", NULL, 0, 0, "The sound." },
   { "Audio", &audioEnabled, AUDIO_DISABLE, AUDIO_ENABLE, NULL, "Audio", OPT_OFF_ON, "Turns the sound output on or off." },
   { "SoundDriver", &soundHwAccel, SOUND_HW_ACCEL_OFF, SOUND_HW_ACCEL_ON, NULL, "Sound Driver", OPT_OUTPUT, "CPU: converts to 48000 Hz and plays through SDL. DSP: sends 44100 Hz to the Wii's DSP. The PS1 sound is the same. Read when a game starts." },
+  { "SoundOutput", &soundOutput, SOUND_OUTPUT_STEREO, SOUND_OUTPUT_MONO, NULL, "Output", OPT_CHANNELS, "Mono: both speakers play the left and right channels mixed. For one speaker or one ear. Read when a game starts." },
   { "SoundResampler", &soundResampler, SOUND_RESAMPLE_HOLD, SOUND_RESAMPLE_CUBIC, NULL, "Output Resampler", OPT_RESAMPLE, "Turns the mixer's 44100 Hz into 48000 Hz. Hold repeats samples, Linear blends two, Cubic blends four (cleanest, most CPU). Applies at once." },
   { "SoundRateControl", &soundRateControl, SOUND_RATE_CONTROL_OFF, SOUND_RATE_CONTROL_ON, NULL, "Rate", OPT_OFF_ON, "Keeps the sound queue at its target by changing the playback rate by up to 0.5%." },
   { "SoundTempo", &soundTempo, SOUND_TEMPO_OFF, SOUND_TEMPO_ON, NULL, "Tempo", OPT_OFF_ON, "Legacy. When the sound queue runs low, makes extra sound so it never runs dry. Speech (XA) can get gaps. Rate replaces it." },
@@ -866,6 +869,7 @@ void loadSettings(int argc, char *argv[])
 	// Default Settings
 	audioEnabled     = 1; // Audio
 	soundHwAccel     = SOUND_HW_ACCEL_OFF; // CPU sound path; the DSP one is opt-in
+	soundOutput      = SOUND_OUTPUT_STEREO; // the PS1's own stereo; Mono is opt-in
 	soundTempo       = SOUND_TEMPO_OFF;    // legacy; the rate control below replaced it (2026-09-20)
 	soundReverb      = SOUND_REVERB_ON;    // matches the hardcoded behaviour before this setting existed
 	soundMixerPrecision = SOUND_MIXER_PRECISION_HIFI;  // free fidelity: see wiiSXconfig.h

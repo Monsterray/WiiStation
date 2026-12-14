@@ -137,7 +137,7 @@ never a WiiStation state: it is what the mixer produces when every active source
 There is **no host-side volume** (`spu_config.iVolume` = 1024 and its multiply in
 `do_samples_finish` is commented out, `dfsound/dfspu.c` ~line 1064; `aesndAttenuation` has no
 setter, so `aesnd_set_volume` plays at full scale, 255/255; the menu control once labelled
-"Volume" toggled `Interpolation`). `iDisStereo` in `dfsound/cube.c` is dead and dangerous
+"Volume" toggled `Interpolation`). `iDisStereo` in `dfsound/cube.c` was dead and dangerous (since 2026-12-13 it is the mono latch, see 4.3)
 (section 4.3).
 
 ## 3. Settings (user wording in SETTINGS.md section 4)
@@ -151,6 +151,7 @@ The rows are in `OPTIONS[]` and the defaults in `loadSettings()`, both in
 | `Interpolation` | 1 Simple, 2 Gaussian | 2 | Audio tab | voice and legacy FeedXA sample interpolation |
 | `DisableXa`, `DisableCdda` | 0/1 | 0 | Audio tab, Enable row, "XA" and "CDDA" (a lit button plays) | mute those sources |
 | `SoundDriver` (was `SoundHwAccel` up to 5.13.1; the old key is still read) | 0 CPU, 1 DSP | 0 | Audio tab, DSP/CPU row | SDL (CPU) or AESND (DSP) output driver, read when a game starts |
+| `SoundOutput` | 0 Stereo, 1 Mono | 0 | Audio tab, "Output" | M = (L + R) >> 1 on both channels, both drivers (section 4.3); read when a game starts |
 | `SoundResampler` | 0 Hold, 1 Linear, 2 Cubic | 2 | Advanced Sound, "Output Resampler" | the 44100 -> 48000 conversion (resample.c); applies at once |
 | `SoundRateControl` | 0/1 | 1 | Audio tab, Sync = Rate | output-stage rate nudge from queue occupancy (ratectl.c) |
 | `SoundTempo` | 0/1 | 0 | Audio tab, Sync = Tempo | legacy mixer-clock pull-back; kept for A/B only |
@@ -161,7 +162,7 @@ The rows are in `OPTIONS[]` and the defaults in `loadSettings()`, both in
 
 The Sync row writes both keys (Off = both 0). Both mechanisms can coexist in the file
 without harm; the menu makes them exclusive. Not settings but state that matters:
-`iDisStereo` (dead, do not just flip it -- see 9.1), `aesndAttenuation` (dead).
+`iDisStereo` (now the mono latch set from `SoundOutput`, see 4.3), `aesndAttenuation` (dead).
 
 ## 4. Output drivers in detail
 
@@ -187,7 +188,7 @@ without harm; the menu makes them exclusive. Not settings but state that matters
 - `hold_in_hw = 0`: always fed 48 kHz; Hold mode is resample.c's Hold.
 
 ### 4.2 AESND / DSP (`dfsound/cube.c`)
-- One stream voice, `VOICE_STEREO16`. Voice frequency 44100 in Hold mode (the AESND microcode
+- One stream voice, `VOICE_STEREO16` (`VOICE_MONO16` with `SoundOutput` = Mono, section 4.3). Voice frequency 44100 in Hold mode (the AESND microcode
   `libaesnd/dspcode/dspmixer.s` does a 16.16 zero-order hold to 48 kHz; an earlier note
   claiming a FIR was wrong; read in libogc2's copy, libogc v3's copy differs and is
   **[unverified]**), 48000 in Linear/Cubic (1:1). Volume 255/255 (`aesnd_set_volume`).
@@ -203,11 +204,25 @@ without harm; the menu makes them exclusive. Not settings but state that matters
   CPU time and latency, not fidelity.
 - `hold_in_hw = 1`.
 
-### 4.3 The `iDisStereo` trap
-`AESND_SetVoiceFormat(voice, iDisStereo ? VOICE_MONO16 : VOICE_STEREO16)` with interleaved
-stereo bytes would play at half speed, an octave down, L/R alternating. A real mono option
-must downmix in the feed (or `do_samples_finish`) and keep the voice stereo. Delete or wire.
-**[open: the line is still there, `dfsound/cube.c` ~line 167; nothing sets `iDisStereo`.]**
+### 4.3 Mono output (`iDisStereo`, setting `SoundOutput`)
+Until 2026-12-13 `AESND_SetVoiceFormat(voice, iDisStereo ? VOICE_MONO16 : VOICE_STEREO16)`
+read a flag nothing set while the feed always wrote interleaved stereo bytes: had anything set
+it, the DSP would have read each stereo frame as two mono ones (half speed, an octave down, L/R
+alternating). Now `SetupSound` (out.c) latches `SoundOutput` into `iDisStereo` before the
+driver opens, and both drivers downmix in their feed with one function
+(`dfsound/downmix.h`, M = (L + R) >> 1: no clipping possible), after resample.c, so the
+converter and the rate control see the same stereo stream in both modes:
+- sdl.c: the device stays stereo; each ring frame is (M, M).
+- cube.c: the voice is `VOICE_MONO16` and the ring holds one sample per frame. A buffer keeps
+  its 1152 frames (2304 bytes, two whole DSP chunks), so queue depth, throttle and the rate
+  control's target are unchanged in milliseconds; only the byte counts use `frame_bytes`.
+- AESND's own two-chunk stream buffer (2 x 1152 bytes) holds 576 mono frames per chunk against 288 stereo, so the
+  DSP path's mono plays 576 frames (12 ms) later than its stereo; the CPU path's is not delayed.
+Proof (2026-12-13, Spyro speech input, `wsx.sh run --fast`, so `SoundRateControl=0 SoundTempo=0`):
+`wsx.sh audio STEREO MONO --mono [--tol 1]` (wav_compare.py `--mono`, tested by tests/wav_compare_mono_test.py).
+CPU driver: 7,072,757 frames (147.3 s) all L == R == (L + R) >> 1 of the stereo run, delay 0. DSP driver (LLE):
+6,660,085 frames, delay 576, L == R on all, 0.47% off by 1 (the DSP's volume scaling rounds one mono sample, not
+two), none by more. Same 48000 Hz, no drift over the run: no half speed.
 
 ## 5. Keeping the output fed: what was tried, what was measured
 
@@ -539,7 +554,7 @@ surround work in section 8.
 
 Each row below is scoped and has a real entry point; none is coded yet. **[open: all six,
 checked 2026-12-06: the `iVolume` multiply is still commented out (`dfsound/dfspu.c` ~line
-1064), nothing sets `aesndAttenuation` or `iDisStereo` (`dfsound/cube.c` ~lines 42-43), and
+1064), nothing set `aesndAttenuation` or `iDisStereo` (the latter is the mono latch since 2026-12-13) (`dfsound/cube.c` ~lines 42-43), and
 no source file calls `CONF_GetSoundMode()`.]** "Effort" is sized against the `SoundReverb`
 change (the template) as the baseline unit.
 
@@ -547,7 +562,7 @@ change (the template) as the baseline unit.
 |---|---|---|---|
 | **SPU master volume** | `dfsound/dfspu.c` `do_samples_finish`, the *already-written but commented-out* `vol_l/vol_r *= spu_config.iVolume >> 10` multiply | uncomment it, wire `spu_config.iVolume` from a new setting (guard 0 -> silence vs "off" being a real choice), pick step values (e.g. 100/75/50/25 %) | small; this is the more "correct" single volume knob since it sits before the CPU/DSP driver split and affects both paths identically -- prefer this over a DSP-only knob below unless the two are deliberately meant to stack |
 | **DSP output volume** | `dfsound/cube.c` `aesnd_set_volume()`, reads the already-declared but never-set `aesndAttenuation` | wire a setting to it; `AESND_SetVoiceVolume` takes it directly | small, but DSP-path only -- the SDL path has no equivalent per-output volume at all, so this alone gives asymmetric behaviour between the two `SoundDriver` choices; note this in the setting's description if implemented instead of (or alongside) SPU master volume above |
-| **Mono output** | `dfsound/cube.c`'s existing `iDisStereo` flag, or better, a new downmix in `do_samples_finish`/the feed | **do not just flip `iDisStereo`** -- with the driver still fed interleaved stereo bytes and the voice format set to mono, AESND reads two frames as one: half speed, an octave down, L/R alternating (no code comment at the flag warns of this; section 4.3 does). A real mono option downmixes `(L+R)/2` before the driver, in one shared place so both `SoundDriver` paths agree, and deletes or leaves `iDisStereo` untouched | medium; this project has twice shipped an interleave bug that sounded like this exact failure mode (case studies 7 and 9) -- budget for careful audio-dump verification, not just a build that compiles |
+| **Mono output** (done 2026-12-13: setting `SoundOutput`, section 4.3) | `dfsound/cube.c`'s existing `iDisStereo` flag, or better, a new downmix in `do_samples_finish`/the feed | **do not just flip `iDisStereo`** -- with the driver still fed interleaved stereo bytes and the voice format set to mono, AESND reads two frames as one: half speed, an octave down, L/R alternating (no code comment at the flag warns of this; section 4.3 does). A real mono option downmixes `(L+R)/2` before the driver, in one shared place so both `SoundDriver` paths agree. As done: `dfsound/downmix.h` downmixes in both drivers' feed, and `iDisStereo` stays as the mono latch (`out.c` `SetupSound` sets it from `SoundOutput` before the driver opens; `cube.c` then sets the voice to `VOICE_MONO16` and feeds one sample per frame) | medium; this project has twice shipped an interleave bug that sounded like this exact failure mode (case studies 7 and 9) -- budget for careful audio-dump verification, not just a build that compiles |
 | **Channel swap** | same entry point as mono downmix | exchange L/R per frame; trivial once the downmix's shared entry point exists | small, but low value on its own -- bundle with the mono work above rather than as a separate change |
 | **Honour the Wii's Mono/Stereo/Surround system setting** | `SetupSound()` or driver init, reading `CONF_GetSoundMode()` (never called today) | a policy layer that auto-selects the mono downmix (above) or the DPL2 surround setting (section 8) from the console's own setting instead of a WiiStation-specific one | small once its two targets exist; not useful before them |
 | **Finer reverb routing** | same `spu_config.iUseReverb` gate in `do_samples`, once the plain on/off row above has shipped and proven useful | a 3/4-way row (Off / XA+CDDA only / Voices only / Both) instead of one bit, using the `CTRL_CDREVERB` bit already read in `xa.c` `MixCD` and the per-voice reverb-enable bits already read in `mix_chan_rvb` | small follow-up; only worth it if plain on/off turns out too coarse for whatever the reverb toggle is being used to test |
