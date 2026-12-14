@@ -211,6 +211,9 @@ last column holds the result; keep the chain so that result can be reproduced.
 | `format_cost_rayman_pbp` | 3 | Rayman CUE (51 tracks) vs CHD vs PBP (PSXPackager level 5, built from source) on the bench Wii (speed preset): the cost of reading each f... | Docs/testing/TEST_REGIMEN.md |
 | `format_study` | 6 | format study (2026-10-21): the same game in two formats, guest compared with vsig_cmp.py | Docs/testing/TEST_REGIMEN.md |
 | `gp_util` | 5 | GP-bound or not, per game, on devwii with a pmc build (`gputil:`): Spyro, FF7 opening and field, CTR Tiger Temple, Crash 3, MediEvil's FMV. | probes.md, PROBE_COST.md |
+| `fifo_r1` | 10 | GxFifo A/B for issue #55 on devwii with a pmc build: Spyro, FF7, CTR Tiger Temple, Crash 3, MediEvil, each at 64 and 256 KiB (round 1: 64 then 256). | PROBE_COST.md |
+| `fifo_r2` | 10 | GxFifo A/B for issue #55 on devwii with a pmc build: Spyro, FF7, CTR Tiger Temple, Crash 3, MediEvil, each at 64 and 256 KiB (round 2: 256 then 64). | PROBE_COST.md |
+| `fifo_final` | 5 | GxFifo default check for issue #55 on devwii with a pmc build: the gp_util games with no GxFifo= (the 256 KiB default); fifostall, MEM1 flat after each close. | PROBE_COST.md |
 | `gpu_fill` | 2 | GP0 02 fill placement (`tests/gpu_fill`: build, run and check with `tests/gpu_fill/run.sh`); needs `XFB_RAM=1` under Dolphin. | SETUP.md, tests/gpu_fill/run.sh |
 | `gun_reticle` | 4 | The light gun reticle and the Wii Remote LEDs (Docs/testing/GUN_MOUSE_TESTING.md). Needs a profile | Docs/plans/GAMES_TO_GET.md, Docs/testing/GUN_MOUSE_TESTING.md |
 | `gx_aa_ab` | 2 | 240p without and with GxColor=2 (AA), the same intro moment: xfb_01/02 base, xfb_03/04 AA. | Docs/guide/GX_QUALITY.md, scripts/autoinput/gx_ctr_aa4.txt |

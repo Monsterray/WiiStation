@@ -253,7 +253,10 @@ void hprof_flush(int game);
  * (not libogc 3's GX_SetGPMetric, whose words are wrong), CP 0x04 clears them, and each is read as
  * two 16-bit halves with the high half re-read. About 12 CP reads of 54 ns each per vblank (under
  * 1 us), plus one DrawDone at each game's start. Dolphin's counters read 0: util=n/a there. Never add
- * GX_ReadClksPerVtx or CP 0x60-0x64 here (suspected of freezing LRWii). */
+ * GX_ReadClksPerVtx or CP 0x60-0x64 here (suspected of freezing LRWii).
+ * The same gate times the FIFO-full stalls ("fifostall:", issue #55): a wrapper around libogc's CP
+ * interrupt handler stamps the overflow (libogc suspends the GX thread) and the underflow that resumes
+ * it. Two time base reads and two CP status reads per CP interrupt; nothing on the drawing path. */
 #ifndef PERF_PROF_GPUTIL
 #define PERF_PROF_GPUTIL 0
 #endif
@@ -749,6 +752,13 @@ typedef struct {
 	uint64_t gpc[4];
 	uint32_t gpc_last[4];
 	uint32_t gpc_ovf0;            /* GX_GetOverflowCount() at the game's start */
+	/* FIFO-full stalls (PERF_PROF_GPUTIL, "fifostall:"): the CP interrupt's overflow (libogc suspends the
+	 * GX thread) to its underflow (resumed), time base ticks, written in the interrupt (perf_fifo_cp_irq) */
+	uint64_t fifo_stall_ticks;    /* total */
+	uint64_t fifo_stall_max;      /* the longest one */
+	uint64_t fifo_stall_t0;       /* the open one's start */
+	uint32_t fifo_stall_n;        /* stalls that ended */
+	uint32_t fifo_stall_open;     /* 1 between an overflow and its underflow */
 	uint32_t out_dry;            /* output frames the driver had no data for (SDL: zero-filled; AESND: silence) */
 	uint32_t out_drop;            /* feed() calls that found the driver full and dropped the rest */
 	uint32_t out_dry_runs;        /* separate stretches of silence (AESND driver): each one is a click or a gap */
