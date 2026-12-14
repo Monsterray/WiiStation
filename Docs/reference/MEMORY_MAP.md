@@ -139,7 +139,7 @@ out:
 | HID controller buffer | 0.13 MB | |
 | SPU buffer | 0.50 MB | |
 | PSX BIOS image | 0.50 MB | read-mostly, cold under the default HLE |
-| libogc arena | 1.84 MB | kept below the heap for libogc's own Arena2 allocations; 0 KB used on the Wii with networking |
+| libogc arena | 1.84 MB | kept below the heap for libogc's own Arena2 allocations; 0 KB used on the Wii with networking. Its top holds the Wii Remotes' six command queues (108 KB, `src/wii/wpad_queue.c`, issue #40) |
 | **reserved total** | **3.2 MB** | |
 | general heap | **47.0 MB** | textures, disc buffers, the font's glyph heap, the old dynarec's code when `Core = 2` |
 | gap under the IPC buffer | 1.16 MB | between the heap's end and libogc's IPC buffer at 0x933E0000 (not IOS: see below) |

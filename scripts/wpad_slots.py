@@ -82,7 +82,7 @@ class GDB:
         return bytes.fromhex(reply)
 
 
-def native(path):   # an MSYS path (/c/devkitPro/...) for a Windows Python
+def native(path):   # an MSYS path (drive letter as its first folder) for a Windows Python
     m = re.match(r"^/([a-zA-Z])/(.*)", path)
     return f"{m[1]}:/{m[2]}" if m and os.name == "nt" else path
 
@@ -131,7 +131,7 @@ def main():
         state = struct.unpack(">I", raw[48:52])[0]
         leds = raw[52]
         btns = struct.unpack(">H", gdb.read(p + 412, 2))[0]
-        lines.append(f"slot {i}: unid {unid} cmdq.first {first:08x}{' (NO QUEUE)' if not first else ''} "
+        lines.append(f"slot {i}: unid {unid} cmdq.first {first:08x}{' (NO QUEUE)' if not first else ' (MEM2)' if first >> 28 == 9 else ''} "
                      f"state {state:06x} connected {int(bool(state & 0x10))} handshake {int(bool(state & 0x08))} "
                      f"leds {leds:02x} btns {btns:04x}")
     gdb.send("c", reply=False)

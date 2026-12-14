@@ -133,8 +133,9 @@ else
 WRAP_VIDEO :=
 endif
 # v3 only: WPAD_ControlLed needs the wiimote_t of a channel, which wpad_leds.c records from
-# wiiuse_set_leds calls (libwiiuse keeps its table static). wpad_queue.c builds the command
-# queues libogc 3.1's 64 KiB kernel heap has no room for (Wii Remote 4, Balance Board: issue #40).
+# wiiuse_set_leds calls (libwiiuse keeps its table static). wpad_queue.c puts all six command
+# queues in MEM2: libogc 3.1's 64 KiB kernel heap has room for three (Wii Remote 4, Balance
+# Board: issue #40). Twin of hbc-reborn's channel/channelapp/source/wpadqueue.c.
 ifeq ($(LIBOGC),3)
 WRAP_WPAD := ,-wrap,wiiuse_set_leds,-wrap,wiiuse_init_cmd_queue
 else

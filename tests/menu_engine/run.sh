@@ -349,11 +349,11 @@ t_lc_mask() {   # with src/wii/lc.c itself: lc_configure() and lc_report() (libo
 	"$d/t" "$d/lc_report.txt"
 }
 
-# A command queue for every Wii Remote slot on libogc 3.1 (src/wii/wpad_queue.c, issue #40): libogc's queue
-# function and lwp_queue are modelled in the test, its headers in tests/host/ogc_stub, memalign in memalign_stub.
+# A command queue for every Wii Remote slot on libogc 3.1.0 (src/wii/wpad_queue.c, issue #40): libogc's queue
+# function, lwp_queue and the MEM2 arena are modelled in the test (which includes the source), the headers
+# in tests/host/ogc_stub.
 t_wpad_queue() {
-	"$cc" $CF -I"$root/tests/host/ogc_stub" -I"$root/tests/host/memalign_stub" -o "$d/t" \
-		"$root/tests/wpad_queue_test.c" "$root/src/wii/wpad_queue.c" || nobuild
+	"$cc" $CF -I"$root/tests/host/ogc_stub" -o "$d/t" "$root/tests/wpad_queue_test.c" || nobuild
 	"$d/t"
 }
 
