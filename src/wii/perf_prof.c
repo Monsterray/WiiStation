@@ -141,6 +141,94 @@ static void perf_pmc_read(void)
 }
 #endif
 
+#if PERF_PROF_GPUTIL
+/* The GP counters (perf_prof.h, PERF_PROF_GPUTIL). The words go out through the write-gather pipe
+ * as libogc's GX_InitXfRasMetric sends its own: BP 0x2402C064 = counter 0 rasterizer field 4 (idle,
+ * waiting for triangles), counter 1 field 3 (held up by TEV or texture); XF 0x1006 = 0x0C000 =
+ * counter 2 XF field 16 (busy), counter 3 XF field 1 (GP clocks). wii-bench template/lib/wiiperf
+ * does the same. */
+#define GPUTIL_CP ((volatile u16 *)0xCC000000)
+
+/* CP counter i (registers 0x40 + 4i low half, +2 high half), the high half re-read until it holds:
+ * one high-then-low read tears a few times in 20000 (fact gx.gp-counters.width-devwii). */
+static u32 perf_gputil_cnt(unsigned i)
+{
+	volatile u16 *r = GPUTIL_CP + 0x20 + 2 * i;
+	u16 hi = r[1], lo, h2;
+	do {
+		h2 = hi;
+		lo = r[0];
+		hi = r[1];
+	} while (hi != h2);
+	return (u32)hi << 16 | lo;
+}
+
+/* Add what each counter moved since the last read. Every emulated vblank (perf_vblank_tick) and
+ * at report time; the unsigned subtraction is right across a wrap. */
+static void perf_gputil_read(void)
+{
+	int i;
+	for (i = 0; i < 4; i++) {
+		u32 now = perf_gputil_cnt(i);
+		g_perf.gpc[i] += (u32)(now - g_perf.gpc_last[i]);
+		g_perf.gpc_last[i] = now;
+	}
+}
+
+/* Select the counters and clear them, at each game's start (perf_reset, main thread, no GX_Begin
+ * open). The words are in the FIFO behind whatever the menu drew: the DrawDone makes the GP take
+ * them before the clear, so no count of an older selection is left in the totals. */
+static void perf_gputil_start(void)
+{
+	volatile u8 *wg8 = (volatile u8 *)0xCC008000;
+	volatile u32 *wg32 = (volatile u32 *)0xCC008000;
+	*wg8 = 0x61; *wg32 = 0x2402C064;                    /* BP 0x24: rasterizer fields 4 and 3 */
+	*wg8 = 0x10; *wg32 = 0x1006; *wg32 = 0x0C000;       /* XF 0x1006: XF fields 16 and 1 */
+	GX_Flush();
+	GX_DrawDone();
+	GPUTIL_CP[2] = 4;                                   /* CP 0x04: clear the counters */
+	GPUTIL_CP[2] = 0;
+	memset(g_perf.gpc_last, 0, sizeof g_perf.gpc_last);
+	perf_gputil_read();                                 /* the start: what the clear left */
+	memset(g_perf.gpc, 0, sizeof g_perf.gpc);
+	g_perf.gpc_ovf0 = GX_GetOverflowCount();
+}
+
+/* "gputil:" -- per mille of the GP clocks: util (busy = not waiting for triangles), held (the
+ * rasterizer held up by TEV or texture: texture-bound), xf (the XF busy); wait = the CPU's
+ * GX_DrawDone waits (OpenGX's, the present's lifecycle drain, the EFB captures) per mille of
+ * the wall; ovf = times the FIFO filled and libogc suspended the drawing thread. The verdict is
+ * advisory, from the recipe's midpoints (util 0.95, wait 0.5, util 0.5), untested on real games:
+ * gp (GP-bound: saturated and the CPU waits for it), gp-sat (saturated, the CPU does not wait),
+ * cpu (the GP waits for the CPU), mid (between). Dolphin's counters read 0: util=n/a. */
+static void perf_gputil_report(FILE *f, unsigned long long wall_us)
+{
+	unsigned long long clks, wait_us;
+	unsigned wait_pm;
+	perf_gputil_read();
+	clks = g_perf.gpc[3];
+	wait_us = g_perf.gx_drawdone_us + ticks_to_microsecs(g_perf.gx_efb_dd_ticks);
+	wait_pm = wall_us ? (unsigned)(wait_us * 1000 / wall_us) : 0;
+	if (!clks) {
+		fprintf(f, "gputil: util=n/a clks=0 wait_us=%llu wait_pm=%u ovf=%lu verdict=n/a\n",
+			wait_us, wait_pm, (unsigned long)(GX_GetOverflowCount() - g_perf.gpc_ovf0));
+		return;
+	}
+	{
+		unsigned long long idle = g_perf.gpc[0] < clks ? g_perf.gpc[0] : clks;
+		unsigned util_pm = (unsigned)(1000 - idle * 1000 / clks);
+		unsigned held_pm = (unsigned)(g_perf.gpc[1] * 1000 / clks);
+		unsigned xf_pm = (unsigned)(g_perf.gpc[2] * 1000 / clks);
+		const char *v = util_pm >= 950 ? (wait_pm > 500 ? "gp" : "gp-sat") : util_pm < 500 ? "cpu" : "mid";
+		fprintf(f, "gputil: util_pm=%u held_pm=%u xf_pm=%u wait_pm=%u wait_us=%llu clks=%llu idle=%llu held=%llu"
+			" xfbusy=%llu ovf=%lu verdict=%s\n",
+			util_pm, held_pm, xf_pm, wait_pm, wait_us, clks, (unsigned long long)g_perf.gpc[0],
+			(unsigned long long)g_perf.gpc[1], (unsigned long long)g_perf.gpc[2],
+			(unsigned long)(GX_GetOverflowCount() - g_perf.gpc_ovf0), v);
+	}
+}
+#endif
+
 unsigned long long g_netwait_old_us, g_netwait_new_us;
 unsigned long g_netwait_old_wakes, g_netwait_new_wakes;
 
@@ -157,10 +245,10 @@ static void perf_log_header(void)
 		fprintf(f, "# run started %s, build %s %s\n", when, __DATE__, __TIME__);
 		/* what the build is, for scripts/benchdb.py: the version and the probe gates
 		 * (scripts/build.sh presets; what each costs: Docs/testing/PROBE_COST.md) */
-		fprintf(f, "# version %s probes trace=%d gpu=%d cpu=%d vsig=%d gpusplit=%d gte=%d spu=%d pmc=%d hprof=%d texcheck=%d ach=%d play=%d gate=%d cov=%d\n",
+		fprintf(f, "# version %s probes trace=%d gpu=%d cpu=%d vsig=%d gpusplit=%d gte=%d spu=%d pmc=%d hprof=%d texcheck=%d ach=%d play=%d gate=%d cov=%d gputil=%d\n",
 			WIISTATION_VERSION, PERF_PROF_TRACE, PERF_PROF_GPU, PERF_PROF_CPU, PERF_PROF_VSIG,
 			PERF_PROF_GPUSPLIT, PERF_PROF_GTE, PERF_PROF_SPU, PERF_PROF_PMC, PERF_PROF_HPROF,
-			PERF_PROF_TEXCHECK, PERF_PROF_ACHIEVEMENTS, PERF_PLAY, PERF_PROF_GATE, PERF_PROF_COV);
+			PERF_PROF_TEXCHECK, PERF_PROF_ACHIEVEMENTS, PERF_PLAY, PERF_PROF_GATE, PERF_PROF_COV, PERF_PROF_GPUTIL);
 		fclose(f);
 	}
 }
@@ -196,6 +284,9 @@ void perf_reset(void)
 	vtl_restart();   /* the counters it takes differences of just went back to zero */
 #if PERF_PROF_PMC
 	perf_pmc_start();
+#endif
+#if PERF_PROF_GPUTIL
+	perf_gputil_start();
 #endif
 #if PERF_PROF_HPROF
 	hprof_start();
@@ -1385,6 +1476,9 @@ void perf_vblank_tick(void)
 	extern unsigned autoinput_crash_vbl;
 	vtl_tick();
 	rw_cells_tick();
+#if PERF_PROF_GPUTIL
+	perf_gputil_read();   /* well inside the counters' 17.7 s wrap */
+#endif
 	/* "crashtest <vblank>": a DSI on purpose, the way the 2026-09-29 Lightrec crash stored
 	 * through r31 = 0, to prove the crash path (vm dsihandler -> HBC agent -> report) on the Wii. */
 	/* Crash breadcrumb: one line a second, written and closed at once, so the last line
@@ -2497,6 +2591,9 @@ void perf_report(void)
 			(unsigned)PMC_MMCR0, (unsigned)PMC_MMCR1,
 			(unsigned long long)g_perf.pmc[0], (unsigned long long)g_perf.pmc[1],
 			(unsigned long long)g_perf.pmc[2], (unsigned long long)g_perf.pmc[3]);
+		#endif
+		#if PERF_PROF_GPUTIL
+		perf_gputil_report(f, ticks_to_microsecs(gettime() - g_perf.wall_start_ticks));
 		#endif
 		lc_report(f);
 		fprintf(f, "menu: frames=%lu menu_us=%llu draw_us=%llu strings=%lu glyphs=%lu texloads=%lu\n",

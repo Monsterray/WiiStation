@@ -1,0 +1,21 @@
+CHAIN
+# GP-bound or not, per game (try/gp-util, 2026-12-13): a pmc build's "gputil:" line (util_pm, wait_pm, verdict) on a
+# CPU-heavy 3D game (Spyro, FF7's field), the fill/texture-heavy ones (CTR Tiger Temple, Crash 3) and an FMV (MediEvil).
+# Hardware only (Dolphin's GP counters read 0: util=n/a); devwii, never lrwii (the CP counter freeze suspicion is about
+# other registers, but this is the first game run of the probe). Read: scripts/wsx.sh table NAME --detail pmc.
+#   python scripts/wii_run.py NAME scripts/chains/gp_util.txt --dol build/WiiSXRX_pmc.dol --wii devwii
+3600 sd:/wiistation/spyro_tornado_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+7200 sd:/wiistation/final_fantasy_vii_1_play.txt PadAutoAssign=1 ControllerType=0
+sd:/wiistation/isos/Final Fantasy VII/Final Fantasy VII 1
+Final Fantasy VII [U] [Disc 1] [SCUS-94163].cue
+14760 sd:/wiistation/tiger_temple_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
+sd:/wiistation/isos/Crash Team Racing
+Crash Team Racing [U] [SCUS-94426].cue
+3600 sd:/wiistation/crash3_long_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
+sd:/wiistation/isos/Crash Bandicoot 3 - Warped
+Crash Bandicoot 3 - Warped [U] [SCUS-94244].cue
+2400
+sd:/wiistation/isos/Medievil
+Medievil [U] [SCUS-94227].cue

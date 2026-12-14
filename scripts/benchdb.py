@@ -39,7 +39,7 @@ import tools  # noqa: E402
 REPO = chain_table.REPO
 DB = os.environ.get('WSX_BENCHDB') or tools.baselines('bench.sqlite')
 COLS = chain_table.COLS
-GATES = ('trace', 'gpu', 'cpu', 'vsig', 'gpusplit', 'gte', 'spu', 'pmc', 'hprof', 'texcheck', 'ach', 'play')
+GATES = ('trace', 'gpu', 'cpu', 'vsig', 'gpusplit', 'gte', 'spu', 'pmc', 'hprof', 'texcheck', 'ach', 'play', 'gate', 'cov', 'gputil')
 
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS runs (

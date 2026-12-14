@@ -33,7 +33,7 @@ overhead + 2 points is printed "OVER THE REFERENCE"), until two or three measure
 `probe_cost.py symbols [ELF]` (the smoke test `release_no_probes`, and every `report`):
 
 - no symbol of the probe rules in the ELF (`powerpc-eabi-nm`): `g_perf*` (every counter is a field of that one struct,
-  so its symbol stands for all of them), `perf_*` but `perf_datetime`, `hprof_*`, `pmc_*`, `vsig_*`, `cov_*`,
+  so its symbol stands for all of them), `perf_*` but `perf_datetime`, `hprof_*`, `pmc_*`, `gputil_*`, `vsig_*`, `cov_*`,
   `ptrace_*`, `__sanitizer_cov_*`, the play-log functions;
 - none of the probe strings in the DOL: `# version %s probes`, `--- perf`, `gameclose:`, `smbmnt`, `hprof %u %u`.
 
@@ -74,6 +74,11 @@ What each probe group costs (the difference of two presets that differ only in i
 | GPU, GTE and SPU splits (`deep`) | deep vs light | +14.5 | +3.1% | +5.1% | +1.1 |
 | Broadway performance counters (`PERF_PROF_PMC`) | pmc vs speed | +1.0 | +0.3% | +0.3% | 0.0 |
 | GATE record (full per-vblank signature, `gate`) | gate vs light | +518.0 | +112.0% | +180.5% | +45.9 |
+
+The GP utilisation probe (`PERF_PROF_GPUTIL`, `gputil:`, in pmc and deep since 2026-12-13) costs nothing measurable:
+run `gpc1213` (devwii, 2026-12-13, `.runs/gpc1213/table.txt`), pmc with it 311.0 s flat out (+8.4%, 0 s spread) against
+a release re-run of 287.0 s, the same as pmc before it (311.0 s, +8.4%); load 32.9% against 33.0%. Per game 106 / 86 /
+118 s (before 106 / 86 / 119).
 
 So: speed and pmc are the only presets near release (+8%); vsig is most of every other preset's cost; gate runs at
 about 0.3x of release and is not for speed numbers of any kind (its load is 99.8%: it never waits).

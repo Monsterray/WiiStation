@@ -240,6 +240,17 @@ void hprof_flush(int game);
 #ifndef PERF_PROF_PMC
 #define PERF_PROF_PMC 0
 #endif
+/* PERF_PROF_GPUTIL (presets pmc and deep): is the game GP-bound? The GP's utilisation, 1 - the
+ * rasterizer's idle clocks / the GP's clocks, from its own counters, beside the share of the wall
+ * the CPU waits in GX_DrawDone ("gputil:" in perf.log). The recipe is the wii-bench fact
+ * gx.gp-metrics.gp-bound-recipe-devwii: BP 0x2402C064 and XF 0x1006 = 0x0C000 select the counters
+ * (not libogc 3's GX_SetGPMetric, whose words are wrong), CP 0x04 clears them, and each is read as
+ * two 16-bit halves with the high half re-read. About 12 CP reads of 54 ns each per vblank (under
+ * 1 us), plus one DrawDone at each game's start. Dolphin's counters read 0: util=n/a there. Never add
+ * GX_ReadClksPerVtx or CP 0x60-0x64 here (suspected of freezing LRWii). */
+#ifndef PERF_PROF_GPUTIL
+#define PERF_PROF_GPUTIL 0
+#endif
 /* PMC1 = processor cycles (select 1), PMC2 = instructions completed (select 2).
  * MMCR0: PMC1SELECT is bits 19..25, PMC2SELECT bits 26..31, counting from the MSB. */
 #ifndef PMC_MMCR0
@@ -726,7 +737,13 @@ typedef struct {
 	 * summed here; one read at the end would be the total modulo 2^32. */
 	uint64_t pmc[4];
 	uint32_t pmc_last[4];
-	uint32_t out_dry;             /* output frames the driver had no data for (SDL: zero-filled; AESND: silence) */
+	/* The GP's own counters (PERF_PROF_GPUTIL): CP counters 0-3 = rasterizer idle clocks, rasterizer
+	 * held-up clocks, XF busy clocks, GP clocks. 32 bits, wrapping every 17.7 s at 243 MHz: read at
+	 * every emulated vblank and the deltas summed here. */
+	uint64_t gpc[4];
+	uint32_t gpc_last[4];
+	uint32_t gpc_ovf0;            /* GX_GetOverflowCount() at the game's start */
+	uint32_t out_dry;            /* output frames the driver had no data for (SDL: zero-filled; AESND: silence) */
 	uint32_t out_drop;            /* feed() calls that found the driver full and dropped the rest */
 	uint32_t out_dry_runs;        /* separate stretches of silence (AESND driver): each one is a click or a gap */
 	uint32_t out_dry_run_max;     /* the longest stretch, output frames */

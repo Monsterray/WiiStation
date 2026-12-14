@@ -196,6 +196,47 @@ it because a Dolphin run's cycle count is not the Wii's.) The fix Wii64 uses
 64-bit totals (`g_perf.pmc[]`, `pmc_last[]`). Checked under Dolphin: 7.6 billion cycles in
 one 10 s game, 728.6 per microsecond. Build it with `PROBES=pmc`.
 
+## GP-bound or not: `gputil:` (PERF_PROF_GPUTIL, presets pmc and deep)
+
+The GP's own counters, read the way the wii-bench fact `gx.gp-metrics.gp-bound-recipe-devwii` says
+(`python C:/projects/wii-bench/tools/hwfacts.py get gx.gp-metrics.gp-bound-recipe-devwii`):
+`perf_gputil_start()` (`src/wii/perf_prof.c`, at each game's `perf_reset`) writes BP 0x2402C064 and
+XF 0x1006 = 0x0C000 into the FIFO, drains it once (one DrawDone per game) and clears the counters
+(CP 0x04 = 4, then 0); `perf_gputil_read()` reads CP counters 0-3 at every emulated vblank, each as two
+16-bit halves with the high half re-read, and sums 32-bit deltas (the clock counter wraps every 17.7 s).
+Not libogc 3's `GX_SetGPMetric`/`GX_ReadGPMetric`/`GX_SetVCacheMetric` (wrong words, per the facts);
+never `GX_ReadClksPerVtx` or CP 0x60-0x64 (suspected of freezing LRWii).
+
+One line per perf block, cumulative from the game's start like the rest of the block:
+
+    gputil: util_pm=987 held_pm=412 xf_pm=150 wait_pm=12 wait_us=... clks=... idle=... held=... xfbusy=... ovf=0 verdict=gp-sat
+
+- `util_pm`: 1000 x (1 - rasterizer idle clocks / GP clocks). Below 500 the GP waits for the CPU.
+- `held_pm`: clocks the rasterizer was held up by TEV or texture, per mille of GP clocks: high = texture-bound.
+- `xf_pm`: the transform unit busy, per mille (does not order GP load, per the facts).
+- `wait_pm`: the CPU's GX_DrawDone waits (OpenGX's `gx_drawdone_us` plus the EFB captures' `efb_dd_us`)
+  per mille of the wall. WiiStation skips a present while the last one is in flight instead of waiting,
+  so a GP-saturated game can show little wait.
+- `ovf`: times the FIFO filled and libogc suspended the drawing thread (`GX_GetOverflowCount`).
+- `verdict` (advisory; the thresholds are the recipe's midpoints, untested on games): `gp` (util >= 950 and
+  wait > 500: GP-bound), `gp-sat` (util >= 950, the CPU does not wait), `cpu` (util < 500), `mid`.
+- Dolphin's counters read 0: `util=n/a clks=0 ... verdict=n/a`; `wsx.sh table NAME --detail pmc` shows n/a.
+
+First hardware run (devwii, 2026-12-13, `.runs/gputil_hw1`, chain `gp_util.txt`, pmc build, every game at 0.99-1.00x):
+the clock counter advanced 243.0 MHz against the wall in all five games (so the 17.7 s wrap is summed right), and
+every game is far from GP-bound at normal speed: util 10.3% Spyro, 2.2% FF7 (opening + field), 12.0% CTR Tiger
+Temple, 7.7% Crash 3, 4.5% MediEvil FMV; gpwait 0.1-3.0% of the wall (CTR's EFB captures the most); verdict `cpu`
+everywhere. xfbusy reads 15-83% whatever the load (the facts' cpu frame read 85% too): not a load measure. `ovf`
+was 837 (Spyro), 2959 (CTR), 773 (Crash 3), 0 (FF7, MediEvil): the 64 KiB FIFO (`GX_FIFO_MINSIZE`,
+GraphicsGX.cpp) fills in bursts even with the GP 88-98% idle, and each overflow suspends the emulator thread for a
+time nothing measures yet (issue #55). Flat out (FrameRate=3, `play_cost.txt`, `.runs/gpc1213_pmc_1` and `_2`, the
+two runs within 0.1 point): Spyro 26.9% at 2.33x, Crash Bash 24.3% at 2.86x, Micro Machines V3 20.5% at 2.08x, so
+even unthrottled the GP is three quarters idle and the CPU sets the speed. Cost: none measurable (PROBE_COST.md).
+
+`wsx.sh table NAME --detail pmc` has the columns `gputil`, `gpheld`, `xfbusy`, `gpwait` (percent) and `ovf#`;
+the chain `scripts/chains/gp_util.txt` runs one game of each kind on devwii. Cost: well under 1 us a vblank
+(about 12 CP reads of 54 ns); the pmc preset's measured cost is in Docs/testing/PROBE_COST.md.
+
 ## Probes added 2026-09-22 (perf.log lines)
 
 `gte:` (PERF_PROF_GTE), `gpusplit:`/`gpuprim:`/`gpudeep:`/`gpudraw:`/`gpuregs:`/`gpuflip:`/

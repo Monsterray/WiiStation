@@ -33,7 +33,8 @@ there when a probe gains one.
   tex   texture uploads: CLUT expansion, tiling, new/unaligned/invalidated counts
   cpu   slices, the HLE soft calls, nested entries, BIOS, GTE
   lc    the locked cache: which regions, DMA traffic, waiting
-  pmc   Broadway's counters (needs a PERF_PROF_PMC=1 build)
+  pmc   Broadway's counters (needs a PERF_PROF_PMC=1 build) and the GP's: gputil, gpheld, xfbusy,
+        gpwait in percent (PERF_PROF_GPUTIL; n/a in Dolphin)
 """
 import os
 import re
@@ -142,7 +143,7 @@ def row(b, vbl):
 COLS = ['load', 'speed', 'psx', 'gte', 'gpu', 'poly', 'hle', 'spu', 'mdec', 'cd']
 
 # (column, perf.log line, field, kind): kind '%' = microseconds shown as percent of wall,
-# '#' = a count, '/' = the first number of a "time/count" pair as percent of wall.
+# '#' = a count, '/' = the first number of a "time/count" pair as percent of wall, 'p' = per mille shown as percent.
 DETAIL = {
     'gpu': [('gpu', 'inside', 'hw_gpu_us', '%'), ('parse', 'gpusplit', 'parse_us', '%'),
             ('vram', 'gpusplit', 'vram_us', '%'), ('offscr', 'gpusplit', 'off_us', '%'),
@@ -164,8 +165,12 @@ DETAIL = {
     'lc':  [('mask#', 'lc', 'mask', '#'), ('stores#', 'lc', 'stores', '#'),
             ('storekb#', 'lc', 'store_kb', '#'), ('loads#', 'lc', 'loads', '#'),
             ('waitus#', 'lc', 'wait_us', '#'), ('sync#', 'lc', 'sync', '#')],
+    # gputil: the GP's utilisation, rasterizer held up (texture-bound), XF busy, all percent of GP clocks, and the CPU's
+    # GX_DrawDone wait in percent of wall (PERF_PROF_GPUTIL, pmc and deep; n/a in Dolphin, whose counters read 0)
     'pmc': [('pmc1#', 'pmc', 'pmc1', '#'), ('pmc2#', 'pmc', 'pmc2', '#'),
-            ('pmc3#', 'pmc', 'pmc3', '#'), ('pmc4#', 'pmc', 'pmc4', '#')],
+            ('pmc3#', 'pmc', 'pmc3', '#'), ('pmc4#', 'pmc', 'pmc4', '#'),
+            ('gputil', 'gputil', 'util_pm', 'p'), ('gpheld', 'gputil', 'held_pm', 'p'),
+            ('xfbusy', 'gputil', 'xf_pm', 'p'), ('gpwait', 'gputil', 'wait_pm', 'p'), ('ovf#', 'gputil', 'ovf', '#')],
     # screen re-uploads (UploadScreen) asked for, done, and each early return that skipped one
     # the CD image (cd:, cdriso.c), the SD card's own commands beneath it (sd:, the driver
     # wrapper in fileBrowser-libfat.c; times real only on a Wii), read-ahead and CHD.
@@ -205,7 +210,7 @@ def detail(b, group):
             v = v[int(i[:-1]) if i else 0]
         elif i and i != '0]':
             v = 0
-        out[col] = 100.0 * v / wall if kind in '%/' else v // 2 if kind == 'k' else v
+        out[col] = 100.0 * v / wall if kind in '%/' else v // 2 if kind == 'k' else v / 10.0 if kind == 'p' else v
     return out
 
 

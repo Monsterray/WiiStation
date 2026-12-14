@@ -12,8 +12,8 @@ hand-written several times.
 | preset | what | use it for |
 |---|---|---|
 | `light` | counters, no primitive trace, no GX sample rings | ordinary runs (wsx.sh's default) |
-| `deep` | light + GPU split (`PERF_PROF_GPUSPLIT`), GTE, SPU split | ranking subsystems; what `--detail` reads |
-| `pmc` | light + Broadway's performance counters | hardware sessions (Dolphin counts cycles only) |
+| `deep` | light + GPU split (`PERF_PROF_GPUSPLIT`), GTE, SPU split, GP utilisation | ranking subsystems; what `--detail` reads |
+| `pmc` | light + Broadway's performance counters + the GP's (`gputil:`: GP-bound or not), no vsig | hardware sessions (Dolphin counts cycles only; GP counters read n/a) |
 | `hprof` | light + the sampling profiler (PMC1 overflow, 100 us) | where the CPU is, per function; not with `pmc` |
 | `min` | light without the per-slice CPU timing | cheapest |
 | `all` | everything, trace included | primitive-trace work |
@@ -232,7 +232,7 @@ and the verdict removes it, so `wait` never returns the verdict of an earlier ru
 | `wsx.sh table NAME --detail cpu` | slices, HLE soft calls, nested entries, BIOS, GTE |
 | `wsx.sh table NAME --detail lc` | locked-cache regions and DMA |
 | `wsx.sh table NAME --detail cd` | CD reads, the SD card's own commands (count, KB, size histogram, wait; times real on a Wii only), read-ahead hits, CHD misses |
-| `wsx.sh table NAME --detail pmc` | performance counters (a `pmc` build) |
+| `wsx.sh table NAME --detail pmc` | performance counters (a `pmc` build), and the GP's: `gputil` (GP busy, % of GP clocks), `gpheld` (held up by TEV/texture), `xfbusy`, `gpwait` (CPU in GX_DrawDone, % of wall), `ovf#`. GP-bound: gputil >= 95 and gpwait > 50; gputil < 50: CPU-bound (probes.md, `gputil:`). n/a in Dolphin |
 | `wsx.sh table NAME --detail upl` | screen re-uploads asked for and done, and which early return skipped the rest |
 | `wsx.sh compare A B [--detail G]` | two chains game by game: A, B, B - A |
 | `wsx.sh compare A [--detail G]` | one A/B chain: each on/off pair |
