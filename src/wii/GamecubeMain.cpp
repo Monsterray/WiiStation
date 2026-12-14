@@ -1304,9 +1304,10 @@ static int chainLoad(FILE *f)
 		chainN = 0;
 		return 0;
 	}
-	/* The log belongs to this chain from here. perf_reset() empties it again at the first
-	 * go() in a debug build, before anything is written; a release build never does. */
-	if (chainN && !PERF_PLAY) { FILE *p = fopen(WS_ROOT "perf.log", "w"); if (p) fclose(p); }
+	/* The log belongs to this chain from here. A debug build starts it with its header again
+	 * (perf_prof.c): the start-up's settings read already wrote it, so nothing later would, and
+	 * lab runs had no "# version" line (2026-12-13, Docs/testing/PROBE_COST.md). */
+	if (chainN && !PERF_PLAY) { FILE *p = fopen(WS_ROOT "perf.log", "w"); if (p) fclose(p); perf_log_restart(); }
 	return chainN;
 }
 
