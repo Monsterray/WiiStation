@@ -229,7 +229,9 @@ Temple, 7.7% Crash 3, 4.5% MediEvil FMV; gpwait 0.1-3.0% of the wall (CTR's EFB 
 everywhere. xfbusy reads 15-83% whatever the load (the facts' cpu frame read 85% too): not a load measure. `ovf`
 was 837 (Spyro), 2959 (CTR), 773 (Crash 3), 0 (FF7, MediEvil): the 64 KiB FIFO (`GX_FIFO_MINSIZE`,
 GraphicsGX.cpp) fills in bursts even with the GP 88-98% idle, and each overflow suspends the emulator thread for a
-time nothing measures yet.
+time nothing measures yet (issue #55). Flat out (FrameRate=3, `play_cost.txt`, `.runs/gpc1213_pmc_1` and `_2`, the
+two runs within 0.1 point): Spyro 26.9% at 2.33x, Crash Bash 24.3% at 2.86x, Micro Machines V3 20.5% at 2.08x, so
+even unthrottled the GP is three quarters idle and the CPU sets the speed. Cost: none measurable (PROBE_COST.md).
 
 `wsx.sh table NAME --detail pmc` has the columns `gputil`, `gpheld`, `xfbusy`, `gpwait` (percent) and `ovf#`;
 the chain `scripts/chains/gp_util.txt` runs one game of each kind on devwii. Cost: well under 1 us a vblank
