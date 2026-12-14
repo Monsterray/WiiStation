@@ -111,6 +111,11 @@ allocations. libogc 3.1.0 itself can spill: with `MALLOC_MEM2 = 1` a malloc past
 - rcheevos, curl, Mbed TLS, achievement badges: MEM2.
 - The XA ring (`XABuf`, 375 KB), the chain list (75 KB) and the overlay's EFB save buffer
   (1.4 MB, `OverlaySaveEfb`): MEM2, taken once.
+- The CD read-ahead ring (`cdriso.c` `pf_start`, `CdPrefetch` on): MEM2, taken at game load. For a
+  raw image (bin, iso, img, mdf, toc) it is 4 chunks of max(32 KB, `CdBuffer`): 131072 bytes at the
+  default 16 KB, 1048576 at 256 KB. Before 2026-12-13 (a .bin: 32 sectors plus the thread's stdio
+  buffer) it was 91648 and 337408 bytes. A bigger chunk makes a read-ahead miss wait behind the
+  thread's card read of a whole chunk.
 What stays in MEM1 is fixed: the state and code LUT (2.5 MB), the code buffer (2 MB), PS1 RAM,
 VRAM, the memory LUTs, `GXtexture`.
 

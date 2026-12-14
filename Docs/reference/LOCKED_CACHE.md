@@ -167,7 +167,8 @@ sync 2%; FF7 and MediEvil the same order. memset's: the HLE BIOS `FlushCache` (L
 block: the whole code table, 38% in MediEvil, 23% in Crash 3), the CD DMA's fill past a short
 sector, the SPU reverb buffer, OpenGX texture allocation, the EFB mirror's tables. The two library
 copies (libfat, newlib) are out of reach without replacing memcpy for everything; bit 8 covered
-WiiStation's own three.
+WiiStation's own three. (This is the profile before try/cd-copies; see the note under the
+verdict below for what that branch removed.)
 
 **Identity (Dolphin, same DOL, `debug light` build):** one boot per setting with FF7 intro,
 MediEvil FMV and Spyro to gameplay, `SoundRateControl=0 SoundTempo=0`; `vsig_cmp.py` the same
@@ -229,6 +230,12 @@ What it says (noise between repeats is 0.1-0.3 points, so a gain must be over 0.
   path copies each sector four or five times: libfat cache, `fread`, the read-ahead ring,
   `cdr.Transfer`, guest RAM) and skipping work (the tracking image write already skips
   unchanged words).
+- **Fewer copies, done (try/cd-copies, 2026-12-13):** the raw read-ahead now `read()`s 32 KiB
+  chunks into its MEM2 ring and hands each sector out in place, so the `fread` and `pf_take`
+  copies are gone (CPU copies per sector 5 -> 3). Bench Wii A/B (`cdc_*` runs, devwii): load
+  gain Spyro 0.8 points, MediEvil 0.5, FF7 and Crash 3 0; memcpy L1D misses 2.4-5.7x fewer;
+  `fread` and `pf_take` memcpy misses 0, libdvm cache misses 5-15x fewer (Spyro 820 -> 54,
+  `cdc_callers`). `cdrUpdateTransferBuf` and the DMA3 copy now lead.
 
 ## Adding a region
 
