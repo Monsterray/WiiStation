@@ -85,6 +85,12 @@ A tier builds each preset its tests name once, as its own DOL: `build/WiiSXRX_ti
 runner takes their md5 before and after each build, and a build that changed one is a FAIL. Manifest builds are debug
 builds (`build = "debug PRESET"`).
 
+A Wii test with a `cmd` and no `chain` (`probe_cost`, release tier) has no `build`: its command builds its own DOLs
+(`build/WiiSXRX_pc_release.dol` through `WS_RELEASE_NAME`, `build/WiiSXRX_pc_<preset>.dol` through `WS_DEBUG_NAME`),
+queues its own runs on Wii `{wii}` and writes `.runs/{run}/verdict.json`. Its `cost:` compare lines are the reported
+measurement (Docs/testing/PROBE_COST.md). `release_no_probes` (smoke, host) checks the last built release ELF for probe
+symbols and strings with the same rules.
+
 ## Judging fields beyond `expect`
 
 - `expect_a`: regexes for the first run of an `ab` pair (`lc_identity` checks side A really ran with `lc: mask=0`).

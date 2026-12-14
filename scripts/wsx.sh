@@ -325,13 +325,15 @@ build)
 	mkdir -p "$RUNS"
 	# LIBOGC=2 (environment): the old libogc2 build, outputs WiiSXRX_*_ogc2.dol (scripts/build.sh)
 	sfx=""; [ "${LIBOGC:-3}" = 2 ] && sfx="_ogc2"
-	log="$RUNS/build_${WS_DEBUG_NAME:-$mode}$sfx.log"
+	log="$RUNS/build_${WS_DEBUG_NAME:-${WS_RELEASE_NAME:-$mode}}$sfx.log"
 	case "$mode" in
 		# WS_DEBUG_NAME=NAME: build/WiiSXRX_NAME.dol from build/NAME/ (scripts/build.sh), WiiSXRX_debug.dol untouched
-		debug*)   dn=debug; [ "$probes" = play ] && dn=play; [ -n "${WS_DEBUG_NAME:-}" ] && dn=$WS_DEBUG_NAME
+		debug*)   [ -n "${WS_RELEASE_NAME:-}" ] && { echo "WS_RELEASE_NAME is for release builds"; exit 2; }
+		          dn=debug; [ "$probes" = play ] && dn=play; [ -n "${WS_DEBUG_NAME:-}" ] && dn=$WS_DEBUG_NAME
 		          out="$WS_BUILD_REL/WiiSXRX_$dn$sfx.dol"; env="LIBOGC=${LIBOGC:-3} PROBES='$probes' WS_DEBUG_NAME='${WS_DEBUG_NAME:-}'" ;;   # quoted: a custom list of -D flags has spaces
+		# WS_RELEASE_NAME=NAME: build/WiiSXRX_NAME.dol from build/NAME/, WiiSXRX_Release.dol untouched (scripts/probe_cost.py)
 		release*) [ -n "${WS_DEBUG_NAME:-}" ] && { echo "WS_DEBUG_NAME is for debug builds"; exit 2; }
-		          out="$WS_BUILD_REL/WiiSXRX_Release$sfx.dol"; env="LIBOGC=${LIBOGC:-3}" ;;
+		          out="$WS_BUILD_REL/WiiSXRX_${WS_RELEASE_NAME:-Release}$sfx.dol"; env="LIBOGC=${LIBOGC:-3} WS_RELEASE_NAME='${WS_RELEASE_NAME:-}'" ;;
 		*) echo "build debug|release"; exit 2 ;;
 	esac
 	# The menu's host tests (engine layout, page tables, explorer, covers) run before every build; a failure stops it.

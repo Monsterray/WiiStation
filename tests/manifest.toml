@@ -7,9 +7,12 @@
 #   area        the areas it belongs to ([area.*] below)
 #   tiers       "smoke", "area", "release"
 #   platform    "host" | "dolphin" | "devwii" | "lrwii", or a list (the test runs once on each)
-#   build       wsx.sh build arguments ("debug light", "debug gate"); the runner builds each once. Not for host.
+#   build       wsx.sh build arguments ("debug light", "debug gate"); the runner builds each once. Not for host, not for a
+#               Wii cmd test (it builds its own DOLs).
 #   cmd         host: the command (repo root, bash). dolphin with no chain: a command that makes run {run} (.runs/{run})
-#               from DOL {dol}; its exit code is a judgment (0 pass, 1 fail, 2 no results)
+#               from DOL {dol}; its exit code is a judgment (0 pass, 1 fail, 2 no results). devwii/lrwii with no chain: a
+#               command that builds and queues its own runs on Wii {wii} and writes .runs/{run}/verdict.json (cost: lines
+#               in its compare list are a judge = "report" measurement; scripts/probe_cost.py)
 #   chain       a chain file (scripts/chains/); the runner runs it: wsx.sh chain (Dolphin) or wii_run.py (a Wii)
 #   args        more wsx.sh chain / wii_run.py arguments
 #   ab          two settings strings: the chain runs twice on one DOL (Dolphin, in parallel), then abcmp.py compares
@@ -136,6 +139,28 @@ build = "debug light"
 cmd = "DOL={dol} bash tests/boot_smoke/run.sh {run}"
 note = "four games through the real BIOS show a picture, each with its own dump files (tests/boot_smoke/check.py)"
 timeout_s = 600
+
+[[test]]
+id = "release_no_probes"
+area = ["platform", "tools"]
+tiers = ["smoke", "release"]
+platform = "host"
+cmd = '. scripts/tools_env.sh && "$PYTHON" scripts/probe_cost.py symbols --debug build/WiiSXRX_debug.elf'
+note = "the release ELF has no probe symbol and its DOL no probe string (scripts/probe_cost.py), and the same rules find them in the debug ELF; the last built ELFs, no build"
+timeout_s = 120
+skips_allowed = ["^no release ELF", "^no debug ELF"]   # a fresh tree has built neither; the release tier allows no skip
+
+# ---- probe cost (Docs/testing/PROBE_COST.md) ----
+
+[[test]]
+id = "probe_cost"
+area = ["platform"]
+tiers = ["release"]
+platform = "devwii"
+cmd = '. scripts/tools_env.sh && "$PYTHON" scripts/probe_cost.py run {run} --wii {wii}'
+judge = "report"
+note = "release and the presets speed light all deep pmc gate, 2 rounds of play_cost.txt each (14 queue jobs): judged release has no probe (symbols, strings, version line) and speed no vsig; each preset's overhead against refs/probe_cost/devwii.json reported, not judged (spread unknown)"
+timeout_s = 36000
 
 # ---- area lc (Docs/testing/TEST_TIERS.md section 5) ----
 
