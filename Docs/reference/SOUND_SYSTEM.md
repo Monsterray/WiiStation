@@ -137,7 +137,7 @@ never a WiiStation state: it is what the mixer produces when every active source
 There is **no host-side volume** (`spu_config.iVolume` = 1024 and its multiply in
 `do_samples_finish` is commented out, `dfsound/dfspu.c` ~line 1064; `aesndAttenuation` has no
 setter, so `aesnd_set_volume` plays at full scale, 255/255; the menu control once labelled
-"Volume" toggled `Interpolation`). `iDisStereo` in `dfsound/cube.c` is dead and dangerous
+"Volume" toggled `Interpolation`). `iDisStereo` in `dfsound/cube.c` was dead and dangerous (since 2026-12-13 it is the mono latch, see 4.3)
 (section 4.3).
 
 ## 3. Settings (user wording in SETTINGS.md section 4)
@@ -162,7 +162,7 @@ The rows are in `OPTIONS[]` and the defaults in `loadSettings()`, both in
 
 The Sync row writes both keys (Off = both 0). Both mechanisms can coexist in the file
 without harm; the menu makes them exclusive. Not settings but state that matters:
-`iDisStereo` (dead, do not just flip it -- see 9.1), `aesndAttenuation` (dead).
+`iDisStereo` (now the mono latch set from `SoundOutput`, see 4.3), `aesndAttenuation` (dead).
 
 ## 4. Output drivers in detail
 
@@ -554,7 +554,7 @@ surround work in section 8.
 
 Each row below is scoped and has a real entry point; none is coded yet. **[open: all six,
 checked 2026-12-06: the `iVolume` multiply is still commented out (`dfsound/dfspu.c` ~line
-1064), nothing sets `aesndAttenuation` or `iDisStereo` (`dfsound/cube.c` ~lines 42-43), and
+1064), nothing set `aesndAttenuation` or `iDisStereo` (the latter is the mono latch since 2026-12-13) (`dfsound/cube.c` ~lines 42-43), and
 no source file calls `CONF_GetSoundMode()`.]** "Effort" is sized against the `SoundReverb`
 change (the template) as the baseline unit.
 
