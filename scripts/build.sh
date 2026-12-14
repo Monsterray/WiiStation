@@ -150,8 +150,8 @@ v_x=$(sed -n 's/.*<version>\(.*\)<\/version>.*/\1/p' release/sd/apps/WiiStation/
 #   PROBES=light  no primitive tracing, no GX sample rings -- keeps every counter
 #   PROBES=min    also drops the per-slice CPU timing
 #   PROBES=speed  light without the vsig RAM hash: bench speed/load numbers (speed +8%, light +61% vs release)
-#   PROBES=deep   light plus the GPU, GTE and SPU splits (chain_table.py --detail)
-#   PROBES=pmc    light plus Broadway's performance counters, no vsig (hardware sessions)
+#   PROBES=deep   light plus the GPU, GTE and SPU splits and the GP utilisation (chain_table.py --detail)
+#   PROBES=pmc    light plus Broadway's performance counters and the GP utilisation (gputil:), no vsig (hardware sessions)
 #   PROBES=hprof  light plus the sampling profiler, no vsig: its RAM hash is inlined into
 #                 psxRcntUpdate and was 36-40% of every profile (2026-10-21)
 #   PROBES="-DPERF_PROF_TRACE=0"   pass your own defines
@@ -170,7 +170,7 @@ case "${PROBES:-all}" in
 	min)   PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_CPU=0" ;;
 	# deep: every split used to rank the subsystems (Docs/plans/PERFORMANCE_PLAN.md Part A) -- the GPU, the GTE
 	# and the SPU split on top of light. What chain_table.py --detail reads. Costs +3% flat-out Wii time over light (PROBE_COST.md).
-	deep)  PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_GPUSPLIT=1 -DPERF_PROF_GTE=1 -DPERF_PROF_SPU=1" ;;
+	deep)  PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_GPUSPLIT=1 -DPERF_PROF_GTE=1 -DPERF_PROF_SPU=1 -DPERF_PROF_GPUTIL=1" ;;
 	# gate: light plus the full per-vblank signature (VSG5: every RAM word, all of VRAM, SPU mixer,
 	# output hash) for the A/B determinism gate (Docs/testing/TEST_METHOD.md). Slower than light.
 	gate)  PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_GATE=1" ;;
@@ -185,8 +185,8 @@ case "${PROBES:-all}" in
 	# that record equals the gate run's, vblank for vblank (abcmp.py --refcheck; Docs/testing/TEST_METHOD_DESIGN.md, "What PROVEN requires").
 	cov)   PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_GATE=1 -DPERF_PROF_COV=1 -fsanitize-coverage=trace-pc -fno-lto -g1"
 	       MAKE_EXTRA=("EXTRA_LIBS=-lzstd -llzma -lzlibstatic") ;;
-	# pmc: light plus Broadway's performance counters, for a hardware session.
-	pmc)   PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_VSIG=0 -DPERF_PROF_PMC=1" ;;
+	# pmc: light plus Broadway's performance counters and the GP's own (gputil: GP-bound or not), for a hardware session.
+	pmc)   PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_VSIG=0 -DPERF_PROF_PMC=1 -DPERF_PROF_GPUTIL=1" ;;
 	# hprof: light plus the sampling profiler (src/wii/hprof.c, hprof_NN.bin per game,
 	# scripts/hprof_view.py). Uses PMC1, so not with pmc.
 	hprof) PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_VSIG=0 -DPERF_PROF_HPROF=1" ;;
@@ -196,7 +196,7 @@ case "${PROBES:-all}" in
 	# changed texel, and texcheck: stale must equal hits/64 (MediEvil, 3600 vblanks: 7834 of
 	# 501390). The normal build reads stale=0 there and on bm_trace.txt in both GxMask modes
 	# (2026-10-21); the expected split follows upload_semi_flag(), so keep the two in step.
-	texcheck) PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_GPUSPLIT=1 -DPERF_PROF_GTE=1 -DPERF_PROF_SPU=1 -DPERF_PROF_TEXCHECK=1" ;;
+	texcheck) PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_GPUSPLIT=1 -DPERF_PROF_GTE=1 -DPERF_PROF_SPU=1 -DPERF_PROF_GPUTIL=1 -DPERF_PROF_TEXCHECK=1" ;;
 	# play: a debug build to play with on a real console (Docs/guide/DEBUG_PLAY.md). light without the
 	# per-vblank RAM hash (vsig), no on-screen debug text (the -U come after the Makefile's -D),
 	# and the logs in sd:/wiistation/debuglogs/, written by the heartbeat thread

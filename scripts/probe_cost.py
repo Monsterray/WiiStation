@@ -49,7 +49,7 @@ VBL_HZ = 59.94
 # Symbols only a PERF_PROF build defines (perf_prof.c, hprof.c, pmc, the vsig hash, the GX sample rings). The counters
 # are fields of one struct (g_perf), so its symbol stands for all of them; a probe added as a field is caught by g_perf,
 # one added as its own function by the name rules, and one that only formats a line by PROBE_STRINGS below.
-PROBE_SYMBOLS = re.compile(r'^(g_perf\w*|perf_(?!datetime$)\w+|hprof_\w+|pmc_\w+|vsig_\w+|cov_\w+|ptrace_\w+|ogx_prof_\w+'
+PROBE_SYMBOLS = re.compile(r'^(g_perf\w*|perf_(?!datetime$)\w+|hprof_\w+|pmc_\w+|gputil_\w+|vsig_\w+|cov_\w+|ptrace_\w+|ogx_prof_\w+'
                            r'|__sanitizer_cov_\w+|play_(?:vtl_put|drain|boot|session_\w+))$')
 # Strings only a PERF_PROF build has, each in every preset's DOL (the per-group ones, e.g. gpuprim: or vsig_%02d.bin,
 # are not in speed): perf.log's version line, its per-game block, the close and share-mount lines, the hprof input line.

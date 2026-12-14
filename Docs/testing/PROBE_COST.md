@@ -33,7 +33,7 @@ overhead + 2 points is printed "OVER THE REFERENCE"), until two or three measure
 `probe_cost.py symbols [ELF]` (the smoke test `release_no_probes`, and every `report`):
 
 - no symbol of the probe rules in the ELF (`powerpc-eabi-nm`): `g_perf*` (every counter is a field of that one struct,
-  so its symbol stands for all of them), `perf_*` but `perf_datetime`, `hprof_*`, `pmc_*`, `vsig_*`, `cov_*`,
+  so its symbol stands for all of them), `perf_*` but `perf_datetime`, `hprof_*`, `pmc_*`, `gputil_*`, `vsig_*`, `cov_*`,
   `ptrace_*`, `__sanitizer_cov_*`, the play-log functions;
 - none of the probe strings in the DOL: `# version %s probes`, `--- perf`, `gameclose:`, `smbmnt`, `hprof %u %u`.
 
