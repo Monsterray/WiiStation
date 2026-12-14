@@ -57,8 +57,10 @@ every perf.log writer goes through them, the plain file in other builds) fill a 
 that the heartbeat thread appends every 2 s. A play run in Dolphin brings the folder back as
 `.runs/NAME/debuglogs/`; `chain_table.py` reads its play.log and `scripts/play_logs.py FOLDER`
 gives one block per session. Not in it: ptrace, vramio, atrace, padtrace, tty, the vblank-6000
-VRAM dump. Cost (play_cost.txt, frame limit off, Wii time): +1.7% Spyro, +1.9% Crash Bash, +6.7%
-MMV3 (FMV) against release; the `light` build +12/+14/+16%. A run of one build repeats to the
+VRAM dump. Cost in Dolphin (play_cost.txt, frame limit off, emulated Wii time, 2026-10-19): +1.7% Spyro,
++1.9% Crash Bash, +6.7% MMV3 (FMV) against release; the `light` build +12/+14/+16%. On the bench Wii the probes cost
+far more than Dolphin shows (2026-12-13, Docs/testing/PROBE_COST.md): speed +8%, light +61%, all +71%, gate +242%
+flat out against release; vsig alone +21 load points. A run of one build repeats to the
 second, so 1 s steps over 14400 vblanks resolve it.
 
 ## 240p, the XFB, and the pad protocol (perf.log lines, 2026-09-23)

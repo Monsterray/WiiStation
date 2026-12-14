@@ -47,7 +47,9 @@ class Manifest(unittest.TestCase):
 
     def test_seeded_tiers(self):
         _, tests = tt.load()
-        self.assertEqual({t["id"] for t in tt.select(tests, "smoke")}, {"host", "smoke_chain", "boot_smoke"})
+        self.assertEqual({t["id"] for t in tt.select(tests, "smoke")}, {"host", "release_no_probes", "smoke_chain", "boot_smoke"})
+        cost = next(t for t in tests if t["id"] == "probe_cost")
+        self.assertEqual((cost["platform"], cost["judge"], cost["tiers"], cost.get("build")), ("devwii", "report", ["release"], None))
         lc = {t["id"] for t in tt.select(tests, "area", "lc")}
         self.assertEqual(lc, {"lc_identity", "lc_selftest_hw@devwii", "lc_selftest_hw@lrwii", "lc_frames_hw", "lc_mask"})
         smb = {t["id"]: t for t in tt.select(tests, "area", "smb")}
@@ -66,7 +68,10 @@ class Manifest(unittest.TestCase):
     def test_tier_builds_never_touch_the_standard_dols(self):
         _, tests = tt.load()
         for t in tests:
-            if t["platform"] != "host":
+            if t["platform"] in ("devwii", "lrwii") and t.get("cmd"):   # builds its own DOLs: pc_release, pc_<preset>
+                self.assertNotIn("build", t, t["id"])
+                self.assertIn("probe_cost.py", t["cmd"], t["id"])
+            elif t["platform"] != "host":
                 self.assertEqual(t["build"].split()[0], "debug", t["id"])
                 self.assertNotIn(tt.dol_name(t["build"]), ("debug", "play", "release"))
         self.assertEqual(tt.dol_name("debug gate"), "tier_gate")
@@ -91,6 +96,13 @@ class Manifest(unittest.TestCase):
         self.assertIn("c: same_dumps", text)
         self.assertIn("d: expect_a is for the first run of an ab pair", text)
         self.assertEqual(tt.problems(areas, [dict(wii, id="ok", chain="lc_frames.txt", same_dumps=[1, 2])]), [])
+        # a Wii cmd test (probe_cost) has no build and no chain; a dolphin + Wii mix is refused
+        nobuild = {k: v for k, v in wii.items() if k != "build"}
+        self.assertEqual(tt.problems(areas, [dict(nobuild, id="ok", cmd="true")]), [])
+        text = "\n".join(tt.problems(areas, [dict(wii, id="e", cmd="true"),
+                                             dict(nobuild, id="f", cmd="true", platform=["dolphin", "devwii"])]))
+        self.assertIn("e: a Wii cmd test builds its own DOLs: no build", text)
+        self.assertIn("f: cmd is for host, dolphin and Wii tests (not a mix)", text)
 
     def test_record_chains_are_refused_in_judged_tests(self):
         # Q6 (2026-12-12): run records stay in scripts/chains with a `#record` line; a judged test may not name one

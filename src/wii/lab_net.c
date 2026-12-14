@@ -346,10 +346,12 @@ int lab_fetch(void)
 	lab_send(s, ok ? "FAIL\n" : "OK\n", ok ? 5 : 3);
 	net_close(s);
 	lab_log(ok ? "the PC broke off: back to HBC in 5 s" : "files staged, starting the chain", lab_nwant);
-	if (ok)
+	if (ok) {
 		sleep(5);
-	else
+	} else {
+		perf_log_restart();   /* the PC emptied perf.log (stale results): its header again (perf_prof.c) */
 		lab_stop_listen_start();
+	}
 	lab_buttons(0);
 	return ok;
 }

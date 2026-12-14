@@ -148,25 +148,40 @@ unsigned long g_netwait_old_wakes, g_netwait_new_wakes;
  * the log grow and mixed runs. Called at start-up and again by perf_reset(); the first call
  * starts the file. (It used to be the first game's perf_reset() only, which wiped the chain
  * markers of games before it that never started -- a disc that could not be read.) */
+static void perf_log_header(void)
+{
+	FILE *f = fopen(WS_DEBUG_DIR "perf.log", "w");
+	if (f) {
+		char when[32];
+		perf_datetime(when, sizeof when);
+		fprintf(f, "# run started %s, build %s %s\n", when, __DATE__, __TIME__);
+		/* what the build is, for scripts/benchdb.py: the version and the probe gates
+		 * (scripts/build.sh presets; what each costs: Docs/testing/PROBE_COST.md) */
+		fprintf(f, "# version %s probes trace=%d gpu=%d cpu=%d vsig=%d gpusplit=%d gte=%d spu=%d pmc=%d hprof=%d texcheck=%d ach=%d play=%d gate=%d cov=%d\n",
+			WIISTATION_VERSION, PERF_PROF_TRACE, PERF_PROF_GPU, PERF_PROF_CPU, PERF_PROF_VSIG,
+			PERF_PROF_GPUSPLIT, PERF_PROF_GTE, PERF_PROF_SPU, PERF_PROF_PMC, PERF_PROF_HPROF,
+			PERF_PROF_TEXCHECK, PERF_PROF_ACHIEVEMENTS, PERF_PLAY, PERF_PROF_GATE, PERF_PROF_COV);
+		fclose(f);
+	}
+}
+
 void perf_log_begin(void)
 {
 	static int fresh = PERF_PLAY;   /* the play build appends to play.log instead */
 	if (!fresh) {
-		FILE *f = fopen(WS_DEBUG_DIR "perf.log", "w");
-		if (f) {
-			char when[32];
-			perf_datetime(when, sizeof when);
-			fprintf(f, "# run started %s, build %s %s\n", when, __DATE__, __TIME__);
-			/* what the build is, for scripts/benchdb.py: the version and the probe gates
-			 * (scripts/build.sh presets; vsig alone costs 23.5% of a Wii frame) */
-			fprintf(f, "# version %s probes trace=%d gpu=%d cpu=%d vsig=%d gpusplit=%d gte=%d spu=%d pmc=%d hprof=%d texcheck=%d ach=%d play=%d\n",
-				WIISTATION_VERSION, PERF_PROF_TRACE, PERF_PROF_GPU, PERF_PROF_CPU, PERF_PROF_VSIG,
-				PERF_PROF_GPUSPLIT, PERF_PROF_GTE, PERF_PROF_SPU, PERF_PROF_PMC, PERF_PROF_HPROF,
-				PERF_PROF_TEXCHECK, PERF_PROF_ACHIEVEMENTS, PERF_PLAY);
-			fclose(f);
-		}
+		perf_log_header();
 		fresh = 1;
 	}
+}
+
+/* Start the file again, header first, where something emptied it after the start-up's perf_log_begin()
+ * wrote the header: a lab run's staging (lab_net.c: wii_lab.py empties perf.log) and a chain's start
+ * (chainLoad, GamecubeMain.cpp). Without it hardware runs had no version line from 2026-10-25 to
+ * 2026-12-13 (benchdb.py could not tell their preset). */
+void perf_log_restart(void)
+{
+	if (!PERF_PLAY)
+		perf_log_header();
 }
 
 static void vtl_restart(void);

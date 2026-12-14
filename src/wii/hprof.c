@@ -36,7 +36,9 @@
 /* "hprof <from> <to>" input lines (PadWiiSX.c): sample only inside those vblank windows,
  * e.g. the slow stretches vtl_view.py lists; none = the whole game. Under Dolphin the
  * profile is of instructions (its cycle estimate), so a window's profile is repeatable.
- * Defined in every build so the input parser links; only an hprof build reads them. */
+ * Defined in every debug build so the input parser links; only an hprof build reads them. Release has
+ * neither these nor the parser's lines (no probe symbol in release: scripts/probe_cost.py symbols). */
+#ifdef PERF_PROF
 unsigned hprof_win_lo[8], hprof_win_hi[8];
 /* "hprofwatch <hex addr> <hex size>" input line: the LR histogram is for a sample in this range
  * instead of the divide helpers (a leaf function from the ELF: memset, memcpy) */
@@ -44,6 +46,7 @@ unsigned hprof_watch_addr, hprof_watch_size;
 int hprof_win_n;
 /* "hprofevent <n>" input line: 0 cycles, 1 L1D misses, 2 L2 data misses (below) */
 unsigned hprof_event;
+#endif
 
 #if PERF_PROF_HPROF
 #if PERF_PROF_PMC

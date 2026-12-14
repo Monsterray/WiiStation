@@ -149,25 +149,27 @@ v_x=$(sed -n 's/.*<version>\(.*\)<\/version>.*/\1/p' release/sd/apps/WiiStation/
 #   PROBES=all    everything (the default, same as before)
 #   PROBES=light  no primitive tracing, no GX sample rings -- keeps every counter
 #   PROBES=min    also drops the per-slice CPU timing
-#   PROBES=speed  light without the vsig RAM hash: bench speed/load numbers (vsig is 23.5% on a Wii)
+#   PROBES=speed  light without the vsig RAM hash: bench speed/load numbers (speed +8%, light +61% vs release)
 #   PROBES=deep   light plus the GPU, GTE and SPU splits (chain_table.py --detail)
 #   PROBES=pmc    light plus Broadway's performance counters, no vsig (hardware sessions)
 #   PROBES=hprof  light plus the sampling profiler, no vsig: its RAM hash is inlined into
 #                 psxRcntUpdate and was 36-40% of every profile (2026-10-21)
 #   PROBES="-DPERF_PROF_TRACE=0"   pass your own defines
-# See the sub-gate comments in src/wii/perf_prof.h for what each group costs.
+# The sub-gate comments in src/wii/perf_prof.h say what each group does; Docs/testing/PROBE_COST.md what each
+# preset and group costs on the bench Wii (scripts/probe_cost.py).
 MAKE_EXTRA=()   # extra make variables of a preset (cov only)
 case "${PROBES:-all}" in
 	all)   PROBE_DEFINES="" ;;
 	light) PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0" ;;
 	ach)   PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_ACHIEVEMENTS=1" ;;   # light + achperf: (evaluation, toast draws)
-	# speed: light without the per-vblank RAM hash (vsig, 23.5% of wall on the Wii), for bench
+	# speed: light without the per-vblank RAM hash (vsig: +49% flat-out Wii time, +21 load points, 2026-12-13,
+	# Docs/testing/PROBE_COST.md), for bench
 	# speed and load numbers. Every other preset keeps vsig for determinism checks; a speed
 	# figure from them is low (Tiger Temple: 0.98x deep, 1.00x speed, 2026-10-21).
 	speed) PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_VSIG=0" ;;
 	min)   PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_CPU=0" ;;
 	# deep: every split used to rank the subsystems (Docs/plans/PERFORMANCE_PLAN.md Part A) -- the GPU, the GTE
-	# and the SPU split on top of light. What chain_table.py --detail reads. Costs ~1% of wall.
+	# and the SPU split on top of light. What chain_table.py --detail reads. Costs +3% flat-out Wii time over light (PROBE_COST.md).
 	deep)  PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_GPUSPLIT=1 -DPERF_PROF_GTE=1 -DPERF_PROF_SPU=1" ;;
 	# gate: light plus the full per-vblank signature (VSG5: every RAM word, all of VRAM, SPU mixer,
 	# output hash) for the A/B determinism gate (Docs/testing/TEST_METHOD.md). Slower than light.
@@ -210,6 +212,14 @@ if [ -n "${WS_DEBUG_NAME:-}" ]; then
 	case "$WS_DEBUG_NAME" in *[!A-Za-z0-9_]*|debug|play|release) echo "WS_DEBUG_NAME=$WS_DEBUG_NAME: a word, not debug/play/release"; exit 1 ;; esac
 	DEBUG_NAME=$WS_DEBUG_NAME
 fi
+# WS_RELEASE_NAME=NAME (a word): the same for a release build, build/WiiSXRX_NAME.dol from build/NAME/, so
+# WiiSXRX_Release.dol stays as it is (scripts/probe_cost.py builds pc_release).
+RELEASE_NAME=Release RELEASE_DIRS=""
+if [ -n "${WS_RELEASE_NAME:-}" ]; then
+	case "$WS_RELEASE_NAME" in *[!A-Za-z0-9_]*|debug|play|release|Release) echo "WS_RELEASE_NAME=$WS_RELEASE_NAME: a word, not debug/play/release"; exit 1 ;; esac
+	RELEASE_NAME=$WS_RELEASE_NAME
+	RELEASE_DIRS="TARGET=WiiSXRX_${RELEASE_NAME}${OGC_SUFFIX} BUILD=${RELEASE_NAME}${OGC_SUFFIX}"
+fi
 # Makefile_Wii's names, overridden for the play build so it sits beside WiiSXRX_debug.dol
 DEBUG_DIRS="TARGET=WiiSXRX_${DEBUG_NAME}${OGC_SUFFIX} BUILD=${DEBUG_NAME}${OGC_SUFFIX} LIGHTREC_LIB=$LIGHTREC"
 [ -n "$PROBE_DEFINES" ] && echo "probe gates: $PROBE_DEFINES"
@@ -232,7 +242,7 @@ fi
 TOOL_ID="$("$DEVKITPPC/bin/powerpc-eabi-gcc" --version | head -n 1) $(grep -h '_V_STRING' "$DEVKITPRO/libogc/include/ogc/libversion.h" 2>/dev/null)"
 case "${1:-debug}" in
 	debug*) OBJ_DIR="$WS_BUILD_REL/${DEBUG_NAME}${OGC_SUFFIX}" ;;
-	release*) OBJ_DIR="$WS_BUILD_REL/release${OGC_SUFFIX}" ;;
+	release*) OBJ_DIR="$WS_BUILD_REL/${WS_RELEASE_NAME:-release}${OGC_SUFFIX}" ;;
 	*) OBJ_DIR= ;;
 esac
 if [ -n "$OBJ_DIR" ] && [ -d "$OBJ_DIR" ] && [ "$(cat "$OBJ_DIR/.toolchain" 2>/dev/null)" != "$TOOL_ID" ]; then
@@ -302,9 +312,9 @@ case "${1:-debug}" in
 		;;
 	release)
 		make opengx.a lightrecNoLog.a lightning.a zstd.a lzma.a zlibstatic.a chdrstatic.a hbcagent.a smb2.a
-		relink_if_deps_newer $WS_BUILD_REL/WiiSXRX_Release${OGC_SUFFIX}.elf
-		make -C src/wii -f Makefile_Wii_Release
-		echo "Output: $WS_BUILD_REL/WiiSXRX_Release${OGC_SUFFIX}.dol"
+		relink_if_deps_newer $WS_BUILD_REL/WiiSXRX_${RELEASE_NAME}${OGC_SUFFIX}.elf
+		make -C src/wii -f Makefile_Wii_Release $RELEASE_DIRS
+		echo "Output: $WS_BUILD_REL/WiiSXRX_${RELEASE_NAME}${OGC_SUFFIX}.dol"
 		;;
 	release-warn)
 		make opengx.a lightrecNoLog.a lightning.a zstd.a lzma.a zlibstatic.a chdrstatic.a hbcagent.a smb2.a

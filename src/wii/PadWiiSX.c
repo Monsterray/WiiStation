@@ -530,6 +530,7 @@ void autoinput_load(void)
 			if (sscanf(line, "xfbcol %u %u", &autoinput_xfbcol[0], &autoinput_xfbcol[1]) == 2) continue;
 			if (sscanf(line, "xfb %u", &v) == 1) { sched_add(autoinput_xfb_vbl, &autoinput_xfb_n, AUTOIN_XFBS, v, "xfb"); continue; }
 			if (sscanf(line, "report %u", &v) == 1) { sched_add(autoinput_report_vbl, &autoinput_report_n, AUTOIN_REPORTS, v, "report"); continue; }
+#ifdef PERF_PROF
 			{   /* "hprof <from> <to>": the sampling profiler counts only these vblanks (hprof.c) */
 				unsigned a, b; extern unsigned hprof_win_lo[8], hprof_win_hi[8]; extern int hprof_win_n;
 				extern unsigned hprof_watch_addr, hprof_watch_size, hprof_event;
@@ -537,6 +538,9 @@ void autoinput_load(void)
 				if (sscanf(line, "hprofevent %u", &a) == 1) { hprof_event = a; continue; }   /* 0 cycles, 1 L1D misses, 2 L2 data misses */
 				if (sscanf(line, "hprof %u %u", &a, &b) == 2) { if (hprof_win_n < 8) { hprof_win_lo[hprof_win_n] = a; hprof_win_hi[hprof_win_n++] = b; } continue; }
 			}
+#else
+			if (!strncmp(line, "hprof", 5)) continue;   /* the profiler's lines: release has no profiler (hprof.c) */
+#endif
 			if (sscanf(line, "tracebox %d %d %d %d", &autoinput_tbox[0], &autoinput_tbox[1], &autoinput_tbox[2], &autoinput_tbox[3]) == 4) { autoinput_tbox_on = 1; continue; }
 			if (sscanf(line, "trace %u", &v) == 1) { if (autoinput_trace_n < 8) autoinput_trace_vbl[autoinput_trace_n++] = v; continue; }
 			{

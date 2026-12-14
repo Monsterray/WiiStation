@@ -113,15 +113,19 @@ def problems(areas, tests, repo=REPO):
         host = plats == ['host']
         if host and not t.get('cmd'):
             out.append('%s: a host test needs cmd' % tid)
+        wii_cmd = bool(t.get('cmd')) and set(plats) <= {'devwii', 'lrwii'}   # a Wii cmd test builds its own DOLs
         if not host:
             if not t.get('build'):
-                out.append('%s: needs build (wsx.sh build arguments)' % tid)
+                if not wii_cmd:
+                    out.append('%s: needs build (wsx.sh build arguments)' % tid)
+            elif wii_cmd:
+                out.append('%s: a Wii cmd test builds its own DOLs: no build' % tid)
             elif t['build'].split()[0] != 'debug':
                 out.append('%s: build is a debug build ("debug PRESET"): a tier builds its own DOL, never the release DOL' % tid)
             if bool(t.get('cmd')) == bool(t.get('chain')):
                 out.append('%s: needs exactly one of cmd and chain' % tid)
-            if t.get('cmd') and set(plats) != {'dolphin'}:
-                out.append('%s: cmd is for host and dolphin tests' % tid)
+            if t.get('cmd') and set(plats) != {'dolphin'} and not wii_cmd:
+                out.append('%s: cmd is for host, dolphin and Wii tests (not a mix)' % tid)
         if t.get('chain') and not os.path.isfile(os.path.join(repo, 'scripts', 'chains', t['chain'])):
             out.append('%s: no chain scripts/chains/%s' % (tid, t['chain']))
         elif t.get('chain') and t.get('judge', 'verdict') != 'report' and is_record(os.path.join(repo, 'scripts', 'chains', t['chain'])):
@@ -452,12 +456,12 @@ def judge(t, run, cmd_rc=None, ab=None):
             return st, 'run A: ' + why
     status = VERDICT_STATUS.get(v['status'], 'NO-RESULTS') if v else 'PASS'
     reason = ('verdict %s: %s' % (v['status'], '; '.join(v.get('reasons', []))[:150])) if v and status != 'PASS' else ''
-    audio = []   # report: the share-vs-card silence counts (verdict.json compare lines), the measurement
+    audio = []   # report: the share-vs-card silence counts or the probe costs (verdict.json compare lines), the measurement
     if report and v:
         if v['status'] == 'CHECK':   # the silence rule alone is a measurement; any other reason is a failed check
             other = [r for r in v.get('reasons', []) if not r.startswith(AUDIO_RULE)]
             status, reason = ('FAIL', 'verdict CHECK: %s' % '; '.join(other)[:150]) if other else ('PASS', '')
-        audio = [c for c in v.get('compare', []) if c.startswith('audio: ')]
+        audio = [c for c in v.get('compare', []) if c.startswith(('audio: ', 'cost: '))]   # cost: scripts/probe_cost.py
     if status not in ('PASS', 'RAN'):
         return status, reason
     gone = next((a for a in audio if any(m in a for m in AUDIO_MISSING)), None)
@@ -502,7 +506,7 @@ def judge(t, run, cmd_rc=None, ab=None):
         judged = True
     if report:
         if not (t.get('smb_ref') or audio):
-            return 'NO-RESULTS', ('nothing measured: no smb_ref and no share-vs-card silence line (audio: in verdict.json)'
+            return 'NO-RESULTS', ('nothing measured: no smb_ref, no share-vs-card silence line and no cost line (audio:, cost: in verdict.json)'
                                   + ('; ' + '; '.join(n for n in notes if n) if any(notes) else ''))[:300]
         return 'REPORTED', '; '.join(n for n in notes + audio if n)
     return ('PASS', '; '.join(n for n in notes if n)) if judged else ('RAN', 'nothing to judge: no expect, probe, ab or #expect in the chain')
@@ -686,6 +690,15 @@ def run_wii(t, out, dol, stamp, suffix=''):
     name = 'tt%s_%s%s' % (stamp, t['id'].replace('@', '_'), suffix)
     log = os.path.join(out, t['id'] + '.log')
     run = os.path.join(REPO, '.runs', name)
+    if t.get('cmd'):   # it builds and queues its own runs; {run} must end up with a verdict.json
+        rc = sh(t['cmd'].replace('{run}', name).replace('{wii}', t['platform']), log, t.get('timeout_s', 3600))
+        if rc is None:
+            return dict(status='NO-RESULTS', reason='timed out after %d s (queue jobs may still run)' % t['timeout_s'], log=log,
+                        run=run)
+        if not os.path.isfile(os.path.join(run, 'verdict.json')):
+            return dict(status='NO-RESULTS', reason='the command made no verdict (exit %s; see %s)' % (rc, log), log=log, run=run)
+        st, why = judge(t, run, cmd_rc=rc)
+        return dict(status=st, reason=why, log=log, run=run)
     rc = sh([sys.executable, 'scripts/wii_run.py', name, 'scripts/chains/' + t['chain'], '--dol', dol, '--wii', t['platform']]
             + t.get('args', []), log, t.get('timeout_s', 3600))
     if rc is None:
@@ -825,7 +838,7 @@ def main(argv=None):
             done(t, dict(status='SKIP', reason='no Wii run (--no-wii)'), 0)
     need = [t for t in picked if t['platform'] != 'host' and t['id'] not in results]
     dols = {}
-    for args in sorted({t['build'] for t in need}):
+    for args in sorted({t['build'] for t in need if t.get('build')}):
         if a.dol:
             dols[args] = (os.path.abspath(a.dol).replace(os.sep, '/'), None)
             continue
@@ -833,7 +846,7 @@ def main(argv=None):
         dols[args] = build(args, out)
         print('build %-14s %6.0f s  %s' % (args, time.time() - s, dols[args][0] or dols[args][1]), flush=True)
     for t in need:
-        dol, why = dols[t['build']]
+        dol, why = dols[t['build']] if t.get('build') else ('-', None)   # a Wii cmd test builds its own
         if not dol:
             done(t, dict(status='FAIL', reason=why), 0)
     for t in need:
@@ -843,7 +856,7 @@ def main(argv=None):
     wt = [t for t in need if t['platform'] in wii and t['id'] not in results]
     if wt:
         with concurrent.futures.ThreadPoolExecutor(2) as ex:   # one job per Wii; the queue serializes each Wii
-            futs = {ex.submit(with_rerun, run_wii, t, out, dols[t['build']][0], stamp): (t, time.time()) for t in wt}
+            futs = {ex.submit(with_rerun, run_wii, t, out, dols[t['build']][0] if t.get('build') else None, stamp): (t, time.time()) for t in wt}
             for f in concurrent.futures.as_completed(futs):
                 t, s = futs[f]
                 done(t, f.result(), time.time() - s)

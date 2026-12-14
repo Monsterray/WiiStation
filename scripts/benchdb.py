@@ -10,12 +10,16 @@ so "where does this version stand" and "what changed" are one query, not a hunt 
                                                each game's most recent result
   benchdb.py compare RUN_A RUN_B               per game, matched on name and chain settings
   benchdb.py history GAME [--platform wii]     one game over time (GAME: a substring)
+  benchdb.py probe-cost [--wii W] [--preset P] what each probe preset costs, measurement by measurement
+                                               (scripts/probe_cost.py report writes the table probe_cost)
   benchdb.py sql "SELECT ..."                  anything else
 
 Tables: runs (one per run directory: platform, version, commit, preset, probe gates, DOL hash)
 and results (one per chained game: chain_table.py's columns, MEM1/malloc, a fatal: line, and
 the game's whole last perf block as JSON for questions nobody has asked yet). Only runs with the
-same preset compare: every preset but speed carries the vsig RAM hash, 23.5% of a Wii frame.
+same preset compare: every preset but speed carries the vsig RAM hash (Docs/testing/PROBE_COST.md).
+probe_cost: one row per measurement and preset (scripts/probe_cost.py): flat-out Wii seconds of
+play_cost.txt against release, the load at normal speed, the runs it came from.
 """
 import glob
 import hashlib
@@ -48,9 +52,16 @@ CREATE TABLE IF NOT EXISTS results (
   mem1_min_kb INTEGER, malloc_close_kb INTEGER, mem1_close_kb INTEGER, lr_dyn_close_kb INTEGER,
   fatal TEXT, block TEXT, PRIMARY KEY (run_id, n));
 CREATE INDEX IF NOT EXISTS results_game ON results(game);
+CREATE TABLE IF NOT EXISTS probe_cost (
+  measure TEXT, wii TEXT, preset TEXT, recorded TEXT DEFAULT CURRENT_TIMESTAMP, commit_sha TEXT, n INTEGER,
+  flat_s REAL, flat_spread REAL, overhead_pct REAL, load REAL, load_spread REAL, load_vs_speed REAL,
+  gates TEXT, runs TEXT, games TEXT, PRIMARY KEY (measure, preset));
 ''' % ', '.join('%s REAL' % c for c in COLS)
 
-PRESETS = {   # scripts/build.sh's presets, by the gates that tell them apart
+PRESETS = {   # scripts/build.sh's presets, by the gates that tell them apart (first match wins)
+    # gate= and cov= are on the version line since 2026-12-13; an older gate or cov run reads as light
+    'cov': dict(cov=1),
+    'gate': dict(gate=1),
     'speed': dict(trace=0, gpu=0, vsig=0, gpusplit=0, pmc=0, hprof=0, play=0),
     'light': dict(trace=0, gpu=0, vsig=1, gpusplit=0, pmc=0, hprof=0),
     'deep': dict(trace=0, gpu=0, vsig=1, gpusplit=1, texcheck=0),
@@ -90,6 +101,11 @@ def preset_of(g):
         if all(g.get(k) == v for k, v in want.items()):
             return name
     return 'custom'
+
+
+def release_preset(info):
+    """'release' for a run of a release DOL (no version line: a release build writes only the chain end lines), else None."""
+    return 'release' if re.search(r'(?i)release', os.path.basename(info.get('dol', ''))) else None
 
 
 def sha1(path):
@@ -178,7 +194,7 @@ def ingest(db, run, note=None, quiet=False):
                'preset, probes, vsig, dol, dol_sha1, chain, settings, env, note) '
                'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                (rid, os.path.abspath(run), started, build, version, src, sha, platform,
-                preset_of(gates) if gates else None, json.dumps(gates) if gates else None, vsig,
+                preset_of(gates) if gates else release_preset(info), json.dumps(gates) if gates else None, vsig,
                 info.get('dol'), sha1(dol) if dol else None,
                 info.get('chain') or info.get('autoboot'), info.get('settings'), info.get('env'), note))
     closes = [dict(kv.split('=') for kv in c.split())
@@ -198,6 +214,19 @@ def ingest(db, run, note=None, quiet=False):
     if not quiet:
         print('%s: %d games, %s %s %s' % (rid, len(gs), platform, version or '?', preset_of(gates) if gates else ''))
     return len(gs)
+
+
+def record_probe_cost(db, measure, wii, rows):
+    """Store one probe_cost.py measurement (its rows: preset, n, flat_s, ...), replacing an earlier one of that name."""
+    db.execute('DELETE FROM probe_cost WHERE measure=?', (measure,))
+    head = git('rev-parse', 'HEAD')
+    for r in rows:
+        db.execute('INSERT INTO probe_cost (measure, wii, preset, commit_sha, n, flat_s, flat_spread, overhead_pct, load, '
+                   'load_spread, load_vs_speed, gates, runs, games) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                   (measure, wii, r['preset'], head, r['n'], r['flat_s'], r['flat_spread'], r['overhead'], r['load'],
+                    r['load_spread'], r['load_vs_speed'], json.dumps(r['gates']), json.dumps(r['runs']),
+                    json.dumps(dict(flat=r['flat_game'], load=r['load_game']))))
+    db.commit()
 
 
 def fatal_of(b):
@@ -300,6 +329,16 @@ def main():
                          's.load, s.gpu, r.id FROM results s JOIN runs r ON r.id=s.run_id WHERE '
                          's.game LIKE ? AND %s ORDER BY r.started' % cond, ['%' + a[1] + '%'] + par),
               ['started', 'platform', 'version', 'preset', 'game', 'vblanks', 'speed', 'load', 'gpu', 'id'])
+    elif cmd == 'probe-cost':
+        cond, par = ['1=1'], []
+        for key, col in (('--wii', 'wii'), ('--preset', 'preset')):
+            v = flag(a, key)
+            if v:
+                cond.append('%s=?' % col)
+                par.append(v)
+        table(db.execute('SELECT recorded, wii, measure, preset, n, flat_s, overhead_pct, load, load_vs_speed, commit_sha '
+                         'FROM probe_cost WHERE %s ORDER BY recorded, measure' % ' AND '.join(cond), par),
+              ['recorded', 'wii', 'measure', 'preset', 'n', 'flat_s', 'overhead_pct', 'load', 'load_vs_speed', 'commit_sha'])
     elif cmd == 'sql':
         cur = db.execute(a[1])
         table(cur.fetchall(), [d[0] for d in cur.description or []])
