@@ -340,6 +340,11 @@ int main(void)
 		check_eq("saved twice: 0 changed", got, "0");
 		snprintf(got, sizeof got, "%d", config_table_changed(&o, &w));
 		check_eq("lang and two new seats: 3 changed", got, "3");
+		/* Q39: a setting the new file no longer holds counts too (a game's file drops one gone back to global) */
+		snprintf(got, sizeof got, "%d %d", config_table_diff(&w, &w), config_table_diff(&none, &w));
+		check_eq("diff: same file 0, no file before = every setting", got, "0 5");
+		snprintf(got, sizeof got, "%d", config_table_diff(&w, &none));
+		check_eq("diff: every setting removed counts", got, "5");
 
 		config_table_free(&w);
 		config_table_free(&h);

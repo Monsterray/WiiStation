@@ -625,3 +625,9 @@ msgstr "가우시안"
 
 msgid "Enable Memcard"
 msgstr "Memcard 활성화"
+
+msgid "%d settings, %d changed"
+msgstr "설정 %d개, %d개 변경됨"
+
+msgid "This game: %d setting(s) saved to %s, %d changed"
+msgstr "이 게임: 설정 %d개를 %s에 저장, %d개 변경됨"

@@ -577,3 +577,9 @@ msgstr "Interpolazione"
 
 msgid "Simple"
 msgstr "Semplice"
+
+msgid "%d settings, %d changed"
+msgstr "%d impostazioni, %d modificate"
+
+msgid "This game: %d setting(s) saved to %s, %d changed"
+msgstr "Questo gioco: %d impostazioni salvate su %s, %d modificate"

@@ -571,3 +571,8 @@ msgstr "Da die Sprache geändert wurde, bitte neu starten"
 msgid "Simple"
 msgstr "Einfach"
 
+msgid "%d settings, %d changed"
+msgstr "%d Einstellungen, %d geändert"
+
+msgid "This game: %d setting(s) saved to %s, %d changed"
+msgstr "Dieses Spiel: %d Einst. auf %s gespeichert, %d geändert"

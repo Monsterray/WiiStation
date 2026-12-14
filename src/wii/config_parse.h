@@ -240,6 +240,17 @@ static inline int config_table_changed(const config_table* before, const config_
 	return n;
 }
 
+/* config_table_changed, and also every setting before held that after no longer holds (a game's file drops a
+ * setting that went back to settings.ini's value: Save > This Game, Q39, Monty 2026-12-14). */
+static inline int config_table_diff(const config_table* before, const config_table* after)
+{
+	int i, n = config_table_changed(before, after);
+
+	for(i = 0; i < before->n; i++)
+		n += !config_table_get(after, before->kv[i].key);
+	return n;
+}
+
 #ifdef __cplusplus
 }
 #endif

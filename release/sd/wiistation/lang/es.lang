@@ -574,3 +574,9 @@ msgstr "Interpolación"
 
 msgid "GPU Plugin"
 msgstr "Plugin GPU"
+
+msgid "%d settings, %d changed"
+msgstr "%d ajustes, %d cambiados"
+
+msgid "This game: %d setting(s) saved to %s, %d changed"
+msgstr "Este juego: %d ajuste(s) guardado(s) en %s, %d cambiado(s)"

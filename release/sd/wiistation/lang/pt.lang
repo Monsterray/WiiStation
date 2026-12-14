@@ -571,3 +571,9 @@ msgstr "Idioma alterado, por favor reinicie"
 
 msgid "Interpolation"
 msgstr "Interpolação"
+
+msgid "%d settings, %d changed"
+msgstr "%d config., %d alteradas"
+
+msgid "This game: %d setting(s) saved to %s, %d changed"
+msgstr "Este jogo: %d config. salva(s) no %s, %d alterada(s)"

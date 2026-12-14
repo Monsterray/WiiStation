@@ -458,7 +458,9 @@ static void savedMessage(const char *what, const char *path, config_table *befor
 	config_table after = { 0 };
 	char msg[128];
 	readSettingsTable(path, &after);
-	snprintf(msg, sizeof msg, "%s\n%d settings, %d changed", gettext(what), after.n, config_table_changed(before, &after));
+	char counts[64];
+	snprintf(counts, sizeof counts, gettext("%d settings, %d changed"), after.n, config_table_changed(before, &after));
+	snprintf(msg, sizeof msg, "%s\n%s", gettext(what), counts);
 	config_table_free(&after);
 	menu::MessageBox::getInstance().setMessage(msg);
 }
@@ -502,7 +504,7 @@ extern int writeGameConfig(FILE* f);
 static void saveGameSettings(void)
 {
 	struct stat s;
-	char settingPathBuf[64], msg[96];
+	char settingPathBuf[64], msg[128];
 	extern char CdromId[10];
 	if (!CdromId[0]) {   /* a PS-X EXE has no ID: "settings/.ini" would be no game's file */
 		menu::MessageBox::getInstance().setMessage("This game has no ID: save to SD or USB");
@@ -522,8 +524,8 @@ static void saveGameSettings(void)
 			if (!ws_atomic_commit(f, tmp, settingPathBuf)) {
 				settingsSaved();   /* only now: a failed save leaves the changes unsaved */
 				readSettingsTable(settingPathBuf, &after);
-				snprintf(msg, sizeof msg, "This game: %d setting(s) saved to %s, %d changed", n, dev,
-				         config_table_changed(&before, &after));
+				snprintf(msg, sizeof msg, gettext("This game: %d setting(s) saved to %s, %d changed"), n, dev,
+				         config_table_diff(&before, &after));
 				config_table_free(&before);
 				config_table_free(&after);
 				menu::MessageBox::getInstance().setMessage(msg);
@@ -720,7 +722,9 @@ static void loadSettingsFrom(const char *dev, const char *loaded, const char *mi
 		dynacore = core;
 		gpuPlugin = gpu;
 		ApplyPluginSelection(wantCore, wantGpu);
-		snprintf(msg, sizeof msg, "%s\n%d settings, %d changed%s%s", gettext(loaded), read, changed,
+		char counts[64];
+		snprintf(counts, sizeof counts, gettext("%d settings, %d changed"), read, changed);
+		snprintf(msg, sizeof msg, "%s\n%s%s%s", gettext(loaded), counts,
 		         reset ? "\n" : "", reset ? gettext("Game Reset") : "");
 	}
 	showTab(SET_TAB_GENERAL);

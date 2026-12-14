@@ -619,3 +619,9 @@ msgstr "硬件渲染"
 
 msgid "Near"
 msgstr "临近采样"
+
+msgid "%d settings, %d changed"
+msgstr "%d 项设定，%d 项已更改"
+
+msgid "This game: %d setting(s) saved to %s, %d changed"
+msgstr "本游戏：%d 项设定已保存到%s，%d 项已更改"
