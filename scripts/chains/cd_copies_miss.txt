@@ -1,0 +1,19 @@
+CHAIN
+# The CD read path's copies (try/cd-copies, 2026-12-13): the L1D-miss profile (hprofevent 1, one sample per
+# 1000 misses) of the four games of cd_copies_speed.txt, for a base/new A/B of two hprof builds on a Wii.
+# Dolphin counts no cache misses: run it on a Wii.
+# Build: bash scripts/wsx.sh build debug hprof, then per DOL
+#   python scripts/wii_run.py NAME scripts/chains/cd_copies_miss.txt --dol DOL --wii devwii
+#   python scripts/hprof_view.py .runs/NAME/hprof_NN.bin --elf <the DOL's ELF> --top 30 --lines 30
+2400 sd:/wiistation/lcmiss_spyro_l1d.txt
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+1800 sd:/wiistation/lcmiss_l1d.txt
+sd:/wiistation/isos/Final Fantasy VII/Final Fantasy VII 1
+Final Fantasy VII [U] [Disc 1] [SCUS-94163].cue
+1800 sd:/wiistation/lcmiss_l1d.txt
+sd:/wiistation/isos/Medievil
+Medievil [U] [SCUS-94227].cue
+1800 sd:/wiistation/lcmiss_l1d.txt
+sd:/wiistation/isos/Crash Bandicoot 3 - Warped
+Crash Bandicoot 3 - Warped [U] [SCUS-94244].cue

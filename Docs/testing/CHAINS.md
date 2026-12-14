@@ -2,7 +2,7 @@
 
 `scripts/chains/` holds the chain files that `wsx.sh chain`, `wii_lab.py` and `wii_run.py` run: one file, one or more
 games in one boot, each with its own settings and input script (format: `.claude/skills/wiistation-diagnostics/references/measuring.md`; every script reads chain files through `scripts/chainfile.py`, which follows WiiStation's own parser).
-This page sorts the 279 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
+This page sorts the 281 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
 in docs and scripts, use counts in `baselines/bench.sqlite`, every game checked against the library).
 
 Nothing here is to be deleted: the investigation records are kept as the exact setup behind a past result. New chains go into the matching table; `tests/chains_doc_test.py` checks that every file in `scripts/chains` has one row.
@@ -132,7 +132,7 @@ with `scripts/autoinput/ctr_vs4.txt`, `ctr_a1.txt` and `ctr_vs4_rep.txt`) came b
 | `spyro_determinism` | 4 | Spyro to vblank 600 four times in one boot: twice with the CD read-ahead thread, twice |  |
 | `usb_read` | 1 | USB storage still mounts and reads with the USB pad reader started before the usb: mount |  |
 
-## Area tests cited by a doc (105)
+## Area tests cited by a doc (106)
 
 Tests for one area (achievements, bit 15, GX quality, CD, formats, PBP, light gun, Tiger Temple, ...). The doc named in the
 last column holds the result; keep the chain so that result can be reproduced.
@@ -180,6 +180,8 @@ last column holds the result; keep the chain so that result can be reproduced.
 | `bit15_pics` | 9 | Bit-15 pictures (Docs/reference/STP_BIT15.md): CTR's intro blur, Ape Escape's pause and a fade, Spyro's | Docs/reference/STP_BIT15.md, scripts/autoinput/bit15_ctr.txt, test-roms.md |
 | `bm_trace` | 1 | Bomberman explosions under OpenGX, traced (bm_trace.txt = the user movie + trace lines) | scripts/build.sh |
 | `card_io` | 2 | `tests/card_io`: the BIOS card file calls on the real BIOS, then on the HLE BIOS; `tests/card_io/run.sh` compares the two result tables. | SETUP.md, scripts/autoinput/card_io_bios.txt, src/core/psxbios.c +7 |
+| `cd_copies_miss` | 4 | The CD read path's copies (try/cd-copies, 2026-12-13): the L1D-miss profile (`hprofevent 1`) of the four games of `cd_copies_speed`, base/new A/B of two hprof builds; bench Wii only | src/core/cdriso.c |
+| `cd_copies_speed` | 4 | The CD read path's copies (try/cd-copies, 2026-12-13): Spyro title to gameplay, FF7 intro, MediEvil intro FMV, Crash 3 attract; base/new A/B of two speed builds on a Wii | src/core/cdriso.c |
 | `cd_audit` | 16 | CD audit (2026-10-21): every Frogger format, 1500 vblanks each; per game the cdpf: line must show the read/decode-ahead working (reads>0,... | Docs/testing/TEST_REGIMEN.md |
 | `cd_hash_check` | 5 | CD hash check: the same disc as CUE, PBP (level 10), 32-frame CHD, CBN and MDS; vsig cd/cdn must now match too | REVIEW.md |
 | `cd_rate` | 4 | CD rate per step: the same SD cue game four times; the cdwatch lines (sectors per 60 vblanks) must match in every step. | Docs/reference/DISC_CHANGE.md |

@@ -1,0 +1,19 @@
+CHAIN
+# The CD read path's copies (try/cd-copies, 2026-12-13): four games that read the disc hard, for a
+# base/new A/B of two builds on a Wii. Spyro loads levels (title to gameplay), FF7's intro and
+# MediEvil's intro FMV stream from the disc, Crash 3's attract mode loads and plays its demos.
+# Build: bash scripts/wsx.sh build debug speed (the speed preset: no vsig hash), then per DOL
+#   python scripts/wii_run.py NAME scripts/chains/cd_copies_speed.txt --dol DOL --wii devwii
+# and compare: python scripts/benchdb.py compare RUN_A RUN_B  (or wsx.sh compare A B --detail cd)
+2400 sd:/wiistation/spyro_title.txt
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+1800
+sd:/wiistation/isos/Final Fantasy VII/Final Fantasy VII 1
+Final Fantasy VII [U] [Disc 1] [SCUS-94163].cue
+1800
+sd:/wiistation/isos/Medievil
+Medievil [U] [SCUS-94227].cue
+1800
+sd:/wiistation/isos/Crash Bandicoot 3 - Warped
+Crash Bandicoot 3 - Warped [U] [SCUS-94244].cue
