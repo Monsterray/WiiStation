@@ -92,7 +92,7 @@ paths = ["src/wii/statetool.cpp", "src/core/misc.[ch]", "src/wii/fileBrowser/fil
 [area.platform]
 paths = ["src/wii/{GamecubeMain.cpp,GamecubePlugins.h,MEM2.h,version.h,wiiSXconfig.h,config_parse.h,plugins.c,profile.c,biosSelect.cpp}",
          "src/wii/{boot_guard,ws_crash,mem2_manager,DEBUG,TEXT,Plugin,ogc_compat,ws_paths,ws_file,bios_id,bios_pick,hbc_home,hb_probe,lab_net}.[ch]",
-         "src/wii/{perf_prof,hprof,play_log,framecap_wait}.[ch]", "src/wii/hprof_entry.s", "src/wii/Makefile*", "Makefile", ".gitmodules",
+         "src/wii/{perf_prof,hprof,play_log,framecap_wait,vsig_hash}.[ch]", "src/wii/hprof_entry.s", "src/wii/Makefile*", "Makefile", ".gitmodules",
          "scripts/build.sh", "deps/hbc_agent/**", "deps/hbc-reborn", "deps/hbc-reborn/**", "release/**"]
 
 [area.tools]
@@ -189,7 +189,7 @@ timeout_s = 120
 
 [[test]]
 id = "vsig_hash"
-area = ["lc", "tools"]
+area = ["lc", "platform", "tools"]
 tiers = ["area", "release"]
 platform = "host"
 cmd = "sh tests/menu_engine/run.sh vsig_hash"
