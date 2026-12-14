@@ -30,6 +30,20 @@ Built by `PERF_PROF_GATE` (preset `gate`; `cov` adds `PERF_PROF_COV` and `-fsani
   per vblank for the exact first vblank. `abcmp.py`, `vsig_cmp.py` and `smb_check.py` compare the vblanks both records have, so a light run
   also compares with a deep or gate one. (`VSG6`, the same without `vbl`, was an intermediate format of 2026-12-13; the readers keep it.)
   Both read the RAM through the locked cache (`lc.c` `lc_stream`); perf.log `vsigcheck: ok` once a game (vblank 300) says the CPU's own read agreed.
+  What it costs (bench Wii devwii, 2026-12-13, `scripts/chains/play_cost.txt`, 2 rounds each, round 2 reversed; runs `vf1213_<preset>_<round>`,
+  against `pc1213` of try/probe-cost, whose release took 287 s): the vsig step alone went from 3.40 to 2.37 ms a vblank (`VSIG_BENCH`).
+
+  | preset | before: flat-out s, vs release, load vs speed | after (`lc_stream`, light every 60th vblank) |
+  |---|---|---|
+  | speed (no vsig) | 310.0 s, +8.0%, load 33.0% | 310.5 s, +8.2%, load 33.0% |
+  | light | 462.5 s, +61.1%, +20.9 points | 312.0 s, +8.7%, +0.3 points |
+  | deep (vsig every vblank) | 477.0 s, +66.2%, +22.0 points | 429.5 s, +49.7%, +15.4 points |
+
+  Light now costs about what speed does (0.5% of flat-out wall over speed); every light and deep run printed `vsigcheck: ok` in each game
+  past vblank 300 (6 per run) and no `FAIL`. Dolphin (2026-12-13): `abcheck --quick` SAME on the gate pair and the light pair (develop
+  against this change); Spyro with its title input against none parts at ram 1501, cycle and pc 1504, jitb 1506 under the old and new deep
+  DOLs (new `ramw` at 1500, the input word the 8th-word sample skips); the new light DOL brackets them: `ramw` between vblank 1440 and 1500,
+  ram/cycle/pc/jitb between 1500 and 1560; light records equal the deep ones on every common vblank.
 - `frm_NN.bin` (magic `FRM2`, header: magic, count, issued; then per present: seq, vblank, hash of the finished XFB, hash of the display configuration, kind
   0 OpenGX copy, 1 soft copy, 2 mode-change black frame, 3 audio-feed-timeout marker with hash `0xBAD0F00D`). Cap 65,536 presents per game.
 - `cov_NN.bin` (magic `COV2`): block hits, recorded only while `go()` runs `psxCpu->Execute()` (the coverage window); `cov.json` has `version` 3, `window` `go`.
