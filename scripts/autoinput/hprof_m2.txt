@@ -1,0 +1,2 @@
+# MEM2-served loads (PMC1 sel 10 THRESHOLD 40): sample the instruction that missed to MEM2 (hprof.c hprofevent 3)
+hprofevent 3

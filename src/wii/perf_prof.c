@@ -113,6 +113,8 @@ static void perf_report_bios(FILE *f)
 }
 #endif
 
+char perf_pmc_set;   /* PmcSet (GamecubeMain.cpp's table): defined in every debug build, read by the pmc one */
+
 #if PERF_PROF_PMC
 #include <ogc/machine/processor.h>
 
@@ -140,7 +142,6 @@ static const struct { const char *name; uint32_t mmcr0, mmcr1; } pmc_sets[] = {
 	{ "mem",   PMC_DMR | PMC_THR(40) | PMC_S1(10) | PMC_S2(7), PMC_S3(7) | PMC_S4(5) },
 	{ "l1",    PMC_DMR | PMC_S1(1) | PMC_S2(5), PMC_S3(5) | PMC_S4(2) },
 };
-char perf_pmc_set;
 static int pmc_set_now;
 
 /* Point the counters at the chosen events and zero them. Called from perf_reset(), so the
