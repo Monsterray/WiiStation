@@ -1020,6 +1020,8 @@ void perf_pad_event(unsigned pad, unsigned type, unsigned drv_btns, unsigned drv
 
 #define PERF_INC(f)    ((void)0)
 #define PERF_ADD(f, n) ((void)(n))
+#define PERF_PMC_PAUSE() ((void)0)
+#define PERF_PMC_RESUME() ((void)0)
 #define PERF_SET(f, v) ((void)(v))
 #define PERF_MAX(f, v) ((void)(v))
 #define perf_audio_event(k, cy, a, b, c) ((void)0)
