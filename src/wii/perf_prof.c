@@ -498,6 +498,7 @@ void perf_log_restart(void)
 }
 
 static void vtl_restart(void);
+static void dryev_reset(void);
 
 void perf_reset(void)
 {
@@ -507,6 +508,7 @@ void perf_reset(void)
 	memset(&g_perf, 0, sizeof(g_perf));
 	g_perf.wall_start_ticks = gettime();
 	vtl_restart();   /* the counters it takes differences of just went back to zero */
+	dryev_reset();   /* the same for the dry-run probe's vblank ring */
 #if PERF_PROF_PMC
 	perf_pmc_start();
 #endif
@@ -671,6 +673,167 @@ void perf_silence(int host, unsigned ms)
 #define GAPEV_MAX 1024
 static struct { uint32_t end_ms, ms; } gapev[GAPEV_MAX];
 static unsigned gapev_n;
+/* dryev: the output driver's dry runs, each matched with the vblanks before it. The vblank ring
+ * (dryfr, 64 vblanks, about a second) keeps per vblank its end time and the deltas of the
+ * counters that say where the emulation thread's time went; the drivers only stamp a run's
+ * start and end (perf_dry_start/end, audio thread or interrupt), and perf_vblank_tick looks a
+ * finished run up in the ring: the vblanks that ended from DRYEV_LOOK_MS before the run's start
+ * to its end, the one with the most time outside the limiter's wait, and the sum over the
+ * window of that time beyond a vblank's period (the audio the queue lost). Printed with "alat:". */
+#define DRYFR_N 64
+#define DRYEV_MAX 128
+#define DRYEV_LOOK_MS 300
+typedef struct {
+	u64 t;                       /* time base at this vblank */
+	u32 vbl, pc;
+	u32 wall, limit, sched, jit, post, comp, cthr, gpu, spu, smax;   /* ticks */
+	u32 cd, sdr, sdw, sdbg, pres;                                    /* us */
+} dryfr_t;
+static dryfr_t dryfr[DRYFR_N];
+static unsigned dryfr_n;
+static struct {
+	u64 t;
+	u64 lim, sched, jit, post, comp, cthr, gpu, spu, cd, sdr, sdw, sdbg, pres;
+} dryfr0;
+typedef struct {
+	u64 t0, t1;
+	u32 vbl0, pk0, pk1;
+	volatile u8 open, done;
+	/* filled by dryev_match */
+	u8 matched;
+	u32 n, slow, excess_us, top_vbl, top_pc;
+	u32 top_wall, top_limit, top_sched, top_jit, top_post, top_comp, top_cthr, top_gpu, top_spu, top_smax; /* us */
+	u32 top_cd, top_sdr, top_sdw, top_sdbg, top_pres;
+} dryev_t;
+static dryev_t dryev[DRYEV_MAX];
+static volatile unsigned dryev_n;     /* written by the audio side only */
+static unsigned dryev_lost, dryev_shown;
+
+void perf_dry_start(unsigned peak)
+{
+	unsigned k = dryev_n;
+	if (k >= DRYEV_MAX) { dryev_lost++; return; }
+	dryev[k].t0 = gettime();
+	dryev[k].vbl0 = frame_counter;
+	dryev[k].pk0 = peak;
+	dryev[k].matched = 0;
+	dryev[k].done = 0;
+	dryev[k].open = 1;
+}
+void perf_dry_end(unsigned peak)
+{
+	unsigned k = dryev_n;
+	if (k >= DRYEV_MAX || !dryev[k].open) return;
+	dryev[k].t1 = gettime();
+	dryev[k].pk1 = peak;
+	dryev[k].open = 0;
+	dryev[k].done = 1;
+	__asm__ __volatile__("" ::: "memory");
+	dryev_n = k + 1;
+}
+
+static void dryfr_tick(void)
+{
+	extern unsigned long long lightrec_jit_ticks, lightrec_jitq_stall_ticks, lightrec_jitq_thread_ticks;
+	u64 now = gettime();
+	u64 v[13];
+	unsigned i, j;
+	v[0] = g_perf.limit_ticks; v[1] = g_perf.slice_sched_ticks; v[2] = g_perf.slice_jit_ticks;
+	v[3] = g_perf.slice_post_ticks; v[4] = lightrec_jit_ticks + lightrec_jitq_stall_ticks;
+	v[5] = lightrec_jitq_thread_ticks; v[6] = g_perf.hw_gpu_ticks; v[7] = g_perf.spu_ticks;
+	v[8] = g_perf.io_total_us; v[9] = g_perf.sd_rd_us; v[10] = g_perf.sd_wr_us; v[11] = g_perf.sd_rd_bg_us;
+	v[12] = g_perf.present_us;
+	if (dryfr0.t) {
+		dryfr_t *f = &dryfr[dryfr_n++ % DRYFR_N];
+		f->t = now; f->vbl = frame_counter; f->pc = psxRegs.pc;
+		f->wall = (u32)(now - dryfr0.t);
+		f->limit = (u32)(v[0] - dryfr0.lim); f->sched = (u32)(v[1] - dryfr0.sched);
+		f->jit = (u32)(v[2] - dryfr0.jit); f->post = (u32)(v[3] - dryfr0.post);
+		f->comp = (u32)(v[4] - dryfr0.comp); f->cthr = (u32)(v[5] - dryfr0.cthr);
+		f->gpu = (u32)(v[6] - dryfr0.gpu); f->spu = (u32)(v[7] - dryfr0.spu);
+		f->cd = (u32)(v[8] - dryfr0.cd); f->sdr = (u32)(v[9] - dryfr0.sdr);
+		f->sdw = (u32)(v[10] - dryfr0.sdw); f->sdbg = (u32)(v[11] - dryfr0.sdbg);
+		f->pres = (u32)(v[12] - dryfr0.pres);
+		f->smax = g_perf.slice_max_ticks;
+	}
+	g_perf.slice_max_ticks = 0;
+	dryfr0.t = now; dryfr0.lim = v[0]; dryfr0.sched = v[1]; dryfr0.jit = v[2]; dryfr0.post = v[3];
+	dryfr0.comp = v[4]; dryfr0.cthr = v[5]; dryfr0.gpu = v[6]; dryfr0.spu = v[7]; dryfr0.cd = v[8];
+	dryfr0.sdr = v[9]; dryfr0.sdw = v[10]; dryfr0.sdbg = v[11]; dryfr0.pres = v[12];
+
+	/* match finished runs whose window is still in the ring */
+	for (i = 0; i < dryev_n; i++) {
+		dryev_t *e = &dryev[i];
+		u64 from;
+		u32 period = (u32)(TB_TIMER_CLOCK * 1000000ULL / 59940ULL);   /* ticks of one NTSC vblank (TB_TIMER_CLOCK: ticks a ms) */
+		u64 best = 0, excess = 0;
+		u64 until;
+		if (!e->done || e->matched) continue;
+		/* the vblank the run ended in ends after the feed that ended it: wait for it */
+		until = e->t1 + (u64)TB_TIMER_CLOCK * 40;
+		if (now < until) continue;
+		e->matched = 1;
+		from = e->t0 - (u64)TB_TIMER_CLOCK * DRYEV_LOOK_MS;
+		e->n = 0; e->slow = 0;
+		for (j = 0; j < DRYFR_N && j < dryfr_n; j++) {
+			dryfr_t *f = &dryfr[(dryfr_n - 1 - j) % DRYFR_N];
+			u32 work;
+			if (f->t > until) continue;
+			if (f->t < from) break;
+			e->n++;
+			work = f->wall > f->limit ? f->wall - f->limit : 0;
+			if (work > period) { e->slow++; excess += work - period; }
+			if (work >= best) {
+				best = work;
+				e->top_vbl = f->vbl; e->top_pc = f->pc;
+				e->top_wall = ticks_to_microsecs(f->wall); e->top_limit = ticks_to_microsecs(f->limit);
+				e->top_sched = ticks_to_microsecs(f->sched); e->top_jit = ticks_to_microsecs(f->jit);
+				e->top_post = ticks_to_microsecs(f->post); e->top_comp = ticks_to_microsecs(f->comp);
+				e->top_cthr = ticks_to_microsecs(f->cthr); e->top_gpu = ticks_to_microsecs(f->gpu);
+				e->top_spu = ticks_to_microsecs(f->spu); e->top_smax = ticks_to_microsecs(f->smax);
+				e->top_cd = f->cd; e->top_sdr = f->sdr; e->top_sdw = f->sdw; e->top_sdbg = f->sdbg; e->top_pres = f->pres;
+			}
+		}
+		e->excess_us = ticks_to_microsecs(excess);
+	}
+}
+
+/* one line per dry run since the last report, at most DRYEV_MAX a game */
+static void dryev_print(FILE *f)
+{
+	unsigned i, n = dryev_n;
+	for (i = dryev_shown; i < n; i++) {
+		dryev_t *e = &dryev[i];
+		if (!e->matched) continue;
+		fprintf(f, "dryev: vbl=%u at=%lums dur=%lums pk=%u/%u win=%u slow=%u excess=%lums | top vbl=%u pc=%08x wall=%lu lim=%lu "
+			"sched=%lu jit=%lu post=%lu comp=%lu cthr=%lu gpu=%lu spu=%lu smax=%lu cd=%lu sdr=%lu sdw=%lu sdbg=%lu pres=%lu\n",
+			(unsigned)e->vbl0, (unsigned long)(ticks_to_microsecs(e->t0) / 1000) % 10000000UL,
+			(unsigned long)(ticks_to_microsecs(e->t1 - e->t0) / 1000), (unsigned)e->pk0, (unsigned)e->pk1,
+			(unsigned)e->n, (unsigned)e->slow, (unsigned long)e->excess_us / 1000,
+			(unsigned)e->top_vbl, (unsigned)e->top_pc, (unsigned long)e->top_wall / 1000, (unsigned long)e->top_limit / 1000,
+			(unsigned long)e->top_sched / 1000, (unsigned long)e->top_jit / 1000, (unsigned long)e->top_post / 1000,
+			(unsigned long)e->top_comp / 1000, (unsigned long)e->top_cthr / 1000, (unsigned long)e->top_gpu / 1000,
+			(unsigned long)e->top_spu / 1000, (unsigned long)e->top_smax / 1000, (unsigned long)e->top_cd / 1000,
+			(unsigned long)e->top_sdr / 1000, (unsigned long)e->top_sdw / 1000, (unsigned long)e->top_sdbg / 1000,
+			(unsigned long)e->top_pres / 1000);
+	}
+	if (n < DRYEV_MAX && dryev[n].open)   /* still dry at this report: at a game's end, the end-of-game work (not heard) */
+		fprintf(f, "dryev: open vbl=%u for=%lums pk=%u\n", (unsigned)dryev[n].vbl0,
+			(unsigned long)(ticks_to_microsecs(gettime() - dryev[n].t0) / 1000), (unsigned)dryev[n].pk0);
+	if (dryev_lost)
+		fprintf(f, "dryev: lost=%u (cap %u)\n", dryev_lost, DRYEV_MAX);
+	dryev_shown = n;
+}
+/* a new game: the ring and the runs start afresh (called with the audio driver closed) */
+static void dryev_reset(void)
+{
+	unsigned i;
+	for (i = 0; i < DRYEV_MAX; i++)
+		dryev[i].open = dryev[i].done = 0;   /* a run left open by the last game is not this game's */
+	dryev_n = 0; dryev_shown = 0; dryev_lost = 0;
+	dryfr_n = 0; dryfr0.t = 0;
+}
+
 void perf_feedgap(unsigned ms)
 {
 	if (gapev_n < GAPEV_MAX) {
@@ -1824,6 +1987,7 @@ void perf_vblank_tick(void)
 {
 	extern unsigned autoinput_crash_vbl;
 	vtl_tick();
+	dryfr_tick();
 	rw_cells_tick();
 #if PERF_PROF_GPUTIL
 	perf_gputil_read();   /* well inside the counters' 17.7 s wrap */
@@ -1986,9 +2150,11 @@ void perf_present_tick(unsigned long long present_us)
 		perf_trace_flush();
 #endif
 	g_perf.present_us += present_us;
-	/* the audio ring is written from the present path, not from inside the mixer */
-	if (!PERF_PLAY && g_perf.aev_n == PERF_AEV_N && !g_perf.aev_printed)
-		perf_audio_flush();
+	/* The full audio ring is no longer written here: rewriting atrace.log in the middle of a game took one
+	 * vblank 70-120 ms on the Wii (formatting the lines plus ~40 ms of card writes), longer than the sound
+	 * queue, so every debug run had one gap of its own making ("dryev:" 2026-12-15: gpu=71-116 sdw=30-47 ms
+	 * once per game, Spyro, FF7 and CTR). The ring stops filling when full; perf_report writes it, at the
+	 * game's end at the latest (and before a fatal stop). */
 	/* the play build: no 1 MB card write in the middle of a game */
 	if (!PERF_PLAY && !g_perf.vram_dumped && g_perf.vblanks >= PERF_VRAM_DUMP_VBLANK && !autoinput_dump_n) {
 		g_perf.vram_dumped = 1;
@@ -2689,12 +2855,13 @@ void perf_report(void)
 				(unsigned long)g_perf.lat_min * 1000 / hz, avg * 1000 / hz, (unsigned long)g_perf.lat_max * 1000 / hz, hz,
 				(unsigned long)g_perf.out_dry_runs, (unsigned long)g_perf.out_dry, (unsigned long)g_perf.out_dry_run_max / 48);
 		}
-		fprintf(f, "save: states=%lu save_us=%llu loads=%lu load_us=%llu bytes=%lu fails=%lu mcd=%lu mcd_us=%llu mcd_fails=%lu loadbar_draws=%lu\n",
+		dryev_print(f);
+		fprintf(f, "save: states=%lu save_us=%llu loads=%lu load_us=%llu bytes=%lu fails=%lu mcd=%lu mcd_us=%llu mcd_fails=%lu loadbar_draws=%lu mcd_queued=%lu\n",
 			(unsigned long)g_perf.state_saves, g_perf.state_save_us,
 			(unsigned long)g_perf.state_loads, g_perf.state_load_us,
 			(unsigned long)g_perf.state_bytes, (unsigned long)g_perf.state_fails,
 			(unsigned long)g_perf.mcd_saves, g_perf.mcd_save_us,
-			(unsigned long)g_perf.mcd_fails, (unsigned long)g_perf.loadbar_draws);
+			(unsigned long)g_perf.mcd_fails, (unsigned long)g_perf.loadbar_draws, (unsigned long)g_perf.mcd_queued);
 		if(g_netwait_old_us)
 			fprintf(f, "netwait: old_us=%llu old_wakes=%lu new_us=%llu new_wakes=%lu\n",
 				g_netwait_old_us, g_netwait_old_wakes,

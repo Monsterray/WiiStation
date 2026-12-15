@@ -966,6 +966,7 @@ static void lightrec_plugin_execute_internal(bool block_only)
 		PERF_ADD(slice_jit_ticks,   t_jit   - t_sched);
 		PERF_ADD(slice_post_ticks,  t_end   - t_jit);
 		PERF_ADD(cpu_ticks,         t_end   - t_start);
+		PERF_MAX(slice_max_ticks, (uint32_t)(t_end - t_start));
 	} else {
 		PERF_INC(jit_nested);
 		PERF_ADD(slice_nested_sched_ticks, t_sched - t_start);

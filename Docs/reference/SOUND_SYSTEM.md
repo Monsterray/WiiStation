@@ -310,6 +310,12 @@ controller reads host timing: `wsx.sh run` therefore defaults to `--fast` with
   `out:` dry/drop/dry_runs/dry_max, `rate:` ppm/i/min/max/occ/updates/sat/changes/prefill,
   `alat:` output queue ms min/avg/max (sampled from the throttle, after the start fill; the
   controller's own input does not feed it) and underruns = `dry_runs` |
+  `dryev:` one line per underrun (2026-12-15): its vblank, length, `pk=before/after` (loudest
+  sample of the block played just before and just after it: both under ~100 means the game was
+  silent and the gap was not heard), and the vblank of the ~300 ms before it with the most time
+  outside the limiter's wait, split into sched/jit/post (slice phases), comp (Lightrec
+  compiling), gpu, spu, cd, sdr/sdw (SD read/write on any thread), smax (longest single slice);
+  `dryev: open` = still dry at the report (the chain's end-of-game work, not heard) |
   `limit:` debt_max/debt_drops, and `state: spu_hash= out_hash=` (the hash of every frame the
   mixer fed and of the output: equal `spu_hash` means the emulated side agrees). A stream that ends
   normally leaves `xamix gaps=1 gap_samples~88260` (the detector's 2 s tail): not a gap.

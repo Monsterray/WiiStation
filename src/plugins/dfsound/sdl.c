@@ -184,14 +184,24 @@ static void SOUND_FillAudio(void *unused, Uint8 *stream, int len) {
     cb_tick   = ai_tick();
     PERF_ADD(out_dry, len);
 #ifdef PERF_PROF
-    if (len > 0) {   /* a stretch of silence: counted once, however many callbacks it spans */
-        if (g_perf.out_dry_cur == 0)
-            PERF_INC(out_dry_runs);
-        PERF_ADD(out_dry_cur, len);
-        PERF_MAX(out_dry_run_max, g_perf.out_dry_cur);
-    } else {
-        perf_silence(1, g_perf.out_dry_cur / 48);   /* a dry run ends: 48 output frames a millisecond */
-        PERF_SET(out_dry_cur, 0);
+    {
+        /* "dryev:": the loudest sample of what played next to the dry run (this block, or the one before) */
+        static unsigned last_peak;
+        unsigned peak = len0 > len ? perf_peak16((const short *)stream, (len0 - len) * 2) : last_peak;
+        if (len > 0) {   /* a stretch of silence: counted once, however many callbacks it spans */
+            if (g_perf.out_dry_cur == 0) {
+                PERF_INC(out_dry_runs);
+                perf_dry_start(peak);
+            }
+            PERF_ADD(out_dry_cur, len);
+            PERF_MAX(out_dry_run_max, g_perf.out_dry_cur);
+        } else {
+            if (g_perf.out_dry_cur)
+                perf_dry_end(peak);
+            perf_silence(1, g_perf.out_dry_cur / 48);   /* a dry run ends: 48 output frames a millisecond */
+            PERF_SET(out_dry_cur, 0);
+        }
+        last_peak = peak;
     }
 #endif
 

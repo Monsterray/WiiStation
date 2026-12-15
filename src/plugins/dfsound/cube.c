@@ -105,6 +105,10 @@ static int fill_used;                               /* bytes already in ring[fil
  * a lock: a 32-bit aligned store is atomic on this CPU. queued = filled - played. */
 static volatile unsigned int filled = 0, played = 0;
 static volatile unsigned int hand_tick;             /* ai_tick() when the callback last handed buffer played-1 to the DSP */
+#ifdef PERF_PROF
+static unsigned buf_peak[CUBE_BUFFERS];             /* "dryev:": the loudest sample of each ring buffer (cube_feed) */
+static unsigned last_peak, cur_peak;                /* of the buffer handed last; of the buffer being filled */
+#endif
 
 static unsigned int cube_queued(void)
 {
@@ -163,6 +167,11 @@ static void cube_callback(AESNDPB *pb, u32 state)
     if (filled != played) {
         AESND_SetVoiceBuffer(pb, ring[played % CUBE_BUFFERS], buf_bytes);
         hand_tick = ai_tick();
+#ifdef PERF_PROF
+        last_peak = buf_peak[played % CUBE_BUFFERS];
+        if (g_perf.out_dry_cur)
+            perf_dry_end(last_peak);
+#endif
         played++;
 #ifdef PERF_PROF
         perf_silence(1, g_perf.out_dry_cur / 48);   /* a dry run ends: 48 output frames a millisecond */
@@ -173,8 +182,10 @@ static void cube_callback(AESNDPB *pb, u32 state)
         PERF_ADD(out_dry, CUBE_DSP_FRAME_OUT);
         PERF_ADD(out_dry_cur, CUBE_DSP_FRAME_OUT);
 #ifdef PERF_PROF
-        if (g_perf.out_dry_cur == CUBE_DSP_FRAME_OUT)
+        if (g_perf.out_dry_cur == CUBE_DSP_FRAME_OUT) {
             PERF_INC(out_dry_runs);
+            perf_dry_start(last_peak);
+        }
         PERF_MAX(out_dry_run_max, g_perf.out_dry_cur);
 #endif
     }
@@ -296,6 +307,12 @@ static int cube_feed(void *data, int bytes)
         perf_drv_bytes(dst + fill_used, chunk * frame_bytes); /* VSG5 "drv": the bytes as stored (read back from the buffer, so a bug in the copy shows) */
         stall_t0 = 0;                           /* a chunk went in: the next full ring starts a new 3 s wait */
 #endif
+#ifdef PERF_PROF
+        {
+            unsigned pk = perf_peak16((const short *)src, chunk * 2);   /* chunk stereo input frames = 2 samples each */
+            if (pk > cur_peak) cur_peak = pk;
+        }
+#endif
         fill_used += chunk * frame_bytes;
         src       += chunk * 4;
         bytes     -= chunk * 4;
@@ -303,6 +320,10 @@ static int cube_feed(void *data, int bytes)
         if (fill_used == buf_bytes) {
             /* The DSP fetches this by DMA and never sees the cache. */
             DCFlushRange(dst, buf_bytes);
+#ifdef PERF_PROF
+            buf_peak[filled % CUBE_BUFFERS] = cur_peak;
+            cur_peak = 0;
+#endif
             fill_used = 0;
             filled++;       /* publish only after the flush */
         }

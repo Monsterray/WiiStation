@@ -785,6 +785,7 @@ typedef struct {
 	uint32_t out_dry_runs;        /* separate stretches of silence (AESND driver): each one is a click or a gap */
 	uint32_t out_dry_run_max;     /* the longest stretch, output frames */
 	uint32_t out_dry_cur;         /* the stretch in progress */
+	uint32_t slice_max_ticks;     /* the longest top-level slice since the last vblank ("dryev:", perf_vblank_tick resets it) */
 	/* Audible silences during an XA stream (perf_silence): the one figure to compare a share with
 	 * the card. Guest: the XA ring ran empty and the silence ended with XA resuming. Host: the output
 	 * driver had nothing to play (the emulation stalled). Counted from SILENCE_MIN_MS up, in five
@@ -848,6 +849,7 @@ typedef struct {
 	uint32_t state_bytes;          /* the last state file, uncompressed */
 	uint32_t loadbar_draws;        /* frames the loading box was drawn: 0 after a save state means no bar showed */
 	uint32_t mcd_saves, mcd_fails;
+	uint32_t mcd_queued;          /* HLE card writes handed to the writer thread (sio.c SaveMcdByNum); mcd_saves counts the writes */
 	uint64_t mcd_save_us;
 
 	/* HLE BIOS calls by table and number (psxbios.c). `bios_custom` counts the ones a game
@@ -909,6 +911,15 @@ void perf_audio_event(unsigned kind, unsigned cycle, int a, int b, unsigned c);
 void perf_silence(int host, unsigned ms);
 /* The audio feed (cube_feed) came after a gap of `ms`: the emulation thread was away that long ("gapev:") */
 void perf_feedgap(unsigned ms);
+/* An output driver's dry run ("dryev:" in perf.log): start when its first request finds nothing
+ * queued, end when the next one is served. peak = the largest |sample| of the block played just
+ * before (start) or just after (end): both small means the game was silent anyway. Called from
+ * the audio thread or the AESND interrupt; perf_vblank_tick matches each finished run with the
+ * vblanks before it (where the emulation thread's time went). */
+void perf_dry_start(unsigned peak);
+void perf_dry_end(unsigned peak);
+static inline unsigned perf_peak16(const short *s, int n)
+{ int m = 0; while (n-- > 0) { int v = *s++; if (v < 0) v = -v; if (v > m) m = v; } return (unsigned)m; }
 
 /* Microsecond timestamp (libogc ticks). Declared here, defined in
  * perf_prof.c so this header stays dependency-free (no gccore.h). */
@@ -1038,6 +1049,8 @@ void perf_pad_event(unsigned pad, unsigned type, unsigned drv_btns, unsigned drv
 #define perf_audio_event(k, cy, a, b, c) ((void)0)
 #define perf_silence(host, ms) ((void)0)
 #define perf_feedgap(ms) ((void)0)
+#define perf_dry_start(peak) ((void)0)
+#define perf_dry_end(peak) ((void)0)
 #define perf_aq_log(q, ppm) ((void)0)
 #define perf_drop_note() ((void)0)
 static inline void perf_drv_bytes(const void *p, int n) { (void)p; (void)n; }
