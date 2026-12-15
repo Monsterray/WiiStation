@@ -23,6 +23,12 @@ Measure every step with `PmcSet=1` (cycles, instructions, mispredicts) on `libra
 (`pmc_report.py --window`). Compare cycles per vblank, not IPC alone: a change that executes fewer instructions can
 lower IPC and still win. Behavior-neutral changes: `abcheck --quick`; anything touching emulation: full `abcheck`.
 
+0. **DONE 2026-12-14: cycle profile of the heavy plays (no code), results in HW_MEASURE_2026-12.md.** Jit is only 25-32% of
+   time; host code is the rest: GPU data-write path 7-15%, GTE 6-9%, SPU 4-12%, OGX state 4-5%, lightrec_rw 2-3%. New first
+   candidates: (a) `GL_GPUwriteDataMem`, (b) GTE call-outs (PERFORMANCE_PLAN C2), (c) SPU mixer (step 4), (d) OGX state
+   compare (`ogx_same`, `_ogx_apply_state`). Steps 2-3 reach only the 25-32% that is jit. Next: a cycle-level look at
+   (a) and (b) by source line (`hprof_view --elf`, `hprofevent 0`).
+   Original step text:
 1. **Cycle profile of the heavy plays (no code).** Run `hprofevent 0` (cycles) on the `hw_gameplay` games on devwii, rank
    functions by share, split Lightrec output (jit) from host code. This names the real targets; steps 2-5 are
    candidates until it does. Cost: one build, one queue job.
