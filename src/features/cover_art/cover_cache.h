@@ -30,7 +30,7 @@ void cover_cache_resolver(cover_cache_resolve_fn fn);
 void cover_cache_free(void);
 
 /* cover_cache_free, then waits until the worker is idle (at most one cover's decode): before a game starts
- * (Func_PlayGame), so it never runs, or holds its buffers, during play. */
+ * (PlayGame_run, PlayGame.cpp), so it never runs, or holds its buffers, during play. */
 void cover_cache_stop(void);
 
 /* The game files to load ahead, most wanted first (at most COVER_CACHE_WANT: the rest are left out), with their

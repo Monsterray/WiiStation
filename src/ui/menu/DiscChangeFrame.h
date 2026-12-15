@@ -38,7 +38,7 @@ public:
 /* Asks the player (or the Auto countdown) what to do with a disc change request, on a page of its own over
  * the menu. Returns when the request is answered, by a swap (already done) or by keeping the disc: true. False when it is left open (a
  * shutdown, or the chain step's deadline). Called by
- * Func_PlayGame with the game stopped and the menu active. */
+ * PlayGame_run (PlayGame.cpp) with the game stopped and the menu active. */
 bool discChangeFrame_Run(const dc_list &discs);
 
 #endif

@@ -37,7 +37,7 @@ extern "C" void cdrDiscChangeRequested(void)
 		return;
 	}
 	pending = 1;
-	stop = 1;   /* Func_PlayGame comes back from go() and asks */
+	stop = 1;   /* PlayGame_run (PlayGame.cpp) comes back from go() and asks */
 }
 
 /* A chained (test) run's perf.log says what the prompt did; a player's session writes nothing. */

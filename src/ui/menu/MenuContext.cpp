@@ -680,7 +680,7 @@ void MenuContext::Autoboot()
 {
 	if(AutobootBios)
 	{
-		/* Same preamble as Func_PlayGame(): one GUI frame so the video output
+		/* Same preamble as enterGame() (PlayGame.cpp): one GUI frame so the video output
 		 * is set up, a cleared EFB, the TV-mode switch request and a fresh
 		 * texture cache. Without it the BIOS runs but the screen stays black. */
 		AutobootBios = false;

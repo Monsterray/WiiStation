@@ -119,7 +119,7 @@ static int covPick(void)
 }
 
 /* The worker: below the menu thread's priority, so it runs while the menu waits for the next frame (and not at
- * all while a game runs: Func_PlayGame stops the cache first). One cover at a time: a folder key's first game,
+ * all while a game runs: PlayGame_run stops the cache first). One cover at a time: a folder key's first game,
  * the serial (the disc, when the Recent record has none), the index, the file read in 16 KiB pieces, the decode. */
 static void *covWorker(void *arg)
 {
