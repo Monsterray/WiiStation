@@ -109,7 +109,7 @@ public:
 	 * false when the source has no such stick now (a Wii Remote without a Classic Controller has no
 	 * right stick, with neither Nunchuk nor Classic no stick at all). */
 	static bool srcStick(int source, bool right, float *x, float *y);
-	/* f(source, keys) for every source this build has, read now (MainFrame's wait for A to be let go, which draws
+	/* f(source, keys) for every source this build has, read now (PlayGame.cpp's wait for A to be let go, which draws
 	 * frames of its own) */
 	template <class F> static void forEachSource(F f)
 	{

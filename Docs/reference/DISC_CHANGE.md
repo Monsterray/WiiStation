@@ -50,7 +50,7 @@ reads on from disc 3 (run dc_sw8, stills SLUS01296_*.png show the field after "C
 
 ## The prompt (2026-11-16)
 
-`cdrDiscChangeRequested` (`src/wii/disc_change.cpp`) stops the emulation; `Func_PlayGame` (`menu/MainFrame.cpp`) sees
+`cdrDiscChangeRequested` (`src/wii/disc_change.cpp`) stops the emulation; `PlayGame_run` (`menu/PlayGame.cpp`) sees
 `discChange_pending()` and runs `DiscChangeFrame` (`menu/DiscChangeFrame.cpp`): the game's discs (`discChange_list`),
 the next one preselected and lit, a status line, and Keep. A swaps to the lit disc, Left/Right move, B keeps. A
 swap that does not open leaves the old disc in the drive and shows "Disc N did not open".

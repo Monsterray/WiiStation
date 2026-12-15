@@ -360,7 +360,7 @@ differently). Code:
   over a set pixel with check-mask; `primLoadImage` syncs the rect first); both modes.
   `gpuPrim.c`: GP0 80 with check-mask skips set destination pixels (after syncing them);
   `TitleFillArea` (the psxVuw copy of tile rectangles) ORs set-mask.
-- `src/ui/menu/MainFrame.cpp`, `MenuContext.cpp`: the game-start `clearEFB` clears depth to far
+- `src/ui/menu/PlayGame.cpp` (MainFrame.cpp before step 6), `MenuContext.cpp`: the game-start `clearEFB` clears depth to far
   (it was 0, which reads as bit 1: Spyro's letterbox bars came back as 0x8000).
 - Probes: `ogxskip: mask2=` (opaque textured draws that took both passes) `zcap=` (Z8 copies).
 
