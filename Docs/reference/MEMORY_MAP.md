@@ -16,7 +16,7 @@ putting each thing in the right one.
 | **Locked cache (LC)** | 16 KB of that L1 | on the core, addressed at `0xE0000000` | as L1 (not measured) | its own DMA engine, to and from main memory |
 | **L2 cache** | 256 KB unified | on the core | ~10-15 cycles | nobody |
 | **MEM1** | 24 MB (1T-SRAM, unverified) | on the graphics die (unverified) | low | GPU, video interface |
-| **MEM2** | 64 MB (GDDR3, unverified) | separate chip (unverified) | substantially higher | IOS, USB and SD DMA |
+| **MEM2** | 64 MB (GDDR3, unverified) | separate chip (unverified) | substantially higher | IOS, USB and SD DMA; the GPU and VI too (WiiStation keeps textures in a MEM2 pool) |
 | **TMEM** | 1 MB | inside the GPU | — | GPU only; the CPU fills it through GX |
 
 The L1 latency is a pointer chase in MEM1 and MEM2 on both dev Wiis: 2.000 cycles for 4-16 KiB
