@@ -187,3 +187,17 @@ by group (only the named hot functions are grouped; the rest is spread thin):
 - Plan consequence: the biggest named targets are host code the plan did not list: the GPU data-write path and GTE
   call-outs (`lightrec_rw` and the GTE are the C2 items of PERFORMANCE_PLAN Part A). SPU (step 4) is confirmed as a
   second tier. Steps 2-3 (instruction cache, branch prediction in jit code) apply to the 25-32% that is jit only.
+
+### Source lines of the hot host code (Crash 3 and CTR, `hprof_view --lines 30`, 32-byte buckets)
+- The profile is flat: the busiest bucket is the frame limiter (`oldGpuFps.c:147`, 1.6%, idle). No other bucket passes 1.2%.
+- `GL_GPUwriteDataMem` (6%) is spread over many buckets (`gpuPlugin.c:2610`, `:2632`, `gpu.h:61`): it is the per-word GP0
+  command parser loop (`gpuPlugin.c` DR_NORMAL branch) with the primitive handlers inlined. No single hot spot; a gain needs a
+  structural change (a fast path that parses a whole command list per call, or skipping the per-word `primTableCX`
+  lookups), not a line fix.
+- `gteRTPS`/`gteRTPTVertex` (7-9% together) and `cop2_op` (`lightrec.c:226`, 0.4%): the GTE is a C call-out per instruction.
+  A gain is the plan item C2 (batch or inline the GTE in recompiled code), also structural.
+- Smaller, concrete: `_ogx_scramble_4b_sub` (`gc_gl.c:2195-2221`, about 3% in Crash 3: texture tiling, opengx, a vendored
+  dependency), `memcpy` 1.2%, `ogx_same` (`gc_gl.c:128-129`, state compare, 1.4% over its buckets), and Lightrec's own compile
+  code (`lightrec_get_map_idx`, `opcode_reads_register`, `lightrec_unregister`, about 1.3% together) even in steady play.
+- Conclusion: no cheap local win in the host code; the two big items need design work. The cheapest measurable candidates are
+  the texture tiling loop and the SPU mixer loops (`do_samples*`, `dfspu.c:371`).
