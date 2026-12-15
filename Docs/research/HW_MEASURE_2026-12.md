@@ -145,3 +145,19 @@ Spyro the Dragon [NTSC-U]    100.0    26.0 |    141240    141240   1.000 |     2
   (the 24-bit FMV read) 22%, `__lwp_heap_getinfo` (heap walk) 14%, InvalidateTextureArea 12%, ISOreadTrack 11%, do_samples 9%.
 - hostirq cost per call: the wrapper reads the time base twice per call (about 0.05 us); the measured handlers take 1-2 us
   (dsp 1.8 us), so its own cost is a few percent of the figures at most.
+
+## Gameplay (devwii, `hw_gameplay` chain, PmcSet 1/2/3, last 1800 presents of each recorded play; `pmc_report.py --window`)
+```
+game                                 ipc  dmiss% mispr/ki   m2/vbl  m2cyc%  l2d/vbl  l2i/vbl  l1i/vbl   irq%   mi_rd/s
+Spyro the Dragon [NTSC-U] [SCUS-94  1.01     4.2     5.93      620     2.4     4724     2631     8843    0.4    721861
+Crash Team Racing [U] [SCUS-94426]  0.97     4.8     7.75     1067     2.7     6993     7033    24118    0.4   1442610
+Crash Bash [U] [SCUS-94570].cue     1.05     3.2     5.74      544     1.8     5883     2414    10357    0.3    763010
+Crash Bandicoot 3 - Warped [U] [SC  0.99     3.5     9.89      643     1.9     6077     3907    16226    0.4    968405
+```
+- Data-miss stall share is 3.2-4.8% of cycles and MEM2 waits 1.8-2.7%, the same as in the library20 intros (mean 4.3% and 2.5%).
+  Gameplay does not move the conclusion: memory is not where the time goes.
+- IPC is 0.97-1.05, a little under the intros (1.06). Mispredicts are higher: 5.7-9.9 per 1000 instructions (intros 2.5-6.0).
+- Instruction side is the one that grows: CTR 24 k L1 I-misses and 7 k L2 I-misses per vblank (intros 5-20 k and 1-5 k).
+  At roughly 10 cycles per L1 miss and 37 per L2 miss that is about 4% of CTR's cycles, as much as its data misses.
+- IRQ time stays 0.3-0.4% of wall time. MEM1 CPU reads 0.7-1.4 MB/s per vblank-rate unit (mi_rd/s column).
+- So the next speed work is fewer instructions and better branch and code locality in the Lightrec output, not memory moves.
