@@ -1,10 +1,11 @@
 # BIOS picker -- plan (recorded 2026-12-06)
 
-## Status (checked 2026-12-07 against try/bios-id)
+## Status (checked 2026-12-14 against develop 29b84b9a; finished, moved to history/ 2026-12-14)
 
 Done 4 / partly 0 / open 0 / dropped 0. Step 4 is settled as option C (Monty, Q78, 2026-12-07): no per-game BIOS
 row; ISO Info shows the BIOS. Step 5 (files known by content, Q79) and the Force NTSC test (Q80) are done on
-try/bios-id.
+develop (committed there directly, 2026-12-07). Known dumps added after: the PSP BIOS (a9bd01a1), the PS2 v5.0 J and E
+(238de0e6), the PS3 512 KB BIOS for every region with OpenBIOS as the last choice (2c1b5f4d).
 
 Monty had never heard of this code (2026-12-06). It is not a menu. It is a function that picks the
 BIOS file when a game loads. This plan records it so it is not forgotten, and lists what to fix.

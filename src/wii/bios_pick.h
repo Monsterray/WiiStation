@@ -1,4 +1,4 @@
-/* Which BIOS file a game starts with (Docs/plans/BIOS_SELECT.md). Plain C, no libogc: the host test
+/* Which BIOS file a game starts with (Docs/history/BIOS_SELECT.md). Plain C, no libogc: the host test
  * (tests/bios_pick_test.c) runs it on a fake BIOS folder. biosSelect.cpp calls it at every game load.
  *
  * The files are known by their content, whatever their names (bios_id.h: bios_scan). First match wins:

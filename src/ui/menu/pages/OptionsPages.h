@@ -95,7 +95,7 @@ static const SetRow SOUND_ROWS[] =
 		"Hi-Fi: the PS1's own 29-tap filter. 18900 Hz streams always use Legacy."),
 };
 
-/* The five Advanced tabs (CPU, GPU, SPU, CD, Input) are standard pages (Docs/plans/MENU_PLAN.md,
+/* The five Advanced tabs (CPU, GPU, SPU, CD, Input) are standard pages (Docs/history/MENU_PLAN.md,
  * eng::Page::standard): a setting with a few values is a Choice (all its values at once, the
  * current one lit), CPU Speed's eight steps a Cycle, and each row's help (SetRow::help, or its
  * setting's own) is the footer, shown for the focused row (eng::FooterHelp). Which core and which renderer is running is worth

@@ -74,7 +74,7 @@ static const FreeRect COOP_RECT[COOP_INDICATORS] =
 	{ "R Stick", 380, 345, 100, 40 }, { "L3",      235, 395,  80, 40 }, { "R3",      325, 395,  80, 40 },
 };
 
-/* The screenshot grid (Docs/plans/MENU_PLAN.md 3.4 page 4, ShotGridFrame.cpp): no title, 4 x 3 tiles, each a button
+/* The screenshot grid (Docs/history/MENU_PLAN.md 3.4 page 4, ShotGridFrame.cpp): no title, 4 x 3 tiles, each a button
  * whose face frames a 128 x 96 picture inset SHOT_GRID_INSET px on all four sides (the face is the button less its
  * shadow, STD_PIC_BTN_H in MenuLayout.h; as Current ISO's picture button), then the "page 1 of 3" line right-aligned
  * at the facts strip's right edge, then the facts strip (STD_FACTS_*, y 412). Tiles 140 x 112 (a 108 face and its

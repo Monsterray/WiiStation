@@ -33,7 +33,7 @@ Every doc in this folder, by kind. `tests/docs_links_test.py` checks that each l
 | Doc | What it covers |
 |---|---|
 | [SOURCE_LAYOUT](reference/SOURCE_LAYOUT.md) | Which folder holds what; the one helper for each job |
-| [MENU_SYSTEM](reference/MENU_SYSTEM.md) | How the menu is built: the layers, one frame, how to add a row or a page, where input, fonts, textures and translations live |
+| [MENU_SYSTEM](reference/MENU_SYSTEM.md) | How the menu is built: the layers, one frame, how to add a row or a page, where input, fonts, textures and translations live; the standard every screen follows (screen frame, row grid, row kinds, screen types, Turn keys, input model) |
 | [MENU_WIDGETS](reference/MENU_WIDGETS.md) | Every menu widget (button styles and states, options, rows, lists, tabs, popups, colors, fonts): where it is used, which to pick; the debug-build Playground that shows them |
 | [BACKENDS](reference/BACKENDS.md) | Where each CPU, GPU, sound, CD, pad and font backend plugs in |
 | [MEMORY_MAP](reference/MEMORY_MAP.md) | The Wii's memory and what WiiStation puts where |
@@ -58,22 +58,20 @@ Every doc in this folder, by kind. `tests/docs_links_test.py` checks that each l
 | [BENCH_TESTING](testing/BENCH_TESTING.md) | Testing on the bench Wiis and the queue |
 | [CONTROLLER_TESTING](testing/CONTROLLER_TESTING.md) | Testing the controller subsystem |
 | [GUN_MOUSE_TESTING](testing/GUN_MOUSE_TESTING.md) | Light guns and the mouse |
+| [GAMES_TO_GET](testing/GAMES_TO_GET.md) | Games to obtain for testing the game-specific hacks (5 got / 72 to get) |
 
-## plans/: work not done yet (status checked 2026-12-06)
+## plans/: work not done yet (status checked 2026-12-14)
 
 | Doc | Done / partly / open / dropped | What is left, in short |
 |---|---|---|
-| [PERFORMANCE_PLAN](plans/PERFORMANCE_PLAN.md) | 25 / 11 / 9 / 5 | FMV and scratchpad in the locked cache, GTE fast paths, GpuTiming Accurate as default, recordings for 4 games |
+| [PERFORMANCE_PLAN](plans/PERFORMANCE_PLAN.md) | 29 / 6 / 5 / 10 | GTE fast paths, GpuTiming Accurate as default, the G2 split, the MediEvil bench run, section 5 cleanups, recordings for 4 games (locked-cache items dropped 2026-12-13) |
 | [ACCURACY](plans/ACCURACY.md) | 0 / 2 / 6 / 0 | The Fast / Accurate setting and the CPU, timer, register and exception items |
-| [MENU_PLAN](plans/MENU_PLAN.md) | 12 / 2 / 3 / 1 | The save-state slot as a List, save-state pictures, the menu's CPU cost on a Wii |
-| [MENU_FORMS_PLAN](plans/MENU_FORMS_PLAN.md) | 10 / 2 / 1 / 0 | Play Game's wait loops out of MainFrame, per-page CPU on the Wii, the text-width cache |
-| [CHEATS_PLAN](plans/CHEATS_PLAN.md) | 0 / 0 / 4 / 0 | Not started; the Range row and List groups it needs are in the menu engine |
+| [MENU_FORMS_PLAN](plans/MENU_FORMS_PLAN.md) | 12 / 1 / 0 / 0 | Step 6: Play Game's run loop out of `MainFrame.cpp` (in work, try/play-loop) |
+| [CHEATS_PLAN](plans/CHEATS_PLAN.md) | 3 / 0 / 1 / 0 | Step 4: patches and overrides, the PCSX and libretro formats, the phase-2 ops |
 | [TOOLS_PLAN](plans/TOOLS_PLAN.md) | 7 / 1 / 1 / 0 | A Windows Sandbox run; the bench kit still uses `wii_paths.py` |
 | [WARNINGS](plans/WARNINGS.md) | 6 / 1 / 7 / 0 | Group C, the six Group D sweeps, dropping `-fpermissive` (447 warnings left) |
 | [PARKED_BUGS](plans/PARKED_BUGS.md) | 5 fixed / 7 open | Multitap light gun, Tiger Temple rain, SMB audio gaps on the LRWii, CD audio 24 ms late, and others |
-| [BIOS_SELECT](plans/BIOS_SELECT.md) | 0 / 0 / 4 / 0 | The BIOS picker: region choice (Japan gets the US BIOS now), the shown file name, a log line, a per-game BIOS row |
 | [GC_PORT](plans/GC_PORT.md) | 0 / 1 / 8 / 0 | A GameCube build: makefile and memory layer, Wii-only code to cut, a 24 MB budget, GC defaults, how to test it (Dolphin GC mode, a GC-like Wii build, MIOS) |
-| [GAMES_TO_GET](plans/GAMES_TO_GET.md) | 5 got / 72 to get | Games to obtain for the game-specific hacks |
 
 ## research/: evidence and outside sources
 
@@ -89,6 +87,8 @@ Every doc in this folder, by kind. `tests/docs_links_test.py` checks that each l
 | Doc | What it was |
 |---|---|
 | [LIBOGC3_PLAN](history/LIBOGC3_PLAN.md) | The move to libogc 3 (done; the default since 5.13.0) |
+| [MENU_PLAN](history/MENU_PLAN.md) | The menu standard's review, the framework plan and the save-state pictures / Current ISO redesign (all built; the standing rules moved to reference/MENU_SYSTEM.md) |
+| [BIOS_SELECT](history/BIOS_SELECT.md) | The BIOS picker: region choice, files known by content, ISO Info shows the BIOS (done 2026-12-07) |
 | [SETTINGS_AUDIT](history/SETTINGS_AUDIT.md) | The settings audit of 2026-10-18 |
 | [GPU_REVIEW_BRIEF](history/GPU_REVIEW_BRIEF.md) | The GPU review brief of 2026-09-27 |
 | [TEST_METHOD_HISTORY](history/TEST_METHOD_HISTORY.md) | How the A/B test method came to be |

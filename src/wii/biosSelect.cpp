@@ -1,4 +1,4 @@
-/* The BIOS file of the game that loads (Docs/plans/BIOS_SELECT.md): the folder's files known by their content
+/* The BIOS file of the game that loads (Docs/history/BIOS_SELECT.md): the folder's files known by their content
  * (bios_id.c), the order bios_pick.c's, by the disc's region. biosFileInit (GamecubeMain.cpp) calls GetGameBios at
  * every game load, after CheckCdrom: CdromId and Config.PsxType are the new disc's. */
 #include <stdio.h>

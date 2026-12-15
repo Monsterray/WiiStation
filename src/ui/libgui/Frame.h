@@ -50,7 +50,7 @@ public:
 	Component* updateFocus(int direction, int buttonsPressed);
 	virtual void activateSubmenu(int submenu) {};
 	virtual void updateFrame(float deltaTime) {};
-	/* Turn (Docs/plans/MENU_PLAN.md 1.7): the arrows move the focus, Turn changes what the screen shows (a tab,
+	/* Turn (Docs/reference/MENU_SYSTEM.md 1.7): the arrows move the focus, Turn changes what the screen shows (a tab,
 	 * a list page, a slot), without moving the focus. Gui::draw calls it on the focused frame once a frame, with
 	 * dir -1 (previous: L, Wii Remote -) or +1 (next: R, +). Pages never read the pads for it. A frame with
 	 * nothing to turn does not override it (a MessageBox or LoadingBar neither: Turn does nothing under them). */

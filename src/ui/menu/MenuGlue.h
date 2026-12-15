@@ -104,7 +104,7 @@ void factsText(const engine::FactsBox &b, const FactsText &t);
 void shotPanel(Graphics &gfx, const engine::ShotBox &b);
 void shotText(const engine::ShotBox &b, const engine::ShotText &t);
 
-/* Turn (MENU_PLAN 1.7): previous / next is GameCube and HID pads L / R, Classic and Wii U Pro L / R,
+/* Turn (MENU_SYSTEM 1.7): previous / next is GameCube and HID pads L / R, Classic and Wii U Pro L / R,
  * a Wiimote's - / +, the GamePad's ZL / ZR, and an input script's '<' / '>' (menukeys). Focus reads
  * it once a frame and Gui::draw calls the focused frame's Frame::turn(dir); a frame forwards it to
  * its view (PageView::turn, ListView::turn) or board (Board::turn). No page reads the pads for it.

@@ -33,7 +33,7 @@ Run these when a change touches their area; the skill and AGENTS.md name most of
 | `carry` | 4 | Emulator state carried from one game into the next (root counters, SPU, SIO, pads). | baselines/chain_carry_20260922/notes.md, baselines/chain_carry_20260922_pre/notes.md, case-studies.md +1 |
 | `cd_ab` | 16 | The CD settings on a Wii: four games that read the disc hard, each with a 16, 64 and | SETTINGS.md, measuring.md |
 | `crashtest` | 1 | Crash-report check: a DSI on purpose at vblank 600 (debug build), as the 2026-09-29 Lightrec crash. | scripts/wii_clean.py |
-| `ctr_demo` | 1 | CTR left alone: intro, title, then the attract demos. 2.5 minutes. | Docs/plans/GAMES_TO_GET.md, Docs/reference/STP_BIT15.md, case-studies.md |
+| `ctr_demo` | 1 | CTR left alone: intro, title, then the attract demos. 2.5 minutes. | Docs/testing/GAMES_TO_GET.md, Docs/reference/STP_BIT15.md, case-studies.md |
 | `ctr_tiger_attract` | 1 | CTR left alone (no input): intro, menu, then the attract demos Crash Cove, Roo's Tubes and | Docs/guide/GX_QUALITY.md, Docs/reference/STP_BIT15.md, unattended-run.md |
 | `ff7x3` | 3 | FF7 three times in one boot: the three rows must match (state carried between games). | baselines/chain_ff7x3_20260922/notes.md, case-studies.md, measuring.md |
 | `formats` | 9 | Frogger in every disc format WiiStation loads (scripts/disc_convert.py), 1800 vblanks each, no input | Docs/reference/ACHIEVEMENTS.md, case-studies.md |
@@ -46,12 +46,12 @@ Run these when a change touches their area; the skill and AGENTS.md name most of
 | `lc_v3_ab` | 6 | Issue #38: the locked cache DMA on the libogc v3 build (lc.c's own helpers), LockedCache 0 vs 2 in three games, one boot; the debug self-test line `lcdma:` (hardware) | Docs/reference/LOCKED_CACHE.md |
 | `lc_selftest` | 1 | LC2 of tests/manifest.toml: the locked-cache DMA self-test (`lcdma:`) on devwii or lrwii, LockedCache=3, Ape Escape with the scripted port-1 pad | tests/manifest.toml |
 | `lc_frames` | 2 | LC3 of tests/manifest.toml: a Spyro replay (lc3_spyro.txt, 4 `dump` lines) with LockedCache 0 then 3 in one boot on devwii; every VRAM and TV-picture dump pair must be byte-identical | tests/manifest.toml |
-| `library20` | 17 | every game of the library (games.tsv), 1200 vblanks each, no input: intros and demos (regression and anomaly sweeps) | CONTRIBUTING.md, Docs/plans/GAMES_TO_GET.md, Docs/reference/MEMORY_MAP.md +3 |
+| `library20` | 17 | every game of the library (games.tsv), 1200 vblanks each, no input: intros and demos (regression and anomaly sweeps) | CONTRIBUTING.md, Docs/testing/GAMES_TO_GET.md, Docs/reference/MEMORY_MAP.md +3 |
 | `loader_fixes` | 26 | Loader fixes G1-G8: unreadable PBP/CBN/CHD refused with the reason, extension case, cue forms (unquoted, tabs, folders, long lines), a 2 GiB track file, long and 9-disc playlists; each game is PadTest in another dress (`scripts/loader_fixtures.py`). Needs a debug (PERF_PROF) build. | Docs/reference/DISC_CHANGE.md |
 | `long_play` | 2 | The user's 10-minute sessions (2026-09-30), one boot: a soak of real play. | Docs/reference/ACHIEVEMENTS.md, Docs/research/ACHIEVEMENTS_NOTES.md, scripts/autoinput/bit15_spyro.txt +3 |
 | `menu_hw` | 0 | No game: the menu comes up (chainLoad finds none). The input script goes to sd:/wiistation/autoinput.txt: sd:/wiistation/autoinput.txt |  |
 | `mmv3_hw` | 1 | Micro Machines V3 from power-on into a race on a Wii (`autoinput/mmv3_race_play.txt`, the recording the `mmv3_4800` state comes from): four TV pictures from vblank 4850. Its `# verdict: xfb_flat` line makes the VERDICT say CHECK when a picture is one flat colour (the wiped-frame bug). Dolphin needs `--env XFB_RAM=1`. | tests/gpu_fill/mmv3_race.sh |
-| `play` | 5 | The user's five recordings (scripts/movie_capture.sh), each with its own chain line: real play. | Docs/reference/ACHIEVEMENTS.md, Docs/research/ACHIEVEMENTS_NOTES.md, Docs/plans/GAMES_TO_GET.md +52 |
+| `play` | 5 | The user's five recordings (scripts/movie_capture.sh), each with its own chain line: real play. | Docs/reference/ACHIEVEMENTS.md, Docs/research/ACHIEVEMENTS_NOTES.md, Docs/testing/GAMES_TO_GET.md +52 |
 | `ps1tests` | 10 | JaCzekanski ps1-tests ($PS1_TESTS, build-158): CPU, timer, DMA, GTE tests whose | CONTRIBUTING.md, Docs/plans/ACCURACY.md, Docs/reference/BACKENDS.md +4 |
 | `ps1tests_gpu` | 44 | JaCzekanski ps1-tests GPU tests that have a real-PS1 result ($PS1_TESTS/bin/gpu/<t>/): | Docs/plans/ACCURACY.md, SETTINGS.md, scripts/ps1tests_gpu_check.py +1 |
 | `ps1tests_gpu_modes` | 56 | The ps1tests_gpu.txt tests under the other two SoftGpuMode values (1 Hi-Fi, 2 Fast) of | test-roms.md |
@@ -189,7 +189,7 @@ last column holds the result; keep the chain so that result can be reproduced.
 | `chain_memory` | 6 | Memory between games: each game closes back to the same memory (perf.log gameclose:), the same game twice included | Docs/plans/PARKED_BUGS.md |
 | `chd_max` | 8 | Max-compression CHDs (chdman 0.289: default; cdlz,cdzl,cdfl,cdzs at 8 and 32 frames a hunk) against the original image; vsig_cmp pairs | Docs/testing/TEST_REGIMEN.md |
 | `crash_pause` | 1 | the user's Crash Bash session with two pauses and a minigame (2026-10-01) |  |
-| `crashbash_dump` | 1 | *(no comment in the file)* | Docs/plans/GAMES_TO_GET.md |
+| `crashbash_dump` | 1 | *(no comment in the file)* | Docs/testing/GAMES_TO_GET.md |
 | `ctr_tiger_attract_skip` | 1 | ctr_tiger_attract.txt with Frame Skip on: does skipping help Tiger Temple (GPU-bound, ~12 fps at vblanks 29340-29609 on the bench Wii, 5.... | Docs/reference/STP_BIT15.md |
 | `dc_ff9d2` | 1 | FF9 disc 2 loaded on its own with the dc_ff9d2 input (disc change prompt tests). | this page (Disc change prompt, below) |
 | `dc_ff9d3` | 1 | FF9 disc 3 loaded on its own with the mash input (disc change prompt tests). | this page (Disc change prompt, below) |
@@ -206,7 +206,7 @@ last column holds the result; keep the chain so that result can be reproduced.
 | `ff8_boot` | 2 | FF8 disc 1 opening: OpenGX against Soft (the publisher screen, then black) | Docs/plans/PARKED_BUGS.md |
 | `ff8il_hw` | 2 | bench Wii: FF8 opening then FF7 opening, OpenGX (try/ff8-interlace-upload A/B) | Docs/plans/PARKED_BUGS.md |
 | `fmv_ab` | 4 | 24-bit video colour off and on, same game, same boot: two games whose opening 2400 | SETTINGS.md, measuring.md |
-| `fmv_me` | 2 | MediEvil only, from fmv_ab.txt: the 24-bit FmvColour A/B on hardware. | Docs/plans/GAMES_TO_GET.md |
+| `fmv_me` | 2 | MediEvil only, from fmv_ab.txt: the 24-bit FmvColour A/B on hardware. | Docs/testing/GAMES_TO_GET.md |
 | `format_cost_rayman` | 2 | Rayman CUE (51 tracks) vs CHD on the bench Wii (speed preset): the cost of reading each format | Docs/testing/TEST_REGIMEN.md |
 | `format_cost_rayman_pbp` | 3 | Rayman CUE (51 tracks) vs CHD vs PBP (PSXPackager level 5, built from source) on the bench Wii (speed preset): the cost of reading each f... | Docs/testing/TEST_REGIMEN.md |
 | `format_study` | 6 | format study (2026-10-21): the same game in two formats, guest compared with vsig_cmp.py | Docs/testing/TEST_REGIMEN.md |
@@ -215,7 +215,7 @@ last column holds the result; keep the chain so that result can be reproduced.
 | `fifo_r2` | 10 | GxFifo A/B for issue #55 on devwii with a pmc build: Spyro, FF7, CTR Tiger Temple, Crash 3, MediEvil, each at 64 and 256 KiB (round 2: 256 then 64). | PROBE_COST.md |
 | `fifo_final` | 5 | GxFifo default check for issue #55 on devwii with a pmc build: the gp_util games with no GxFifo= (the 256 KiB default); fifostall, MEM1 flat after each close. | PROBE_COST.md |
 | `gpu_fill` | 2 | GP0 02 fill placement (`tests/gpu_fill`: build, run and check with `tests/gpu_fill/run.sh`); needs `XFB_RAM=1` under Dolphin. | SETUP.md, tests/gpu_fill/run.sh |
-| `gun_reticle` | 4 | The light gun reticle and the Wii Remote LEDs (Docs/testing/GUN_MOUSE_TESTING.md). Needs a profile | Docs/plans/GAMES_TO_GET.md, Docs/testing/GUN_MOUSE_TESTING.md |
+| `gun_reticle` | 4 | The light gun reticle and the Wii Remote LEDs (Docs/testing/GUN_MOUSE_TESTING.md). Needs a profile | Docs/testing/GAMES_TO_GET.md, Docs/testing/GUN_MOUSE_TESTING.md |
 | `gx_aa_ab` | 2 | 240p without and with GxColor=2 (AA), the same intro moment: xfb_01/02 base, xfb_03/04 AA. | Docs/guide/GX_QUALITY.md, scripts/autoinput/gx_ctr_aa4.txt |
 | `gx_aa_ctr3` | 4 | GxColor=2 after the same settings sequence as hw_gx_quality rows 3-6 (GxTexMin=3, GxColor=1 in | Docs/guide/GX_QUALITY.md, scripts/autoinput/gx_ctr_aa3.txt |
 | `gx_dol_ctr` | 5 | GX quality trials in Dolphin (Docs/guide/GX_QUALITY.md): CTR Time Trial start line, TV pictures at | Docs/guide/GX_QUALITY.md |

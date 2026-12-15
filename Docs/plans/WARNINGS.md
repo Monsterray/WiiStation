@@ -1,6 +1,6 @@
 # Compiler warnings: where they stand and what to do with them
 
-## Status (checked 2026-12-06 against develop 6ddf753b)
+## Status (checked 2026-12-14 against develop 29b84b9a: no change since 2026-12-06)
 
 Done 6, partly 1, open 7, dropped 0 (14 items: Group A 1-6, Group B, Group C, the 6 Group D
 bullets). ec662584 did Group A and B (560 -> 447 warnings); no Group C or D commit since. The

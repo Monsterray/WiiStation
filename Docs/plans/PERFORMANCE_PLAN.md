@@ -1,26 +1,33 @@
 # Performance plan: GPU, recompiled code and the locked cache
 
-## Status (checked 2026-12-06 against develop 6ddf753b)
+## Status (checked 2026-12-14 against develop 29b84b9a)
 
-Done 25, partly 11, open 9, dropped 5 (50 tagged items: Part A G1-G7 and their bullets, C1-C3,
+Done 29, partly 6, open 5, dropped 10 (50 tagged items: Part A G1-G7 and their bullets, C1-C3,
 the section 4 table, sections 5 and 6, the section 7 order; Part B Steps 0-5, the probes and
-`hw_gpu`). No performance commit for these items since the 2026-11-04 status below.
+`hw_gpu`).
+
+**Changed since 2026-12-06: the locked-cache experiments stopped** (decision 2026-12-13, e24b42f4: the
+tried regions and Prefetch removed, the miss profiler kept; the record is `Docs/reference/LOCKED_CACHE.md`).
+So every locked-cache item still open here is dropped: FMV staging (G2, section 4), the PSX scratchpad (C3,
+section 4), the SPU channel state (section 4, Step 5), the CP2 block (section 4) and Step 0's open question.
+`tex-tile` and `spu-gauss` stay in, off by default (Steps 2 and 5 tagged done as built).
+
+Other performance work since 2026-12-06, outside this plan's items: the 256 KiB GX FIFO is the default
+(`GxFifo=4`, try/gx-fifo, issue #55); the MEM1 texture pool was tried and removed (try/tex-mem1, 4217b54e);
+the GP-utilization probe (try/gp-util); probe cost per preset measured (`Docs/testing/PROBE_COST.md`).
+
 Still open or partly:
 - G2 split: the 24 -> 16 conversion and the texture upload in `UploadScreen` are still one number.
-- G2 / section 4: FMV presentation staging in the locked cache (not built, `src/wii/lc.c:27-28`).
 - G5: the bench-Wii MediEvil deep run (`texsel` 13.2% -> ~2-3% expected); none found in `baselines/`.
 - G6 next: a mirror per region; the 16-bit tiler still writes the semi scratch.
-- G7: Accurate is not the default (`src/wii/GamecubeMain.cpp:877`); needs Crash 3 and Spyro
+- G7: Accurate is not the default (`GpuTiming`, `src/wii/GamecubeMain.cpp`); needs Crash 3 and Spyro
   re-recorded on Accurate and a bench run of eleven games.
 - C2: the GTE 32-bit fast paths.
-- C3: Lightrec's unsafe flags, and the PSX scratchpad in the locked cache (`src/wii/lc.c:23-26`).
-- Section 4: the SPU channel state in the LC; CP2 block (low value).
+- C3: Lightrec's unsafe flags.
 - Section 5: `glparamstate.dirty` (written, cleared at `deps/opengx/gc_gl.c:3743`, read nowhere);
   unguarded `DISP_DEBUG` `sprintf` (`gc_gl.c:268-289`, `1174-1177`); `psxNULL` in `psxCP2[]`.
 - Section 6: recordings for MediEvil, Gex, Frogger and Point Blank; the code high-water mark and
   bytes-flushed counters (not in `src/wii/perf_prof.h`).
-- Part B Step 0: whether `PERF_PROF_GPUSPLIT` was on in the bench PMC runs. Step 2: in, off by
-  default, no gain on the Wii yet. Step 5: the SPU channel state.
 
 Scope: where WiiStation's time goes and what to do about it. Part A is the GPU and
 recompiled-code (Lightrec) plan, written from the eleven-game chained run. Part B is the
@@ -31,33 +38,6 @@ for the locked cache is in `Docs/reference/LOCKED_CACHE.md` (the reference, not 
 (JIT) work, which neither part covers, is in `Docs/reference/BACKENDS.md` (Lightning 339dc53b, jitstall
 ac3681e7, jq_unlink 14a1870b). This file was `GPU_CPU_PLAN.md` and `LOCKED_CACHE_PLAN.md`
 until 2026-11-04.
-
-## Status (2026-11-04): what is open
-
-Taken from the "Status 2026-11-03 (HEAD e857a9c2)" blocks of each part, which stay below.
-
-Part A (GPU and recompiled code):
-- C2, the GTE 32-bit fast paths: open. Probes and the exact divide table exist; the fast paths
-  in `gte.c` do not (the upstream GTE accuracy port went in as fe798371).
-- C3, the PSX scratchpad in the locked cache: open, hardware only.
-- G5, texture-cache invalidation: written and merged; its one open gate is the bench-Wii deep
-  run (MediEvil `texsel` 13.2% expected to fall to about 2-3%).
-- Section 5 cleanups, all three open: `glparamstate.dirty` (cleared, never read), the unguarded
-  `DISP_DEBUG` `sprintf` blocks in OpenGX, `psxNULL` in the `psxCP2[]` table.
-- Section 6: input scripts or recordings for CTR, MediEvil, Gex, Frogger, Micro Machines and
-  Point Blank (recordings exist for five games); two counters are missing (a code high-water
-  mark, bytes flushed).
-- Closed since 2026-10-17: G2's fix (fcb53905), G4 display-list reading (measured, no win,
-  dropped: 5559205e), the hardware session (section 6).
-
-Part B (locked cache):
-- Step 0 (hardware baseline): partly done; whether `PERF_PROF_GPUSPLIT` was on in the
-  bench-Wii PMC runs is unverified.
-- Step 2 (`tex-tile` region): in, off by default; no gain on the Wii yet.
-- Step 4 (SoftGPU frame conversion): not done; judged not worth it on 2026-10-18.
-- Step 5 (SPU hot buffers): the gaussian table is in (`spu-gauss`); the channel state is not.
-- Closed: Step 1 (b11b30d4); Step 3 (MDEC) merged (187ae768), then taken out (3ecfa64d,
-  2026-10-21): it bought nothing on the bench Wii.
 
 ## Contents
 
@@ -228,7 +208,7 @@ The GPU split probes (`PERF_PROF_GPUSPLIT`: perf.log `gpusplit:`, `gpuprim:`, `g
   rectangle; no `GX_DrawDone` in the path. **DONE** (fcb5390: one pass, upload -33% in Micro Machines,
   XFB identical; the upload was already the display rectangle; its `GX_DrawDone` is now the
   conditional one of 9077042)
-- **[open]** (`src/wii/lc.c:27-28` lists it as not built) **Locked cache.** Yes, the same pattern as G1: convert into the LC, DMA out.
+- **[dropped e24b42f4: the locked-cache experiments stopped 2026-12-13]** (never built) **Locked cache.** Yes, the same pattern as G1: convert into the LC, DMA out.
 - **[done 7cb1671]** **Accuracy.** The conversion must stay exact. 24-bit FMV is the fidelity case the user
   named; no shortcut that drops colour depth. **DONE** (7cb1671: an RGBA8 path shows 24-bit
   FMV at 24 bits, setting `FmvColour`)
@@ -456,8 +436,7 @@ bench run of the eleven games]**
 
 ### C3. The rest of recompiled code
 **[partly: the newer upstream Lightrec (phase 2) is merged, 87d77c44; Lightrec's unsafe flags
-and the scratchpad in the locked cache are open (`src/wii/lc.c:23-26`: needs an MMU page mapped
-onto the LC)]**
+are open; the scratchpad in the locked cache is dropped (e24b42f4, the LC experiments stopped 2026-12-13)]**
 - **Evidence.** 12.6-27.4% of wall is the guest's own code. The recompiler maps RAM directly,
   so loads and stores need no lookup, and `jit_full=0`: the code buffer never fills.
 - **Options.** Lightrec's unsafe optimisation flags (`Config.hacks.lightrec_hacks`), a newer
@@ -477,10 +456,10 @@ All *hardware-only*; none can be judged in Dolphin. The LC is 16 KB.
 | candidate | size | why | where it stands |
 |---|---|---|---|
 | Tiling output staging (G1) | a few KB per band | 6.1% of wall in Crash Bash | **[done 805659f]** **DONE**: region `tex-tile` (off by default) |
-| FMV presentation staging (G2) | a few KB per band | 15% in Micro Machines | **[open]** after the G2 split |
-| PSX scratchpad (C3) | 1 KB | hottest guest data | **[open]** accessors to audit |
-| SPU gaussian table + channel state | ~8 KB | the SPU is 1.8-10.9% | **[partly: channel state not in the LC; table at `src/wii/lc.c:39`]** **PARTIAL**: region `spu-gauss` holds the 2 KB table; the channel state is not in it |
-| CP2 register block (C2) | 256 B | 8.8 M GTE calls a minute | **[open]** inside Lightrec; low value |
+| FMV presentation staging (G2) | a few KB per band | 15% in Micro Machines | **[dropped e24b42f4]** LC experiments stopped |
+| PSX scratchpad (C3) | 1 KB | hottest guest data | **[dropped e24b42f4]** LC experiments stopped |
+| SPU gaussian table + channel state | ~8 KB | the SPU is 1.8-10.9% | **[done: the table, region `spu-gauss`, off by default; the channel state dropped (e24b42f4)]** **PARTIAL**: region `spu-gauss` holds the 2 KB table; the channel state is not in it |
+| CP2 register block (C2) | 256 B | 8.8 M GTE calls a minute | **[dropped e24b42f4]** inside Lightrec; low value; LC experiments stopped |
 
 The first two and the scratchpad do not fit together with the SPU state; choose by the
 hardware numbers.
@@ -535,9 +514,9 @@ Still to do (fix, not delete):
    split is done, the fix is open. **DONE** (fcb53905, 2026-09-28).
 3. **[done b11b30d]** G1.1 (block-aligned placement) and G1.2 (flush the written blocks): both small. **DONE**
 4. **[done b11b30d]** G3 (state cache), with its invalidation rules. **DONE**
-5. **[partly: the hardware session ran (`baselines/hw_chain_all2_20260928`); of the LC items,
+5. **[done: the hardware session ran (`baselines/hw_chain_all2_20260928`); of the LC items,
    `tex-tile` and `spu-gauss` are in but off by default, MDEC was taken out (3ecfa64d), the
-   scratchpad and FMV staging are open]** The hardware session, then the LC items in the order the hardware numbers give.
+   scratchpad and FMV staging dropped when the LC experiments stopped (e24b42f4, 2026-12-13)]** The hardware session, then the LC items in the order the hardware numbers give.
 
 The local model panel reviewed this plan. It moved G2 ahead of G1 (all three models agreed)
 and made G1.3 conditional. Its other objections were checked against the code and rejected:
@@ -669,8 +648,8 @@ Hardware numbers for these choices (same bench Wii, measured by WiiXplorer NG, 2
 only 440 MiB/s; a pass past the 256 KiB L2 runs 2-3x slower, which is what step 2 removes.
 
 ### Step 0. Hardware baseline (no code)
-**[partly: PMC build c48bb7d ran on the bench Wii (`baselines/hw_chain_all2_20260928`); whether
-`PERF_PROF_GPUSPLIT` was on in it is unverified]**
+**[dropped: PMC build c48bb7d ran on the bench Wii (`baselines/hw_chain_all2_20260928`); whether
+`PERF_PROF_GPUSPLIT` was on in it no longer matters: the LC experiments stopped 2026-12-13 (e24b42f4)]**
 Take the Dolphin numbers again first, with the logging fix and `PERF_PROF_GPUSPLIT`: what is
 written below was ordered by figures that no longer hold.
 Run `build/WiiSXRX_debug.dol` (this build, with the `texk:` probes) on the Wii for Spyro,
@@ -691,8 +670,8 @@ texels. The review panel was unanimous that alignment beats read-merge-store or 
 paths.
 
 ### Step 2. Fused CLUT -> tile kernel with locked-cache output bands
-**[partly: the LC output bands are in as region `tex-tile` (805659f4, `src/wii/lc.c:41`), off by
-default; no gain on the Wii yet, so it stays off]**
+**[done 805659f4: the LC output bands are in as region `tex-tile`, off by default (no gain on the
+Wii); kept when the LC experiments stopped 2026-12-13]**
 Today: pass 1 expands each texel through the palette into a 32-bit word of `texturepart`
 (256 KB, MEM1); pass 2 (opengx `_ogx_scramble_4b_sub`) reads that back, writes the opaque page
 *and* the semi-transparent page (two 16-bit stores per texel), then `DCFlushRange`s the whole
@@ -755,7 +734,7 @@ cache), tiles out by LC DMA, double-buffered. Only worth it if the soft plugins 
 they are the ground-truth renderers here, not the fast path.
 
 ### Step 5. SPU hot buffers (cheap experiment) -- MEASURED 2026-09-22, see below
-**[partly: the gaussian table is in (`spu-gauss`, `src/wii/lc.c:39`); the channel state is not]**
+**[done: the gaussian table is in (`spu-gauss`), off by default; the channel state dropped (e24b42f4, LC experiments stopped)]**
 `SSumLR` (NSSIZE*2 ints, ~7 KB), `ChanBuf`, `RVB`: `LCAlloc` them instead of MEM1 statics; no
 DMA. It is a one-line experiment per buffer and the gaussian voice interpolation table would
 also fit.

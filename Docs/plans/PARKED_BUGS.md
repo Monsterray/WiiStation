@@ -1,6 +1,6 @@
 # Parked bugs
 
-## Status (checked 2026-12-06 against develop 6ddf753b)
+## Status (checked 2026-12-14 against develop 29b84b9a: no change since 2026-12-06)
 
 Done 5, partly 0, open 7, dropped 0 (12 entries). No fix commit found for any open entry.
 Still open:

@@ -1,6 +1,6 @@
 # PS1 accuracy: measured gaps, and the Fast / Accurate plan
 
-## Status (checked 2026-12-06 against develop 6ddf753b)
+## Status (checked 2026-12-14 against develop 29b84b9a: no change since 2026-12-06)
 
 Plan items 1-8: done 0, partly 2, open 6, dropped 0. Apart from GpuTiming Accurate's GPU busy
 and DMA times (52831e2e), no commit since 2026-10-01 changes CPU,

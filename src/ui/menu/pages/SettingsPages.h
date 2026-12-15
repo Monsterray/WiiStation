@@ -229,7 +229,7 @@ static const SetRow AUD_ROWS[] =
 	{ eng::ROW_CHOICE, NULL, { SEG_SET("SoundDriver", SOUND_HW_ACCEL_ON /* DSP */), SEG_SET("SoundDriver", SOUND_HW_ACCEL_OFF /* CPU */) }, 0, false, NULL,
 	  { "DSP: the Wii's DSP plays 44100 Hz. CPU: converts to 48000 Hz, plays through SDL.",
 	    "The PS1 sound is the same. Read when a game starts." } },
-	/* Output Stereo | Mono (2026-12-13): the 6th row, which Regular density holds (Docs/plans/MENU_PLAN.md, Audio tab) */
+	/* Output Stereo | Mono (2026-12-13): the 6th row, which Regular density holds (Docs/history/MENU_PLAN.md, Audio tab) */
 	{ eng::ROW_CHOICE, NULL, { SEG_SET("SoundOutput", SOUND_OUTPUT_STEREO), SEG_SET("SoundOutput", SOUND_OUTPUT_MONO) }, 0, false, NULL,
 	  { "Stereo: left and right as the game mixes them.",
 	    "Mono: both channels mixed on both speakers. Read when a game starts." } },

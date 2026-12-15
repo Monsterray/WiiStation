@@ -33,7 +33,7 @@ public:
 	~CurrentRomFrame();
 	int logoSpot() const;
 	void drawChildren(menu::Graphics& gfx);
-	void turn(int dir);		/* the save slot (MENU_PLAN 1.7) */
+	void turn(int dir);		/* the save slot (MENU_SYSTEM 1.7) */
 	void hideFrame();		/* frees the slot's picture */
 
 private:

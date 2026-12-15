@@ -101,7 +101,7 @@ static inline int mark_focus_shown(int has_target)
 	return has_target != 0;
 }
 
-/* One frame's Turn (Focus::updateFocus, MENU_PLAN 1.7). key_prev / key_next: a page key pressed this frame on any
+/* One frame's Turn (Focus::updateFocus, MENU_SYSTEM 1.7). key_prev / key_next: a page key pressed this frame on any
  * controller (previous: L of a GameCube, HID, Classic or Wii U Pro pad, the GamePad's ZL, a Wii Remote's -; next: R,
  * ZR, +); row_dir: an explorer row's Left (-1) or Right (+1) (Focus::pressTurn), 0 none. Returns -1 previous, +1 next,
  * 0 neither or both. *by_key: the Turn came from the page keys only. On a list with source tabs (the explorer) the page

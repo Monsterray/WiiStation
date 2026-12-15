@@ -1,6 +1,6 @@
 # Plan: set up WiiStation on a clean PC
 
-## Status (checked 2026-12-06 against develop 6ddf753b)
+## Status (checked 2026-12-14 against develop 29b84b9a: no change since 2026-12-06)
 
 Done 7 / partly 1 / open 1 / dropped 0.
 
@@ -13,7 +13,7 @@ Steps 1-7 are one commit, 623d4840, merged to develop in 4cfd4895 (try/tools-set
 
 Open: 2 items
 
-Status: approved 2026-11-09 (answers under "Questions for Monty"). Steps 1-7 are done on try/tools-setup; SETUP.md is the result. Step 8 (Windows Sandbox) is next.
+Approved 2026-11-09 (answers under "Questions for Monty"). SETUP.md is the result of steps 1-7.
 The first version only changed how scripts find tools. This version also makes the repo
 self-contained, so a person who has never seen WiiStation or Wii homebrew can set it up alone.
 

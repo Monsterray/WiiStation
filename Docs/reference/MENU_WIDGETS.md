@@ -2,7 +2,7 @@
 
 A catalog of the menu's widgets. How the menu is built (layers, frames, adding a row or a page) is in
 [MENU_SYSTEM.md](MENU_SYSTEM.md). The design rules (bands, grid, densities, focus) are in
-[MENU_PLAN.md](../plans/MENU_PLAN.md) Part 1. This page says what each widget is for, where it is used
+[MENU_SYSTEM.md](MENU_SYSTEM.md), "The standard". This page says what each widget is for, where it is used
 today, when to use it, and which Playground page shows it.
 
 ## The Playground
@@ -41,7 +41,7 @@ Each view kind is a frame of its own (four `PlaygroundFrame`s), because a `ListV
 
 ## Button styles
 
-`menu::Button` (`src/ui/libgui/Button.h`) has one style, the menu standard (MENU_PLAN 1.2): the dark 8 x 56 art
+`menu::Button` (`src/ui/libgui/Button.h`) has one style, the menu standard (MENU_SYSTEM 1.2): the dark 8 x 56 art
 drawn as a 9-slice with square corners at any height. The constructor takes no style; the button keeps the height
 it is given. (Style A and the light DEFAULT button were removed on 2026-12-09: Style A drew the same art and only
 forced 56 px; no page used DEFAULT.) Playground: **Button Styles** (81) shows its three looks, one row each.

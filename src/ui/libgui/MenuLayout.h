@@ -78,7 +78,7 @@
 #define TAB_BUTTON_X	295.0	/* the first button of a row that has such a label */
 #define TAB_GAP			 10.0	/* between two buttons on the same row */
 
-/*  The menu standard (Docs/plans/MENU_PLAN.md 1.1-1.3)
+/*  The menu standard (Docs/reference/MENU_SYSTEM.md 1.1-1.3)
  *
  * Opt-in: a Page sets `standard` (MenuEngine.h) and is laid out from these; every other page
  * keeps the numbers above. Nothing here changes an existing screen. */
@@ -123,7 +123,7 @@
 #define STD_LIST_H		 34.0	/* list rows: they touch (pitch = height), 8 of them */
 #define STD_LIST_PITCH	 34.0
 
-/* The explorer (DENSITY_EXPLORER, Docs/plans/MENU_PLAN.md 1.4 type D, no logo): a tab strip, the path and the
+/* The explorer (DENSITY_EXPLORER, Docs/reference/MENU_SYSTEM.md 1.4 type D, no logo): a tab strip, the path and the
  * count in the line under it, the letter strip (y 94-118, empty until it is built), then STD_LIST_ROWS list
  * rows from y 126 on every tab, one touching the next (y 126-398 for 8, 14 px above the facts strip). A name is cut with "..." to the room left of the note and the tag; the
  * focused row's name scrolls inside the same room. The scroll column (x 604-616) is the paging: an

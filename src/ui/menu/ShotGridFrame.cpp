@@ -1,6 +1,6 @@
 /**
  * WiiStation - ShotGridFrame.cpp
- * The screenshot grid (ShotGridFrame.h, Docs/plans/MENU_PLAN.md 3.4 page 4). Twelve free buttons (glue::Editor) at
+ * The screenshot grid (ShotGridFrame.h, Docs/history/MENU_PLAN.md 3.4 page 4). Twelve free buttons (glue::Editor) at
  * the rectangles of pages/FreePages.h (shotGridRect), focus by the engine's geometry rule. Each button's face is the
  * frame of its tile's picture, drawn inset over it as Current ISO's picture button, so a tile shows focus as every
  * other button does.

@@ -33,7 +33,7 @@ namespace menu {
 class Button : public Component
 {
 public:
-	/* The menu standard (Docs/plans/MENU_PLAN.md 1.2), the one button style: the dark 8 x 56 art drawn as a 9-slice
+	/* The menu standard (Docs/reference/MENU_SYSTEM.md 1.2), the one button style: the dark 8 x 56 art drawn as a 9-slice
 	 * with square corners at any height. The images are the select set, or the plain set after setPlain(true).
 	 * The button keeps the height it is given. */
 	Button(char** label, float x, float y, float width, float height);
@@ -41,7 +41,7 @@ public:
 	void setActive(bool active);
 	bool getActive();
 	void setSelected(bool selected);
-	/* A cycle button shows an arrow at each end (Docs/plans/MENU_PLAN.md 1.3). */
+	/* A cycle button shows an arrow at each end (Docs/reference/MENU_SYSTEM.md 1.3). */
 	void setArrows(bool arrows) { this->arrows = arrows; }
 	/* Draw the plain art (an action, a cycle: never lit) instead of the selectable one. */
 	void setPlain(bool plain) { this->plain = plain; }

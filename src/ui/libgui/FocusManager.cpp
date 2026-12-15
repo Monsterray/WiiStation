@@ -163,7 +163,7 @@ void Focus::updateFocus()
 	}
 
 	/* The page keys (Turn and sort), once a frame for every page, from the key events above (dropped with them while
-	 * frozen or after a page change), so a press is seen once whichever page reads it (MENU_PLAN 1.7). Gui::draw hands
+	 * frozen or after a page change), so a press is seen once whichever page reads it (MENU_SYSTEM 1.7). Gui::draw hands
 	 * Turn to the focused frame. */
 	{
 		const int rowDir = freezeAction ? 0 : padTurn;	/* an explorer row's Left / Right (pressTurn) */

@@ -1,6 +1,6 @@
 # Cheat engine -- plan (for review, 2026-10-10)
 
-## Status (checked 2026-12-08 against develop a9cb598c)
+## Status (checked 2026-12-14 against develop 29b84b9a)
 
 Done 3 / partly 0 / open 1 / dropped 0.
 
@@ -30,7 +30,7 @@ Done 3 / partly 0 / open 1 / dropped 0.
 
 Open: 1 item
 
-The plan below is as written before the build (2026-10-10, status of 2026-11-03: nothing built yet). Monty's brief (2026-10-09): do it like DuckStation, ship no cheats (say where to
+The design below is as written before the build (2026-10-10); steps 1-3 were built from it (2026-12-07). Monty's brief (2026-10-09): do it like DuckStation, ship no cheats (say where to
 get them), and let the engine take new formats later. Research: `research/cheats/FINDINGS.md` in the research folder beside the projects.
 DuckStation's code is CC-BY-NC-ND: read for behaviour only; the engine is written from the public
 spec (`chtdb/cheat-format.txt`).
@@ -91,7 +91,7 @@ cheat_format { name; probe(path, head) ; scan(file, add_entry) ; load(entry, pro
 A **Cheats** button on the Current ISO / in-game menu opens a list page: groups as folders
 (`\`), each cheat a Toggle row, options as Choice/Cycle (`Option`) or Range (`OptionRange`) rows
 under it, paged with L/R. This is the menu framework's List and Range rows
-(Docs/plans/MENU_PLAN.md): the cheats page should be built on the framework, so the framework's
+(Docs/history/MENU_PLAN.md): the cheats page should be built on the framework, so the framework's
 List step comes first.
 
 ### 5. Testing
@@ -119,8 +119,3 @@ A new cheats guide (to be written; `CHEATS.md` in `Docs/guide/`) + README: downl
 - `Cheats` defaults to off.
 - Built after the libogc3 update and the menu framework.
 
-## Questions for Monty
-1. Cheats page from the main menu's Current ISO screen, the in-game menu, or both?
-2. Should a game with cheats on say so (e.g. "Cheats on" in the status box) -- and should save
-   states made with cheats on be marked?
-3. Default for the `Cheats` setting: on (codes only run if enabled per game anyway)?

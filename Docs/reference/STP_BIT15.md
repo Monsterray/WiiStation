@@ -276,7 +276,7 @@ picture comparisons, as the hardware quantizes.
 | Ultraman: Fighting Evolution | SLPS-01248 | no | shadows, mask bit (DuckStation 9446587) | not tested |
 
 The DuckStation list comes from its commit messages. It says which games use the mask bit,
-not that they fail in WiiStation. `Docs/plans/GAMES_TO_GET.md` has the full list of games to
+not that they fail in WiiStation. `Docs/testing/GAMES_TO_GET.md` has the full list of games to
 obtain.
 
 ## 10. Tests for a proper fix

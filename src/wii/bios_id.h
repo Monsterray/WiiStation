@@ -1,4 +1,4 @@
-/* Which PS1 BIOS each file in the BIOS folder is, by its content, whatever its name (Docs/plans/BIOS_SELECT.md).
+/* Which PS1 BIOS each file in the BIOS folder is, by its content, whatever its name (Docs/history/BIOS_SELECT.md).
  * Plain C, no libogc: the host test (tests/bios_pick_test.c) runs it on fake files.
  *
  * A file is a candidate when it is exactly 512 KB. It is identified, in this order:

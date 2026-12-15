@@ -1,6 +1,6 @@
 /* The loaded game's information, one list for every place that shows it: the ISO Info page
  * (Current ISO > Show ISO Info, an engine page of readouts in OptionsFrame.cpp) and the
- * message after a game loads (FileBrowserFrame.cpp). The rows are MENU_PLAN 1.4 type F (F1):
+ * message after a game loads (FileBrowserFrame.cpp). The rows are MENU_SYSTEM 1.4 type F (F1):
  * Game, Disc, Image, System, Memory cards, Settings, Auto fixes, Achievements.
  *
  * HOW TO ADD OR CHANGE A ROW: one line in ROM_INFO_ROWS below (its label and its function),

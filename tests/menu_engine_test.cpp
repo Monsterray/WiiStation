@@ -50,7 +50,7 @@ static const char *const FMV_COLOUR_NAMES[]   = { "15-bit", "24-bit" };
 
 /* Findings the OptionsFrame pages have, on the real font. They are printed and do not fail
  * the test: fixing one changes a page's picture, and the plan keeps pictures until someone has
- * looked at the change on a Wii (Docs/plans/MENU_PLAN.md, "Decided").
+ * looked at the change on a Wii (Docs/history/MENU_PLAN.md, "Decided").
  * Matched by page, problem, and the text of the control (and of the second one, if any).
  * Any finding not listed here is a failure. Every Advanced page lays out with zero problems.
  * The list pages' findings are listed below, not changed. The sentinel
@@ -984,7 +984,7 @@ static void testStdColumns(void)
 	printf("standard two columns: cells, focus, bad page ... %s\n", failures == before ? "ok" : "FAILED");
 }
 
-/*  The standard (Docs/plans/MENU_PLAN.md): its widths, footer and four checks. Each check has a failing and a passing page.  */
+/*  The standard (Docs/history/MENU_PLAN.md): its widths, footer and four checks. Each check has a failing and a passing page.  */
 
 static bool stdHas(const Page &p, const Layout &lay, int kind)
 {
@@ -1991,7 +1991,7 @@ static void testStdListPic(void)
 		printf("ListPic: ok\n");
 }
 
-/* The Range row (MENU_PLAN 1.3): "-", the value, "+", apart, on the label edge and the control column; the
+/* The Range row (MENU_SYSTEM 1.3): "-", the value, "+", apart, on the label edge and the control column; the
  * field does not move with the value; the host's text wins over the number; focus and rangeStep. */
 static void testStdRange(void)
 {

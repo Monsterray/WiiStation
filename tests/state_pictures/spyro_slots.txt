@@ -1,4 +1,4 @@
-# Save-state pictures (Docs/plans/MENU_PLAN.md Part 3): one in-game save and one menu save, then the slot list.
+# Save-state pictures (Docs/history/MENU_PLAN.md Part 3): one in-game save and one menu save, then the slot list.
 #   bash scripts/wsx.sh run NAME --input tests/state_pictures/spyro_slots.txt --secs 150 [--set gpuPlugin=N]
 # Spyro the Dragon in play from the library state spyro9000; a scripted save to slot 3 at vblank 9120;
 # the menu at 9180 on Current ISO.
