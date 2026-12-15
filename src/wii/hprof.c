@@ -351,7 +351,8 @@ void hprof_start(void)
 static u32 hp_period_word(void)
 {
 	return hp_event_now == 1 ? (1u << 24) | HPROF_L1D_PERIOD
-	     : hp_event_now == 2 ? (2u << 24) | HPROF_L2D_PERIOD : HPROF_PERIOD;
+	     : hp_event_now == 2 ? (2u << 24) | HPROF_L2D_PERIOD
+	     : hp_event_now == 3 ? (3u << 24) | HPROF_M2_PERIOD : HPROF_PERIOD;
 }
 
 /* the perf.log "hprof:" line */
@@ -359,7 +360,7 @@ void hprof_report(FILE *f)
 {
 	fprintf(f, "hprof: samples=%u text=%u jit=%u other=%u period=%u event=%s", hp_total,
 		hp_total - hp_jit - hp_other, hp_jit, hp_other, hp_period_word() & 0xFFFFFF,
-		hp_event_now == 1 ? "l1d_miss" : hp_event_now == 2 ? "l2d_miss" : "cycles");
+		hp_event_now == 1 ? "l1d_miss" : hp_event_now == 2 ? "l2d_miss" : hp_event_now == 3 ? "mem2_load" : "cycles");
 #if WS_LIBOGC3
 	fprintf(f, " nested=%u", hp_nested);   /* through the default handler, which resets the FPU owner */
 #endif

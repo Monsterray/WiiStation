@@ -1,0 +1,111 @@
+# Hardware measurement: where the CPU time and the MEM2 loads go (2026-12-14)
+
+Branch `try/hw-measure`. Run on devwii, `scripts/chains/library20.txt` (17 games, 1200 vblanks each, no input),
+one boot per counter set (`--set PmcSet=N`), `wsx.sh build debug pmc`; hprof event 3 with `scripts/chains/hprof_m2.txt`.
+Runs: `.runs/hw_pmc1` (stall), `hw_pmc2` (mem), `hw_pmc3` (l1), `hw_hprof_m2`. Source of the selects: wii-bench
+`cpu.pmc.mmcr0-options`, `cpu.pmc.pmi-sampling`, `cpu-cache.miss-counters.pmc`, `memory.mi.request-counters`.
+
+Counters count the emulation thread only (MMCR0[DMR] + MSR[PM] in that thread; interrupt handlers and the limiter
+wait are out). A mem or l1 figure per vblank is a count over the run / 1200 (the sets are separate boots).
+
+## Results per game
+```
+game                                 ipc  dmiss% mispr/ki   m2/vbl  m2cyc%  l2d/vbl  l2i/vbl  l1i/vbl   irq%   mi_rd/s
+Ape Escape [U] [SCUS-94423].cue     1.09     2.4     2.49      284     1.8     1475     1093     4776    0.3    274697
+Crash Bandicoot 3 - Warped [U] [SC  1.04     3.5     5.97      495     2.3     2724     2486     9274    0.3    561923
+Crash Bash [U] [SCUS-94570].cue     1.16     1.2     4.02      219     0.8     1425      961     5148    0.3    262016
+Crash Team Racing [U] [SCUS-94426]  1.19     0.9     3.42      246     0.6     1324     1020     5382    0.3    259092
+Dino Crisis 2 (USA).cue             0.96     7.0     3.88      770     3.1    10416     3068    11811    0.4   1224837
+Final Fantasy VII [U] [Disc 1] [SC  1.06     5.9     5.91      390     1.2     6514     1263    10550    0.3    900315
+Frogger (USA).cue                   1.10     4.3     4.11      636     2.9     5273     2000     8616    0.3    695390
+Gex (USA).cue                       1.11     4.0     3.87      450     2.4     4182     1474     7654    0.3    543398
+Gex 2 - Enter the Gecko [NTSC-U] [  1.13     2.6     5.03      671     1.7     6471     2657    19948    0.4    882065
+Gex 3 - Deep Cover Gecko [NTSC-U]   1.10     3.1     5.65      719     2.0     5780     2767    16663    0.3    844727
+Medievil [U] [SCUS-94227].cue       1.08     5.2     4.14      805     3.4     6822     2539    11913    0.4    903548
+Micro Machines V3 (USA).cue         1.03     5.4     3.69      899     3.7     6803     3135    10755    0.4    946599
+padtest.cue                         0.84     6.6     4.66      513     4.4     6777     1535     4887    0.3    650354
+padtest.cue                         1.10     3.9     4.21      609     2.6     2728     2494     8680    0.4    542794
+Point Blank (USA).cue               1.06     5.9     4.39      891     3.7     8095     2477    10404    0.3    972441
+Resident Evil 3 - Nemesis (USA, Ca  1.02     6.2     3.41      660     3.4     6116     1837     7449    0.3    758141
+Spyro the Dragon [NTSC-U] [SCUS-94  1.01     4.4     5.40      691     3.0     4591     2105     6547    0.3    649228
+```
+ipc = instructions/cycles. dmiss% = L1 load-miss cycles/cycles (PMC3 sel 15). mispr/ki = mispredicted branches per 1000
+instructions. m2/vbl = loads served by MEM2 per emulated vblank (PMC1 sel 10, threshold 40). m2cyc% = m2 x 137 cycles /
+cycles per vblank: an upper bound of the cycles the CPU waits on MEM2 loads. l2d/vbl = L2 data misses (MEM1 + MEM2,
+loads and stores). l2i/vbl, l1i/vbl = L2 and L1 instruction misses. irq% = time in interrupt handlers, percent of wall
+(`hostirq:`). mi_rd/s = MEM1 CPU-read requests of 32 B per second (`memtraffic:`).
+
+## What it says
+- The CPU is **not** waiting on memory. Data-miss stalls are 0.9-7.0% of the cycles (mean about 4%); MEM2 loads at most
+  0.6-4.4% (mean about 2.5%, upper bound). IPC is 0.84-1.19 (mean 1.06): the time is instructions executed.
+  At these loads (15-48% of the wall) the Wii has idle time; the limiter spin used to be inside the old IPC of 0.73.
+- Mispredicts: 2.5-6 per 1000 instructions. L1 I-misses 5-20 k per vblank, L2 I-misses 1-3 k per vblank (a few
+  percent of cycles at 12-40 cycles each).
+- Interrupt handlers: 0.3-0.4% of the wall in every game (vi 2-4 ms, si 10 ms, dsp 36 ms, ai 12 ms per 20 s). Not a lever.
+- MEM1 CPU traffic: 8-39 MB/s reads, 2-21 MB/s writes; GX FIFO under 2 MB/s, texture fetch up to 6 MB/s, DSP 0.4 MB/s.
+
+## Top MEM2 hot spots (hprof event 3, SIA-4, all 17 games, 99,864 samples of 100 loads)
+Each game: its four biggest functions, as a share of its samples. `gameEndReport` (the profiler's own histogram scan at
+the game's end, about 490 samples a game) is removed. Names are nm's nearest symbol; the source lines below were read
+with `hprof_view.py --lines`.
+```
+Ape Escape [U] [SCUS-94423].cu jit%=5.8 report=489  do_samples.isra.0 58%  ISOreadTrack 12%  memcpy 3%  lightrec_find_block 2%
+Crash Bandicoot 3 - Warped [U] jit%=17.4 report=489  __lwp_heap_getinfo 22%  InvalidateTextureArea. 12%  ISOreadTrack 9%  decode_block 7%
+Crash Bash [U] [SCUS-94570].cu jit%=7.1 report=488  do_samples.isra.0 28%  ISOreadTrack 18%  lightrec_find_block 5%  GL_GPUwriteDataMem 4%
+Crash Team Racing [U] [SCUS-94 jit%=5.7 report=489  ISOreadTrack 30%  schedule_next_irq 13%  __lwp_heap_getinfo 10%  do_samples.isra.0 5%
+Dino Crisis 2 (USA).cue        jit%=7.1 report=489  do_samples.isra.0 18%  __lwp_heap_getinfo 17%  efb_sync.part.0 12%  _ogx_scramble_4b_5a3 12%
+Final Fantasy VII [U] [Disc 1] jit%=3.7 report=489  GL_GPUwriteDataMem 52%  __lwp_heap_getinfo 19%  ISOreadTrack 4%  InvalidateTextureArea. 3%
+Frogger (USA).cue              jit%=6.9 report=489  glInitMovieTextures 36%  ISOreadTrack 14%  InvalidateTextureArea. 13%  __lwp_heap_getinfo 7%
+Gex (USA).cue                  jit%=5.9 report=488  glInitMovieTextures 31%  ISOreadTrack 17%  InvalidateTextureArea. 13%  do_samples.isra.0 8%
+Gex 2 - Enter the Gecko [NTSC- jit%=6.5 report=488  glInitMovieTextures 43%  ISOreadTrack 14%  InvalidateTextureArea. 11%  __lwp_heap_getinfo 8%
+Gex 3 - Deep Cover Gecko [NTSC jit%=9.7 report=489  glInitMovieTextures 23%  do_samples.isra.0 13%  ISOreadTrack 12%  InvalidateTextureArea. 9%
+Medievil [U] [SCUS-94227].cue  jit%=5.9 report=488  glInitMovieTextures 47%  InvalidateTextureArea. 12%  ISOreadTrack 12%  __lwp_heap_getinfo 9%
+Micro Machines V3 (USA).cue    jit%=6.2 report=489  glInitMovieTextures 36%  __lwp_heap_getinfo 15%  InvalidateTextureArea. 14%  ISOreadTrack 9%
+padtest.cue                    jit%=2.0 report=487  __lwp_heap_getinfo 32%  memmove 23%  InvalidateTextureArea. 15%  efb_sync.part.0 3%
+padtest.cue                    jit%=5.1 report=488  __lwp_heap_getinfo 30%  InvalidateTextureArea. 20%  memmove 19%  CheckTextureInSubSCach 3%
+Point Blank (USA).cue          jit%=7.3 report=490  glInitMovieTextures 36%  InvalidateTextureArea. 13%  memmove 13%  ISOreadTrack 11%
+Resident Evil 3 - Nemesis (USA jit%=4.6 report=489  memmove 18%  do_samples.isra.0 17%  glInitMovieTextures 14%  __lwp_heap_getinfo 11%
+Spyro the Dragon [NTSC-U] [SCU jit%=11.3 report=489  memmove 19%  ISOreadTrack 13%  __lwp_heap_getinfo 12%  GL_GPUwriteDataMem 8%
+--- all games, without gameEndReport: total samples 99864
+  20.6%  glInitMovieTextures
+  13.0%  __lwp_heap_getinfo
+  10.9%  InvalidateTextureArea.part.0
+  10.1%  ISOreadTrack.lto_priv.0
+   8.4%  do_samples.isra.0
+   6.4%  memmove
+   4.7%  GL_GPUwriteDataMem
+   2.7%  efb_sync.part.0.lto_priv.0
+   1.6%  lightrec_find_block
+   1.4%  _ogx_scramble_4b_5a3
+   1.1%  get_next_block_func
+   1.0%  _GetKeys.lto_priv.1
+   0.8%  memcpy
+   0.8%  pad_byte.lto_priv.0
+   0.8%  menu::IplFont::drawSmall(int, int, wchar_t const*, int, float)
+   0.7%  menu::IplFont::drawString(int, int, char*, float, bool)
+   0.6%  lightrec_rw_generic_cb
+   0.6%  CheckTextureInSubSCache
+   0.6%  psxRcntUpdate
+   0.6%  lightrec_find_block_from_lut
+   0.6%  SI_GetResponseRaw
+   0.5%  lightrec_plugin_execute_internal
+```
+By source line, the large ones: `_ogx_scramble_rgb24` (opengx gc_gl.c:2172, shown as glInitMovieTextures) = the 24-bit
+FMV frame read, 29-47% of the loads in the FMV games (a once-read 230 KB frame: compulsory misses);
+`__lwp_heap_blocksize` (lwp_heap.inl:54, shown as `__lwp_heap_getinfo`) 6-22%: a heap walk, most likely `mallinfo()` in
+`pf_mem_snap` (cdriso.c:480, PERF_PROF only), so a debug-build artifact, not in release (unverified: no caller trace);
+`ISOreadTrack` (cdriso.c:2756) about 10%: the CD buffer ring; `InvalidateTextureArea` (gpuTexture.c:688-708) about
+11%: the texture sub-cache count words and entries; `do_samples` / `decode_block` (dfsound xa.c:124, dfspu.c:238)
+about 9%: SPU RAM and the XA ring; `GL_GPUwriteDataMem` 5% (52% in FF7: the VRAM write from PSX RAM); `memmove` 6%.
+
+## Which MEM2 -> MEM1 move to try
+None is worth a build on speed. Moving a MEM2 load to MEM1 saves about 100 cycles (137 -> 36.5). Everything MEM2 serves
+is at most 2.5% of the cycles, so each candidate is far below the 1% noise of a bench run:
+- SPU RAM (512 KiB; MEM1 has about 1.6 MB free at its lowest): about 9% of the MEM2 loads = under 0.2% of the cycles.
+- CD ring (ISOreadTrack): about 10% = under 0.25%.
+- Texture sub-cache tables: the tables are 3 x 32 x 4096 x 16 B = 6 MB, which cannot move; only the count words and
+  list heads are hot, and they are scattered. About 11% = 0.3%.
+- The FMV frame read is compulsory (each line is read once). Not movable.
+If one is wanted anyway (to free MEM2 pressure, not for speed), SPU RAM is the only simple one. The better next step is
+fewer instructions: IPC is about 1.1 and the stalls total under 10%, so only less executed code (Lightrec output, the
+interpreter fallbacks, the SPU mixer, the GPU command path) can move the speed.

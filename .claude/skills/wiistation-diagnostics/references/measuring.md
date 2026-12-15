@@ -14,7 +14,8 @@ hand-written several times.
 | `light` | counters, no primitive trace, no GX sample rings | ordinary runs (wsx.sh's default) |
 | `deep` | light + GPU split (`PERF_PROF_GPUSPLIT`), GTE, SPU split, GP utilisation | ranking subsystems; what `--detail` reads |
 | `pmc` | light + Broadway's performance counters + the GP's (`gputil:`: GP-bound or not), no vsig | hardware sessions (Dolphin counts cycles only; GP counters read n/a) |
-| `hprof` | light + the sampling profiler (PMC1 overflow, 100 us) | where the CPU is, per function; not with `pmc` |
+| `pmc` sets | `--set PmcSet=N` (per game in a chain): 0 base, 1 stall (cycles, instr, L1 load-miss cycles, mispredicts), 2 mem (MEM2 loads, L2 I/D misses, L2 castouts), 3 l1; 1-3 count the emulation thread only | `scripts/pmc_report.py STALL MEM L1` joins three runs per game; `hostirq:` and `memtraffic:` lines come with the build; results: Docs/research/HW_MEASURE_2026-12.md |
+| `hprof` | light + the sampling profiler (PMC1 overflow, 100 us) | where the CPU is, per function; not with `pmc` ; input line `hprofevent 0-3` (3 = MEM2 loads, charged to SIA-4; `scripts/autoinput/hprof_m2.txt`, chain `hprof_m2`) |
 | `min` | light without the per-slice CPU timing | cheapest |
 | `all` | everything, trace included | primitive-trace work |
 | `play` | light without vsig, no on-screen debug text, logs to `sd:/wiistation/debuglogs/` from the heartbeat thread; `WiiSXRX_play.dol`, `build_play/` | long sessions on a real console (Docs/guide/DEBUG_PLAY.md); `--dol play` in Dolphin |

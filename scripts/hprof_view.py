@@ -107,8 +107,8 @@ def main():
     ms = period / 729000.0   # one sample, in ms
     pct = lambda c: 100.0 * c / total if total else 0.0
     if event:
-        what = {1: "L1 data-cache misses", 2: "L2 data misses"}.get(event, f"event {event}")
-        print(f"{a.profile}: {total} samples of {period} {what} each ({total * period} misses);"
+        what = {1: "L1 data-cache misses", 2: "L2 data misses", 3: "MEM2-served loads"}.get(event, f"event {event}")
+        print(f"{a.profile}: {total} samples of {period} {what} each ({total * period} events);"
               f" the ms column is not time")
     else:
         print(f"{a.profile}: {total} samples ({total * ms / 1000:.1f} s at {period} cycles each)")
