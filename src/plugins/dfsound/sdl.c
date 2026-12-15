@@ -63,7 +63,10 @@
  * is handed over with resample_set_ppm() and this callback is a plain copy. Until the
  * ring has first reached its target after init, the callback plays silence: the loop
  * starts at its operating point instead of on the edge of empty. */
-#define SDL_TARGET_FRAMES   (BUSY_TARGET_SAMPLES / 2)
+/* BUSY_TARGET_SAMPLES is the Normal depth; the SoundLatency setting (ai_queue_ms) picks the
+ * real one at init: Low 2400, Normal 3600, High 6000 frames (50, 75, 125 ms). */
+static unsigned sdl_target_frames = BUSY_TARGET_SAMPLES / 2;
+#define SDL_TARGET_FRAMES   sdl_target_frames
 #define SDL_CALLBACK_FRAMES 2048
 static ratectl_t rate;
 static int primed;                          /* the ring has reached its target since init */
@@ -261,6 +264,7 @@ static int sdl_init(void) {
     iWritePos = 0;
     primed = 0;
     cb_frames = 0;
+    sdl_target_frames = ai_queue_ms() * 48u;   /* 2400 / 3600 / 6000: well inside BUFFER_SIZE/2 */
     ratectl_init(&rate, SDL_TARGET_FRAMES, RATECTL_SDL);
     PERF_SET(rate_hz, WII_SPU_FREQ);
     pSndBuffer = buf;

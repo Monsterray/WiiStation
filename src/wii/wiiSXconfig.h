@@ -108,6 +108,17 @@ enum soundRateControl
 	SOUND_RATE_CONTROL_ON
 };
 
+/* How much sound the output driver keeps queued (src/plugins/dfsound/aiclock.h ai_queue_ms):
+ * less is a shorter delay from the game to the speakers, more rides out longer stalls of the
+ * emulator. Read when a game starts. Settings -> Advanced -> SPU. */
+extern char soundLatency;
+enum soundLatency
+{
+	SOUND_LATENCY_LOW=0,     /* ~50 ms */
+	SOUND_LATENCY_NORMAL,    /* ~75 ms */
+	SOUND_LATENCY_HIGH       /* ~125 ms: the depth before try/audio-latency */
+};
+
 /* How the mixer's 44100 Hz output is converted to the audio interface's 48000 Hz
  * (src/plugins/dfsound/resample.c). Hold is what both paths always did; the other two interpolate on
  * the CPU. Settings -> Audio -> Advanced. */

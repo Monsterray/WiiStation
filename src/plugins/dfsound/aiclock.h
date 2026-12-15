@@ -27,4 +27,12 @@ static inline unsigned ai_ticks_to_frames(unsigned ticks, unsigned hz)
     return (unsigned)(((unsigned long long)ticks * hz) / AI_TB_HZ);
 }
 
+/* The queue depth the drivers aim for, from the SoundLatency setting (wiiSXconfig.h), read at
+ * the driver's init: Low 50 ms, Normal 75 ms, High 125 ms. */
+extern char soundLatency;
+static inline unsigned ai_queue_ms(void)
+{
+    return soundLatency == 0 ? 50u : soundLatency == 2 ? 125u : 75u;
+}
+
 #endif

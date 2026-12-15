@@ -153,6 +153,7 @@ char soundTempo;            // dfsound: legacy pull-back of the mixer clock when
 char soundReverb;           // dfsound: SPU reverb bus on/off (Advanced Sound page)
 char soundMixerPrecision;   // dfsound: round instead of truncate in the voice mixer (Advanced Sound page)
 char soundXaResampler;      // src/plugins/dfsound/xa.c: real hardware zigzag FIR vs the legacy nearest/Gaussian step (Advanced Sound page)
+char soundLatency;          // dfsound sdl.c/cube.c: queue depth, aiclock.h ai_queue_ms (Advanced SPU page)
 char soundRateControl;      // src/plugins/dfsound/ratectl.c: nudge the output rate from the queue's occupancy
 char soundResampler;        // read by src/plugins/dfsound/resample.c on every block it converts
 char gpuTiming, cpuTiming, limiterWait, limiterDebt, sioTiming;
@@ -290,6 +291,7 @@ static const char* const OPT_SPEED[]         = { "Auto", "50%", "75%", "100%", "
 static const char* const OPT_FRAMERATE[]     = { "Auto", "TV", "PS1", "Unlimited" };
 static const char* const OPT_CD_BUFFER[]     = { "16 KB", "64 KB", "256 KB" };
 static const char* const OPT_CD_HUNKS[]      = { "2", "4", "8" };
+static const char* const OPT_LATENCY[]       = { "Low", "Normal", "High" };
 static const char* const OPT_SAVE_DEVICE[]   = { "SD", "USB", "CardA", "CardB" };
 static const char* const OPT_STATES_DEVICE[] = { "SD", "USB" };
 static const char* const OPT_MEMCARD_TYPE[]  = { "Shared", "Game" };
@@ -351,6 +353,7 @@ static SettingOption OPTIONS[] =
   { "SoundOutput", &soundOutput, SOUND_OUTPUT_STEREO, SOUND_OUTPUT_MONO, NULL, "Output", OPT_CHANNELS, "Mono: both speakers play the left and right channels mixed. For one speaker or one ear. Read when a game starts." },
   { "SoundResampler", &soundResampler, SOUND_RESAMPLE_HOLD, SOUND_RESAMPLE_CUBIC, NULL, "Output Resampler", OPT_RESAMPLE, "Turns the mixer's 44100 Hz into 48000 Hz. Hold repeats samples, Linear blends two, Cubic blends four (cleanest, most CPU). Applies at once." },
   { "SoundRateControl", &soundRateControl, SOUND_RATE_CONTROL_OFF, SOUND_RATE_CONTROL_ON, NULL, "Rate", OPT_OFF_ON, "Keeps the sound queue at its target by changing the playback rate by up to 0.5%." },
+  { "SoundLatency", &soundLatency, SOUND_LATENCY_LOW, SOUND_LATENCY_HIGH, NULL, "Sound Latency", OPT_LATENCY, "How much sound waits in the queue. Low: 50 ms, less delay. Normal: 75 ms. High: 125 ms, rides out longer stalls. Read when a game starts." },
   { "SoundTempo", &soundTempo, SOUND_TEMPO_OFF, SOUND_TEMPO_ON, NULL, "Tempo", OPT_OFF_ON, "Legacy. When the sound queue runs low, makes extra sound so it never runs dry. Speech (XA) can get gaps. Rate replaces it." },
   { "SoundReverb", &soundReverb, SOUND_REVERB_OFF, SOUND_REVERB_ON, NULL, "Reverb", OPT_OFF_ON, "Turns the SPU reverb on or off." },
   { "SoundMixerPrecision", &soundMixerPrecision, SOUND_MIXER_PRECISION_LEGACY, SOUND_MIXER_PRECISION_HIFI, NULL, "Mixer Precision", OPT_MIX, "Legacy cuts off the low bits when the mixer scales a voice's volume. Hi-Fi rounds to the nearest value instead: slightly less noise." },
@@ -884,6 +887,7 @@ void loadSettings(int argc, char *argv[])
 	soundMixerPrecision = SOUND_MIXER_PRECISION_HIFI;  // free fidelity: see wiiSXconfig.h
 	soundXaResampler    = SOUND_XA_RESAMPLER_HIFI;     // matches real hardware's own XA filter for 37800 Hz streams
 	soundRateControl = SOUND_RATE_CONTROL_ON;
+	soundLatency     = SOUND_LATENCY_NORMAL;   /* chains/audio_latency_*.txt: 75 ms, try/audio-latency */
 	soundResampler   = SOUND_RESAMPLE_CUBIC; // hi-fi default: Hold is what both paths always did, Cubic is materially cleaner
 	/* The better of the two voice interpolators. Measured on Crash 3 with PERF_PROF_SPU:
 	 * the SPU is about 8% of wall time, of which the ADPCM decode and interpolation is

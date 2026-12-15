@@ -114,6 +114,9 @@ static const SetRow PLUGIN_ROWS[] =
 static const SetRow SPU_ROWS[] =
 {
 	ROW_INFO("SPU Plugin", infoSpuPlugin),
+	ROW_RADIO_H("SoundLatency", NULL,
+		"How much sound waits to play. Low: 50 ms, the least delay. Normal: 75 ms.",
+		"High: 125 ms, rides out longer pauses of the emulator. Read when a game starts."),
 };
 
 static const SetRow GPU_ROWS[] =

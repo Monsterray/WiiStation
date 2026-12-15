@@ -60,7 +60,10 @@ unsigned int aesndAttenuation = 3;   /* see aesnd_set_volume() */
 #define CUBE_BUF_BYTES    (DSP_STREAMBUFFER_SIZE * 4)
 #define CUBE_BUF_FRAMES   (CUBE_BUF_BYTES / 4)      /* stereo, 16-bit */
 #define CUBE_BUFFERS      8
-#define CUBE_BUSY_BUFFERS 3                         /* keep roughly this much queued */
+/* keep roughly this many buffers' worth queued: SoundLatency (ai_queue_ms) rounded to whole
+ * buffers, set at init: Low 2 (48 ms), Normal 3 (72 ms), High 5 (120 ms) */
+static unsigned cube_busy_buffers = 3;
+#define CUBE_BUSY_BUFFERS cube_busy_buffers
 typedef char cube_buf_is_whole_chunks[(CUBE_BUF_BYTES % DSP_STREAMBUFFER_SIZE) == 0 && (CUBE_BUF_BYTES % 32) == 0 ? 1 : -1];
 
 /* Mono (SoundOutput = Mono, latched in iDisStereo when the driver opens): the voice is
@@ -202,6 +205,7 @@ static int cube_init(void)
     buf_bytes = CUBE_BUF_FRAMES * frame_bytes;
     last_tick = ai_tick();
     hand_tick = last_tick;
+    cube_busy_buffers = (ai_queue_ms() * 48u + CUBE_BUF_FRAMES / 2) / CUBE_BUF_FRAMES;   /* 50/75/125 ms -> 2/3/5 */
     ratectl_init(&rate, CUBE_TARGET_FRAMES, RATECTL_CUBE);
 
     voice = AESND_AllocateVoice(cube_callback);
