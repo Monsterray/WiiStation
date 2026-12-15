@@ -143,8 +143,10 @@ Spyro the Dragon [NTSC-U]    100.0    26.0 |    141240    141240   1.000 |     2
   upper bounds in that respect as well.
 - hprof event 3 rerun (`hw_hprof_m2b`, header label fixed): the same ranking as the first run; first lines: glInitMovieTextures
   (the 24-bit FMV read) 22%, `__lwp_heap_getinfo` (heap walk) 14%, InvalidateTextureArea 12%, ISOreadTrack 11%, do_samples 9%.
-- hostirq cost per call: the wrapper reads the time base twice per call (about 0.05 us); the measured handlers take 1-2 us
-  (dsp 1.8 us), so its own cost is a few percent of the figures at most.
+- hostirq cost per call: the wrapper reads the time base twice per call (about 0.05 us). wii-bench's measured baseline
+  (fact `cpu.interrupt.pi-cause-cost`, commit d132101): interrupt entry 280-461 ns and dispatch 395-576 ns per PI cause, so a
+  call costs about 0.7-1.0 us before the handler body. The per-cause times above (1-2 us) therefore include that fixed cost;
+  the handler bodies themselves are about 0.3-1 us. This replaces the earlier estimate.
 
 ## Gameplay (devwii, `hw_gameplay` chain, PmcSet 1/2/3, last 1800 presents of each recorded play; `pmc_report.py --window`)
 ```
@@ -201,3 +203,14 @@ by group (only the named hot functions are grouped; the rest is spread thin):
   code (`lightrec_get_map_idx`, `opcode_reads_register`, `lightrec_unregister`, about 1.3% together) even in steady play.
 - Conclusion: no cheap local win in the host code; the two big items need design work. The cheapest measurable candidates are
   the texture tiling loop and the SPU mixer loops (`do_samples*`, `dfspu.c:371`).
+
+## Facts filed by wii-bench that match these results (commit d132101; cited, not re-measured here)
+- `cpu.pmc.thread-filter`: MMCR0 DMR/DMS filter by MSR[PM], which libogc 3 keeps per thread; Dolphin ignores it. Matches the
+  PmcSet 0 vs 1 check above (71-100% of wall unfiltered, 17-45% filtered).
+- `cpu.pmc.threshold-event`: PMC1 select 10 with THRESHOLD 40-63 counts exactly MEM2 loads. Matches thr 40 (PmcSet 2) being
+  the MEM2 count and thr 6 minus thr 40 the MEM1 count. The FF7 case (thr 6 above L2 data misses) is still unexplained here.
+- `cpu.interrupt.pi-cause-cost`: used for the hostirq baseline above.
+- `gx.gp-counters.xf-field16`: XF field 16 counts clocks inside a primitive including the wait for its data, not busy time.
+  Not used by this branch (it never reads the GP counters).
+- `memory.mi.ahb-counters`: five AHB-side MI counters exist besides the ten request counters `memtraffic:` reads. Not read
+  here; the CPU, GP and DSP request counters were enough for the MEM1 traffic figures.
