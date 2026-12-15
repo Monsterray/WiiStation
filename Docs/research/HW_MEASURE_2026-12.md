@@ -161,3 +161,29 @@ Crash Bandicoot 3 - Warped [U] [SC  0.99     3.5     9.89      643     1.9     6
   At roughly 10 cycles per L1 miss and 37 per L2 miss that is about 4% of CTR's cycles, as much as its data misses.
 - IRQ time stays 0.3-0.4% of wall time.
 - So the next speed work is fewer instructions and better branch and code locality in the Lightrec output, not memory moves.
+
+## Cycle profile of the plays (HW_SPEEDUP_PLAN step 1; devwii, hprof build, `hprofevent 0`, chain `hw_gameplay_prof`)
+Windows: the last 1800 vblanks of each recorded play; 99 k-240 k samples per game (`hprof_view.py --elf`). Share of samples
+by group (only the named hot functions are grouped; the rest is spread thin):
+
+| group (% of samples) | Spyro | CTR | Crash Bash | Crash 3 |
+|---|---|---|---|---|
+| jit (recompiled code) | 29.7 | 32.5 | 25.0 | 27.9 |
+| gpu cmd | 9.6 | 7.5 | 15.1 | 9.0 |
+| spu | 6.2 | 9.0 | 12.3 | 4.5 |
+| gte | 7.6 | 7.1 | 6.4 | 8.8 |
+| ogx state | 5.2 | 3.8 | 5.2 | 4.9 |
+| texture | 3.9 | 4.0 | 2.0 | 5.7 |
+| lightrec rw | 2.2 | 3.0 | 1.6 | 2.8 |
+| limiter (idle) | 2.6 | 2.1 | 2.1 | 2.3 |
+| memcpy | 1.1 | 1.1 | 0.7 | 2.1 |
+| dcache inval | 1.4 | 1.1 | 1.1 | 0.6 |
+
+- Recompiled code (jit) is 25-32% of the time; the host code that serves it is the other 68-75%.
+- Largest single items in every game: `GL_GPUwriteDataMem` (4.9-7.3%, the GPU data-write path) and the GTE (`gteRTPS`,
+  `gteRTPTVertex`, 5-11%). SPU mixing and XA (`do_samples*`, `DF_SPUasync`, `FeedXA`) is 5-14%; the OpenGX state
+  compare and apply (`_ogx_apply_state`, `ogx_same`) is about 4-5%; `lightrec_rw` (memory-access call-outs) 1.5-2.3%.
+- `framecap_run` (2-3%) is the frame limiter waiting, not work.
+- Plan consequence: the biggest named targets are host code the plan did not list: the GPU data-write path and GTE
+  call-outs (`lightrec_rw` and the GTE are the C2 items of PERFORMANCE_PLAN Part A). SPU (step 4) is confirmed as a
+  second tier. Steps 2-3 (instruction cache, branch prediction in jit code) apply to the 25-32% that is jit only.

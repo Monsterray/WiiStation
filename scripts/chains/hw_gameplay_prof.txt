@@ -1,0 +1,14 @@
+CHAIN
+# HW_SPEEDUP_PLAN step 1: cycle profile (hprofevent 0, hprof build) of the last 1800 vblanks of the four recorded plays of hw_gameplay; hprof_view.py reads hprof_NN.bin
+3600 sd:/wiistation/hwgp_spyro.txt
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+10800 sd:/wiistation/hwgp_ctr.txt
+sd:/wiistation/isos/Crash Team Racing
+Crash Team Racing [U] [SCUS-94426].cue
+3570 sd:/wiistation/hwgp_crashbash.txt
+sd:/wiistation/isos/Crash Bash
+Crash Bash [U] [SCUS-94570].cue
+7613 sd:/wiistation/hwgp_crash3.txt
+sd:/wiistation/isos/Crash Bandicoot 3 - Warped
+Crash Bandicoot 3 - Warped [U] [SCUS-94244].cue
