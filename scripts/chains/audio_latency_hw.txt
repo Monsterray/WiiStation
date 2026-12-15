@@ -1,0 +1,37 @@
+CHAIN
+# Audio latency round (try/audio-latency): XA speech (Spyro), FMV (MediEvil, FF7 opening), CDDA + loading (CTR),
+# each on the CPU (SDL) path and the DSP (AESND) path, real time, rate control on.
+# Read the 'alat:' and 'rate:' lines of perf.log per game (wsx.sh table, or the chain log).
+# python scripts/wii_run.py NAME scripts/chains/audio_latency_hw.txt   |   bash scripts/wsx.sh chain NAME audio_latency_hw.txt --secs 1500
+
+3600 sd:/wiistation/spyro_title.txt SoundDriver=0
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+
+2400 SoundDriver=0
+sd:/wiistation/isos/Medievil
+Medievil [U] [SCUS-94227].cue
+
+2400 SoundDriver=0
+sd:/wiistation/isos/Final Fantasy VII/Final Fantasy VII 1
+Final Fantasy VII [U] [Disc 1] [SCUS-94163].cue
+
+2400 SoundDriver=0
+sd:/wiistation/isos/Crash Team Racing
+Crash Team Racing [U] [SCUS-94426].cue
+
+3600 sd:/wiistation/spyro_title.txt SoundDriver=1
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+
+2400 SoundDriver=1
+sd:/wiistation/isos/Medievil
+Medievil [U] [SCUS-94227].cue
+
+2400 SoundDriver=1
+sd:/wiistation/isos/Final Fantasy VII/Final Fantasy VII 1
+Final Fantasy VII [U] [Disc 1] [SCUS-94163].cue
+
+2400 SoundDriver=1
+sd:/wiistation/isos/Crash Team Racing
+Crash Team Racing [U] [SCUS-94426].cue

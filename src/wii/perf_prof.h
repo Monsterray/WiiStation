@@ -802,6 +802,9 @@ typedef struct {
 	uint32_t rate_sat;            /* updates whose demand exceeded +-RATECTL_MAX_PPM */
 	uint32_t rate_changes;        /* AESND voice frequency writes (DSP path) */
 	uint32_t rate_prefill;        /* output frames of silence before the queue first reached its target */
+	uint32_t rate_hz;             /* frames a second of the occupancy figures above (the driver's frame rate), for the "alat:" line */
+	uint32_t lat_min, lat_max, lat_n;   /* output queue in frames, to the frame (PERF_LAT), whatever the controller steers by */
+	uint64_t lat_sum;
 	/* The audio stream on both sides of the output resampler (resample.c resample_feed), as a
 	 * frame count and an FNV-1a hash of the samples: the mixer's side is emulated output and
 	 * must be the same in two runs of one input; the resampled side follows the rate control,
@@ -890,6 +893,11 @@ extern perf_carry_t g_carry;
 #define PERF_ADD(f, n) (g_perf.f += (n))
 #define PERF_SET(f, v) (g_perf.f = (v))
 #define PERF_MAX(f, v) do { if ((v) > g_perf.f) g_perf.f = (v); } while (0)
+/* one sample of the audio output queue, in frames: the "alat:" line (perf_prof.c) */
+#define PERF_LAT(q) do { unsigned lat_q_ = (unsigned)(q); \
+	if (g_perf.lat_n == 0 || lat_q_ < g_perf.lat_min) g_perf.lat_min = lat_q_; \
+	if (lat_q_ > g_perf.lat_max) g_perf.lat_max = lat_q_; \
+	g_perf.lat_sum += lat_q_; g_perf.lat_n++; } while (0)
 
 /* Append one record to the audio timeline (see aev[] above). cycle is the PSX cycle the
  * event belongs to; a, b, c are event-specific and documented in perf_prof.c. */
@@ -1026,6 +1034,7 @@ void perf_pad_event(unsigned pad, unsigned type, unsigned drv_btns, unsigned drv
 #define PERF_PMC_RESUME() ((void)0)
 #define PERF_SET(f, v) ((void)(v))
 #define PERF_MAX(f, v) ((void)(v))
+#define PERF_LAT(q) ((void)(q))
 #define perf_audio_event(k, cy, a, b, c) ((void)0)
 #define perf_silence(host, ms) ((void)0)
 #define perf_feedgap(ms) ((void)0)

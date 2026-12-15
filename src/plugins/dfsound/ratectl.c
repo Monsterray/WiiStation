@@ -3,9 +3,19 @@
  * The SPU emulator mixes exactly as much audio as emulated time has passed, and the
  * frame limiter (src/plugins/gpu/soft/oldGpuFps.c FrameCap) keeps emulated time close to wall time.
  * Close is not equal: the limiter runs on a 100 us tick and targets a frame rate a little
- * different from the emulated vblank's, the Wii's audio clock is its own crystal, and the
- * output drivers play at a fixed 48000 Hz. Left alone, the drivers' queues fill or drain
- * at the difference and eventually overflow or starve.
+ * different from the emulated vblank's, and the output drivers play at a fixed 48000 Hz.
+ * Left alone, the drivers' queues fill or drain at the difference and eventually overflow
+ * or starve.
+ *
+ * The audio side of that difference is NOT a free-running crystal. Measured on the bench
+ * Wii (wii-bench facts timing.ai-sample-counter.read, timing.ai-dma.blocks-left, 2026-12-13):
+ * the audio interface plays exactly 48000.0 Hz, locked to the CPU time base within
+ * 0.00006 %. So the consumer's rate is known, and the only drift this loop ever absorbs is
+ * emulated time against the time base (the frame limiter's job to keep small). That is
+ * what the drivers feed forward: they derive the queue's occupancy in frames, and dt, from
+ * the time base (aiclock.h) instead of counting whole buffers and audio fed, so the loop
+ * sees a continuous occupancy and real seconds, and its target can sit much closer to
+ * empty. Nothing here, or in the drivers, drives PS1 timers from the host clock.
  *
  * Until 2026-09-20 dfspu.c bridged that with a "tempo pull-back": whenever the driver ran
  * low, the mixer's clock was set back half a frame so it produced extra audio. That kept

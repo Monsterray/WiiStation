@@ -28,6 +28,7 @@
 #include "out.h"
 #include "downmix.h"
 #include "ratectl.h"
+#include "aiclock.h"
 #include "resample.h"
 #include "../../core/psxcommon.h"
 
@@ -58,7 +59,7 @@ unsigned int aesndAttenuation = 3;   /* see aesnd_set_volume() */
 #define CUBE_BUF_BYTES    (DSP_STREAMBUFFER_SIZE * 4)
 #define CUBE_BUF_FRAMES   (CUBE_BUF_BYTES / 4)      /* stereo, 16-bit */
 #define CUBE_BUFFERS      8
-#define CUBE_BUSY_BUFFERS 5                         /* keep roughly this much queued */
+#define CUBE_BUSY_BUFFERS 3                         /* keep roughly this much queued */
 typedef char cube_buf_is_whole_chunks[(CUBE_BUF_BYTES % DSP_STREAMBUFFER_SIZE) == 0 && (CUBE_BUF_BYTES % 32) == 0 ? 1 : -1];
 
 /* Mono (SoundOutput = Mono, latched in iDisStereo when the driver opens): the voice is
@@ -89,6 +90,7 @@ static int buf_bytes = CUBE_BUF_BYTES;              /* CUBE_BUF_FRAMES * frame_b
 static ratectl_t rate;
 static int primed;                                  /* the ring has reached its target since init */
 static u32 voice_rate;                              /* what the voice is set to play at */
+static unsigned last_tick;                          /* time base at the previous feed, for the rate control's dt */
 
 static AESNDPB *voice = NULL;
 static unsigned char *ring[CUBE_BUFFERS];
@@ -98,10 +100,34 @@ static int fill_used;                               /* bytes already in ring[fil
  * runs at interrupt time). Each side only ever writes its own counter, so neither needs
  * a lock: a 32-bit aligned store is atomic on this CPU. queued = filled - played. */
 static volatile unsigned int filled = 0, played = 0;
+static volatile unsigned int hand_tick;             /* ai_tick() when the callback last handed buffer played-1 to the DSP */
 
 static unsigned int cube_queued(void)
 {
     return filled - played;
+}
+
+/* Frames not yet played, to the frame instead of to the 24 ms buffer. The buffer the DSP took
+ * last (played - 1) is being consumed at the voice's rate, and the audio interface runs
+ * exactly 48000.0 Hz against the time base (aiclock.h), so what is left of it follows from
+ * the time since the callback handed it over. `played` and `hand_tick` are written at
+ * interrupt time, in that order (tick first): re-read until they agree. The hand-over comes
+ * a little before the first chunk is audible (AESND copies a buffer into the DSP in 1152-byte
+ * chunks), so this reads a few ms low: the safe side for an underrun. */
+static int cube_queued_frames(void)
+{
+    unsigned p, t, f;
+    int q;
+
+    do { p = played; t = hand_tick; } while (p != played);
+    f = filled;
+    q = (int)((f - p) * CUBE_BUF_FRAMES) + fill_used / frame_bytes;
+    if (p) {
+        unsigned done = ai_ticks_to_frames(ai_tick() - t, voice_rate);
+        if (done > CUBE_BUF_FRAMES) done = CUBE_BUF_FRAMES;
+        q += (int)(CUBE_BUF_FRAMES - done);
+    }
+    return q;
 }
 
 static void aesnd_set_volume(void)
@@ -132,6 +158,7 @@ static void cube_callback(AESNDPB *pb, u32 state)
 
     if (filled != played) {
         AESND_SetVoiceBuffer(pb, ring[played % CUBE_BUFFERS], buf_bytes);
+        hand_tick = ai_tick();
         played++;
 #ifdef PERF_PROF
         perf_silence(1, g_perf.out_dry_cur / 48);   /* a dry run ends: 48 output frames a millisecond */
@@ -172,6 +199,8 @@ static int cube_init(void)
     primed = 0;
     frame_bytes = iDisStereo ? 2 : 4;
     buf_bytes = CUBE_BUF_FRAMES * frame_bytes;
+    last_tick = ai_tick();
+    hand_tick = last_tick;
     ratectl_init(&rate, CUBE_TARGET_FRAMES, RATECTL_CUBE);
 
     voice = AESND_AllocateVoice(cube_callback);
@@ -180,6 +209,7 @@ static int cube_init(void)
 
     AESND_SetVoiceFormat(voice, iDisStereo ? VOICE_MONO16 : VOICE_STEREO16);   /* the ring's format: see CUBE_MONO_BUF_BYTES */
     voice_rate = resample_active() ? WII_SPU_FREQ : PS_SPU_FREQ;
+    PERF_SET(rate_hz, voice_rate);
     AESND_SetVoiceFrequency(voice, voice_rate);    /* cube_feed follows the resampler mode and nudges this */
     aesnd_set_volume();
     AESND_SetVoiceStream(voice, true);
@@ -203,7 +233,11 @@ static void cube_finish(void)
 static int cube_busy(void)
 {
     if (voice == NULL) return 1;
+#ifdef AUDIO_LEGACY_OCC
     return cube_queued() >= CUBE_BUSY_BUFFERS;
+#else
+    return cube_queued_frames() >= CUBE_TARGET_FRAMES;
+#endif
 }
 
 static int cube_feed(void *data, int bytes)
@@ -212,7 +246,6 @@ static int cube_feed(void *data, int bytes)
 #if PERF_PROF_GATE
     unsigned long long stall_t0 = 0;
 #else
-    const int fed = bytes / 4;     /* frames this feed covers, for the rate control */
 #endif
 
     if (voice == NULL) return 0;   /* the audioEnabled gate lives in DF_SPUasync */
@@ -291,11 +324,19 @@ static int cube_feed(void *data, int bytes)
      * path does not run at all; the converter keeps its nominal ratio and the voice the frequency cube_init gave it.
      * Coverage then shows these lines as not run (cov_gate), instead of running them with a pinned 0 ppm. */
     {
+#ifdef AUDIO_LEGACY_OCC
         int queued = (int)cube_queued() * CUBE_BUF_FRAMES + fill_used / frame_bytes;
+#else
+        int queued = cube_queued_frames();
+#endif
         const int resampling = resample_active();
-        /* dt in 44.1 kHz frames, the controller's unit (as sdl.c): the interpolating modes fed
-         * 48 kHz frames, which would run the loop's time constants about 9% fast. */
-        int dt     = resampling ? (int)(((unsigned)fed * SINC) >> 16) : fed;
+        /* dt in 44.1 kHz frames, the controller's unit (as sdl.c), from the time base: the
+         * audio interface drains at exactly 48000.0 Hz against it, so real elapsed time is
+         * the consumer's time. (Before, it was the audio fed, i.e. emulated time.) */
+        unsigned now = ai_tick();
+        PERF_LAT(cube_queued_frames());
+        int dt     = (int)ai_ticks_to_frames(now - last_tick, PS_SPU_FREQ);
+        last_tick  = now;
         int ppm    = ratectl_update(&rate, queued, dt);
         u32 hz;
         if (resampling) {

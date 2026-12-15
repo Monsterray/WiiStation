@@ -2682,6 +2682,13 @@ void perf_report(void)
 			(unsigned long)(g_perf.rate_updates ? g_perf.rate_occ_sum / g_perf.rate_updates : 0),
 			(unsigned long)g_perf.rate_updates, (unsigned long)g_perf.rate_sat, (unsigned long)g_perf.rate_changes,
 			(unsigned long)g_perf.rate_prefill, (unsigned long)g_perf.limit_debt_max, (unsigned long)g_perf.limit_debt_drops);
+		{   /* output latency: the occupancy the rate control saw, in ms, and the underruns (AESND/SDL stretches of silence after the start-up fill) */
+			unsigned long hz = g_perf.rate_hz ? g_perf.rate_hz : 48000;
+			unsigned long avg = g_perf.lat_n ? (unsigned long)(g_perf.lat_sum / g_perf.lat_n) : 0;
+			fprintf(f, "alat: ms_min=%lu ms_avg=%lu ms_max=%lu hz=%lu underruns=%lu dry_frames=%lu dry_run_max_ms=%lu\n",
+				(unsigned long)g_perf.lat_min * 1000 / hz, avg * 1000 / hz, (unsigned long)g_perf.lat_max * 1000 / hz, hz,
+				(unsigned long)g_perf.out_dry_runs, (unsigned long)g_perf.out_dry, (unsigned long)g_perf.out_dry_run_max / 48);
+		}
 		fprintf(f, "save: states=%lu save_us=%llu loads=%lu load_us=%llu bytes=%lu fails=%lu mcd=%lu mcd_us=%llu mcd_fails=%lu loadbar_draws=%lu\n",
 			(unsigned long)g_perf.state_saves, g_perf.state_save_us,
 			(unsigned long)g_perf.state_loads, g_perf.state_load_us,

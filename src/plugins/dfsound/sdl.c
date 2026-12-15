@@ -26,6 +26,7 @@
 #include "../../core/psxcommon.h"
 #include "../../wii/perf_prof.h"
 #include "ratectl.h"
+#include "aiclock.h"
 #include "resample.h"
 
 // Reverted to the original ~250ms: sdl_busy()'s "keep generating more
@@ -49,7 +50,7 @@
 // needs to grow again for overflow headroom, this stays fixed and the
 // operating latency won't silently move with it. Set to match the
 // current BUFFER_SIZE/2 (12000) so behavior is unchanged by this split.
-#define BUSY_TARGET_SAMPLES 12000
+#define BUSY_TARGET_SAMPLES 7200
 
 /* Dynamic rate control (ratectl.c): the callback keeps the ring near BUSY_TARGET_SAMPLES
  * by nudging the 44100 -> 48000 conversion ratio a fraction of a percent up or down, once
@@ -84,6 +85,31 @@ static int primed;                          /* the ring has reached its target s
  * while the AESND path had R == L). Storing at wp and wp+1 keeps the frames whole. */
 short            *pSndBuffer = NULL;
 volatile int    iReadPos = 0, iWritePos = 0;
+
+/* The queue in frames, to the frame. The ring alone is a staircase: it only drops when the
+ * callback takes a block (1024 frames, 21 ms). The block taken last is still playing, and the
+ * audio interface drains it at exactly 48000.0 Hz against the time base (aiclock.h), so what
+ * is left of it follows from the time since the callback. ring + that remainder is the audio
+ * the driver still owes the speakers; the emulator thread's sdl_busy() and the rate control
+ * both read it. Written at the end of the callback: frames first, tick last, re-read until
+ * the pair is stable. */
+static volatile unsigned cb_tick;
+static volatile int cb_frames;
+
+static int sdl_queued_frames(void)
+{
+    int q = iWritePos - iReadPos, n;
+    unsigned t;
+
+    if (q < 0) q += BUFFER_SIZE;
+    q >>= 1;
+    do { t = cb_tick; n = cb_frames; } while (t != cb_tick);
+    if (n > 0) {
+        unsigned done = ai_ticks_to_frames(ai_tick() - t, AI_OUT_HZ);
+        if (done < (unsigned)n) q += n - (int)done;
+    }
+    return q;
+}
 //extern char audioEnabled;
 
 static void SOUND_FillAudio(void *unused, Uint8 *stream, int len) {
@@ -94,7 +120,7 @@ static void SOUND_FillAudio(void *unused, Uint8 *stream, int len) {
     }
 
     int16_t *p = (int16_t *)stream;
-    int queued, ppm = 0;                    /* 0 ppm: the converter's nominal ratio */
+    int queued, ppm = 0, len0;              /* 0 ppm: the converter's nominal ratio */
 
     if (pSndBuffer == NULL) {                /* between games: the device stays open (sdl_finish) */
         memset(stream, 0, len);
@@ -103,10 +129,12 @@ static void SOUND_FillAudio(void *unused, Uint8 *stream, int len) {
 
     //len >>= 1;
     len >>= 2;
+    len0 = len;
 
-    queued = iWritePos - iReadPos;          /* shorts waiting to be played */
-    if (queued < 0) queued += BUFFER_SIZE;
-    queued >>= 1;                           /* frames */
+    queued = sdl_queued_frames();           /* frames: the ring plus what is left of the last block */
+#ifdef AUDIO_LEGACY_OCC
+    { int r = iWritePos - iReadPos; if (r < 0) r += BUFFER_SIZE; queued = r >> 1; }
+#endif
     if (!primed) {
         if (queued < SDL_TARGET_FRAMES) {
             memset(stream, 0, len * 2 * sizeof(int16_t));
@@ -149,6 +177,8 @@ static void SOUND_FillAudio(void *unused, Uint8 *stream, int len) {
         iReadPos = rp;
         --len;
     }
+    cb_frames = (len0 - len);               /* this block starts playing now */
+    cb_tick   = ai_tick();
     PERF_ADD(out_dry, len);
 #ifdef PERF_PROF
     if (len > 0) {   /* a stretch of silence: counted once, however many callbacks it spans */
@@ -230,7 +260,9 @@ static int sdl_init(void) {
     iReadPos = 0;
     iWritePos = 0;
     primed = 0;
+    cb_frames = 0;
     ratectl_init(&rate, SDL_TARGET_FRAMES, RATECTL_SDL);
+    PERF_SET(rate_hz, WII_SPU_FREQ);
     pSndBuffer = buf;
     SDL_UnlockAudio();
 
@@ -252,14 +284,16 @@ static void sdl_finish(void) {
 }
 
 static int sdl_busy(void) {
-    int queued;
-
     if (pSndBuffer == NULL) return 1;
+    /* sampled here, not in the callback: the callback runs when the last block has just
+     * finished, which is the top of the queue's sawtooth, not its mean */
+    if (primed) PERF_LAT(sdl_queued_frames());
 
-    queued = iWritePos - iReadPos;          /* shorts waiting to be played */
-    if (queued < 0) queued += BUFFER_SIZE;
-
-    return queued > BUSY_TARGET_SAMPLES;    /* enough queued: stop producing */
+#ifdef AUDIO_LEGACY_OCC
+    { int q = iWritePos - iReadPos; if (q < 0) q += BUFFER_SIZE; return q > BUSY_TARGET_SAMPLES; }
+#else
+    return sdl_queued_frames() > SDL_TARGET_FRAMES;    /* enough queued: stop producing */
+#endif
 }
 
 static int sdl_feed(void *pSound, int lBytes) {
