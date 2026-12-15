@@ -1,0 +1,17 @@
+CHAIN
+# Gameplay on the bench Wii for the pmc sets (try/hw-measure, 2026-12-14): the recorded plays of Spyro, Crash Team Racing,
+# Crash Bash and Crash 3, so the counters see real scenes and not intros. perf.log holds a running total every 1800
+# presents; scripts/pmc_window.py takes the difference of the last two blocks (the last 30 s of each game).
+#   python scripts/wii_lab.py NAME scripts/chains/hw_gameplay.txt --dol PMC.dol --set PmcSet=1   (via the queue; 1, 2, 3)
+3600 sd:/wiistation/spyro_title.txt
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+10800 sd:/wiistation/crash_team_racing_play.txt
+sd:/wiistation/isos/Crash Team Racing
+Crash Team Racing [U] [SCUS-94426].cue
+3570 sd:/wiistation/crash_bash_play.txt
+sd:/wiistation/isos/Crash Bash
+Crash Bash [U] [SCUS-94570].cue
+7613 sd:/wiistation/crash_bandicoot_3_warped_play.txt
+sd:/wiistation/isos/Crash Bandicoot 3 - Warped
+Crash Bandicoot 3 - Warped [U] [SCUS-94244].cue

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""pmc_report.py STALL_RUN MEM_RUN [L1_RUN]   (run directories or names under .runs/)
+"""pmc_report.py [--window] STALL_RUN MEM_RUN [L1_RUN]   (--window: only the last 1800 presents of each game; run directories or names under .runs/)
 
 One row per game from chains run with the pmc build (wsx.sh build debug pmc) once per counter set
 (PmcSet=1 stall, 2 mem, 3 l1; src/wii/perf_prof.c pmc_sets). The same chain, so game n is the same
@@ -28,13 +28,57 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MEM2_CYC = 137   # PMC3 sel 15 per MEM2-served load (fact cpu.pmc.mmcr0-options)
 
 
+WINDOW = False   # --window: the last block minus the one before it (the last 1800 presents of each game)
+
+
+def windowed(path):
+    """ct.games, but each game's block is the difference of its last two blocks: pmc and wall are totals since the
+    game started, so the difference is the last stretch alone; its vblanks come from wall's vblanks."""
+    res, blocks, cur = [], [], None
+    for ln in open(path, encoding='utf-8', errors='replace'):
+        ln = ln.rstrip(chr(13) + chr(10))
+        if ln.startswith('--- perf'):
+            cur = []
+            blocks.append(cur)
+            continue
+        m = ct.END.match(ln)
+        if m:
+            b = ct.parse_block(blocks[-1]) if blocks else {}
+            vbl = int(m['vblanks'])
+            if len(blocks) > 1:
+                a = ct.parse_block(blocks[-2])
+                for line, keys in (('pmc', ('pmc1', 'pmc2', 'pmc3', 'pmc4')), ('wall', ('wall_us', 'vblanks'))):
+                    for k in keys:
+                        if k in b.get(line, {}) and k in a.get(line, {}):
+                            b[line][k] -= a[line][k]
+                vbl = b.get('wall', {}).get('vblanks', vbl)
+                for line in ('hostirq', 'memtraffic'):
+                    for k, v in list(b.get(line, {}).items()):
+                        pv = a.get(line, {}).get(k)
+                        if isinstance(v, tuple) and isinstance(pv, tuple):
+                            b[line][k] = tuple(x - y for x, y in zip(v, pv))
+                        elif isinstance(v, int) and isinstance(pv, int):
+                            b[line][k] = v - pv
+            res.append((int(m['n']), m['rom'], vbl, b))
+            blocks, cur = [], None
+            continue
+        if cur is not None:
+            cur.append(ln)
+    return res
+
+
 def load(arg):
     p = arg if os.path.isdir(arg) else os.path.join(ROOT, '.runs', arg)
-    return {n: (rom, vbl, b) for n, rom, vbl, b in ct.games(os.path.join(p, 'perf.log'))}
+    g = windowed if WINDOW else ct.games
+    return {n: (rom, vbl, b) for n, rom, vbl, b in g(os.path.join(p, 'perf.log'))}
 
 
 def main():
+    global WINDOW
     a = sys.argv[1:]
+    if '--window' in a:
+        WINDOW = True
+        a.remove('--window')
     if len(a) < 2:
         print(__doc__)
         return 1

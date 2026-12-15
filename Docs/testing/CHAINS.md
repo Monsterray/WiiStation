@@ -2,7 +2,7 @@
 
 `scripts/chains/` holds the chain files that `wsx.sh chain`, `wii_lab.py` and `wii_run.py` run: one file, one or more
 games in one boot, each with its own settings and input script (format: `.claude/skills/wiistation-diagnostics/references/measuring.md`; every script reads chain files through `scripts/chainfile.py`, which follows WiiStation's own parser).
-This page sorts the 286 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
+This page sorts the 287 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
 in docs and scripts, use counts in `baselines/bench.sqlite`, every game checked against the library).
 
 Nothing here is to be deleted: the investigation records are kept as the exact setup behind a past result. New chains go into the matching table; `tests/chains_doc_test.py` checks that every file in `scripts/chains` has one row.
@@ -132,7 +132,7 @@ with `scripts/autoinput/ctr_vs4.txt`, `ctr_a1.txt` and `ctr_vs4_rep.txt`) came b
 | `spyro_determinism` | 4 | Spyro to vblank 600 four times in one boot: twice with the CD read-ahead thread, twice |  |
 | `usb_read` | 1 | USB storage still mounts and reads with the USB pad reader started before the usb: mount |  |
 
-## Area tests cited by a doc (112)
+## Area tests cited by a doc (113)
 
 Tests for one area (achievements, bit 15, GX quality, CD, formats, PBP, light gun, Tiger Temple, ...). The doc named in the
 last column holds the result; keep the chain so that result can be reproduced.
@@ -222,6 +222,7 @@ last column holds the result; keep the chain so that result can be reproduced.
 | `gx_dol_ctr240` | 1 | CTR Time Trial start line in 240p (TVMode=1), TV pictures at 5600/5900: is the 512x216 display's | Docs/guide/GX_QUALITY.md |
 | `gx_dol_spyro` | 3 | GX quality trials in Dolphin (Docs/guide/GX_QUALITY.md): the user's Spyro play, TV pictures at | Docs/guide/GX_QUALITY.md |
 | `gx_quality_ab` | 9 | GX picture trials on the bench Wii (Docs/guide/GX_QUALITY.md). Dolphin cannot show these: it ignores | Docs/guide/GX_QUALITY.md |
+| `hw_gameplay` | 4 | Recorded plays (Spyro, CTR, Crash Bash, Crash 3) on the bench Wii with the pmc build, one boot per `PmcSet`: the counters on real gameplay; `pmc_window.py` reads the last 30 s of each (try/hw-measure, 2026-12-14) |  |
 | `hprof_m2` | 17 | library20 with `hprofevent 3` (MEM2-served loads, PMC1 sel 10 THRESHOLD 40) on the bench Wii, hprof build: the hot MEM2 data of every game (try/hw-measure, 2026-12-14); read with `hprof_view.py` | scripts/pmc_report.py |
 | `io_ab` | 4 | Storage and state check (libogc3 move, 2026-10-11): the same game from SD and from the SMB | Docs/history/LIBOGC3_PLAN.md |
 | `lc_miss_profile` | 15 | Where Broadway misses the data cache: five games, each with an hprof cycle, L1D-miss and L2D-miss profile (`hprofevent`); hprof build, bench Wii only (Dolphin counts neither miss event) | Docs/reference/LOCKED_CACHE.md, measuring.md |
