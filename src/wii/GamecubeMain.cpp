@@ -1203,6 +1203,7 @@ static int chainSavedN;
 void setOption(char* key, char* valuePointer);
 extern "C" void mcd_track_begin(void);   /* sio.c: note the card files games use */
 extern "C" void mcd_track_delete(void);  /* sio.c: delete them */
+extern "C" void mcd_async_flush(void);   /* sio.c: wait for the queued card writes */
 static int chainN, chainI;
 static bool chainVramDumped;
 extern "C" unsigned short *psxVuw;   /* the PlayStation's VRAM, every GPU plugin */
@@ -2532,6 +2533,7 @@ void go(void) {
 		achievements_flush();
 	} while (statetool_service() || menu_stop_wait());
 	perf_cov_window(0);
+	mcd_async_flush();          /* the game's queued card writes are on the card before anything else runs (sio.c) */
 	ach_shot_flush();           /* the unlock pictures of this stretch are files before the book can show them */
 	ach_toast_menu_opened();    /* a pop-up on screen: the menu opens the book on its achievement */
 	hb_phase("menu", "game stopped");

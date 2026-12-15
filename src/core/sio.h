@@ -78,7 +78,8 @@ extern void sioReset(void);
 
 extern int LoadMcd(int mcd, fileBrowser_file *savepath);
 
-extern int SaveMcdByNum(int mcd);
+extern int SaveMcdByNum(int mcd);   /* SD/USB: queued to the card writer thread (sio.c) */
+extern void mcd_async_flush(void);  /* wait until the queued card writes are on the device */
 
 extern int SaveMcd(int mcd, fileBrowser_file *savepath);
 extern bool CreateMcd(int slot, fileBrowser_file *mcd);

@@ -392,6 +392,7 @@ static void mcd_track_note(const char *name)
 void mcd_track_delete(void)
 {
 	int i;
+	mcd_async_flush();   /* a write still queued would bring a deleted file back */
 	for (i = 0; i < mcd_track_n; i++)
 		remove(mcd_track_name[i]);
 	mcd_track_n = -1;
@@ -405,6 +406,7 @@ int LoadMcd(int mcd, fileBrowser_file *savepath) {
 	memcpy(&saveFile, savepath, sizeof(fileBrowser_file));
 	memset(&saveFile.name[0],0,FILE_BROWSER_MAX_PATH_LEN);
 
+	mcd_async_flush();   /* the file as the queued writes leave it */
 	McdFileName((char*)saveFile.name, FILE_BROWSER_MAX_PATH_LEN, mcd, savepath->name);
 	mcd_track_note((char*)saveFile.name);
 	if(mcd == 1) {
@@ -435,21 +437,109 @@ int LoadMcd(int mcd, fileBrowser_file *savepath) {
 	return ret;
 }
 
+static int SaveMcdNow(int mcd, fileBrowser_file *savepath);
+
+/* The HLE BIOS's card writes (psxbios.c: every write(), _card_write and directory change)
+ * used to write the whole 128 KB card file to the SD card on the emulator thread: 70-130 ms
+ * each on the bench Wii, longer than the ~75 ms of sound the output queue holds, so each one
+ * was a gap in the sound (Spyro at the title, perf.log "dryev:" 2026-12-15: two 72-96 ms
+ * dry runs, the vblank before 131 ms long, 105 ms of it in the BIOS call with sd 59 ms read +
+ * 45 ms write). A game writing a save frame by frame (_card_write, 128 bytes) stalled that
+ * long per frame.
+ *
+ * Now the emulator thread only marks the card and wakes a writer thread, which writes it with
+ * SaveMcdNow. The guest sees the card in memory, as before; the file follows. Marks coalesce:
+ * a card marked again while it is being written is written once more afterwards, so the file
+ * always ends as the last write left the card. The thread is just above the emulator (64) and
+ * below the CD read-ahead (66): its CPU part is small, and while the card itself works the
+ * thread waits in IOS and the emulator runs. Only for SD and USB (libfat, thread-safe); a
+ * GameCube memory card in slot A/B is still written in place.
+ *
+ * Nothing else may touch a card file while a write is queued: mcd_async_flush waits for the
+ * writer to be idle. SaveMcd, LoadMcd, CreateMcd and mcd_track_delete call it, and go() at
+ * the end of the Execute loop (GamecubeMain.cpp), so a write never outlives the game that
+ * made it (menu, game change, exit, power off). Writes are queued only from guest code, so
+ * only while go() runs. */
+#ifdef GEKKO
+#include <ogc/lwp.h>
+#include <ogc/semaphore.h>
+#include <unistd.h>
+#define MCDW_PRIO 65
+static lwp_t mcdw_thread = LWP_THREAD_NULL;
+static sem_t mcdw_sem;
+static volatile int mcdw_want[2];       /* card 1, 2: marked since the writer last took it */
+static volatile int mcdw_busy;          /* the writer is between taking a mark and its write's end */
+
+static void *mcdw_main(void *arg)
+{
+	(void)arg;
+	for (;;) {
+		int m;
+		LWP_SemWait(mcdw_sem);
+		for (;;) {
+			mcdw_busy = 1;
+			m = mcdw_want[0] ? 1 : mcdw_want[1] ? 2 : 0;
+			if (!m) {
+				mcdw_busy = 0;
+				/* a mark that came between the test and here has its own post */
+				break;
+			}
+			mcdw_want[m - 1] = 0;
+			if (saveFile_dir)
+				SaveMcdNow(m, saveFile_dir);
+		}
+	}
+	return NULL;
+}
+
+static int mcdw_start(void)
+{
+	if (mcdw_thread != LWP_THREAD_NULL)
+		return 1;
+	if (LWP_SemInit(&mcdw_sem, 0, 0x7fffffff) < 0)
+		return 0;
+	if (LWP_CreateThread(&mcdw_thread, mcdw_main, NULL, NULL, 32 * 1024, MCDW_PRIO) < 0) {
+		LWP_SemDestroy(mcdw_sem);
+		mcdw_thread = LWP_THREAD_NULL;
+		return 0;
+	}
+	return 1;
+}
+
+void mcd_async_flush(void)
+{
+	if (mcdw_thread == LWP_THREAD_NULL || LWP_GetSelf() == mcdw_thread)
+		return;
+	while (mcdw_want[0] || mcdw_want[1] || mcdw_busy)
+		usleep(1000);
+}
+#else
+void mcd_async_flush(void) {}
+#endif
+
 // add xjsxjs197 start
 int SaveMcdByNum(int mcd) {
-    if (saveFile_dir)
-	{
-	    return SaveMcd(mcd, saveFile_dir);
-	}
-    else
-	{
+    if (!saveFile_dir)
 	    return -1;
-	}
+#ifdef GEKKO
+    if ((mcd == 1 || mcd == 2) && saveFile_writeFile == fileBrowser_libfat_writeFile && mcdw_start()) {
+	    mcdw_want[mcd - 1] = 1;
+	    PERF_INC(mcd_queued);
+	    LWP_SemPost(mcdw_sem);
+	    return 1;
+    }
+#endif
+    return SaveMcd(mcd, saveFile_dir);
 }
 // add xjsxjs197 end
 
 //call me from menu, takes slot and save path as args
 int SaveMcd(int mcd, fileBrowser_file *savepath) {
+  mcd_async_flush();   /* after the queued writes, not beside them */
+  return SaveMcdNow(mcd, savepath);
+}
+
+static int SaveMcdNow(int mcd, fileBrowser_file *savepath) {
   unsigned long long t0 = perf_now_us();
   bool ret = 0;
   char *data = NULL;
@@ -505,6 +595,7 @@ count:
 
 bool CreateMcd(int slot, fileBrowser_file *mcd) {
 	char *cardData;
+	mcd_async_flush();   /* a queued write must not land on the new card */
 	if (slot == 1) cardData = Mcd1Data;
 	else /*(slot == 2)*/ cardData = Mcd2Data;
 
