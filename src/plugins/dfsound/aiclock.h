@@ -3,7 +3,9 @@
 
 /* The Wii's audio interface plays exactly 48000.0 Hz, locked to the CPU time base
  * (wii-bench facts timing.ai-sample-counter.read and timing.ai-dma.blocks-left: 48000.0 Hz
- * against the time base within 0.00006 %; 6000.00 DMA blocks a second). So how far a
+ * against the time base within 0.00006 %; 6000.00 DMA blocks a second; fact
+ * timing.ai-sample-counter.drift, wii-bench d132101: deviation under 0.0001 ppm over 600 s
+ * on devwii and lrwii). So how far a
  * driver's output has advanced between two events is known from the time base alone, to
  * the tick, with no sample counter read. The drivers stamp the moment their consumer
  * (AESND callback, SDL callback) takes a block and measure the queue in frames from that:

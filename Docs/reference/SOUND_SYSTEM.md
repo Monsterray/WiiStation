@@ -202,7 +202,8 @@ without harm; the menu makes them exclusive. Not settings but state that matters
   yet handed over, the fill of the buffer being written, and what is left of the buffer the
   DSP took last, from the time base since the callback stamped `hand_tick` (the AI plays
   exactly 48000.0 Hz against the time base: wii-bench facts `timing.ai-sample-counter.read`,
-  `timing.ai-dma.blocks-left`). `cube_busy` and the controller both use it. The stamp comes a
+  `timing.ai-dma.blocks-left`; `timing.ai-sample-counter.drift`, wii-bench d132101: under
+  0.0001 ppm over 600 s on devwii and lrwii). `cube_busy` and the controller both use it. The stamp comes a
   few ms before the buffer is audible, so the figure reads slightly low (safe for underruns).
   Mixer and PS1 timers stay on emulated cycles; only the driver's throttle reads the time base.
 - `cube_feed` runs the controller once per feed (dt = real elapsed time from the time base, in
