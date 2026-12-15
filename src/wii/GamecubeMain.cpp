@@ -380,7 +380,7 @@ static SettingOption OPTIONS[] =
   { "JitPick", &jitPick, 0, 1 },
   { "JitFull", &jitFull, 0, 1 },
   { "JitLightning", &jitLightning, 0, 127 },   /* test only: bit per GNU Lightning speed-up (deps/lightning LIGHTNING_OPT_*), 0x40 = verify */
-  { "LimiterDebt", &limiterDebt, LIMITER_DEBT_SHORT, LIMITER_DEBT_MID },
+  { "LimiterDebt", &limiterDebt, LIMITER_DEBT_SHORT, LIMITER_DEBT_AUTO },
   /* The locked cache: one bit per region in src/wii/lc.c's table, 0 = all off. Not in the
    * menu -- it is for measuring, and a chained autoboot can set it per game. */
   { "LockedCache", &lockedCache, 0, 127 },
@@ -916,7 +916,7 @@ void loadSettings(int argc, char *argv[])
 	jitFull          = 0;
 	jitLightning     = 63;  /* all of deps/lightning's guest-identical speed-ups */
 	limiterWait      = LIMITER_WAIT_SLEEP; /* bench Wii 2026-09-30: same speed, 54% of the time to other threads */
-	limiterDebt      = LIMITER_DEBT_LONG;  /* chains/limiter_debt_ab.txt: speed 1.000 vs 0.995, sound queue fuller, no rate saturation */
+	limiterDebt      = LIMITER_DEBT_AUTO;  /* follows SoundLatency (oldGpuFps.c); was LONG: chains/limiter_debt_ab.txt, speed 1.000 vs 0.995 with the old 125 ms queue */
 	cdChdHunks       = CD_CHD_HUNKS_8;
 	xaDisabled       = XA_ENABLE;    // XA and CDDA audio both on by default
 	cddaDisabled     = CDDA_ENABLE;

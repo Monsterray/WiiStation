@@ -199,7 +199,8 @@ enum limiterDebt
 {
 	LIMITER_DEBT_SHORT=0,    /* 12.5 ms: a longer stall is dropped (the value since 2026-09-20) */
 	LIMITER_DEBT_LONG,       /* 125 ms: the old sound queue depth (before try/audio-latency) */
-	LIMITER_DEBT_MID         /* 40 ms: about half of the 75 ms queue (settings.ini value 2, after the two older values) */
+	LIMITER_DEBT_MID,        /* 40 ms: about half of the 75 ms queue (settings.ini value 2, after the two older values) */
+	LIMITER_DEBT_AUTO        /* the default: follows SoundLatency, Low 12.5 / Normal 40 / High 125 ms (chains audio_latency_debt*) */
 };
 extern char gpuTiming;           /* how long the core keeps the GPU busy (psxdma.c, GL_GPUdmaChain) */
 enum gpuTiming

@@ -162,9 +162,20 @@ extern int newDwFrameRateTicks;
 /* NB: the tick is 10 us (timeGetTime() = microseconds / 10, TIMEBASE 100000), not 100 us as
  * written above and below. The bound was 1250 ticks = 12.5 ms, not the 125 ms the reasoning
  * above wants, so every stall over 12.5 ms was dropped (perf.log limit: debt_drops). The
- * LimiterDebt setting picks: 0 = 12.5 ms, 1 = 125 ms (the default since 814e989a), 2 = 40 ms. */
-#define FRAMECAP_MAX_DEBT_TICKS (limiterDebt == LIMITER_DEBT_LONG ? 12500L : \
-                                 limiterDebt == LIMITER_DEBT_MID  ?  4000L : 1250L)
+ * LimiterDebt setting picks: 0 = 12.5 ms, 1 = 125 ms (the default 814e989a..try/audio-latency), 2 = 40 ms,
+ * 3 = follow SoundLatency (the default): Low 12.5, Normal 40, High 125 ms. Paying back more than
+ * about half the sound queue only overfills it after a stall (devwii, chains audio_latency_hw /
+ * _debt0 / _debt40: Normal queue peaks 161-211 ms at 125 ms debt, 86-129 at 40, 80-98 at 12.5,
+ * speed 0.98-0.99x in all three). */
+extern char soundLatency;
+static long framecap_max_debt_ticks(void)
+{
+	int d = limiterDebt;
+	if (d == LIMITER_DEBT_AUTO)
+		d = soundLatency == 0 ? LIMITER_DEBT_SHORT : soundLatency == 2 ? LIMITER_DEBT_LONG : LIMITER_DEBT_MID;
+	return d == LIMITER_DEBT_LONG ? 12500L : d == LIMITER_DEBT_MID ? 4000L : 1250L;
+}
+#define FRAMECAP_MAX_DEBT_TICKS framecap_max_debt_ticks()
 
 /* The period is the one the core emulates (psxcounters.c: 60 or 50 Hz, or the per-game
  * fractional rate), kept in 1/256 tick so it does not truncate. Until 2026-09-20 the auto
