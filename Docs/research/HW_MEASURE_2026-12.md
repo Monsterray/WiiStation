@@ -159,5 +159,5 @@ Crash Bandicoot 3 - Warped [U] [SC  0.99     3.5     9.89      643     1.9     6
 - IPC is 0.97-1.05, a little under the intros (1.06). Mispredicts are higher: 5.7-9.9 per 1000 instructions (intros 2.5-6.0).
 - Instruction side is the one that grows: CTR 24 k L1 I-misses and 7 k L2 I-misses per vblank (intros 5-20 k and 1-5 k).
   At roughly 10 cycles per L1 miss and 37 per L2 miss that is about 4% of CTR's cycles, as much as its data misses.
-- IRQ time stays 0.3-0.4% of wall time. MEM1 CPU reads 0.7-1.4 MB/s per vblank-rate unit (mi_rd/s column).
+- IRQ time stays 0.3-0.4% of wall time.
 - So the next speed work is fewer instructions and better branch and code locality in the Lightrec output, not memory moves.
