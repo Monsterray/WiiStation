@@ -141,6 +141,10 @@ static const struct { const char *name; uint32_t mmcr0, mmcr1; } pmc_sets[] = {
 	{ "stall", PMC_DMR | PMC_S1(1) | PMC_S2(2), PMC_S3(15) | PMC_S4(8) },
 	{ "mem",   PMC_DMR | PMC_THR(40) | PMC_S1(10) | PMC_S2(7), PMC_S3(7) | PMC_S4(5) },
 	{ "l1",    PMC_DMR | PMC_S1(1) | PMC_S2(5), PMC_S3(5) | PMC_S4(2) },
+	/* 4 and 5 check the THRESHOLD split of PMC1 sel 10 (fact cpu.pmc.mmcr0-options): thr 6 = loads served by
+	 * MEM1 or MEM2 (L2 misses), thr 40 (set 2) = MEM2 only, thr 0 = load-miss cycles, which PMC3 sel 15 also counts. */
+	{ "thr6",  PMC_DMR | PMC_THR(6) | PMC_S1(10) | PMC_S2(2), PMC_S3(7) | PMC_S4(2) },
+	{ "thr0",  PMC_DMR | PMC_THR(0) | PMC_S1(10) | PMC_S2(1), PMC_S3(15) | PMC_S4(8) },
 };
 static int pmc_set_now;
 

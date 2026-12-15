@@ -229,6 +229,8 @@ void hprof_flush(int game);
  *   2 mem    PMC1 sel 10 THRESHOLD 40 (loads served by MEM2), PMC2 sel 7 (L2 I-misses), PMC3 sel 7
  *            (L2 data misses), PMC4 sel 5 (L2 castouts)
  *   3 l1     cycles, PMC2 sel 5 (L1 I-misses), PMC3 sel 5 (L1 D-misses), instructions
+ *   4 thr6   PMC1 sel 10 THRESHOLD 6 (loads served by MEM1 or MEM2), instructions, L2 data misses
+ *   5 thr0   PMC1 sel 10 THRESHOLD 0 (load-miss cycles), cycles, PMC3 sel 15 (the same, to compare), mispredicts
  * Sets 1-3 set MMCR0[DMR] (counters frozen while MSR[PM] = 0) and MSR[PM] in the emulation thread
  * only: other threads and every interrupt handler (exceptions clear MSR[PM]) are not counted, and
  * the frame limiter's spin clears it (PERF_PMC_PAUSE), so IPC is the emulation's own.
