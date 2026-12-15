@@ -401,9 +401,9 @@ OpenGX, Official mode, achievements pictures, cover art, Miis, the network, USB,
 - Wiibrew: MIOS, BC, Broadway/Clock Speed Control, Memory map, Wii Gamecube Homebrew Launcher
   (wiibrew.org).
 - Nintendont (FIX94): `kernel/PatchTimers.c`, `loader/source/main.c`, `kernel/FST.c`
-  (local clone `C:\projects\nintendont`).
+  (a local clone of the nintendont repo).
 - Dolphin 2609: `DolReader.cpp`, `SystemTimers.cpp`, `Memmap.h`, `DSP.h`, `EXI_Device.h`
-  (`C:\projects\dolphin-src`).
+  (the Dolphin source at tag 2609, a local clone).
 - Gamebrew: DIOS MIOS, Devolution, Wii Swiss Booter; swiss-gc README (forum and wiki summaries,
   not verified on hardware).
 - This repo: `Docs/reference/MEMORY_MAP.md`, `BACKENDS.md`, `SOURCE_LAYOUT.md`,
