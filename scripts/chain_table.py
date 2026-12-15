@@ -173,7 +173,15 @@ DETAIL = {
             ('gputil', 'gputil', 'util_pm', 'p'), ('gpheld', 'gputil', 'held_pm', 'p'),
             ('xfbusy', 'gputil', 'xf_pm', 'p'), ('gpwait', 'gputil', 'wait_pm', 'p'), ('ovf#', 'gputil', 'ovf', '#'),
             ('fifost', 'fifostall', 'us', '%'), ('fifo#', 'fifostall', 'n', '#'),
-            ('fifomax#', 'fifostall', 'max', '#'), ('fifokb#', 'fifostall', 'fifo_kb', '#')],
+            ('fifomax#', 'fifostall', 'max', '#'), ('fifokb#', 'fifostall', 'fifo_kb', '#'),
+            # hostirq: time in each interrupt handler, percent of wall (cp = the GX FIFO, vi, token/finish = PE,
+            # dsp/ai = audio); memtraffic: MEM1 32-byte requests per requester, since the game started (Wii only)
+            ('irq_cp', 'hostirq', 'cp[1]', '%'), ('irq_vi', 'hostirq', 'vi[1]', '%'),
+            ('irq_pe', 'hostirq', 'token[1]', '%'), ('irq_dsp', 'hostirq', 'dsp[1]', '%'),
+            ('irq_ai', 'hostirq', 'ai[1]', '%'), ('irq_si', 'hostirq', 'si[1]', '%'),
+            ('mi_cp#', 'memtraffic', 'cp', '#'), ('mi_tc#', 'memtraffic', 'tc', '#'),
+            ('mi_rd#', 'memtraffic', 'cpu_rd', '#'), ('mi_wr#', 'memtraffic', 'cpu_wr', '#'),
+            ('mi_dsp#', 'memtraffic', 'dsp', '#'), ('mi_vi#', 'memtraffic', 'vi', '#')],
     # screen re-uploads (UploadScreen) asked for, done, and each early return that skipped one
     # the CD image (cd:, cdriso.c), the SD card's own commands beneath it (sd:, the driver
     # wrapper in fileBrowser-libfat.c; times real only on a Wii), read-ahead and CHD.

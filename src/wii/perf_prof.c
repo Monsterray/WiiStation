@@ -116,14 +116,61 @@ static void perf_report_bios(FILE *f)
 #if PERF_PROF_PMC
 #include <ogc/machine/processor.h>
 
+#ifndef MSR_PM
+#define MSR_PM 0x00000004       /* the 750 performance-monitor mark bit */
+#endif
+
+/* The PmcSet setting. Encodings from wii-bench's verified tables (docs/hardware/cpu-cache-timing.md:
+ * cpu.pmc.* and cpu-cache.miss-counters.pmc; MMCR0 and MMCR1 layouts, LSB first):
+ *   MMCR0: DMR 0x08000000 (frozen while MSR[PM] = 0), THRESHOLD bits 16-21, PMC1SELECT << 6, PMC2SELECT << 0
+ *   MMCR1: PMC3SELECT << 27, PMC4SELECT << 22
+ * PMC1 sel 1 cycles, 2 instructions, 10 with THRESHOLD t = loads whose L1 miss time exceeds t cycles
+ * (L2 hit 5.5, MEM1 36.5, MEM2 137: t = 40 is MEM2 only). PMC2 sel 5 L1 I-misses, 7 L2 I-misses.
+ * PMC3 sel 5 L1 D-misses, 7 L2 D-misses, 15 L1 load-miss cycles (reserved in the manual, verified).
+ * PMC4 sel 5 L2 castouts, 8 mispredicted branches. Dolphin counts selects 1 only. */
+#define PMC_DMR 0x08000000u
+#define PMC_THR(t) (((unsigned)(t) & 63u) << 16)
+#define PMC_S1(s) ((unsigned)(s) << 6)
+#define PMC_S2(s) ((unsigned)(s))
+#define PMC_S3(s) ((unsigned)(s) << 27)
+#define PMC_S4(s) ((unsigned)(s) << 22)
+static const struct { const char *name; uint32_t mmcr0, mmcr1; } pmc_sets[] = {
+	{ "base",  PMC_MMCR0, PMC_MMCR1 },
+	{ "stall", PMC_DMR | PMC_S1(1) | PMC_S2(2), PMC_S3(15) | PMC_S4(8) },
+	{ "mem",   PMC_DMR | PMC_THR(40) | PMC_S1(10) | PMC_S2(7), PMC_S3(7) | PMC_S4(5) },
+	{ "l1",    PMC_DMR | PMC_S1(1) | PMC_S2(5), PMC_S3(5) | PMC_S4(2) },
+};
+char perf_pmc_set;
+static int pmc_set_now;
+
 /* Point the counters at the chosen events and zero them. Called from perf_reset(), so the
- * numbers cover one run of the emulated machine. */
+ * numbers cover one run of the emulated machine. perf_reset runs in the emulation thread: with
+ * DMR that thread alone gets MSR[PM] (a thread's MSR[PM] is in its saved context; the others
+ * start without it), so the counters follow the emulation and nothing else. */
 static void perf_pmc_start(void)
 {
+	int set = perf_pmc_set;
+	if (set < 0 || set >= (int)(sizeof pmc_sets / sizeof pmc_sets[0]))
+		set = 0;
+	pmc_set_now = set;
 	mtmmcr0(0);                 /* stop counting while the selects change */
 	mtpmc1(0); mtpmc2(0); mtpmc3(0); mtpmc4(0);
-	mtmmcr1(PMC_MMCR1);
-	mtmmcr0(PMC_MMCR0);
+	mtmmcr1(pmc_sets[set].mmcr1);
+	if (pmc_sets[set].mmcr0 & PMC_DMR)
+		mtmsr(mfmsr() | MSR_PM);
+	mtmmcr0(pmc_sets[set].mmcr0);
+}
+
+/* The frame limiter's wait is not emulation: with a DMR set, MSR[PM] off around it. */
+void perf_pmc_pause(void)
+{
+	if (pmc_sets[pmc_set_now].mmcr0 & PMC_DMR)
+		mtmsr(mfmsr() & ~MSR_PM);
+}
+void perf_pmc_resume(void)
+{
+	if (pmc_sets[pmc_set_now].mmcr0 & PMC_DMR)
+		mtmsr(mfmsr() | MSR_PM);
 }
 
 /* Add what each counter moved since the last read. Called at every present (well inside the
@@ -185,11 +232,14 @@ static void perf_gputil_read(void)
  * scheduler may run a higher-priority thread before the GX thread, which is not counted. Other
  * threads (sound, the read-ahead) run during a stall: it is the GX thread's time, not the CPU's. */
 static raw_irq_handler_t perf_fifo_cp_orig;
+static void hirq_note(int i, uint64_t t0);   /* hostirq: below */
 
 static void perf_fifo_cp_irq(u32 irq, void *ctx)
 {
 	u32 ovf = GX_GetOverflowCount();
+	uint64_t hirq_t0 = gettime();
 	perf_fifo_cp_orig(irq, ctx);
+	hirq_note(0, hirq_t0);
 	if (g_perf.fifo_stall_open) {
 		u8 hi, lo, readIdle, cmdIdle, brk;
 		GX_GetGPStatus(&hi, &lo, &readIdle, &cmdIdle, &brk);
@@ -237,12 +287,118 @@ static void perf_fifo_stall_report(FILE *f)
 		gx_fifo_bytes >> 10);
 }
 
+/* "hostirq:" -- what the interrupt handlers cost the CPU, per cause (the ones with a handler at
+ * the game's start): n calls, us in the handler, and the longest call in us. Exceptions leave the
+ * counters of a DMR pmc set (MSR[PM] clear), so this is the time the emulation does not see. The
+ * handlers are wrapped once per boot (the original is kept in hirq_orig, the context is NULL for
+ * all of libogc's own: the CP wrapper above already assumes it); the CP cause is timed by
+ * perf_fifo_cp_irq. A handler that libogc or the game installs later replaces the wrapper and
+ * drops out of the count. */
+#define HIRQ_N 16
+static const struct { u32 irq; const char *name; } hirq_causes[HIRQ_N] = {
+	{ IRQ_PI_CP, "cp" }, { IRQ_PI_PETOKEN, "token" }, { IRQ_PI_PEFINISH, "finish" }, { IRQ_PI_VI, "vi" },
+	{ IRQ_PI_SI, "si" }, { IRQ_PI_DI, "di" }, { IRQ_DSP_DSP, "dsp" }, { IRQ_DSP_AI, "ai" },
+	{ IRQ_DSP_ARAM, "aram" }, { IRQ_EXI0_EXI, "exi0" }, { IRQ_EXI0_TC, "exi0tc" }, { IRQ_EXI1_EXI, "exi1" },
+	{ IRQ_EXI1_TC, "exi1tc" }, { IRQ_EXI2_EXI, "exi2" }, { IRQ_EXI2_TC, "exi2tc" }, { IRQ_PI_HSP, "hsp" },
+};
+static raw_irq_handler_t hirq_orig[HIRQ_N];
+static struct { uint32_t n; uint64_t ticks, max; } hirq[HIRQ_N];
+
+static void hirq_note(int i, uint64_t t0)
+{
+	uint64_t d = gettime() - t0;
+	hirq[i].n++;
+	hirq[i].ticks += d;
+	if (d > hirq[i].max)
+		hirq[i].max = d;
+}
+
+static void hirq_irq(u32 irq, void *ctx)
+{
+	uint64_t t0 = gettime();
+	int i;
+	for (i = 1; i < HIRQ_N && hirq_causes[i].irq != irq; i++)
+		;
+	hirq_orig[i](irq, ctx);
+	hirq_note(i, t0);
+}
+
+static void perf_hostirq_hook(void)
+{
+	int i;
+	for (i = 1; i < HIRQ_N; i++) {
+		raw_irq_handler_t cur;
+		if (hirq_orig[i])
+			continue;   /* hooked already: a second install would make it chain to itself */
+		cur = IRQ_GetHandler(hirq_causes[i].irq);
+		if (cur && cur != hirq_irq) {
+			hirq_orig[i] = cur;
+			IRQ_Request(hirq_causes[i].irq, hirq_irq, NULL);
+		}
+	}
+}
+
+static void perf_hostirq_report(FILE *f)
+{
+	int i;
+	u32 level;
+	fprintf(f, "hostirq:");
+	for (i = 0; i < HIRQ_N; i++) {
+		uint32_t n;
+		uint64_t t, mx;
+		_CPU_ISR_Disable(level);   /* the interrupts write them */
+		n = hirq[i].n; t = hirq[i].ticks; mx = hirq[i].max;
+		_CPU_ISR_Restore(level);
+		if (n)
+			fprintf(f, " %s=%lu/%llu/%llu", hirq_causes[i].name, (unsigned long)n,
+				(unsigned long long)ticks_to_microsecs(t), (unsigned long long)ticks_to_microsecs(mx));
+	}
+	fprintf(f, "\n");
+}
+
+/* "memtraffic:" -- the ten MI request counters (fact memory.mi.request-counters): 32-byte requests to
+ * MEM1 per requester, in the SDK's GXReadMemMetric order: cp tc cpu_rd cpu_wr dsp io vi pe rf fi.
+ * They stop at 0xffffffff instead of wrapping, and some start there, so they are cleared (16-bit
+ * writes of 0 to both halves, as GXClearMemMetric) at each game's start. MEM1 only: MEM2 traffic is
+ * invisible here (a MEM2 miss is the PMC "mem" set's PMC1). rf counts time (2.5 M/s), not requests.
+ * Each is two 16-bit halves, high first; the high half is re-read until it holds. Dolphin: all 0. */
+#define MI_CTR ((volatile u16 *)0xCC004000)
+static void perf_memtraffic_clear(void)
+{
+	int i;
+	for (i = 0; i < 10; i++) {
+		MI_CTR[0x32 / 2 + 2 * i] = 0;
+		MI_CTR[0x34 / 2 + 2 * i] = 0;
+	}
+}
+
+static void perf_memtraffic_report(FILE *f)
+{
+	static const char *const nm[10] = { "cp", "tc", "cpu_rd", "cpu_wr", "dsp", "io", "vi", "pe", "rf", "fi" };
+	int i;
+	fprintf(f, "memtraffic:");
+	for (i = 0; i < 10; i++) {
+		volatile u16 *r = MI_CTR + 0x32 / 2 + 2 * i;
+		u16 hi = r[0], lo, h2;
+		do {
+			h2 = hi;
+			lo = r[1];
+			hi = r[0];
+		} while (hi != h2);
+		fprintf(f, " %s=%lu", nm[i], (unsigned long)((u32)hi << 16 | lo));
+	}
+	fprintf(f, "\n");
+}
+
 /* Select the counters and clear them, at each game's start (perf_reset, main thread, no GX_Begin
  * open). The words are in the FIFO behind whatever the menu drew: the DrawDone makes the GP take
  * them before the clear, so no count of an older selection is left in the totals. */
 static void perf_gputil_start(void)
 {
 	perf_fifo_stall_hook();
+	perf_hostirq_hook();
+	memset(hirq, 0, sizeof hirq);
+	perf_memtraffic_clear();
 	volatile u8 *wg8 = (volatile u8 *)0xCC008000;
 	volatile u32 *wg32 = (volatile u32 *)0xCC008000;
 	*wg8 = 0x61; *wg32 = 0x2402C064;                    /* BP 0x24: rasterizer fields 4 and 3 */
@@ -2774,14 +2930,17 @@ void perf_report(void)
 		#endif
 		#if PERF_PROF_PMC
 		perf_pmc_read();
-		fprintf(f, "pmc: mmcr0=%08x mmcr1=%08x pmc1=%llu pmc2=%llu pmc3=%llu pmc4=%llu\n",
-			(unsigned)PMC_MMCR0, (unsigned)PMC_MMCR1,
+		fprintf(f, "pmc: set=%d name=%s mmcr0=%08x mmcr1=%08x pmc1=%llu pmc2=%llu pmc3=%llu pmc4=%llu\n",
+			pmc_set_now, pmc_sets[pmc_set_now].name,
+			(unsigned)pmc_sets[pmc_set_now].mmcr0, (unsigned)pmc_sets[pmc_set_now].mmcr1,
 			(unsigned long long)g_perf.pmc[0], (unsigned long long)g_perf.pmc[1],
 			(unsigned long long)g_perf.pmc[2], (unsigned long long)g_perf.pmc[3]);
 		#endif
 		#if PERF_PROF_GPUTIL
 		perf_gputil_report(f, ticks_to_microsecs(gettime() - g_perf.wall_start_ticks));
 		perf_fifo_stall_report(f);
+		perf_hostirq_report(f);
+		perf_memtraffic_report(f);
 		#endif
 		lc_report(f);
 		fprintf(f, "menu: frames=%lu menu_us=%llu draw_us=%llu strings=%lu glyphs=%lu texloads=%lu\n",

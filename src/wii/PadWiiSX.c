@@ -535,7 +535,7 @@ void autoinput_load(void)
 				unsigned a, b; extern unsigned hprof_win_lo[8], hprof_win_hi[8]; extern int hprof_win_n;
 				extern unsigned hprof_watch_addr, hprof_watch_size, hprof_event;
 				if (sscanf(line, "hprofwatch %x %x", &a, &b) == 2) { hprof_watch_addr = a; hprof_watch_size = b; continue; }
-				if (sscanf(line, "hprofevent %u", &a) == 1) { hprof_event = a; continue; }   /* 0 cycles, 1 L1D misses, 2 L2 data misses */
+				if (sscanf(line, "hprofevent %u", &a) == 1) { hprof_event = a; continue; }   /* 0 cycles, 1 L1D misses, 2 L2 data misses, 3 MEM2 loads */
 				if (sscanf(line, "hprof %u %u", &a, &b) == 2) { if (hprof_win_n < 8) { hprof_win_lo[hprof_win_n] = a; hprof_win_hi[hprof_win_n++] = b; } continue; }
 			}
 #else

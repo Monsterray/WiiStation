@@ -220,14 +220,20 @@ void hprof_flush(int game);
  * correctly there and tells you nothing about its speed. On hardware these counters are
  * what says whether locking something helped.
  *
- * Which event each counter follows is a build-time choice, because the 750CL has far more
- * events than are worth naming here and the one that matters changes with the question.
- * The selects live in MMCR0 (PMC1, PMC2) and MMCR1 (PMC3, PMC4); the defaults below count
- * processor cycles and instructions completed, which give instructions per cycle -- the
- * number that moves when stalls go away, whatever caused them. For a miss count, look up
- * the select in the 750CL manual and pass it here:
- *
- *   PROBES="-DPERF_PROF_PMC=1 -DPMC_MMCR0=0x...":  bash scripts/build.sh debug
+ * Which event each counter follows is a RUN-TIME choice, the PmcSet setting (a settings.ini key
+ * or `wsx.sh run|chain ... --set PmcSet=N`, per game in a chain), because the 750CL has far more
+ * events than are worth naming here and the one that matters changes with the question. The
+ * selects live in MMCR0 (PMC1, PMC2) and MMCR1 (PMC3, PMC4). The sets (perf_prof.c, pmc_sets):
+ *   0 base   PMC1 cycles, PMC2 instructions (all threads; -DPMC_MMCR0=0x... overrides it, as before)
+ *   1 stall  cycles, instructions, PMC3 sel 15 (L1 load-miss cycles), PMC4 sel 8 (mispredicted branches)
+ *   2 mem    PMC1 sel 10 THRESHOLD 40 (loads served by MEM2), PMC2 sel 7 (L2 I-misses), PMC3 sel 7
+ *            (L2 data misses), PMC4 sel 5 (L2 castouts)
+ *   3 l1     cycles, PMC2 sel 5 (L1 I-misses), PMC3 sel 5 (L1 D-misses), instructions
+ * Sets 1-3 set MMCR0[DMR] (counters frozen while MSR[PM] = 0) and MSR[PM] in the emulation thread
+ * only: other threads and every interrupt handler (exceptions clear MSR[PM]) are not counted, and
+ * the frame limiter's spin clears it (PERF_PMC_PAUSE), so IPC is the emulation's own.
+ * Selects are from wii-bench's verified tables (docs/hardware/cpu-cache-timing.md, cpu.pmc.*);
+ * the older notes below are from the 750CL manual.
  *
  * Verified encodings (they are also what Dolphin's interpreter implements, in
  * PowerPC.cpp UpdatePerformanceMonitor): PMC1 select 1 = processor cycles, PMC2 select 1
@@ -267,6 +273,19 @@ void hprof_flush(int game);
 #endif
 #ifndef PMC_MMCR1
 #define PMC_MMCR1 0
+#endif
+/* The limiter's spin is not emulation: clear MSR[PM] around it so DMR sets leave it out of IPC. */
+#if PERF_PROF_PMC
+void perf_pmc_pause(void);
+void perf_pmc_resume(void);
+#define PERF_PMC_PAUSE() perf_pmc_pause()
+#define PERF_PMC_RESUME() perf_pmc_resume()
+#else
+#define PERF_PMC_PAUSE() ((void)0)
+#define PERF_PMC_RESUME() ((void)0)
+#endif
+#ifdef PERF_PROF
+extern char perf_pmc_set;   /* the PmcSet setting (GamecubeMain.cpp); read at each game's start */
 #endif
 
 typedef struct {

@@ -212,8 +212,10 @@ static void framecap_run(int wait)
    if (wait && (int)(next - rc) > 0)
     {
      unsigned long long limit_t0 = perf_now_ticks();
+     PERF_PMC_PAUSE();
      while ((int)(next - VIDEO_GetRetraceCount()) > 0)
        VIDEO_WaitVSync();
+     PERF_PMC_RESUME();
      PERF_ADD(limit_ticks, perf_now_ticks() - limit_t0);
      PERF_INC(limit_calls);
     }
@@ -265,12 +267,14 @@ static void framecap_run(int wait)
       * inside a CPU slice -- timed so the profile can tell "capped" from
       * "CPU-bound", which otherwise look identical. */
      unsigned long long limit_t0 = perf_now_ticks();
+     PERF_PMC_PAUSE();
      if (limiterWait == LIMITER_WAIT_SLEEP)
        framecap_sleep(-late);
      /* A spin, not a sleep: usleep() for all but the last millisecond ran FF7 at 0.54x on the
       * bench Wii (2026-09-29, each wait about 56 ms instead of a few), so threads below this
       * one -- the Homebrew Channel's agent among them -- get no time while a game runs. */
      do { now = timeGetTime(); } while (((long)((now - due) << 8) >> 8) < 0);
+     PERF_PMC_RESUME();
      PERF_ADD(limit_ticks, perf_now_ticks() - limit_t0);
      PERF_INC(limit_calls);
 #ifdef PERF_PROF

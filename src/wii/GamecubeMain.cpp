@@ -309,6 +309,9 @@ static SettingOption OPTIONS[] =
   { "PointerFist", &pointerFist, 0, 1, NULL, "A+B Fist", OPT_OFF_ON, "On: the pointer makes a fist for A+B over nothing too." },	/* the row's own help: OptionsPages.h */
   { "Cheats", &cheatsSetting, 0, 1, NULL, "Cheats", OPT_OFF_ON, "Run the cheats turned on below. Off: no game runs any." },
   { "OfficialCheats", &officialCheats, 0, 1 },   /* no menu row: a settings-file key (SETTINGS.md) */
+#ifdef PERF_PROF
+  { "PmcSet", &perf_pmc_set, 0, 3 },   /* debug builds only (perf_prof.h): which Broadway counter set a pmc build reads */
+#endif
   { "Core", &dynacore, DYNACORE_DYNAREC, DYNACORE_DYNAREC_OLD, NULL, "CPU Core", OPT_CORE, "Lightrec: fastest. Interpreter: exact but slow. Dynarec: old. Restarts the game." },
   { "fastLoad", &fastLoad, 0, 1, NULL, "Fast Load", OPT_OFF_ON, "Shorter CD drive waits, at once. Some games break with it on." },
   { "DiscChange", &discChange, DISCCHANGE_ASK, DISCCHANGE_AUTO, NULL, "Disc Change", OPT_DISC_CHANGE, "For a game that asks for another disc. Ask waits; Auto counts down, then swaps." },

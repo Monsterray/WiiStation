@@ -10,8 +10,11 @@
  * else are only counted. Each chained game writes hprof_NN.bin at its end (perf_vtl_flush);
  * scripts/hprof_view.py adds the buckets up per function with the ELF's symbols.
  *
- * Samples are taken only while MSR[EE] is on: time in exception handlers and other
- * code with interrupts off is charged to the first instruction after it.
+ * MMCR0[DMR] (0x08000000) freezes the counters while MSR[PM] is 0, and every exception
+ * clears MSR[PM] (wii-bench fact cpu.pmc.mmcr0-options): time inside interrupt handlers
+ * is not counted at all. Code that runs with MSR[EE] off but PM on is counted, and its
+ * overflow interrupt is taken at the first instruction with EE on, so that code is charged
+ * to the instruction after it ("late" samples, fact cpu.pmc.pmi-sampling).
  */
 #include <stdio.h>
 #include <string.h>
@@ -44,7 +47,7 @@ unsigned hprof_win_lo[8], hprof_win_hi[8];
  * instead of the divide helpers (a leaf function from the ELF: memset, memcpy) */
 unsigned hprof_watch_addr, hprof_watch_size;
 int hprof_win_n;
-/* "hprofevent <n>" input line: 0 cycles, 1 L1D misses, 2 L2 data misses (below) */
+/* "hprofevent <n>" input line: 0 cycles, 1 L1D misses, 2 L2 data misses, 3 MEM2 loads (below) */
 unsigned hprof_event;
 #endif
 
@@ -59,7 +62,8 @@ unsigned hprof_event;
 #define HPROF_SHIFT 5                       /* 32-byte buckets */
 #define HPROF_N (HPROF_SPAN >> HPROF_SHIFT)
 /* MMCR0: ENINT (hardware clears it at each exception), PMC1CE, PMC1SELECT = 1 (cycles) */
-/* + FCM0 (0x08000000): counters frozen while MSR[PM] = 0. hprof_start sets MSR[PM] in every
+/* + DMR (0x08000000): counters frozen while MSR[PM] = 0 (so not in exception handlers, which
+ * clear it; wii-bench fact cpu.pmc.mmcr0-options). hprof_start sets MSR[PM] in every
  * thread but the idle one, whose loop keeps writing its boot-time MSR (PM 0) with POW. A real
  * Wii crashed when the counter overflowed in that doze: a second performance-monitor
  * exception at 0x00000F00, or a program exception at idle's mtmsr (2026-10-01). Idle samples
@@ -70,6 +74,11 @@ unsigned hprof_event;
  *   0  cycles: PMC1 select 1, every HPROF_PERIOD cycles (the default)
  *   1  L1 data-cache misses: PMC3 event 5, every HPROF_L1D_PERIOD misses
  *   2  L2 data misses: PMC3 event 7, every HPROF_L2D_PERIOD misses
+ *   3  MEM2-served loads: PMC1 select 10 with THRESHOLD 40, every HPROF_M2_PERIOD loads. THRESHOLD t
+ *      counts the loads whose L1 miss time exceeds t cycles: L2 hits 5.5, MEM1 36.5, MEM2 137, so
+ *      t = 40 counts MEM2 only (fact cpu.pmc.mmcr0-options, memory.latency.mem2-k0). The sample's
+ *      instruction is SIA - 4: SIA holds the instruction after the missing load, SRR0 the one after
+ *      that (fact cpu.pmc.pmi-sampling). The handler re-arms ENINT: the hardware clears it on entry.
  * The two miss events are verified on both dev Wiis (wii-bench fact
  * cpu-cache.miss-counters.pmc, 750CL manual tables 11-5 to 11-8). A miss profile says which code
  * misses the data cache, which is what the locked cache can remove; a cycle profile cannot tell a
@@ -79,12 +88,20 @@ unsigned hprof_event;
  * after the game started switches at the next sample. */
 #define HPROF_L1D_PERIOD 1000u
 #define HPROF_L2D_PERIOD 250u
+#define HPROF_M2_PERIOD 100u
+#define HPROF_M2_MMCR0 (0x04000000u | 0x08000000u | 0x00008000u | (40u << 16) | (10u << 6))
 static unsigned hp_event_now;
 static void hprof_arm_counter(void)
 {
-	unsigned ev = hprof_event <= 2 ? hprof_event : 0;
+	unsigned ev = hprof_event <= 3 ? hprof_event : 0;
 	hp_event_now = ev;
-	if (!ev) {
+	if (ev == 3) {
+		mtmmcr1(0);
+		__asm__ volatile ("isync");
+		mtpmc1(0x80000000u - HPROF_M2_PERIOD);
+		__asm__ volatile ("isync");
+		mtmmcr0(HPROF_M2_MMCR0);
+	} else if (!ev) {
 		mtmmcr1(0);
 		__asm__ volatile ("isync");
 		mtpmc1(0x80000000u - HPROF_PERIOD);
@@ -118,7 +135,13 @@ extern unsigned int frame_counter;
 /* Called from assembly only (hprof_entry.s, hprof_pm_entry), which LTO cannot see. */
 __attribute__((used, externally_visible)) void hprof_sample(u32 pc, u32 lr)
 {
-	u32 o = pc - HPROF_BASE;
+	u32 o;
+	if (hp_event_now == 3) {   /* MEM2 loads: the load is before SIA (the next instruction completed) */
+		u32 sia;
+		__asm__ volatile ("mfspr %0,955" : "=r"(sia));
+		pc = sia - 4;
+	}
+	o = pc - HPROF_BASE;
 	if (hprof_win_n) {
 		int w, in = 0;
 		for (w = 0; w < hprof_win_n; w++)
