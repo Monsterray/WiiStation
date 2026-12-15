@@ -174,9 +174,11 @@ without harm; the menu makes them exclusive. Not settings but state that matters
   the callback count half a feed, so two runs differed); the reader takes whole frames and
   never steps past the writer. A full ring drops the rest of the feed (`out: drop`); gate and
   cov builds wait instead and leave the rate control out (c3448b9f).
-- `sdl_busy()` = queued shorts > `BUSY_TARGET_SAMPLES` (12000, ~125 ms): the steady-state
-  latency knob, deliberately separate from capacity.
-- Rate control target `SDL_TARGET_FRAMES` = 6000; until first reached, the callback plays
+- `sdl_busy()` = queued frames (`sdl_queued_frames`: the ring plus what is left of the block the
+  callback took last, from the time base, `aiclock.h`) > `SDL_TARGET_FRAMES`, from
+  `BUSY_TARGET_SAMPLES` (7200 shorts, ~75 ms; 12000 and ~125 ms until 2026-12-14): the
+  steady-state latency knob, deliberately separate from capacity.
+- Rate control target `SDL_TARGET_FRAMES` = 3600; until first reached, the callback plays
   silence (`rate_prefill` counts it). Each callback: occupancy -> `ratectl_update` (dt in
   44.1 kHz frames = `len * SINC >> 16`) -> `resample_set_ppm`.
 - History: two bugs in the pre-ce10881 ring. (a) The writer pre-incremented and stored, so the
@@ -194,10 +196,18 @@ without harm; the menu makes them exclusive. Not settings but state that matters
   **[unverified]**), 48000 in Linear/Cubic (1:1). Volume 255/255 (`aesnd_set_volume`).
 - Ring of 8 buffers x 4 chunks x 1152 bytes (1152 frames, 24 ms at 48 kHz); 32-byte aligned;
   `DCFlushRange` before `filled++`. Producer/consumer counters, no lock; the callback runs at
-  interrupt time and hands the DSP nothing until 5 buffers are queued (silence, `rate_prefill`).
-- `cube_feed` runs the controller once per feed (dt = frames fed, in 44.1 kHz frames: in
-  Linear/Cubic the 48 kHz count is scaled by `SINC`, as in sdl.c, since 20320fc6; before that
-  the loop ran about 9% fast there); nudge = voice frequency (Hold) or `resample_set_ppm`
+  interrupt time and hands the DSP nothing until `CUBE_BUSY_BUFFERS` (3; 5 until 2026-12-14)
+  buffers are queued (silence, `rate_prefill`).
+- Occupancy is counted to the frame, not the buffer (`cube_queued_frames`): whole buffers not
+  yet handed over, the fill of the buffer being written, and what is left of the buffer the
+  DSP took last, from the time base since the callback stamped `hand_tick` (the AI plays
+  exactly 48000.0 Hz against the time base: wii-bench facts `timing.ai-sample-counter.read`,
+  `timing.ai-dma.blocks-left`). `cube_busy` and the controller both use it. The stamp comes a
+  few ms before the buffer is audible, so the figure reads slightly low (safe for underruns).
+  Mixer and PS1 timers stay on emulated cycles; only the driver's throttle reads the time base.
+- `cube_feed` runs the controller once per feed (dt = real elapsed time from the time base, in
+  44.1 kHz frames; before 2026-12-14 the frames fed; in Linear/Cubic the 48 kHz figure is
+  scaled by `SINC` where counted from frames, as in sdl.c, since 20320fc6); nudge = voice frequency (Hold) or `resample_set_ppm`
   (Linear/Cubic). A mode switch lets up to 5 queued buffers play
   at the wrong rate once (~130 ms wobble); the setting is a test knob.
 - CPU saved versus SDL: ~25% of the sound system's time, itself < 1% of a frame. The gain is
@@ -296,7 +306,9 @@ controller reads host timing: `wsx.sh run` therefore defaults to `--fast` with
   Correlation between two separate runs is meaningless (never aligned).
 - perf.log lines (debug build, `src/wii/perf_prof.c`): `xa:` sectors/starts/fed/trunc/fill/
   freq/stereo/dt/filtered, `xamix:` mix/hold/gaps/gap_samples | `spu:` ns/pulls/busy/desync |
-  `out:` dry/drop/dry_runs/dry_max, `rate:` ppm/i/min/max/occ/updates/sat/changes/prefill |
+  `out:` dry/drop/dry_runs/dry_max, `rate:` ppm/i/min/max/occ/updates/sat/changes/prefill,
+  `alat:` output queue ms min/avg/max (sampled from the throttle, after the start fill; the
+  controller's own input does not feed it) and underruns = `dry_runs` |
   `limit:` debt_max/debt_drops, and `state: spu_hash= out_hash=` (the hash of every frame the
   mixer fed and of the output: equal `spu_hash` means the emulated side agrees). A stream that ends
   normally leaves `xamix gaps=1 gap_samples~88260` (the detector's 2 s tail): not a gap.
@@ -543,7 +555,7 @@ the locked cache, and dithered final quantization.
 | Boot-phase chop | ratectl.c / sdl.c prefill | re-arm the start threshold after a dry spell, or a larger limiter debt while the queue is empty | **[partly: the limiter debt is 125 ms by default (814e989a); the start threshold is still armed only at driver init (`dfsound/sdl.c` ~line 231, `dfsound/cube.c` ~line 160); no run has measured the chop since]** |
 | Hardware-accurate XA FIR | `FeedXA` | 7-phase zigzag tables (DuckStation `cdrom.cpp`); replaces `sinc` stepping; cheap | **[done 720a264c]** (`SoundXaResampler`; 8643dfd3) |
 | DPL2 surround | section 8 | full staged plan written there | **[open]**: nothing built |
-| Lower latency | SDL target 125 ms, DSP ~120 ms, limiter debt 125 ms | move all three together | **[open]**: the constants are unchanged (`SDL_TARGET_FRAMES`, `CUBE_BUSY_BUFFERS`, `LimiterDebt`) |
+| Lower latency | SDL target 125 ms, DSP ~120 ms, limiter debt 125 ms | move all three together | **[partly, branch try/audio-latency, 2026-12-14, not merged]**: occupancy to the frame from the time base; SDL 75 ms, DSP 3 buffers (~75 ms); `LimiterDebt` unchanged. Stalls longer than the queue (boot, loads) still underrun, as before (numbers: commit message of try/audio-latency) |
 | Real hardware | everything above | the AI clock's real ppm and the rate controller's behaviour on a Wii are unknown | **[partly: WiiStation and its sound run on real Wiis; no recorded hardware measurement of the AI clock or of the `rate:` line]** |
 
 **Done:** Reverb on/off (`SoundReverb`, `spu_config.iUseReverb`, Advanced Sound page) --

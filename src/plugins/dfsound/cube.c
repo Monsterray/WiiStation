@@ -53,9 +53,10 @@ unsigned int aesndAttenuation = 3;   /* see aesnd_set_volume() */
  * (DSP LLE, audio dump; scripts/wav_compare.py counts the holes).
  *
  * Four chunks per buffer (1152 frames, 24 ms at 48000 Hz, 26 at 44100), eight buffers,
- * the emulator throttled (cube_busy) at five queued: about 120 ms in hand, the same depth
- * as the SDL path's ring (125 ms), and headroom for the mixer's one-burst-per-frame
- * delivery. 1152 is also a multiple of 32, as the cache flush needs. */
+ * the emulator throttled (cube_busy) at three buffers' worth of frames queued, counted to
+ * the frame (cube_queued_frames): about 75 ms in hand (it was five whole buffers, ~120 ms,
+ * counted a buffer at a time, until 2026-12-14). 1152 is also a multiple of 32, as the
+ * cache flush needs. */
 #define CUBE_BUF_BYTES    (DSP_STREAMBUFFER_SIZE * 4)
 #define CUBE_BUF_FRAMES   (CUBE_BUF_BYTES / 4)      /* stereo, 16-bit */
 #define CUBE_BUFFERS      8
@@ -233,11 +234,7 @@ static void cube_finish(void)
 static int cube_busy(void)
 {
     if (voice == NULL) return 1;
-#ifdef AUDIO_LEGACY_OCC
-    return cube_queued() >= CUBE_BUSY_BUFFERS;
-#else
     return cube_queued_frames() >= CUBE_TARGET_FRAMES;
-#endif
 }
 
 static int cube_feed(void *data, int bytes)
@@ -324,17 +321,13 @@ static int cube_feed(void *data, int bytes)
      * path does not run at all; the converter keeps its nominal ratio and the voice the frequency cube_init gave it.
      * Coverage then shows these lines as not run (cov_gate), instead of running them with a pinned 0 ppm. */
     {
-#ifdef AUDIO_LEGACY_OCC
-        int queued = (int)cube_queued() * CUBE_BUF_FRAMES + fill_used / frame_bytes;
-#else
         int queued = cube_queued_frames();
-#endif
         const int resampling = resample_active();
         /* dt in 44.1 kHz frames, the controller's unit (as sdl.c), from the time base: the
          * audio interface drains at exactly 48000.0 Hz against it, so real elapsed time is
          * the consumer's time. (Before, it was the audio fed, i.e. emulated time.) */
         unsigned now = ai_tick();
-        PERF_LAT(cube_queued_frames());
+        if (primed) PERF_LAT(cube_queued_frames());
         int dt     = (int)ai_ticks_to_frames(now - last_tick, PS_SPU_FREQ);
         last_tick  = now;
         int ppm    = ratectl_update(&rate, queued, dt);

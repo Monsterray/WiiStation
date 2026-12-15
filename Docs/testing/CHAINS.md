@@ -74,7 +74,7 @@ Run these when a change touches their area; the skill and AGENTS.md name most of
 | `thread_check` | 8 | Thread leak check: eight games of 10 s, read-ahead on (2026-09-30). |  |
 | `three` | 3 | One game of each kind, 3600 vblanks each, about 3.5 minutes: 3D (Spyro, with its | Docs/plans/PERFORMANCE_PLAN.md, Docs/history/LIBOGC3_PLAN.md, measuring.md |
 
-## Reusable checks no doc names yet (52)
+## Reusable checks no doc names yet (53)
 
 Short A/B or feature checks worth running again. `ctr_vs4`, `ctr_1p_4p` and `ctr_vs4_rep` (4-player CTR on a multitap,
 with `scripts/autoinput/ctr_vs4.txt`, `ctr_a1.txt` and `ctr_vs4_rep.txt`) came back from the deleted `ws-ctr-4p` and
@@ -100,6 +100,7 @@ with `scripts/autoinput/ctr_vs4.txt`, `ctr_a1.txt` and `ctr_vs4_rep.txt`) came b
 | `decode_switch` | 12 | Decode-ahead (5.13.0) under game switches: MediEvil's opening video (streamed, XA) from a |  |
 | `decode_switch_off` | 12 | Decode-ahead (5.13.0) under game switches: MediEvil's opening video (streamed, XA) from a |  |
 | `dsp_ab` | 8 | The CPU sound path (SoundDriver=0, SDL) and the DSP path (1, AESND) on the same game, |  |
+| `audio_latency_hw` | 8 | Output latency and underruns (try/audio-latency): Spyro (XA speech), MediEvil and FF7 (FMV), CTR (CDDA, loads), each on the CPU path then the DSP path, real time. Read the `alat:` and `rate:` lines per game; judge on a Wii (underruns come from SD and disc stalls). FF7 is not on the LRWii card. | Docs/reference/SOUND_SYSTEM.md |
 | `ff7_dump450` | 1 | *(no comment in the file)* |  |
 | `ff9_hle` | 1 | FF9 disc 1 on the HLE BIOS (it hung in `_card_wait`); needs the FF9 card; verdict with `tests/card_io/check.py`. |  |
 | `ff9_hle_smb` | 1 | `ff9_hle` with the game from the share. |  |

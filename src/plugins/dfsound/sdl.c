@@ -29,6 +29,9 @@
 #include "aiclock.h"
 #include "resample.h"
 
+// 2026-12-14: the operating point is 75 ms (7200 shorts), counted to the frame with the
+// time base (sdl_queued_frames); it was 125 ms. The notes below are from the 250 ms days.
+//
 // Reverted to the original ~250ms: sdl_busy()'s "keep generating more
 // samples" heuristic targets BUFFER_SIZE/2 fill as its steady-state
 // operating point (not just an emergency-refill threshold), so doubling
@@ -132,9 +135,6 @@ static void SOUND_FillAudio(void *unused, Uint8 *stream, int len) {
     len0 = len;
 
     queued = sdl_queued_frames();           /* frames: the ring plus what is left of the last block */
-#ifdef AUDIO_LEGACY_OCC
-    { int r = iWritePos - iReadPos; if (r < 0) r += BUFFER_SIZE; queued = r >> 1; }
-#endif
     if (!primed) {
         if (queued < SDL_TARGET_FRAMES) {
             memset(stream, 0, len * 2 * sizeof(int16_t));
@@ -289,11 +289,7 @@ static int sdl_busy(void) {
      * finished, which is the top of the queue's sawtooth, not its mean */
     if (primed) PERF_LAT(sdl_queued_frames());
 
-#ifdef AUDIO_LEGACY_OCC
-    { int q = iWritePos - iReadPos; if (q < 0) q += BUFFER_SIZE; return q > BUSY_TARGET_SAMPLES; }
-#else
     return sdl_queued_frames() > SDL_TARGET_FRAMES;    /* enough queued: stop producing */
-#endif
 }
 
 static int sdl_feed(void *pSound, int lBytes) {
