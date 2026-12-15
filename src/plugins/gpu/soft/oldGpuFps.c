@@ -162,8 +162,9 @@ extern int newDwFrameRateTicks;
 /* NB: the tick is 10 us (timeGetTime() = microseconds / 10, TIMEBASE 100000), not 100 us as
  * written above and below. The bound was 1250 ticks = 12.5 ms, not the 125 ms the reasoning
  * above wants, so every stall over 12.5 ms was dropped (perf.log limit: debt_drops). The
- * LimiterDebt setting picks: 0 = 12.5 ms, 1 = 125 ms (the default since 814e989a). */
-#define FRAMECAP_MAX_DEBT_TICKS (limiterDebt == LIMITER_DEBT_LONG ? 12500L : 1250L)
+ * LimiterDebt setting picks: 0 = 12.5 ms, 1 = 125 ms (the default since 814e989a), 2 = 40 ms. */
+#define FRAMECAP_MAX_DEBT_TICKS (limiterDebt == LIMITER_DEBT_LONG ? 12500L : \
+                                 limiterDebt == LIMITER_DEBT_MID  ?  4000L : 1250L)
 
 /* The period is the one the core emulates (psxcounters.c: 60 or 50 Hz, or the per-game
  * fractional rate), kept in 1/256 tick so it does not truncate. Until 2026-09-20 the auto

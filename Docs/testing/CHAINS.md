@@ -2,7 +2,7 @@
 
 `scripts/chains/` holds the chain files that `wsx.sh chain`, `wii_lab.py` and `wii_run.py` run: one file, one or more
 games in one boot, each with its own settings and input script (format: `.claude/skills/wiistation-diagnostics/references/measuring.md`; every script reads chain files through `scripts/chainfile.py`, which follows WiiStation's own parser).
-This page sorts the 300 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
+This page sorts the 301 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
 in docs and scripts, use counts in `baselines/bench.sqlite`, every game checked against the library).
 
 Nothing here is to be deleted: the investigation records are kept as the exact setup behind a past result. New chains go into the matching table; `tests/chains_doc_test.py` checks that every file in `scripts/chains` has one row.
@@ -74,7 +74,7 @@ Run these when a change touches their area; the skill and AGENTS.md name most of
 | `thread_check` | 8 | Thread leak check: eight games of 10 s, read-ahead on (2026-09-30). |  |
 | `three` | 3 | One game of each kind, 3600 vblanks each, about 3.5 minutes: 3D (Spyro, with its | Docs/plans/PERFORMANCE_PLAN.md, Docs/history/LIBOGC3_PLAN.md, measuring.md |
 
-## Reusable checks no doc names yet (54)
+## Reusable checks no doc names yet (55)
 
 Short A/B or feature checks worth running again. `ctr_vs4`, `ctr_1p_4p` and `ctr_vs4_rep` (4-player CTR on a multitap,
 with `scripts/autoinput/ctr_vs4.txt`, `ctr_a1.txt` and `ctr_vs4_rep.txt`) came back from the deleted `ws-ctr-4p` and
@@ -102,6 +102,7 @@ with `scripts/autoinput/ctr_vs4.txt`, `ctr_a1.txt` and `ctr_vs4_rep.txt`) came b
 | `dsp_ab` | 8 | The CPU sound path (SoundDriver=0, SDL) and the DSP path (1, AESND) on the same game, |  |
 | `audio_latency_hw` | 8 | Output latency and underruns (try/audio-latency): Spyro (XA speech), MediEvil and FF7 (FMV), CTR (CDDA, loads), each on the CPU path then the DSP path, real time. Read the `alat:` and `rate:` lines per game; judge on a Wii (underruns come from SD and disc stalls). FF7 is not on the LRWii card. | Docs/reference/SOUND_SYSTEM.md |
 | `audio_latency_debt0` | 8 | The `audio_latency_hw` games again with `LimiterDebt=0` (12.5 ms): does a short limiter debt stop the queue refilling past target after a stall. Compare `alat:` max and underruns against `audio_latency_hw`. | Docs/reference/SOUND_SYSTEM.md |
+| `audio_latency_debt40` | 12 | The `audio_latency_hw` games with `LimiterDebt=2` (40 ms) on both paths, then the CPU path with `CdPrefetch=1` too: the middle debt, and whether the read-ahead thread removes the load stalls behind the underruns. | Docs/reference/SOUND_SYSTEM.md |
 | `ff7_dump450` | 1 | *(no comment in the file)* |  |
 | `ff9_hle` | 1 | FF9 disc 1 on the HLE BIOS (it hung in `_card_wait`); needs the FF9 card; verdict with `tests/card_io/check.py`. |  |
 | `ff9_hle_smb` | 1 | `ff9_hle` with the game from the share. |  |

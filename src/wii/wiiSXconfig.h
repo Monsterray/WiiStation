@@ -187,7 +187,8 @@ extern char limiterDebt;         /* how much lateness the frame limiter pays bac
 enum limiterDebt
 {
 	LIMITER_DEBT_SHORT=0,    /* 12.5 ms: a longer stall is dropped (the value since 2026-09-20) */
-	LIMITER_DEBT_LONG        /* 125 ms: about what the sound drivers keep queued */
+	LIMITER_DEBT_LONG,       /* 125 ms: the old sound queue depth (before try/audio-latency) */
+	LIMITER_DEBT_MID         /* 40 ms: about half of the 75 ms queue (settings.ini value 2, after the two older values) */
 };
 extern char gpuTiming;           /* how long the core keeps the GPU busy (psxdma.c, GL_GPUdmaChain) */
 enum gpuTiming

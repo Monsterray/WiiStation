@@ -377,7 +377,7 @@ static SettingOption OPTIONS[] =
   { "JitPick", &jitPick, 0, 1 },
   { "JitFull", &jitFull, 0, 1 },
   { "JitLightning", &jitLightning, 0, 127 },   /* test only: bit per GNU Lightning speed-up (deps/lightning LIGHTNING_OPT_*), 0x40 = verify */
-  { "LimiterDebt", &limiterDebt, LIMITER_DEBT_SHORT, LIMITER_DEBT_LONG },
+  { "LimiterDebt", &limiterDebt, LIMITER_DEBT_SHORT, LIMITER_DEBT_MID },
   /* The locked cache: one bit per region in src/wii/lc.c's table, 0 = all off. Not in the
    * menu -- it is for measuring, and a chained autoboot can set it per game. */
   { "LockedCache", &lockedCache, 0, 127 },

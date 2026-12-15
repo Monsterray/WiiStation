@@ -1,0 +1,53 @@
+CHAIN
+# Audio latency round, 40 ms limiter debt (try/audio-latency): the audio_latency_hw games with LimiterDebt=2 (40 ms),
+# CPU path then DSP path, then the CPU path again with CdPrefetch=1 (read-ahead thread: do the load stalls go away).
+# Compare 'alat:' (queue ms, underruns, dry time) with audio_latency_hw (125 ms debt) and audio_latency_debt0 (12.5 ms).
+# python scripts/wii_run.py NAME scripts/chains/audio_latency_debt40.txt
+
+3600 sd:/wiistation/spyro_title.txt SoundDriver=0 LimiterDebt=2
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+
+2400 SoundDriver=0 LimiterDebt=2
+sd:/wiistation/isos/Medievil
+Medievil [U] [SCUS-94227].cue
+
+2400 SoundDriver=0 LimiterDebt=2
+sd:/wiistation/isos/Final Fantasy VII/Final Fantasy VII 1
+Final Fantasy VII [U] [Disc 1] [SCUS-94163].cue
+
+2400 SoundDriver=0 LimiterDebt=2
+sd:/wiistation/isos/Crash Team Racing
+Crash Team Racing [U] [SCUS-94426].cue
+
+3600 sd:/wiistation/spyro_title.txt SoundDriver=1 LimiterDebt=2
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+
+2400 SoundDriver=1 LimiterDebt=2
+sd:/wiistation/isos/Medievil
+Medievil [U] [SCUS-94227].cue
+
+2400 SoundDriver=1 LimiterDebt=2
+sd:/wiistation/isos/Final Fantasy VII/Final Fantasy VII 1
+Final Fantasy VII [U] [Disc 1] [SCUS-94163].cue
+
+2400 SoundDriver=1 LimiterDebt=2
+sd:/wiistation/isos/Crash Team Racing
+Crash Team Racing [U] [SCUS-94426].cue
+
+3600 sd:/wiistation/spyro_title.txt SoundDriver=0 LimiterDebt=2 CdPrefetch=1
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+
+2400 SoundDriver=0 LimiterDebt=2 CdPrefetch=1
+sd:/wiistation/isos/Medievil
+Medievil [U] [SCUS-94227].cue
+
+2400 SoundDriver=0 LimiterDebt=2 CdPrefetch=1
+sd:/wiistation/isos/Final Fantasy VII/Final Fantasy VII 1
+Final Fantasy VII [U] [Disc 1] [SCUS-94163].cue
+
+2400 SoundDriver=0 LimiterDebt=2 CdPrefetch=1
+sd:/wiistation/isos/Crash Team Racing
+Crash Team Racing [U] [SCUS-94426].cue
