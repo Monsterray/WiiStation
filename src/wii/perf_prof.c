@@ -13,6 +13,7 @@
 #include <gccore.h>
 #include <ogc/lwp_watchdog.h>
 #include "ogc_compat.h"       /* WS_LIBOGC3 */
+#include <ogc/machine/processor.h>   /* _CPU_ISR_Disable: the fifostall and hostirq lines (deep has no PMC section to include it) */
 #if WS_LIBOGC3
 #include <tuxedo/thread.h>    /* KThread: the threads: line walks s_firstThread */
 #else
