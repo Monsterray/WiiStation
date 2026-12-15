@@ -5,7 +5,7 @@
 Done 17 / partly 0 / open 0 / dropped 1 (Part 1: the two open points of 1.5b and steps 1-7 of 1.6;
 Part 2: migration steps 1-6; Part 3: pieces 1-3), plus Part 3 section 3.4 steps 0-5, all done.
 
-Part 1 was built as Docs/plans/MENU_FORMS_PLAN.md steps 1-12, merged to develop (last merge 1b4b34ca).
+Part 1 was built as Docs/history/MENU_FORMS_PLAN.md steps 1-12, merged to develop (last merge 1b4b34ca).
 The Range row (`ROW_RANGE`, `rangeStep`) and List groups with option rows (`groupRows`, `ListItem::depth` and
 `value`) are in the engine since try/menu-next, with host tests (`tests/menu_engine_test.cpp` testStdRange,
 testListGroups). The cheats page (`CheatsFrame.cpp`) uses both. How the menu is built:
@@ -59,7 +59,7 @@ Sections 1.1-1.4 (the screen frame, the row grid, the row kinds, the screen type
 
 ### 1.5 What the code does today (inventory, 2026-11-04)
 
-*A snapshot of 2026-11-04, before the forms rebuild. The current state, with line counts and where each table lives, is Docs/plans/MENU_FORMS_PLAN.md section 6.*
+*A snapshot of 2026-11-04, before the forms rebuild. The current state, with line counts and where each table lives, is Docs/history/MENU_FORMS_PLAN.md section 6.*
 
 **The engine** (`MenuEngine.h` 441 lines, `MenuEngine.cpp` 1071): `Page { tabs | title, rows,
 help, logo, labelCx, labelDy, rowDy, rowY0, overrides, freeButtons, freeTexts, freeLinks, wrap,
@@ -164,7 +164,7 @@ Built-in button on Configure Buttons **[done d862cc26]**.
 
 ### 1.6 The work, in steps that each ship
 
-*Status: superseded by Docs/plans/MENU_FORMS_PLAN.md section 6.*
+*Status: superseded by Docs/history/MENU_FORMS_PLAN.md section 6.*
 
 1. **[done: the audit is in MENU_FORMS_PLAN.md sections 1-3, 81f95300; the menu's CPU per frame on the bench Wii in its section 7, try/bios-cpu]**
    **Audit** what the inventory did not read (libgui Button, CursorManager, FocusManager,

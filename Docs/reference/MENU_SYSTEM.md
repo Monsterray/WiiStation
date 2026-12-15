@@ -3,7 +3,7 @@
 A one-page guide for someone new to the menu code. The rules every screen follows (bands, grid, row
 kinds, Turn, input) are in "The standard" at the end of this page (sections 1.1-1.4, 1.7, 1.8; they were
 MENU_PLAN Part 1, now [history/MENU_PLAN.md](../history/MENU_PLAN.md)); the rebuild that put every screen on
-them is [MENU_FORMS_PLAN.md](../plans/MENU_FORMS_PLAN.md). Folders: [SOURCE_LAYOUT.md](SOURCE_LAYOUT.md).
+them is [MENU_FORMS_PLAN.md](../history/MENU_FORMS_PLAN.md). Folders: [SOURCE_LAYOUT.md](SOURCE_LAYOUT.md).
 
 ## The layers
 

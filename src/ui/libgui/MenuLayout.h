@@ -209,7 +209,7 @@
 #define STD_SHOT_VAL_LINES 3	/* a value's most lines; the last ends in "..." when it goes on */
 #define STD_SHOT_BTN_Y	316.0	/* the first actions row's top, 12 under the panel; the second ends at 422 */
 
-/* The ISO Info disc band (design I4, Docs/plans/MENU_FORMS_PLAN.md step 13): when the game has disc art, the round disc at the left
+/* The ISO Info disc band (design I4, Docs/history/MENU_FORMS_PLAN.md step 13): when the game has disc art, the round disc at the left
  * (STD_DISC_D px square: menu pixels are square on the TV in both screen modes), the game name large to its right with the
  * disc and image lines under it, and the info rows from STD_DISC_ROWS_Y0 (5 text rows end at 424 = STD_BODY_Y1). */
 #define STD_DISC_X		 24

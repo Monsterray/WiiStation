@@ -66,7 +66,6 @@ Every doc in this folder, by kind. `tests/docs_links_test.py` checks that each l
 |---|---|---|
 | [PERFORMANCE_PLAN](plans/PERFORMANCE_PLAN.md) | 29 / 6 / 5 / 10 | GTE fast paths, GpuTiming Accurate as default, the G2 split, the MediEvil bench run, section 5 cleanups, recordings for 4 games (locked-cache items dropped 2026-12-13) |
 | [ACCURACY](plans/ACCURACY.md) | 0 / 2 / 6 / 0 | The Fast / Accurate setting and the CPU, timer, register and exception items |
-| [MENU_FORMS_PLAN](plans/MENU_FORMS_PLAN.md) | 12 / 1 / 0 / 0 | Step 6: Play Game's run loop out of `MainFrame.cpp` (in work, try/play-loop) |
 | [CHEATS_PLAN](plans/CHEATS_PLAN.md) | 3 / 0 / 1 / 0 | Step 4: patches and overrides, the PCSX and libretro formats, the phase-2 ops |
 | [TOOLS_PLAN](plans/TOOLS_PLAN.md) | 7 / 1 / 1 / 0 | A Windows Sandbox run; the bench kit still uses `wii_paths.py` |
 | [WARNINGS](plans/WARNINGS.md) | 6 / 1 / 7 / 0 | Group C, the six Group D sweeps, dropping `-fpermissive` (447 warnings left) |
@@ -88,6 +87,7 @@ Every doc in this folder, by kind. `tests/docs_links_test.py` checks that each l
 |---|---|
 | [LIBOGC3_PLAN](history/LIBOGC3_PLAN.md) | The move to libogc 3 (done; the default since 5.13.0) |
 | [MENU_PLAN](history/MENU_PLAN.md) | The menu standard's review, the framework plan and the save-state pictures / Current ISO redesign (all built; the standing rules moved to reference/MENU_SYSTEM.md) |
+| [MENU_FORMS_PLAN](history/MENU_FORMS_PLAN.md) | Every menu page from six general forms (all 13 items done; the last, Play Game's run in PlayGame.cpp, 2026-12-14) |
 | [BIOS_SELECT](history/BIOS_SELECT.md) | The BIOS picker: region choice, files known by content, ISO Info shows the BIOS (done 2026-12-07) |
 | [SETTINGS_AUDIT](history/SETTINGS_AUDIT.md) | The settings audit of 2026-10-18 |
 | [GPU_REVIEW_BRIEF](history/GPU_REVIEW_BRIEF.md) | The GPU review brief of 2026-09-27 |

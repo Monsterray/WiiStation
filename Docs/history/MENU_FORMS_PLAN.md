@@ -1,6 +1,6 @@
 # Menu forms plan: every page from six general forms (draft, 2026-11-07)
 
-## Status (checked 2026-12-14 against try/play-loop)
+## Status (checked 2026-12-14 against develop 99ea0878; finished, moved to history/ 2026-12-14)
 
 Done 13 / partly 0 / open 0 / dropped 0 (steps 1-12 of section 4, plus the text-width cache of section 3). Every item
 of this plan is done.
@@ -10,7 +10,7 @@ ISO Info disc band with merge 1b4b34ca (try/menu-book). Steps 9c (d862cc26) and 
 
 - Step 1 done (try/bios-cpu): the menu's CPU per page on the bench Wii is measured by a lab menu walk
   (section 7). Steps 2-12 were never measured one by one; section 7 is the baseline for the next change.
-- Step 6 done (try/play-loop): Play Game's run is out of the menu file, in `src/ui/menu/PlayGame.cpp`
+- Step 6 done (e7512e33): Play Game's run is out of the menu file, in `src/ui/menu/PlayGame.cpp`
   (`PlayGame_run`: the wait for A release, the achievements wait, the enter/go/leave loop with the disc requests,
   the auto save note). `Func_PlayGame` in `MainFrame.cpp` checks for a loaded game, calls it and sets the Resume label.
 - Text-width cache (section 3) done (try/bios-cpu): no cache; the allocation is gone instead. A drawn or measured
@@ -94,7 +94,7 @@ menu's CPU on the bench Wii before and after (section 7 says how).
 | 3 | **[done 81f95300]** = Click context, `MenuPageView`, `glue::input()`; Account first | acPick*, acButtonOf, Account's polling | 0 frames on Account + explorer |
 | 4 | **[done 81f95300]** = Options onto the page view, all 10 pages | OptWidget, its footer code, the debug log copy | 0 frames on every Options page |
 | 5 | **[done 5dc6908e]** = Rows bound by setting key; Settings tab by tab; `menuclick` kept working (see question 46) | most `Func_`, index rows, the 91 buttons made at start | 0 frames on the 5 tabs + menuclick scripts |
-| 6 | **[done: ActionMenu ce2b0c34; Play Game's run in `PlayGame.cpp` (try/play-loop)]** = Main and Current ISO as fixed-geometry Forms; Play Game's loop out of the menu file | hand geometry | 0 frames |
+| 6 | **[done: ActionMenu ce2b0c34; Play Game's run in `PlayGame.cpp` (e7512e33)]** = Main and Current ISO as fixed-geometry Forms; Play Game's loop out of the menu file | hand geometry | 0 frames |
 | 7 | **[done 387274ed]** = Explorer on List with its hooks; LoadRomFrame folded in | the 1214-1380 polling | 0 frames on the explorer walks |
 | 8 | **[done 9af6c3a1, disc band 37d9b857]** **Look change (approved):** Adv Sound, Adv Graphics, Memory, Achievements settings onto the standard; ISO Info with the disc band (I4) | the old grid fields they use | before/after sheet |
 | 9 | **[done cd025e19 (9a/9b), d862cc26 (9c)]** = Configure Buttons lays out on change only; then Editor for the 3 picture pages; then G2's top (look change) | per-frame layout, copied functions | 0 frames, then a sheet for G2 |
@@ -150,7 +150,7 @@ wide read-only reviews. One step per commit on `try/menu-standard`.
   CurrentRomFrame.cpp 402 -> ~280. The host test checks both tables. Proof: Main's first frame and pages 16 (Current ISO), 17, 1
   against step 5: 0 differing frames. Play Game's loop is still in MainFrame.cpp (it moves out with step 11's Dialog work).
   Not measured: bench-Wii menu CPU; release build; Resume Game label by hand (the code path is the old one, via setPlayLabel).
-- Step 6 end (2026-12-14, try/play-loop): Play Game's run moved unchanged from MainFrame.cpp to `src/ui/menu/PlayGame.cpp`
+- Step 6 end (2026-12-14, e7512e33): Play Game's run moved unchanged from MainFrame.cpp to `src/ui/menu/PlayGame.cpp`
   (`PlayGame_run`, PlayGame.h): `waitForARelease`, `enterGame`/`leaveGame`, `answerDiscRequest`, the achievements wait, the
   `do { enterGame(); go(); leaveGame(); } while (answerDiscRequest());` loop and the auto save note. It stays in `src/ui/menu`:
   it draws menu frames (Gui, MessageBox, Cursor, Focus) and runs a menu page (DiscChangeFrame). `waitForARelease` keeps
