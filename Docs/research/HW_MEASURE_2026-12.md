@@ -109,3 +109,39 @@ is at most 2.5% of the cycles, so each candidate is far below the 1% noise of a 
 If one is wanted anyway (to free MEM2 pressure, not for speed), SPU RAM is the only simple one. The better next step is
 fewer instructions: IPC is about 1.1 and the stalls total under 10%, so only less executed code (Lightrec output, the
 interpreter fallbacks, the SPU mixer, the GPU command path) can move the speed.
+
+## Checks of the two open questions (devwii, library20, PmcSet 0, 1, 2, 4, 5; `scripts/pmc_check.py`)
+```
+game                         cyc0%   cyc1% |  thr0/vbl p3s15/vbl   ratio | thr6/vbl  l2d/vbl thr40/vbl mem1/vbl |    est%   meas%
+Ape Escape [U] [SCUS-94423    70.9    17.3 |     47727     47727   1.000 |      817     1486      284      533 |     2.7     2.2
+Crash Bandicoot 3 - Warped   100.0    23.9 |    104669    104669   1.000 |     1509     2738      495     1014 |     3.6     3.6
+Crash Bash [U] [SCUS-94570    71.0    28.7 |     42797     42797   1.000 |      819     1460      219      600 |     1.5     1.2
+Crash Team Racing [U] [SCU    70.7    43.7 |     51119     51119   1.000 |      853     1350      246      607 |     1.0     1.0
+Dino Crisis 2 (USA).cue      100.0    27.2 |    235827    235827   1.000 |     4198    10490      770     3427 |     6.9     7.0
+Final Fantasy VII [U] [Dis   100.0    35.1 |    254966    254966   1.000 |     7602     6522      390     7212 |     7.4     5.9
+Frogger (USA).cue            100.0    24.6 |    128985    128985   1.000 |     2711     5371      636     2075 |     5.4     4.3
+Gex (USA).cue                100.0    20.6 |    100475    100475   1.000 |     2282     4160      450     1832 |     5.1     4.0
+Gex 2 - Enter the Gecko [N   100.0    45.3 |    140816    140816   1.000 |     3065     6397      671     2395 |     3.2     2.5
+Gex 3 - Deep Cover Gecko [   100.0    40.7 |    153965    153965   1.000 |     2944     5783      719     2226 |     3.6     3.1
+Medievil [U] [SCUS-94227].   100.0    26.8 |    169604    169604   1.000 |     3738     6827      805     2933 |     6.6     5.2
+Micro Machines V3 (USA).cu   100.0    26.8 |    182210    182210   1.000 |     3700     6781      899     2801 |     6.7     5.4
+padtest.cue                  100.0    13.1 |    104864    104864   1.000 |      949     6810      513      436 |     5.3     6.5
+padtest.cue                  100.0    26.4 |    126431    126431   1.000 |     1310     2776      609      701 |     3.4     3.9
+Point Blank (USA).cue        100.0    26.9 |    193986    193986   1.000 |     3882     8190      891     2991 |     7.0     5.9
+Resident Evil 3 - Nemesis    100.0    21.6 |    164802    164802   1.000 |     3161     6134      660     2501 |     6.9     6.2
+Spyro the Dragon [NTSC-U]    100.0    26.0 |    141240    141240   1.000 |     2236     4574      691     1546 |     4.7     4.4
+```
+- **Thread filter holds.** Set 0 (no DMR, every thread) counts 71-100% of the wall; set 1 (DMR, emulation thread only)
+  17-45%, which is 2-3 points under the CPU load the profiler reports (the other threads and the interrupts). MSR[PM]
+  survives the context switches: the counts neither vanish nor follow the whole wall.
+- **PMC1 sel 10 thr 0 = PMC3 sel 15**, exactly (ratio 1.000 in all 17 games).
+- **thr 6 and thr 40 split by where the load is served:** thr40 <= thr6 <= L2 data misses in 16 of 17 games, so thr 40 counts
+  the MEM2 loads and thr6 - thr40 the MEM1 loads (MEM1 loads are 1.5-5x the MEM2 loads). The estimate
+  (36.5 x MEM1 + 137 x MEM2 cycles) comes within 0.1-1.7 points of the measured load-miss cycles (est% vs meas%; it runs a
+  little high). Exception: FF7, thr6 7602 > L2 data misses 6522. Loads from uncached addresses (hardware registers)
+  are slow loads too and are not L2 misses, so thr 40 may count some of them as MEM2 loads: the MEM2 numbers above are
+  upper bounds in that respect as well.
+- hprof event 3 rerun (`hw_hprof_m2b`, header label fixed): the same ranking as the first run; first lines: glInitMovieTextures
+  (the 24-bit FMV read) 22%, `__lwp_heap_getinfo` (heap walk) 14%, InvalidateTextureArea 12%, ISOreadTrack 11%, do_samples 9%.
+- hostirq cost per call: the wrapper reads the time base twice per call (about 0.05 us); the measured handlers take 1-2 us
+  (dsp 1.8 us), so its own cost is a few percent of the figures at most.
