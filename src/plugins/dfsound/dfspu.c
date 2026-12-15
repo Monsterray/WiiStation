@@ -607,9 +607,56 @@ make_do_samples(do_samples_nointerp, , fa = sb->SB[29],
    , dst[ns] = fa, sb->SB[29] = fa)
 make_do_samples(do_samples_simple, , ,
   simple_interp_store, simple_interp_get, )
-make_do_samples(do_samples_gauss, , ,
-  StoreInterpolationGaussCubic(sb, fa),
-  dst[ns] = GetInterpolationGauss(sb, *spos), )
+/* The gaussian voice loop, written out (the macro's loop reloads spos and sbpos through their pointers
+ * on every sample, because dst may alias them, and rotates the four-tap ring with an &3 on every read).
+ * Here the two positions and the four taps (w0 oldest .. w3 newest) stay in registers and go back once.
+ * Same arithmetic, same order: the output is bit-identical (wsx.sh audio, SoundRateControl=0). The ring
+ * is written back unrotated (pos 0); every reader takes the ring relative to pos, so it is the same state. */
+static noinline int do_samples_gauss(int *dst,
+ int (*decode_f)(void *context, int ch, int *SB), void *ctx,
+ int ch, int ns_to, sample_buf *sb, int sinc, int *spos, int *sbpos)
+{
+ int ns, d;
+ int ret = ns_to;
+ int sp = *spos, bp = *sbpos;
+ int gpos = sb->interp.gauss.pos;
+ int w0 = gval(0), w1 = gval(1), w2 = gval(2), w3 = gval(3);
+ const short *gt = gauss_tab;
+
+ for (ns = 0; ns < ns_to; ns++)
+ {
+  int vl, vr;
+  sp += sinc;
+  while (sp >= 0x10000)
+  {
+   s16 fa = sb->SB[bp++];
+   if (bp >= 28)
+   {
+    bp = 0;
+    d = decode_f(ctx, ch, sb->SB);
+    if (d && ns < ret)
+     ret = ns;
+   }
+   w0 = w1; w1 = w2; w2 = w3; w3 = fa;
+   sp -= 0x10000;
+  }
+  vl = (sp >> 6) & ~3;
+  vr  = (gt[vl+0] * w0) >> 15;
+  vr += (gt[vl+1] * w1) >> 15;
+  vr += (gt[vl+2] * w2) >> 15;
+  vr += (gt[vl+3] * w3) >> 15;
+  dst[ns] = vr;
+ }
+
+ *spos = sp;
+ *sbpos = bp;
+ sb->interp.gauss.val[0] = w0;
+ sb->interp.gauss.val[1] = w1;
+ sb->interp.gauss.val[2] = w2;
+ sb->interp.gauss.val[3] = w3;
+ sb->interp.gauss.pos = 0;
+ return ret;
+}
 make_do_samples(do_samples_cubic, , ,
   StoreInterpolationGaussCubic(sb, fa),
   dst[ns] = GetInterpolationCubic(sb, *spos), )

@@ -214,3 +214,19 @@ by group (only the named hot functions are grouped; the rest is spread thin):
   Not used by this branch (it never reads the GP counters).
 - `memory.mi.ahb-counters`: five AHB-side MI counters exist besides the ten request counters `memtraffic:` reads. Not read
   here; the CPU, GP and DSP request counters were enough for the MEM1 traffic figures.
+
+## SPU gaussian loop rewrite (HW_SPEEDUP_PLAN step 4; devwii, PmcSet 1, `hw_gameplay`, last 1800 presents, 2 runs of each build)
+`do_samples_gauss` (dfspu.c) written out with the positions and the four taps in registers (the macro version reloaded
+them through aliasing pointers and rotated the ring with `&3`). Audio: bit-identical to the base build over 8.4 M samples
+of Spyro, Crash Bash and Crash 3 (`wsx.sh audio`, `--fast`, rate control off); the dump length varies by a few samples at the
+end between runs of the same build, not in the content.
+
+| game | cycles/vblank base (2 runs) | new (2 runs) | change |
+|---|---|---|---|
+| Spyro | 3.601, 3.600 M | 3.595, 3.595 M | -0.15% |
+| CTR | 5.442, 5.443 M | 5.426, 5.428 M | -0.29% |
+| Crash Bash | 4.094, 4.095 M | 4.070, 4.070 M | -0.60% |
+| Crash 3 | 4.535, 4.537 M | 4.538, 4.536 M | +0.03% (none) |
+
+Run-to-run noise is 0.03% or less, so the gains are real but small, as expected (the loop is 1-5% of time).
+The mixer has no further cheap win in the interpolation; the rest of the SPU cost is ADPCM decode, ADSR and the output stage.
