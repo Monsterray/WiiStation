@@ -81,3 +81,7 @@ Candidate directions, ranked by what the split supports (none built):
 1. Design A (about a day, bounded gain 1-1.5%), only if the proof above passes.
 2. Done: the class/phase split (above). Next: wire the state-skip counters and count redundant sets (one `deep` run).
 3. A Design B experiment: state-equality skip or texture-selection cache, whichever the counts favor.
+
+## Fast hit for the Z, alpha and blend setters
+
+The three per-draw setters (ZMode, AlphaCompare, BlendMode) already went through the GX state cache, but every hit compared seven arguments after an extra call. `OGX_HIT4` compares only the arguments each slot uses; a miss still goes through `ogx_same`, so the result is identical. Devwii `hw_gameplay` (percent of wall, `gpd_stage` to `gpd_fast`): state 1.61 to 1.41 (Spyro), 2.05 to 1.81 (CTR), 1.21 to 1.04 (Crash Bash), 2.09 to 1.87 (Crash 3); poly falls by about 0.2 in each. Speed unchanged.

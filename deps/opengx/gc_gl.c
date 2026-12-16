@@ -157,13 +157,22 @@ static inline unsigned ogx_col(GXColor c)
     return ((unsigned)c.r << 24) | ((unsigned)c.g << 16) | ((unsigned)c.b << 8) | c.a;
 }
 
+/* Fast hit for the per-draw setters: compare only the arguments the slot uses (the rest are always 0).
+   Same result as ogx_same returning 1; a miss falls through to ogx_same, which records it. */
+#if OGX_STATE_CACHE
+#define OGX_HIT4(id, a0, a1, a2, a3) (ogx_slot[id].gen == ogx_gen && ogx_slot[id].a[0] == (a0) && ogx_slot[id].a[1] == (a1) && \
+    ogx_slot[id].a[2] == (a2) && ogx_slot[id].a[3] == (a3))
+#else
+#define OGX_HIT4(id, a0, a1, a2, a3) 0
+#endif
+
 /* The cached forms. (GX_Set...)(...) calls the real function past the #define below. */
 static void ogx_SetBlendMode(u8 t, u8 s, u8 d, u8 o)
-{ if (!ogx_same(OGX_S_BLEND, t, s, d, o, 0, 0, 0)) (GX_SetBlendMode)(t, s, d, o); }
+{ if (OGX_HIT4(OGX_S_BLEND, t, s, d, o)) return; if (!ogx_same(OGX_S_BLEND, t, s, d, o, 0, 0, 0)) (GX_SetBlendMode)(t, s, d, o); }
 static void ogx_SetZMode(u8 e, u8 f, u8 u)
-{ if (!ogx_same(OGX_S_ZMODE, e, f, u, 0, 0, 0, 0)) (GX_SetZMode)(e, f, u); }
+{ if (OGX_HIT4(OGX_S_ZMODE, e, f, u, 0)) return; if (!ogx_same(OGX_S_ZMODE, e, f, u, 0, 0, 0, 0)) (GX_SetZMode)(e, f, u); }
 static void ogx_SetAlphaCompare(u8 c0, u8 r0, u8 op, u8 c1, u8 r1)
-{ if (!ogx_same(OGX_S_ALPHACMP, c0, r0, op, c1, r1, 0, 0)) (GX_SetAlphaCompare)(c0, r0, op, c1, r1); }
+{ if (OGX_HIT4(OGX_S_ALPHACMP, c0, r0, op, c1) && ogx_slot[OGX_S_ALPHACMP].a[4] == r1) return; if (!ogx_same(OGX_S_ALPHACMP, c0, r0, op, c1, r1, 0, 0)) (GX_SetAlphaCompare)(c0, r0, op, c1, r1); }
 static void ogx_SetNumChans(u8 n)
 { if (!ogx_same(OGX_S_NUMCHANS, n, 0, 0, 0, 0, 0, 0)) (GX_SetNumChans)(n); }
 static void ogx_SetNumTevStages(u8 n)
