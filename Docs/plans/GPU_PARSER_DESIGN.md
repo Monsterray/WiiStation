@@ -46,15 +46,38 @@ Risks and checks:
 
 ## Design B: the primitive path (large, needs its own profile; 20-28% of busy time)
 
-At 1300-3000 cycles per primitive there is room, but the hprof profile is flat inside it (`_ogx_apply_state`, `ogx_same`,
-texture sub-cache lookup, `glTexSubImage2D`, `BuildClutCacheKey`, each 1-2%). Next measurement before any design: split
-`prim_us` by handler class (`gpu_cls_ticks` already counts by `command >> 5`: polygons, lines, sprites, tiles) and by phase
-(texture lookup, state apply, vertex emit), on CTR and Crash 3. Candidate directions, none measured yet: batch consecutive
-primitives that share state so `ogx_apply_state` runs once; skip the state compare when the previous primitive set it;
-cache the CLUT key per texture page.
+The per-class and per-phase split needed no new run: the `deep` run above already carries it (`chain_table.py --detail gpu`,
+percent of wall, whole plays on devwii):
+
+| | prim | poly | ogx draw | tex select | state | rect | other |
+|---|---|---|---|---|---|---|---|
+| Spyro | 8.43 | 7.73 | 2.99 | 1.39 | 2.10 | n/a | 0.70 |
+| CTR | 11.13 | 10.52 | 3.57 | 2.59 | 2.47 | 0.02 | 0.59 |
+| Crash Bash | 6.83 | 5.76 | 2.48 | 0.50 | 1.73 | 0.97 | 0.10 |
+| Crash 3 | 9.56 | 8.70 | 3.34 | 2.21 | 2.35 | 0.62 | 0.24 |
+
+- **Class:** polygons are 84-95% of `prim_us` (rects 0-14%, lines and fills are noise). Polygons, not sprites, are the target.
+- **Phase, inside polygons:** the OpenGX draw call (`ogx_draw_ticks`, about 1.1 us per draw on Spyro and Crash Bash) is 34-43% of
+  the polygon time; texture sub-cache selection (`SelectSubTextureS`) is 9-25% (CTR and Crash 3 are the high ones, Crash Bash the
+  low one); state apply is 23-30%. State changes run 1.2-1.4 per draw.
+- **Caveat:** `state_us` (the GX state flush) and `mode_us` (`SetRenderMode`, 0.5-0.7 us per call, roughly the same total as
+  `state_us`) very likely overlap, so do not add them. The remainder of the polygon time (what is left after draw, texture and
+  state) is 9-18% (about 0.8-1.9% of wall), probably vertex setup and clipping in `prim*`; if `state_us` is nested inside the draw call this figure is larger.
+- **The state-skip counters read zero.** `gxcache: sets=0 skips=0` in every block: `ogx_state_sets` / `ogx_state_skips` exist in
+  `perf_prof.h` but nothing in `gc_gl.c` increments them in this tree. So how many of the 1.2-1.4 state changes per draw are
+  redundant is not measured yet.
+
+Candidate directions, ranked by what the split supports (none built):
+1. **Count redundant state sets first** (wire the existing counters in `gc_gl.c`; one `deep` run). If a large share of the
+   2.1-2.5% state time is re-setting the same value, a compare-before-set or a batch of consecutive primitives with equal state
+   (one `GX_Begin` for several triangles) removes it. Upper bound: the state share, 1.7-2.5% of wall, 5-8% of busy time.
+2. **Cache texture selection per primitive run.** Consecutive primitives on one texture page and CLUT should skip
+   `SelectSubTextureS` after the first. Upper bound: 1.4-2.6% of wall on CTR and Crash 3, under 0.5% on Crash Bash.
+3. The OpenGX draw call itself (the largest share, 2.5-3.6%) is GX FIFO writes; cutting it means fewer vertices per primitive
+   or batching, which needs item 1's counts to judge.
 
 ## Order
 
 1. Design A (about a day, bounded gain 1-1.5%), only if the proof above passes.
-2. The class/phase split for Design B (one `deep` run on devwii; `chain_table.py --detail gpu` already prints the classes).
-3. A Design B experiment chosen from that split.
+2. Done: the class/phase split (above). Next: wire the state-skip counters and count redundant sets (one `deep` run).
+3. A Design B experiment: state-equality skip or texture-selection cache, whichever the counts favor.
