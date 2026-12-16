@@ -114,6 +114,9 @@ enum {
 static unsigned ogx_gen = 1;
 static struct { unsigned gen; unsigned a[7]; } ogx_slot[OGX_S_COUNT];
 static unsigned ogx_vtx_gen, ogx_vtx_key;
+/* Counts every change to a TEV/channel slot (a cache miss or a forget): setup_render_stages is
+ * skipped while its inputs, ogx_gen and this count are all unchanged (see there). */
+static unsigned ogx_stage_chg;
 
 void ogx_state_invalidate(void)
 {
@@ -134,6 +137,7 @@ static int ogx_same(int id, unsigned a0, unsigned a1, unsigned a2, unsigned a3,
         return 1;
     }
     ogx_slot[id].gen = ogx_gen;
+    if (id >= OGX_S_NUMCHANS) ogx_stage_chg++;
     a[0] = a0; a[1] = a1; a[2] = a2; a[3] = a3; a[4] = a4; a[5] = a5; a[6] = a6;
 #endif
 #if PERF_PROF_GPU
@@ -145,6 +149,7 @@ static int ogx_same(int id, unsigned a0, unsigned a1, unsigned a2, unsigned a3,
 static void ogx_forget(int id)
 {
     ogx_slot[id].gen = 0;
+    ogx_stage_chg++;
 }
 
 static inline unsigned ogx_col(GXColor c)
@@ -3511,7 +3516,7 @@ static void setup_texture_stage(u8 stage, u8 raster_color, u8 raster_alpha,
 
 #define COL5TO8(a) (a | ((a >> 5) & 0x7))
 
-static void setup_render_stages(int texen, int color_enabled)
+static void setup_render_stages_full(int texen, int color_enabled)
 {
     // Unlit scene
     // TEV STAGE 0: Modulate the vertex color with the texture 0. Outputs to GX_TEVPREV
@@ -3616,6 +3621,46 @@ static inline void setComnBlendMode()
             GX_SetBlendMode(GX_BM_BLEND, GX_BL_ONE, GX_BL_ONE, GX_LO_CLEAR);
             break;
     }
+}
+
+/* setup_render_stages only calls the cached TEV/channel setters (plus GX_SetTexCoordGen, which is
+ * always called below), and its arguments depend on the inputs in the key. When the key is the
+ * same as after the previous run, ogx_gen is the same and no stage slot has changed since (any
+ * other writer to a slot bumps ogx_stage_chg), a rerun would find every setter a cache hit, so
+ * the GX state is already what it would set and the rerun is skipped. Build with
+ * -DOGX_STAGE_VERIFY=1 to rerun anyway and abort if the rerun would have changed a slot. */
+#ifndef OGX_STAGE_VERIFY
+#define OGX_STAGE_VERIFY 0
+#endif
+static void setup_render_stages(int texen, int color_enabled)
+{
+#if OGX_STATE_CACHE
+    static unsigned memo_k0, memo_k1, memo_k2, memo_gen, memo_chg;
+    static int memo_ok;
+    unsigned k0 = (texen ? 1u : 0u) | (color_enabled ? 2u : 0u) | (glparamstate.blendenabled ? 4u : 0u) |
+                  ((unsigned)(glparamstate.globalTextABR & 7) << 3) | (glDrawArraysFlg ? 64u : 0u) |
+                  ((texSemiType & TEX_TYPE_1) ? 128u : 0u) | (ogx_mask_exact ? 256u : 0u) |
+                  (noNeedMulConstColor ? 512u : 0u);
+    unsigned k1 = ((unsigned)(unsigned short)gxTexMap) | ((unsigned)(unsigned short)gxTexMapSemi << 16);
+    unsigned char *ca = (unsigned char *)(&glparamstate.imm_mode.c.col);
+    unsigned k2 = color_enabled ? 0u : ((unsigned)ca[0] | ((unsigned)ca[1] << 8) | ((unsigned)ca[2] << 16));
+    if (memo_ok && k0 == memo_k0 && k1 == memo_k1 && k2 == memo_k2 &&
+        memo_gen == ogx_gen && memo_chg == ogx_stage_chg)
+    {
+#if OGX_STAGE_VERIFY
+        setup_render_stages_full(texen, color_enabled);
+        if (memo_chg != ogx_stage_chg) abort();
+#else
+        if (texen)
+            GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
+#endif
+        return;
+    }
+    setup_render_stages_full(texen, color_enabled);
+    memo_k0 = k0; memo_k1 = k1; memo_k2 = k2; memo_gen = ogx_gen; memo_chg = ogx_stage_chg; memo_ok = 1;
+#else
+    setup_render_stages_full(texen, color_enabled);
+#endif
 }
 
 static inline int _ogx_apply_state(int texen, int color_enabled)
