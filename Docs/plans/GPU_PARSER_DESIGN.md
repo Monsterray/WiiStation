@@ -68,9 +68,7 @@ percent of wall, whole plays on devwii):
   redundant is not measured yet.
 
 Candidate directions, ranked by what the split supports (none built):
-1. **Count redundant state sets first** (wire the existing counters in `gc_gl.c`; one `deep` run). If a large share of the
-   2.1-2.5% state time is re-setting the same value, a compare-before-set or a batch of consecutive primitives with equal state
-   (one `GX_Begin` for several triangles) removes it. Upper bound: the state share, 1.7-2.5% of wall, 5-8% of busy time.
+1. **Redundant GX state sets are already skipped.** `deps/opengx/gc_gl.c` has a GX state cache (`ogx_same`, `OGX_STATE_CACHE=1`, one generation counter), so `state_us` is the cost of applying state with that cache on, not of redundant writes. The `sets`/`skips` counters that would show the hit rate are compiled only under `PERF_PROF_GPU`, which the `deep` preset turns off, so they read 0. A count needs them gated on `PERF_PROF_GPUSPLIT` too (a two-line change, uncommitted in this worktree). The first deep build with that change hung devwii at start-up (the DOL never connected back; HBC returned after 630 s); the old `deep.dol` ran clean as a control. Cause not found. Upper bound for any state work stays the state share, 1.7-2.5% of wall.
 2. **Cache texture selection per primitive run.** Consecutive primitives on one texture page and CLUT should skip
    `SelectSubTextureS` after the first. Upper bound: 1.4-2.6% of wall on CTR and Crash 3, under 0.5% on Crash Bash.
 3. The OpenGX draw call itself (the largest share, 2.5-3.6%) is GX FIFO writes; cutting it means fewer vertices per primitive
