@@ -380,9 +380,15 @@ void log_stats(FILE *f)
 }
 
 #if PERF_PLAY
+unsigned play_vbl;   /* records put this session, also past the cap: perf_vblank_now() = play_vbl + 1 */
+
+/* One vblank record (perf_prof.c vtl_tick) */
 void play_vtl_put(const void *rec, unsigned n)
 {
-	if (!session[0] || vtl_bytes + n > VTL_SESSION_CAP)
+	if (!session[0])
+		return;
+	play_vbl++;
+	if (vtl_bytes + n > VTL_SESSION_CAP)
 		return;
 	vtl_bytes += n;
 	q_put(&vtl_q, rec, n);
@@ -439,6 +445,7 @@ void play_session_end(const char *why)
 		log_sync();
 		return;
 	}
+	perf_mcd_flush();   /* a card write burst still open goes in this session */
 	perf_datetime(when, sizeof when);
 	snprintf(line, sizeof line, "at=%s why=%s text_drops=%u vtl_drops=%u vtl_bytes=%u", when,
 		why, text_q.drops, vtl_q.drops, vtl_bytes);
@@ -471,10 +478,11 @@ void play_session_begin(const char *game_id, const char *file)
 	LWP_MutexLock(drain_mx);
 	ws_pathf(vtl_path, sizeof vtl_path, PLAY_DIR "/vtl_%s.bin", session);   /* "" (no file) if it did not fit */
 	vtl_fresh = 1;
-	vtl_bytes = 0;
+	vtl_bytes = sizeof hdr;
+	play_vbl = 0;
 	text_q.drops = vtl_q.drops = 0;
 	LWP_MutexUnlock(drain_mx);
-	play_vtl_put(hdr, sizeof hdr);
+	q_put(&vtl_q, hdr, sizeof hdr);
 	snprintf(line, sizeof line, "at=%s build=%s %s %s game=%s file=%s", when, WIISTATION_VERSION,
 		__DATE__, __TIME__, game_id && game_id[0] ? game_id : "-", file ? file : "-");
 	log_line("=== play session %s start %s ===\n", session, line);

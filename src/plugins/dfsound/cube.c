@@ -185,6 +185,7 @@ static void cube_callback(AESNDPB *pb, u32 state)
         if (g_perf.out_dry_cur == CUBE_DSP_FRAME_OUT) {
             PERF_INC(out_dry_runs);
             perf_dry_start(last_peak);
+            g_perf.out_dry_vbl = perf_vblank_now();   /* where the "adrop:" line puts it */
         }
         PERF_MAX(out_dry_run_max, g_perf.out_dry_cur);
 #endif

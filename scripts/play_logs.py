@@ -17,6 +17,7 @@ keep up); psx/gpu/spu = shares of the time (scripts/chain_table.py names them al
 Standard library only.
 """
 import datetime
+import itertools
 import os
 import re
 import sys
@@ -32,6 +33,10 @@ EXC = {2: 'machine check', 3: 'DSI (bad data address)', 4: 'ISI (bad code addres
 KEYS = ('Core', 'gpuPlugin', 'SoftGpuMode', 'GxColor', 'GxTexMin', 'SkipFrames', 'FrameRate', 'CpuTiming', 'GpuTiming', 'SoundDriver', 'LockedCache',
         'VideoMode', 'TVMode')
 ATTR = re.compile(r'(\w+)=(\S+)')
+# Session events (perf_prof.c; references/probes.md "Session events"): the two rings, printed and emptied at
+# each perf report, and the one-off lines. Each carries vblanks: the 1-based record in the session's vtl file.
+EVENTS = ('adrop: ', 'cdslow: ', 'ctl: ', 'disc: ', 'sstate: ', 'mcd: ')
+RING = re.compile(r'^(adrop|cdslow): n=(\d+) lost=(\d+) max_ms=(\d+) min_ms=(\d+) \|(.*)$')
 
 
 def when(s):
@@ -68,7 +73,7 @@ def sessions(lines):
     for ln in lines:
         if ln.startswith('=== play session ') and ' start ' in ln:
             cur = dict(id=ln.split()[3], start=attrs(ln), segs=[], settings=[], fatal=[], crash=[],
-                       end=None, sets=[], last_time=None)
+                       end=None, sets=[], last_time=None, events=[])
             res.append(cur)
             seg = block = None
             continue
@@ -104,6 +109,8 @@ def sessions(lines):
             cur['fatal'].append(ln[7:])
         elif ln.startswith('time: '):
             cur['last_time'] = ln[6:]
+        elif ln.startswith(EVENTS):
+            cur['events'].append(ln)   # rings since the last report and one-off events: every one counts
         elif block is not None:
             block.append(ln)
     return res
@@ -142,6 +149,96 @@ def hms(s):
     return f"{s // 3600}:{s // 60 % 60:02d}:{s % 60:02d}"
 
 
+def rings(events):
+    """{'adrop'|'cdslow': dict(n, lost, max, min, items=[(vbl, a, b)])} summed over every report"""
+    out = {}
+    for ln in events:
+        m = RING.match(ln)
+        if not m:
+            continue
+        r = out.setdefault(m.group(1), dict(n=0, lost=0, max=0, min=int(m.group(5)), items=[]))
+        r['n'] += int(m.group(2))
+        r['lost'] += int(m.group(3))
+        r['max'] = max(r['max'], int(m.group(4)))
+        for it in m.group(6).split():
+            p = it.split(':')
+            if len(p) == 3 and p[0].isdigit() and p[1].isdigit():
+                r['items'].append((int(p[0]), int(p[1]), p[2]))
+    return out
+
+
+def counters(segs, wall_s):
+    """The CPU and GP counter lines of a session (pmc and play builds): each stretch's last perf block
+    holds its totals (perf_reset zeroes them at a stretch's start), so the session is their sum."""
+    out, pmc, gp, sets = [], [0, 0, 0, 0], dict(clks=0, idle=0, held=0, xfbusy=0, wait_us=0), set()
+    seen_pmc = seen_gp = False
+    for g in segs:
+        b = parse_block(g['block'] or [])
+        if 'pmc' in b:
+            seen_pmc = True
+            sets.add(b['pmc'].get('set', 0))
+            for k in range(4):
+                pmc[k] += b['pmc'].get(f'pmc{k + 1}', 0)
+        if 'gputil' in b:
+            seen_gp = True
+            for k in gp:
+                gp[k] += b['gputil'].get(k, 0)
+    if seen_pmc:
+        cyc, ins, lmiss, mis = pmc
+        if sets == {1}:   # perf_prof.c pmc_sets[1] "stall": cycles, instructions, L1 load-miss cycles, mispredicts
+            ipc = f"IPC {ins / cyc:.2f}" if cyc and ins else "IPC n/a (no instruction count: Dolphin counts cycles only)"
+            out.append(f"  cpu (pmc set 1, the emulation thread): {cyc / 1e9:.1f} G cycles, {ipc},"
+                       f" L1 load-miss cycles {100.0 * lmiss / cyc if cyc else 0:.0f}% of the cycles,"
+                       f" {mis} mispredicted branches"
+                       + (f" ({1000.0 * mis / ins:.1f} a 1000 instructions)" if ins else ""))
+        else:
+            out.append(f"  cpu (pmc set {'/'.join(str(s) for s in sorted(sets))}): pmc1={cyc} pmc2={ins}"
+                       f" pmc3={lmiss} pmc4={mis} (perf_prof.c pmc_sets)")
+    if seen_gp:
+        wait = 100.0 * gp['wait_us'] / (wall_s * 1e6) if wall_s else 0
+        if gp['clks']:
+            util = 1000 - min(gp['idle'], gp['clks']) * 1000 // gp['clks']
+            # perf_gputil_report's verdict, from the summed counts
+            v = ('gp' if wait > 50 else 'gp-sat') if util >= 950 else 'cpu' if util < 500 else 'mid'
+            out.append(f"  gp: busy {util / 10:.0f}%, held by TEV/texture {100.0 * gp['held'] / gp['clks']:.0f}%,"
+                       f" xf {100.0 * gp['xfbusy'] / gp['clks']:.0f}%; the CPU waited for it {wait:.0f}% of the wall:"
+                       f" verdict {v}")
+        else:
+            out.append(f"  gp: counters read 0 (Dolphin): verdict n/a; the CPU waited for it {wait:.0f}% of the wall")
+    return out
+
+
+def events(evs, vt):
+    """The session events: audio dropouts, slow CD reads, then the one-off lines, each at its time played"""
+    pre = list(itertools.accumulate((v[0] for v in vt), initial=0)) if vt else None
+    at = lambda vbl: f"{hms(pre[min(max(vbl - 1, 0), len(pre) - 1)] / 1000)} " if pre else ""
+    rg = rings(evs)
+    for name, what, unit, legend in (
+            ('adrop', 'audio dropouts', 'ms',
+             "h = the output ran dry (the emulation fell behind), g = the XA stream ran empty"),
+            ('cdslow', 'slow CD image reads', 'sector:ms', None)):
+        r = rg.get(name)
+        if not r:
+            continue   # a build without the ring
+        if not r['n']:
+            print(f"  {what} (from {r['min']} ms): none")
+            continue
+        print(f"  {what} (from {r['min']} ms): {r['n']}, the worst {r['max']} ms"
+              + (f"; {r['lost']} not listed (more than 16 between two reports)" if r['lost'] else "")
+              + f". vblank (time played) {unit}" + (f"; {legend}" if legend else ""))
+        fmt = (lambda v, a, b: f"{v} ({at(v).strip() or '-'}) {a}{b}") if name == 'adrop' \
+            else (lambda v, a, b: f"{v} ({at(v).strip() or '-'}) {a}:{b}")
+        its = r['items']
+        for k in range(0, len(its), 6):
+            print("    " + "   ".join(fmt(*it) for it in its[k:k + 6]))
+    one = [ln for ln in evs if not RING.match(ln)]
+    if one:
+        print(f"  events ({len(one)}): controllers (ctl), disc swaps, save states, memory card writes (mcd)")
+        for ln in one:
+            m = re.search(r' vbl=(\d+)', ln)
+            print(f"    {at(int(m.group(1))) if m else ''}{ln}")
+
+
 def report(folder, slow, top):
     ses = sessions(read_lines(folder, 'play'))
     if not ses:
@@ -176,11 +273,13 @@ def report(folder, slow, top):
                     if r:
                         print(f"    stretch {k}: from {g['go'].get('at', '?')}, {hms(r['wall'])},"
                               f" speed {r['speed']:.2f}x, load {r['load']:.0f}%")
+            for ln in counters(s['segs'], wall):
+                print(ln)
         else:
             print("  no perf report: the game ran less than 1800 frames before the log stopped")
         vp = os.path.join(folder, f"vtl_{s['id']}.bin")
-        if os.path.isfile(vp):
-            vt = vtl_view.load(vp)
+        vt = vtl_view.load(vp) if os.path.isfile(vp) else None
+        if vt is not None:
             n, runs = vtl_view.slow_runs(vt, slow)
             # wall 0 with limit 0xffff (552 ms): the first vblank of a stretch (perf_prof.c vtl_tick)
             starts = [k for k, r in enumerate(vt) if r[0] == 0 and r[3] > 500]
@@ -194,6 +293,7 @@ def report(folder, slow, top):
                     print(f"{vtl_view.run_line(r)}  {hms(into)}  {k}")
         else:
             print("  timeline: none (vtl file missing)")
+        events(s['events'], vt)
         for f in s['fatal']:
             print(f"  FATAL: {f}")
         for d, reason in s['crash']:
@@ -225,8 +325,18 @@ def selftest():
         "=== play session 20261019-100001 start at=2026-10-19 10:00:01 build=5.15.0 x y game=SCUS94228 file=sd:/a b/Spyro.cue ===\n"
         "settings: sd:/wiistation/settings.ini\n"
         "play: go at=2026-10-19 10:00:02 vblank=0 game=SCUS94228 set: Core=0 gpuPlugin=2\n"
+        "ctl: vbl=1 why=start ports=1,0 gc=1 s1=G1\n"
         "--- perf frames=1800 ---\nwall: wall_us=60000000 vblanks=3596 pal=0\ninside: limit_us=30000000 hw_us=0\n"
+        "cdslow: n=1 lost=0 max_ms=33 min_ms=20 | 60:1234:33\n"
+        "adrop: n=3 lost=1 max_ms=45 min_ms=20 | 50:45:h 90:25:g\n"
+        "pmc: set=1 name=stall mmcr0=08000042 mmcr1=78400000 pmc1=1000000000 pmc2=500000000 pmc3=200000000"
+        " pmc4=1000000\n"
+        "mcd: vbl=80 to=95 card1=40 card2=0 files=1 fails=0 file_ms=30\n"
+        "gputil: util_pm=700 held_pm=300 xf_pm=100 wait_pm=50 wait_us=3000000 clks=1000 idle=300 held=300"
+        " xfbusy=100 ovf=0 verdict=mid\n"
+        "sstate: vbl=101 save ok=1 ms=250 file=sd:/x.st0\n"
         "play: menu at=2026-10-19 10:01:02 vblank=3596 game=SCUS94228\n"
+        "disc: vbl=102 swap ok=1 id=SCUS94228 disc=2/2 file=sd:/b.pbp\n"
         "play: go at=2026-10-19 10:01:30 vblank=3596 game=SCUS94228 set: Core=0 gpuPlugin=0\n"
         "=== play boot at=2026-10-19 11:00:00 build=5.15.0 x y ===\n"
         "crash: check=1234abcd kind=0 exception=3 code=0 pc=80001234 lr=80005678 dar=00000000 dsisr=0 uptime_ms=90000 app=WiiStation reason=bad frames=80001234\n"
@@ -248,7 +358,13 @@ def selftest():
     out = buf.getvalue()
     for want in ('SCUS94228  Spyro.cue', 'speed 1.00x, load 50%', 'changed in the menu: gpuPlugin 2->0',
                  'CRASH', 'DSI', 'NO END LINE', 'hb    95.0', 'timeline: 107 vblanks; 5 slow',
-                 '103-107', '0:00:01  2'):
+                 '103-107', '0:00:01  2',
+                 # the session events and the counters (gputil after an event line: still in the block)
+                 'IPC 0.50', 'L1 load-miss cycles 20%', '1000000 mispredicted branches (2.0 a 1000 instructions)',
+                 'gp: busy 70%', 'verdict mid', 'audio dropouts (from 20 ms): 3, the worst 45 ms; 1 not listed',
+                 '50 (0:00:00) 45h   90 (0:00:01) 25g', 'slow CD image reads (from 20 ms): 1', '60 (0:00:00) 1234:33',
+                 'events (4)', '0:00:00 ctl: vbl=1 why=start', '0:00:01 sstate: vbl=101 save ok=1',
+                 'disc: vbl=102 swap ok=1'):
         assert want in out, (want, out)
     assert out.count('CRASH') == 1, out
     print("selftest ok")

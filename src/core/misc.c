@@ -916,8 +916,21 @@ static int saveStateBody(const char *filename) {
 	return 1; //ok
 }
 
+/* "sstate:" in perf.log (play.log): a save state saved or loaded, how long it took and the file. Returns r. */
+#ifdef PERF_PROF
+static int state_event(const char *what, int r, unsigned long long t0, const char *filename)
+{
+	perf_event("sstate", perf_vblank_now(), "%s ok=%d ms=%u file=%s\n", what, r > 0,
+		(unsigned)((perf_now_us() - t0) / 1000), filename);
+	return r;
+}
+#else
+#define state_event(what, r, t0, filename) ((void)(t0), (r))
+#endif
+
 int SaveStateFile(const char *filename) {
-	WITH_STATE_BOX(saveStateBody(filename));
+	unsigned long long t0 = perf_now_us();
+	WITH_STATE_BOX(state_event("save", saveStateBody(filename), t0, filename));
 }
 
 /* For statetool.cpp's check: a CRC of each part of the emulated machine a state holds, so a
@@ -1110,7 +1123,8 @@ static int loadStateBody(const char *filename, int force) {
 }
 
 int LoadStateFile(const char *filename, int force) {
-	WITH_STATE_BOX(loadStateBody(filename, force));
+	unsigned long long t0 = perf_now_us();
+	WITH_STATE_BOX(state_event("load", loadStateBody(filename, force), t0, filename));
 }
 
 int LoadState(int force) {

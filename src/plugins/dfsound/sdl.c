@@ -192,6 +192,7 @@ static void SOUND_FillAudio(void *unused, Uint8 *stream, int len) {
             if (g_perf.out_dry_cur == 0) {
                 PERF_INC(out_dry_runs);
                 perf_dry_start(peak);
+                g_perf.out_dry_vbl = perf_vblank_now();   /* where the "adrop:" line puts it */
             }
             PERF_ADD(out_dry_cur, len);
             PERF_MAX(out_dry_run_max, g_perf.out_dry_cur);

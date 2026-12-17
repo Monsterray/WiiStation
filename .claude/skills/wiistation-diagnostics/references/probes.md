@@ -37,6 +37,20 @@ scheduled `dump` vblank. Lines and what they mean:
 | `xa: sectors starts fed trunc fill_min fill_max freq stereo dt_min dt_max filtered` | CD-XA sectors queued into the SPU (`FeedXA`), stream starts, 44.1 kHz samples written, feeds cut short by a full ring, ring fill at feed time, the stream's format, PSX cycles between sectors (37.8 kHz stereo at 2x = 1806336), sectors dropped by the file/channel filter |
 | `rate: ppm i min max occ_min occ_max occ_avg updates sat changes prefill \| limit: debt_max debt_drops` | output-stage rate control (`src/plugins/dfsound/ratectl.c`): the playback-rate nudge now applied (ppm; + = faster), its integral term's share, the extremes it reached (must stay within +-5000), the driver's queue occupancy in 44.1 kHz frames at each update (min, max, mean; the targets are 5512 for SDL and 5760 for the DSP path), controller updates, updates whose demand exceeded the cap, AESND voice-frequency writes, output frames of silence played before the queue first reached its target; frame limiter: the largest schedule debt carried (100 us ticks, bound 1250) and stalls longer than the bound |
 | `xamix: mix hold gaps gap_calls gap_samples \| spu: ns pulls busy desync aev \| out: dry drop` | `MixCD` calls that consumed XA, calls that repeated the last sample (ring empty), silence episodes and their length in calls/samples while a stream was active; mixer samples produced, tempo pull-backs (`SoundTempo`), calls that found the output driver busy, `do_samples` clock resets, audio-timeline records; output frames the driver had no data for (SDL zero-fills, AESND repeats its last buffer) and feeds dropped because the driver was full |
+| `adrop: n lost max_ms min_ms \| vbl:ms:g\|h ...` | session event ring (below): audio dropouts of `min_ms` (20) or more since the last report, the first 16 listed (`lost` = the rest; `n` and `max_ms` count all). `h` = the output driver ran dry (the emulation fell behind; `vbl` = when it began, `out_dry_vbl` set in cube.c/sdl.c), `g` = the XA ring ran empty (`vbl` = about when it began). Host dropouts count with or without an XA stream, unlike `silence:` |
+| `cdslow: n lost max_ms min_ms \| vbl:sector:ms ...` | session event ring: CD image reads (`perf_cd_done`, data, CDDA and subchannel) of `PERF_CDSLOW_MS` (20) ms or more since the last report, with the sector |
+
+**Session events** (every debug build, 2026-12-17; `perf_event()` in perf_prof.c): one line each, `NAME: vbl=N ...`,
+written when it happens (a few a minute at most, through `perf_log_open`, so the play build's queue). `vbl` (and the
+rings' vblanks) = `perf_vblank_now()`, the 1-based record in the session's vtl file (play build) or in the game's
+`vtl_NN.bin` (other builds): `vtl_view.py FILE --around N` shows that moment.
+
+| Line | Meaning |
+|---|---|
+| `ctl: vbl why=start\|change ports=P1,P2 gc=MASK s1=G1 ...` | the controllers: at a stretch's first vblank and at every change (polled every 32 vblanks). `ports` = `padType[]` (0 none, 1 GameCube, 2 Wii, 3 USB, 4 multitap, 5 Co-Op); `gc` = the GameCube pads answering, a bit each; `sN` = seat N in use (s1/s2 the ports, s3..s10 multitap slots) as the driver's letter (G GameCube, W Wii Remote, N Nunchuk, C Classic, D GamePad, H USB) and number, `!` = not answering |
+| `mcd: vbl to card1 card2 files fails file_ms` | a burst of memory card writes, `vbl` to `to`: the guest's 128-byte sector writes per card (sio.c) and the card files written (`SaveMcd`: the HLE BIOS at once, the menu's auto save), failed, and their total ms. Closed after 60 quiet vblanks, at the next game start or at the session's end |
+| `sstate: vbl save\|load ok ms file` | a save state saved or loaded (misc.c `SaveStateFile`/`LoadStateFile`), with the loading box's time |
+| `disc: vbl swap ok id disc=N/OF file` | a disc swap (`loadISOSwapDisc`, the menu's Swap CD and the disc prompt, `discswap` in a script): ok=1 with the new disc's id and, for a multi-disc PBP, its disc number of how many (else 1/1); ok=0 = the image did not open, the old disc stays (`id` is the old one's, no `disc=`) |
 
 Typical readings: a game polls the pad ~2x per vblank (`start` ≈ 2×vblanks); `padtype0=0`
 means no pad will ever be seen; `ogxeq mism=0` with wrong pictures means the fault is after
@@ -56,7 +70,12 @@ The emulator thread never writes the card: `perf_log_open()`/`perf_log_close()` 
 every perf.log writer goes through them, the plain file in other builds) fill a RAM queue
 that the heartbeat thread appends every 2 s. A play run in Dolphin brings the folder back as
 `.runs/NAME/debuglogs/`; `chain_table.py` reads its play.log and `scripts/play_logs.py FOLDER`
-gives one block per session. Not in it: ptrace, vramio, atrace, padtrace, tty, the vblank-6000
+gives one block per session. Since 2026-12-17 the preset also has `PERF_PROF_PMC=1 PERF_PROF_GPUTIL=1` (PmcSet
+defaults to 1 "stall" there: cycles, instructions, L1 load-miss cycles, mispredicts; read every vblank, a `pmc:` and a
+`gputil:` line per report) and the session events above (`adrop:`, `cdslow:`, `ctl:`, `mcd:`, `sstate:`, `disc:`):
+counters and 16-entry rings only, text through the queue. `play_logs.py` collects them per session (dropouts, slow
+reads, events at their time played) with the IPC/load-miss/mispredict and GP verdict headline. The per-sector vsig
+hash in `ISOreadTrack` is compiled only with `PERF_PROF_VSIG`. Not in it: ptrace, vramio, atrace, padtrace, tty, the vblank-6000
 VRAM dump. Cost in Dolphin (play_cost.txt, frame limit off, emulated Wii time, 2026-10-19): +1.7% Spyro,
 +1.9% Crash Bash, +6.7% MMV3 (FMV) against release; the `light` build +12/+14/+16%. On the bench Wii the probes cost
 far more than Dolphin shows (2026-12-13, Docs/testing/PROBE_COST.md): speed +8.2%, light +8.7%, deep +49.7% (after try/vsig-fast; before it light +61%, all +71%, gate +242%)

@@ -65,7 +65,7 @@ extern "C" char achievementUTCOffset[256];   /* ra_transport.c: Official mode's 
 extern const char *GetGameBios(const char *biosPath, const char *fileName);   /* biosSelect.cpp */
 extern char* filenameFromAbsPath(char* absPath);
 extern u32 __di_check_ahbprot(void);
-extern unsigned int cdrIsoMultidiskSelect;
+extern unsigned int cdrIsoMultidiskSelect, cdrIsoMultidiskCount;
 extern bool executedBios;
 
 extern "C" {
@@ -2065,6 +2065,7 @@ int loadISOSwapDisc(fileBrowser_file* file, int pbpDisc) {
 		CdromSetGamePath(previousPath);
 		if (ReloadCdromPlugin() < 0 || CDR_open() < 0)
 			achievements_close();   /* not even the old one opens: nothing left to earn on */
+		perf_event("disc", perf_vblank_now(), "swap ok=0 id=%s file=%s\n", CdromId[0] ? CdromId : "-", file->name);
 		return -1;
 	}
 	/* Official mode keeps the set through the swap if the disc is the same game's; a Local set
@@ -2076,6 +2077,9 @@ int loadISOSwapDisc(fileBrowser_file* file, int pbpDisc) {
 
 	SetCdOpenCaseTime(time(NULL) + 2);
 	LidInterrupt();
+	perf_event("disc", perf_vblank_now(), "swap ok=1 id=%s disc=%u/%u file=%s\n", CdromId[0] ? CdromId : "-",
+		cdrIsoMultidiskCount > 1 ? (unsigned)cdrIsoMultidiskSelect + 1 : 1u, cdrIsoMultidiskCount ? cdrIsoMultidiskCount : 1u,
+		isoFile.name);   /* disc n/of: a multi-disc PBP's, else 1/1 */
 
 	return 0;
 }

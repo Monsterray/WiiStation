@@ -201,7 +201,9 @@ case "${PROBES:-all}" in
 	# per-vblank RAM hash (vsig), no on-screen debug text (the -U come after the Makefile's -D),
 	# and the logs in sd:/wiistation/debuglogs/, written by the heartbeat thread
 	# (src/wii/play_log.c). Its own output and objects: build/WiiSXRX_play.dol, build/play/.
-	play)  PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_VSIG=0 -DPERF_PLAY=1 -UDISP_DEBUG -USHOW_DEBUG" ;;
+	# Plus pmc's counters (Broadway's, set 1 by default: IPC, L1 load-miss cycles, mispredicts; the GP's
+	# gputil): a few register reads a vblank, a line per perf report, so near zero cost.
+	play)  PROBE_DEFINES="-DPERF_PROF_TRACE=0 -DPERF_PROF_GPU=0 -DPERF_PROF_VSIG=0 -DPERF_PROF_PMC=1 -DPERF_PROF_GPUTIL=1 -DPERF_PLAY=1 -UDISP_DEBUG -USHOW_DEBUG" ;;
 	*)     PROBE_DEFINES="$PROBES" ;;
 esac
 DEBUG_NAME=debug LIGHTREC=lightrecWithLog

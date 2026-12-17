@@ -7,6 +7,7 @@
  *  - SysPrintf (USB gecko) when PRINTGECKO is on.
  */
 #include <stdio.h>
+#include <stdarg.h>           /* perf_event */
 #include <malloc.h>
 #include <string.h>
 #include <unistd.h>           /* usleep: perf_feed_stall */
@@ -37,6 +38,7 @@
 /* Diagnostic-only; declared here rather than in mem2_manager.h so the
  * profiler stays the single consumer. */
 extern uint32_t gx_mem2_check(void);
+extern char padType[10];   /* wiiSXconfig.h: the ctl: line */
 
 #ifdef SHOW_DEBUG
 #include "DEBUG.h"
@@ -114,7 +116,10 @@ static void perf_report_bios(FILE *f)
 }
 #endif
 
-char perf_pmc_set;   /* PmcSet (GamecubeMain.cpp's table): defined in every debug build, read by the pmc one */
+/* PmcSet (GamecubeMain.cpp's table): defined in every debug build, read by the pmc and play ones. The play build
+ * starts at set 1 "stall" (cycles, instructions, L1 load-miss cycles, mispredicted branches: IPC and what stalls it,
+ * the emulation thread only); a PmcSet key in settings.ini still wins. */
+char perf_pmc_set = PERF_PLAY && PERF_PROF_PMC ? 1 : 0;
 
 #if PERF_PROF_PMC
 #include <ogc/machine/processor.h>
@@ -503,6 +508,7 @@ void perf_log_restart(void)
 
 static void vtl_restart(void);
 static void dryev_reset(void);
+static int ctl_fresh;   /* perf_vblank_tick: the stretch's first ctl: line is due */
 
 static unsigned perf_games;   /* +1 at every perf_reset: which game's ring perf_audio_flush wrote */
 void perf_reset(void)
@@ -512,6 +518,8 @@ void perf_reset(void)
 	/* vramio.log: a line where each game of a chain starts (kind FF) */
 	perf_vram_event(0xFF, 0, 0, 1024, 512, 0, 0);
 	perf_log_begin();
+	perf_mcd_flush();   /* a burst still open (the menu's auto save): its line before this stretch's */
+	ctl_fresh = 1;
 	memset(&g_perf, 0, sizeof(g_perf));
 	g_perf.wall_start_ticks = gettime();
 	vtl_restart();   /* the counters it takes differences of just went back to zero */
@@ -677,6 +685,7 @@ void perf_audio_event(unsigned kind, unsigned cycle, int a, int b, unsigned c)
 }
 /* Each counted silence with the clock the smb trace uses (ms of gettime()), so it can be matched
  * with the share's stalls ("silev:" in perf.log) */
+static void adrop_note(int host, unsigned ms);   /* the adrop: ring, below */
 #define SILEV_MAX 512
 static struct { uint32_t end_ms, ms; uint8_t host; } silev[SILEV_MAX];
 static unsigned silev_n;
@@ -685,7 +694,10 @@ void perf_silence(int host, unsigned ms)
 	static const unsigned edge[4] = { 50, 100, 250, 1000 };   /* classes: 20-49, 50-99, 100-249, 250-999, 1000+ ms */
 	unsigned k = 0;
 
-	if (ms < SILENCE_MIN_MS || (host && !g_perf.xa_stream_on))
+	if (ms < SILENCE_MIN_MS)
+		return;
+	adrop_note(host, ms);
+	if (host && !g_perf.xa_stream_on)
 		return;
 	while (k < 4 && ms >= edge[k])
 		k++;
@@ -696,6 +708,157 @@ void perf_silence(int host, unsigned ms)
 		silev[silev_n++].host = (uint8_t)(host != 0);
 	}
 }
+/* Small rings of rare episodes, printed and emptied at each report: "adrop:" (audio dropouts) and "cdslow:" (slow
+ * CD image reads). At most EVR_N per report are kept with their vblank; lost= counts the rest, max= covers all.
+ * Filled from the emulation thread, the SDL audio thread and the AESND interrupt: interrupts off for the store. */
+#define EVR_N 16
+typedef struct { uint32_t vbl, a, b; } evr_rec_t;
+typedef struct { evr_rec_t r[EVR_N]; uint32_t n, lost, max; } evr_t;
+static evr_t adrop, cdslow;
+
+static void evr_put(evr_t *e, uint32_t vbl, uint32_t a, uint32_t b, uint32_t mx)
+{
+	u32 level;
+	_CPU_ISR_Disable(level);
+	if (e->n < EVR_N) {
+		e->r[e->n].vbl = vbl;
+		e->r[e->n].a = a;
+		e->r[e->n++].b = b;
+	} else {
+		e->lost++;
+	}
+	if (mx > e->max)
+		e->max = mx;
+	_CPU_ISR_Restore(level);
+}
+
+/* The ring's episodes since the last report, as "NAME: n= lost= max_ms= min_ms= | vbl:a:b ..." (b as a letter
+ * when `letters` is given), then empty. */
+static void evr_report(FILE *f, const char *name, evr_t *e, const char *letters)
+{
+	evr_t c;
+	u32 level;
+	unsigned k;
+	_CPU_ISR_Disable(level);
+	c = *e;
+	e->n = e->lost = e->max = 0;
+	_CPU_ISR_Restore(level);
+	fprintf(f, "%s: n=%u lost=%u max_ms=%u min_ms=%u |", name, (unsigned)(c.n + c.lost), (unsigned)c.lost,
+		(unsigned)c.max, letters ? SILENCE_MIN_MS : PERF_CDSLOW_MS);
+	for (k = 0; k < c.n; k++)
+		if (letters)
+			fprintf(f, " %u:%u:%c", (unsigned)c.r[k].vbl, (unsigned)c.r[k].a, letters[c.r[k].b & 1]);
+		else
+			fprintf(f, " %u:%u:%u", (unsigned)c.r[k].vbl, (unsigned)c.r[k].a, (unsigned)c.r[k].b);
+	fprintf(f, "\n");
+}
+
+/* An audio dropout of `ms` (from SILENCE_MIN_MS) ended. Host (the output driver ran dry: the emulation did not
+ * keep up): it began at g_perf.out_dry_vbl (cube.c, sdl.c). Guest (the XA ring ran empty): measured in guest
+ * samples, so it began about ms * 60 / 1000 vblanks back. Unlike "silence:", host dropouts count with or
+ * without an XA stream. */
+static void adrop_note(int host, unsigned ms)
+{
+	unsigned now = perf_vblank_now(), back = (ms * 3 + 25) / 50;
+	evr_put(&adrop, host ? g_perf.out_dry_vbl : (now > back ? now - back : 1), ms, host != 0, ms);
+}
+
+void perf_cd_slow(int sector, unsigned us)
+{
+	evr_put(&cdslow, perf_vblank_now(), (uint32_t)sector, us / 1000, us / 1000);
+}
+
+void perf_event(const char *name, unsigned vbl, const char *fmt, ...)
+{
+	FILE *f = perf_log_open();
+	va_list ap;
+	if (!f)
+		return;
+	fprintf(f, "%s: vbl=%u ", name, vbl);
+	va_start(ap, fmt);
+	vfprintf(f, fmt, ap);
+	va_end(ap);
+	perf_log_close(f);
+}
+
+/* "mcd:" -- a burst of memory card writes: the guest's 128-byte sector writes per card and the card files written
+ * (SaveMcd: the HLE BIOS writes the file at once, the menu's auto save at a return to the menu), from vbl= to to=.
+ * Closed after 60 vblanks without a write (perf_vblank_tick), at the next game start (perf_reset) and at a
+ * session's end (play_log.c). The files are counted on the card writer's thread (sio.c mcdw_main), the rest on the
+ * emulation thread: interrupts off for each update. */
+static struct mcdb_t { uint32_t sec[2], files, fails, ms, first, last; } mcdb;
+
+static void mcd_touch(void)
+{
+	unsigned v = perf_vblank_now();
+	if (!mcdb.sec[0] && !mcdb.sec[1] && !mcdb.files)
+		mcdb.first = v;
+	mcdb.last = v;
+}
+
+void perf_mcd_write(int card)
+{
+	u32 level;
+	_CPU_ISR_Disable(level);
+	mcd_touch();
+	mcdb.sec[card != 1]++;
+	_CPU_ISR_Restore(level);
+}
+
+void perf_mcd_file(int card, int ok, unsigned ms)
+{
+	u32 level;
+	(void)card;
+	_CPU_ISR_Disable(level);
+	mcd_touch();
+	mcdb.files++;
+	mcdb.fails += !ok;
+	mcdb.ms += ms;
+	_CPU_ISR_Restore(level);
+}
+
+void perf_mcd_flush(void)
+{
+	struct mcdb_t c;
+	u32 level;
+	_CPU_ISR_Disable(level);
+	c = mcdb;
+	memset(&mcdb, 0, sizeof mcdb);
+	_CPU_ISR_Restore(level);
+	if (!c.sec[0] && !c.sec[1] && !c.files)
+		return;
+	perf_event("mcd", c.first, "to=%u card1=%u card2=%u files=%u fails=%u file_ms=%u\n", (unsigned)c.last,
+		(unsigned)c.sec[0], (unsigned)c.sec[1], (unsigned)c.files, (unsigned)c.fails, (unsigned)c.ms);
+}
+
+/* "ctl:" -- the controllers: ports 1 and 2's types (padType: 0 none, 1 GameCube, 2 Wii, 3 USB, 4 multitap, 5 Co-Op),
+ * the GameCube pads answering (gc, a bit each), and each seat 1..10 in use (s1, s2 the ports, s3..s10 the multitap
+ * slots) as its driver's letter (controller_t identifier: G GameCube, W Wii Remote, N Nunchuk, C Classic, D GamePad,
+ * H USB, ...) and number, with "!" when that controller does not answer. perf_vblank_tick calls it every 32 vblanks:
+ * a line at a stretch's first call (why=start) and at every change (why=change). */
+void perf_ctl_poll(int fresh)
+{
+	static char last[160];
+	char now[160];
+	int i, n;
+
+	n = snprintf(now, sizeof now, "ports=%d,%d gc=%x", padType[0], padType[1], (unsigned)gc_connected);
+	for (i = 0; i < 10 && n > 0 && n < (int)sizeof now - 12; i++) {
+		virtualControllers_t *vc = &virtualControllers[i];
+		int num = vc->number, here;
+		if (!vc->inUse || !vc->control)
+			continue;
+		here = vc->control->identifier == 'G' ? (num >= 0 && num < 4 && (gc_connected >> num & 1))
+			: (num >= 0 && num < 4 && vc->control->available[num]);
+		n += snprintf(now + n, sizeof now - n, " s%d=%c%d%s", i + 1, vc->control->identifier ? vc->control->identifier : '?',
+			num + 1, here ? "" : "!");
+	}
+	if (fresh || strcmp(now, last)) {
+		strcpy(last, now);
+		perf_event("ctl", perf_vblank_now(), "why=%s %s\n", fresh ? "start" : "change", now);
+	}
+}
+
 #define GAPEV_MAX 1024
 static struct { uint32_t end_ms, ms; } gapev[GAPEV_MAX];
 static unsigned gapev_n;
@@ -1168,6 +1331,15 @@ void perf_pad_event(unsigned pad, unsigned type, unsigned drv_btns, unsigned drv
 typedef struct { unsigned short wall, cpu, gpu, limit, spu, pres, jit; } vtl_t;   /* jit: Lightrec compiling */
 static vtl_t *vtl;
 static unsigned vtl_n;
+
+unsigned perf_vblank_now(void)
+{
+#if PERF_PLAY
+	return play_vbl + 1;   /* the session's vtl file: one record a vblank, streamed (play_log.c) */
+#else
+	return vtl_n + 1;
+#endif
+}
 static unsigned drop_first_vbl;   /* M1: vblank records taken at the first audio drop of this game (perf_drop_note) */
 static int drop_seen;
 
@@ -2070,6 +2242,18 @@ void perf_vblank_tick(void)
 #if PERF_PROF_GPUTIL
 	perf_gputil_read();   /* well inside the counters' 17.7 s wrap */
 #endif
+#if PERF_PROF_PMC
+	perf_pmc_read();      /* also here: a game that presents nothing for 6 s (a load) would wrap the cycle count */
+#endif
+	{	/* the session events: the controllers every 32 vblanks, a card write burst once it has been quiet for 60 */
+		static unsigned ctl_tick;
+		if (ctl_fresh || (++ctl_tick & 31) == 0) {
+			perf_ctl_poll(ctl_fresh);
+			ctl_fresh = 0;
+		}
+		if ((mcdb.files || mcdb.sec[0] || mcdb.sec[1]) && perf_vblank_now() - mcdb.last > 60)
+			perf_mcd_flush();
+	}
 	/* "crashtest <vblank>": a DSI on purpose, the way the 2026-09-29 Lightrec crash stored
 	 * through r31 = 0, to prove the crash path (vm dsihandler -> HBC agent -> report) on the Wii. */
 	/* Crash breadcrumb: one line a second, written and closed at once, so the last line
@@ -2898,6 +3082,7 @@ void perf_report(void)
 			g_perf.cd_pf_bmiss_us, (unsigned long)g_perf.cd_pf_bmiss_worst_us,
 			(unsigned long)g_perf.cd_slow1, (unsigned long)g_perf.cd_slow4,
 			(unsigned long)g_perf.cd_slow50, (unsigned long)g_perf.cd_slow100, (unsigned long)g_perf.cd_slow200);
+		evr_report(f, "cdslow", &cdslow, NULL);   /* vbl:sector:ms, since the last report */
 		fprintf(f, "cdda: sectors=%lu nonzero=%lu\n",
 			(unsigned long)g_perf.cdda_sectors, (unsigned long)g_perf.cdda_nonzero);
 		fprintf(f, "cddefer: reads=%lu steps=%lu fallbacks=%lu\n",
@@ -2928,6 +3113,7 @@ void perf_report(void)
 				g_perf.silence[0][0], g_perf.silence[0][1], g_perf.silence[0][2], g_perf.silence[0][3], g_perf.silence[0][4],
 				g_perf.silence[1][0], g_perf.silence[1][1], g_perf.silence[1][2], g_perf.silence[1][3], g_perf.silence[1][4]);
 		}
+		evr_report(f, "adrop", &adrop, "gh");   /* vbl:ms:g|h, since the last report */
 		fprintf(f, "rate: ppm=%ld i=%ld min=%ld max=%ld occ_min=%lu occ_max=%lu occ_avg=%lu updates=%lu sat=%lu changes=%lu prefill=%lu | limit: debt_max=%lu debt_drops=%lu\n",
 			(long)g_perf.rate_ppm_now, (long)g_perf.rate_i_now, (long)g_perf.rate_ppm_min, (long)g_perf.rate_ppm_max,
 			(unsigned long)g_perf.rate_occ_min, (unsigned long)g_perf.rate_occ_max,

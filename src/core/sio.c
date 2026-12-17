@@ -281,10 +281,12 @@ unsigned char sioRead8() {
 						case 0x0002:
 							memcpy(Mcd1Data + (adrL | (adrH << 8)) * 128, &buf[1], 128);
 							mcd1Written = 1;
+							perf_mcd_write(1);
 							break;
 						case 0x2002:
 							memcpy(Mcd2Data + (adrL | (adrH << 8)) * 128, &buf[1], 128);
 							mcd2Written = 1;
+							perf_mcd_write(2);
 							break;
 					}
 				}
@@ -590,6 +592,7 @@ count:
   PERF_INC(mcd_saves);
   PERF_ADD(mcd_save_us, perf_now_us() - t0);
   if (!ret) PERF_INC(mcd_fails);
+  perf_mcd_file(mcd, ret, (unsigned)((perf_now_us() - t0) / 1000));   /* the "mcd:" burst line */
   return ret;
 }
 

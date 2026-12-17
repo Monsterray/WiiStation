@@ -320,6 +320,10 @@ static void pf_kick_late(void);
 /* Phase 1 profiling: fold one sector-read result into the counters. */
 #ifdef PERF_PROF
 static int pf_missed;                        /* debug: 1 = this read missed the ring, 2 = missed while the thread was mid-fetch */
+static int perf_cd_sec;                      /* the sector being read, for the cdslow: ring (ISOreadTrack, CDDA, subchannel) */
+#define PERF_CD_SEC(s) (perf_cd_sec = (s))
+#else
+#define PERF_CD_SEC(s) ((void)0)
 #endif
 
 static void perf_cd_done(unsigned long long t0, int ret)
@@ -345,6 +349,8 @@ static void perf_cd_done(unsigned long long t0, int ret)
 		PERF_INC(cd_slow100);
 	if (dt > 200000)
 		PERF_INC(cd_slow200);
+	if (dt >= PERF_CDSLOW_MS * 1000)
+		perf_cd_slow(perf_cd_sec, (unsigned)dt);
 #endif
 	PERF_ADD(io_total_us, dt);
 	if (ret > 0) {
@@ -2735,6 +2741,7 @@ static long CALLBACK ISOreadTrack(unsigned char *time) {
 	if (pregapOffset && sector >= pregapOffset)
 		sector -= 2 * 75;
 
+	PERF_CD_SEC(sector);
 	ret = cdimg_read_func(cdHandle, 0, cdbuffer, sector);   /* cdread_normal may point cd_secp into the ring instead */
 	if (ret <= 0)
 		return 0;
@@ -2857,6 +2864,7 @@ static unsigned char* CALLBACK ISOgetBufferSub(int sector) {
 	}
 
 	if (cdimg_read_sub_func != NULL) {
+		PERF_CD_SEC(sector);
 		if (cdimg_read_sub_func(cdHandle, sector) != SUB_FRAMESIZE)
 			return NULL;
 	}
@@ -2925,6 +2933,7 @@ long CALLBACK ISOreadCDDA(unsigned char m, unsigned char s, unsigned char f, uns
 		return -1;
 	}
 
+	PERF_CD_SEC((int)cddaCurPos);
 	ret = cdimg_read_func(handle, ti[track].start_offset,
 		buffer, cddaCurPos - track_start);
 	if (ret <= 0) {

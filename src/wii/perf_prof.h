@@ -61,6 +61,7 @@ void perf_files_flush(void);      /* atrace.log, padtrace.csv, vramio.log, tty.l
 void log_rotate(const char *path, const char *old, unsigned cap);   /* over cap bytes: path -> old */
 void play_vtl_put(const void *rec, unsigned n);   /* one vblank for the session's vtl file */
 void play_session_begin(const char *game_id, const char *file);   /* loadISO() */
+extern unsigned play_vbl;         /* vblank records of this session's vtl file (perf_vblank_now) */
 void play_session_end(const char *why);   /* SysClose(), the chain's end: also log_sync() */
 #else
 #ifdef PERF_PROF
@@ -806,6 +807,7 @@ typedef struct {
 	uint32_t out_dry_run_max;     /* the longest stretch, output frames */
 	uint32_t out_dry_cur;         /* the stretch in progress */
 	uint32_t slice_max_ticks;     /* the longest top-level slice since the last vblank ("dryev:", perf_vblank_tick resets it) */
+	uint32_t out_dry_vbl;         /* perf_vblank_now() when it began (the "adrop:" ring) */
 	/* Audible silences during an XA stream (perf_silence): the one figure to compare a share with
 	 * the card. Guest: the XA ring ran empty and the silence ended with XA resuming. Host: the output
 	 * driver had nothing to play (the emulation stalled). Counted from SILENCE_MIN_MS up, in five
@@ -941,6 +943,24 @@ void perf_dry_end(unsigned peak);
 static inline unsigned perf_peak16(const short *s, int n)
 { int m = 0; while (n-- > 0) { int v = *s++; if (v < 0) v = -v; if (v > m) m = v; } return (unsigned)m; }
 
+/* Rare events for a play session (Docs/guide/DEBUG_PLAY.md; references/probes.md "Session events"). Each is
+ * stamped vbl=N: perf_vblank_now(), the 1-based record of the vblank in progress in the session's vtl file
+ * (play build) or the chained game's vtl_NN.bin (other debug builds), so it lines up with vtl_view.py. */
+unsigned perf_vblank_now(void);
+/* One perf.log line "NAME: vbl=VBL " + fmt, for an event that comes a few times a minute at most (a save
+ * state, a disc swap, a controller change). Main thread only. */
+void perf_event(const char *name, unsigned vbl, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
+/* A CD image read that took `us` (cdriso.c perf_cd_done), from PERF_CDSLOW_MS up: the "cdslow:" ring of the
+ * next report (vblank, sector, ms). */
+#define PERF_CDSLOW_MS 20
+void perf_cd_slow(int sector, unsigned us);
+/* Memory card writes (sio.c): a guest's sector write to card 1 or 2, a card file written (SaveMcd). One "mcd:"
+ * line per burst, once a second passes without a write (or at the next game start or session end). */
+void perf_mcd_write(int card);
+void perf_mcd_file(int card, int ok, unsigned ms);
+void perf_mcd_flush(void);
+void perf_ctl_poll(int fresh);   /* perf_vblank_tick: "ctl:", the controllers, at a stretch's start and at each change */
+
 /* Microsecond timestamp (libogc ticks). Declared here, defined in
  * perf_prof.c so this header stays dependency-free (no gccore.h). */
 unsigned long long perf_now_us(void);
@@ -1071,6 +1091,12 @@ void perf_pad_event(unsigned pad, unsigned type, unsigned drv_btns, unsigned drv
 #define perf_feedgap(ms) ((void)0)
 #define perf_dry_start(peak) ((void)0)
 #define perf_dry_end(peak) ((void)0)
+#define perf_event(...) ((void)0)
+#define perf_cd_slow(sector, us) ((void)0)
+#define perf_mcd_write(card) ((void)0)
+#define perf_mcd_file(card, ok, ms) ((void)0)
+#define perf_mcd_flush() ((void)0)
+static inline unsigned perf_vblank_now(void) { return 0; }
 #define perf_aq_log(q, ppm) ((void)0)
 #define perf_drop_note() ((void)0)
 static inline void perf_drv_bytes(const void *p, int n) { (void)p; (void)n; }
