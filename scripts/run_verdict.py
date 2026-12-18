@@ -15,7 +15,7 @@ written last and is what `wsx.sh wait NAME` waits for.
                    no `# verdict:` line): it ran, it did not pass anything. Exit 0; `wsx.sh test` never counts
                    it as PASS (Docs/testing/TEST_TIERS.md)
   status CHECK     the run finished but something looks wrong: the reasons follow, file:line
-  status NO-RESULTS  no perf.log (a play build: no debuglogs/play.log), or no game reached its perf block, or a
+  status NO-RESULTS  no perf.log (a play build: no debuglogs/play_<boot>.log), or no game reached its perf block, or a
                    probe the test needs is off in this build (perf.log line 2), or under --base one run has a
                    frame or audio dump and the other has none
   status DIFFERS   (with --base) frames or audio are not the same as the base run's
@@ -63,7 +63,7 @@ def short_name(rom):
 
 def run_expectations(d):
     """A single run's `#expect REGEX` / `#expect !REGEX` lines, comments of its input script (copied to autoinput.txt
-    in the run folder): each must match a line of perf.log (debuglogs/play.log for a play build), a `!` one none.
+    in the run folder): each must match a line of perf.log (debuglogs/play_<boot>.log for a play build), a `!` one none.
     Not a lab menu walk (menu.log): its expectations are about the walk's own report (menu_expectations)."""
     ai, log = os.path.join(d, 'autoinput.txt'), results_log(d)
     if not os.path.isfile(ai) or not os.path.isfile(log) or os.path.isfile(os.path.join(d, 'menu.log')):
@@ -77,7 +77,7 @@ def run_expectations(d):
 def chain_parts(d):
     """(wants, parts) of a chain run: wants [(game number, "!"-or-"", regex)] from the chain file's `#expect` lines, which
     sit above the game line they are about (the line the WiiStation parser skips as a comment); parts {game number:
-    its lines of perf.log (debuglogs/play.log for a play build), plus its skipped messages from tty.log}. None when
+    its lines of perf.log (debuglogs/play_<boot>.log for a play build), plus its skipped messages from tty.log}. None when
     the run has no chain.txt."""
     cf, log = os.path.join(d, 'chain.txt'), results_log(d)
     if not os.path.isfile(cf):

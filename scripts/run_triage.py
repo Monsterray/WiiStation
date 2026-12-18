@@ -30,9 +30,18 @@ from chain_table import END_PREFIX, ends, games, results_log, row  # noqa: E402
 from run_summary import read_wav  # noqa: E402
 
 LLM = [sys.executable, os.path.join(HERE, "llm.py")]
+PLAY = "debuglogs/play.log"   # in the lists below: the play build's results file of the run (named)
+
+
+def named(d, name):
+    """NAME, or for PLAY the run's play_<boot>.log (chain_table.results_log; an older build's play.log); None: none"""
+    if name != PLAY:
+        return name
+    rel = os.path.relpath(results_log(d), d).replace(os.sep, "/")
+    return rel if rel.startswith("debuglogs/") else None
 # the tails sent to the server: (file, lines kept)
 TAILS = [("run.log", 60), ("dolphin.log", 60), ("tty.log", 60), ("perf.log", 40),
-         ("debuglogs/play.log", 40), ("lab.log", 30), ("lastlog.txt", 40), ("crash.txt", 80)]
+         (PLAY, 40), ("lab.log", 30), ("lastlog.txt", 40), ("crash.txt", 80)]
 # case-sensitive on purpose: "Crash Bash" and "CRASH BANDICOOT" are game names, not crashes
 HIT = re.compile(r"\b(fatal|FATAL|panic|PANIC|hang|hung|crash|CRASH|crashed|DSI|ISI|fault|FAULT|"
                  r"Unknown instruction|GFX FIFO|refusing|no results after|gpstall)\b"
@@ -98,10 +107,10 @@ def triggers(d, rc):
     out = []
     if rc not in (None, 0):
         out.append(f"exit code {rc}")
-    for name in ("run.log", "dolphin.log", "tty.log", "lab.log", "perf.log", "debuglogs/play.log",
-                 "lastlog.txt", "crash.txt"):
-        p = os.path.join(d, name)
-        if not os.path.isfile(p):
+    for name in ("run.log", "dolphin.log", "tty.log", "lab.log", "perf.log", PLAY, "lastlog.txt", "crash.txt"):
+        name = named(d, name)
+        p = os.path.join(d, name or "-")
+        if not name or not os.path.isfile(p):
             continue
         hits, first = 0, None
         with open(p, encoding="utf-8", errors="replace") as f:
@@ -112,9 +121,9 @@ def triggers(d, rc):
                         first = f"{name}:{i}: {line.strip()[:110]}"
         if first:
             out.append(f"{first} ({hits} such lines)")
-    perf = results_log(d)   # a play-build run writes debuglogs/play.log and no perf.log
+    perf = results_log(d)   # a play-build run writes debuglogs/play_<boot>.log and no perf.log
     if not os.path.isfile(perf):
-        out.append("no perf.log (nor debuglogs/play.log)")
+        out.append("no perf.log (nor debuglogs/play_<boot>.log)")
     else:
         text = open(perf, encoding="utf-8", errors="replace").read()
         if END_PREFIX in text:
@@ -147,8 +156,9 @@ def run_pack(d, trig):
     if os.path.isfile(ip):
         parts.append("=== run.info ===\n" + "\n".join(tail_lines(ip, 12)))
     for name, n in TAILS:
-        p = os.path.join(d, name)
-        if os.path.isfile(p):
+        name = named(d, name)
+        p = os.path.join(d, name or "-")
+        if name and os.path.isfile(p):
             parts.append(f"=== {name} (last {n} lines) ===\n" + "\n".join(tail_lines(p, n)))
     return "\n\n".join(parts)[-MAX_PACK:]
 

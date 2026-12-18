@@ -1,7 +1,7 @@
 """wii_clean.py [--dry-run] [--wii IP] -- take the test runs' files off the bench Wii's card.
 
-Deletes from sd:/wiistation, and from the play build's debuglogs/ (less the play.log, hb.log, dvd.log
-and vtl_<session>.bin it keeps there), only what wii_lab.py runs leave there: their logs (perf, hb, dvd,
+Deletes from sd:/wiistation, and from the play build's debuglogs/ (less the play_<boot>.log, hb_<boot>.log,
+an older build's play.log and hb.log, dvd.log and vtl_<session>.bin it keeps there), only what wii_lab.py runs leave there: their logs (perf, hb, dvd,
 tty, lab, atrace, ptrace, vramio, crumb, ...), dumps (vram*, vsig_*, vtl_*, hprof_*, aq_*, cds_*, xfb*.bin), run
 inputs (autoboot/autoinput, and input scripts that are copies of scripts/autoinput/*.txt),
 and stale files (settingsRX2022.cfg, smbtrace.log). settings.ini is never deleted (nor read:
@@ -14,7 +14,7 @@ reads it, and the next run replaces it). Saves, button configs
 import fnmatch, os, pathlib, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from result_files import DEBUGLOGS, PLAY_KEPT, names, series  # noqa: E402
+from result_files import DATED_LOG, DEBUGLOGS, PLAY_KEPT, names, series  # noqa: E402
 from wii_targets import bench_wii, card_ls, hbc, parser, refuse_production  # noqa: E402
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
@@ -24,8 +24,9 @@ NAMES = set(names("clean"))
 LOGS = [n for n in names("clean") if n.endswith((".log", ".csv"))]   # the ones WiiStation writes itself (wii_lab.py)
 DUMPS =[f"{prefix}_*.bin" for prefix, _, _ in series("clean")]
 # The play build (PERF_PLAY) writes the same run files in debuglogs/ (src/wii/play_log.c, WS_DEBUGLOGS); they go
-# from there too. What it keeps there across boots stays: play.log, hb.log, dvd.log (PLAY_KEPT), their _old copies
-# and one vtl_<session>.bin per game session ("vtl_20261019-153000.bin"; a chained run's vtl_NN.bin goes).
+# from there too. What it keeps there across boots stays: one play_<boot>.log and hb_<boot>.log per boot and their
+# parts (DATED_LOG), an older play build's play.log, hb.log (PLAY_KEPT) and their _old copies, dvd.log, and one
+# vtl_<session>.bin per game session ("vtl_20261019-153000.bin"; a chained run's vtl_NN.bin goes).
 PLAY_KEEP = {k.split("/", 1)[1] for k in PLAY_KEPT} | {"play.log", "play_old.log", "hb_old.log"}
 PLAY_SESSION_VTL = re.compile(r"vtl_(?!\d\d\.bin$)[\d-]+\.bin")   # fullmatch
 
@@ -101,7 +102,8 @@ def doomed(files):
 
 def doomed_debuglogs(files):
     """doomed() for a listing of debuglogs/: the same run files, less what the play build keeps there."""
-    return [n for n in doomed(files) if n not in PLAY_KEEP and not PLAY_SESSION_VTL.fullmatch(n)]
+    return [n for n in doomed(files) if n not in PLAY_KEEP and not PLAY_SESSION_VTL.fullmatch(n)
+            and not DATED_LOG.fullmatch(n)]
 
 
 def card_files(wii):

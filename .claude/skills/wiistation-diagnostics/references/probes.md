@@ -61,15 +61,19 @@ the draw (GX state, Dolphin); `offsoft prims` > 0 means the title renders off-sc
 `wsx.sh build debug play` makes `WiiSXRX_play.dol`: the light probes without vsig, no debug text
 on screen (`-UDISP_DEBUG -USHOW_DEBUG`; the FPS line only with FPS on, the release one), and
 every log in `sd:/wiistation/debuglogs/` (src/wii/play_log.c, player guide Docs/guide/DEBUG_PLAY.md):
-`play.log` (per session: start/end lines, `settings:`, `play: go ... set:` with every numeric
-setting, `play: menu`, the usual perf blocks, `fatal:`, `crash:` = HBC's crash block copied at
+`play_<boot>.log`, one per boot since 2026-12-17 (`<boot>` = `20261217-101500`, the boot's clock; `boot000001`,
+`boot000002` ... when the Wii's clock reads before 2020; per session: start/end lines, `settings:`, `play: go ... set:`
+with every numeric setting, `play: menu`, the usual perf blocks, `fatal:`, `crash:` = HBC's crash block copied at
 the next boot), `vtl_<session>.bin` (the vtl streamed for the whole session, header count 0 =
-to the end of the file; a zero record = back from the menu) and `hb.log` (appended per boot).
-Capped: play.log 4 MB + old, hb.log 1 MB + old, vtl 16 MB a session and 32 MB in all.
+to the end of the file; a zero record = back from the menu) and `hb_<boot>.log` (that boot's heartbeat).
+Capped: play 8 MB a file (then `play_<boot>_2.log`, `_3` ...) and 24 MB in all, hb 2 MB a file and 6 MB in all
+(at boot and at each new part the oldest files go, never the one being written), vtl 16 MB a session and 32 MB
+in all. An older play build's `play.log`, `play_old.log`, `hb.log`, `hb_old.log` are left alone and read first.
+A lab run's `WANT debuglogs/hb.log` gets this boot's `hb_<boot>.log` (`play_lab_file`, lab_net.c).
 The emulator thread never writes the card: `perf_log_open()`/`perf_log_close()` (perf_prof.h;
 every perf.log writer goes through them, the plain file in other builds) fill a RAM queue
-that the heartbeat thread appends every 2 s. A play run in Dolphin brings the folder back as
-`.runs/NAME/debuglogs/`; `chain_table.py` reads its play.log and `scripts/play_logs.py FOLDER`
+that the log writer thread appends every 10 s (hb_<boot>.log: the heartbeat itself, every 2 s). A play run in Dolphin brings the folder back as
+`.runs/NAME/debuglogs/`; `chain_table.py` reads the newest boot's `play_<boot>.log` and `scripts/play_logs.py FOLDER`
 gives one block per session. Since 2026-12-17 the preset also has `PERF_PROF_PMC=1 PERF_PROF_GPUTIL=1` (PmcSet
 defaults to 1 "stall" there: cycles, instructions, L1 load-miss cycles, mispredicts; read every vblank, a `pmc:` and a
 `gputil:` line per report) and the session events above (`adrop:`, `cdslow:`, `ctl:`, `mcd:`, `sstate:`, `disc:`):

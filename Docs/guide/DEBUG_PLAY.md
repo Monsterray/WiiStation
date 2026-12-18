@@ -47,15 +47,22 @@ as in the release build).
 
 | File | What | Bound |
 |---|---|---|
-| `play.log` | One block per game session: start line (date, build, game ID, file), the settings file read, every numeric setting each time the game starts from the menu (`play: go`), a perf report every 1800 frames and at every return to the menu (with the CPU and GP counters and the audio dropouts and slow CD reads since the last report), the session events below as they happen, a crash or hang that HBC kept from an earlier run (`crash:`), a fatal stop (`fatal:`), and the end line. | over 4 MB it becomes `play_old.log` (the older one is deleted) |
+| `play_<boot>.log` | One file per start of the app, named by its date and time (`play_20261217-101500.log`). It holds that boot's line, a crash or hang that HBC kept from an earlier run (`crash:`), and one block per game session: start line (date, build, game ID, file), the settings file read, every numeric setting each time the game starts from the menu (`play: go`), a perf report every 1800 frames and at every return to the menu (with the CPU and GP counters and the audio dropouts and slow CD reads since the last report), the session events below as they happen, a fatal stop (`fatal:`), and the end line. | 8 MB a file: then it goes on in `play_<boot>_2.log`, `_3` ...; when the app starts and at each new part, the oldest go while all of them take more than 24 MB (never the one being written) |
 | `vtl_<date>-<time>.bin` | The session's timeline: for every emulated vblank, the time it took and where it went (CPU core, GPU, sound, recompiler, frame limiter), and the frames shown. 14 bytes a vblank, 3 MB an hour. | 16 MB a session (about 5 hours); at each session start the oldest files go while all of them take more than 32 MB |
-| `hb.log` | The heartbeat, every 2 s: what WiiStation is doing (menu, loading, game), the frame counts, and any system call that has not come back for half a second. Shows where a freeze froze. | over 1 MB it becomes `hb_old.log` |
+| `hb_<boot>.log` | The heartbeat of the same boot (same name as its `play_<boot>.log`), every 2 s: what WiiStation is doing (menu, loading, game), the frame counts, and any system call that has not come back for half a second. Shows where a freeze froze. | 2 MB a file (then `hb_<boot>_2.log` ...); the oldest go while all of them take more than 6 MB |
 | `dvd.log`, `pcring.log` | Only when loading from DVD, and only with the interpreter CPU core when the guest jumps out of code. | small |
 
-So the folder stays near 60 MB at most. Settings that hold text (folders, share names and
+So the folder stays near 62 MB at most. Settings that hold text (folders, share names and
 logins) are never written.
 
-**Session events in `play.log`.** Each says when it happened as `vbl=N`, the record of that
+`<boot>` is the date and time the app started, from the Wii's clock. If the clock reads a year
+before 2020 (not set), the name is `boot000001`, `boot000002` ...: one more than the highest
+`play_boot*.log` in the folder. Those sort after the dated ones and go after them. A very long
+boot can lose its own first parts to the 24 MB bound. `play.log`, `play_old.log`, `hb.log` and
+`hb_old.log` from a play build before 2026-12-17 are left as they are: nothing deletes them,
+and `play_logs.py` reads them first.
+
+**Session events in `play_<boot>.log`.** Each says when it happened as `vbl=N`, the record of that
 vblank in the session's `vtl_*.bin`; `play_logs.py` turns it into the time played. All of them
 are counters or small rings in RAM, written as text a few times a minute at most:
 
@@ -70,7 +77,7 @@ are counters or small rings in RAM, written as text a few times a minute at most
 | `pmc:`, `gputil:` | per report: Broadway's counters (set 1: cycles, instructions, L1 load-miss cycles, mispredicted branches; a `PmcSet` key in settings.ini picks another) and the GP's (busy, texture-bound, the CPU waiting for it) | `pmc: set=1 name=stall ... pmc1=47405857313 pmc2=0 pmc3=0 pmc4=0` (Dolphin counts cycles only; the GP counters read 0 there) |
 
 **No stalls.** The emulator thread never writes the card. Log lines and timeline records go
-into RAM queues (in MEM2, the heartbeat's lines too); the log writer thread (priority 65, just
+into RAM queues (in MEM2); the log writer thread (priority 65, just
 above the emulator) appends them to the files every 10 s (a few KB) in 4 KB pieces, and the
 queues are emptied at the safe points (a game closing, a fatal stop). If the card cannot keep
 up, what does not fit is dropped and counted on the session's end line (`text_drops=`,
@@ -85,15 +92,15 @@ hash (vsig), the audio and pad timelines, the VRAM dump at vblank 6000. Those be
 
 ## Getting the logs back
 
-- Take the SD card to the PC and copy `wiistation/debuglogs/` (the whole folder, or
-  `play.log`, `hb.log` and the `vtl_*.bin` of the sessions in question).
-- Or over the network, read-only: `hbc.py get sd:/wiistation/debuglogs/play.log` (and
-  `hb.log`, then the one `vtl_*.bin` wanted), small files only, under the rules for each Wii in
-  AGENTS.md (bench: through the queue).
+- Take the SD card to the PC and copy `wiistation/debuglogs/` (the whole folder, or the
+  `play_<boot>.log` and `hb_<boot>.log` of the boot and the `vtl_*.bin` of the sessions in question).
+- Or over the network, read-only: `hbc.py ls sd:/wiistation/debuglogs`, then `hbc.py get` the
+  `play_<boot>.log` (and its `hb_<boot>.log`, then the one `vtl_*.bin` wanted), small files only,
+  under the rules for each Wii in AGENTS.md (bench: through the queue).
 
 A crash or hang also stays in HBC's crash block: `hbc.py crash --elf WiiSXRX_play.elf` /
-`hbc.py lastlog` (read-only). The play build copies that block into `play.log` at its next
-start, so the card has it too.
+`hbc.py lastlog` (read-only). The play build copies that block at its next start into
+that boot's `play_<boot>.log`, so the card has it too.
 
 ## Reading them
 
@@ -110,7 +117,8 @@ vblanks from the timeline, with when they happened (time played, which stretch);
 or not); the audio dropouts and slow CD reads, each with its vblank and time played; the
 session events one per line at their time played; and how it
 ended: the end line, a fatal stop, a crash HBC reported, or no end line and the last two
-heartbeat lines. The perf reports in `play.log` are the usual `perf.log` blocks, so
+heartbeat lines of that boot's `hb_<boot>.log`. It reads every `play_*.log` of the folder in time
+order (an older build's `play_old.log` and `play.log` first, then each boot and its parts). The perf reports in `play_<boot>.log` are the usual `perf.log` blocks, so
 `scripts/chain_table.py` fields and the skill's references/probes.md explain each line.
 
 ## What it costs
@@ -133,7 +141,7 @@ the play build leaves out against `light`: the per-vblank RAM hash (vsig), the o
 and its formatting (every flip and every MTC0), and the SD writes from the emulator thread.
 It keeps Lightrec's asserts (the debug Lightrec, so a play session finds its bugs; the same
 seconds as release's Lightrec in Dolphin). Dolphin
-counts instructions, not cache misses: the bench Wii can differ, read the load in `play.log`.
+counts instructions, not cache misses: the bench Wii can differ, read the load in `play_<boot>.log`.
 
 The screen: frame dumps of release and the play build (Show FPS on, Crash 3 and MediEvil, 568
 frames) are identical outside the FPS line; the FPS line differs only in its digits. The
@@ -145,7 +153,7 @@ frames) are identical outside the FPS line; the FPS line differs only in its dig
   -DPERF_PROF_VSIG=0 -DPERF_PROF_PMC=1 -DPERF_PROF_GPUTIL=1 -DPERF_PLAY=1 -UDISP_DEBUG -USHOW_DEBUG`
   (PMC and GPUTIL since 2026-12-17: register reads each vblank, `PmcSet` defaults to 1 here) on top of the debug Makefile, and
   the debug Lightrec (`lightrecWithLog`, asserts on); built in `build/play/`, output `WiiSXRX_play.dol`/`.elf`.
-- `src/wii/play_log.c` holds the queues, the files and the session lines; `perf_log_open()` /
+- `src/wii/play_log.c` holds the queues, the files (names, parts, bounds) and the session lines; `perf_log_open()` /
   `perf_log_close()` (perf_prof.h) are where every `perf.log` line goes in every build (the
   plain file in the others). `GamecubeMain.cpp`: session start in `loadISO()`, end in
   `SysClose()` and at a chain's end, `play: go` / `play: menu` in `go()`.
@@ -155,4 +163,8 @@ frames) are identical outside the FPS line; the FPS line differs only in its dig
   explained in the diagnostics skill's references/probes.md ("Session events"). They compile out
   of release (perf_prof.h stubs; `scripts/probe_cost.py symbols` checks).
 - A Dolphin run of the play build brings the folder back as `.runs/NAME/debuglogs/`
-  (`dolphin_run.sh`); `scripts/chains/play_cost.txt` measures the cost against release.
+  (`dolphin_run.sh`: every `play*.log`, `hb*.log` and session `vtl_*.bin`); `chain_table.py`,
+  `run_verdict.py` and `benchdb.py` read the newest boot's `play_<boot>.log` (a boot of several parts
+  joined into `debuglogs/run_play.log`). A lab run (`wii_lab.py`) that asks for `debuglogs/hb.log` gets
+  this boot's `hb_<boot>.log` (`play_lab_file`), saved as `hb.log`; after a failed run it fetches the
+  newest `hb_<boot>.log`. `scripts/chains/play_cost.txt` measures the cost against release.

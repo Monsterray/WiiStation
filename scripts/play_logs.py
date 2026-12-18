@@ -7,9 +7,12 @@ between visits to the menu, the slowest stretches by vblank, and how it ended (a
 hang HBC kept, a fatal stop, or no end line at all).
 
 FOLDER is a copy of sd:/wiistation/debuglogs/ (or .runs/NAME/debuglogs/ after a Dolphin run):
-  play.log, play_old.log   sessions, settings, perf reports (src/wii/play_log.c)
+  play_<boot>.log          one per boot: sessions, settings, perf reports, events (src/wii/play_log.c);
+                           <boot> = "20261217-101500" (or "boot000001" with no clock), next parts
+                           play_<boot>_2.log ...; an older play build's play_old.log, play.log come first
   vtl_<session>.bin        per-vblank timelines (scripts/vtl_view.py reads one in detail)
-  hb.log, hb_old.log       the heartbeat: what the console was doing every 2 s
+  hb_<boot>.log            the heartbeat of that boot: what the console was doing every 2 s
+                           (an older build's hb_old.log, hb.log)
 
 Columns: speed = emulated vblanks against the game's rate (1.00x = full speed); load = the
 share of the time the emulator worked (the rest the frame limiter waited; 100% = it could not
@@ -25,6 +28,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cliutil import parse_opts, req_float, req_int  # noqa: E402
 from chain_table import parse_block  # noqa: E402
+from result_files import dated_logs  # noqa: E402
 import vtl_view  # noqa: E402
 
 KINDS = {0: 'exception', 1: 'fatal stop', 2: 'hang', 3: 'assert', 4: 'abort', 5: 'stack overrun'}
@@ -58,22 +62,29 @@ def attrs(line):
     return d
 
 
-def read_lines(folder, name):
-    out = []
-    for f in (name + '_old.log', name + '.log'):
-        p = os.path.join(folder, f)
-        if os.path.isfile(p):
-            out += open(p, encoding='utf-8', errors='replace').read().splitlines()
+def log_files(folder, name):
+    """[(boot, path)] of NAME ('play' or 'hb') in time order: an older play build's NAME_old.log and NAME.log
+    (boot None), then each boot's NAME_<boot>.log and its parts (result_files.dated_logs)"""
+    out = [(None, os.path.join(folder, f)) for f in (name + '_old.log', name + '.log')
+           if os.path.isfile(os.path.join(folder, f))]
+    for boot, parts in dated_logs(os.listdir(folder), name):
+        out += [(boot, os.path.join(folder, p)) for p in parts]
     return out
 
 
+def read_lines(folder, name):
+    """[(boot, line)] of every NAME log, in time order"""
+    return [(boot, ln) for boot, p in log_files(folder, name)
+            for ln in open(p, encoding='utf-8', errors='replace').read().splitlines()]
+
+
 def sessions(lines):
-    """[session dict]; crash lines go to the last session before them that has no end line"""
+    """[session dict] of [(boot, line)]; crash lines go to the last session before them that has no end line"""
     res, cur, seg, block, crashes = [], None, None, None, set()
-    for ln in lines:
+    for boot, ln in lines:
         if ln.startswith('=== play session ') and ' start ' in ln:
             cur = dict(id=ln.split()[3], start=attrs(ln), segs=[], settings=[], fatal=[], crash=[],
-                       end=None, sets=[], last_time=None, events=[])
+                       end=None, sets=[], last_time=None, events=[], boot=boot)
             res.append(cur)
             seg = block = None
             continue
@@ -117,16 +128,16 @@ def sessions(lines):
 
 
 def heartbeats(folder):
-    """[(datetime, line)] for every hb/ph line, from the boot time in each header"""
-    out, boot = [], None
-    for ln in read_lines(folder, 'hb'):
+    """[(boot, datetime, line)] for every hb/ph line, from the boot time in each header"""
+    out, t0 = [], None
+    for boot, ln in read_lines(folder, 'hb'):
         m = re.search(r'boot at=(\S+ \S+)', ln)
         if m:
-            boot = when(m.group(1))
+            t0 = when(m.group(1))
             continue
         m = re.match(r'(hb|ph)\s+([\d.]+) (.*)', ln)
-        if m and boot:
-            out.append((boot + datetime.timedelta(seconds=float(m.group(2))), ln))
+        if m and t0:
+            out.append((boot, t0 + datetime.timedelta(seconds=float(m.group(2))), ln))
     return out
 
 
@@ -242,7 +253,7 @@ def events(evs, vt):
 def report(folder, slow, top):
     ses = sessions(read_lines(folder, 'play'))
     if not ses:
-        print(f"{folder}: no sessions in play.log")
+        print(f"{folder}: no sessions in the play logs (play_<boot>.log, play.log)")
         return
     hbs = heartbeats(folder)
     for i, s in enumerate(ses):
@@ -309,8 +320,11 @@ def report(folder, slow, top):
             drops = [f"{k}={e[k]}" for k in ('text_drops', 'vtl_drops') if e.get(k, '0') != '0']
             print(f"  ended {e.get('at')} ({e.get('why')})" + (f"; lost to full queues: {' '.join(drops)}" if drops else ''))
         else:
-            nxt = when(ses[i + 1]['start'].get('at', '')) if i + 1 < len(ses) else None
-            last = [ln for t, ln in hbs if t0 and t >= t0 and (not nxt or t < nxt)]
+            # the heartbeat of the session's own boot (hb_<boot>.log; an older build's hb.log), up to the next
+            # session of that boot
+            nx = ses[i + 1] if i + 1 < len(ses) and ses[i + 1]['boot'] == s['boot'] else None
+            nxt = when(nx['start'].get('at', '')) if nx else None
+            last = [ln for b, t, ln in hbs if b == s['boot'] and t0 and t >= t0 and (not nxt or t < nxt)]
             print("  NO END LINE: switched off, reset, crashed or hung." + (" The last heartbeat:" if last else ""))
             for ln in last[-2:]:
                 print(f"    {ln[:160]}")
@@ -344,6 +358,31 @@ def selftest():
     open(os.path.join(d, 'hb.log'), 'w').write(
         "# WiiStation heartbeat (src/wii/hb_probe.c): every 2 s; boot at=2026-10-19 10:00:00\n"
         "hb    95.0 vi=1 psxvbl=4000 pc=80001234 calls=1 slowest=1ms | game 93.0s sd:/a b/Spyro.cue\n")
+    # an older play build's play.log above; then this build's: one boot with a clock in two parts (a session
+    # with no end line, its heartbeat in hb_<boot>.log), one without a clock (play_boot000001.log)
+    w = lambda name, text: open(os.path.join(d, name), 'w').write(text)
+    w('play_20261019-120000.log',
+      "=== play boot at=2026-10-19 12:00:00 build=5.20.0 x y ===\n"
+      "=== play session 20261019-120001 start at=2026-10-19 12:00:01 build=5.20.0 x y game=SLUS00001 file=sd:/isos/Crash.cue ===\n"
+      "play: go at=2026-10-19 12:00:02 vblank=0 game=SLUS00001 set: Core=0 gpuPlugin=2\n")
+    w('play_20261019-120000_2.log',
+      "--- perf frames=1800 ---\nwall: wall_us=30000000 vblanks=1798 pal=0\ninside: limit_us=15000000 hw_us=0\n")
+    w('hb_20261019-120000.log',
+      "# WiiStation heartbeat (src/wii/hb_probe.c): every 2 s; boot at=2026-10-19 12:00:00\n"
+      "hb    50.0 vi=1 psxvbl=2900 pc=80004321 calls=1 slowest=1ms | game 48.0s sd:/isos/Crash.cue\n")
+    w('play_boot000001.log',
+      "=== play boot at=1970-01-01 00:00:05 build=5.20.0 x y ===\n"
+      "=== play session 19700101-000006 start at=1970-01-01 00:00:06 build=5.20.0 x y game=SLUS00002 file=sd:/isos/d.cue ===\n"
+      "=== play session 19700101-000006 end at=1970-01-01 00:00:09 why=quit text_drops=0 vtl_drops=0 vtl_bytes=12 ===\n")
+    w('hb_boot000001.log',
+      "# WiiStation heartbeat (src/wii/hb_probe.c): every 2 s; boot at=1970-01-01 00:00:05\n"
+      "hb     3.0 vi=1 psxvbl=0 pc=00000000 calls=1 slowest=1ms | menu 1.0s CLOCKLESS\n")
+    names = ['hb_20261019-120000.log', 'play_20261019-120000_10.log', 'play_20261019-120000_2.log', 'play_boot000010.log',
+             'play_boot000002.log', 'play_20261019-120000.log', 'play_old.log', 'play.log', 'vtl_20261019-120001.bin']
+    assert dated_logs(names, 'play') == [
+        ('20261019-120000', ['play_20261019-120000.log', 'play_20261019-120000_2.log', 'play_20261019-120000_10.log']),
+        ('boot000002', ['play_boot000002.log']), ('boot000010', ['play_boot000010.log'])], dated_logs(names, 'play')
+    assert [b for b, _ in log_files(d, 'play')] == [None, '20261019-120000', '20261019-120000', 'boot000001']
     import io
     import contextlib
     import struct
@@ -364,9 +403,13 @@ def selftest():
                  'gp: busy 70%', 'verdict mid', 'audio dropouts (from 20 ms): 3, the worst 45 ms; 1 not listed',
                  '50 (0:00:00) 45h   90 (0:00:01) 25g', 'slow CD image reads (from 20 ms): 1', '60 (0:00:00) 1234:33',
                  'events (4)', '0:00:00 ctl: vbl=1 why=start', '0:00:01 sstate: vbl=101 save ok=1',
-                 'disc: vbl=102 swap ok=1'):
+                 'disc: vbl=102 swap ok=1',
+                 # the dated logs: a boot's parts read as one, its heartbeat from its own hb_<boot>.log
+                 'session 20261019-120001  SLUS00001  Crash.cue', 'played 0:00:30 in 1 stretch(es), 1798 vblanks',
+                 'hb    50.0 vi=1 psxvbl=2900', 'session 19700101-000006  SLUS00002', 'ended 1970-01-01 00:00:09 (quit)'):
         assert want in out, (want, out)
     assert out.count('CRASH') == 1, out
+    assert out.count('NO END LINE') == 2 and 'CLOCKLESS' not in out, out
     print("selftest ok")
 
 

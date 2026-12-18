@@ -44,6 +44,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cliutil import flag, need  # noqa: E402
+from result_files import dated_logs  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -283,9 +284,22 @@ def memory_check(log):
 
 
 def results_log(run):
-    """The run's results file: debuglogs/play.log when the run has one (the play build, Docs/guide/DEBUG_PLAY.md,
-    writes its perf lines there and no perf.log), else perf.log (which may not exist)."""
-    play = os.path.join(run, 'debuglogs', 'play.log')
+    """The run's results file. The play build (Docs/guide/DEBUG_PLAY.md) writes its perf lines in debuglogs/, no
+    perf.log: the newest boot's play_<stamp>.log (the run's boot; a boot of several parts is joined into
+    debuglogs/run_play.log), else an older play build's debuglogs/play.log. Else perf.log (which may not exist)."""
+    dbg = os.path.join(run, 'debuglogs')
+    boots = dated_logs(os.listdir(dbg), 'play') if os.path.isdir(dbg) else []
+    if boots:
+        parts = [os.path.join(dbg, n) for n in boots[-1][1]]
+        if len(parts) == 1:
+            return parts[0]
+        out = os.path.join(dbg, 'run_play.log')
+        with open(out, 'wb') as f:
+            for p in parts:
+                with open(p, 'rb') as g:
+                    f.write(g.read())
+        return out
+    play = os.path.join(dbg, 'play.log')
     return play if os.path.isfile(play) else os.path.join(run, 'perf.log')
 
 

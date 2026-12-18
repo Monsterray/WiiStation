@@ -203,11 +203,17 @@ static void flush(FILE *f)
 	fputc('\n', f);
 }
 
-/* The play build keeps its logs apart, in debuglogs/ (play_log.c; WS_DEBUG_DIR), and appends:
- * the heartbeat of a hang must survive the next boot. */
+/* The play build keeps its logs apart, in debuglogs/, one hb_<boot>.log per boot (play_log.c
+ * names, caps and prunes them): the heartbeat of a hang survives the next boot. Every other
+ * debug build writes sd:/wiistation/hb.log, new at each boot. */
 #define HB_LOG WS_DEBUG_DIR "hb.log"
+#if PERF_PLAY
+#define hb_open() play_hb_open()
+#else
+#define hb_open() fopen(HB_LOG, "a")
+#endif
 
-/* This thread appends hb.log itself, not through the log writer (play_log.c): the writer runs
+/* This thread appends the heartbeat itself, not through the log writer (play_log.c): the writer runs
  * at 65 and every 10 s, so a hang would keep up to 10 s of lines in RAM, and a thread spinning
  * at 65 or more would stop them. At 110 every 2 s a hang loses at most 2 s. The write is a few
  * hundred bytes. */
@@ -215,11 +221,7 @@ static void *hb_main(void *arg)
 {
 	(void)arg;
 	for (;;) {
-		FILE *f;
-#if PERF_PLAY
-		log_rotate(HB_LOG, WS_DEBUG_DIR "hb_old.log", 1u << 20);   /* over 1 MB (appended every boot) */
-#endif
-		f = fopen(HB_LOG, "a");
+		FILE *f = hb_open();
 		if (f) {
 			flush(f);
 			fclose(f);
@@ -239,7 +241,7 @@ void hb_start(void)
 	phase_t0 = boot_t;
 	log_boot();   /* the log writer (play_log.c); in the play build also the folder and the boot line */
 #if PERF_PLAY
-	f = fopen(HB_LOG, "a");   /* every boot appended; hb_main caps it */
+	f = play_hb_open();   /* this boot's own file */
 #else
 	f = fopen(HB_LOG, "w");   /* a new log each boot */
 #endif

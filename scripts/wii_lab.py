@@ -90,17 +90,20 @@ def collect_after_failure(wii, run, wait_s=300):
     sizes = card_ls(wii, "sd:/wiistation") or {}
     dbg = None   # the play build's debuglogs/ (PLAY_DEBUG_FILE), listed only when a file is not at the root
     for name in AFTER_FAILURE:
-        where = "sd:/wiistation"
+        where, src = "sd:/wiistation", name
         if not sizes.get(name) and PLAY_DEBUG_FILE.fullmatch(name):
             if dbg is None:
                 dbg = card_ls(wii, "sd:/wiistation/debuglogs") or {}
-            if dbg.get(name):
+            boots = result_files.dated_logs(dbg, "hb") if name == "hb.log" else []
+            if boots:   # this play build's heartbeat: the newest boot's hb_<boot>.log (its last part), saved as hb.log
+                src = boots[-1][1][-1]
+            if dbg.get(src):
                 where = "sd:/wiistation/debuglogs"
-                sizes[name] = dbg[name]
+                sizes[name] = dbg[src]
         if name not in sizes or sizes[name] > AFTER_FAILURE_LIMIT:
             print(f"not fetched: {name} ({sizes.get(name, 'absent')})")
             continue
-        r = hbc(wii, "get", f"{where}/{name}", run / name, timeout=120)
+        r = hbc(wii, "get", f"{where}/{src}", run / name, timeout=120)
         print(f"fetched {name} ({sizes[name]} bytes)" if r.rc == 0 else f"failed: {name} ({r.text[-200:]})")
     for name in ("hb.log", "dvd.log", "lab.log"):
         f = run / name
@@ -185,7 +188,8 @@ def finish_card():
     gone = sorted(n for n in new if n in CARD["ours"] or n in wii_clean.doomed({n: after[n]}))
     nested = sorted(n for n in CARD["ours"] if "/" in n)   # not in the top-level listing
     # the play build's debuglogs/: the run files it made there that the run did not ask for (crumb.log ...); what
-    # the play build keeps there (play.log, hb.log, dvd.log, vtl_<session>.bin) stays
+    # the play build keeps there (play_<boot>.log, hb_<boot>.log, an older build's play.log and hb.log, dvd.log,
+    # vtl_<session>.bin) stays
     dbg = card_ls(wii, f"sd:/wiistation/{DEBUGLOGS}") or {}
     new_dbg = {f"{DEBUGLOGS}/{n}" for n in dbg} - CARD["before"] - CARD["ours"]
     gone_dbg = sorted(set(f"{DEBUGLOGS}/{n}" for n in wii_clean.doomed_debuglogs(dbg)) & new_dbg)
@@ -324,7 +328,8 @@ def main():
         for k in range(1, lines("dump") + 1):
             tag = f"_g{g:02d}" + (f"_d{k:02d}" if k > 1 else "")
             wants += [f"vram{tag}.bin", f"xfb{tag}.bin"]
-    if play:   # each comes back under its own name, as from the root
+    if play:   # each comes back under its own name, as from the root (debuglogs/hb.log: the Wii sends this boot's
+               # hb_<boot>.log, src/wii/play_log.c play_lab_file)
         wants = [f"debuglogs/{w}" if PLAY_DEBUG_FILE.fullmatch(w) else w for w in wants]
     for spec in a.put:   # --put: fixture files (an achievement set the chain's settings name)
         local, _, path = spec.partition("=")

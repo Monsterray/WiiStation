@@ -139,9 +139,7 @@ def run_info(run):
     return info
 
 
-def log_path(run):
-    play = os.path.join(run, 'debuglogs', 'play.log')
-    return play if os.path.isfile(play) else os.path.join(run, 'perf.log')
+log_path = chain_table.results_log   # the play build's play_<boot>.log, else perf.log
 
 
 def run_id(run):

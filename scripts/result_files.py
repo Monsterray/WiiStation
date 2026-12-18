@@ -8,7 +8,9 @@ Tags (a row's second field):
   bench  the frozen bench scripts (bench_achievement_games.py, bench_gameplay.py) back it up, collect it and
          restore it
   clean  wii_clean.py deletes it from the bench Wii's card
-  play   the play build (PERF_PLAY) writes it in debuglogs/ (WS_DEBUG_DIR, src/wii/ws_paths.h), not at the root
+  play   the play build (PERF_PLAY) writes it in debuglogs/ (WS_DEBUG_DIR, src/wii/ws_paths.h), not at the root;
+         hb.log there is hb_<boot>.log, one per boot (DATED_LOG below): a lab run's WANT debuglogs/hb.log gets
+         this boot's (src/wii/play_log.c play_lab_file)
   kept   the play build keeps it across boots, so a run does not empty it
 Numbered series (vtl_01.bin ...) are in SERIES. Standard library only: the bench bundles copy this file.
 
@@ -96,6 +98,23 @@ def series(tag):
 def bench_names(games):
     """What a frozen bench script backs up, collects and restores for a chain of GAMES games."""
     return names("bench") + [f"{p}_{i:02d}.bin" for p, _, _ in series("bench") for i in range(1, games + 1)]
+
+
+# The play build's text logs: one per boot and kind, named by the boot (src/wii/play_log.c): play_20261217-101500.log,
+# its next parts play_20261217-101500_2.log ...; with no clock on the Wii play_boot000001.log. hb_<same>.log alike.
+DATED_LOG = re.compile(r"(play|hb)_(\d{8}-\d{6}|boot\d+)(?:_(\d+))?\.log")   # fullmatch
+
+
+def dated_logs(names, kind):
+    """The play build's KIND ('play' or 'hb') logs among NAMES (file names), by boot, oldest first:
+    [(stamp, [part names in order])]. Dated boots come before clockless ones (play_boot<N>), as on the Wii."""
+    boots = {}
+    for n in names:
+        m = DATED_LOG.fullmatch(n)
+        if m and m.group(1) == kind:
+            boots.setdefault(m.group(2), []).append((int(m.group(3) or 1), n))
+    key = lambda s: (1, int(s[4:])) if s.startswith("boot") else (0, s)
+    return [(s, [n for _, n in sorted(boots[s])]) for s in sorted(boots, key=key)]
 
 
 PLAY_DEBUG_FILE =re.compile("(?:%s)" % "|".join([re.escape(n) for n in names("play")] + PLAY_PATTERNS))   # fullmatch

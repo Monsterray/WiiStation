@@ -466,20 +466,24 @@ has atrace.log && [ -s "$OUT/atrace.log" ] && echo "atrace: $(wc -l < "$OUT/atra
 has xfb.bin && [ -s "$OUT/xfb.bin" ] && echo "xfb: $(wc -c < "$OUT/xfb.bin") bytes"
 has pcring.log && [ -s "$OUT/pcring.log" ] && echo "pcring: $(head -1 "$OUT/pcring.log")"
 # the play build's folder (src/wii/play_log.c): .runs/NAME/debuglogs/, read with scripts/play_logs.py
+# (one play_<boot>.log and hb_<boot>.log per boot, an older build's play.log/hb.log, the sessions' vtl_<date>-<time>.bin)
 mkdir -p "$OUT/debuglogs"
-if ! "$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/debuglogs/play.log "$OUT/debuglogs/play.log" >/dev/null 2>&1; then
+rm -rf "$OUT/debuglogs.all"
+"$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/debuglogs "$OUT/debuglogs.all" >/dev/null 2>&1
+for f in "$OUT/debuglogs.all"/*; do
+	n=$(basename "$f" | tr 'A-Z' 'a-z')   # a short 8.3 entry reads upper case (PLAY.LOG)
+	case "$n" in play*.log|hb*.log|vtl_[0-9]*-*.bin) mv "$f" "$OUT/debuglogs/$n" ;; esac
+done
+rm -rf "$OUT/debuglogs.all"   # the run files the collect step already took (dumps, numbered vtl_NN.bin)
+if ! ls "$OUT"/debuglogs/play*.log >/dev/null 2>&1; then
 	rm -rf "$OUT/debuglogs"   # not a play build
 else
-	"$PYTHON" "$SP/sdimage_read.py" "$CARD" wiistation/debuglogs/hb.log "$OUT/debuglogs/hb.log" >/dev/null 2>&1
-	for id in $(sed -n 's/^=== play session \([0-9-]*\) start .*/\1/p' "$OUT/debuglogs/play.log"); do
-		"$PYTHON" "$SP/sdimage_read.py" "$CARD" "wiistation/debuglogs/vtl_$id.bin" "$OUT/debuglogs/vtl_$id.bin" >/dev/null 2>&1
-	done
-	echo "debuglogs: $(ls "$OUT/debuglogs" | wc -l) file(s) (python scripts/play_logs.py $OUT/debuglogs)"
+	echo "debuglogs: $(ls "$OUT/debuglogs" | tr '\n' ' ')(python scripts/play_logs.py $OUT/debuglogs)"
 fi
 # the other dumps of "dump <vblank>" lines, one per game and line (vram_gNN.bin, vram_gNN_dKK.bin,
 # vram_dKK.bin and the xfb files with the same tag): the "vramdump:" lines of perf.log (the play
-# build: debuglogs/play.log) name them
-DUMPS=$(cat "$OUT/perf.log" "$OUT/debuglogs/play.log" 2>/dev/null | grep "^vramdump:")
+# build: debuglogs/play*.log) name them
+DUMPS=$(cat "$OUT/perf.log" "$OUT"/debuglogs/play*.log 2>/dev/null | grep "^vramdump:")
 for v in $(printf '%s\n' "$DUMPS" | grep -o 'file=vram[^ ]*\.bin' | sed 's/^file=//' | sort -u); do
 	for f in "$v" "xfb${v#vram}"; do
 		[ -s "$OUT/$f" ] || sdget "$f" "$OUT/$f" >/dev/null 2>&1

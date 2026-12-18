@@ -444,6 +444,9 @@ void lab_report(void)
 	for (i = 0; i < lab_nwant; i++) {
 		FILE *f;
 		snprintf(full, sizeof full, LAB_ROOT "%s", lab_want[i]);
+#if defined(PERF_PROF) && PERF_PLAY
+		play_lab_file(lab_want[i], full, sizeof full);   /* the play build's hb.log, play.log: this boot's dated file */
+#endif
 		if (stat(full, &st) || !(f = fopen(full, "rb")))
 			continue;
 		snprintf(line, sizeof line, "FILE %ld %s\n", (long)st.st_size, lab_want[i]);

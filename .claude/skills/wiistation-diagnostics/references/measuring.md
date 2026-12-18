@@ -495,7 +495,7 @@ hashes in UploadScreen, OpenGX texel checks). The pattern to grep for is a loop 
   and fetches dvd.log/lab.log/tty.log/perf.log (<512 KB each) into the run folder, so a
   hung run explains itself without the user; if HBC never answers it says the Wii needs a
   power cycle. Results now include tty.log and dvd.log.
-- Heartbeat (debug builds, src/wii/hb_probe.c): sd:/wiistation/hb.log, "ph" lines for every
+- Heartbeat (debug builds, src/wii/hb_probe.c): sd:/wiistation/hb.log (the play build: debuglogs/hb_<boot>.log, one per boot), "ph" lines for every
   phase change (chain start/end, autoboot, load steps, game, dvd steps, message, lab report)
   and an "hb" line every 2 s (VI count, PS1 vblanks, guest PC, IOS call count, slowest call,
   current phase and its age, and every IOS call in flight > 500 ms with device and thread).

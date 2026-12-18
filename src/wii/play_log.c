@@ -28,16 +28,23 @@
  * The play build (scripts/build.sh PROBES=play, WiiSXRX_play.dol).
  * Docs/guide/DEBUG_PLAY.md says the same for players; scripts/play_logs.py reads the folder.
  * Everything goes to sd:/wiistation/debuglogs/, nothing anywhere else:
- *   play.log      per game session: a start line (time, build, game ID, file), the settings
- *                 file read, the settings in force at every start from the menu ("play: go"),
- *                 the perf reports (every 1800 presents and at every return to the menu), a
- *                 crash HBC kept from an earlier run, and an end line. Over 4 MB it becomes
- *                 play_old.log (the older one is deleted).
+ *   play_<stamp>.log  one per boot: the boot line, a crash HBC kept from an earlier run, and per
+ *                 game session a start line (time, build, game ID, file), the settings file
+ *                 read, the settings in force at every start from the menu ("play: go"), the
+ *                 perf reports (every 1800 presents and at every return to the menu), the
+ *                 session events and an end line. Over 8 MB it goes on in play_<stamp>_2.log,
+ *                 _3 ... (TEXT_CAP).
+ *   hb_<stamp>.log the heartbeat of the same boot (hb_probe.c); over 2 MB hb_<stamp>_2.log ...
  *   vtl_<id>.bin  the session's per-vblank timeline (VTL2, scripts/vtl_view.py): 14 bytes a
  *                 vblank, 16 MB (about 5 hours) at most per session. At a session start the
  *                 oldest are deleted while all of them take more than 32 MB.
- *   hb.log        the heartbeat (hb_probe.c), appended at every boot; over 1 MB -> hb_old.log.
- * So the folder never holds much more than 60 MB. */
+ * <stamp> is the boot's date and time, "20261217-101500" (the vtl names' format). With no clock
+ * (a year before 2020) it is "boot000001", one more than the highest play_boot*.log there;
+ * those sort after the dated ones. At boot and at each new part the oldest play_*.log go while
+ * all of them take more than 24 MB, the oldest hb_*.log over 6 MB; the file being written
+ * stays (so one very long boot loses its own first parts). A play.log, play_old.log, hb.log or
+ * hb_old.log of an older play build is left alone. So the folder never holds much more than
+ * 62 MB, plus those old files. */
 #include "perf_prof.h"
 
 #ifdef PERF_PROF
@@ -50,6 +57,7 @@
 #include <unistd.h>
 #include <dirent.h>
 #include <sys/stat.h>
+#include <time.h>
 #include "version.h"
 #include "mem2_manager.h"
 #include "ws_paths.h"   /* WS_DEBUGLOGS, WS_DEBUG_DIR */
@@ -156,7 +164,10 @@ static int q_drain(queue_t *q, const char *path, const char *mode)
 
 #if PERF_PLAY
 #define PLAY_DIR        WS_DEBUGLOGS
-#define TEXT_CAP        (4u << 20)
+#define TEXT_CAP        (8u << 20)    /* one play_<stamp>[_N].log */
+#define TEXT_TOTAL_CAP  (24u << 20)   /* all play_*.log */
+#define HB_CAP          (2u << 20)    /* one hb_<stamp>[_N].log */
+#define HB_TOTAL_CAP    (6u << 20)    /* all hb_*.log */
 #define VTL_SESSION_CAP (16u << 20)
 #define VTL_TOTAL_CAP   (32u << 20)
 #define VTL_Q           (64u << 10)
@@ -166,15 +177,130 @@ static char session[20];       /* "20261019-153000"; empty outside a session */
 static char vtl_path[64];
 static int vtl_fresh;          /* the session's first write truncates (two sessions in one second) */
 static unsigned vtl_bytes;
+static char boot_stamp[20];    /* "20261217-101500", or "boot000001" with no clock */
+static char play_path[64];     /* this boot's files now: play_path changes under drain_mx, */
+static char hb_path[64];       /* hb_path on the heartbeat thread only (play_hb_open) */
+static unsigned play_part = 1, hb_part = 1;
 
-/* Also the heartbeat's, for hb.log (hb_probe.c) */
-void log_rotate(const char *path, const char *old, unsigned cap)
+static const char *base_name(const char *path)
+{
+	const char *s = strrchr(path, '/');
+	return s ? s + 1 : path;
+}
+
+/* A sort key that puts a boot's parts in order: "play_20261217-101500_12.log" ->
+ * "play_20261217-101500|00012", the first part "...|00001". Other names: the name + "|00001". */
+static void sort_key(char *key, unsigned size, const char *name)
+{
+	const char *dot = strrchr(name, '.'), *p;
+	unsigned part = 1, stem = strlen(name);
+
+	if (dot && !strcmp(dot, ".log")) {
+		stem = dot - name;
+		for (p = dot; p > name && p[-1] >= '0' && p[-1] <= '9'; p--)
+			;
+		if (p < dot && p - 1 > name && p[-1] == '_') {
+			part = strtoul(p, NULL, 10);
+			stem = p - 1 - name;
+		}
+	}
+	snprintf(key, size, "%.*s|%05u", (int)stem, name, part);
+}
+
+#define PRUNE_MAX 128
+typedef struct { char name[32], key[40]; unsigned size; } log_ent;
+
+static int by_key(const void *a, const void *b)
+{
+	return strcmp(((const log_ent *)a)->key, ((const log_ent *)b)->key);
+}
+
+/* The oldest files PREFIX<digit or "boot">... go while all of them take more than CAP; KEEP (the
+ * one being written) stays. The names hold the start time (and the part), so their order is
+ * their age. Any thread: the writer's files and the heartbeat's are pruned apart, each with its
+ * own list. */
+static void prune(const char *prefix, unsigned cap, const char *keep)
+{
+	log_ent *e;
+	unsigned total = 0, pl = strlen(prefix);
+	int n = 0, i;
+	char path[64];
+	struct stat st;
+	struct dirent *de;
+	DIR *d;
+
+	if (!(e = (log_ent *)_mem2_malloc(PRUNE_MAX * sizeof *e)))
+		return;
+	if (!(d = opendir(PLAY_DIR))) {
+		_mem2_free(e);
+		return;
+	}
+	while ((de = readdir(d)) && n < PRUNE_MAX) {
+		const char *s = de->d_name;
+		if (strncmp(s, prefix, pl) || strlen(s) >= sizeof e[0].name
+		    || (!(s[pl] >= '0' && s[pl] <= '9') && strncmp(s + pl, "boot", 4)))
+			continue;   /* not ours: play.log, play_old.log, hb_old.log stay */
+		strcpy(e[n].name, s);
+		sort_key(e[n].key, sizeof e[n].key, s);
+		n++;
+	}
+	closedir(d);
+	qsort(e, n, sizeof e[0], by_key);
+	for (i = 0; i < n; i++) {
+		e[i].size = ws_pathf(path, sizeof path, PLAY_DIR "/%s", e[i].name) && !stat(path, &st) ? (unsigned)st.st_size : 0;
+		total += e[i].size;
+	}
+	for (i = 0; i < n && total > cap; i++) {
+		if (keep && !strcmp(e[i].name, keep))
+			continue;
+		if (ws_pathf(path, sizeof path, PLAY_DIR "/%s", e[i].name))
+			remove(path);
+		total -= e[i].size;
+	}
+	_mem2_free(e);
+}
+
+static void log_path(char *out, const char *kind, unsigned part)
+{
+	if (part > 1)
+		ws_pathf(out, sizeof play_path, PLAY_DIR "/%s_%s_%u.log", kind, boot_stamp, part);
+	else
+		ws_pathf(out, sizeof play_path, PLAY_DIR "/%s_%s.log", kind, boot_stamp);
+}
+
+/* On the thread that writes PATH (play: under drain_mx): over CAP the boot's log goes on in its
+ * next part, and the oldest go */
+static void roll(char *path, unsigned *part, const char *kind, unsigned cap, unsigned total)
 {
 	struct stat st;
-	if (!stat(path, &st) && (unsigned)st.st_size > cap) {
-		remove(old);
-		rename(path, old);
-	}
+	char prefix[8];
+
+	if (!path[0] || stat(path, &st) || (unsigned)st.st_size <= cap)
+		return;
+	log_path(path, kind, ++*part);
+	snprintf(prefix, sizeof prefix, "%s_", kind);
+	prune(prefix, total, base_name(path));
+}
+
+/* The heartbeat (hb_probe.c), each time it appends. No drain_mx: the writer holds that through a
+ * whole write, and the heartbeat must go on when the card or the writer is stuck. */
+FILE *play_hb_open(void)
+{
+	roll(hb_path, &hb_part, "hb", HB_CAP, HB_TOTAL_CAP);
+	return hb_path[0] ? fopen(hb_path, "a") : NULL;
+}
+
+/* lab_net.c: a lab run asks for debuglogs/hb.log or debuglogs/play.log, and gets this boot's file */
+int play_lab_file(const char *want, char *out, unsigned size)
+{
+	const char *p = !strcmp(want, "debuglogs/hb.log") ? hb_path : !strcmp(want, "debuglogs/play.log") ? play_path : NULL;
+
+	if (!p || drain_mx == LWP_MUTEX_NULL)
+		return 0;
+	LWP_MutexLock(drain_mx);
+	snprintf(out, size, "%s", p);
+	LWP_MutexUnlock(drain_mx);
+	return 1;
 }
 #endif
 
@@ -190,8 +316,8 @@ static void log_drain(void)
 	t0 = gettime();
 	logw_kick = 0;
 #if PERF_PLAY
-	log_rotate(PLAY_DIR "/play.log", PLAY_DIR "/play_old.log", TEXT_CAP);
-	q_drain(&text_q, PLAY_DIR "/play.log", "a");
+	roll(play_path, &play_part, "play", TEXT_CAP, TEXT_TOTAL_CAP);
+	q_drain(&text_q, play_path, "a");
 	if (vtl_path[0] && q_drain(&vtl_q, vtl_path, vtl_fresh ? "wb" : "ab"))
 		vtl_fresh = 0;
 #else
@@ -394,41 +520,6 @@ void play_vtl_put(const void *rec, unsigned n)
 	q_put(&vtl_q, rec, n);
 }
 
-static int by_name(const void *a, const void *b)
-{
-	return strcmp((const char *)a, (const char *)b);
-}
-
-/* The oldest timelines go while all of them take more than VTL_TOTAL_CAP. The names hold
- * the start time, so their order is their age. */
-static void prune_vtl(void)
-{
-	static char names[128][32];
-	unsigned sizes[128], total = 0;
-	int n = 0, i;
-	char path[64];
-	struct stat st;
-	struct dirent *e;
-	DIR *d = opendir(PLAY_DIR);
-
-	if (!d)
-		return;
-	while ((e = readdir(d)) && n < 128)
-		if (!strncmp(e->d_name, "vtl_", 4) && strlen(e->d_name) < sizeof names[0])
-			strcpy(names[n++], e->d_name);
-	closedir(d);
-	qsort(names, n, sizeof names[0], by_name);
-	for (i = 0; i < n; i++) {
-		sizes[i] = ws_pathf(path, sizeof path, PLAY_DIR "/%s", names[i]) && !stat(path, &st) ? (unsigned)st.st_size : 0;
-		total += sizes[i];
-	}
-	for (i = 0; i < n && total > VTL_TOTAL_CAP; i++) {
-		if (ws_pathf(path, sizeof path, PLAY_DIR "/%s", names[i]))
-			remove(path);
-		total -= sizes[i];
-	}
-}
-
 static void log_line(const char *fmt, const char *a, const char *b)
 {
 	FILE *f = perf_log_open();
@@ -474,7 +565,7 @@ void play_session_begin(const char *game_id, const char *file)
 		else if (*s == ' ')
 			session[k++] = '-';
 	session[k] = 0;
-	prune_vtl();
+	prune("vtl_", VTL_TOTAL_CAP, NULL);   /* the oldest timelines */
 	LWP_MutexLock(drain_mx);
 	ws_pathf(vtl_path, sizeof vtl_path, PLAY_DIR "/vtl_%s.bin", session);   /* "" (no file) if it did not fit */
 	vtl_fresh = 1;
@@ -511,6 +602,28 @@ static void log_kept_crash(void)
 	fprintf(f, "\n");
 	perf_log_close(f);
 }
+
+/* This boot's name: its date and time, or with no clock (year before 2020) "boot<N>", N one more
+ * than the highest play_boot<N>.log there (six digits, so the names sort by N) */
+static void pick_stamp(void)
+{
+	time_t now = time(NULL);
+	struct tm *t = localtime(&now);
+	unsigned n = 0, k;
+	struct dirent *e;
+	DIR *d;
+
+	if (t && t->tm_year + 1900 >= 2020 && strftime(boot_stamp, sizeof boot_stamp, "%Y%m%d-%H%M%S", t))
+		return;
+	if ((d = opendir(PLAY_DIR))) {
+		while ((e = readdir(d)))
+			if (!strncmp(e->d_name, "play_boot", 9) && (k = strtoul(e->d_name + 9, NULL, 10)) > n)
+				n = k;
+		closedir(d);
+	}
+	snprintf(boot_stamp, sizeof boot_stamp, "boot%06u", n + 1);
+}
+
 #endif   /* PERF_PLAY */
 
 /* hb_start(): the queues and the writer, once the card is mounted */
@@ -521,7 +634,14 @@ void log_boot(void)
 #if PERF_PLAY
 	char when[32], line[96];
 	total += VTL_Q;
-	ws_mkdirs(PLAY_DIR "/");   /* and sd:/wiistation, on a card that has none yet */
+	if (!boot_stamp[0]) {   /* before the queues: the heartbeat has its file also without them */
+		ws_mkdirs(PLAY_DIR "/");   /* and sd:/wiistation, on a card that has none yet */
+		pick_stamp();
+		log_path(play_path, "play", 1);
+		log_path(hb_path, "hb", 1);
+		prune("play_", TEXT_TOTAL_CAP, base_name(play_path));   /* the threads are not running yet */
+		prune("hb_", HB_TOTAL_CAP, base_name(hb_path));
+	}
 #endif
 	if (bufs || !(bufs = (char *)_mem2_malloc(total)))
 		return;   /* no memory: every log is written where it is made, as before */
