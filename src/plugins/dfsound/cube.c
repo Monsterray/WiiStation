@@ -257,7 +257,6 @@ static int cube_feed(void *data, int bytes)
     const unsigned char *src = (const unsigned char *)data;
 #if PERF_PROF_GATE
     unsigned long long stall_t0 = 0;
-#else
 #endif
 
     if (voice == NULL) return 0;   /* the audioEnabled gate lives in DF_SPUasync */

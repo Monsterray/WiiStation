@@ -1328,7 +1328,14 @@ static int chainLoad(FILE *f)
 	/* The log belongs to this chain from here. A debug build starts it with its header again
 	 * (perf_prof.c): the start-up's settings read already wrote it, so nothing later would, and
 	 * lab runs had no "# version" line (2026-12-13, Docs/testing/PROBE_COST.md). */
-	if (chainN && !PERF_PLAY) { FILE *p = fopen(WS_ROOT "perf.log", "w"); if (p) fclose(p); perf_log_restart(); }
+	if (chainN && !PERF_PLAY) {
+#ifdef PERF_PROF
+		perf_log_restart();   /* log_restart (play_log.c): the writer truncates perf.log at its next write */
+#else
+		FILE *p = fopen(WS_ROOT "perf.log", "w");   /* release: no writer, no header; empty it here */
+		if (p) fclose(p);
+#endif
+	}
 	return chainN;
 }
 
@@ -1524,6 +1531,7 @@ void lab_menu_exit(const char *report)
 	}
 	hb_phase("lab menu report", report);
 	autoinput_reset(NULL);
+	log_sync();   /* perf.log and the rest from the log writer's queue (play_log.c): on the card before lab_report sends them */
 	lab_report();
 	if (hasLoadedISO)   /* a walk that loaded a game: close it (its files, the card's saves) before the unmount */
 		SysClose();
