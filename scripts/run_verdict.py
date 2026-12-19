@@ -299,6 +299,35 @@ def picture_reasons(d):
     return out
 
 
+def intro_checks(d):
+    """The `# verdict: bios_intro [bios_intro.py options]` lines of the chain (make_bios_intro_chain.py writes one)."""
+    try:
+        text = open(os.path.join(d, 'chain.txt'), encoding='utf-8', errors='replace').read()
+    except OSError:
+        return []
+    return [m.split() for m in re.findall(r'^#\s*verdict:\s*bios_intro\b(.*)$', text, re.M)]
+
+
+def intro_reasons(d, base):
+    """Run bios_intro.py --check as the chain asked (with --ref BASE under --base): its CHECK lines are the reasons;
+    the whole table is in RUN/bios_intro.txt."""
+    out = []
+    for opts in intro_checks(d):
+        p = subprocess.run([sys.executable, os.path.join(HERE, 'bios_intro.py'), d, '--check'] + opts
+                           + (['--ref', base] if base else []), capture_output=True, text=True, errors='replace')
+        try:
+            with open(os.path.join(d, 'bios_intro.txt'), 'w', encoding='utf-8') as f:
+                f.write(p.stdout + p.stderr)
+        except OSError:
+            pass
+        if p.returncode == 0:
+            continue
+        lines = [l.strip() for l in (p.stdout + p.stderr).splitlines() if l.strip()]
+        bad = [l[len('CHECK '):] for l in lines if l.startswith('CHECK ')] or lines[-1:]
+        out += ['intro: ' + l + ' (bios_intro.txt)' for l in bad]
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(add_help=False)
     ap.add_argument('run')
@@ -318,10 +347,11 @@ def main():
             reasons = [r for r in reasons if not r.startswith('no perf block for game %d ' % n)]
         reasons += expectations(d)
         reasons += picture_reasons(d)
+        reasons += intro_reasons(d, a.base)
         needs = [p for s in a.needs for p in s.split(',') if p] + chain_needs(d)
         missing += probe_reasons(d, needs)
         cp = chain_parts(d)
-        judged = bool(needs or chain_checks(d) or (cp and cp[0]) or (cp is None))   # a single run keeps OK as before
+        judged = bool(needs or chain_checks(d) or intro_checks(d) or (cp and cp[0]) or (cp is None))   # a single run keeps OK as before
     rows = game_rows(d) if a.menu_rc is None else []
     menu = menu_report(d) if a.menu_rc is None else None
     if menu:   # a lab menu walk (wii_run.py --menu): no game, no perf.log; WiiStation's own report

@@ -417,6 +417,16 @@ int CdromReadId(void) {
 		char id[CD_ID_MAX];
 		if (find_boot_file(mdir, time, &boot) < 0)
 			return -1;		// no SYSTEM.CNF and PSX.EXE, no BOOT line, or the main executable is not there
+#ifdef PERF_PROF
+		{	/* perf.log "boot:": the first sectors of SYSTEM.CNF and the main executable, numbered as
+			 * ISOreadTrack numbers them (cds_NN.bin), so the real BIOS's intro can be timed up to the
+			 * first read of the game's own code (scripts/bios_intro.py). A root entry: no read here. */
+			extern void perf_boot_files(int cnf, int exe);
+			u8 ct[4];
+			perf_boot_files(GetCdromFile(mdir, ct, "SYSTEM.CNF;1") == 0 ? MSF2SECT(ct[0], ct[1], btoi(ct[2])) : -1,
+				MSF2SECT(time[0], time[1], btoi(time[2])));
+		}
+#endif
 		cd_game_id(gamePath, &boot, id);
 		memset(CdromId, 0, sizeof CdromId);		/* ids are at most 9 characters: nothing past the NUL is copied */
 		memcpy(CdromId, id, strnlen(id, sizeof CdromId - 1));

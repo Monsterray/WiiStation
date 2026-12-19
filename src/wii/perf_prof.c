@@ -1403,12 +1403,46 @@ int perf_feed_stall(unsigned long long *t0)
 }
 #endif
 
+/* "boot:" (perf.log, at every report): where the boot files start (CdromReadId, misc.c, at the game's load)
+ * and the vblank of the guest's first read of each. With the real BIOS (BootThruBios) the intro is
+ * vblanks 1..cnf_vbl: the shell's logos, then the kernel reads SYSTEM.CNF and the executable; exe_end_vbl
+ * is the last read of the executable's run of sectors from its first one (in order; a repeat counts),
+ * the hand-off to the game's own code. The loader's own reads come at vblank 0 (vtl_n restarts at a
+ * game's end) and are not counted. scripts/bios_intro.py reads it. */
+static int boot_cnf = -1, boot_exe = -1, boot_exe_next;
+static unsigned boot_cnf_vbl, boot_exe_vbl, boot_exe_end_vbl, boot_exe_n;
+void perf_boot_files(int cnf, int exe)
+{
+	boot_cnf = cnf; boot_exe = exe;
+	boot_cnf_vbl = boot_exe_vbl = boot_exe_end_vbl = boot_exe_n = 0;
+}
+static void boot_sector(int sector)
+{
+	if (!vtl_n)
+		return;
+	if (sector == boot_cnf && !boot_cnf_vbl)
+		boot_cnf_vbl = vtl_n;
+	if (sector == boot_exe && !boot_exe_vbl) {
+		boot_exe_vbl = boot_exe_end_vbl = vtl_n;
+		boot_exe_next = sector + 1;
+		boot_exe_n = 1;
+	} else if (boot_exe_vbl && boot_exe_next > 0) {
+		if (sector == boot_exe_next || sector == boot_exe_next - 1) {
+			boot_exe_end_vbl = vtl_n;
+			if (sector == boot_exe_next) { boot_exe_next++; boot_exe_n++; }
+		} else
+			boot_exe_next = -1;   /* the run ended: the executable is in */
+	}
+}
+
 void perf_cd_sector(int sector, u32 hash)
 {
 #if PERF_PROF_VSIG
 	if (!cds)   /* here, not with vsig: the first game reads its first sectors before its first vblank record */
 		cds = (cds_t *)_mem2_malloc(CDS_MAX * sizeof(cds_t));
 #endif
+	if (boot_exe >= 0)
+		boot_sector(sector);
 	if (cds && cds_n < CDS_MAX) {
 		cds[cds_n].sector = (u32)sector;
 		cds[cds_n].hash = hash;
@@ -1841,6 +1875,7 @@ void perf_mem_closed(void)
 	/* the per-vblank signature's host-side counters start again with the next game */
 	vsig_cd = vsig_cdn = 0;
 	cds_n = 0;
+	boot_exe = -1;   /* an EXE next has no boot files: no "boot:" line of this game's */
 	vsig_jit0 = lightrec_jit_blocks;
 	vsig_cleans0 = lightrec_code_cleans;
 }
@@ -2280,6 +2315,9 @@ void perf_report(void)
 					(unsigned long)g_perf.hack_dc2_x, (unsigned long)g_perf.hack_dc2_y);
 			fprintf(f, "\n");
 		}
+		if (boot_exe >= 0)   /* the boot files' first reads (boot_sector above; scripts/bios_intro.py) */
+			fprintf(f, "boot: cnf=%d exe=%d cnf_vbl=%u exe_vbl=%u exe_end_vbl=%u exe_sectors=%u\n", boot_cnf, boot_exe,
+				boot_cnf_vbl, boot_exe_vbl, boot_exe_end_vbl, boot_exe_n);
 		{
 			extern u32 lightrec_inv_clamped, lightrec_inv_clamp_addr, lightrec_inv_clamp_len;   /* deps/lightrec */
 			extern u32 lightrec_inv_all_n, lightrec_inv_all_kb;

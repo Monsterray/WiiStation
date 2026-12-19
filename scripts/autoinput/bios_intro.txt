@@ -1,0 +1,5 @@
+# The real BIOS's intro (make_bios_intro_chain.py): TV pictures at fixed points of it, compared with a reference run by scripts/bios_intro.py. No input.
+xfb 150
+xfb 300
+xfb 420
+xfb 540
