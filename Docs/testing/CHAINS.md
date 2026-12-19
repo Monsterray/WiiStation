@@ -233,7 +233,7 @@ last column holds the result; keep the chain so that result can be reproduced.
 | `hprof_m2` | 17 | library20 with `hprofevent 3` (MEM2-served loads, PMC1 sel 10 THRESHOLD 40) on the bench Wii, hprof build: the hot MEM2 data of every game (try/hw-measure, 2026-12-14); read with `hprof_view.py` | scripts/pmc_report.py |
 | `io_ab` | 4 | Storage and state check (libogc3 move, 2026-10-11): the same game from SD and from the SMB | Docs/history/LIBOGC3_PLAN.md |
 | `lc_miss_profile` | 15 | Where Broadway misses the data cache: five games, each with an hprof cycle, L1D-miss and L2D-miss profile (`hprofevent`); hprof build, bench Wii only (Dolphin counts neither miss event) | Docs/reference/LOCKED_CACHE.md, measuring.md |
-| `limiter_debt_ab` | 2 | The frame limiter's debt bound: 12.5 ms (0) against 125 ms (1), same boot. Spyro's attract | SETTINGS.md |
+| `limiter_debt_ab` | 2 | The frame limiter's debt bound: 12.5 ms (0) against 125 ms (3; it was 1 before 1 became Auto), same boot. Spyro's attract | SETTINGS.md |
 | `missing_track` | 2 | A cue whose FILE is missing must fail the load with a message naming the file; the next game, a good one, must still load and run. | scripts/run_verdict.py |
 | `mono_ab` | 4 | Mono output (`SoundOutput=1`) against stereo, DSP and CPU driver, one boot: the pace must not move (speed 1.00x, no extra silences). Hardware (real time, rate control on). | Docs/reference/SOUND_SYSTEM.md 4.3 |
 | `newgames_boot` | 12 | boot test of the games added 2026-10-21: 40 s each, no input (formats: cue, multi-track cue, ccd+sub) | Docs/testing/TEST_REGIMEN.md |

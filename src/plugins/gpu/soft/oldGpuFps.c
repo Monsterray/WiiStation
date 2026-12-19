@@ -162,8 +162,9 @@ extern int newDwFrameRateTicks;
 /* NB: the tick is 10 us (timeGetTime() = microseconds / 10, TIMEBASE 100000), not 100 us as
  * written above and below. The bound was 1250 ticks = 12.5 ms, not the 125 ms the reasoning
  * above wants, so every stall over 12.5 ms was dropped (perf.log limit: debt_drops). The
- * LimiterDebt setting picks: 0 = 12.5 ms, 1 = 125 ms (the default 814e989a..try/audio-latency), 2 = 40 ms,
- * 3 = follow SoundLatency (the default): Low 12.5, Normal 40, High 125 ms. Paying back more than
+ * LimiterDebt setting picks: 0 = 12.5 ms, 1 = follow SoundLatency (the default): Low 12.5, Normal 40,
+ * High 125 ms, 2 = 40 ms, 3 = 125 ms (value 1 was 125 ms and the default 814e989a..try/audio-latency;
+ * wiiSXconfig.h says why it became Auto). Paying back more than
  * about half the sound queue only overfills it after a stall (devwii, chains audio_latency_hw /
  * _debt0 / _debt40: Normal queue peaks 161-211 ms at 125 ms debt, 86-129 at 40, 80-98 at 12.5,
  * speed 0.98-0.99x in all three). */

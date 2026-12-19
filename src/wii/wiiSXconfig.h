@@ -198,10 +198,13 @@ extern char limiterDebt;         /* how much lateness the frame limiter pays bac
 enum limiterDebt
 {
 	LIMITER_DEBT_SHORT=0,    /* 12.5 ms: a longer stall is dropped (the value since 2026-09-20) */
-	LIMITER_DEBT_LONG,       /* 125 ms: the old sound queue depth (before try/audio-latency) */
-	LIMITER_DEBT_MID,        /* 40 ms: about half of the 75 ms queue (settings.ini value 2, after the two older values) */
-	LIMITER_DEBT_AUTO        /* the default: follows SoundLatency, Low 12.5 / Normal 40 / High 125 ms (chains audio_latency_debt*) */
+	LIMITER_DEBT_AUTO,       /* the default: follows SoundLatency, Low 12.5 / Normal 40 / High 125 ms (chains audio_latency_debt*) */
+	LIMITER_DEBT_MID,        /* 40 ms: about half of the 75 ms queue */
+	LIMITER_DEBT_LONG        /* 125 ms: the old sound queue depth (before try/audio-latency) */
 };
+/* Value 1 was LONG, the old default, so every settings.ini saved before has "LimiterDebt = 1"
+ * (Save Settings writes every key; the key is in no menu, so nobody chose 1). Making 1 AUTO moves
+ * those files to the new default with no settings version; 0 keeps its meaning. */
 extern char gpuTiming;           /* how long the core keeps the GPU busy (psxdma.c, GL_GPUdmaChain) */
 enum gpuTiming
 {
