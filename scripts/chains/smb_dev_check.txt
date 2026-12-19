@@ -1,0 +1,17 @@
+CHAIN
+# One devwii boot that measures the share three ways (2026-12-18): mount rounds + raw reads twice (SmbBench=3, as
+# smb_net_ref.txt, against $GAME_LIBRARY/refs/smb_mount|smb_latency/devwii.json), then Game of Life (XA speech) from the
+# share and from the card (as smb_gol.txt). Debug DOL (PERF_PROF). wii_run.py NAME CHAIN --wii devwii. About 7 minutes.
+#record
+60 SmbBench=3
+smb:/Modding Systems/PSX/ROMs/Game of Life, The
+Game of Life, The (USA).cue
+60 SmbBench=3
+smb:/Modding Systems/PSX/ROMs/Game of Life, The
+Game of Life, The (USA).cue
+2400 BiosDevice=1 BootThruBios=1
+smb:/Modding Systems/PSX/ROMs/Game of Life, The
+Game of Life, The (USA).cue
+2400 BiosDevice=1 BootThruBios=1
+sd:/wiistation/isos/Game of Life, The
+Game of Life, The (USA).cue

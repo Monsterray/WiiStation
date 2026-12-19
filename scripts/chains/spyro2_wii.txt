@@ -1,0 +1,9 @@
+CHAIN
+# Spyro 2: the recording through New Game and the intro, then its idle demos (one Wii, one game).
+#record
+6000 sd:/wiistation/spyro_the_dragon_2_ripto_s_rage_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
+sd:/wiistation/isos/Spyro the Dragon 2 - Ripto's Rage
+Spyro the Dragon 2 - Ripto's Rage [NTSC-U] [SCUS-94425].ccd
+10800 sd:/wiistation/spyro_idle.txt PadAutoAssign=1 ControllerType=0
+sd:/wiistation/isos/Spyro the Dragon 2 - Ripto's Rage
+Spyro the Dragon 2 - Ripto's Rage [NTSC-U] [SCUS-94425].ccd

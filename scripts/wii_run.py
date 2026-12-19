@@ -42,7 +42,9 @@ from wii_targets import LRWII, PY, queue  # noqa: E402
 from run_verdict import write_verdict  # noqa: E402  (the one writer of VERDICT lines, verdict.txt and verdict.json)
 
 # queue name -> (address for wii_lab.py, or None for the queue default; WiiStation's connect-back port)
-WIIS = {"devwii": (None, 4300), "lrwii": (LRWII, 4301)}
+# "dev" is the queue's group (devwii + lrwii): the job goes to whichever is free, and wii_lab.py takes the Wii the
+# queue gave it ($WII_BENCH_IP) and that Wii's port. Only for runs whose games are on both cards.
+WIIS = {"devwii": (None, 4300), "lrwii": (LRWII, 4301), "dev": (None, None)}
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 LOST = ("did not come back", "needs a power cycle", "is not in HBC", "not back after the job")
@@ -60,7 +62,8 @@ def main():
     for opt in ("--dol", "--set", "--smb-from", "--timeout", "--max-wants"):
         ap.add_argument(opt, dest=opt[2:].replace("-", "_"))
     ap.add_argument("--put", action="append", default=[])
-    ap.add_argument("--wii", choices=sorted(WIIS), default="devwii", help="the bench Wii (default devwii)")
+    ap.add_argument("--wii", choices=sorted(WIIS), default="devwii",
+                    help="the bench Wii (default devwii); dev = whichever of devwii and lrwii is free")
     ap.add_argument("--base", help="an earlier run to compare with (run_verdict.py --base)")
     ap.add_argument("--queue-wait", type=int, default=3600,
                     help="seconds to wait for the job to START (other jobs may hold the Wii); then it is cancelled")

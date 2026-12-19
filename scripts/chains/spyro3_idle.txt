@@ -1,0 +1,6 @@
+CHAIN
+# Spyro 3 left alone: title, then the attract demos. 3 minutes.
+#record
+10800 sd:/wiistation/spyro_idle.txt PadAutoAssign=1 ControllerType=0
+sd:/wiistation/isos/Spyro the Dragon 3 - Year of the Dragon (USA) (Rev 1)
+Spyro - Year of the Dragon (USA) (Rev 1).cue

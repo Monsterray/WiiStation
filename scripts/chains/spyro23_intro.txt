@@ -1,0 +1,10 @@
+CHAIN
+# Spyro 2 and 3: Monty's recordings through New Game; Spyro 2's intro movie plays untouched ~1142-4854.
+# 2026-12-18: he hears sound errors in the Spyro 2 new-game intro.
+#record
+6000 sd:/wiistation/spyro_the_dragon_2_ripto_s_rage_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
+sd:/wiistation/isos/Spyro the Dragon 2 - Ripto's Rage
+Spyro the Dragon 2 - Ripto's Rage [NTSC-U] [SCUS-94425].ccd
+5000 sd:/wiistation/spyro_the_dragon_3_year_of_the_dragon_usa_rev_1_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
+sd:/wiistation/isos/Spyro the Dragon 3 - Year of the Dragon (USA) (Rev 1)
+Spyro - Year of the Dragon (USA) (Rev 1).cue

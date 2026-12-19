@@ -1,0 +1,9 @@
+CHAIN
+# Spyro 2 new-game intro: CD read-ahead on vs off (20afe962 hands sectors out in place). Rate control off for an exact audio compare.
+#record
+5200 sd:/wiistation/spyro_the_dragon_2_ripto_s_rage_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1 SoundRateControl=0 SoundTempo=0 CdPrefetch=1
+sd:/wiistation/isos/Spyro the Dragon 2 - Ripto's Rage
+Spyro the Dragon 2 - Ripto's Rage [NTSC-U] [SCUS-94425].ccd
+5200 sd:/wiistation/spyro_the_dragon_2_ripto_s_rage_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1 SoundRateControl=0 SoundTempo=0 CdPrefetch=0
+sd:/wiistation/isos/Spyro the Dragon 2 - Ripto's Rage
+Spyro the Dragon 2 - Ripto's Rage [NTSC-U] [SCUS-94425].ccd
