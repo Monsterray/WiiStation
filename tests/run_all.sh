@@ -2,6 +2,7 @@
 # Every host test of the repository, all at once (no Wii, no Dolphin):
 #   - the C/C++ host tests and the Python ports they name (tests/menu_engine/run.sh, which `wsx.sh build` runs too);
 #   - the achievements tests under ASan/UBSan (scripts/test-achievements.sh; in WSL on Windows);
+#   - scripts/settings_check.py (the settings table against SETTINGS.md and example_settings.ini);
 #   - every Python unittest module (tests/*_test.py, tests/test_*.py), one process each.
 # Then one line per suite, the skipped parts with their reasons, and the total.
 #
@@ -42,6 +43,7 @@ ach() {
 	echo "SKIP achievements (ASan/UBSan): no Linux or WSL C compiler"
 }
 job achievements ach
+job settings_check "$py" "$root/scripts/settings_check.py"   # the settings table against SETTINGS.md and example_settings.ini
 
 # run.sh already runs these as scripts (disc_serial_py under both text encodings)
 in_c_host=" disc_serial_py_test disc_serial_test release_skeleton_test "
@@ -65,6 +67,7 @@ for s in "${suites[@]}"; do
 		      n=${what% tests}; case $n in *[!0-9]*|'') ;; *) tests=$((tests + n)) ;; esac ;;
 		c_host) what=$(grep '^host tests: ' "$out/$s.log" | sed 's/^host tests: //; s/ passed.*//') ;;
 		achievements) what=$(grep -E '^achievements: |^SKIP' "$out/$s.log" | tail -1 | sed 's/^achievements: //') ;;
+		settings_check) what=$(grep '^settings: ' "$out/$s.log" | sed 's/^settings: //') ;;
 	esac
 	if [ "$st" = 0 ]; then
 		pass=$((pass + 1)); line="ok  "
