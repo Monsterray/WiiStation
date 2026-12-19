@@ -615,7 +615,14 @@ static int card_buf_io(int is_write, int port, void *buf, u32 size)
 	}
 	if (is_write) {
 		memcpy(mcdptr + offset, buf, size);
-		SaveMcdByNum(port);
+		/* port is 0/1, the card number 1/2. SaveMcdByNum(port) wrote card 0 (no such card:
+		 * a synchronous, failing save on the emulator thread, ~100 ms on the bench Wii, the
+		 * gap at Spyro 2/3's New Game) for port 0, and card 1 for port 1 (card 2's write lost). */
+		SaveMcdByNum(port + 1);
+		if (port == 0)
+			mcd1Written = 1;
+		else
+			mcd2Written = 1;
 		//if (port == 0)
 		//	SaveMcd(Config.Mcd1, Mcd1Data, offset, size);
 		//else

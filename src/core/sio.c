@@ -519,8 +519,8 @@ void mcd_async_flush(void) {}
 
 // add xjsxjs197 start
 int SaveMcdByNum(int mcd) {
-    if (!saveFile_dir)
-	    return -1;
+    if (!saveFile_dir || (mcd != 1 && mcd != 2))
+	    return -1;   /* card 1 or 2 only: anything else used to save "card 0" from no data, synchronously */
 #ifdef GEKKO
     if ((mcd == 1 || mcd == 2) && saveFile_writeFile == fileBrowser_libfat_writeFile && mcdw_start()) {
 	    mcdw_want[mcd - 1] = 1;
