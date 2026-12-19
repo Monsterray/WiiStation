@@ -67,8 +67,8 @@ static int slot_take(const char *op, s32 fd, s32 cmd)
 	u32 level;
 	int i;
 
-	if (hb_thread != LWP_THREAD_NULL && LWP_GetSelf() == hb_thread)
-		return -1;   /* the log's own writes */
+	if ((hb_thread != LWP_THREAD_NULL && LWP_GetSelf() == hb_thread) || log_writer_is_self())
+		return -1;   /* the logs' own writes */
 	_CPU_ISR_Disable(level);
 	ios_calls++;
 	for (i = 0; i < HB_SLOTS; i++)
@@ -207,18 +207,26 @@ static void flush(FILE *f)
  * the heartbeat of a hang must survive the next boot. */
 #define HB_LOG WS_DEBUG_DIR "hb.log"
 
+/* The lines go to the log writer's queue (play_log.c), which writes the card at its own pace;
+ * this thread only formats them. Without the queue (no memory) it writes the file itself. */
 static void *hb_main(void *arg)
 {
+	static char buf[4096];
 	(void)arg;
 	for (;;) {
-		FILE *f = fopen(HB_LOG, "a");
+		FILE *f = fmemopen(buf, sizeof buf, "w");
+		long n = 0;
 		if (f) {
 			flush(f);
+			fflush(f);
+			n = ftell(f);
 			fclose(f);
 		}
-#if PERF_PLAY
-		play_drain();   /* the queued play.log lines and vtl records: the card is written here */
-#endif
+		if (n > 0 && !log_hb_put(buf, n < (long)sizeof buf ? (unsigned)n : sizeof buf)
+		    && (f = fopen(HB_LOG, "a"))) {
+			fwrite(buf, 1, n < (long)sizeof buf ? (unsigned)n : sizeof buf, f);
+			fclose(f);
+		}
 		usleep(HB_PERIOD_MS * 1000);
 	}
 	return NULL;
@@ -232,8 +240,8 @@ void hb_start(void)
 		return;
 	boot_t = gettime();
 	phase_t0 = boot_t;
+	log_boot();   /* the log writer (play_log.c); in the play build also the folder and the boot line */
 #if PERF_PLAY
-	play_boot();
 	f = fopen(HB_LOG, "a");   /* every boot appended; play_log.c caps it */
 #else
 	f = fopen(HB_LOG, "w");   /* a new log each boot */

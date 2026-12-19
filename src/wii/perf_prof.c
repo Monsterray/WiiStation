@@ -463,7 +463,8 @@ unsigned long g_netwait_old_wakes, g_netwait_new_wakes;
  * markers of games before it that never started -- a disc that could not be read.) */
 static void perf_log_header(void)
 {
-	FILE *f = fopen(WS_DEBUG_DIR "perf.log", "w");
+	int queued = log_restart();   /* the log writer starts the file anew (play_log.c) */
+	FILE *f = queued ? perf_log_open() : fopen(WS_DEBUG_DIR "perf.log", "w");
 	if (f) {
 		char when[32];
 		perf_datetime(when, sizeof when);
@@ -474,7 +475,10 @@ static void perf_log_header(void)
 			WIISTATION_VERSION, PERF_PROF_TRACE, PERF_PROF_GPU, PERF_PROF_CPU, PERF_PROF_VSIG,
 			PERF_PROF_VSIG_EVERY, PERF_PROF_GPUSPLIT, PERF_PROF_GTE, PERF_PROF_SPU, PERF_PROF_PMC, PERF_PROF_HPROF,
 			PERF_PROF_TEXCHECK, PERF_PROF_ACHIEVEMENTS, PERF_PLAY, PERF_PROF_GATE, PERF_PROF_COV, PERF_PROF_GPUTIL);
-		fclose(f);
+		if (queued)
+			perf_log_close(f);
+		else
+			fclose(f);
 	}
 }
 
@@ -500,8 +504,11 @@ void perf_log_restart(void)
 static void vtl_restart(void);
 static void dryev_reset(void);
 
+static unsigned perf_games;   /* +1 at every perf_reset: which game's ring perf_audio_flush wrote */
 void perf_reset(void)
 {
+	log_sync();   /* the writer reads g_perf (perf_files_flush): done before it is cleared */
+	perf_games++;
 	/* vramio.log: a line where each game of a chain starts (kind FF) */
 	perf_vram_event(0xFF, 0, 0, 1024, 512, 0, 0);
 	perf_log_begin();
@@ -546,7 +553,13 @@ static void perf_xfb_write(const char *path)
 	extern u32 *xfb[3];
 	extern unsigned g_xfb_w, g_xfb_h;
 	unsigned hdr[2] = { g_xfb_w, g_xfb_h };
-	FILE *f = fopen(path, "wb");
+	FILE *f;
+	if (xfb[2]) {   /* the picture now, the card later (the log writer, play_log.c) */
+		DCInvalidateRange(MEM_K1_TO_K0(xfb[2]), g_xfb_w * g_xfb_h * 2);
+		if (log_file_put(path, hdr, sizeof hdr, MEM_K1_TO_K0(xfb[2]), g_xfb_w * g_xfb_h * 2))
+			return;
+	}
+	f = fopen(path, "wb");
 	if (f) {
 		fwrite(hdr, 4, 2, f);
 		if (xfb[2]) {   /* FB_FRONT in src/plugins/gpu/soft/drawGX.c */
@@ -568,7 +581,12 @@ static void perf_vram_dump(const char *tag)
 	char path[48];
 	FILE *f;
 	screenshot_sync_vram();
-	f = ws_pathf(path, sizeof path, WS_DEBUG_DIR "vram%s.bin", tag) ? fopen(path, "wb") : NULL;
+	if (!ws_pathf(path, sizeof path, WS_DEBUG_DIR "vram%s.bin", tag))
+		f = NULL;
+	else if (psxVuw && log_file_put(path, psxVuw, 1024u * 512u * 2u, NULL, 0))
+		f = NULL, n = 1024u * 512u * 2u;   /* copied: the log writer writes it (play_log.c) */
+	else
+		f = fopen(path, "wb");
 	if (f) {
 		if (psxVuw) n = fwrite(psxVuw, 1, 1024u * 512u * 2u, f);
 		fclose(f);
@@ -625,15 +643,23 @@ extern unsigned autoinput_atrace_vbl;         /* PadWiiSX.c: 'atrace <vblank>' l
  * risks a broken FAT chain when Dolphin is killed mid-write. */
 static void perf_audio_flush(void)
 {
-	unsigned k;
-	FILE *f = fopen(WS_DEBUG_DIR "atrace.log", "w");
-	if (!f) return;
+	static unsigned done_game = ~0u, done_n;
+	unsigned k, n = g_perf.aev_n;   /* the ring only grows: [0, n) stays put while it is written */
+	FILE *f;
+	if (done_game == perf_games && done_n == n)
+		return;   /* nothing new (a full ring stops filling): the file already holds it */
+	if (!(f = fopen(WS_DEBUG_DIR "atrace.log", "w"))) return;
+	done_game = perf_games;
+	done_n = n;
 	fprintf(f, "--- audio trace events=%lu flushed_at_present=%lu vblank=%lu ---\n",
-		(unsigned long)g_perf.aev_n, (unsigned long)g_perf.present_frames, (unsigned long)g_perf.vblanks);
-	for (k = 0; k < g_perf.aev_n; k++)
+		(unsigned long)n, (unsigned long)g_perf.present_frames, (unsigned long)g_perf.vblanks);
+	for (k = 0; k < n; k++) {
+		if ((k & 127) == 127)
+			log_pause();
 		fprintf(f, "ae: %c w=%lu c=%lu a=%ld b=%ld f=%u\n", g_perf.aev[k].kind,
 			(unsigned long)g_perf.aev[k].wall_us, (unsigned long)g_perf.aev[k].cycle,
 			(long)g_perf.aev[k].a, (long)g_perf.aev[k].b, g_perf.aev[k].c);
+	}
 	fclose(f);
 	g_perf.aev_printed = 1;
 }
@@ -1048,6 +1074,8 @@ static void perf_vram_flush(void)
 	fprintf(f, "# counts all sizes: c0=%u a0=%u 80=%u c1=%u, lines dropped=%u\n",
 		vio_count[0], vio_count[1], vio_count[2], vio_count[3], vio_dropped);
 	for (k = 0; k < vio_n; k++) {
+		if ((k & 127) == 127)
+			log_pause();
 		if (vio[k].n > 1)
 			fprintf(f, "%lu-%lu x%lu ", (unsigned long)vio[k].vbl, (unsigned long)vio[k].last, (unsigned long)vio[k].n);
 		else
@@ -1070,7 +1098,9 @@ static void perf_pad_flush(void)
 	f = fopen(WS_DEBUG_DIR "padtrace.csv", "w");
 	if (!f) return;
 	fprintf(f, "vbl,pad,type,drv_btns,drv_lx,drv_ly,drv_rx,drv_ry,out_btns,out_lx,out_ly,out_rx,out_ry\n");
-	for (k = 0; k < g_perf.pev_n; k++)
+	for (k = 0; k < g_perf.pev_n; k++) {
+		if ((k & 127) == 127)
+			log_pause();
 		fprintf(f, "%lu,%u,%c,%04x,%u,%u,%u,%u,%04x,%u,%u,%u,%u\n",
 			(unsigned long)g_perf.pev[k].vbl, g_perf.pev[k].pad,
 			g_perf.pev[k].type ? g_perf.pev[k].type : '-',
@@ -1078,8 +1108,23 @@ static void perf_pad_flush(void)
 			g_perf.pev[k].drv_rx, g_perf.pev[k].drv_ry,
 			g_perf.pev[k].out_btns, g_perf.pev[k].out_lx, g_perf.pev[k].out_ly,
 			g_perf.pev[k].out_rx, g_perf.pev[k].out_ry);
+	}
 	fclose(f);
 }
+
+#if !PERF_PLAY
+/* The files perf_report rewrites whole, on the log writer's thread (play_log.c; before the
+ * writer runs, on the caller's). The rings only grow while a game runs, and perf_reset waits
+ * for this (log_sync) before it clears them. */
+void perf_files_flush(void)
+{
+	if (g_perf.aev_n)
+		perf_audio_flush();
+	perf_pad_flush();
+	perf_vram_flush();
+	perf_tty_flush();
+}
+#endif
 
 void perf_pad_event(unsigned pad, unsigned type, unsigned drv_btns, unsigned drv_l,
                     unsigned drv_r, unsigned out_btns, unsigned out_l, unsigned out_r)
@@ -1978,9 +2023,7 @@ void perf_fatal_log(unsigned code, const char *reason)
 			(unsigned)psxRegs.pc, (unsigned)psxRegs.cycle, (unsigned)frame_counter, reason);
 		perf_log_close(f);
 	}
-#if PERF_PLAY
-	play_drain();   /* the run stops here: the reason has to reach the card now */
-#endif
+	log_sync();   /* the run stops here: the reason has to reach the card now */
 }
 
 void perf_vblank_tick(void)
@@ -2010,6 +2053,7 @@ void perf_vblank_tick(void)
 	}
 	if (autoinput_crash_vbl && frame_counter >= autoinput_crash_vbl) {
 		perf_report();
+		log_sync();
 		*(volatile unsigned *)0xFFFFFFF4 = 0x0badc0de;
 	}
 	/* "hangtest <vblank>": spin here for good, interrupts on, to prove the hang watchdog
@@ -2018,6 +2062,7 @@ void perf_vblank_tick(void)
 		extern unsigned autoinput_hang_vbl;
 		if (autoinput_hang_vbl && frame_counter >= autoinput_hang_vbl) {
 			perf_report();
+			log_sync();
 			for (;;)
 				__asm__ volatile ("nop");
 		}
@@ -3130,14 +3175,12 @@ void perf_report(void)
 		fprintf(f, "menusmall: drawn=%lu refused=%lu\n", (unsigned long)g_perf.menu_small, (unsigned long)g_perf.menu_small_no);
 		fprintf(f, "menuinit: ctor_us=%llu\n", menu_init_us);
 		perf_ramwatch_report(f);
+		log_stats(f);
 		perf_log_close(f);
 	}
-#if !PERF_PLAY   /* whole files rewritten at every report: a card write on the emulator thread */
-	if (g_perf.aev_n)
-		perf_audio_flush();
-	perf_pad_flush();
-	perf_vram_flush();
-	perf_tty_flush();
+#if !PERF_PLAY
+	log_files_dirty();   /* the files rewritten whole: by the log writer, off this thread */
+	log_kick();          /* the report reaches the card at once: a run the PC kills keeps it */
 #endif
 
 #ifdef SHOW_DEBUG

@@ -1440,6 +1440,7 @@ static void gameEndReport(int n)
 	perf_stack_log("game end");
 	perf_vtl_flush(n);   /* the per-vblank timeline: vtl_NN.bin */
 	perf_report();
+	log_sync();          /* the log writer's queue (play_log.c): the game's logs are on the card now */
 }
 
 /* The end of the run, after its last game: back to the Homebrew Channel (a lab run sends its results first)

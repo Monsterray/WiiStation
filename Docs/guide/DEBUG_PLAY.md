@@ -56,12 +56,14 @@ So the folder stays near 60 MB at most. Settings that hold text (folders, share 
 logins) are never written.
 
 **No stalls.** The emulator thread never writes the card. Log lines and timeline records go
-into two RAM queues (64 KB each, in MEM2); the heartbeat thread appends them to the files every
-2 s (a few KB), and the queues are emptied at the safe points (a game closing, a fatal stop). If
-the card cannot keep up, what does not fit is dropped and counted on the session's end line
-(`text_drops=`, `vtl_drops=`); the game never waits for it. The one contact left: while the
-heartbeat thread appends, a CD read from an image on the same card waits for the card (a few
-milliseconds), as the debug build's hb.log has always done.
+into RAM queues (in MEM2, the heartbeat's lines too); the log writer thread (priority 65, just
+above the emulator) appends them to the files every 10 s (a few KB) in 4 KB pieces, and the
+queues are emptied at the safe points (a game closing, a fatal stop). If the card cannot keep
+up, what does not fit is dropped and counted on the session's end line (`text_drops=`,
+`vtl_drops=`) and on the `logw:` line of each report; the game never waits for it. The one
+contact left: while the writer appends a piece, a CD read from an image on the same card waits
+for that piece. Up to 6.0.0 the heartbeat thread wrote everything every 2 s, and on a slow card
+those CD reads took 150-270 ms, heard as silences (2026-12-17).
 
 **What it does not record:** the primitive trace, the per-transfer VRAM log, the per-vblank RAM
 hash (vsig), the audio and pad timelines, the VRAM dump at vblank 6000. Those belong to the

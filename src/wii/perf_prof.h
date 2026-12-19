@@ -27,30 +27,49 @@ extern "C" {
 /* "YYYY-MM-DD HH:MM:SS" wall clock, in every build (perf_prof.c) */
 void perf_datetime(char *buf, int size);
 
-/* The play build (scripts/build.sh PROBES=play, WiiSXRX_play.dol; Docs/guide/DEBUG_PLAY.md): a debug
- * build for long sessions on a real console. No on-screen debug text, and no SD write from
- * the emulator thread: perf.log lines go to a RAM queue that the heartbeat thread appends to
- * sd:/wiistation/debuglogs/play.log (src/wii/play_log.c). Every other build writes perf.log
- * directly, as before. The other debug files go to WS_DEBUG_DIR (ws_paths.h): debuglogs/ in
- * the play build, the root of sd:/wiistation/ in every other. */
+/* The debug builds' log writer (src/wii/play_log.c): no log write from the emulator thread.
+ * perf.log lines go to a RAM queue that the writer thread appends to perf.log (the play build:
+ * sd:/wiistation/debuglogs/play.log); the heartbeat's lines, the files perf_report rewrites
+ * whole and the VRAM/XFB dumps go the same way. Release builds write perf.log directly, as
+ * before. The play build (scripts/build.sh PROBES=play, WiiSXRX_play.dol; Docs/guide/DEBUG_PLAY.md)
+ * is a debug build for long sessions on a real console, with no on-screen debug text. The
+ * other debug files go to WS_DEBUG_DIR (ws_paths.h): debuglogs/ in the play build, the root
+ * of sd:/wiistation/ in every other. */
 #ifndef PERF_PLAY
 #define PERF_PLAY 0
 #endif
 #include "ws_paths.h"   /* WS_DEBUG_DIR */
-#if PERF_PLAY
+#ifdef PERF_PROF
 #include <stdio.h>
-FILE *perf_log_open(void);        /* a memory stream; NULL while another is open */
-void perf_log_close(FILE *f);     /* queues what was written for play.log */
+FILE *perf_log_open(void);        /* a memory stream; NULL while two are open */
+void perf_log_close(FILE *f);     /* queues what was written for perf.log (play.log) */
+void log_boot(void);              /* hb_start(): the queues and the writer thread */
+void log_sync(void);              /* write everything queued now, on this thread (safe points) */
+void log_kick(void);              /* the writer writes what is queued within 250 ms */
+int log_restart(void);            /* perf.log starts anew; 0 = no queue yet */
+int log_hb_put(const char *s, unsigned n);    /* hb.log text (hb_probe.c); 0 = no queue */
+int log_file_put(const char *path, const void *a, unsigned na, const void *b, unsigned nb);   /* a whole file, copied; 0 = not taken */
+void log_pause(void);             /* on the writer thread: sleep 1 ms (long formatting loops) */
+int log_writer_is_self(void);
+void log_stats(FILE *f);          /* perf.log "logw:" */
+#if !PERF_PLAY
+void log_files_dirty(void);       /* perf_report: the writer calls perf_files_flush() */
+void perf_files_flush(void);      /* atrace.log, padtrace.csv, vramio.log, tty.log, rewritten whole */
+#endif
+#endif
+#if PERF_PLAY
 void play_vtl_put(const void *rec, unsigned n);   /* one vblank for the session's vtl file */
-void play_drain(void);            /* write what is queued (heartbeat thread, safe points) */
-void play_boot(void);             /* hb_start(): the folder, the boot line, a kept crash report */
 void play_session_begin(const char *game_id, const char *file);   /* loadISO() */
-void play_session_end(const char *why);   /* SysClose(), the chain's end */
+void play_session_end(const char *why);   /* SysClose(), the chain's end: also log_sync() */
+#else
+#ifdef PERF_PROF
+#define play_session_end(why) log_sync()
 #else
 #define perf_log_open() fopen(WS_DEBUG_DIR "perf.log", "a")
 #define perf_log_close(f) fclose(f)
-#define play_session_begin(id, file) ((void)0)
 #define play_session_end(why) ((void)0)
+#endif
+#define play_session_begin(id, file) ((void)0)
 #endif
 
 /* Size of the per-event histogram below. Must be >= PSXINT_COUNT (r3000a.h);
@@ -1062,6 +1081,7 @@ static inline unsigned long long perf_now_ticks(void) { return 0; }
 static inline void perf_reset(void) {}
 static inline void perf_log_begin(void) {}
 static inline void perf_log_restart(void) {}
+static inline void log_sync(void) {}
 static inline void perf_report(void) {}
 static inline void perf_present_tick(unsigned long long present_us) { (void)present_us; }
 static inline void perf_vblank_tick(void) {}
