@@ -6,5 +6,5 @@ CHAIN
 # the reference's median. Debug DOL (PERF_PROF); wii_run.py NAME CHAIN --wii devwii|lrwii (the Wii's own share).
 #expect ^smbmnt: rounds=5 errors=0
 60 SmbBench=2
-smb:/Modding Systems/PSX/ROMs/Game of Life, The
+smb:/Modding Systems/PSX/ROMs/Game of Life, The (USA)
 Game of Life, The (USA).cue

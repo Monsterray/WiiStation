@@ -4,13 +4,13 @@ CHAIN
 # share and from the card (as smb_gol.txt). Debug DOL (PERF_PROF). wii_run.py NAME CHAIN --wii devwii. About 7 minutes.
 #record
 60 SmbBench=3
-smb:/Modding Systems/PSX/ROMs/Game of Life, The
+smb:/Modding Systems/PSX/ROMs/Game of Life, The (USA)
 Game of Life, The (USA).cue
 60 SmbBench=3
-smb:/Modding Systems/PSX/ROMs/Game of Life, The
+smb:/Modding Systems/PSX/ROMs/Game of Life, The (USA)
 Game of Life, The (USA).cue
 2400 BiosDevice=1 BootThruBios=1
-smb:/Modding Systems/PSX/ROMs/Game of Life, The
+smb:/Modding Systems/PSX/ROMs/Game of Life, The (USA)
 Game of Life, The (USA).cue
 2400 BiosDevice=1 BootThruBios=1
 sd:/wiistation/isos/Game of Life, The

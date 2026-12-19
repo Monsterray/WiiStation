@@ -7,10 +7,10 @@ CHAIN
 # verdict: audio off
 # Debug DOL (PERF_PROF). A Wii: wii_run.py NAME scripts/chains/smb_stream.txt --wii lrwii (its own share login).
 60 BiosDevice=1 BootThruBios=1 SmbBench=1
-smb:/Modding Systems/PSX/ROMs/Game of Life, The
+smb:/Modding Systems/PSX/ROMs/Game of Life, The (USA)
 Game of Life, The (USA).cue
 2400 BiosDevice=1 BootThruBios=1
-smb:/Modding Systems/PSX/ROMs/Game of Life, The
+smb:/Modding Systems/PSX/ROMs/Game of Life, The (USA)
 Game of Life, The (USA).cue
 2400 BiosDevice=1 BootThruBios=1
 sd:/wiistation/isos/Game of Life, The

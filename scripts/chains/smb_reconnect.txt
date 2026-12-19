@@ -11,10 +11,10 @@ CHAIN
 #expect ^smb: .* reconnects=1 .*last_error="[^"]+"
 #expect !^smb: .* reconnects=([2-9]|[1-9][0-9])
 1500 sd:/wiistation/smbdrop780.txt BiosDevice=1 BootThruBios=1
-smb:/Modding Systems/PSX/ROMs/Game of Life, The
+smb:/Modding Systems/PSX/ROMs/Game of Life, The (USA)
 Game of Life, The (USA).cue
 #expect ^smb: .* reconnects=0
 #expect !^smbdrop:
 1500 BiosDevice=1 BootThruBios=1
-smb:/Modding Systems/PSX/ROMs/Game of Life, The
+smb:/Modding Systems/PSX/ROMs/Game of Life, The (USA)
 Game of Life, The (USA).cue

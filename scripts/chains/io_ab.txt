@@ -5,7 +5,7 @@ CHAIN
 sd:/wiistation/isos/Ape Escape
 Ape Escape [U] [SCUS-94423].cue
 1200
-smb:/Modding Systems/PSX/ROMs/Ape Escape
+smb:/Modding Systems/PSX/ROMs/Ape Escape (USA)
 .cue
 1200
 usb:/wiistation/isos/Gex 3 - Deep Cover Gecko

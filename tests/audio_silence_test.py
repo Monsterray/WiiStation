@@ -14,7 +14,7 @@ import audio_silence  # noqa: E402
 CHAIN = """CHAIN
 # a test chain
 2400 BiosDevice=1
-smb:/Modding Systems/PSX/ROMs/Game of Life, The
+smb:/Modding Systems/PSX/ROMs/Game of Life, The (USA)
 Game of Life, The (USA).cue
 2400 BiosDevice=1
 sd:/wiistation/isos/Game of Life, The

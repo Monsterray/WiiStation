@@ -4,11 +4,11 @@ CHAIN
 # Compare with the SD run of spyro2_wii.txt on the same Wii. Debug DOL (PERF_PROF). wii_run.py NAME CHAIN --wii devwii
 #record
 60 BiosDevice=1 BootThruBios=1 SmbBench=1
-smb:/Modding Systems/PSX/ROMs/Game of Life, The
+smb:/Modding Systems/PSX/ROMs/Game of Life, The (USA)
 Game of Life, The (USA).cue
 6000 sd:/wiistation/spyro_the_dragon_2_ripto_s_rage_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
-smb:/Modding Systems/PSX/ROMs/Spyro the Dragon 2 - Ripto's Rage
-Spyro the Dragon 2 - Ripto's Rage [NTSC-U] [SCUS-94425].ccd
+smb:/Modding Systems/PSX/ROMs/Spyro the Dragon 2 - Ripto's Rage (USA)
+Spyro the Dragon 2 - Ripto's Rage (USA).ccd
 10800 sd:/wiistation/spyro_idle.txt PadAutoAssign=1 ControllerType=0
-smb:/Modding Systems/PSX/ROMs/Spyro the Dragon 2 - Ripto's Rage
-Spyro the Dragon 2 - Ripto's Rage [NTSC-U] [SCUS-94425].ccd
+smb:/Modding Systems/PSX/ROMs/Spyro the Dragon 2 - Ripto's Rage (USA)
+Spyro the Dragon 2 - Ripto's Rage (USA).ccd

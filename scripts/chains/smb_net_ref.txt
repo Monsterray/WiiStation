@@ -5,17 +5,17 @@ CHAIN
 # which write $GAME_LIBRARY/refs/smb_mount/WII.json and smb_latency/WII.json with where they came from. Debug DOL (PERF_PROF);
 # wii_run.py NAME CHAIN --wii devwii|lrwii (the Wii's own share). About 6 minutes.
 60 SmbBench=3
-smb:/Modding Systems/PSX/ROMs/Game of Life, The
+smb:/Modding Systems/PSX/ROMs/Game of Life, The (USA)
 Game of Life, The (USA).cue
 60 SmbBench=3
-smb:/Modding Systems/PSX/ROMs/Game of Life, The
+smb:/Modding Systems/PSX/ROMs/Game of Life, The (USA)
 Game of Life, The (USA).cue
 60 SmbBench=3
-smb:/Modding Systems/PSX/ROMs/Game of Life, The
+smb:/Modding Systems/PSX/ROMs/Game of Life, The (USA)
 Game of Life, The (USA).cue
 60 SmbBench=3
-smb:/Modding Systems/PSX/ROMs/Game of Life, The
+smb:/Modding Systems/PSX/ROMs/Game of Life, The (USA)
 Game of Life, The (USA).cue
 60 SmbBench=3
-smb:/Modding Systems/PSX/ROMs/Game of Life, The
+smb:/Modding Systems/PSX/ROMs/Game of Life, The (USA)
 Game of Life, The (USA).cue

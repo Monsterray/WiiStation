@@ -8,7 +8,7 @@ CHAIN
 # Debug DOL (PERF_PROF). Dolphin: wsx.sh chain NAME smb_bytes.txt --env SMB_FROM=shared, real time (--fast trips the boot guard). A Wii: wii_run.py (its own share).
 #expect ^smbbench: round=2 depth=4 .* fail=0 kibs=
 1500 BiosDevice=1 BootThruBios=1 SmbBench=1
-smb:/Modding Systems/PSX/ROMs/Game of Life, The
+smb:/Modding Systems/PSX/ROMs/Game of Life, The (USA)
 Game of Life, The (USA).cue
 1500 BiosDevice=1 BootThruBios=1
 sd:/wiistation/isos/Game of Life, The
