@@ -58,7 +58,7 @@ Priority: LWP number, tuxedo number in brackets (the number perf.log prints).
 |---|---|---|---|---|---|---|---|
 | Boot guard | `src/wii/boot_guard.c:41` | 127 (0) | 8 KiB static | `main()`'s first line to the first menu (`boot_guard_done`, GamecubeMain.cpp:1697), then ends | every 250 ms: has one start-up stage lasted over 90 s? then crash report 0x85 and back to HBC | nothing | no: start-up only |
 | HBC agent watchdog | `deps/hbc_agent/sdk/hbc_agent/agent.c:1158` | 127 (0) | 4 KiB, top of the MEM2 arena | whole run | every 250 ms; once a second the safety checks (reload-stub checksum, `mallinfo`), the hang check (`hbc_agent_alive`) | malloc lock (`mallinfo`) | preempts 4 times a second for microseconds; on a hang it records and leaves for HBC |
-| Heartbeat and play-log drain (debug builds only, `PERF_PROF`) | `src/wii/hb_probe.c:248` | 110 (17) | 16 KiB heap | whole run | every 2 s: appends `hb.log`; the play build also writes the queued `play.log` lines and vtl records (`play_drain`, `play_log.c:103`) | `sd:` FAT lock, `drain_mx` | yes: card writes above everything but the watchdog. It gives the CPU back while IOS writes, but any emulator file access on `sd:` waits for the whole append; its CPU part also runs above SDL audio |
+| Heartbeat (debug builds only, `PERF_PROF`) | `src/wii/hb_probe.c:253` | 110 (17) | 16 KiB heap | whole run | every 2 s: appends `hb.log` itself (a few hundred bytes), so a hang loses at most 2 s of it and a thread that spins at 65 or more cannot stop it. It writes no other log: those go to the log writer (below) | `sd:` FAT lock | yes, briefly: one small append above everything but the watchdog. It gives the CPU back while IOS writes, but an emulator file access on `sd:` waits for that append |
 | HBC overlay keeper | `deps/hbc_agent/sdk/hbc_agent/overlay.c:385` | 90 (37) | 4 KiB static | only while an overlay setting needs it (rumble off, IR sensitivity, sensor bar position) | every 8 ms: applies those settings to each remote | wiiuse (interrupts off briefly) | 125 short wake-ups a second above the emulator while it lives |
 | SDL audio (CPU sound driver, the default `SoundDriver`) | SDL 1.2 ogc port, `OGC_AudioStart` (`li r8,80` before `LWP_CreateThread` in the ELF); opened once in `src/plugins/dfsound/sdl.c:218` | 80 (47) | 8 KiB, inside SDL's device struct | from the first game on (the device stays open: sdl.c:196) | resumed by the AESND voice callback for each 4608-byte half (1152 stereo frames, 24 ms at 48 kHz): runs `SOUND_FillAudio` under SDL's audio mutex, converts, hands the buffer to AESND | SDL audio mutex (the emulator takes it only in `sdl_init`/`sdl_finish`) | it is the consumer: it cannot stall the emulator; it is delayed only by 90, 110, 127 and interrupts |
 | WPAD config save | libogc `wiiuse/wpad.c:1326` | 80 (47) | 8 KiB (default) | whole run, from `WPAD_Init` | waits on a semaphore; when pairing changes, writes SYSCONF (`CONF_SaveChanges`, NAND) | NAND (ISFS) | rare; the NAND wait does not hold the emulator |
@@ -67,7 +67,8 @@ Priority: LWP number, tuxedo number in brackets (the number perf.log prints).
 | CD read-ahead (raw images) | `src/core/cdriso.c:903` (`PF_PRIO`, why at :385-421) | 66 (61) | 16 KiB MEM2 | one per game with `CdPrefetch` on and the image on `sd:` or `usb:` (never `smb:`, `dvd:`) | kicked by the emulator's reads (`pf_sem`); `read()`s whole chunks into the ring | FAT lock of the image's partition | preempts to issue a read, then waits in IOS; the emulator waits only on a miss. While a chunk is read, an emulator write to the same partition (a card save) waits |
 | Unlock-picture writer | `src/features/achievements/ach_shot.c:256` | 66 (61) | 16 KiB static | from the first unlock, forever | waits on a semaphore; mkdir, temp file, rename (deflate runs on the emulator in per-vblank slices) | `sd:` FAT lock | card waits only; holds the FAT lock for the file's write |
 | Players (Mii faces) reader | `src/features/players/players.c:203` | 65 (62) | 32 KiB heap | from the Players or Achievements page; joined before every game (`players_idle`, GamecubeMain.cpp:2468) | reads the Mii database (NAND), builds coins and head models (CPU), polls every 5 ms for the menu to take each head | NAND, MEM2 heap | menu only: CPU-heavy above the menu thread, gone before a game runs |
-| Memory-card writer (branch `try/audio-underruns` a01830cd, merged into `try/audio-latency`, `try/card-stall`, `try/log-writer`, `try/jit-burst`; not on develop) | `src/core/sio.c` `mcdw_start` (`MCDW_PRIO 65`) | 65 (62) | 32 KiB heap | from the first HLE card write, forever | waits on `mcdw_sem`; writes the marked card with `SaveMcdNow` (through `fileBrowser_libfat_writeFile`) | FAT lock of the card's partition; the removal-thread pause (below) | moves the 70-130 ms write off the emulator; the emulator still waits in `mcd_async_flush` (a `usleep(1000)` poll) at `SaveMcd`, `LoadMcd`, game end |
+| Log writer `logw` (debug builds only, `PERF_PROF`) | `src/wii/play_log.c:529` (`LOGW_PRIO 65`) | 65 (62) | 32 KiB heap | from `hb_start` (`log_boot`), forever | every 250 ms it checks; it writes when a perf report or a dump waits (`log_kick`), a queue is half full, or every 10 s (`LOGW_PERIOD_MS`). Queues in MEM2: perf.log text (128 KiB; the play build 64 KiB for play.log plus 64 KiB for the vtl records), two scratch streams for open reports, up to 4 whole-file jobs (VRAM/XFB dumps). It writes in 4 KiB pieces (dumps 16 KiB) with a 1 ms sleep between pieces. `log_sync()` writes everything on the caller's thread at the safe points: a game's end (`gameEndReport`), `perf_reset`, a fatal stop, the crash and hang tests, a chain's end, a menu walk's end (`lab_menu_exit`), `SysClose` and power off | `sd:` FAT lock, `drain_mx` | no: the emulator only copies into a queue (`q_put`, interrupts off for the copy); a full queue drops and counts (perf.log `logw:`). An emulator read on `sd:` waits at most one piece |
+| Memory-card writer | `src/core/sio.c` `mcdw_start` (`MCDW_PRIO 65`) | 65 (62) | 32 KiB heap | from the first HLE card write, forever | waits on `mcdw_sem`; writes the marked card with `SaveMcdNow` (through `fileBrowser_libfat_writeFile`) | FAT lock of the card's partition; the removal-thread pause (below) | moves the 70-130 ms write off the emulator; the emulator still waits in `mcd_async_flush` (a `usleep(1000)` poll) at `SaveMcd`, `LoadMcd`, game end |
 | **Emulator / menu** | `main()`, GamecubeMain.cpp:1542 | 64 (63) | 128 KiB | whole run | see above | everything | none |
 | RetroAchievements HTTPS | `src/wii/ra_transport.c:512` | 48 (79) | 128 KiB static | from the first request (login at boot), forever | waits on a condition; one curl HTTPS request (TLS) at a time | network, heap | no; it starves while the limiter spins, so requests wait |
 | CD decode-ahead (PBP, CBN, CHD) | `src/core/cdriso.c:903` (`DA_PRIO`) | 48 (79) | 64 KiB MEM2 | one per game with a compressed image | decodes the next blocks into the ring with its own FILE, z_stream, chd_file | FAT lock of the image's partition | no: runs only in time the emulator leaves; when it does not run, the emulator decodes the block itself |
@@ -103,7 +104,7 @@ The production Wii, 2026-12-17 (debug play build, games from `usb:` and Spyro fr
 | Entry | LWP | Thread |
 |---|---|---|
 | @0 | 127 | HBC agent watchdog (the boot guard has ended) |
-| @17 | 110 | heartbeat and play-log drain |
+| @17 | 110 | heartbeat (that build also drained the play logs on it; since try/log-writer the log writer at 65 does) |
 | @47 | 80 | WPAD config save. No second @47 appears, so the SDL audio thread did not run: that Wii plays with the DSP sound driver (inferred, see Open items) |
 | @57 | 70 | USB HID pad reader |
 | @60 | 67 | SMB pump (a share is set on that Wii) |
@@ -125,11 +126,11 @@ From the top. Each band has a rule.
 1. **127, watchdogs only:** boot guard, HBC agent watchdog. They must run when everything else is
    stuck; each wake-up costs microseconds; they never touch the card in normal running.
 2. **81-126, must preempt the sound consumer:** overlay keeper (90), heartbeat (110). Work per
-   wake-up in microseconds. The heartbeat's card write does not fit this rule (see Risks).
+   wake-up in microseconds. The heartbeat's small hb.log append does not fit this rule (see Risks).
 3. **80, the sound consumer:** SDL audio, and WPAD's config save (libogc's choice). Nothing that
    produces sound may sit below anything that can block it for long.
 4. **65-79, must run while the limiter spins:** HID (70), SMB pump (67), CD read-ahead (66), unlock
-   writer (66), card writer (65, branch), players reader (65, menu only). These mostly wait on a
+   writer (66), card writer (65), log writer (65, debug builds), players reader (65, menu only). These mostly wait on a
    device or the network: they preempt the emulator just long enough to start a request, then
    block in IOS and give the CPU back. Their CPU work must be small.
 5. **64, the emulator and the menu.** Nothing else goes here: with no time slicing, an equal
@@ -144,9 +145,9 @@ From the top. Each band has a rule.
 ## Shared resources
 
 - **The FAT lock of each partition** (`sd:`, `usb:`; libfat over libdvm). Every file access takes
-  it, from any thread: the emulator (CD reads on a miss, card saves, save states, debug logs), the
-  CD read-ahead and decode-ahead, the heartbeat and play-log drain, the unlock writer, the card writer
-  (branch), the cover worker, the HBC agent. It inherits priority, but inheritance cannot speed up a
+  it, from any thread: the emulator (CD reads on a miss, card loads and saves, save states, perf.log in release builds), the
+  CD read-ahead and decode-ahead, the heartbeat, the log writer, the unlock writer, the card writer,
+  the cover worker, the HBC agent. It inherits priority, but inheritance cannot speed up a
   holder that waits on the card: an emulator access to a partition waits for whatever operation
   holds its lock. A writer moved off the emulator thread only removes the stall if the emulator
   does not need that partition while it writes (a game on `sd:` with logs and cards on `sd:` does).
@@ -170,7 +171,7 @@ From the top. Each band has a rule.
    emulator, so it can start its request while the limiter spins. Real CPU work (decode, compress,
    compile, TLS, image decode): band 6 or 7, and the feature must still work if the thread never
    runs (the decode-ahead and the JIT queue fall back to the emulator).
-2. **Background writers** (log writes on `try/log-writer`, card writes on `try/card-stall`): 65, below
+2. **Background writers** (the log writer `logw`, the memory-card writer): 65, below
    the CD read-ahead (66) and the SDL audio thread (80), above the emulator. Rules:
    - the emulator only queues: it never waits for the writer in a game (`q_put` in `play_log.c`
      drops when full; the card writer's marks coalesce);
@@ -198,9 +199,11 @@ From the top. Each band has a rule.
 
 ## Risks seen while mapping
 
-- **The heartbeat thread writes the card at 110** in debug and play builds: above the emulator and
-  SDL audio, every 2 s, on `sd:`. A game on `sd:` (Spyro on the production Wii) or a card save waits
-  for each append; the play build also drains its two 64 KiB log queues there.
+- **The heartbeat thread still appends hb.log at 110** in debug and play builds: above the emulator
+  and SDL audio, every 2 s, on `sd:`. A game on `sd:` (Spyro on the production Wii) or a card save
+  waits for that small append. It is kept there on purpose: hb.log must reach the card during a hang.
+  Until try/log-writer the play build also drained play.log and the vtl records there (CD reads of
+  150-270 ms right after each tick, 2026-12-17); the log writer at 65 does that now.
 - **The production Wii's limiter never slept:** `limitwait: sleeps=0` across the whole log while
   `inside: limit=203874` waits averaged 9.8 ms. With a spinning limiter, everything in bands 6 and 7
   runs only when the emulator blocks; the JIT queue then waits behind any ready thread at 21-63

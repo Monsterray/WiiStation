@@ -102,7 +102,8 @@ WiiStation's own code does not. No other format leaves the console; an HDMI mod 
 same stereo stream (section 8.0).
 
 Pacing of the whole core: src/plugins/gpu/soft/oldGpuFps.c FrameCap, due-time schedule with up
-to 125 ms of debt (LimiterDebt = 1, the default; 0 = 12.5 ms), a stall repaid by running
+a bounded debt (LimiterDebt = 1 = Auto, the default: it follows SoundLatency, Low 12.5 ms,
+Normal 40 ms, High 125 ms; 0 = 12.5 ms, 2 = 40 ms, 3 = 125 ms), a stall repaid by running
 unthrottled, period from psxGetFps() in 1/256 tick.
 ```
 
@@ -158,7 +159,8 @@ The rows are in `OPTIONS[]` and the defaults in `loadSettings()`, both in
 | `SoundReverb` | 0/1 | 1 | Advanced Sound, "Reverb" | the SPU's stereo reverb bus on/off (`spu_config.iUseReverb`); added 2026-09-21 as the A/B tool for section 8's surround plan |
 | `SoundMixerPrecision` | 0 Legacy, 1 Hi-Fi | 1 | Advanced Sound, "Mixer Precision" | round instead of truncate at each `>>14` in the mixer (section 12) |
 | `SoundXaResampler` | 0 Legacy, 1 Hi-Fi | 1 | Advanced Sound, "XA Resampler" | 37800 Hz XA through the PS1's 29-tap filter; 18900 Hz streams always take the legacy step (section 12) |
-| `LimiterDebt` | 0 = 12.5 ms, 1 = 125 ms | 1 | none | how much lateness the frame limiter pays back (section 5) |
+| `SoundLatency` | 0 Low (~50 ms), 1 Normal (~75 ms), 2 High (~125 ms) | 2 | Advanced, SPU tab, "Sound Latency" | the output queue's target depth (`aiclock.h` `ai_queue_ms`; DSP 2, 3 or 5 buffers); read when a game starts |
+| `LimiterDebt` | 0 = 12.5 ms, 1 = Auto, 2 = 40 ms, 3 = 125 ms | 1 | none | how much lateness the frame limiter pays back (section 5); Auto follows `SoundLatency` (Low 12.5, Normal 40, High 125 ms). Up to 6.0.0, 1 was 125 ms (the default then), so a saved settings.ini now reads Auto |
 
 The Sync row writes both keys (Off = both 0). Both mechanisms can coexist in the file
 without harm; the menu makes them exclusive. Not settings but state that matters:
@@ -176,9 +178,10 @@ without harm; the menu makes them exclusive. Not settings but state that matters
   cov builds wait instead and leave the rate control out (c3448b9f).
 - `sdl_busy()` = queued frames (`sdl_queued_frames`: the ring plus what is left of the block the
   callback took last, from the time base, `aiclock.h`) > `SDL_TARGET_FRAMES`, from
-  `BUSY_TARGET_SAMPLES` (7200 shorts, ~75 ms; 12000 and ~125 ms until 2026-12-14): the
+  `BUSY_TARGET_SAMPLES` (7200 shorts, ~75 ms, the Normal depth) scaled by `SoundLatency`
+  (`ai_queue_ms`: 50, 75 or 125 ms; the default High is the ~125 ms of before 2026-12-14): the
   steady-state latency knob, deliberately separate from capacity.
-- Rate control target `SDL_TARGET_FRAMES` = 3600; until first reached, the callback plays
+- Rate control target `SDL_TARGET_FRAMES` (3600 at Normal, 6000 at High); until first reached, the callback plays
   silence (`rate_prefill` counts it). Each callback: occupancy -> `ratectl_update` (dt in
   44.1 kHz frames = `len * SINC >> 16`) -> `resample_set_ppm`.
 - History: two bugs in the pre-ce10881 ring. (a) The writer pre-incremented and stored, so the
@@ -241,7 +244,7 @@ two), none by more. Same 48000 Hz, no drift over the run: no half speed.
 |---|---|---|---|
 | Tempo pull-back (`SoundTempo`) | `DF_SPUasync`: `cycles_played -= 367*768` when `!busy()` | mixer runs at wall rate; SPU state ahead of emulated time; XA drains | 61 one-sector gaps in 110 s at 0.56x (debug); release ~real time: 2 gaps in 110 s; release with it OFF and nothing else: 19 starvation gaps (before rate control existed) |
 | Rate control (`SoundRateControl`) | ratectl.c via sdl.c / cube.c / resample.c | mixer on emulated time; playback +-0.5% from occupancy | release CPU 14 zero-runs / 209 ms in 160 s, DSP 4 / 203 ms, all at boot/title/level load; debug at 0.51x: controller pinned at -0.5%, queue empty, XA gaps 0, `out dry` ~1.17 M frames |
-| Limiter debt | `FrameCap` (`src/plugins/gpu/soft/oldGpuFps.c`), `LimiterDebt` | core runs unthrottled after a stall until caught up, bound 125 ms (`LimiterDebt` = 1, the default since 814e989a; the bound was 12.5 ms by a unit slip, still `LimiterDebt` = 0) | removes the permanent lag every SD stall used to leave; PEOPS' 59.84 Hz pacing (-0.26% built-in drift) replaced by `psxGetFps()`. 814e989a, Spyro's world-entry stall: speed 1.000 vs 0.995, sound queue average 7033 vs 4411 samples, rate saturation 0 vs 240 updates (125 ms vs 12.5 ms) |
+| Limiter debt | `FrameCap` (`src/plugins/gpu/soft/oldGpuFps.c`), `LimiterDebt` | core runs unthrottled after a stall until caught up, bound 125 ms from 814e989a (the bound was 12.5 ms by a unit slip, still `LimiterDebt` = 0); since try/audio-latency the default is Auto (`LimiterDebt` = 1), which follows `SoundLatency`: 125 ms at the default High, 40 ms at Normal, 12.5 ms at Low. More than about half the queue only overfills it after a stall (Normal queue peaks 161-211 ms at 125 ms of debt, 86-129 at 40) | removes the permanent lag every SD stall used to leave; PEOPS' 59.84 Hz pacing (-0.26% built-in drift) replaced by `psxGetFps()`. 814e989a, Spyro's world-entry stall: speed 1.000 vs 0.995, sound queue average 7033 vs 4411 samples, rate saturation 0 vs 240 updates (125 ms vs 12.5 ms) |
 
 Upstream pcsx-rearmed ships the pull-back behind `iTempo = 0`. DuckStation and Mednafen
 never let the SPU consume emulated sources faster than emulated time: CD audio sits in a
@@ -562,7 +565,7 @@ the locked cache, and dithered final quantization.
 | Boot-phase chop | ratectl.c / sdl.c prefill | re-arm the start threshold after a dry spell, or a larger limiter debt while the queue is empty | **[partly: the limiter debt is 125 ms by default (814e989a); the start threshold is still armed only at driver init (`dfsound/sdl.c` ~line 231, `dfsound/cube.c` ~line 160); no run has measured the chop since]** |
 | Hardware-accurate XA FIR | `FeedXA` | 7-phase zigzag tables (DuckStation `cdrom.cpp`); replaces `sinc` stepping; cheap | **[done 720a264c]** (`SoundXaResampler`; 8643dfd3) |
 | DPL2 surround | section 8 | full staged plan written there | **[open]**: nothing built |
-| Lower latency | SDL target 125 ms, DSP ~120 ms, limiter debt 125 ms | move all three together | **[partly, branch try/audio-latency, 2026-12-14, not merged]**: occupancy to the frame from the time base; SDL 75 ms, DSP 3 buffers (~75 ms); `LimiterDebt` unchanged. Stalls longer than the queue (boot, loads) still underrun, as before (numbers: commit message of try/audio-latency) |
+| Lower latency | SDL target 125 ms, DSP ~120 ms, limiter debt 125 ms | move all three together | **[partly, try/audio-latency 2026-12-14, with try/card-stall and try/log-writer]**: occupancy to the frame from the time base; the depth is a setting, `SoundLatency` (Low ~50 ms, Normal ~75 ms, High ~125 ms = DSP 5 buffers); `LimiterDebt` Auto follows it. The default stays High: in same-boot bench Wii pairs Normal had heard gaps High did not (Spyro 3 vblank 880, Spyro 2 idle vblank 3899: 120 ms dry against 48 ms) and more dry time in all 4 pairs. Stalls longer than the queue (boot, loads) still underrun, as before (numbers: the branch's commit messages) |
 | Real hardware | everything above | the AI clock's real ppm and the rate controller's behaviour on a Wii are unknown | **[partly: WiiStation and its sound run on real Wiis; no recorded hardware measurement of the AI clock or of the `rate:` line]** |
 
 **Done:** Reverb on/off (`SoundReverb`, `spu_config.iUseReverb`, Advanced Sound page) --

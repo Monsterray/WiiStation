@@ -200,6 +200,21 @@ Next version (in develop, not released yet):
 * Players are remembered again: Save Settings writes the seated Miis to settings.ini
   ([Players]) and the next start seats them. A Mii no longer on the Wii plays as
   Guest, and the Players menu empties its seat.
+* Settings, Advanced, SPU: Sound Latency Low | Normal | High, how much sound waits
+  in the queue (about 50, 75 or 125 ms; settings.ini key SoundLatency, read when a
+  game starts). High is the default: it rides out the emulator's short pauses
+  without a gap. Low and Normal cut the delay but can gap on a pause. The sound
+  queue is now measured to the sample from the Wii's clock.
+* settings.ini key LimiterDebt takes 0 to 3 (0 = 12.5 ms, 1 = Auto, 2 = 40 ms,
+  3 = 125 ms). Auto, the default, follows Sound Latency. A settings.ini from 6.0.0
+  has LimiterDebt = 1 (125 ms then), which now means Auto.
+* Memory card saves with the built-in (HLE) BIOS: a save to card 2 now reaches card
+  2's file (before, it went to the wrong card and was lost), and a save to card 1 no
+  longer writes a junk card file. A save no longer stops the sound for about 0.1 s
+  (Spyro 2 and 3 at New Game): the card file is written in the background.
+* Debug builds: one background thread writes the logs and dumps (perf.log, VRAM and
+  picture dumps, the play build's play.log), so a report or a dump no longer stops
+  the sound. hb.log is still written every 2 seconds by the heartbeat.
 
 Ver 6.0.0 (2026-11-09), the first GitHub release. What changed for players, how to upgrade and the known
 issues: Docs/guide/RELEASE_NOTES_6.0.0.md (https://github.com/Monsterray/WiiStation/releases).
