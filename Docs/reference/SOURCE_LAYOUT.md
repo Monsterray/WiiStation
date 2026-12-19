@@ -42,6 +42,7 @@ write another copy.
 | Find the end of each game in a chain log | `chain_table.END` / `END_PREFIX` in `scripts/chain_table.py` | |
 | Which result files a run collects, and in which order | `scripts/result_files.py` | `tests/result_files_test.py` |
 | The Wii Makefiles | `src/wii/Makefile_Wii_common.mk`; the debug and release Makefiles only set their options | the DOLs are byte-identical to before |
+| Start a thread (priority, stack, which locks it shares) | the rules in [THREADS.md](THREADS.md) | perf.log `threads:` line |
 
 ## release/sd: the card
 

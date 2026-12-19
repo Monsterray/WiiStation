@@ -5,6 +5,7 @@ WiiStation is PCSX-ReARMed's core with Wii front ends. Every emulated device is 
 times and are wired three different ways. This page says, per backend, what the table
 is, where the choice is made, and what a new implementation has to provide. Read it
 before touching any of them; the traps at the end cost real sessions.
+Which thread each part runs on, its priority and the locks it shares: [THREADS.md](THREADS.md).
 
 | Backend | Vtable | Chosen by | Implementations |
 |---|---|---|---|
