@@ -207,24 +207,21 @@ static void flush(FILE *f)
  * the heartbeat of a hang must survive the next boot. */
 #define HB_LOG WS_DEBUG_DIR "hb.log"
 
-/* The lines go to the log writer's queue (play_log.c), which writes the card at its own pace;
- * this thread only formats them. Without the queue (no memory) it writes the file itself. */
+/* This thread appends hb.log itself, not through the log writer (play_log.c): the writer runs
+ * at 65 and every 10 s, so a hang would keep up to 10 s of lines in RAM, and a thread spinning
+ * at 65 or more would stop them. At 110 every 2 s a hang loses at most 2 s. The write is a few
+ * hundred bytes. */
 static void *hb_main(void *arg)
 {
-	static char buf[4096];
 	(void)arg;
 	for (;;) {
-		FILE *f = fmemopen(buf, sizeof buf, "w");
-		long n = 0;
+		FILE *f;
+#if PERF_PLAY
+		log_rotate(HB_LOG, WS_DEBUG_DIR "hb_old.log", 1u << 20);   /* over 1 MB (appended every boot) */
+#endif
+		f = fopen(HB_LOG, "a");
 		if (f) {
 			flush(f);
-			fflush(f);
-			n = ftell(f);
-			fclose(f);
-		}
-		if (n > 0 && !log_hb_put(buf, n < (long)sizeof buf ? (unsigned)n : sizeof buf)
-		    && (f = fopen(HB_LOG, "a"))) {
-			fwrite(buf, 1, n < (long)sizeof buf ? (unsigned)n : sizeof buf, f);
 			fclose(f);
 		}
 		usleep(HB_PERIOD_MS * 1000);
@@ -242,7 +239,7 @@ void hb_start(void)
 	phase_t0 = boot_t;
 	log_boot();   /* the log writer (play_log.c); in the play build also the folder and the boot line */
 #if PERF_PLAY
-	f = fopen(HB_LOG, "a");   /* every boot appended; play_log.c caps it */
+	f = fopen(HB_LOG, "a");   /* every boot appended; hb_main caps it */
 #else
 	f = fopen(HB_LOG, "w");   /* a new log each boot */
 #endif

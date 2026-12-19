@@ -1,7 +1,7 @@
 /* play_log.c - the debug builds' log writer, and the play build's logs.
  *
  * The log writer (every PERF_PROF build). The emulator thread never writes the card for a log:
- * perf.log lines (perf_log_open/close), the heartbeat's hb.log lines (hb_probe.c), the play
+ * perf.log lines (perf_log_open/close), the play
  * build's vtl records, and outside the play build the files perf_report rewrites whole
  * (atrace.log, padtrace.csv, vramio.log, tty.log: perf_files_flush) and the VRAM/XFB dumps
  * (log_file_put) all go through RAM (MEM2) to one thread, the writer, which writes them.
@@ -20,6 +20,10 @@
  * dump is waiting (a debug run the PC kills keeps it), when a queue is half full, and every
  * LOGW_PERIOD_MS otherwise. The safe points (a game's end, a fatal stop, the chain's end, Quit,
  * power off) write everything at once on their own thread: log_sync().
+ *
+ * hb.log is not queued: the heartbeat (hb_probe.c, priority 110) appends it itself every 2 s, as
+ * before the writer. A hang keeps at most 2 s of it unwritten, and a thread that spins at 65 or
+ * more (which stops this writer) does not stop it. Its write is a few hundred bytes.
  *
  * The play build (scripts/build.sh PROBES=play, WiiSXRX_play.dol).
  * Docs/guide/DEBUG_PLAY.md says the same for players; scripts/play_logs.py reads the folder.
@@ -61,12 +65,11 @@
 #define LOGW_CHUNK      4096
 #define LOGW_GAP_US     1000
 #define TEXT_Q          (PERF_PLAY ? (64u << 10) : (128u << 10))
-#define HB_Q            (16u << 10)
-#define SCRATCH         (PERF_PLAY ? (32u << 10) : (64u << 10))   /* one perf report is 5-10 KB */
+#define SCRATCH        (PERF_PLAY ? (32u << 10) : (64u << 10))   /* one perf report is 5-10 KB */
 #define FILE_JOBS       4
 
 typedef struct { char *buf; unsigned size; volatile unsigned head, tail; unsigned drops; } queue_t;
-static queue_t text_q, hb_q;
+static queue_t text_q;
 static char *scratch[2];
 static FILE *scratch_f[2];
 static volatile int scratch_busy[2];
@@ -154,7 +157,6 @@ static int q_drain(queue_t *q, const char *path, const char *mode)
 #if PERF_PLAY
 #define PLAY_DIR        WS_DEBUGLOGS
 #define TEXT_CAP        (4u << 20)
-#define HB_CAP          (1u << 20)
 #define VTL_SESSION_CAP (16u << 20)
 #define VTL_TOTAL_CAP   (32u << 20)
 #define VTL_Q           (64u << 10)
@@ -165,7 +167,8 @@ static char vtl_path[64];
 static int vtl_fresh;          /* the session's first write truncates (two sessions in one second) */
 static unsigned vtl_bytes;
 
-static void rotate(const char *path, const char *old, unsigned cap)
+/* Also the heartbeat's, for hb.log (hb_probe.c) */
+void log_rotate(const char *path, const char *old, unsigned cap)
 {
 	struct stat st;
 	if (!stat(path, &st) && (unsigned)st.st_size > cap) {
@@ -187,8 +190,7 @@ static void log_drain(void)
 	t0 = gettime();
 	logw_kick = 0;
 #if PERF_PLAY
-	rotate(PLAY_DIR "/play.log", PLAY_DIR "/play_old.log", TEXT_CAP);
-	rotate(WS_DEBUG_DIR "hb.log", WS_DEBUG_DIR "hb_old.log", HB_CAP);
+	log_rotate(PLAY_DIR "/play.log", PLAY_DIR "/play_old.log", TEXT_CAP);
 	q_drain(&text_q, PLAY_DIR "/play.log", "a");
 	if (vtl_path[0] && q_drain(&vtl_q, vtl_path, vtl_fresh ? "wb" : "ab"))
 		vtl_fresh = 0;
@@ -196,7 +198,6 @@ static void log_drain(void)
 	if (q_drain(&text_q, WS_DEBUG_DIR "perf.log", text_fresh ? "w" : "a"))
 		text_fresh = 0;
 #endif
-	q_drain(&hb_q, WS_DEBUG_DIR "hb.log", "a");
 	n = jobs_n;   /* only this side lowers it, under drain_mx */
 	for (i = 0; i < n; i++) {
 		FILE *f = fopen(jobs[i].path, "wb");
@@ -297,7 +298,7 @@ static void *logw_main(void *arg)
 	(void)arg;
 	for (;;) {
 		usleep(LOGW_TICK_MS * 1000);
-		if (logw_kick || jobs_n || q_half(&text_q) || q_half(&hb_q)
+		if (logw_kick || jobs_n || q_half(&text_q)
 #if PERF_PLAY
 		    || q_half(&vtl_q)
 #endif
@@ -356,15 +357,6 @@ void perf_log_close(FILE *f)
 	scratch_busy[i] = 0;
 }
 
-/* hb.log text from the heartbeat thread. 0: no queue, the caller writes it itself. */
-int log_hb_put(const char *s, unsigned n)
-{
-	if (!hb_q.buf)
-		return 0;
-	q_put(&hb_q, s, n);
-	return 1;
-}
-
 /* perf.log starts anew (perf_log_begin): what was queued for the old one goes, and the writer
  * truncates the file at its next write. 0: no queue yet, the caller starts the file itself. */
 int log_restart(void)
@@ -381,9 +373,9 @@ int log_restart(void)
 /* perf.log "logw:" (perf_report) */
 void log_stats(FILE *f)
 {
-	fprintf(f, "logw: drains=%u us=%llu worst_us=%llu text_drops=%u hb_drops=%u job_drops=%u queued=%u\n",
+	fprintf(f, "logw: drains=%u us=%llu worst_us=%llu text_drops=%u job_drops=%u queued=%u\n",
 		drains, (unsigned long long)ticks_to_microsecs(drain_ticks),
-		(unsigned long long)ticks_to_microsecs(drain_worst), text_q.drops, hb_q.drops, job_drops,
+		(unsigned long long)ticks_to_microsecs(drain_worst), text_q.drops, job_drops,
 		text_q.head - text_q.tail);
 }
 
@@ -517,7 +509,7 @@ static void log_kept_crash(void)
 void log_boot(void)
 {
 	static char *bufs;
-	unsigned total = TEXT_Q + HB_Q + 2 * SCRATCH;
+	unsigned total = TEXT_Q + 2 * SCRATCH;
 #if PERF_PLAY
 	char when[32], line[96];
 	total += VTL_Q;
@@ -527,9 +519,7 @@ void log_boot(void)
 		return;   /* no memory: every log is written where it is made, as before */
 	text_q.buf = bufs;
 	text_q.size = TEXT_Q;
-	hb_q.buf = text_q.buf + TEXT_Q;
-	hb_q.size = HB_Q;
-	scratch[0] = hb_q.buf + HB_Q;
+	scratch[0] = text_q.buf + TEXT_Q;
 	scratch[1] = scratch[0] + SCRATCH;
 #if PERF_PLAY
 	vtl_q.buf = scratch[1] + SCRATCH;

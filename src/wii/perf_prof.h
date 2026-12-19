@@ -29,8 +29,9 @@ void perf_datetime(char *buf, int size);
 
 /* The debug builds' log writer (src/wii/play_log.c): no log write from the emulator thread.
  * perf.log lines go to a RAM queue that the writer thread appends to perf.log (the play build:
- * sd:/wiistation/debuglogs/play.log); the heartbeat's lines, the files perf_report rewrites
- * whole and the VRAM/XFB dumps go the same way. Release builds write perf.log directly, as
+ * sd:/wiistation/debuglogs/play.log); the files perf_report rewrites whole and the VRAM/XFB
+ * dumps go the same way. hb.log does not: the heartbeat (prio 110) appends it itself every 2 s,
+ * so a hang or a spinning thread cannot hold it back. Release builds write perf.log directly, as
  * before. The play build (scripts/build.sh PROBES=play, WiiSXRX_play.dol; Docs/guide/DEBUG_PLAY.md)
  * is a debug build for long sessions on a real console, with no on-screen debug text. The
  * other debug files go to WS_DEBUG_DIR (ws_paths.h): debuglogs/ in the play build, the root
@@ -47,7 +48,6 @@ void log_boot(void);              /* hb_start(): the queues and the writer threa
 void log_sync(void);              /* write everything queued now, on this thread (safe points) */
 void log_kick(void);              /* the writer writes what is queued within 250 ms */
 int log_restart(void);            /* perf.log starts anew; 0 = no queue yet */
-int log_hb_put(const char *s, unsigned n);    /* hb.log text (hb_probe.c); 0 = no queue */
 int log_file_put(const char *path, const void *a, unsigned na, const void *b, unsigned nb);   /* a whole file, copied; 0 = not taken */
 void log_pause(void);             /* on the writer thread: sleep 1 ms (long formatting loops) */
 int log_writer_is_self(void);
@@ -58,6 +58,7 @@ void perf_files_flush(void);      /* atrace.log, padtrace.csv, vramio.log, tty.l
 #endif
 #endif
 #if PERF_PLAY
+void log_rotate(const char *path, const char *old, unsigned cap);   /* over cap bytes: path -> old */
 void play_vtl_put(const void *rec, unsigned n);   /* one vblank for the session's vtl file */
 void play_session_begin(const char *game_id, const char *file);   /* loadISO() */
 void play_session_end(const char *why);   /* SysClose(), the chain's end: also log_sync() */
