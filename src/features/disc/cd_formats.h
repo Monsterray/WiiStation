@@ -67,6 +67,11 @@ int cd_path_with_ext_upper(char *out, size_t size, const char *path, const char 
  * ".mds" -> ".mdf"; with or without the dot, any case), NULL-terminated; NULL for any other extension. */
 const char *const *cd_sheet_data_exts(const char *sheet_ext);
 
+/* The other way: the sheets that hide a data file in the browser (fileBrowser-libfat.c), for the data file's
+ * extension (".bin" -> ".cue", ".toc"; ".img" -> ".ccd", ".cue"; ".mdf" -> ".mds"; with or without the dot, any
+ * case), NULL-terminated; NULL for any other extension. */
+const char *const *cd_data_sheet_exts(const char *data_ext);
+
 /* Every data-file extension, in the order cdriso.c tries them when the file picked turns out to be a sheet
  * (".bin", ".img", ".mdf"), NULL-terminated. */
 const char *const *cd_data_exts(void);

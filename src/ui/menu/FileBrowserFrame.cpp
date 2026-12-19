@@ -48,6 +48,7 @@
 
 #include "../../core/psxcommon.h"
 #include "../../core/cdriso.h"   /* cdrIsoLoadError: why an image would not open */
+extern "C" void SysPrintf(const char *fmt, ...);   /* psxcommon.h declares it without C linkage */
 
 extern "C" {
 #include "../../wii/fileBrowser/fileBrowser.h"
@@ -64,6 +65,7 @@ extern "C" {
 #include "../../wii/fileBrowser/disc_serial.h"
 #include "../../features/cover_art/cover_cache.h"
 #include "../../features/disc/database.h"
+#include "../../features/disc/cd_formats.h"   /* cd_data_sheet_exts: autoboot of a data file hidden by its sheet */
 #include "../../features/players/players.h"
 #include "../../features/achievements/ach_toast.h"   /* ach_toast_menu_note */
 extern long ISOgetTN(unsigned char *buffer);
@@ -1715,6 +1717,18 @@ void fileBrowserFrame_AutoBootFile()
 	for(i = 0; i < num_entries; i++)
 		if(strcasestr(dir_entries[i].name, AutobootROM) != NULL)
 			break;
+	// A data file the listing hides behind its sheet (.mdf beside its .mds, .bin beside its .cue):
+	// boot the sheet, as a pick in the explorer would. A chain naming "Frogger (USA).mdf" found no
+	// entry and ran 0 vblanks with no message (hw_card_boot_lrwii_1219, 2026-12-19).
+	const char *const *sheets = cd_data_sheet_exts(strrchr(AutobootROM, '.'));
+	char sheet[sizeof AutobootROM];
+	for(; i == num_entries && sheets && *sheets; sheets++)
+		if(cd_path_with_ext(sheet, sizeof sheet, AutobootROM, *sheets))
+			for(i = 0; i < num_entries; i++)
+				if(strcasestr(dir_entries[i].name, sheet) != NULL)
+					break;
+	if(i == num_entries)
+		SysPrintf("autoboot: %s is not in the folder\n", AutobootROM);
 	// Previously `i < num_entries - 1` never checked the last entry, and
 	// on no match at all still called LoadFile(i) with i left at the last
 	// index -- silently booting whatever file happened to sort last

@@ -157,6 +157,24 @@ const char *const *cd_sheet_data_exts(const char *sheet_ext)
 	return NULL;
 }
 
+const char *const *cd_data_sheet_exts(const char *data_ext)
+{
+	static const char *const bin[] = { ".cue", ".toc", NULL };
+	static const char *const img[] = { ".ccd", ".cue", NULL };
+	static const char *const mdf[] = { ".mds", NULL };
+	if (!data_ext)
+		return NULL;
+	if (*data_ext == '.')
+		data_ext++;
+	if (eqi(data_ext, "bin"))
+		return bin;
+	if (eqi(data_ext, "img"))
+		return img;
+	if (eqi(data_ext, "mdf"))
+		return mdf;
+	return NULL;
+}
+
 const char *const *cd_data_exts(void)
 {
 	static const char *const all[] = { ".bin", ".img", ".mdf", NULL };

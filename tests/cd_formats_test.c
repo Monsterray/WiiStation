@@ -96,6 +96,16 @@ static void old_lists(void)
 		c = cd_sheet_data_exts("MDS");
 		check(c && !strcmp(c[0], ".mdf") && !c[1], "mds -> .mdf, no dot, any case", c ? c[0] : NULL);
 		check(!cd_sheet_data_exts(".cue") && !cd_sheet_data_exts(NULL), "no data list for other sheets", NULL);
+		/* the other way, as the browser hides them (fileBrowser-libfat.c): a chain naming the hidden .mdf
+		 * found no entry and never booted (hw_card_boot_lrwii_1219, 2026-12-19) */
+		c = cd_data_sheet_exts("MDF");
+		check(c && !strcmp(c[0], ".mds") && !c[1], "mdf -> .mds, no dot, any case", c ? c[0] : NULL);
+		c = cd_data_sheet_exts(".bin");
+		check(c && !strcmp(c[0], ".cue") && !strcmp(c[1], ".toc") && !c[2], "bin -> .cue, .toc", c ? c[0] : NULL);
+		c = cd_data_sheet_exts("img");
+		check(c && !strcmp(c[0], ".ccd") && !strcmp(c[1], ".cue") && !c[2], "img -> .ccd, .cue", c ? c[0] : NULL);
+		check(!cd_data_sheet_exts(".iso") && !cd_data_sheet_exts(".mds") && !cd_data_sheet_exts(NULL),
+		      "no sheet list for other files", NULL);
 	}
 	/* nothing else is in the table but .cbin */
 	for (i = 0; i < n; i++) {
