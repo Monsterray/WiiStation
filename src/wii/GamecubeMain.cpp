@@ -887,7 +887,10 @@ void loadSettings(int argc, char *argv[])
 	soundMixerPrecision = SOUND_MIXER_PRECISION_HIFI;  // free fidelity: see wiiSXconfig.h
 	soundXaResampler    = SOUND_XA_RESAMPLER_HIFI;     // matches real hardware's own XA filter for 37800 Hz streams
 	soundRateControl = SOUND_RATE_CONTROL_ON;
-	soundLatency     = SOUND_LATENCY_NORMAL;   /* chains/audio_latency_*.txt: 75 ms, try/audio-latency */
+	/* High (125 ms; DSP 5 buffers, about develop's depth before try/audio-latency): in same-boot
+	 * devwii pairs Normal had heard gaps High did not (Spyro 3 vbl 880, Spyro 2 idle vbl 3899:
+	 * 120 ms dry against 48) and more dry time in all 4 pairs. Low and Normal stay for the menu. */
+	soundLatency     = SOUND_LATENCY_HIGH;
 	soundResampler   = SOUND_RESAMPLE_CUBIC; // hi-fi default: Hold is what both paths always did, Cubic is materially cleaner
 	/* The better of the two voice interpolators. Measured on Crash 3 with PERF_PROF_SPU:
 	 * the SPU is about 8% of wall time, of which the ADPCM decode and interpolation is
