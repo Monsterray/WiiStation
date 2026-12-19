@@ -3390,3 +3390,59 @@ void gpu_screenshot_stats(int out[4])
 {
     memcpy(out, shot_stats, sizeof shot_stats);
 }
+
+/* Is the GP still working? A token through the FIFO, its arrival polled in the PE token register
+ * (no interrupt), for up to ms. ps1-tests gpu/bandwidth under OpenGX stopped the GP on both bench
+ * Wiis (2026-12-19; Dolphin runs it to the end): nothing waits on the GP after the test's last
+ * present, so the chain's VRAM dump at the last vblank was the first GX_DrawDone, and it never
+ * returned (hb.log: psxvbl frozen at the chain's count). On a stall: line gets the CP state and the
+ * FIFO words around the GP's read pointer (what it stopped on), the frame is aborted and the EFB
+ * copy in flight dropped, so the dump goes on with psxVuw as it is. 1 = alive, 0 = stalled. */
+#include <ogc/lwp_watchdog.h>
+#include <unistd.h>
+int gpu_gp_check(char *line, int n, unsigned ms)
+{
+    static u16 tok = 0x6d00;
+    volatile u16 *cp = (volatile u16 *)0xCC000000;
+    volatile u16 *pe = (volatile u16 *)0xCC001000;
+    u64 t0 = gettime();
+    u32 rd, wr, dist, base, end;
+    const u32 *w;
+    int k, len;
+
+    if (++tok == 0)
+        ++tok;
+    GX_SetDrawSync(tok);   /* flushes */
+    while (pe[7] != tok)
+    {
+        if (ticks_to_millisecs(gettime() - t0) >= ms)
+            break;
+        usleep(1000);
+    }
+    if (pe[7] == tok)
+        return 1;
+    base = cp[0x10] | (u32)cp[0x11] << 16;
+    end  = cp[0x12] | (u32)cp[0x13] << 16;
+    dist = cp[0x18] | (u32)cp[0x19] << 16;
+    wr   = cp[0x1a] | (u32)cp[0x1b] << 16;
+    rd   = cp[0x1c] | (u32)cp[0x1d] << 16;
+    len = snprintf(line, n, "gpstall: ms=%u cpsr=%04x cpcr=%04x pe_token=%04x want=%04x fifo=%08x-%08x rd=%08x wr=%08x dist=%u efb_inflight=%d words@rd-32:",
+                   ms, cp[0], cp[1], pe[7], tok, base, end, rd, wr, dist, efb_inflight != NULL);
+    rd &= 0x1fffffe0;
+    if ((rd >= 32 && rd + 32 <= 0x01800000) || (rd >= 0x10000020 && rd + 32 <= 0x14000000))   /* MEM1, MEM2 */
+    {
+        w = (const u32 *)MEM_PHYSICAL_TO_K1(rd - 32);
+        for (k = 0; k < 16 && len < n - 10; k++)
+            len += snprintf(line + len, n - len, " %08x", (unsigned)w[k]);
+    }
+    if (len < n - 1)
+        snprintf(line + len, n - len, "\n");
+    GX_AbortFrame();
+    if (efb_inflight)
+    {   /* its copy may never have run: not a picture to publish */
+        efb_inflight->pending = 0;
+        efb_inflight = NULL;
+        efb_inflight_done = 0;
+    }
+    return 0;
+}

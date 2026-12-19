@@ -113,8 +113,18 @@ int psxMemInit() {
 			if (lightrec_mmap(psxR, 0x1fc00000, 0x80000))
 				SysMessage(_("Error mapping BIOS"));
 
-			if (lightrec_mmap(psxM + 0x210000, 0x1f800000, 0x3000))
+			/* All of psxH (64 KB), and the parallel port with its mirror (EXPANSION3) on psxP.
+			 * Lightrec tags a load/store by the first address it touches; an op tagged as a RAM
+			 * access (LIGHTREC_IO_DIRECT) that later touches another region goes straight to
+			 * that PSX address. Unmapped, that is a DSI on a Wii (Dolphin only logs "Invalid
+			 * write"): ps1-tests cpu/io-access-bitwidth writes RAM, then 0x1fa00000, with one
+			 * store and crashed both bench Wiis (2026-12-19). Mapped, the access lands in the
+			 * region's buffer; psxMemReset() refills psxP with 0xff. */
+			if (lightrec_mmap(psxM + 0x210000, 0x1f800000, 0x10000))
 				SysMessage(_("Error mapping scratch/IO"));
+			if (lightrec_mmap(psxP, 0x1f000000, 0x10000)
+				|| lightrec_mmap(psxP, 0x1fa00000, 0x10000))
+				SysMessage(_("Error mapping the parallel port"));
 
 			lightrec_mmap_inited = true;
         }
