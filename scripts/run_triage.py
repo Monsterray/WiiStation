@@ -35,7 +35,7 @@ TAILS = [("run.log", 60), ("dolphin.log", 60), ("tty.log", 60), ("perf.log", 40)
          ("debuglogs/play.log", 40), ("lab.log", 30), ("lastlog.txt", 40), ("crash.txt", 80)]
 # case-sensitive on purpose: "Crash Bash" and "CRASH BANDICOOT" are game names, not crashes
 HIT = re.compile(r"\b(fatal|FATAL|panic|PANIC|hang|hung|crash|CRASH|crashed|DSI|ISI|fault|FAULT|"
-                 r"Unknown instruction|GFX FIFO|refusing|no results after)\b"
+                 r"Unknown instruction|GFX FIFO|refusing|no results after|gpstall)\b"
                  r"|faults in dolphin\.log: [1-9]")
 MAX_PACK = 50000
 LINE_CAP = 240
