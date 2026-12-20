@@ -137,7 +137,9 @@ signal. Threads and priorities: [THREADS.md](THREADS.md).
 
 - #76: the suspects, most likely first: the efbSync snapshot and mini-copy blocks (H3; the only
   GP-written buffer found that reaches guest state and has no invalidate before its first copy),
-  then the JIT's I-cache sequence (H5). None is proven. Whether efbSync is active in the issue's
+  then the JIT's I-cache sequence (H5). None is proven. A local-LLM panel (2 models, 2026-12-20)
+  ranked efbSync first; both noted that the JIT suspect would depend on the I-cache, which a data
+  memset does not touch. Whether efbSync is active in the issue's
   chain (`bios_intro_highbuf`, real BIOS) is not checked: its perf.log efb counters would say. A
   test per suspect: add the missing operation (`DCInvalidateRange` right after each new block, as
   `gpuPlugin.c:3064`; `sync; isync` after `ICInvalidateRange`) and run the issue's chain on LRWii
