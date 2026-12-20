@@ -32,7 +32,7 @@ What follows from them:
 1. **A pass whose working set outgrows the 256 KiB L2 is 2-3x slower**, and strided access
    past L2 is 6x slower than sequential. Count input + output + tables together.
 2. **MEM1 is ~2-3x MEM2 for copies.** WiiStation already keeps every hot structure in MEM1
-   (PSX RAM, VRAM, GX texture pages, the RLUT/WLUT, Lightrec code: `Docs/reference/MEMORY_MAP.md`).
+   (PSX RAM, VRAM, GX texture pages, the RLUT/WLUT, Lightrec code: `Docs/reference/system/MEMORY_MAP.md`).
 3. **Uncached output is not a win** for anything that fits L2 (65 vs 152-202 MiB/s); only past
    L2 is it level. Do not move texture/audio writes to K1 aliases on this evidence.
 4. **Uncached reads are very expensive** (MEM2: 20 MiB/s): never read K1 memory in a loop.
@@ -48,7 +48,7 @@ What follows from them:
 | HBC-Reborn 1.10.0 keeps netlog/crash/last-log records at MEM2 `0x91800000-0x91801140`; WiiXplorer reserves the gap | Inside WiiStation's general MEM2 heap, **by design harmless**: the agent writes them only as the app stops (`deps/hbc_agent/sdk/hbc_agent/hbc_agent.h`). No change. |
 | Non-blocking IOS sends can report bytes as sent that were not (hbc-reborn: 2048 reported, 2040 queued, near 4 KiB) | The share sends only ~100-byte SMB requests on a non-blocking socket (`deps/libsmb2/lib/compat.c`), far from a full send buffer. **Revisit if WiiStation ever writes bulk data to the share** (e.g. memory cards): send blocking, or poll `SO_SNDLOWAT` capacity first, as WiiXplorer does. |
 | 16 KiB IOS receive calls (+30% plain TCP) | Done in 5.8.0. |
-| Hot data in MEM1, sequential walks, dcbz for fills | Done (`Docs/reference/MEMORY_MAP.md`; VRAM transfers as words). dcbz over `memset(0)`: 1.007x at 8 KiB, 1.891x at 256 KiB, 2.243x at 2 MiB (fact `cpu-cache.dcbz.vs-memset`), not 3-4x. |
+| Hot data in MEM1, sequential walks, dcbz for fills | Done (`Docs/reference/system/MEMORY_MAP.md`; VRAM transfers as words). dcbz over `memset(0)`: 1.007x at 8 KiB, 1.891x at 256 KiB, 2.243x at 2 MiB (fact `cpu-cache.dcbz.vs-memset`), not 3-4x. |
 
 ## What to do with it, in order
 
@@ -65,7 +65,7 @@ What follows from them:
 4. **FMV upload** (`glInitMovieTextures`, 5-10% of busy time in FMV on the Wii): the 16-bit
    path tiles into `semiTransBuf` and then `memcpy`s up to 128 KiB into the page; tiling
    straight into the page saves a pass. The 24-bit path that tiles to RGB5A3 (not RGBA8) `memset`s up
-   to 256 KiB a part before tiling over it: `DCZeroRange` (dcbz) is ~2x memset (`Docs/reference/MEMORY_MAP.md`), or drop it where
+   to 256 KiB a part before tiling over it: `DCZeroRange` (dcbz) is ~2x memset (`Docs/reference/system/MEMORY_MAP.md`), or drop it where
    the tiler writes every block.
 5. **Not worth doing on this evidence**: K1 (uncached) texture or audio writes; moving disc or
    share buffers between banks; FAT cache sizes; cIOS USB (`Docs/` cIOS notes in memory).

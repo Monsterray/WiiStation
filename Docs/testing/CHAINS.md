@@ -49,7 +49,7 @@ Run these when a change touches their area; the skill and AGENTS.md name most of
 | `lc_v3_ab` | 6 | Issue #38: the locked cache DMA on the libogc v3 build (lc.c's own helpers), LockedCache 0 vs 2 in three games, one boot; the debug self-test line `lcdma:` (hardware) | Docs/reference/LOCKED_CACHE.md |
 | `lc_selftest` | 1 | LC2 of tests/manifest.toml: the locked-cache DMA self-test (`lcdma:`) on devwii or lrwii, LockedCache=3, Ape Escape with the scripted port-1 pad | tests/manifest.toml |
 | `lc_frames` | 2 | LC3 of tests/manifest.toml: a Spyro replay (lc3_spyro.txt, 4 `dump` lines) with LockedCache 0 then 3 in one boot on devwii; every VRAM and TV-picture dump pair must be byte-identical | tests/manifest.toml |
-| `library20` | 17 | every game of the library (games.tsv), 1200 vblanks each, no input: intros and demos (regression and anomaly sweeps) | CONTRIBUTING.md, Docs/testing/GAMES_TO_GET.md, Docs/reference/MEMORY_MAP.md +3 |
+| `library20` | 17 | every game of the library (games.tsv), 1200 vblanks each, no input: intros and demos (regression and anomaly sweeps) | CONTRIBUTING.md, Docs/testing/GAMES_TO_GET.md, Docs/reference/system/MEMORY_MAP.md +3 |
 | `loader_fixes` | 26 | Loader fixes G1-G8: unreadable PBP/CBN/CHD refused with the reason, extension case, cue forms (unquoted, tabs, folders, long lines), a 2 GiB track file, long and 9-disc playlists; each game is PadTest in another dress (`scripts/loader_fixtures.py`). Needs a debug (PERF_PROF) build. | Docs/reference/DISC_CHANGE.md |
 | `long_play` | 2 | The user's 10-minute sessions (2026-09-30), one boot: a soak of real play. | Docs/reference/ACHIEVEMENTS.md, Docs/research/ACHIEVEMENTS_NOTES.md, scripts/autoinput/bit15_spyro.txt +3 |
 | `menu_hw` | 0 | No game: the menu comes up (chainLoad finds none). The input script goes to sd:/wiistation/autoinput.txt: sd:/wiistation/autoinput.txt |  |
@@ -385,7 +385,7 @@ The mdec locked-cache region is gone (issue #43): these files now run the cache 
 
 | Chain | Games | What it is for | Cited by |
 |---|---|---|---|
-| `tex_mem1_ab` | 20 | OpenGX texture pages in MEM1 vs MEM2 (`GxTexMem1` 0, 16, 0, 16 per game, one boot; the setting is removed, the chain is a record): Tiger Temple, Spyro, FF7, Crash 3 recordings and MediEvil's FMV; bench Wii, speed DOL | Docs/reference/MEMORY_MAP.md |
+| `tex_mem1_ab` | 20 | OpenGX texture pages in MEM1 vs MEM2 (`GxTexMem1` 0, 16, 0, 16 per game, one boot; the setting is removed, the chain is a record): Tiger Temple, Spyro, FF7, Crash 3 recordings and MediEvil's FMV; bench Wii, speed DOL | Docs/reference/system/MEMORY_MAP.md |
 
 ### Movie integration runs (2026-11-18)
 

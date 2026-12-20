@@ -120,7 +120,7 @@ Limit, 3 audio Yes/No, 5/6/58/64/65/66, Test USB Pad) because `menuclick` names 
 - The debug layout log is copied (`CurrentRomFrame.cpp:166-187`, `OptionsFrame.cpp logLayoutProblems`);
   one `glue::logProblems(who, page, layout)` replaces both (PERF_PROF only).
 - Not read: FocusManager, MessageBox internals, TextBox, Frame, the bodies of Players / Achievements /
-  USB Pad Test, the menu's MEM1/MEM2 use (`Docs/reference/MEMORY_MAP.md`).
+  USB Pad Test, the menu's MEM1/MEM2 use (`Docs/reference/system/MEMORY_MAP.md`).
 
 **Hazards (audit):**
 - ~~`Button` forces height 56 for style A~~ Gone (2026-12-09, try/std-buttons): Style A was removed, and the one

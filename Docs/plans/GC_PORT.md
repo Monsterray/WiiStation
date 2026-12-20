@@ -171,7 +171,7 @@ slow next to MEM1), no MEM2. Nothing in the code uses ARAM today (`grep AR_` fin
 
 ### 3.1 What the Wii build keeps in each memory
 
-From `Docs/reference/MEMORY_MAP.md` and the source (sizes in KB unless marked).
+From `Docs/reference/system/MEMORY_MAP.md` and the source (sizes in KB unless marked).
 
 | Item | Size | Where on the Wii | On the GC |
 |---|---|---|---|
@@ -406,5 +406,5 @@ OpenGX, Official mode, achievements pictures, cover art, Miis, the network, USB,
   (the Dolphin source at tag 2609, a local clone).
 - Gamebrew: DIOS MIOS, Devolution, Wii Swiss Booter; swiss-gc README (forum and wiki summaries,
   not verified on hardware).
-- This repo: `Docs/reference/MEMORY_MAP.md`, `BACKENDS.md`, `SOURCE_LAYOUT.md`,
+- This repo: `Docs/reference/system/MEMORY_MAP.md`, `BACKENDS.md`, `SOURCE_LAYOUT.md`,
   `Docs/plans/PERFORMANCE_PLAN.md`, `SETTINGS.md`, `src/wii/MEM2.h`, `Makefile_Wii_common.mk`.

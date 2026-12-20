@@ -1,5 +1,5 @@
 CHAIN
-# MEM1 texture pages A/B (try/tex-mem1; the pool and GxTexMem1 were removed 2026-12-13, so this no longer runs on a current build): each game GxTexMem1=0, 16, 0, 16 in one boot; m1meas DOL (speed preset, 1 MiB MEM1 margin); run on lrwii (480i). Result: Docs/reference/MEMORY_MAP.md
+# MEM1 texture pages A/B (try/tex-mem1; the pool and GxTexMem1 were removed 2026-12-13, so this no longer runs on a current build): each game GxTexMem1=0, 16, 0, 16 in one boot; m1meas DOL (speed preset, 1 MiB MEM1 margin); run on lrwii (480i). Result: Docs/reference/system/MEMORY_MAP.md
 #record
 14760 sd:/wiistation/tiger_temple_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1 gpuPlugin=2 GxTexMem1=0
 sd:/wiistation/isos/Crash Team Racing
