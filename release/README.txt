@@ -215,6 +215,9 @@ Next version (in develop, not released yet):
 * Debug builds: one background thread writes the logs and dumps (perf.log, VRAM and
   picture dumps, the play build's play.log), so a report or a dump no longer stops
   the sound. hb.log is still written every 2 seconds by the heartbeat.
+* With a real PlayStation BIOS, the start screen no longer stops for one frame (about
+  50 ms) at the logo change, where the BIOS starts the game; with Sound Latency Normal
+  that frame could leave a short gap in the sound.
 
 Ver 6.0.0 (2026-11-09), the first GitHub release. What changed for players, how to upgrade and the known
 issues: Docs/guide/RELEASE_NOTES_6.0.0.md (https://github.com/Monsterray/WiiStation/releases).
