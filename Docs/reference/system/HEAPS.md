@@ -88,5 +88,5 @@ of MEM1 `memalign` (`src/plugins/dfsound/cube.c:62`, `:205`). The SMB cache is 1
 - `ram_block`, `memb_mem_pool_pbufs`, `s_mainStack`: owning libogc v3 file not confirmed.
 - What uses `VM_Init`'s pages on the Wii, and where libogc v3's `AR_*` keeps the backing store.
 - Whether a block freed by one chained game and taken by the next carries dirty cache lines into a
-  buffer a device writes (BUFFERS.md, "suspect #76" rows): not measured.
+  buffer a device writes (BUFFERS.md, "coherency suspect" rows): not measured.
 - A per-consumer peak for the MEM2 heap (today only the total peak: `ram: peak=`).

@@ -9,14 +9,19 @@ Checked 2026-12-20 against `develop` 85409af0, the release ELF built 2026-12-20 
 libogc v3 source (code graph project `libogc3`; written `libogc3-src path:line`). Rules for adding
 rows: [README.md](README.md).
 
-## Why this page exists: issue #76
+## Why this page exists
 
-Issue #76 (2026-12-19): on LRWii, a build that stops `lightrec_invalidate_all` from memsetting the
-whole 2.5 MB code LUT moves the vsig (RAM, cycle, JIT blocks) of every chained game after the
-first. The same build plus 512 KB of loads after each clear (an L1 and L2 eviction) matches the
-base. Dolphin, also with `AccurateCPUCache=True`, shows no difference. So guest state depends on
-what is in the data cache: somewhere a device and the CPU disagree about a buffer. Game 1 is not
-affected. Rows that could explain it are marked **suspect #76**.
+A buffer that the CPU and a device (GP, DSP, DMA, IOS) both touch needs the right cache operation on
+each side, or one of them reads stale data. Dolphin hides most such bugs (even with
+`AccurateCPUCache=True`), so they show only on a real Wii. Rows that may miss an operation are
+marked **coherency suspect** with one line why.
+
+History: this page was started for issue #76 (2026-12-20), a vsig difference on LRWii that looked
+like a cache bug. It was not: a Wii Remote connected during that one run (`W=1000`, `pad1=1/W` in
+perf.log) and `PadAutoAssign` put it in port 1 from game 2 on; a re-run (`jsfix2_lr`) matched the
+base on all 10 games. Lesson: before blaming caches for a hardware-only vsig difference, compare the
+two runs' `ports:` / `avail` / `carry pad1=` lines (issue #77). The suspects found while mapping are
+still worth checking on their own (issue #78).
 
 ## The hazards (what to check in each row)
 
@@ -55,8 +60,8 @@ request ran, because the reply invalidates the whole line. IOS buffers must be w
 | OpenGX texture pages | MEM2 heap | 128 KiB a page (+ semi copy) | CPU tilers | GP (TMEM loads) | `DCFlushRange` after each upload; sub-uploads flush only the block rows they touched | GP | `deps/opengx/gc_gl.c:2053`, `:2538`, `:2795`, `:2858`, `:2887` | OK (H1) |
 | OpenGX movie and 24-bit textures (`GXtexture`) | MEM1 static | 2 MiB | CPU (memset, scramblers) | GP | `DCFlushRange` of what was written | GP | `deps/opengx/gc_gl.c:2472`, `:2522` | OK |
 | Soft GPU frame texture (`GXtexture`, plugins 0 and 1) | MEM1 static | 2 MiB | CPU memset through the cache (`drawGX.c:371`, `:671`, `:688`, `:734`); texels through the write-gather pipe (`:382`, `:415`), which bypasses the cache | GP | MISSING: no flush or invalidate after the memset | GP | `src/plugins/gpu/soft/drawGX.c` | suspect (H3): dirty memset lines left in L1/L2 can be written back over texels the pipe wrote. Display only, not guest state; soft plugins only |
-| EFB snapshots (efbSync) | MEM2 heap | `GX_GetTexBufferSize` RGB565 (+ Z8) | GP (`GX_CopyTex`, `efbSync.inc:351`, `:356`) | CPU (copies into `psxVuw`: guest VRAM) | `DCInvalidateRange` after `GX_DrawDone` (`:266-268`); MISSING before the first copy into a newly allocated block (`:313-327`) | GP | `src/plugins/gpu/gles/efbSync.inc` | **suspect #76** (H3): a new block can hold dirty lines of the heap's earlier user (the previous game's data); an eviction between the copy and the draw-done writes them over the GP's pixels, and the CPU then reads them into guest VRAM. `gpuPlugin.c:3064` shows the fix pattern |
-| EFB mini copy (efbSync) | MEM2 heap | as above, the read's rectangle | GP (`efbSync.inc:629`, `:634`) | CPU (into `psxVuw`) | `DCInvalidateRange` after `GX_DrawDone` (`:651-653`); MISSING before the first copy into a new block (`:598-612`) | GP | `src/plugins/gpu/gles/efbSync.inc` | **suspect #76** (H3), as the snapshots |
+| EFB snapshots (efbSync) | MEM2 heap | `GX_GetTexBufferSize` RGB565 (+ Z8) | GP (`GX_CopyTex`, `efbSync.inc:351`, `:356`) | CPU (copies into `psxVuw`: guest VRAM) | `DCInvalidateRange` after `GX_DrawDone` (`:266-268`); MISSING before the first copy into a newly allocated block (`:313-327`) | GP | `src/plugins/gpu/gles/efbSync.inc` | **coherency suspect** (H3): a new block can hold dirty lines of the heap's earlier user (the previous game's data); an eviction between the copy and the draw-done writes them over the GP's pixels, and the CPU then reads them into guest VRAM. `gpuPlugin.c:3064` shows the fix pattern |
+| EFB mini copy (efbSync) | MEM2 heap | as above, the read's rectangle | GP (`efbSync.inc:629`, `:634`) | CPU (into `psxVuw`) | `DCInvalidateRange` after `GX_DrawDone` (`:651-653`); MISSING before the first copy into a new block (`:598-612`) | GP | `src/plugins/gpu/gles/efbSync.inc` | **coherency suspect** (H3), as the snapshots |
 | Overlay EFB save and scratch | MEM2 heap | 1.4 MB each | GP (`GX_CopyTex`, `gpuPlugin.c:3040`) | GP | `DCInvalidateRange` right after allocation; the CPU never touches it again | GP | `src/plugins/gpu/gles/gpuPlugin.c:3064`, `:3166` | OK: the pattern to copy for any GP-only buffer |
 | XFBs (3) | MEM2 heap, used through the uncached K1 alias | 1.8 MB together | GP (`GX_CopyDisp`, `GraphicsGX.cpp:764`, `:784`); console text through K1 | VI | n/a (K1). Debug dumps invalidate the K0 alias before reading (`src/wii/perf_prof.c:558`, `:567`, `:1363`) | VI | `src/ui/libgui/GraphicsGX.cpp:549-550` | OK. The K0 alias is never flushed after allocation; allocated at boot from a fresh heap, so low risk |
 | Menu and feature textures | MEM2 heap (font atlas: UNKNOWN) | per picture | CPU | GP | `DCFlushRange` after writing: font (`IPLFont.cpp:219`, `:570`), cursor (`CursorManager.cpp:164`), cover art (`cover_art.c:129`), state pictures (`StatePic.cpp:74`, `:253`), badges (`ach_badge.c:182`), unlock pictures (`ach_picture.c:59`), toast dither (`ach_toast.c:427`), Mii coins (`players.c:126`) | GP | as listed | OK (H1) |
@@ -108,7 +113,7 @@ request ran, because the reply invalidates the whole line. IOS buffers must be w
 
 | Buffer | Region | Size | Writer | Reader | CPU-side cache op | Other side | Source | Note |
 |---|---|---|---|---|---|---|---|---|
-| Lightrec code buffer | MEM1 static `code_buffer_mem1` | 2 MiB | GNU Lightning (CPU stores), on the emulator or the JIT queue thread | CPU instruction fetch | after each block: `DCFlushRange` + `ICInvalidateRange` of the block (`lightrec_code_inv`, `src/core/lightrec.c:640-644`, called at `deps/lightrec/lightrec.c:1282-1283`; both emit paths go through `lightrec_emit_code`, `:1609`, `:1981`) | I-cache | `src/core/lightrec.c:154` | **suspect #76** (low, H5): (1) Lightning's own `jit_flush` does nothing in this build: `__clear_cache` compiles to no code, and `_emit_code` only calls `sysconf` (release ELF, call at 0x803de8b4); the only `icbi` in the ELF is in libogc's `PPCICacheInvalidate`. (2) libogc v3's `ICInvalidateRange` is an `icbi` loop with no `sync` or `isync` after it (`libogc3-src tuxedo/cache.c:30`; ELF 0x8035ed58-0x8035ed7c). Whether the 750CL needs them here: UNKNOWN |
+| Lightrec code buffer | MEM1 static `code_buffer_mem1` | 2 MiB | GNU Lightning (CPU stores), on the emulator or the JIT queue thread | CPU instruction fetch | after each block: `DCFlushRange` + `ICInvalidateRange` of the block (`lightrec_code_inv`, `src/core/lightrec.c:640-644`, called at `deps/lightrec/lightrec.c:1282-1283`; both emit paths go through `lightrec_emit_code`, `:1609`, `:1981`) | I-cache | `src/core/lightrec.c:154` | **coherency suspect** (low, H5): (1) Lightning's own `jit_flush` does nothing in this build: `__clear_cache` compiles to no code, and `_emit_code` only calls `sysconf` (release ELF, call at 0x803de8b4); the only `icbi` in the ELF is in libogc's `PPCICacheInvalidate`. (2) libogc v3's `ICInvalidateRange` is an `icbi` loop with no `sync` or `isync` after it (`libogc3-src tuxedo/cache.c:30`; ELF 0x8035ed58-0x8035ed7c). Whether the 750CL needs them here: UNKNOWN |
 | Old dynarec code (`Core = 2`) | MEM2 heap | `RECMEM_SIZE` | CPU | I-cache | `DCFlushRange` + `ICInvalidateRange` | I-cache | `src/core/ppc/pR3000A.c:3622-3623` | as above |
 | PS1 cache-isolation save (`cache_buf`) | MEM1 static | 64 KiB | CPU | CPU | n/a | none | `src/core/lightrec.c:218`, `:542-544` | n/a (listed because it is guest RAM state the BIOS touches) |
 
@@ -135,14 +140,13 @@ signal. Threads and priorities: [THREADS.md](THREADS.md).
 
 ## Open items
 
-- #76: the suspects, most likely first: the efbSync snapshot and mini-copy blocks (H3; the only
+- Coherency suspects, most likely first (none tied to a seen bug; #76 was a Wii Remote, not a cache bug): the efbSync snapshot and mini-copy blocks (H3; the only
   GP-written buffer found that reaches guest state and has no invalidate before its first copy),
   then the JIT's I-cache sequence (H5). None is proven. A local-LLM panel (2 models, 2026-12-20)
   ranked efbSync first; both noted that the JIT suspect would depend on the I-cache, which a data
-  memset does not touch. Whether efbSync is active in the issue's
-  chain (`bios_intro_highbuf`, real BIOS) is not checked: its perf.log efb counters would say. A
+  memset does not touch. Whether efbSync is active in a given chain is not checked: its perf.log efb counters would say. A
   test per suspect: add the missing operation (`DCInvalidateRange` right after each new block, as
-  `gpuPlugin.c:3064`; `sync; isync` after `ICInvalidateRange`) and run the issue's chain on LRWii
+  `gpuPlugin.c:3064`; `sync; isync` after `ICInvalidateRange`) and run a chain on LRWii
   with `scripts/vsig_cmp.py`.
 - Does the 750CL load cache lines speculatively (a load after an unresolved branch)? If it does,
   "invalidate before the DMA only" (the DVD bounce) is not enough. UNKNOWN (how to find out: the

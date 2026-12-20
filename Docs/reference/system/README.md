@@ -39,7 +39,7 @@ by name (for example "see HEAPS: MEM2 general heap") rather than copying a fact 
 5. **Numbers come from a tool.** Sizes and addresses are printed by `python -c`, `nm` or the code;
    never converted by hand (AGENTS.md, "Numbers and evidence"). Write KiB/MiB for 1024-based sizes.
 6. **Mark what is suspect, do not fix it here.** A row that may be wrong gets "suspect" and one line
-   why (BUFFERS uses "suspect #76" for the cache-coherency issue). The fix goes in its own branch;
+   why (BUFFERS uses "coherency suspect"). The fix goes in its own branch;
    then update the row with the commit.
 7. **Each page ends with "Open items":** the UNKNOWN cells and the questions behind them, one line
    each. Remove an item when its row is filled.
