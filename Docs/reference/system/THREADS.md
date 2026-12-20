@@ -5,6 +5,10 @@ what it shares, and how it can hold up the emulator thread. Heard sound dropouts
 stalls (the sound queue runs dry while the emulator does not produce), so read this before you add a
 thread, move work to one, or change a priority.
 
+Part of the run-time system map ([README.md](README.md)). The rings and hand-offs between these
+threads: [BUFFERS.md](BUFFERS.md), "Rings and hand-offs between threads". Stacks that come from a
+heap: [HEAPS.md](HEAPS.md).
+
 State: `develop` at 75ab0c81 (2026-12-19), libogc v3 build. Branch-only threads are marked. Runtime
 evidence: the play build's `threads:` line on the production Wii, 2026-12-17
 (`.runs/prod_logs_1219/play_20261217-182620.log`, build 6.0.0 of Dec 17 15:54).

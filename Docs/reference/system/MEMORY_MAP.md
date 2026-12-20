@@ -1,5 +1,9 @@
 # The Wii's memory, and what WiiStation does with it
 
+Part of the run-time system map ([README.md](README.md)). Every allocator and pool, row by row:
+[HEAPS.md](HEAPS.md). Buffers shared with the GP, DSP, DMA and IOS, and their cache operations:
+[BUFFERS.md](BUFFERS.md).
+
 Written 2026-09-21. Section 1 is the hardware; section 2 is where this emulator's memory
 actually goes, measured from the debug ELF and the live counters on the menu's Memory page;
 section 3 is the 9 MB glyph cache and what to do about it.
@@ -240,3 +244,13 @@ get a partial font (gracefully, now, rather than a crash). The honest options ar
 
 The memory was needed (Crash 3 after FF7 ran the heap out, 2026-09-30), and option 3 is what
 was done: the glyph heap is now a block of the general heap sized to the font (598aaa3).
+
+## Open items
+
+- Section 2's MEM2 table says the libogc arena is 1.84 MB; `src/wii/mem2_manager.c:99-103` keeps a
+  2 MiB window (0x901E0000-0x903E0000). Which number is current: perf.log `mem2map: arena2_used_kb=N
+  of M` prints M (HEAPS.md, "libogc Arena2 window").
+- MEM1/MEM2 technology and chip placement: unverified (fact `memory.hw.mem1-mem2-technology`).
+- The locked cache's latency: not measured (section 1 table).
+- Per-consumer numbers for MEM2 and MEM1 live in HEAPS.md; add new measurements there, and keep
+  this page to the overview.
