@@ -36,7 +36,11 @@ Every doc in this folder, by kind. `tests/docs_links_test.py` checks that each l
 | [MENU_SYSTEM](reference/MENU_SYSTEM.md) | How the menu is built: the layers, one frame, how to add a row or a page, where input, fonts, textures and translations live; the standard every screen follows (screen frame, row grid, row kinds, screen types, Turn keys, input model) |
 | [MENU_WIDGETS](reference/MENU_WIDGETS.md) | Every menu widget (button styles and states, options, rows, lists, tabs, popups, colors, fonts): where it is used, which to pick; the debug-build Playground that shows them |
 | [BACKENDS](reference/BACKENDS.md) | Where each CPU, GPU, sound, CD, pad and font backend plugs in |
-| [MEMORY_MAP](reference/MEMORY_MAP.md) | The Wii's memory and what WiiStation puts where |
+| [system/](reference/system/README.md) | The run-time system map: index and rules for adding facts |
+| [MEMORY_MAP](reference/system/MEMORY_MAP.md) | The Wii's memory and what WiiStation puts where |
+| [HEAPS](reference/system/HEAPS.md) | Every allocator, pool and big static array: region, size, who frees it, what happens when full |
+| [BUFFERS](reference/system/BUFFERS.md) | Every buffer the CPU shares with the GP, DSP, DMA, IOS or another thread, and its cache operations |
+| [THREADS](reference/system/THREADS.md) | Every thread: priority, stack, what it waits on, what it shares |
 | [LOCKED_CACHE](reference/LOCKED_CACHE.md) | The locked cache |
 | [EFB_SYNC](reference/EFB_SYNC.md) | PlayStation VRAM where the GX renderer drew |
 | [STP_BIT15](reference/STP_BIT15.md) | Bit 15 (STP / mask) of pixels that GX draws |
