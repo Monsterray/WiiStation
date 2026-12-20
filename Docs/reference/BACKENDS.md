@@ -120,6 +120,13 @@ The core is synced to a7464cc since 5.2.0 (merge 87d77c4). WiiStation's own chan
 - `lightrec_invalidate`: the clear stops at the end of RAM's part of the code LUT (it had no
   bound: a clear near the top of RAM or a long one zeroed past the LUT into the heap);
   `lightrec_inv_clamped` counts the cut ones (perf.log `cpu: inv_clamped=`, 2026-10-24).
+- `lightrec_invalidate_all`: clears only the code-LUT pages (256 entries, `LUT_PAGES`) that
+  `lut_write` marked in `state->lut_dirty` (every non-NULL entry goes through it; compiled code
+  and the other clears write NULL), not the whole 2.5 MB LUT in MEM1. The real BIOS's
+  FlushCache (SR bit 16 back to 0, `lightrec_mtc0`) calls it many times when it starts the game:
+  each whole clear was about 6 ms on the Wii, one 45-60 ms frame at the logo change in every
+  real-BIOS boot (audio dry run with SoundLatency Normal; LRWii 2026-12-20). Guest-identical.
+  perf.log `cpu: inv_all= inv_all_kb=` (calls, KB cleared).
 - `lightrec_init`/`lightrec_destroy`: the state (2.5 MB with its code LUT) is allocated once
   and kept (`lightrec_alloc_state`). Freed and asked for again at every game switch, it found
   the heap too fragmented for one 2.5 MB block (5.7.1). The adapter stops with

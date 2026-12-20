@@ -91,6 +91,11 @@
 
 #define CODE_LUT_SIZE	((RAM_SIZE + BIOS_SIZE) >> 2)
 
+/* WiiStation: the code LUT in pages of 256 entries (1 KB of PS1 code each), and which pages
+ * lut_write() put an address in since lightrec_invalidate_all() last cleared them. */
+#define LUT_PAGE_SHIFT	8
+#define LUT_PAGES	(CODE_LUT_SIZE >> LUT_PAGE_SHIFT)
+
 #define REG_LO 32
 #define REG_HI 33
 #define REG_TEMP (offsetof(struct lightrec_state, temp_reg) / sizeof(u32))
@@ -206,6 +211,7 @@ struct lightrec_state {
 	u32 opt_flags;
 	_Bool with_32bit_lut;
 	_Bool mirrors_mapped;
+	u8 lut_dirty[LUT_PAGES];	/* WiiStation: see LUT_PAGES; lightrec_invalidate_all() */
 	void *code_lut[];
 };
 
@@ -294,6 +300,11 @@ static inline void lut_write(struct lightrec_state *state, u32 offset, void *ptr
 		*(u32 *) lut_entry = (u32)(uintptr_t) ptr;
 	else
 		*lut_entry = ptr;
+
+	/* WiiStation: every non-NULL entry is written here (the compiled code and the clears only
+	 * write NULL), so lightrec_invalidate_all() clears only these pages. Emulator thread only. */
+	if (ptr)
+		state->lut_dirty[offset >> LUT_PAGE_SHIFT] = 1;
 }
 
 static inline u32 get_ds_pc(const struct block *block, u16 offset, s16 imm)

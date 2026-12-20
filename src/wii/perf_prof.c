@@ -2282,7 +2282,9 @@ void perf_report(void)
 		}
 		{
 			extern u32 lightrec_inv_clamped, lightrec_inv_clamp_addr, lightrec_inv_clamp_len;   /* deps/lightrec */
-			fprintf(f, "cpu: slices=%lu int=%lu cpu_us=%llu jit_full=%lu jit_part=%lu interp_fb=%lu hle=%lu exc=%lu inv_clamped=%lu last=%08lx+%lu\n",
+			extern u32 lightrec_inv_all_n, lightrec_inv_all_kb;
+			fprintf(f, "cpu: slices=%lu int=%lu cpu_us=%llu jit_full=%lu jit_part=%lu interp_fb=%lu hle=%lu exc=%lu inv_clamped=%lu last=%08lx+%lu"
+				" inv_all=%lu inv_all_kb=%lu\n",
 				(unsigned long)g_perf.jit_slices, (unsigned long)g_perf.int_slices,
 				(unsigned long long)ticks_to_microsecs(g_perf.cpu_ticks),
 				(unsigned long)g_perf.jit_resets_full,
@@ -2290,7 +2292,8 @@ void perf_report(void)
 				(unsigned long)g_perf.jit_interp_fallbacks,
 				(unsigned long)g_perf.jit_hle, (unsigned long)g_perf.jit_exceptions,
 				(unsigned long)lightrec_inv_clamped, (unsigned long)lightrec_inv_clamp_addr,
-				(unsigned long)lightrec_inv_clamp_len);
+				(unsigned long)lightrec_inv_clamp_len,
+				(unsigned long)lightrec_inv_all_n, (unsigned long)lightrec_inv_all_kb);
 		}
 		/* The live LWP threads (libogc2 allows LWP_MAX_THREADS, 16): their count and, for
 		 * each, its entry function, priority and state -- a count that grows from one chained

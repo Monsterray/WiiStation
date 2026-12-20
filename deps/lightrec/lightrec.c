@@ -2784,9 +2784,29 @@ void lightrec_invalidate(struct lightrec_state *state, u32 addr, u32 len)
 	memset(lut_address(state, first), 0, n * lut_elm_size(state));
 }
 
+/* WiiStation: perf.log cpu: inv_all= (calls) inv_all_kb= (LUT cleared) */
+u32 lightrec_inv_all_n, lightrec_inv_all_kb;
+
+/* WiiStation: clears only the LUT pages lut_write() marked, in runs. The whole LUT is 2.5 MB
+ * in MEM1: a memset of it took about 6 ms on the Wii, and the real BIOS's FlushCache (SR bit
+ * 16 back to 0, lightrec_mtc0) does it many times when it starts the game (one 50-60 ms
+ * frame at the logo change, 2026-12-20). The result is the same: every entry is NULL. */
 void lightrec_invalidate_all(struct lightrec_state *state)
 {
-	memset(state->code_lut, 0, lut_elm_size(state) * CODE_LUT_SIZE);
+	u32 i, first, bytes = 0;
+
+	for (i = 0; i < LUT_PAGES; i++) {
+		if (!state->lut_dirty[i])
+			continue;
+		first = i;
+		while (i < LUT_PAGES && state->lut_dirty[i])   /* stops on a clean page: the for's i++ skips only that */
+			state->lut_dirty[i++] = 0;
+		memset(lut_address(state, first << LUT_PAGE_SHIFT), 0,
+		       (lut_elm_size(state) << LUT_PAGE_SHIFT) * (i - first));
+		bytes += (lut_elm_size(state) << LUT_PAGE_SHIFT) * (i - first);
+	}
+	lightrec_inv_all_n++;
+	lightrec_inv_all_kb += bytes >> 10;
 }
 
 void lightrec_set_unsafe_opt_flags(struct lightrec_state *state, u32 flags)
