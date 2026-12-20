@@ -1,5 +1,6 @@
 # The real BIOS's intro (make_bios_intro_chain.py): TV pictures at fixed points of it, compared with a reference run by scripts/bios_intro.py. No input.
-xfb 150
-xfb 300
-xfb 420
-xfb 540
+# NTSC (Dolphin 2026-12-20): 200 the diamond forming, 330 and 500 the SCE screen (whole, then its end), 600 the PS logo with its text (SYSTEM.CNF at ~630; PAL at ~480).
+xfb 200
+xfb 330
+xfb 500
+xfb 600

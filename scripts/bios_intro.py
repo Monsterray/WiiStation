@@ -10,14 +10,15 @@ cnf_vbl..exe_end_vbl. Per game, over vblanks 1..exe_end_vbl:
   intro, load   vblanks of each (against --ref: the same game number of a reference run, e.g. Dolphin or the card)
   pres          frames presented in the intro (vtl_NN.bin); fewer than the reference = skipped frames
   spd_min       the slowest second (60 vblanks) of emulated time against wall time (vtl_NN.bin; 1.00 = full speed)
-  slow          vblanks over 17.5 ms with no frame-limiter wait (the stutters a person sees)
+  slow          vblanks over 1.05 vblank times (17.5 ms; PAL 21 ms) with no frame-limiter wait (the stutters a person sees)
   dry, dry_ms   the audio output's dry runs that started in the window (perf.log "dryev:"; AESND repeats its last
                 buffer while dry: the repeated sound) and their length; `top` names the phase that took most of the
                 slowest vblank before each: core (running the game), comp (Lightrec compiling), gpu, spu, cd (disc
                 image I/O), sdr/sdw (SD reads/writes), pres (presenting), sched
   xfb           the TV pictures of scripts/autoinput/bios_intro.txt ("xfb <vblank>" lines, K a game): with --ref, the
                 largest mean |Y difference| (0-255) against the reference's same picture; without, the share of the
-                most common colour (1.00 = one flat colour)
+                most common colour (1.00 = one flat colour). Each picture is a synchronous 614 KiB SD write on a Wii,
+                so the XFB_SHADOW vblanks from each picture on are left out of spd_min, slow and dry.
 
 --check: exit 1 and print "CHECK game N: why" lines when a game's spd_min is under --min-speed (0.95), it had a dry run
 in the window, it has no "boot:" line, or with --ref its intro or load differs by more than --max-len-diff vblanks (30),
@@ -40,6 +41,7 @@ BOOT = re.compile(r'^boot: cnf=(-?\d+) exe=(-?\d+) cnf_vbl=(\d+) exe_vbl=(\d+) e
 DRY = re.compile(r'^dryev: vbl=(\d+) at=\d+ms dur=(\d+)ms .*?\| top (.*)$', re.M)
 PHASES = ('sched', 'jit', 'post', 'comp', 'gpu', 'spu', 'cd', 'sdr', 'sdw', 'pres')
 NAMES = {'jit': 'core'}
+XFB_SHADOW = 30   # vblanks after an xfb picture left out of spd_min, slow and dry
 
 
 def xfb_y(path):
@@ -55,27 +57,34 @@ def flat(y):
     return float(np.bincount((y // 16).ravel()).max()) / y.size
 
 
-def xfb_k(run):
-    """the number of "xfb" lines a game's input script has (the chain's scripts all use bios_intro.txt)"""
+def xfb_vbls(run):
+    """the vblanks of the "xfb" lines of a game's input script (the chain's scripts all use bios_intro.txt)"""
     try:
         chain = open(os.path.join(run, 'chain.txt'), encoding='utf-8', errors='replace').read()
     except OSError:
-        return 0
+        return []
     scripts = set(re.findall(r'(?m)^\d+\s+sd:/wiistation/(\S+\.txt)', chain))
     here = os.path.dirname(os.path.abspath(__file__))
-    k = 0
+    best = []
     for s in scripts:
         p = os.path.join(here, 'autoinput', s)
         if os.path.isfile(p):
-            k = max(k, sum(l.startswith('xfb ') for l in open(p, encoding='utf-8', errors='replace')))
-    return k
+            v = [int(l.split()[1]) for l in open(p, encoding='utf-8', errors='replace') if re.match(r'xfb \d+', l)]
+            best = v if len(v) > len(best) else best
+    return best
+
+
+def near_xfb(vbl, xv):
+    """the picture's 614 KiB write to SD stalls the Wii at that vblank: not the intro's own stutter"""
+    return any(x <= vbl <= x + XFB_SHADOW for x in xv)
 
 
 def game_rows(run):
     log = results_log(run)
     if not os.path.isfile(log):
         return None
-    k = xfb_k(run)
+    xv = xfb_vbls(run)
+    k = len(xv)
     rows = []
     for m, text in sections(open(log, 'rb').read()):
         n = int(m['n'])
@@ -85,17 +94,19 @@ def game_rows(run):
             cnf, exe, cv, ev, eev, es = map(int, b[-1])
             r['boot'] = (cv, ev, eev, es)
         end = r['boot'][2] if r['boot'] and r['boot'][2] else int(m['vblanks'])
+        vbl_ms = 20.0 if re.search(r'(?m)^wall: .* pal=1', text) else VBL_MS   # a PAL game's vblank is 1/50 s
         cnf_v = r['boot'][0] if r['boot'] and r['boot'][0] else end
         vtl = os.path.join(run, 'vtl_%02d.bin' % n)
         if os.path.isfile(vtl):
             v = vtl_load(vtl)[:end]
             walls = [x[0] for x in v]
-            win = [sum(walls[i:i + 60]) for i in range(0, max(1, len(walls) - 59))]
-            r['spd_min'] = min(60 * VBL_MS / w for w in win if w > 0) if win and any(win) else None
-            r['spd_mean'] = len(walls) * VBL_MS / sum(walls) if sum(walls) else None
-            r['slow'] = sum(1 for x in v if x[0] > 17.5 and x[3] == 0)
+            win = [sum(walls[i:i + 60]) for i in range(0, max(1, len(walls) - 59))
+                   if not any(near_xfb(j + 1, xv) for j in range(i, i + 60))]
+            r['spd_min'] = min(60 * vbl_ms / w for w in win if w > 0) if win and any(win) else None
+            r['spd_mean'] = len(walls) * vbl_ms / sum(walls) if sum(walls) else None
+            r['slow'] = sum(1 for i, x in enumerate(v) if x[0] > vbl_ms * 1.05 and x[3] == 0 and not near_xfb(i + 1, xv))
             r['pres'] = sum(x[5] for x in v[:cnf_v])
-        dry = [(int(a), int(d), t) for a, d, t in DRY.findall(text) if 1 <= int(a) <= end]
+        dry = [(int(a), int(d), t) for a, d, t in DRY.findall(text) if 1 <= int(a) <= end and not near_xfb(int(a), xv)]
         r['dry'] = len(dry)
         r['dry_ms'] = sum(d for _, d, _ in dry)
         tops = {}
