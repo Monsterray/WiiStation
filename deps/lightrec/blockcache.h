@@ -31,4 +31,12 @@ void lightrec_remove_outdated_blocks(struct blockcache *cache,
 void lightrec_free_all_blocks_except(struct blockcache *cache,
 				     const struct block *except);
 
+/* WiiStation: the code zones' clean (blockcache.c, lightrec.c cz_advance, issue #83) */
+void lightrec_mark_cold_blocks(struct blockcache *cache, const struct block *except);
+void lightrec_zone_hot(struct blockcache *cache, const char *base, unsigned int size,
+		       unsigned int zones, unsigned int *hot);
+void lightrec_free_zone_blocks(struct blockcache *cache, const struct block *except,
+			       const char *lo, unsigned int size,
+			       unsigned int *nblocks, unsigned int *nbytes);
+
 #endif /* __BLOCKCACHE_H__ */

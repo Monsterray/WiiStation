@@ -2575,9 +2575,18 @@ void perf_report(void)
 		{   /* the emitted code's checksum: equal in two runs = the same code was generated */
 			extern unsigned int lightrec_code_sum, lightrec_code_bytes, lightrec_code_shape;
 			extern unsigned int lightrec_code_fails, lightrec_code_reruns;
-			fprintf(f, "jitcode: bytes=%u sum=%08x shape=%08x cleans=%u fails=%u reruns=%u\n",
+			/* the code zones (deps/lightrec/lightrec.c cz_advance, issue #83): zone changes,
+			 * the blocks and KB of code they freed, how much of that had been entered since
+			 * the mark before (what gets compiled again), the cold marks, and the compiles
+			 * whose code went to another zone for want of a big enough piece */
+			extern unsigned int lightrec_cz_moves, lightrec_cz_blocks, lightrec_cz_bytes,
+				lightrec_cz_hot, lightrec_cold_marks, lightrec_cz_spills;
+			fprintf(f, "jitcode: bytes=%u sum=%08x shape=%08x cleans=%u fails=%u reruns=%u "
+				"zmoves=%u zblocks=%u zkb=%u zhot_kb=%u marks=%u zspills=%u\n",
 				lightrec_code_bytes, lightrec_code_sum, lightrec_code_shape,
-				lightrec_code_cleans, lightrec_code_fails, lightrec_code_reruns);
+				lightrec_code_cleans, lightrec_code_fails, lightrec_code_reruns,
+				lightrec_cz_moves, lightrec_cz_blocks, lightrec_cz_bytes >> 10,
+				lightrec_cz_hot >> 10, lightrec_cold_marks, lightrec_cz_spills);
 		}
 		{   /* the background compiler (deps/lightrec/lightrec.c jitq): stall_us is the
 		     * emulator's wait at install points (also in jit:), thread_us the thread's work;

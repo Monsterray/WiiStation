@@ -141,6 +141,36 @@ The core is synced to a7464cc since 5.2.0 (merge 87d77c4). WiiStation's own chan
   adapter resets `current_cycle` (1/1024 cycles) every slice, so the old 1<<27 test freed
   blocks at random. A recompile clears the block's LUT range before freeing the old code.
   Counters: perf.log `jitcode: cleans= fails= reruns=` and the per-vblank signature (VSG2).
+- Code zones (issue #83, 2026-12-20; `lightrec.c` `cz_*`, `blockcache.c`
+  `lightrec_mark_cold_blocks`, `lightrec_zone_hot`, `lightrec_free_zone_blocks`). The age is
+  the compile date, not the last use, so the old clean's "older than 4 s" was every hot block:
+  in a 10-minute Spyro 2 run (LRWii, production settings) one clean at 1664 KB dropped 890 KB
+  of code, all compiled again at once (4 frames of 85 ms, the sound ran dry). Now the 2 MB
+  buffer is 8 zones of 256 KB, each a TLSF pool of its own (`CODE_ZONES`). New code goes to
+  the current zone; when its code in use plus the reservations of the compiles queued for it
+  pass `CZ_MAX` (`JQ_CODE_MAX` / 8, 208 KB), `cz_advance` takes the zone with the most room,
+  or when none has `CZ_ROOM` (26 KB), the zone with the least code entered since the last
+  cold mark, and frees every block in it: one whole piece comes back, so the buffer does not
+  end in slivers (cold blocks freed one by one across one 2 MB pool left 412 KB in 1295
+  pieces, the largest 1.2 KB, and compiles failed). The mark: in the current zone's last
+  quarter, once no other zone has room, each compiled block's head LUT entry is cleared and
+  its `cold` byte set (an entry already cleared by a RAM write counts as cold too: counted
+  hot, an old level's dead code kept its zone and live code went instead); the next jump
+  there takes the slow path, whose lookup puts the entry back, and `get_next_block_func`
+  clears the byte. A compile whose zone has no piece big enough for Lightning's estimate
+  takes a piece of another zone (`zspills=`) before any unplanned clean. The zone of a
+  block's code is chosen on the emulator thread (at the compile or the queue), so the cleans
+  do not depend on the jitq thread's speed. Dolphin, the same Spyro 2 run: worst frame after
+  the intro 97 ms (jit 97) -> 34 ms, sound gaps after vblank 5000 6 (up to 90 ms) -> 2 (2
+  and 4 ms), 6 cleans freeing 1122 KB of which 62 KB had been entered since the mark, 4.5 ->
+  4.0 MB of code compiled in all; RAM, cycle, pc and CD signatures identical to the old
+  clean for all 36000 vblanks (only `jitb`/`cleans` differ), replay3 identical. LRWii, the
+  same run: frames after vblank 5000 with over 15 ms of compiling 5 (worst 89 ms, 69 ms of
+  it jit) -> 0 (the most jit in one frame 13 ms), sound gaps 4 (23-42 ms) -> 0, the
+  signature identical to the old clean's hardware run, and the zone counters equal to
+  Dolphin's. perf.log
+  `jitcode: zmoves= zblocks= zkb= zhot_kb= marks= zspills=`. The old age ladder stays as the
+  last resort when an allocation fails in every zone.
 - Bounded memory (2026-10-24): `memmanager.c` allocates through the adapter's
   `lightrec_host_malloc/calloc/free` (a 4 MB TLSF pool in MEM2, `lightrec.c`) and counts
   atomically (jitq's thread allocates too); Lightning gets the same pool through
@@ -157,7 +187,7 @@ The core is synced to a7464cc since 5.2.0 (merge 87d77c4). WiiStation's own chan
   visit, which blocks a new one covers (`lightrec_install_code`, emulator only), when a
   block that stopped running gets its code anyway (1 s of guest time, `JQ_STALE`), and the
   code buffer's cleans: they follow the bytes of code in use (`MEM_FOR_CODE`, counted at
-  installs and frees, limit `JQ_CODE_MAX` 1664 KB), not whether a TLSF allocation failed,
+  installs and frees, limit `JQ_CODE_MAX` 1664 KB, per code zone `CZ_MAX`, above), not whether a TLSF allocation failed,
   since the thread's allocations land in any order. `realfull=` counts allocations that
   failed anyway (not guest-predictable; 0 so far). At most 768 compiles wait
   (`JQ_MAX_PENDING`); past that a block compiles on the emulator as before. Other parts:

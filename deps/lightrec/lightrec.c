@@ -123,9 +123,9 @@ static void lightrec_bound_memory(struct lightrec_state *state, const struct blo
 /* At most this many compiles waiting for their install; past it a block compiles on the
  * emulator as before. Their code is real memory the guest-side count does not see yet. */
 #define JQ_MAX_PENDING	lightrec_jitq_max_pending
-/* The code buffer is cleaned (oldest blocks first) when the code in use would pass this,
- * whether or not an allocation failed: the guest-side count of the 2 MB buffer
- * (LIGHTREC_CODE_SIZE), with room left for the pending compiles and for fragmentation. */
+/* The most code in use and reserved by waiting compiles, over the whole 2 MB buffer
+ * (LIGHTREC_CODE_SIZE), with room left for fragmentation: the code zones (CZ_MAX, issue #83)
+ * each take an eighth of it. Counted whether or not an allocation failed. */
 #define JQ_CODE_MAX	(1664u * 1024u)
 /* A compile still waiting for its install after this much guest time is switched in
  * anyway (get_next_block_func): code that ran a few times and stopped holds no memory */
@@ -157,6 +157,7 @@ struct jitq_job {
 	struct jitq_job *pnext, *pprev;	/* pending list, queue order (emulator only) */
 	int err;
 	volatile int status;
+	unsigned int zone, resv;	/* the code zone its code goes to and what it reserved there */
 	struct lightrec_compiled res;
 	struct opcode ops[];
 };
@@ -970,6 +971,8 @@ static void * get_next_block_func(struct lightrec_state *state, u32 pc)
 		if (unlikely(!block))
 			break;
 
+		block->cold = 0;	/* WiiStation: entered (the code zones' cold mark, blockcache.c) */
+
 		if (OPT_REPLACE_MEMSET &&
 		    block_has_flag(block, BLOCK_IS_MEMSET)) {
 			func = state->memset_func;
@@ -1093,14 +1096,62 @@ static void * get_next_block_func(struct lightrec_state *state, u32 pc)
 	return func;
 }
 
+/* WiiStation (issue #83): the code buffer in CODE_ZONES zones, each a TLSF pool of its own.
+ * New code goes to the current zone; when that one is full (by the count of code in use and
+ * the reservations of waiting compiles, never by a failed allocation), cz_advance() takes
+ * another zone: an empty one, else the one with the least code entered since the last cold
+ * mark (blockcache.c), and frees every block in it. One big piece comes back each time, so the
+ * buffer never ends up in slivers. Freeing single cold blocks across one 2 MB pool did:
+ * Spyro 2 in Dolphin, 412 KB free in 1295 pieces, the largest 1.2 KB, and the compiles failed
+ * for want of room. Which zone a block's code lands in is set on the emulator thread (cz_cur
+ * at the compile or the queue), so the zones' contents and the cleans do not depend on how
+ * fast the jitq thread is. */
+#define CODE_ZONES	8
+#define CZ_MAX		(JQ_CODE_MAX / CODE_ZONES)	/* code + reservations per zone */
+static tlsf_t cz_tlsf[CODE_ZONES];
+static char *cz_base;
+static unsigned int cz_size, cz_cur;
+static unsigned int cz_used[CODE_ZONES];	/* code in use (installs and frees), emulator */
+static unsigned int cz_resv[CODE_ZONES];	/* JQ_CODE_FIT of the waiting compiles, emulator */
+static unsigned int jq_thread_zone;		/* the zone of the compile on the thread */
+/* perf.log "jitcode:" zmoves= zblocks= zkb= zhot_kb= zspills=: zone changes, the blocks and
+ * code they freed, how much of that code had been entered since the mark before, and the
+ * compiles whose code went to another zone (lightrec_emit_code) */
+unsigned int lightrec_cz_moves, lightrec_cz_blocks, lightrec_cz_bytes, lightrec_cz_hot;
+unsigned int lightrec_cz_spills;
+extern unsigned int lightrec_code_cleans;	/* blockcache.c: the per-vblank signature counts it */
+
+static unsigned int cz_of(const void *p)
+{
+	unsigned int z = ((const char *) p - cz_base) / cz_size;
+
+	return z < CODE_ZONES ? z : 0;
+}
+
+/* MEM_FOR_CODE and the zone's count together (emulator only) */
+static void code_register(const void *fn, unsigned int size)
+{
+	lightrec_register(MEM_FOR_CODE, size);
+	if (cz_base && fn)
+		cz_used[cz_of(fn)] += size;
+}
+
+static void code_unregister(const void *fn, unsigned int size)
+{
+	lightrec_unregister(MEM_FOR_CODE, size);
+	if (cz_base && fn)
+		cz_used[cz_of(fn)] -= size;
+}
+
 /* WiiStation: with jitq the thread allocates and frees code too: one lock around the TLSF */
-static void * lightrec_alloc_code(struct lightrec_state *state, size_t size)
+static void * lightrec_alloc_code(struct lightrec_state *state, size_t size,
+				  unsigned int zone)
 {
 	void *code;
 
 	if (jq_on)
 		LWP_MutexLock(jq_alloc_mutex);
-	code = tlsf_malloc(state->tlsf, size);
+	code = tlsf_malloc(cz_tlsf[zone], size);
 	if (jq_on)
 		LWP_MutexUnlock(jq_alloc_mutex);
 
@@ -1114,7 +1165,7 @@ static void lightrec_realloc_code(struct lightrec_state *state,
 	 * the allocation. */
 	if (jq_on)
 		LWP_MutexLock(jq_alloc_mutex);
-	tlsf_realloc(state->tlsf, ptr, size);
+	tlsf_realloc(cz_tlsf[cz_of(ptr)], ptr, size);
 	if (jq_on)
 		LWP_MutexUnlock(jq_alloc_mutex);
 }
@@ -1123,9 +1174,83 @@ static void lightrec_free_code(struct lightrec_state *state, void *ptr)
 {
 	if (jq_on)
 		LWP_MutexLock(jq_alloc_mutex);
-	tlsf_free(state->tlsf, ptr);
+	tlsf_free(cz_tlsf[cz_of(ptr)], ptr);
 	if (jq_on)
 		LWP_MutexUnlock(jq_alloc_mutex);
+}
+
+/* Emulator: make another zone the current one (see CODE_ZONES), then start a new cold mark,
+ * so the next choice sees what was entered from now on. `keep`: the block being compiled or
+ * installed, never freed here. */
+static unsigned int cz_room(unsigned int z)
+{
+	unsigned int taken = cz_used[z] + cz_resv[z];
+
+	return taken < CZ_MAX ? CZ_MAX - taken : 0;
+}
+
+/* a zone with this much room takes new code without a clean */
+#define CZ_ROOM		(CZ_MAX / 8)
+static bool cz_marked;		/* the blocks were marked cold for the current zone's change */
+
+static void cz_advance(struct lightrec_state *state, const struct block *keep)
+{
+	unsigned int hot[CODE_ZONES], cost, best_cost = ~0u, best = cz_cur, i, z;
+
+	/* the zone with the most room, if it has enough: nothing is freed */
+	for (i = 1; i < CODE_ZONES; i++) {
+		z = (cz_cur + i) % CODE_ZONES;
+		if (cz_room(z) > cz_room(best))
+			best = z;
+	}
+
+	if (best == cz_cur || cz_room(best) < CZ_ROOM) {
+		/* else the zone with the least code entered since the mark: all of it goes */
+		lightrec_zone_hot(state->block_cache, cz_base, cz_size, CODE_ZONES, hot);
+		for (i = 1; i < CODE_ZONES; i++) {
+			z = (cz_cur + i) % CODE_ZONES;
+			cost = hot[z];
+			/* a zone still waiting for much compiled code would be full again */
+			if (cz_resv[z] > CZ_ROOM)
+				cost = (1u << 30) + cz_resv[z];
+			if (cost < best_cost) {
+				best_cost = cost;
+				best = z;
+			}
+		}
+		lightrec_code_cleans++;
+		lightrec_cz_hot += hot[best];
+		lightrec_free_zone_blocks(state->block_cache, keep,
+					  cz_base + best * cz_size, cz_size,
+					  &lightrec_cz_blocks, &lightrec_cz_bytes);
+	}
+	cz_cur = best;
+	cz_marked = false;
+	lightrec_cz_moves++;
+}
+
+/* Emulator: before `size` more bytes go to the current zone. A full zone changes the zone. In
+ * the zone's last quarter, when the next change will have to free a zone, the blocks are
+ * marked cold: what is entered from then on, a few seconds of play, is what that choice keeps.
+ * Until the buffer is full nothing is marked or freed and the guest runs exactly as before. */
+static void cz_make_room(struct lightrec_state *state, const struct block *keep,
+			 unsigned int size)
+{
+	unsigned int z;
+
+	if (!cz_base)
+		return;
+	if (cz_used[cz_cur] + cz_resv[cz_cur] + size > CZ_MAX) {
+		cz_advance(state, keep);
+		return;
+	}
+	if (cz_marked || cz_room(cz_cur) > CZ_MAX / 4)
+		return;
+	for (z = 0; z < CODE_ZONES; z++)
+		if (z != cz_cur && cz_room(z) >= CZ_ROOM)
+			return;
+	cz_marked = true;
+	lightrec_mark_cold_blocks(state->block_cache, keep);
 }
 
 static char lightning_code_data[0x80000];
@@ -1153,22 +1278,26 @@ static void * lightrec_alloc_code_evict(struct lightrec_state *state,
 	static const u32 ages[] = {
 		LIGHTREC_AGE_4S, LIGHTREC_AGE_1S, LIGHTREC_AGE_250MS,
 	};
-	void *code = lightrec_alloc_code(state, size);
+	void *code = lightrec_alloc_code(state, size, cz_cur);
 	unsigned int i;
 
 	if (!code) {
 		lightrec_full_free = lightrec_full_pieces = lightrec_full_largest = 0;
 		lightrec_full_ask = size;
-		tlsf_walk_pool(tlsf_get_pool(state->tlsf), lightrec_full_walk, NULL);
+		tlsf_walk_pool(tlsf_get_pool(cz_tlsf[cz_cur]), lightrec_full_walk, NULL);
+
+		/* another zone first (issue #83) */
+		cz_advance(state, block);
+		code = lightrec_alloc_code(state, size, cz_cur);
 	}
 
 	for (i = 0; !code && i < ARRAY_SIZE(ages); i++) {
 		lightrec_remove_outdated_blocks(state->block_cache, block, ages[i]);
-		code = lightrec_alloc_code(state, size);
+		code = lightrec_alloc_code(state, size, cz_cur);
 	}
 	if (!code) {
 		lightrec_free_all_blocks_except(state->block_cache, block);
-		code = lightrec_alloc_code(state, size);
+		code = lightrec_alloc_code(state, size, cz_cur);
 	}
 	return code;
 }
@@ -1183,6 +1312,7 @@ static void * lightrec_emit_code(struct lightrec_state *state,
 	bool has_code_buffer = ENABLE_CODE_BUFFER && state->tlsf;
 	jit_word_t code_size, new_code_size;
 	void *code = NULL, *emitted;
+	unsigned int zone;
 
 	jit_realize();
 
@@ -1200,7 +1330,9 @@ static void * lightrec_emit_code(struct lightrec_state *state,
 		code_size *= 2;
 #endif
 
-		code = lightrec_alloc_code(state, code_size);
+		/* the zone: the job's on the thread, else the current one */
+		zone = thread ? jq_thread_zone : cz_cur;
+		code = lightrec_alloc_code(state, code_size, zone);
 		if (!code) {
 			/* WiiStation: the free space is in pieces smaller than
 			 * Lightning's estimate (about 3 times the code): try a
@@ -1208,7 +1340,7 @@ static void * lightrec_emit_code(struct lightrec_state *state,
 			size_t fit = JQ_CODE_FIT(block->nb_ops);
 
 			if (fit < (size_t) code_size &&
-			    (code = lightrec_alloc_code(state, fit))) {
+			    (code = lightrec_alloc_code(state, fit, zone))) {
 				jit_set_code(code, fit);
 				emitted = jit_emit();
 				if (emitted) {
@@ -1218,6 +1350,18 @@ static void * lightrec_emit_code(struct lightrec_state *state,
 				lightrec_free_code(state, code);
 				code = NULL;
 			}
+		}
+		if (!code && cz_base) {
+			/* WiiStation (issue #83): the zone's free space is in pieces smaller
+			 * than Lightning's estimate: a piece of another zone, before a clean
+			 * no count asked for (Spyro 2, Dolphin: 57 KB free in 177 pieces) */
+			unsigned int z;
+
+			for (z = 1; !code && z < CODE_ZONES; z++)
+				code = lightrec_alloc_code(state, code_size,
+							   (zone + z) % CODE_ZONES);
+			if (code)
+				lightrec_cz_spills++;
 		}
 		if (!code) {
 			/* With jitq, cleans follow the code in use (jq_make_room) and a
@@ -1252,7 +1396,7 @@ emitted_ok:
 
 	jit_get_code(&new_code_size);
 	if (!thread)
-		lightrec_register(MEM_FOR_CODE, new_code_size);
+		code_register(code, new_code_size);
 	{
 		/* WiiStation: checksum of the block's code; the install adds it to perf.log
 		 * "jitcode:" (a sum, so jitq's compile order does not change it) */
@@ -1759,6 +1903,7 @@ static struct block * lightrec_precompile_block(struct lightrec_state *state,
 	block->next = NULL;
 	block->job = NULL;
 	block->flags = 0;
+	block->cold = 0;
 	block->code_size = 0;
 	block->precompile_date = lightrec_age_now(state);
 	block->nb_ops = length / sizeof(u32);
@@ -1991,7 +2136,7 @@ static int lightrec_compile_code(struct lightrec_cstate *cstate, struct block *b
 		if (!out->targets) {
 			lightrec_free_code(state, new_fn);
 			if (!thread)
-				lightrec_unregister(MEM_FOR_CODE, out->code_size);
+				code_unregister(new_fn, out->code_size);
 			new_fn = NULL;
 		}
 	}
@@ -2093,7 +2238,7 @@ static void lightrec_install_code(struct lightrec_state *state, struct block *bl
 			 block->pc);
 		_jit_destroy_state(oldjit);
 		lightrec_free_function(state, old_fn);
-		lightrec_unregister(MEM_FOR_CODE, old_code_size);
+		code_unregister(old_fn, old_code_size);
 	}
 
 	pr_debug("Blocks compiled: %u\n", ++state->nb_compile);
@@ -2175,6 +2320,7 @@ static void * jq_main(void *arg)
 			if (lightrec_jitq_test_sleep_us)
 				usleep(lightrec_jitq_test_sleep_us);
 			t0 = JIT_TB();
+			jq_thread_zone = job->zone;
 			job->err = lightrec_compile_code(jq_cstate, &job->shadow, job->block,
 							 true, &job->res);
 			lightrec_jitq_thread_ticks += JIT_TB() - t0;
@@ -2226,6 +2372,7 @@ static void jq_free_job(struct lightrec_state *state, struct jitq_job *job)
 	else
 		jq_pend_tail = job->pprev;
 	jq_npending--;
+	cz_resv[job->zone] -= job->resv;
 
 	if (job->res._jit)
 		_jit_destroy_state(job->res._jit);
@@ -2256,25 +2403,15 @@ static void jq_cancel(struct lightrec_state *state, struct block *block)
 	jq_free_job(state, job);
 }
 
-/* Emulator: clean the code buffer, oldest blocks first, until `size` more bytes of code
- * stay under JQ_CODE_MAX. The count is of code in use, which only the emulator changes
- * (installs and frees), so the cleans fall where the guest sets them. */
+/* Emulator: the current code zone is full when `size` more bytes would take its code in use
+ * and its waiting compiles' reservations past CZ_MAX; then another zone becomes the current
+ * one (cz_advance, issue #83). The counts change only on the emulator (installs, frees,
+ * queueing), so the cleans fall where the guest sets them. */
 static void jq_make_room(struct lightrec_state *state, const struct block *block,
 			 unsigned int size)
 {
-	static const u32 ages[] = {
-		LIGHTREC_AGE_4S, LIGHTREC_AGE_1S, LIGHTREC_AGE_250MS,
-	};
-	unsigned int i;
-
 	lightrec_bound_memory(state, block);
-	for (i = 0; i < ARRAY_SIZE(ages); i++) {
-		if (lightrec_get_mem_usage(MEM_FOR_CODE) + size <= JQ_CODE_MAX)
-			return;
-		lightrec_remove_outdated_blocks(state->block_cache, block, ages[i]);
-	}
-	if (lightrec_get_mem_usage(MEM_FOR_CODE) + size > JQ_CODE_MAX)
-		lightrec_free_all_blocks_except(state->block_cache, block);
+	cz_make_room(state, block, size);
 }
 
 /* 0 = queued, 1 = no room, try again on a later visit (JitFull), -1 = compile it now */
@@ -2294,6 +2431,15 @@ static int jq_queue(struct lightrec_state *state, struct block *block)
 			      sizeof(*job) + n * sizeof(struct opcode));
 	if (!job)
 		return -1;
+
+	/* the thread puts its code in the current zone: reserve about twice what it takes
+	 * on average (issue #83; jq_free_job gives it back). JQ_CODE_FIT, the most it can
+	 * take, is about 4 times the average: 768 waiting compiles at a level start
+	 * reserved more than the buffer, and the zones changed on every compile. */
+	job->resv = JQ_CODE_FIT(n) / 2;
+	cz_make_room(state, block, job->resv);
+	job->zone = cz_cur;
+	cz_resv[cz_cur] += job->resv;
 
 	memcpy(job->ops, block->opcode_list, n * sizeof(struct opcode));
 	job->shadow = *block;
@@ -2363,7 +2509,7 @@ static void jq_install(struct lightrec_state *state, struct block *block)
 		jq_compile_now(state, block);
 	} else {
 		jq_make_room(state, block, job->res.code_size);
-		lightrec_register(MEM_FOR_CODE, job->res.code_size);
+		code_register(job->res.fn, job->res.code_size);
 		lightrec_install_code(state, block, &job->res);
 		job->res.fn = NULL;
 		lightrec_jitq_installed++;
@@ -2521,7 +2667,7 @@ void lightrec_free_block(struct lightrec_state *state, struct block *block)
 		_jit_destroy_state(block->_jit);
 	if (block->function) {
 		lightrec_free_function(state, block->function);
-		lightrec_unregister(MEM_FOR_CODE, block->code_size);
+		code_unregister(block->function, block->code_size);
 	}
 	lightrec_free(state, MEM_FOR_IR, sizeof(*block), block);
 }
@@ -2601,12 +2747,23 @@ struct lightrec_state * lightrec_init(char *argv0,
 
 	if (ENABLE_CODE_BUFFER && nb > PSX_MAP_CODE_BUFFER
 	    && codebuf_map->address) {
-		tlsf = tlsf_create_with_pool(codebuf_map->address,
-					     codebuf_map->length);
-		if (!tlsf) {
-			pr_err("Unable to initialize code buffer\n");
-			return NULL;
+		/* WiiStation: CODE_ZONES pools (issue #83, at cz_advance) */
+		unsigned int z;
+
+		cz_base = codebuf_map->address;
+		cz_size = (codebuf_map->length / CODE_ZONES) & ~31u;
+		cz_cur = 0;
+		cz_marked = false;
+		for (z = 0; z < CODE_ZONES; z++) {
+			cz_used[z] = cz_resv[z] = 0;
+			cz_tlsf[z] = tlsf_create_with_pool(cz_base + z * cz_size, cz_size);
+			if (!cz_tlsf[z]) {
+				pr_err("Unable to initialize code buffer\n");
+				cz_base = NULL;
+				return NULL;
+			}
 		}
+		tlsf = cz_tlsf[0];
 
 		if (__WORDSIZE == 64) {
 			addr = (uintptr_t) codebuf_map->address + codebuf_map->length - 1;
@@ -2738,8 +2895,13 @@ void lightrec_destroy(struct lightrec_state *state)
 	}
 
 	finish_jit();
-	if (ENABLE_CODE_BUFFER && state->tlsf)
-		tlsf_destroy(state->tlsf);
+	if (ENABLE_CODE_BUFFER && state->tlsf) {
+		unsigned int z;
+
+		for (z = 0; z < CODE_ZONES; z++)
+			tlsf_destroy(cz_tlsf[z]);
+		cz_base = NULL;
+	}
 
 	lightrec_unregister(MEM_FOR_LIGHTREC, sizeof(*state) +
 			    lut_elm_size(state) * CODE_LUT_SIZE);

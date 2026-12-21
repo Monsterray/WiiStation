@@ -136,6 +136,7 @@ struct block {
 #else
 	u8 flags;
 #endif
+	u8 cold;	/* WiiStation: not entered since the last cold mark (blockcache.c) */
 };
 
 struct lightrec_branch {

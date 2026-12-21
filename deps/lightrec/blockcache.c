@@ -174,6 +174,108 @@ void lightrec_free_all_blocks_except(struct blockcache *cache,
 	lightrec_free_blocks(cache, except, true, 0);
 }
 
+/* WiiStation (issue #83): which code is still in use, for the code zones (lightrec.c
+ * cz_advance). The age ladder alone freed every block compiled more than 4 s ago, which is
+ * every hot block: one clean in a 10-minute Spyro 2 run dropped 890 KB of code, all compiled
+ * again at once (4 frames of 85 ms, the sound ran dry).
+ * A mark takes the head of each linked compiled block out of the code LUT and sets its cold
+ * byte. The next jump to that head goes through get_next_block_func(), whose lookup
+ * (lightrec_get_block -> lightrec_block_is_outdated) puts the entry back after a hash check,
+ * and clears the byte. A block still cold, with its head still out of the LUT, was not entered
+ * at its head since the mark. The slow path runs the same compiled code; what can move is the
+ * jitq stale-install check, which runs on every slow-path entry and so may switch a waiting
+ * compile in a few blocks earlier. Marks fall where the code counts set them, so a run still
+ * does not depend on the jitq thread's speed. A block entered only at an inner entry point
+ * looks cold too, and so does one whose entry was already out of the LUT at the mark. */
+unsigned int lightrec_cold_marks;	/* perf.log */
+
+void lightrec_mark_cold_blocks(struct blockcache *cache, const struct block *except)
+{
+	struct lightrec_state *state = cache->state;
+	struct block *block;
+	unsigned int i;
+	u32 offset;
+
+	lightrec_cold_marks++;
+
+	for (i = 0; i < LUT_SIZE; i++) {
+		for (block = cache->lut[i]; block; block = block->next) {
+			block->cold = 0;
+
+			if (block == except || !block->function || block->job ||
+			    block_has_flag(block, BLOCK_IS_DEAD))
+				continue;
+
+			/* An entry already NULL (a RAM write or a cache flush cleared it, and
+			 * no lookup has put it back) is cold too: counted hot, the dead code of
+			 * an old level kept its zone and a zone of live code went instead */
+			offset = lut_offset(block->pc);
+			if (lut_read(state, offset) == (void *) block->function)
+				lut_write(state, offset, NULL);
+			else if (lut_read(state, offset))
+				continue;
+
+			block->cold = 1;
+		}
+	}
+}
+
+/* Per zone of `size` bytes from `base`: the code of the blocks entered since the mark (or
+ * compiled since, or whose entry another path put back) */
+void lightrec_zone_hot(struct blockcache *cache, const char *base, unsigned int size,
+		       unsigned int zones, unsigned int *hot)
+{
+	struct lightrec_state *state = cache->state;
+	const struct block *block;
+	unsigned int i, z;
+
+	memset(hot, 0, zones * sizeof(*hot));
+
+	for (i = 0; i < LUT_SIZE; i++) {
+		for (block = cache->lut[i]; block; block = block->next) {
+			if (!block->function)
+				continue;
+			z = ((const char *) block->function - base) / size;
+			if (z >= zones)
+				continue;
+			if (!block->cold || lut_read(state, lut_offset(block->pc)))
+				hot[z] += block->code_size;
+		}
+	}
+}
+
+/* Frees every block (but `except`) whose code is in [lo, lo + size); adds the blocks and the
+ * bytes of code freed to *nblocks and *nbytes */
+void lightrec_free_zone_blocks(struct blockcache *cache, const struct block *except,
+			       const char *lo, unsigned int size,
+			       unsigned int *nblocks, unsigned int *nbytes)
+{
+	struct lightrec_state *state = cache->state;
+	struct block *block, *next;
+	unsigned int i;
+	u8 old_flags;
+
+	for (i = 0; i < LUT_SIZE; i++) {
+		for (block = cache->lut[i]; block; block = next) {
+			next = block->next;
+
+			if (block == except || !block->function ||
+			    (const char *) block->function < lo ||
+			    (const char *) block->function >= lo + size)
+				continue;
+
+			old_flags = block_set_flags(block, BLOCK_IS_DEAD);
+			if (!(old_flags & BLOCK_IS_DEAD)) {
+				(*nblocks)++;
+				*nbytes += block->code_size;
+				remove_from_code_lut(cache, block);
+				lightrec_unregister_block(cache, block);
+				lightrec_free_block(state, block);
+			}
+		}
+	}
+}
+
 void lightrec_free_all_blocks(struct blockcache *cache)
 {
 	lightrec_free_blocks(cache, NULL, true, 0);
