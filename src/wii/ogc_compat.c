@@ -99,6 +99,8 @@ void DCFlushRange(void *startaddress, u32 len)
 void ICInvalidateRange(void *startaddress, u32 len)
 {
 	PPCICacheInvalidate(startaddress, len);
+	/* v3's is a bare icbi loop: wait for it, then drop what the CPU had already fetched */
+	__asm__ volatile("sync; isync" : : : "memory");
 }
 
 /* SDL_video.o (pulled in by SDL_Init for dfsound's audio subsystem) references SDL's OGC video
