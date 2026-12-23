@@ -312,6 +312,9 @@ ra_https.flags: FORCE
 ra_transport.o: ra_https.flags
 FORCE:
 
+# the compiler's .d files do not name what .incbin pulls in: a changed picture or font was not linked (issue #33)
+resources.o MenuResources.o: $(wildcard $(WS_SRC)/ui/libgui/resources/*)
+
 # libogc's wiisd.o keeps its 64-byte SWITCHFUNC buffer (__sd0_functions) only 32-aligned. In a link
 # where it lands across a 4 KB boundary (0x...fe0), the SD card's first data command is never
 # answered and start-up hangs at "settings (SD/USB mount)" -- on the real Wii only, and only for
