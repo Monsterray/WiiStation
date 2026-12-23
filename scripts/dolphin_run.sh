@@ -363,6 +363,13 @@ misses=0
 # exit). Otherwise a miss is checked again with a second tasklist 2 s later (three misses in a row) and then with
 # a different enumeration (the CIM command-line lookup that found the pid): both must agree that it is gone.
 [ -n "${WSX_SD_FULL:-}" ] && POLL=5 || POLL=2
+# WiiStation that leaves for the Homebrew Channel (the boot guard, a fatal error, the agent's exit) ends in a hot reset, which
+# Dolphin only logs (Core/IOS/STM/STM.cpp): the guest is over and Dolphin idles. A power-off (IOCTL_STM_SHUTDOWN) needs
+# nothing here: Dolphin exits on it by itself.
+LSEEN=0   # bytes of dolphin.log searched so far
+hot_reset() {   # is there one in what the log gained since the last look? (100 bytes again: a line cut in two)
+  tail -c +$(( LSEEN > 100 ? LSEEN - 100 : 1 )) "$PROFILE/Logs/dolphin.log" 2>/dev/null | grep -a -q 'IOCTL_STM_HOTRESET'
+}
 while [ $(( $(date +%s) - T0 )) -lt "$SECS" ]; do
   sleep $POLL
   LSZ=$(stat -c %s "$PROFILE/Logs/dolphin.log" 2>/dev/null || echo 0)
@@ -371,6 +378,11 @@ while [ $(( $(date +%s) - T0 )) -lt "$SECS" ]; do
     echo "STOPPED: dolphin.log passed ${DOLPHIN_LOG_MAX_MB:-1024} MB ($LOG_FLOOD): the guest is flooding the log, most likely a runaway loop; the log's start says where it began"
     break
   fi
+  if hot_reset; then
+    echo "STOPPED: WiiStation exited to the loader (IOCTL_STM_HOTRESET in dolphin.log) at t+$(( $(date +%s) - T0 ))s"
+    break
+  fi
+  LSEEN=$LSZ
   if [ -n "$WPID" ] && ! dolphin_alive "$WPID"; then
     misses=$((misses + 1))
     if [ -n "${WSX_SD_FULL:-}" ]; then
