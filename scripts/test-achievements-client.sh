@@ -2,6 +2,7 @@
 # Run pinned upstream runtime/API/client regression tests with our Wii byte fix.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/tools_env.sh
 revision=683197d8dc92555a51e8280a4123d071ed66bff3
 archive=.runs/cache/rcheevos-$revision.tar.gz
 mkdir -p .runs/cache

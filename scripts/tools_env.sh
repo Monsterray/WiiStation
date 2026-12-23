@@ -13,6 +13,8 @@ if [ -f "$_te" ]; then
 fi
 unset _te _k _v
 [ -z "${DEVKITPRO:-}" ] || DEVKITPRO="$(cygpath -u "$DEVKITPRO" 2>/dev/null || echo "$DEVKITPRO")"
+# the devkitPro shell has no python3: use the PYTHON of wii-tools.env
+command -v python3 >/dev/null 2>&1 || python3() { "${PYTHON:-python}" "$@"; }
 need() {   # need NAME "level 2"
 	[ -n "${!1:-}" ] || { echo "$1 is not set: run python scripts/tools.py setup (SETUP.md, $2)" >&2; exit 2; }
 }

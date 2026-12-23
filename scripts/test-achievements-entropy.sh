@@ -2,6 +2,7 @@
 # Credential-free contract test; no secret or Wii provisioning.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/tools_env.sh
 target=${1:-host}
 if [ "$target" != host ] && [ "$target" != --wii ]; then
   echo 'Usage: test-achievements-entropy.sh [--wii OUTPUT_DIRECTORY]' >&2
