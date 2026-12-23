@@ -1,0 +1,2 @@
+# As gpstall.txt, with the GX FIFO filled to its high watermark before the guard looks
+gpstall 1200 full

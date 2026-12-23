@@ -154,6 +154,8 @@ static void sched_add(unsigned *tab, int *n, int max, unsigned vbl, const char *
 		tab[i] = tab[i - 1];
 	tab[i] = vbl;
 }
+unsigned autoinput_gpstall_vbl;   /* "gpstall <vblank> [full]": the debug build stops the GP then, to test the stall guard (gpu_gp_stall_test) */
+int autoinput_gpstall_full;
 unsigned autoinput_crash_vbl = 0;  /* "crashtest <vblank>": debug build stores through a NULL base then (a DSI) */
 /* "padtype <vblank> <port 1|2> <type>": set_port_type() then (perf_prof.c, through
  * autoinput_padtype_due()). Up to eight lines, in vblank order. */
@@ -344,6 +346,7 @@ void autoinput_load(void)
 				continue;
 			}
 			if (sscanf(line, "dump %u", &v) == 1) { sched_add(autoinput_dump_vbl, &autoinput_dump_n, AUTOIN_DUMPS, v, "dump"); continue; }
+			if (sscanf(line, "gpstall %u", &v) == 1) { autoinput_gpstall_vbl = v; autoinput_gpstall_full = strstr(line, "full") != NULL; continue; }
 			if (sscanf(line, "crashtest %u", &v) == 1) { autoinput_crash_vbl = v; continue; }
 			if (sscanf(line, "hangtest %u", &v) == 1) { autoinput_hang_vbl = v; continue; }
 			{
@@ -591,6 +594,7 @@ void autoinput_reset(const char *path)
 	autoinput_dump_n = autoinput_dump_next = 0;
 	autoinput_xfb_n = autoinput_xfb_next = 0;
 	autoinput_report_n = autoinput_report_next = 0;
+	autoinput_gpstall_vbl = 0;
 	autoinput_crash_vbl = 0;
 	autoin_padtype_n = autoin_padtype_i = 0;
 	autoin_padanalog_n = autoin_padanalog_i = 0;

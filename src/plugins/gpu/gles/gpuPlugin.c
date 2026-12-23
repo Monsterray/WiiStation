@@ -3391,43 +3391,48 @@ void gpu_screenshot_stats(int out[4])
     memcpy(out, shot_stats, sizeof shot_stats);
 }
 
-/* Is the GP still working? A token through the FIFO, its arrival polled in the PE token register
- * (no interrupt), for up to ms. ps1-tests gpu/bandwidth under OpenGX stopped the GP on both bench
- * Wiis (2026-12-19; Dolphin runs it to the end): nothing waits on the GP after the test's last
- * present, so the chain's VRAM dump at the last vblank was the first GX_DrawDone, and it never
- * returned (hb.log: psxvbl frozen at the chain's count). On a stall: line gets the CP state and the
- * FIFO words around the GP's read pointer (what it stopped on), the frame is aborted and the EFB
- * copy in flight dropped, so the dump goes on with psxVuw as it is. 1 = alive, 0 = stalled. */
 #include <ogc/lwp_watchdog.h>
 #include <unistd.h>
-int gpu_gp_check(char *line, int n, unsigned ms)
+
+static volatile u16 *const cpReg = (volatile u16 *)0xCC000000;   /* the GP's command processor */
+static volatile u16 *const peReg = (volatile u16 *)0xCC001000;   /* its pixel engine */
+#define CP_REG32(i)  (cpReg[i] | (u32)cpReg[(i) + 1] << 16)
+#define CP_FIFO_BASE 0x10
+#define CP_FIFO_END  0x12
+#define CP_FIFO_HIGH 0x14   /* the high watermark: past it libogc suspends the thread that writes */
+#define CP_FIFO_DIST 0x18   /* bytes written and not yet read */
+#define CP_FIFO_WR   0x1a
+#define CP_FIFO_RD   0x1c
+#define PE_TOKEN     7
+
+/* A token through the FIFO, its arrival polled in the PE token register (no interrupt), for up to
+ * ms. The token is never the last one that arrived nor efbSync's next, which counts up from there. */
+static int gp_answers(unsigned ms)
 {
-    static u16 tok = 0x6d00;
-    volatile u16 *cp = (volatile u16 *)0xCC000000;
-    volatile u16 *pe = (volatile u16 *)0xCC001000;
-    u64 t0 = gettime();
-    u32 rd, wr, dist, base, end;
+    const u16 tok = peReg[PE_TOKEN] ^ 0x8000;
+    const u64 t0 = gettime();
+
+    GX_SetDrawSync(tok);   /* flushes */
+    while (peReg[PE_TOKEN] != tok)
+    {
+        if (ticks_to_millisecs(gettime() - t0) >= ms)
+            return 0;
+        usleep(1000);
+    }
+    return 1;
+}
+
+/* The CP state and the FIFO words around the GP's read pointer (what it stopped on) */
+static void gp_stall_line(char *line, int n, const char *where, unsigned ms)
+{
+    u32 rd = CP_REG32(CP_FIFO_RD);
     const u32 *w;
     int k, len;
 
-    if (++tok == 0)
-        ++tok;
-    GX_SetDrawSync(tok);   /* flushes */
-    while (pe[7] != tok)
-    {
-        if (ticks_to_millisecs(gettime() - t0) >= ms)
-            break;
-        usleep(1000);
-    }
-    if (pe[7] == tok)
-        return 1;
-    base = cp[0x10] | (u32)cp[0x11] << 16;
-    end  = cp[0x12] | (u32)cp[0x13] << 16;
-    dist = cp[0x18] | (u32)cp[0x19] << 16;
-    wr   = cp[0x1a] | (u32)cp[0x1b] << 16;
-    rd   = cp[0x1c] | (u32)cp[0x1d] << 16;
-    len = snprintf(line, n, "gpstall: ms=%u cpsr=%04x cpcr=%04x pe_token=%04x want=%04x fifo=%08x-%08x rd=%08x wr=%08x dist=%u efb_inflight=%d words@rd-32:",
-                   ms, cp[0], cp[1], pe[7], tok, base, end, rd, wr, dist, efb_inflight != NULL);
+    len = snprintf(line, n, "gpstall: at=%s ms=%u cpsr=%04x cpcr=%04x pe_token=%04x fifo=%08x-%08x rd=%08x wr=%08x dist=%u high=%u efb_inflight=%d present_inflight=%d words@rd-32:",
+                   where, ms, cpReg[0], cpReg[1], peReg[PE_TOKEN], CP_REG32(CP_FIFO_BASE), CP_REG32(CP_FIFO_END),
+                   rd, CP_REG32(CP_FIFO_WR), CP_REG32(CP_FIFO_DIST), CP_REG32(CP_FIFO_HIGH),
+                   efb_inflight != NULL, gx_vout_busy());
     rd &= 0x1fffffe0;
     if ((rd >= 32 && rd + 32 <= 0x01800000) || (rd >= 0x10000020 && rd + 32 <= 0x14000000))   /* MEM1, MEM2 */
     {
@@ -3435,14 +3440,101 @@ int gpu_gp_check(char *line, int n, unsigned ms)
         for (k = 0; k < 16 && len < n - 10; k++)
             len += snprintf(line + len, n - len, " %08x", (unsigned)w[k]);
     }
-    if (len < n - 1)
-        snprintf(line + len, n - len, "\n");
+}
+
+/* Reset the GP and drop what it had not read. Those commands are lost, so whatever remembers
+ * sending one has to forget it: the copies in flight (efbSync's snapshot, the present's), OpenGX's
+ * state cache, the EFB format and the copy settings. The frame being drawn is lost with them. */
+static void gp_abort(void)
+{
+    extern void ogx_gp_reset(void);          /* deps/opengx/gc_gl.c */
+    extern void gxFifoReinstall(void);       /* src/ui/libgui/GraphicsGX.cpp */
+    extern void gxApplyEfbFormat(int game);
+
     GX_AbortFrame();
+    gxFifoReinstall();
+    gx_vout_abort();
     if (efb_inflight)
-    {   /* its copy may never have run: not a picture to publish */
+    {
         efb_inflight->pending = 0;
         efb_inflight = NULL;
         efb_inflight_done = 0;
     }
-    return 0;
+    ogx_gp_reset();
+    gxApplyEfbFormat(1);
+    gx_dither_on = -1;
+    RestoreDispCopyInfo();
+    OverlayPluginViewport();
 }
+
+/* Is the GP still working? 1 = yes; 0 = it did not answer for ms: perf.log gets a "gpstall:" line and
+ * the GP is reset, for the game to go on with its next frame. ps1-tests gpu/bandwidth under OpenGX
+ * stopped the GP on both bench Wiis (2026-12-19; Dolphin runs it to the end): nothing waits on the GP
+ * after the test's last present, so the chain's VRAM dump at the last vblank was the first
+ * GX_DrawDone, and it never returned (hb.log: psxvbl frozen at the chain's count).
+ * The CP interrupt is off meanwhile: with a FIFO near its high watermark the token itself crosses it,
+ * and libogc would suspend this thread until the stopped GP has read half of the FIFO. The 16 KiB
+ * above the watermark hold the token. */
+int gpu_gp_check(const char *where, unsigned ms)
+{
+    char line[400];
+    int alive, back;
+    FILE *f;
+
+    __MaskIrq(IRQMASK(IRQ_PI_CP));
+    alive = gp_answers(ms);
+    if (!alive)
+    {
+        gp_stall_line(line, sizeof line, where, ms);
+        gp_abort();
+        back = gp_answers(ms);
+        if ((f = perf_log_open()))
+        {
+            fprintf(f, "%s\ngpstall: after the reset the GP %s, high=%u\n", line, back ? "answers" : "is still stopped", CP_REG32(CP_FIFO_HIGH));
+            perf_log_close(f);
+        }
+    }
+    __UnmaskIrq(IRQMASK(IRQ_PI_CP));
+    return alive;
+}
+
+#ifdef PERF_PROF
+/* The input script's "gpstall <vblank> [full]" (PadWiiSX.c): stop the GP for real, with a breakpoint
+ * just ahead of what is in the FIFO. One vblank later, with that vblank's commands queued behind it
+ * (full: and the FIFO filled to its high watermark), gpu_gp_check has to bring it back. A game that
+ * waits for the GP in between (GX_DrawDone) hangs: pick another vblank. */
+void gpu_gp_stall_test(unsigned vblank, int full)
+{
+    int k;
+
+    if (gpuPtr != &glesGpu)
+        return;
+    if (frame_counter == vblank)
+    {
+        GXFifoObj fifo;
+        void *rd, *wr;
+        u8 *at, *end;
+
+        GX_Flush();
+        GX_GetCPUFifo(&fifo);
+        GX_GetFifoPtrs(&fifo, &rd, &wr);
+        at = (u8 *)wr + 64;
+        end = (u8 *)GX_GetFifoBase(&fifo) + GX_GetFifoSize(&fifo);
+        GX_EnableBreakPt(at < end ? at : at - GX_GetFifoSize(&fifo));
+        for (k = 0; k < 4; k++)
+            GX_Flush();   /* on past the breakpoint */
+    }
+    else if (frame_counter == vblank + 1)
+    {
+        if (full)
+        {   /* NOPs, one 32-byte burst short of the watermark; the last 24 bytes stay in the CPU's
+             * write-gather pipe, so that the token goes over it */
+            while (CP_REG32(CP_FIFO_DIST) + 32 < CP_REG32(CP_FIFO_HIGH))
+                wgPipe->U8 = 0;
+            for (k = 0; k < 24; k++)
+                wgPipe->U8 = 0;
+        }
+        gpu_gp_check("test", 2000);
+    }
+}
+#endif

@@ -1217,7 +1217,7 @@ extern "C" unsigned short *psxVuw;   /* the PlayStation's VRAM, every GPU plugin
  * program that redraws every frame and takes longer than a vblank to draw (ps1-tests
  * gpu/lines under WiiStation) is half drawn at any vblank. */
 
-extern "C" int gpu_gp_check(char *line, int n, unsigned ms);   /* src/plugins/gpu/gles/gpuPlugin.c */
+extern "C" int gpu_gp_check(const char *where, unsigned ms);   /* src/plugins/gpu/gles/gpuPlugin.c */
 extern "C" void SysPrintf(const char *fmt, ...);
 static void chain_vram_dump(void)
 {
@@ -1227,22 +1227,12 @@ static void chain_vram_dump(void)
 	if (!chainN || !psxVuw || chainVramDumped)
 		return;
 	/* A stopped GP would hold the EFB sync's GX_DrawDone, and the chain with it, forever
-	 * (ps1-tests gpu/bandwidth on the bench Wiis, 2026-12-19): check it first, say what it
-	 * stopped on (perf.log "gpstall:"), and dump psxVuw as it is. */
-	if (gpuPlugin == OPEN_GX) {
-		char gl[320];
-		if (!gpu_gp_check(gl, sizeof gl, 2000)) {
-			FILE *pf = perf_log_open();
-			if (pf) {
-				fputs(gl, pf);
-				perf_log_close(pf);
-			}
-			SysPrintf("%s", gl);
-			hb_phase("gp stalled at the chain's VRAM dump", "");
-		} else
-			screenshot_sync_vram();
-	} else
+	 * (ps1-tests gpu/bandwidth on the bench Wiis, 2026-12-19): check it first, and after a stall
+	 * dump psxVuw as it is. */
+	if (gpuPlugin != OPEN_GX || gpu_gp_check("chain-dump", 2000))
 		screenshot_sync_vram();
+	else
+		hb_phase("gp stalled at the chain's VRAM dump", "");
 	if (ws_pathf(vp, sizeof vp, WS_ROOT "vram_%02d.bin", chainI + 1) && (f = fopen(vp, "wb"))) {
 		fwrite(psxVuw, 2, 1024 * 512, f);
 		fclose(f);

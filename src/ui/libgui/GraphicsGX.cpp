@@ -604,17 +604,40 @@ static void *gxFifoAlloc(u32 size)
 	return buf;
 }
 
-/* GxFifo (GamecubeMain.cpp): 1..4 steps of 64 KiB. A change waits for the GP to finish what it has,
- * then points the CPU (PI) and the GP (CP) at a new buffer: libogc's GX_Init order, CPU side first.
+/* Points the CPU (PI) and the GP (CP) at the start of a buffer: libogc's GX_Init order, CPU side
+ * first. The last commands sent are register writes and GX_Flush's padding: the GP reads them
+ * first (about 1 ms at most; a stopped GP is not waited for). */
+static void gxFifoInstall(void *buf, u32 size)
+{
+	static GXFifoObj fifo;
+	u8 hi, lo, readIdle, cmdIdle, brk;
+	int n = 0;
+
+	do
+		GX_GetGPStatus(&hi, &lo, &readIdle, &cmdIdle, &brk);
+	while (!(readIdle && cmdIdle) && ++n < 10000);
+	GX_InitFifoBase(&fifo, buf, size);
+	GX_SetCPUFifo(&fifo);
+	GX_SetGPFifo(&fifo);
+	gx_fifo_bytes = size;
+}
+
+/* After GX_AbortFrame: its reset takes the CP's watermarks with it (high reads 0x1FFFFFE0, low 0;
+ * Dolphin, 2026-12-23) and libogc sets only the pointers again. Without them nothing stops the CPU
+ * from running over what the GP has not read. */
+extern "C" void gxFifoReinstall(void)
+{
+	gxFifoInstall(gx_fifo_bytes == GX_FIFO_MINSIZE ? gxFifoSmall : gxFifoBig, gx_fifo_bytes);
+}
+
+/* GxFifo (GamecubeMain.cpp): 1..4 steps of 64 KiB. A change waits for the GP to finish what it has.
  * libogc sets the high watermark at size - 16 KiB and the low one at size / 2, so a bigger FIFO
  * fills less often and drains longer each time it does. 128 and 192 KiB use the start of the big
  * buffer. No change if the buffer a size needs cannot be allocated. */
 extern "C" void gxFifoConfigure(int steps)
 {
-	static GXFifoObj fifo;
 	u32 size = (u32)(steps < 1 ? 1 : steps > 4 ? 4 : steps) * GX_FIFO_MINSIZE;
 	void **slot;
-	void *buf;
 
 	if (!(gxFifoBig || gxFifoSmall) || size == gx_fifo_bytes)   /* before Graphics::init: nothing to switch */
 		return;
@@ -626,19 +649,8 @@ extern "C" void gxFifoConfigure(int steps)
 			(unsigned)(size >> 10), gx_fifo_bytes >> 10);
 		return;
 	}
-	buf = *slot;
 	GX_DrawDone();
-	{	/* the FIFO's last bytes are GX_Flush's padding: let the GP read them too (about 1 ms at most) */
-		u8 hi, lo, readIdle, cmdIdle, brk;
-		int n = 0;
-		do
-			GX_GetGPStatus(&hi, &lo, &readIdle, &cmdIdle, &brk);
-		while (!(readIdle && cmdIdle) && ++n < 10000);
-	}
-	GX_InitFifoBase(&fifo, buf, size);
-	GX_SetCPUFifo(&fifo);
-	GX_SetGPFifo(&fifo);
-	gx_fifo_bytes = size;
+	gxFifoInstall(*slot, size);
 }
 
 void Graphics::init()

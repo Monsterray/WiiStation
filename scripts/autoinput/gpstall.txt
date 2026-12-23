@@ -1,0 +1,2 @@
+# The GP stopped at vblank 1200 for one vblank, then brought back by the stall guard (debug builds)
+gpstall 1200

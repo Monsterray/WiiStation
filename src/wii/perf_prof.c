@@ -2270,6 +2270,13 @@ void perf_vblank_tick(void)
 			fclose(cf);
 		}
 	}
+	{	/* "gpstall <vblank> [full]": the GP stall guard */
+		extern unsigned autoinput_gpstall_vbl;
+		extern int autoinput_gpstall_full;
+		void gpu_gp_stall_test(unsigned vblank, int full);   /* src/plugins/gpu/gles/gpuPlugin.c */
+		if (autoinput_gpstall_vbl)
+			gpu_gp_stall_test(autoinput_gpstall_vbl, autoinput_gpstall_full);
+	}
 	if (autoinput_crash_vbl && frame_counter >= autoinput_crash_vbl) {
 		perf_report();
 		log_sync();

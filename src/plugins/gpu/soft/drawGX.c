@@ -248,6 +248,13 @@ int gx_vout_busy(void)
 	return gx_present_inflight;
 }
 
+/* The GP was reset: a copy still queued never lands and its draw-done never comes. Every later
+ * present would find it in flight and be skipped. FB_BACK is still the back buffer. */
+void gx_vout_abort(void)
+{
+	gx_present_inflight = 0;
+}
+
 int gx_vout_render(short canSwapFrameBuf)
 {
 	/* Keep displaying the last completed XFB while the next copy is pending.

@@ -401,6 +401,13 @@ static void get_projection_info(u8 *type, float *near, float *far)
     *far = B / A;
 }
 
+/* GX state no draw sends again */
+static void ogx_once_state(void)
+{
+    GX_SetTevColor(GX_TEVREG2, (GXColor){0x3F, 0x3F, 0x3F, 0xFF}); // 1/4 color
+    GX_SetCullMode(GX_CULL_NONE);
+}
+
 void ogx_initialize()
 {
     const char *log_env = getenv("OPENGX_DEBUG");
@@ -573,7 +580,7 @@ void ogx_initialize()
     // and uploaded again to the hardware
     glparamstate.dirty.all = ~0;
 
-    GX_SetTevColor(GX_TEVREG2, (GXColor){0x3F, 0x3F, 0x3F, 0xFF}); // 1/4 color
+    ogx_once_state();
 }
 
 void glEnable(GLenum cap)
@@ -1098,6 +1105,18 @@ void glResetCacheRegion()
             GX_LoadTexObjPreloaded(&currtex->texobj, &texCacheRegionS[0], 0);
         }
     }
+}
+
+/* The GP was reset with commands of ours still queued (GX_AbortFrame): it never got them, and libogc
+ * has set its vertex formats back to their defaults. Nothing sent before counts as set. */
+void ogx_gp_reset(void)
+{
+    ogx_state_invalidate();
+    resetTexCacheInfo();
+    glparamstate.dirty.all = ~0;
+    needLoadMtx = 1;
+    ogx_efb_mirror = 0;
+    ogx_once_state();
 }
 
 /* The draw about to use texture t (its object bound to TEXMAP slot) takes the anisotropic filter
