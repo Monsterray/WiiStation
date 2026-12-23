@@ -317,6 +317,8 @@ static int efb_capture_live(int wait)
             return 0;
         if (s->pixels)
             _mem2_free(s->pixels);
+        /* the block's last user may have left dirty lines: written back later, they would land on the GP's copy */
+        DCInvalidateRange(buf, size);
         s->pixels = buf;
         s->size = size;
     }
@@ -326,6 +328,8 @@ static int efb_capture_live(int wait)
             _mem2_free(s->z);
         s->z = _mem2_malloc(zsize);
         s->zsize = s->z ? zsize : 0;
+        if (s->z)
+            DCInvalidateRange(s->z, zsize);
     }
     s->valid = 0;
     s->pending = 1;
@@ -602,6 +606,7 @@ static int efb_capture_rect(int rx0, int ry0, int rx1, int ry1)
             return 0;
         if (efb_mini.pixels)
             _mem2_free(efb_mini.pixels);
+        DCInvalidateRange(buf, size);      /* as efb_capture_live */
         efb_mini.pixels = buf;
         efb_mini.size = size;
     }
@@ -611,6 +616,8 @@ static int efb_capture_rect(int rx0, int ry0, int rx1, int ry1)
             _mem2_free(efb_mini.z);
         efb_mini.z = _mem2_malloc(zsize);
         efb_mini.zsize = efb_mini.z ? zsize : 0;
+        if (efb_mini.z)
+            DCInvalidateRange(efb_mini.z, zsize);
     }
 #if PERF_PROF_GPUSPLIT
     unsigned long long mt0_ = perf_now_ticks(), mt1_;
