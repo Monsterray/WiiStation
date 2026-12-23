@@ -72,7 +72,7 @@ Priority: LWP number, tuxedo number in brackets (the number perf.log prints).
 | Unlock-picture writer | `src/features/achievements/ach_shot.c:256` | 66 (61) | 16 KiB static | from the first unlock, forever | waits on a semaphore; mkdir, temp file, rename (deflate runs on the emulator in per-vblank slices) | `sd:` FAT lock | card waits only; holds the FAT lock for the file's write |
 | Players (Mii faces) reader | `src/features/players/players.c:203` | 65 (62) | 32 KiB heap | from the Players or Achievements page; joined before every game (`players_idle`, GamecubeMain.cpp:2468) | reads the Mii database (NAND), builds coins and head models (CPU), polls every 5 ms for the menu to take each head | NAND, MEM2 heap | menu only: CPU-heavy above the menu thread, gone before a game runs |
 | Log writer `logw` (debug builds only, `PERF_PROF`) | `src/wii/play_log.c:529` (`LOGW_PRIO 65`) | 65 (62) | 32 KiB heap | from `hb_start` (`log_boot`), forever | every 250 ms it checks; it writes when a perf report or a dump waits (`log_kick`), a queue is half full, or every 10 s (`LOGW_PERIOD_MS`). Queues in MEM2: perf.log text (128 KiB; the play build 64 KiB for play_<boot>.log plus 64 KiB for the vtl records), two scratch streams for open reports, up to 4 whole-file jobs (VRAM/XFB dumps). It writes in 4 KiB pieces (dumps 16 KiB) with a 1 ms sleep between pieces. `log_sync()` writes everything on the caller's thread at the safe points: a game's end (`gameEndReport`), `perf_reset`, a fatal stop, the crash and hang tests, a chain's end, a menu walk's end (`lab_menu_exit`), `SysClose` and power off | `sd:` FAT lock, `drain_mx` | no: the emulator only copies into a queue (`q_put`, interrupts off for the copy); a full queue drops and counts (perf.log `logw:`). An emulator read on `sd:` waits at most one piece |
-| Memory-card writer | `src/core/sio.c` `mcdw_start` (`MCDW_PRIO 65`) | 65 (62) | 32 KiB heap | from the first HLE card write, forever | waits on `mcdw_sem`; writes the marked card with `SaveMcdNow` (through `fileBrowser_libfat_writeFile`) | FAT lock of the card's partition; the removal-thread pause (below) | moves the 70-130 ms write off the emulator; the emulator still waits in `mcd_async_flush` (a `usleep(1000)` poll) at `SaveMcd`, `LoadMcd`, game end |
+| Memory-card writer | `src/core/mcd_writer.c` `start` (`MCDW_PRIO 65`) | 65 (62) | 32 KiB heap | from the first SD/USB card save, forever | waits on the condition `work` (with a time limit while a failed write is due again: 10 s, doubling to 160 s); copies the marked card, then writes the copy with `ws_file_write_atomic` | FAT lock of the card's partition; its own mutex, never during file I/O | moves the 70-130 ms write off the emulator; the emulator waits in `mcd_writer_flush` (condition `done`; one try per unsaved card) only at `SaveMcd`, `LoadMcd` and game end |
 | **Emulator / menu** | `main()`, GamecubeMain.cpp:1542 | 64 (63) | 128 KiB | whole run | see above | everything | none |
 | RetroAchievements HTTPS | `src/wii/ra_transport.c:512` | 48 (79) | 128 KiB static | from the first request (login at boot), forever | waits on a condition; one curl HTTPS request (TLS) at a time | network, heap | no; it starves while the limiter spins, so requests wait |
 | CD decode-ahead (PBP, CBN, CHD) | `src/core/cdriso.c:903` (`DA_PRIO`) | 48 (79) | 64 KiB MEM2 | one per game with a compressed image | decodes the next blocks into the ring with its own FILE, z_stream, chd_file | FAT lock of the image's partition | no: runs only in time the emulator leaves; when it does not run, the emulator decodes the block itself |
@@ -185,7 +185,7 @@ From the top. Each band has a rule.
    - do not write through `fileBrowser_libfat_*` from a game-time writer until the removal-thread
      pause is fixed: the writer then waits for a thread at 40 to get the CPU;
    - the emulator must not hold the FAT lock, or a mutex the writer needs, while it waits for the
-     writer (`mcd_async_flush`);
+     writer (`mcd_writer_flush`);
    - the CPU part (formatting, compression) stays on the emulator in small slices, or goes below 64.
 3. **Wait on a semaphore or condition, not a sleep loop.** Each wake-up is a timer interrupt and two
    context switches even when there is nothing to do. The HID reader (every 0.8 ms) and the removal
@@ -214,7 +214,7 @@ From the top. Each band has a rule.
   (`jitq: stalls=3133 stall_us=454906` in a later report of that log).
 - **The card-removal thread is resumed in a game.** `PlayGame_run` pauses it, but every
   `fileBrowser_libfat_*` call ends with `continueRemovalThread()` (fileBrowser-libfat.c:417, 453, 505,
-  and others), so the first card save brings it back for the rest of the game: 10,000 wake-ups a
+  and others), so a call made during play brings it back for the rest of the game (the card writer does not use them since issue #69): 10,000 wake-ups a
   second at 40, `isInserted()` IOS calls once a second, and the next pause waits for it to get the CPU.
 - **HID wakes 1250 times a second above the emulator** for the whole run.
 - **BACKENDS.md calls the read-ahead "below the emulator":** true for decode-ahead (48), not for raw

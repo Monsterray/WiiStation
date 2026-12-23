@@ -191,6 +191,12 @@ unsigned autoinput_ramwatch_lo, autoinput_ramwatch_hi, autoinput_ramcell[8], aut
  * grows); without the 1, every DMA, HLE copy and CPU store into it (perf_prof.c) */
 unsigned autoinput_ramwatch_from;
 int autoinput_cdlog;   /* "cdlog": each CD-ROM command in perf.log "rw:" lines (cdrom.c cdrWrite1) */
+/* "mcdfail <from> <to>": memory card writes fail between these vblanks (mcd_writer.c, debug builds) */
+static unsigned autoin_mcdfail_from, autoin_mcdfail_to;
+int autoinput_mcdfail_now(void)
+{
+	return frame_counter >= autoin_mcdfail_from && frame_counter < autoin_mcdfail_to;
+}
 /* "padsweep <vblank>": from that vblank the GameCube driver reads a generated sweep
  * instead of the pad -- each stick axis end to end, then every button on its own. It is
  * read in controller-GC.c, which is the only place that knows what a raw GameCube pad
@@ -456,6 +462,7 @@ void autoinput_load(void)
 				autoinput_padsweep_fast = strstr(line, "fast") != NULL;
 				continue;
 			}
+			if (sscanf(line, "mcdfail %u %u", &autoin_mcdfail_from, &autoin_mcdfail_to) == 2) continue;
 			if (sscanf(line, "menupage %u", &v) == 1) { autoinput_menupage = v; continue; }
 			if (!strncmp(line, "labwalk", 7)) { autoinput_labwalk = 1; continue; }
 			if (sscanf(line, "menubrowse %95[^\r\n]", autoinput_menubrowse) == 1) continue;
@@ -592,6 +599,7 @@ void autoinput_reset(const char *path)
 	autoinput_crumbs = 0;
 	autoinput_ramwatch_lo = autoinput_ramwatch_hi = autoinput_ramcells = autoinput_ramwatch_from = 0;
 	autoinput_cdlog = 0;
+	autoin_mcdfail_from = autoin_mcdfail_to = 0;
 	autoinput_padsweep_vbl = 0;
 	autoinput_padsweep_fast = 0;
 	autoinput_menupage = 0;

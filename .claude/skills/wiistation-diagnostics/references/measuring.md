@@ -201,6 +201,10 @@ the menu's data on the bench Wii, where chains run and no menu is photographed
 (`scripts/chains/ach_official_bench.txt`). `wii_lab.py --put LOCAL=PATH` (repeatable) puts a small
 file at sd:/wiistation/PATH for the run, e.g. a fixture achievement set the `--set` names.
 
+`mcdfail FROM TO` makes every SD/USB memory card write fail between those vblanks (debug builds,
+`src/core/mcd_writer.c`): the notice, the retry after 10 s, and the message at the menu
+(`scripts/autoinput/card_io_fail.txt`).
+
 An input script line is read whole up to 319 characters (was 127 before 2026-10-24: a longer
 discswap path was cut, the swap "ok"ed onto a missing file, which the CD plugin opens as an
 empty drive). A swap to a different disc while the game reads its own can crash the game; swap

@@ -28,6 +28,7 @@
 #include "../../features/achievements/achievements.h"
 #include "../../features/cover_art/cover_cache.h"	/* cover_cache_stop */
 #include "../../wii/disc_change.h"
+#include "../../core/mcd_writer.h"
 #include "DiscChangeFrame.h"
 #include <ogc/lwp_watchdog.h>
 #ifdef DEBUGON
@@ -163,6 +164,8 @@ void PlayGame_run()
 		else if (const char *text = mcd_message(MCD_MSG_AUTOSAVED, nativeSaveDevice))
 			menu::MessageBox::getInstance().fadeMessage(text);
 	}
+	else if (mcd_writer_unsaved())   /* no auto save: go()'s own last try failed */
+		menu::MessageBox::getInstance().setMessage("Failed to save game");
 #ifdef HW_RVL
   continueRemovalThread();
   resume_netinit_thread();

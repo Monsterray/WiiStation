@@ -784,7 +784,7 @@ void perf_event(const char *name, unsigned vbl, const char *fmt, ...)
 /* "mcd:" -- a burst of memory card writes: the guest's 128-byte sector writes per card and the card files written
  * (SaveMcd: the HLE BIOS writes the file at once, the menu's auto save at a return to the menu), from vbl= to to=.
  * Closed after 60 vblanks without a write (perf_vblank_tick), at the next game start (perf_reset) and at a
- * session's end (play_log.c). The files are counted on the card writer's thread (sio.c mcdw_main), the rest on the
+ * session's end (play_log.c). The files are counted on the card writer's thread (mcd_writer.c), the rest on the
  * emulation thread: interrupts off for each update. */
 static struct mcdb_t { uint32_t sec[2], files, fails, ms, first, last; } mcdb;
 

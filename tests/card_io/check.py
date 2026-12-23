@@ -2,7 +2,7 @@
 """check.py NAME: the HLE BIOS memory card against the real BIOS (run.sh starts it).
 
 run.sh builds the card_io test program, runs scripts/chains/card_io.txt as run NAME (the program
-on the real BIOS, BiosDevice=1, then on the HLE, BiosDevice=0) and calls this, which reads each
+on the real BIOS, BiosDevice=1, on the HLE, BiosDevice=0, and on the HLE with failing card writes) and calls this, which reads each
 run's result table out of its save state (card_io.c, RAM at 0x1E0000, saved by scripts/autoinput/card_io_*.txt) and
 checks:
 
@@ -11,7 +11,9 @@ checks:
      real BIOS gives, the HLE gives too,
   3. the HLE run's perf.log "card:" line: the asynchronous reads and writes the program made
      were counted, and the operations were finished both by a vblank and by _card_wait; the
-     real-BIOS run has no HLE card calls.
+     real-BIOS run has no HLE card calls,
+  4. the third game (HLE, card writes failing until vblank 300): one write failed while the
+     program made its nine saves, and the card writer's own retry saved the card in the game.
 
 Prints OK or the differences; exit 0 OK, 1 a check failed, 2 the run did not produce a table.
 It needs the game library (GAME_LIBRARY in ~/wii-tools.env, as for every wsx.sh run).
@@ -62,6 +64,12 @@ def counters(block):
                     map(int, m[-1]))) if m else None
 
 
+def card_writes(block):
+    """[(vblank, files tried, failed)] of a game's perf.log "mcd:" lines that tried a card file."""
+    m = re.findall(r'^mcd: vbl=(\d+) .* files=(\d+) fails=(\d+)', block, re.M)
+    return [tuple(map(int, x)) for x in m if x[1] != '0']
+
+
 def check_counters(name, need):
     """Verdict for a chain of games on the HLE BIOS: each game's card: counters must show every
     counter in NEED above 0 (a game that never used the card path, or one that hung before it,
@@ -102,8 +110,8 @@ def main():
 
     blocks = chain_blocks(os.path.join(REPO, '.runs', args.name, 'perf.log'))
     c = [counters(b) for b in blocks]
-    if len(c) != 2:
-        problems.append(f'perf.log has {len(c)} chained games, expected 2')
+    if len(c) != 3:
+        problems.append(f'perf.log has {len(c)} chained games, expected 3')
     else:
         if c[0]:
             problems.append(f'the real BIOS run counted HLE card calls: {c[0]}')
@@ -115,11 +123,16 @@ def main():
             problems.append(f'no operation was finished by _card_wait: {h}')
         if not h.get('done_vint'):
             problems.append(f'no operation was finished by the vblank handler: {h}')
+        # the first line is the game before's auto save at the return to the menu
+        w = card_writes(blocks[2])[1:]
+        if [x[1:] for x in w] != [(1, 1), (1, 0)] or not 300 <= w[1][0] < 1400:
+            problems.append(f'failing card writes: (vblank, files, failed) = {w}, expected one that fails, then one '
+                            'from vblank 300 on that works')
 
     for p in problems:
         print('FAIL', p)
     print(f'card_io {args.name}: {"FAIL" if problems else "OK"} ({len(real)} values compared'
-          f'{"" if not c or not c[-1] else ", HLE counters " + str(c[-1])})')
+          f'{"" if len(c) < 2 or not c[1] else ", HLE counters " + str(c[1])})')
     return 1 if problems else 0
 
 

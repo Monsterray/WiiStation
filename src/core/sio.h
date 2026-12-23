@@ -32,7 +32,7 @@ extern "C" {
 #include "psemu_plugin_defs.h"
 #include "../wii/fileBrowser/fileBrowser.h"
 
-#define MCD_SIZE	(1024 * 8 * 16)
+#include "mcd_writer.h"   /* MCD_SIZE */
 
 // Status Flags
 #define TX_RDY		0x0001
@@ -78,11 +78,10 @@ extern void sioReset(void);
 
 extern int LoadMcd(int mcd, fileBrowser_file *savepath);
 
-extern int SaveMcdByNum(int mcd);   /* SD/USB: queued to the card writer thread (sio.c) */
-extern void mcd_async_flush(void);  /* wait until the queued card writes are on the device */
+extern int SaveMcdByNum(int mcd);   /* SD/USB: handed to the card writer (mcd_writer.h), so 1 is not "written" yet */
 
 extern int SaveMcd(int mcd, fileBrowser_file *savepath);
-extern bool CreateMcd(int slot, fileBrowser_file *mcd);
+extern void FormatMcd(int mcd);     /* the BIOS's format(): a blank card in the slot, and in its file */
 extern void ConvertMcd(char *mcd, char *data);
 
 typedef struct {

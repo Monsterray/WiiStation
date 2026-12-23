@@ -98,7 +98,8 @@ request ran, because the reply invalidates the whole line. IOS buffers must be w
 | NAND reads (Mii database, SYSCONF) | caller's | file size | IOS | CPU | UNKNOWN (how to find out: alignment of the buffers `players.c` passes to `ISFS_Read`) | IOS | `src/features/players/players.c` | UNKNOWN |
 | HBC agent file transfers | agent pool | 32 KiB | network / CPU | card | UNKNOWN (agent source `deps/hbc_agent/channel/channelapp/source/devstream.c`) | IOS | hbc_agent | UNKNOWN |
 | HBC crash block (`HBC_CRASH_ADDR`) | low MEM1 | `sizeof(hbc_crash_block)` | WiiStation on a crash | the next boot | `DCFlushRange` after writing (`ws_crash.c:94`); `DCInvalidateRange` before reading (`play_log.c:492`) | survives a reset | `src/wii/ws_crash.c`, `src/wii/play_log.c` | OK |
-| Memory-card images | MEM2 fixed (`MCD1_LO`, `MCD2_LO`) | 128 KiB each | emulator (SIO) | card writer thread, then libfat | n/a between threads; IOS side as SD / USB | IOS | `src/core/sio.c` (`mcdw_sem` `:469`, `:478`) | OK |
+| Memory-card images | MEM2 fixed (`MCD1_LO`, `MCD2_LO`) | 128 KiB each | emulator (SIO, HLE BIOS), between `mcd_writer_edit_begin` and `_end` | card writer thread, which copies the card to the writer's buffer | none: both sides are the CPU | the writer's mutex | `src/core/mcd_writer.c` | OK |
+| Card writer's buffer | MEM2 fixed (`MCDW_BUF_LO`) | 132 KiB (3904 bytes for a card file's header, then the copy of the card; the rest unused) | card writer thread | libfat | as SD / USB | IOS | `src/core/mcd_writer.c` | OK. The copy is 128 KiB MEM2 to MEM2, about 1.9 ms on a Wii (66.5 MiB/s, fact `cpu.memcpy.libc-256k`), once per file written, on the writer thread |
 | PS1 BIOS image | MEM2 fixed (`PSXR_BUF_LO`) | 512 KiB | `fread` at load | CPU (core) | as SD / USB | IOS | `src/wii/MEM2.h:62` | OK through IPC. Guest-visible at boot, so keep it on this list when chasing #76 |
 
 ## Locked-cache DMA (`LockedCache`, off by default)
@@ -129,7 +130,7 @@ signal. Threads and priorities: [THREADS.md](THREADS.md).
 | SDL audio | SDL audio thread (`SOUND_FillAudio`) | AESND | SDL audio mutex | `src/plugins/dfsound/sdl.c` |
 | CD read-ahead / decode-ahead ring | read-ahead thread | emulator | `pf_sem` | `src/core/cdriso.c:457`, `:624` |
 | Log writer queues | emulator (`q_put`, interrupts off) | log writer `logw` | queue counters, `log_kick` | `src/wii/play_log.c:90` |
-| Memory-card writer | emulator (marks a card) | card writer | `mcdw_sem` | `src/core/sio.c:469`, `:478` |
+| Memory-card writer | emulator (marks a card) | card writer | `mutex`, `work`, `done` | `src/core/mcd_writer.c` |
 | JIT queue jobs | emulator | JIT queue thread | `jq_mutex`, `jq_alloc_mutex`, `jq_work`, `jq_done` | `deps/lightrec/lightrec.c:2408-2411` |
 | SMB cache blocks | SMB pump | emulator (`smb2dev_cread`) | `cache_lock`, `work_cond`, `done_cond` | `src/wii/fileBrowser/smb2dev.c:197-199` |
 | `HID_Packet` | HID reader thread | emulator | interrupts off while `HIDCopyReport` copies one report (issue #81) | `src/wii/HidController/` |

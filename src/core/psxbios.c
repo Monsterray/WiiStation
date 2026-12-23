@@ -614,7 +614,9 @@ static int card_buf_io(int is_write, int port, void *buf, u32 size)
 		size = 128*1024 - offset;
 	}
 	if (is_write) {
+		mcd_writer_edit_begin();
 		memcpy(mcdptr + offset, buf, size);
+		mcd_writer_edit_end();
 		/* port is 0/1, the card number 1/2. SaveMcdByNum(port) wrote card 0 (no such card:
 		 * a synchronous, failing save on the emulator thread, ~100 ms on the bench Wii, the
 		 * gap at Spyro 2/3's New Game) for port 0, and card 1 for port 1 (card 2's write lost). */
@@ -1733,14 +1735,14 @@ static void psxBios_format() { // 0x41
 	PSXBIOS_LOG("psxBios_%s %x(%s)\n", biosB0n[0x41], a0, Ra0);
 	if (strcmp(Ra0, "bu00:") == 0 && Config.Mcd1[0] != '\0')
 	{
-		CreateMcd(1, saveFile_dir);
-		LoadMcd(1, saveFile_dir);
+		FormatMcd(1);
+		mcd1Written = 1;
 		v0 = 1;
 	}
 	else if (strcmp(Ra0, "bu10:") == 0 && Config.Mcd2[0] != '\0')
 	{
-		CreateMcd(2, saveFile_dir);
-		LoadMcd(2, saveFile_dir);
+		FormatMcd(2);
+		mcd2Written = 1;
 		v0 = 1;
 	}
 	else
@@ -2706,6 +2708,7 @@ static void buopen(int mcd)
 		break;
 	}
 	if (a1 & 0x200 && v0 == -1) { /* FCREAT */
+		mcd_writer_edit_begin();
 		for (i=1; i<16; i++) {
 			int j, xor, nblk = a1 >> 16;
 			char *pptr, *fptr2;
@@ -2746,6 +2749,7 @@ static void buopen(int mcd)
 			//SaveMcd(cfg, ptr, 128, 128 * 15);
 			break;
 		}
+		mcd_writer_edit_end();
 		SaveMcdByNum(mcd);
 		if (mcd == 1)
 		{
@@ -3005,6 +3009,7 @@ void psxBios_nextfile() { // 43
 }
 
 #define burename(slot) { \
+	mcd_writer_edit_begin(); \
 	for (i=1; i<16; i++) { \
 		int namelen, j, xor = 0; \
 		ptr = Mcd##slot##Data + 128 * i; \
@@ -3020,6 +3025,7 @@ void psxBios_nextfile() { // 43
 		v0 = 1; \
 		break; \
 	} \
+	mcd_writer_edit_end(); \
 	SaveMcdByNum(slot); \
 	mcd##slot##Written = 1; \
 }
@@ -3155,12 +3161,16 @@ void psxBios__card_write() { // 0x4e
 
 	if (pa2 != INVALID_PTR && a1 < 0x400) {
 		if (port == 0) {
+			mcd_writer_edit_begin();
 			memcpy(Mcd1Data + a1 * 128, pa2, 128);
+			mcd_writer_edit_end();
 			//SaveMcd(Config.Mcd1, Mcd1Data, a1 * 128, 128);
 			SaveMcdByNum(1);
 			mcd1Written = 1;
 		} else {
+			mcd_writer_edit_begin();
 			memcpy(Mcd2Data + a1 * 128, pa2, 128);
+			mcd_writer_edit_end();
 			//SaveMcd(Config.Mcd2, Mcd2Data, a1 * 128, 128);
 			SaveMcdByNum(2);
 			mcd2Written = 1;

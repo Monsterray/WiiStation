@@ -121,6 +121,13 @@ t_mcd_io() {
 	"$d/t"
 }
 
+# The card writer (src/core/mcd_writer.c, with the real ws_file.c): a card changed during its write, writes that fail,
+# the retry times, the flush, a write that is cut off.
+t_mcd_writer() {
+	"$cc" $CF -o "$d/t" "$root/tests/mcd_writer_test.c" "$root/src/wii/ws_file.c" || nobuild
+	mkdir "$d/w" && "$d/t" "$d/w"
+}
+
 # Card paths built at run time (src/wii/ws_paths.c): device prefixes, an exact fit, and an overflow that fails with no
 # partial path.
 t_ws_paths() {
@@ -533,7 +540,7 @@ t_cheats() {
 	fi
 }
 
-SUITES="text_fit wide_text menu_engine menu_pages menu_colors explorer_info recent_list ws_file bios_pick mcd_io ws_paths button_files cover_index
+SUITES="text_fit wide_text menu_engine menu_pages menu_colors explorer_info recent_list ws_file bios_pick mcd_io mcd_writer ws_paths button_files cover_index
 disc_serial cd_boot cd_formats focus_marks menu_open seats pointer_art next_disc autoboot_match m3u cdimg_util cdimg_util_posix psx_analog
 psx_trigger hid_layout sub_cache smb_cache config_parse players_recent dither lc_mask vsig_hash wpad_queue gte_divider gte_fuzz texinval xa_zigzag
 clut_key cover_art shot_pack resample downmix menu_text_center disc_serial_py release_skeleton container_ab cheats"

@@ -63,7 +63,12 @@
 #define PSXR_BUF_LO   (SPU_BUF_HI)
 #define PSXR_BUF_HI   (PSXR_BUF_LO + PSXR_BUF_SIZE)
 
+// 132KB for the card writer (src/core/mcd_writer.c): the copy of the card it is writing, after
+// room for the longest header a card file can have (3904 bytes)
+#define MCDW_BUF_SIZE (132*KB)
+#define MCDW_BUF_LO   (PSXR_BUF_HI)
+#define MCDW_BUF_HI   (MCDW_BUF_LO + MCDW_BUF_SIZE)
 
-#define NEW_MEM2_LO PSXR_BUF_HI
+#define NEW_MEM2_LO MCDW_BUF_HI
 
 #endif

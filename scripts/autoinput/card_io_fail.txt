@@ -1,0 +1,5 @@
+# card_io on the HLE BIOS with every card file write failing until vblank 300: the notice comes up once, and the
+# writer's own retry, 10 s after the first failure, saves the card
+mcdfail 1 300
+dump 100
+dump 1000

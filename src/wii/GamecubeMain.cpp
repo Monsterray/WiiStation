@@ -52,6 +52,7 @@ extern "C" void __exception_setreload(int t);
 #include "../features/achievements/achievements.h"
 #include "../features/disc/cd_formats.h"
 #include "../features/achievements/ach_toast.h"
+#include "../core/mcd_writer.h"
 #include "../features/achievements/ach_shot.h"
 #include "../features/cheats/cheats_wii.h"
 #include "screenshot.h"   /* screenshot_sync_vram */
@@ -1206,7 +1207,6 @@ static int chainSavedN;
 void setOption(char* key, char* valuePointer);
 extern "C" void mcd_track_begin(void);   /* sio.c: note the card files games use */
 extern "C" void mcd_track_delete(void);  /* sio.c: delete them */
-extern "C" void mcd_async_flush(void);   /* sio.c: wait for the queued card writes */
 static int chainN, chainI;
 static bool chainVramDumped;
 extern "C" unsigned short *psxVuw;   /* the PlayStation's VRAM, every GPU plugin */
@@ -2574,7 +2574,7 @@ void go(void) {
 		achievements_flush();
 	} while (statetool_service() || menu_stop_wait());
 	perf_cov_window(0);
-	mcd_async_flush();          /* the game's queued card writes are on the card before anything else runs (sio.c) */
+	mcd_writer_flush();         /* the game's queued card writes are done before anything else runs; what failed, PlayGame_run says */
 	ach_shot_flush();           /* the unlock pictures of this stretch are files before the book can show them */
 	ach_toast_menu_opened();    /* a pop-up on screen: the menu opens the book on its achievement */
 	hb_phase("menu", "game stopped");
@@ -2686,9 +2686,23 @@ void *SysLoadSym(void *lib, char *sym)
 }
 
 int framesdone = 0;
+/* A memory card could not be written (mcd_writer.h): say so once, when the notice has room. The writer
+ * tries again by itself. */
+static void cardFailureNotice(void)
+{
+	int cards = mcd_writer_failed;
+
+	if (ach_toast_note(cards == 3 ? "Memory cards not saved" : cards == 2 ? "Memory card 2 not saved" : "Memory card 1 not saved",
+	                            nativeSaveDevice == NATIVESAVEDEVICE_USB ? "Check the USB drive. Trying again."
+	                                                                     : "Check the SD card. Trying again."))
+		mcd_writer_told(cards);   /* else there was no room: next vblank */
+}
+
 void SysUpdate()
 {
 	framesdone++;
+	if (mcd_writer_failed)
+		cardFailureNotice();
 	// reamed hack
 	if (gpuPtr == &newSoftGpu)
     {

@@ -91,7 +91,7 @@ paths = ["src/features/cheats/**"]
 paths = ["src/features/achievements/**", "deps/rcheevos/**", "src/wii/ra_transport.[ch]"]
 
 [area.state]
-paths = ["src/wii/statetool.cpp", "src/core/misc.[ch]", "src/wii/fileBrowser/fileBrowser-CARD.[ch]"]
+paths = ["src/wii/statetool.cpp", "src/core/{misc,mcd_writer}.[ch]", "src/wii/fileBrowser/fileBrowser-CARD.[ch]"]
 
 [area.platform]
 paths = ["src/wii/{GamecubeMain.cpp,GamecubePlugins.h,MEM2.h,version.h,wiiSXconfig.h,config_parse.h,plugins.c,profile.c,biosSelect.cpp}",

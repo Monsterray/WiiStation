@@ -267,6 +267,27 @@ void ach_toast_push(const achievement_notice_t *n)
 	}
 }
 
+/* A plain notice, not about an achievement: "7Z not supported" in the menu, a failed card save in a game */
+static void note_card(Toast *t, const char *title, const char *desc)
+{
+	Face *f = &t->f1;
+	memset(t, 0, sizeof *t);
+	t->kind = KIND_WARNING;
+	snprintf(f->title, sizeof f->title, "%s", title);
+	snprintf(f->desc, sizeof f->desc, "%s", desc);
+	snprintf(f->left, sizeof f->left, "NOTICE");
+	f->nobar = 1;   /* a notice has no progress bar and no status */
+	f->tier = T_BLACK;
+	f->icon = ICON_WARN;
+}
+
+int ach_toast_note(const char *title, const char *desc)
+{
+	if (q_len == QUEUE) return 0;
+	note_card(&queue[(q_head + q_len++) % QUEUE], title, desc);
+	return 1;
+}
+
 static int menu_note_on;   /* the menu's note (ach_toast_menu_note) is up */
 static unsigned jump_id;   /* ach_toast_menu_opened: the achievement of the pop-up that was on screen */
 
@@ -1009,18 +1030,9 @@ void menu_crumb(const char *fmt, ...)
 
 void ach_toast_menu_note(const char *title, const char *desc)
 {
-	Face *f;
 	if (menu_note_on && !strncmp(menu_note.f1.title, title, sizeof menu_note.f1.title - 1))
 		return;   /* the same note is still up: a second press does not stack another */
-	memset(&menu_note, 0, sizeof menu_note);
-	menu_note.kind = KIND_WARNING;
-	f = &menu_note.f1;
-	snprintf(f->title, sizeof f->title, "%s", title);
-	snprintf(f->desc, sizeof f->desc, "%s", desc);
-	snprintf(f->left, sizeof f->left, "NOTICE");
-	f->nobar = 1;   /* a notice has no progress bar and no status */
-	f->tier = T_BLACK;
-	f->icon = ICON_WARN;
+	note_card(&menu_note, title, desc);
 	menu_note_on = 1;
 	menu_notes_shown++;
 	menu_crumb("note: '%s' up", title);

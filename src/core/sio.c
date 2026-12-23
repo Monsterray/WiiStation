@@ -279,12 +279,16 @@ unsigned char sioRead8() {
 				if (rdwr == 2) {
 					switch (CtrlReg & 0x2002) {
 						case 0x0002:
+							mcd_writer_edit_begin();
 							memcpy(Mcd1Data + (adrL | (adrH << 8)) * 128, &buf[1], 128);
+							mcd_writer_edit_end();
 							mcd1Written = 1;
 							perf_mcd_write(1);
 							break;
 						case 0x2002:
+							mcd_writer_edit_begin();
 							memcpy(Mcd2Data + (adrL | (adrH << 8)) * 128, &buf[1], 128);
+							mcd_writer_edit_end();
 							mcd2Written = 1;
 							perf_mcd_write(2);
 							break;
@@ -333,15 +337,6 @@ void sioInterrupt() {
 	}
 }
 
-// Detect common memory-card containers: raw 128 KiB, +64 B header
-// (e.g. single .mcr header), +3904 B header (e.g. Adrenaline/PSP exports).
-// Returns the data offset for a given file size, or 0 for raw/unknown.
-static unsigned int McdDataOffsetForSize(long size) {
-	if (size == (long)(MCD_SIZE + 64)) return 64;
-	if (size == (long)(MCD_SIZE + 3904)) return 3904;
-	return 0;
-}
-
 /* The file one card lives in. Per game it carries the disc's own id, so each game has its
  * own card; shared, it has a fixed name that every game opens. Card 2's shared name stays
  * "slot2.mcd" and card 1's per-game name stays "<CdromId>.mcd", so nobody's existing card
@@ -351,18 +346,15 @@ static int mcd_track_n = -1;   /* below: a chained autoboot's card files */
 static void McdFileName(char *out, int size, int mcd, const char *dir)
 {
 	int perGame = memCardFile[mcd - 1] == MEMCARDFILE_PER_GAME;
-	char chainDir[256];
+	const char *chain = "";
 	/* A chain's cards live in <saves>/chain/, never in the player's own files: it deletes
 	 * them when it ends (mcd_track_delete), and once took the player's real saves with it */
-	if (mcd_track_n >= 0) {
-		snprintf(chainDir, sizeof chainDir, "%s/chain", dir);
-		mkdir(chainDir, 0777);
-		dir = chainDir;
-	}
+	if (mcd_track_n >= 0)
+		chain = "/chain";
 	if (mcd == 1)
-		snprintf(out, size, perGame ? "%s/%s.mcd" : "%s/shared1.mcd", dir, CdromId);
+		snprintf(out, size, perGame ? "%s%s/%s.mcd" : "%s%s/shared1.mcd", dir, chain, CdromId);
 	else
-		snprintf(out, size, perGame ? "%s/%s-2.mcd" : "%s/slot2.mcd", dir, CdromId);
+		snprintf(out, size, perGame ? "%s%s/%s-2.mcd" : "%s%s/slot2.mcd", dir, chain, CdromId);
 }
 
 //call me from menu, takes slot and save path as args
@@ -394,43 +386,71 @@ static void mcd_track_note(const char *name)
 void mcd_track_delete(void)
 {
 	int i;
-	mcd_async_flush();   /* a write still queued would bring a deleted file back */
+	mcd_writer_flush();   /* a write still queued would bring a deleted file back */
+	mcd_writer_forget(1);
+	mcd_writer_forget(2);
 	for (i = 0; i < mcd_track_n; i++)
 		remove(mcd_track_name[i]);
 	mcd_track_n = -1;
 }
 
+static char *McdData(int mcd) { return mcd == 1 ? &Mcd1Data[0] : &Mcd2Data[0]; }
+
+/* The queued card writes, from the menu: the device removal thread rests meanwhile, as for any other write
+ * (in a game it rests all the time: PlayGame_run) */
+static int McdFlushFromMenu(void)
+{
+	int unsaved;
+	pauseRemovalThread();
+	unsaved = mcd_writer_flush();
+	continueRemovalThread();
+	return unsaved;
+}
+
+static void McdBlank(char *card)
+{
+	int i;
+	memset(card, 0, MCD_SIZE);
+	card[0] = 'M';
+	card[1] = 'C';
+	card[127] = 0x0E;
+	for (i = 1; i < 16; i++)   /* 15 free blocks */
+		card[i * 128] = card[i * 128 + 127] = 0xA0;
+}
+
+static void McdMarkNew(int mcd)
+{
+	if (mcd == 1) cardh1[1] |= 8;
+	else          cardh2[1] |= 8;
+}
+
 int LoadMcd(int mcd, fileBrowser_file *savepath) {
 	int temp = 0;
 	bool ret = 0;
-	char *data = NULL;
+	char *data = McdData(mcd);
   fileBrowser_file saveFile;
 	memcpy(&saveFile, savepath, sizeof(fileBrowser_file));
 	memset(&saveFile.name[0],0,FILE_BROWSER_MAX_PATH_LEN);
 
-	mcd_async_flush();   /* the file as the queued writes leave it */
+	if (mcd_writer_unsaved())
+		McdFlushFromMenu();   /* the last try for the save this slot still holds, into its own game's file */
+	mcd_writer_forget(mcd);
 	McdFileName((char*)saveFile.name, FILE_BROWSER_MAX_PATH_LEN, mcd, savepath->name);
 	mcd_track_note((char*)saveFile.name);
-	if(mcd == 1) {
-	  data = &Mcd1Data[0];
-	  cardh1[1] |= 8; // mark as new
-	}
-	if (mcd == 2) {
-	  data = &Mcd2Data[0];
-	  cardh2[1] |= 8;
-	}
+	McdMarkNew(mcd);
 
 	if(saveFile_readFile(&saveFile, &temp, 4) == 4) {  //file exists
 		struct stat st;
 		unsigned int dataOff = 0;
 		if (stat((char*)saveFile.name, &st) == 0)
-			dataOff = McdDataOffsetForSize((long)st.st_size);
+			dataOff = mcd_header_size((long)st.st_size);
 		saveFile.offset = dataOff;
 		if(saveFile_readFile(&saveFile, data, MCD_SIZE)==MCD_SIZE)
 		  ret = 1;
 	}
 	else {
-		if(CreateMcd(mcd, &saveFile)) {  //created ok
+		McdBlank(data);
+		if(saveFile_writeFile(&saveFile, data, MCD_SIZE)==MCD_SIZE) {  //created ok
 		  saveFile.offset = 0;
 			if(saveFile_readFile(&saveFile, data, MCD_SIZE)==MCD_SIZE)
 			  ret = 1;
@@ -439,193 +459,57 @@ int LoadMcd(int mcd, fileBrowser_file *savepath) {
 	return ret;
 }
 
-static int SaveMcdNow(int mcd, fileBrowser_file *savepath);
-
-/* The HLE BIOS's card writes (psxbios.c: every write(), _card_write and directory change)
- * used to write the whole 128 KB card file to the SD card on the emulator thread: 70-130 ms
- * each on the bench Wii, longer than the ~75 ms of sound the output queue holds, so each one
- * was a gap in the sound (Spyro at the title, perf.log "dryev:" 2026-12-15: two 72-96 ms
- * dry runs, the vblank before 131 ms long, 105 ms of it in the BIOS call with sd 59 ms read +
- * 45 ms write). A game writing a save frame by frame (_card_write, 128 bytes) stalled that
- * long per frame.
+/* The HLE BIOS's card writes (psxbios.c: every write(), _card_write and directory change) used to write the
+ * whole 128 KB card file on the emulator thread: 70-130 ms each on the bench Wii, longer than the ~75 ms of
+ * sound the output queue holds, so each one was a gap in the sound (Spyro at the title, perf.log "dryev:"
+ * 2026-12-15: two 72-96 ms dry runs, the vblank before 131 ms long). Now SD and USB cards go through the
+ * card writer (mcd_writer.h); a GameCube memory card in slot A/B is still written in place.
  *
- * Now the emulator thread only marks the card and wakes a writer thread, which writes it with
- * SaveMcdNow. The guest sees the card in memory, as before; the file follows. Marks coalesce:
- * a card marked again while it is being written is written once more afterwards, so the file
- * always ends as the last write left the card. The thread is just above the emulator (64) and
- * below the CD read-ahead (66): its CPU part is small, and while the card itself works the
- * thread waits in IOS and the emulator runs. Only for SD and USB (libfat, thread-safe); a
- * GameCube memory card in slot A/B is still written in place.
- *
- * Nothing else may touch a card file while a write is queued: mcd_async_flush waits for the
- * writer to be idle. SaveMcd, LoadMcd, CreateMcd and mcd_track_delete call it, and go() at
- * the end of the Execute loop (GamecubeMain.cpp), so a write never outlives the game that
- * made it (menu, game change, exit, power off). Writes are queued only from guest code, so
- * only while go() runs. */
-#ifdef GEKKO
-#include <ogc/lwp.h>
-#include <ogc/semaphore.h>
-#include <unistd.h>
-#define MCDW_PRIO 65
-static lwp_t mcdw_thread = LWP_THREAD_NULL;
-static sem_t mcdw_sem;
-static volatile int mcdw_want[2];       /* card 1, 2: marked since the writer last took it */
-static volatile int mcdw_busy;          /* the writer is between taking a mark and its write's end */
+ * go() flushes the writer at the end of the Execute loop (GamecubeMain.cpp), so no write goes on beside the
+ * menu, a game change, exit or power off. */
+int SaveMcdByNum(int mcd) {
+	char name[FILE_BROWSER_MAX_PATH_LEN];
 
-static void *mcdw_main(void *arg)
-{
-	(void)arg;
-	for (;;) {
-		int m;
-		LWP_SemWait(mcdw_sem);
-		for (;;) {
-			mcdw_busy = 1;
-			m = mcdw_want[0] ? 1 : mcdw_want[1] ? 2 : 0;
-			if (!m) {
-				mcdw_busy = 0;
-				/* a mark that came between the test and here has its own post */
-				break;
-			}
-			mcdw_want[m - 1] = 0;
-			if (saveFile_dir)
-				SaveMcdNow(m, saveFile_dir);
-		}
-	}
-	return NULL;
-}
-
-static int mcdw_start(void)
-{
-	if (mcdw_thread != LWP_THREAD_NULL)
-		return 1;
-	if (LWP_SemInit(&mcdw_sem, 0, 0x7fffffff) < 0)
-		return 0;
-	if (LWP_CreateThread(&mcdw_thread, mcdw_main, NULL, NULL, 32 * 1024, MCDW_PRIO) < 0) {
-		LWP_SemDestroy(mcdw_sem);
-		mcdw_thread = LWP_THREAD_NULL;
-		return 0;
-	}
+	if (!saveFile_dir || (mcd != 1 && mcd != 2))
+		return -1;   /* card 1 or 2 only: anything else used to save "card 0" from no data, synchronously */
+	if (saveFile_writeFile != fileBrowser_libfat_writeFile)
+		return SaveMcd(mcd, saveFile_dir);
+	McdFileName(name, sizeof name, mcd, saveFile_dir->name);
+	mcd_track_note(name);
+	PERF_INC(mcd_queued);
+	mcd_writer_save(mcd, name, McdData(mcd));
 	return 1;
 }
 
-void mcd_async_flush(void)
-{
-	if (mcdw_thread == LWP_THREAD_NULL || LWP_GetSelf() == mcdw_thread)
-		return;
-	while (mcdw_want[0] || mcdw_want[1] || mcdw_busy)
-		usleep(1000);
-}
-#else
-void mcd_async_flush(void) {}
-#endif
-
-// add xjsxjs197 start
-int SaveMcdByNum(int mcd) {
-    if (!saveFile_dir || (mcd != 1 && mcd != 2))
-	    return -1;   /* card 1 or 2 only: anything else used to save "card 0" from no data, synchronously */
-#ifdef GEKKO
-    if ((mcd == 1 || mcd == 2) && saveFile_writeFile == fileBrowser_libfat_writeFile && mcdw_start()) {
-	    mcdw_want[mcd - 1] = 1;
-	    PERF_INC(mcd_queued);
-	    LWP_SemPost(mcdw_sem);
-	    return 1;
-    }
-#endif
-    return SaveMcd(mcd, saveFile_dir);
-}
-// add xjsxjs197 end
-
 //call me from menu, takes slot and save path as args
 int SaveMcd(int mcd, fileBrowser_file *savepath) {
-  mcd_async_flush();   /* after the queued writes, not beside them */
-  return SaveMcdNow(mcd, savepath);
-}
+	fileBrowser_file saveFile = *savepath;
+	unsigned long long t0;
+	int ret;
 
-static int SaveMcdNow(int mcd, fileBrowser_file *savepath) {
-  unsigned long long t0 = perf_now_us();
-  bool ret = 0;
-  char *data = NULL;
-  fileBrowser_file saveFile;
-
-	memcpy(&saveFile, savepath, sizeof(fileBrowser_file));
-	memset(&saveFile.name[0],0,FILE_BROWSER_MAX_PATH_LEN);
-
-	McdFileName((char*)saveFile.name, FILE_BROWSER_MAX_PATH_LEN, mcd, savepath->name);
-	mcd_track_note((char*)saveFile.name);
-	if(mcd == 1) data = &Mcd1Data[0];
-	if (mcd == 2) data = &Mcd2Data[0];
-
-  /* Preserve an existing +64/+3904 header so imported saves keep their
-   * container format; new cards stay raw MCD_SIZE. */
-  {
-    struct stat st;
-    unsigned int dataOff = 0;
-    if (stat((char*)saveFile.name, &st) == 0)
-      dataOff = McdDataOffsetForSize((long)st.st_size);
-    if (dataOff != 0) {
-      fileBrowser_file hdrFile;
-      memcpy(&hdrFile, &saveFile, sizeof(hdrFile));
-      hdrFile.offset = 0;
-      /* Read-modify-write via a temp: keep header bytes, replace card data. */
-      char *tmp = (char*)malloc(dataOff + MCD_SIZE);
-      if (tmp) {
-        if (saveFile_readFile(&hdrFile, tmp, dataOff) == (int)dataOff) {
-          memcpy(tmp + dataOff, data, MCD_SIZE);
-          hdrFile.offset = 0;
-          if (saveFile_writeFile(&hdrFile, tmp, dataOff + MCD_SIZE) == (int)(dataOff + MCD_SIZE))
-            ret = 1;
-          free(tmp);
-          goto count; /* a container save is a save too: count it below */
-        }
-        free(tmp);
-      }
-      /* The header could not be read, or there was no memory for it. Write the card in
-       * the plain format instead: the container is worth keeping, the save is worth more.
-       * This path used to return failure and write nothing at all. */
-    }
-  }
-
-  if(saveFile_writeFile(&saveFile, data, MCD_SIZE)==MCD_SIZE)
-    ret = 1;
-
-count:
-  PERF_INC(mcd_saves);
-  PERF_ADD(mcd_save_us, perf_now_us() - t0);
-  if (!ret) PERF_INC(mcd_fails);
-  perf_mcd_file(mcd, ret, (unsigned)((perf_now_us() - t0) / 1000));   /* the "mcd:" burst line */
-  return ret;
-}
-
-bool CreateMcd(int slot, fileBrowser_file *mcd) {
-	char *cardData;
-	mcd_async_flush();   /* a queued write must not land on the new card */
-	if (slot == 1) cardData = Mcd1Data;
-	else /*(slot == 2)*/ cardData = Mcd2Data;
-
-	int i=0, j=0, curPos =0;
-
-	// setup header
-	cardData[curPos++] = 'M';
-	cardData[curPos++] = 'C';
-	for(i=0; i<125; i++)
-	  cardData[curPos++] = 0;
-	cardData[curPos++] = 0x0E;
-
-	// 15 blocks
-	for(i=0;i<15;i++) {
-		cardData[curPos++] = 0xA0;
-		for(j=0;j<126;j++) {
-			cardData[curPos++] = 0;
-		}
-		cardData[curPos++] = 0xA0;
+	memset(saveFile.name, 0, sizeof saveFile.name);
+	McdFileName(saveFile.name, sizeof saveFile.name, mcd, savepath->name);
+	if (saveFile_writeFile == fileBrowser_libfat_writeFile) {
+		mcd_track_note(saveFile.name);
+		mcd_writer_save(mcd, saveFile.name, McdData(mcd));
+		return !(McdFlushFromMenu() & mcd);   /* card 1 is bit 0, card 2 bit 1 */
 	}
+	t0 = perf_now_us();
+	ret = saveFile_writeFile(&saveFile, McdData(mcd), MCD_SIZE) == MCD_SIZE;
+	PERF_INC(mcd_saves);
+	PERF_ADD(mcd_save_us, perf_now_us() - t0);
+	if (!ret) PERF_INC(mcd_fails);
+	perf_mcd_file(mcd, ret, (unsigned)((perf_now_us() - t0) / 1000));   /* the "mcd:" burst line */
+	(void)t0;
+	return ret;
+}
 
-	//blank out the rest
-	for(i = curPos; i < MCD_SIZE; i++)
-	  cardData[i] = 0;
-	if(saveFile_writeFile(mcd, cardData, MCD_SIZE)==MCD_SIZE)
-	  return 1;
-	return 0;
+void FormatMcd(int mcd) {
+	mcd_writer_edit_begin();
+	McdBlank(McdData(mcd));
+	mcd_writer_edit_end();
+	McdMarkNew(mcd);
+	SaveMcdByNum(mcd);
 }
 
 void ConvertMcd(char *mcd, char *data) {
