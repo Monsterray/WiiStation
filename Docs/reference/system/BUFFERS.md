@@ -129,6 +129,7 @@ signal. Threads and priorities: [THREADS.md](THREADS.md).
 | DSP sound ring | emulator | AESND voice callback (interrupt) | fill and play counters | `src/plugins/dfsound/cube.c:168`, `:291` |
 | SDL audio | SDL audio thread (`SOUND_FillAudio`) | AESND | SDL audio mutex | `src/plugins/dfsound/sdl.c` |
 | CD read-ahead / decode-ahead ring | read-ahead thread | emulator | `pf_sem` | `src/core/cdriso.c:457`, `:624` |
+| `.sub` windows (4 x 12 KiB, MEM2) | read-ahead thread; on `smb:` the emulator, from the share's block cache | emulator | window state (`SUB_*`, changed with interrupts off), `sub_lock` for a window being read | `src/features/disc/sub_cache.h`, `src/core/cdriso.c` `pf_sub_window`, `sub_share_step` |
 | Log writer queues | emulator (`q_put`, interrupts off) | log writer `logw` | queue counters, `log_kick` | `src/wii/play_log.c:90` |
 | Memory-card writer | emulator (marks a card) | card writer | `mutex`, `work`, `done` | `src/core/mcd_writer.c` |
 | JIT queue jobs | emulator | JIT queue thread | `jq_mutex`, `jq_alloc_mutex`, `jq_work`, `jq_done` | `deps/lightrec/lightrec.c:2408-2411` |

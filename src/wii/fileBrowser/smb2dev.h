@@ -96,7 +96,8 @@ int smb2dev_stall(unsigned i, smb2dev_stall_t *out);
  * cache (dst NULL: only check, and start fetching what is missing). use: what the bytes are for,
  * which only files the requests apart in the accounting: SMB2DEV_MAIN the image, wanted now by the
  * drive; SMB2DEV_AHEAD the image, a read about to start there (the drive's seek time still to run,
- * so nothing waits yet); SMB2DEV_SUB the disc's sub-channel (cdriso knows).
+ * so nothing waits yet); SMB2DEV_SUB the disc's sub-channel (cdriso knows):
+ * only the bytes asked for are fetched, nothing after them.
  *   1  = done; the bytes were in the cache (a read that returns 1 never waited for the share)
  *   0  = not in the cache yet, the fetch is under way: call again later
  *   -1 = not an open smb: file, off..off+len is not inside it, or the share is gone: the

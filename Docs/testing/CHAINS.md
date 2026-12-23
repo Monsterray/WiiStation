@@ -82,7 +82,7 @@ Run these when a change touches their area; the skill and AGENTS.md name most of
 | `thread_check` | 8 | Thread leak check: eight games of 10 s, read-ahead on (2026-09-30). |  |
 | `three` | 3 | One game of each kind, 3600 vblanks each, about 3.5 minutes: 3D (Spyro, with its | Docs/plans/PERFORMANCE_PLAN.md, Docs/history/LIBOGC3_PLAN.md, measuring.md |
 
-## Reusable checks no doc names yet (55)
+## Reusable checks no doc names yet (56)
 
 Short A/B or feature checks worth running again. `ctr_vs4`, `ctr_1p_4p` and `ctr_vs4_rep` (4-player CTR on a multitap,
 with `scripts/autoinput/ctr_vs4.txt`, `ctr_a1.txt` and `ctr_vs4_rep.txt`) came back from the deleted `ws-ctr-4p` and
@@ -90,6 +90,7 @@ with `scripts/autoinput/ctr_vs4.txt`, `ctr_a1.txt` and `ctr_vs4_rep.txt`) came b
 
 | Chain | Games | What it is for | Cited by |
 |---|---|---|---|
+| `sub_ahead` | 3 | `.ccd` games that poll the `.sub`: Spyro 2 (recording), Gex 2, Frogger; for `wsx.sh abcheck` (gate preset): the `.sub` read-ahead changes no frame, sound or vsig |  |
 | `ach_boards_hw` | 1 | Local leaderboards on the dev Wii: the Dolphin recipe of scripts/autoinput/ach_boards.txt as a chain line. |  |
 | `ach_local_gex3` | 1 | Local mode (`Achievements=4`) with a disc RetroAchievements does not know (Gex 3): expects the on-screen message "Local: disc not on RA". |  |
 | `ach_local_mii` | 2 | Local mode on the bench Wii with a Mii seated on port 1, an SD game, then an SMB game. |  |

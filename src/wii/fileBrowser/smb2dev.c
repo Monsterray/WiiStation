@@ -981,7 +981,8 @@ int smb2dev_cread(const char *path, unsigned long long off, void *dst, unsigned 
 
 		if (!b) {
 			top_up(f, at, (u32)(end - at), DEMAND, f->sub ? SMB_C_SUB : SMB_C_MISS);   /* the sector blocks: two when it straddles a grid line */
-			top_up(f, end, SMB_BLOCK, AHEAD_INFLIGHT, SMB_C_NEAR);   /* a drive command that reads here goes on after it */
+			if (!f->sub)   /* a drive command that reads here goes on after it; the .sub's reader asks for its next window itself */
+				top_up(f, end, SMB_BLOCK, AHEAD_INFLIGHT, SMB_C_NEAR);
 			b = find_block(f->key, at);
 		}
 		if (!b || b->state != B_READY || !b->len) {
@@ -1017,7 +1018,8 @@ int smb2dev_cread(const char *path, unsigned long long off, void *dst, unsigned 
 			stats.cache_hits++;
 			f->run = off == f->last_end ? f->run + len : 0;
 			f->last_end = off + len;
-			read_ahead(f, off + len);
+			if (!f->sub)
+				read_ahead(f, off + len);
 		}
 	}
 	SMB_PROBE(if (!dst && use == SMB2DEV_MAIN) probe_stall(f, why, off, ready));

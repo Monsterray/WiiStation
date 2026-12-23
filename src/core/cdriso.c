@@ -84,7 +84,7 @@ static void cd_secp_own(void)
 	}
 }
 static unsigned char subbuffer[SUB_FRAMESIZE];
-/* The .sub's read cache (sub_cache.c). Its 48 KB window buffer is in MEM2 and exists only
+/* The .sub's read cache (sub_cache.c), filled ahead of the game where sub_start_ahead() says. Its 48 KB buffer is in MEM2 and exists only
  * while a .sub is open: most games have none. */
 static SubCache sub_cache;
 static unsigned char *sub_cache_buf;
@@ -473,7 +473,7 @@ static int pf_secbytes;                      /* bytes per sector in this image: 
 static long pf_filepos = -1;                 /* where pf_handle's stream is, to skip redundant seeks */
 static int cd_net_image;                     /* the image is on smb: and read by a reader cdrIsoNetReady() knows */
 static char cd_main_path[MAXPATHLEN];        /* the file cdHandle is open on (the .bin may differ from the .cue) */
-static char cd_sub_path[MAXPATHLEN];         /* the .sub on smb:, for the fetch ahead of the position polls; else empty */
+static char cd_sub_path[MAXPATHLEN];         /* the file subHandle is open on */
 
 #ifdef PERF_PROF
 #include <malloc.h>
@@ -502,28 +502,33 @@ static void pf_mem_print(void)
 #define PF_MEM(k) ((void)0)
 #endif
 
+/* read() until dst is full or the file ends. Returns the bytes read, -1 on an error. */
+static long pf_read_full(int fd, unsigned char *dst, int bytes)
+{
+	int got = 0;
+	while (got < bytes) {
+		ssize_t n = read(fd, dst + got, bytes - got);
+		if (n < 0)
+			return -1;
+		if (n == 0)
+			break;                      /* the end of the file */
+		got += (int)n;
+	}
+	return got;
+}
+
 /* Read-ahead: the chunk at pos (a multiple of the chunk size), straight into its slot. Returns the bytes read:
  * a whole chunk, less at the end of the file, 0 past it or on an error. */
 static int pf_read_at(long pos, unsigned char *dst)
 {
-	int got = 0;
+	long got;
 	if (pos != pf_filepos && lseek(pf_fd, (off_t)pos, SEEK_SET) != (off_t)pos) {
 		pf_filepos = -1;
 		return 0;
 	}
-	while (got < pf_slotbytes) {
-		ssize_t n = read(pf_fd, dst + got, pf_slotbytes - got);
-		if (n <= 0) {
-			if (n < 0) {
-				pf_filepos = -1;
-				return 0;
-			}
-			break;                      /* the end of the file */
-		}
-		got += (int)n;
-	}
-	pf_filepos = pos + got;
-	return got;
+	got = pf_read_full(pf_fd, dst, pf_slotbytes);
+	pf_filepos = got < 0 ? -1 : pos + got;
+	return got < 0 ? 0 : (int)got;
 }
 
 #define DA_CBUF_BYTES (CD_FRAMESIZE_RAW * 16 + 100)   /* = sizeof compr_img->buff_compressed */
@@ -622,6 +627,39 @@ static void pf_zfree(voidpf opaque, voidpf p)
 	_mem2_free(p);
 }
 
+/* The .sub's windows are read ahead by the raw read-ahead thread (an image on sd: or usb:) or by the share's request
+ * pump (smb:); else sub_cache_get() reads them on the emulator thread: no read-ahead thread (CdPrefetch = 0, an image
+ * of 2 GiB or more), a DVD (libiso9660 has no lock), a compressed image (its thread runs below the emulator). */
+static volatile enum { SUB_AHEAD_NONE, SUB_AHEAD_THREAD, SUB_AHEAD_SHARE } sub_ahead;
+static int sub_fd = -1;                      /* the thread's own file on the .sub */
+static off_t sub_size;                       /* bytes in the .sub on the share */
+static mutex_t sub_lock = LWP_MUTEX_NULL;    /* the thread holds it while it reads a window: sub_wait() */
+
+/* On the read-ahead thread: the window the game wants most, if there is one. */
+static void pf_sub_window(void)
+{
+	SubWindow *w;
+	if (sub_ahead != SUB_AHEAD_THREAD)
+		return;
+	LWP_MutexLock(sub_lock);
+	w = sub_cache_take(&sub_cache);
+	if (w) {
+		const off_t pos = cd_sector_offset(0, w->first, SUB_FRAMESIZE);
+		sub_cache_done(w, lseek(sub_fd, pos, SEEK_SET) == pos
+			? pf_read_full(sub_fd, sub_cache_data(&sub_cache, w), sub_cache.sectors * SUB_FRAMESIZE) : -1);
+		PERF_INC(cd_sub_ahead);
+	}
+	LWP_MutexUnlock(sub_lock);
+}
+
+/* The emulator needs the window the thread is reading. */
+static void sub_wait(void)
+{
+	PERF_INC(cd_sub_waits);
+	LWP_MutexLock(sub_lock);
+	LWP_MutexUnlock(sub_lock);
+}
+
 static void *pf_main(void *arg)
 {
 	(void)arg;
@@ -665,8 +703,10 @@ static void *pf_main(void *arg)
 				PF_BUSY(1);
 				n = pf_fetch(at, pf_data + i * pf_slotbytes);
 				PF_BUSY(0);
-				if (n <= 0)
+				if (n <= 0) {
+					pf_sub_window();
 					break;                                              /* end of image or error: wait for the next kick */
+				}
 				pf_len[i] = n;
 				pf_tag[i] = at;
 				PERF_INC(cd_pf_reads);
@@ -677,6 +717,7 @@ static void *pf_main(void *arg)
 					PF_MEM(4);
 #endif
 			}
+			pf_sub_window();                                            /* after a chunk: the drive's next sectors come first */
 			next++;
 		}
 	}
@@ -1920,20 +1961,16 @@ static int opensubfile(const char *isoname) {
 		return -1;
 
 	subHandle = fopen(subname, "rb");
-	cd_sub_path[0] = 0;
-	if (subHandle != NULL && !strncasecmp(subname, "smb:", 4)) {
-		strncpy(cd_sub_path, subname, sizeof(cd_sub_path) - 1);
-		cd_sub_path[sizeof(cd_sub_path) - 1] = 0;
-	}
 	if (subHandle == NULL)
 		return -1;
+	snprintf(cd_sub_path, sizeof cd_sub_path, "%s", subname);
 	sub_cache_buf = (unsigned char *)_mem2_memalign(32, SUB_CACHE_BYTES);
 	if (sub_cache_buf == NULL) {
 		fclose(subHandle);
 		subHandle = NULL;
 		return -1;
 	}
-	sub_cache_init(&sub_cache, sub_cache_buf);
+	sub_cache_init(&sub_cache, sub_cache_buf, 1, NULL);   /* sub_start_ahead() may set more windows */
 	sub_cache_failed_logged = false;
 	/* A small buffer, not the image's 16-256 KB one: ISOgetBufferSub reads the .sub in whole
 	 * windows (SUB_CACHE_SECTORS) and keeps them itself, so a big stdio buffer would only be
@@ -1949,6 +1986,49 @@ static int opensubfile(const char *isoname) {
 	cdimg_seek_forget();
 
 	return 0;
+}
+
+/* The image and its .sub are open, and the read-ahead thread runs if there is to be one: who reads the .sub's windows? */
+static void sub_start_ahead(void)
+{
+	if (subHandle == NULL)
+		return;
+	if (cd_net_image && !strncasecmp(cd_sub_path, "smb:", 4)) {
+		sub_size = cd_file_size(subHandle);
+		cdimg_seek_forget();
+		sub_cache_init(&sub_cache, sub_cache_buf, SUB_CACHE_WINDOWS, NULL);   /* fetched by sub_share_step(), on this thread */
+		sub_ahead = SUB_AHEAD_SHARE;
+	}
+	else if (pf_active && pf_raw && LWP_MutexInit(&sub_lock, false) == 0) {
+		sub_fd = open(cd_sub_path, O_RDONLY);
+		if (sub_fd < 0) {
+			LWP_MutexDestroy(sub_lock);
+			sub_lock = LWP_MUTEX_NULL;
+			return;
+		}
+		sub_cache_init(&sub_cache, sub_cache_buf, SUB_CACHE_WINDOWS, sub_wait);
+		sub_ahead = SUB_AHEAD_THREAD;   /* last: the thread looks at the rest only after this */
+	}
+}
+
+/* After pf_stop(): the thread is gone, and with it a read that was running. */
+static void sub_close(void)
+{
+	sub_ahead = SUB_AHEAD_NONE;
+	if (sub_fd >= 0) {
+		close(sub_fd);
+		sub_fd = -1;
+		LWP_MutexDestroy(sub_lock);
+		sub_lock = LWP_MUTEX_NULL;
+	}
+	if (subHandle != NULL) {
+		fclose(subHandle);
+		subHandle = NULL;
+	}
+	if (sub_cache_buf != NULL) {
+		_mem2_free(sub_cache_buf);
+		sub_cache_buf = NULL;
+	}
 }
 
 static int opensbifile(const char *isoname) {
@@ -2592,6 +2672,7 @@ static long CALLBACK ISOopen(void) {
 		pf_start(cd_main_path, 1, chd_img->header->hunkbytes,
 			da_slots(chd_img->header->hunkbytes), pf_chd_fetch);
 #endif
+	sub_start_ahead();
 
 	return 0;
 }
@@ -2605,15 +2686,7 @@ static long CALLBACK ISOclose(void) {
 		fclose(cdHandle);
 		cdHandle = NULL;
 	}
-	if (subHandle != NULL) {
-		fclose(subHandle);
-		subHandle = NULL;
-		cd_sub_path[0] = 0;
-	}
-	if (sub_cache_buf != NULL) {
-		_mem2_free(sub_cache_buf);
-		sub_cache_buf = NULL;
-	}
+	sub_close();
 	// Either closed FILE* could be reused by a later fopen() -- don't let a
 	// stale tracked position falsely match against it.
 	cdimg_seek_forget();
@@ -2745,6 +2818,8 @@ static long CALLBACK ISOreadTrack(unsigned char *time) {
 	ret = cdimg_read_func(cdHandle, 0, cdbuffer, sector);   /* cdread_normal may point cd_secp into the ring instead */
 	if (ret <= 0)
 		return 0;
+	if (sub_ahead == SUB_AHEAD_THREAD && sub_cache_ahead(&sub_cache, sector))
+		LWP_SemPost(pf_sem);
 #ifdef PERF_PROF
 	{	/* "cdlog": who reads the image (perf.log "rw: reader" lines at the report) */
 		extern void perf_cd_reader(void *ra, int sector);
@@ -2780,6 +2855,29 @@ int cdrIsoNetImage(void)
 	return cd_net_image;
 }
 
+/* The share: hand the windows whose bytes have arrived to the cache, and ask for the one wanted next. Never waits. */
+static void sub_share_step(void)
+{
+	SubWindow *w;
+
+	while ((w = sub_cache_take(&sub_cache)) != NULL) {
+		const off_t pos = cd_sector_offset(0, w->first, SUB_FRAMESIZE);
+		long bytes = sub_cache.sectors * SUB_FRAMESIZE;
+		int got = 1;
+
+		if (bytes > sub_size - pos)
+			bytes = pos < sub_size ? (long)(sub_size - pos) : 0;   /* the .sub ends in this window, or before it */
+		if (bytes)
+			got = smb2dev_cread(cd_sub_path, pos, sub_cache_data(&sub_cache, w), (unsigned)bytes, SMB2DEV_SUB);
+		if (got == 0) {
+			sub_cache_later(w);
+			return;
+		}
+		sub_cache_done(w, got < 0 ? -1 : bytes);
+		PERF_INC(cd_sub_ahead);
+	}
+}
+
 /* An image on the network share: can the sector be read now without waiting for the share?
  * time: BCD, as ISOreadTrack takes it. Starts the fetch when the sector is not in the block
  * cache (smb2dev.c). cdrom.c puts the emulated drive's read off while this says no, as a slow
@@ -2807,16 +2905,9 @@ int cdrIsoNetReady(const unsigned char *time, int wanted)
 	/* the sector first: its blocks go out before the sub-channel's, which nothing waits for yet */
 	ready = smb2dev_cread(cd_main_path, (unsigned long long)sector * len, NULL, (unsigned)len,
 	                      wanted ? SMB2DEV_MAIN : SMB2DEV_AHEAD) != 0;
-	if (cd_sub_path[0] && subHandle != NULL) {
-		/* the sub-channel window the position polls (GetlocP) will read, and the next one when
-		 * this one is nearly used: fetched ahead, so the fread() of the window finds it in the
-		 * cache and the emulation does not block for the share */
-		unsigned long long win = (unsigned)(sector & ~(SUB_CACHE_SECTORS - 1));
-		const unsigned win_bytes = SUB_CACHE_SECTORS * SUB_FRAMESIZE;
-
-		smb2dev_cread(cd_sub_path, win * SUB_FRAMESIZE, NULL, win_bytes, SMB2DEV_SUB);
-		if (sector - win >= SUB_CACHE_SECTORS * 3 / 4)
-			smb2dev_cread(cd_sub_path, (win + SUB_CACHE_SECTORS) * SUB_FRAMESIZE, NULL, win_bytes, SMB2DEV_SUB);
+	if (sub_ahead == SUB_AHEAD_SHARE) {
+		sub_cache_ahead(&sub_cache, sector);
+		sub_share_step();
 	}
 	return ready;
 }
@@ -2841,6 +2932,7 @@ static long sub_read_window(void *ctx, int first, unsigned char *dst, size_t byt
 	off_t pos = cd_sector_offset(0, first, SUB_FRAMESIZE);
 	size_t got;
 	(void)ctx;
+	PERF_INC(cd_sub_reads);
 
 	if (cdimg_seek(subHandle, pos) == 0) {
 		got = fread(dst, 1, bytes, subHandle);
@@ -2871,6 +2963,8 @@ static unsigned char* CALLBACK ISOgetBufferSub(int sector) {
 	else if (subHandle != NULL) {
 		/* Windows of the .sub, read at once (sub_cache.h): the game polls the position
 		 * close to where it reads, so the polls come from memory. */
+		if (sub_ahead == SUB_AHEAD_SHARE)
+			sub_share_step();
 		const unsigned char *sub = sub_cache_get(&sub_cache, sector, sub_read_window, NULL);
 		if (sub == NULL)
 			return NULL;

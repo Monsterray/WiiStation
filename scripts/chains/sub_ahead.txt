@@ -1,0 +1,11 @@
+CHAIN
+# .ccd games whose .sub is polled, for wsx.sh abcheck (gate preset): the .sub read-ahead (sub_cache.c) must not change a frame, a sound or a vsig.
+6000 sd:/wiistation/spyro_the_dragon_2_ripto_s_rage_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
+sd:/wiistation/isos/Spyro the Dragon 2 - Ripto's Rage
+Spyro the Dragon 2 - Ripto's Rage [NTSC-U] [SCUS-94425].ccd
+3000 sd:/wiistation/none.txt PadAutoAssign=1 ControllerType=0
+sd:/wiistation/isos/Gex 2 - Enter the Gecko
+Gex 2 - Enter the Gecko [NTSC-U] [SLUS-00598].ccd
+1800 sd:/wiistation/none.txt PadAutoAssign=1 ControllerType=0
+sd:/wiistation/isos/Formats/Frogger (USA) [CCD]
+Frogger (USA).ccd

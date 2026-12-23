@@ -615,6 +615,9 @@ typedef struct {
 	uint32_t cd_pf_reads;         /* sectors the read-ahead thread fetched */
 	/* The emulator's own reads after a miss: plain, or begun while the thread was inside a
 	 * fetch (preempted holding libfat's or malloc's lock, perhaps: then this read waits for it) */
+	uint32_t cd_sub_ahead;        /* .sub windows read ahead of the game (cdriso.c) */
+	uint32_t cd_sub_reads;        /* .sub windows read on the emulator thread */
+	uint32_t cd_sub_waits;        /* polls that waited for the read-ahead thread's .sub read */
 	uint32_t card_looks;          /* the card-removal thread asked the SD or USB drive if it is there */
 	uint32_t cd_pf_bmiss;         /* misses while the thread was mid-fetch */
 	uint32_t cd_pf_miss_worst_us, cd_pf_bmiss_worst_us;

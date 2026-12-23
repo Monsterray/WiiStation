@@ -334,9 +334,9 @@ t_hid_layout() {
 	"$d/t" "$root"/release/sd/wiistation/controllers/[0-9A-F]*.ini
 }
 
-# The .sub read cache (sub_cache.c) against direct reads of every sector, window reads, a failed window.
+# The .sub read cache (sub_cache.c) against direct reads of every sector, window reads, a failed window, a fetcher ahead of the game.
 t_sub_cache() {
-	"$cc" $CF -o "$d/t" "$root/tests/sub_cache_test.c" "$root/src/features/disc/sub_cache.c" || nobuild
+	"$cc" $CF -I"$root/tests/host/ogc_stub" -o "$d/t" "$root/tests/sub_cache_test.c" "$root/src/features/disc/sub_cache.c" || nobuild
 	"$d/t"
 }
 
