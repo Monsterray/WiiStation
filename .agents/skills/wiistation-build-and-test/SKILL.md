@@ -39,7 +39,10 @@ exact counts and pictures, never GX times.
 Queue jobs only (`$WII_BENCH add ... -- python scripts/wii_lab.py ...`);
 `scripts/wii_targets.py` refuses anything outside a job and the protected Wiis. Runs land in
 `.runs/NAME` and in `bench.sqlite` of the baselines store (`WS_BASELINES`, default
-`C:/wiistation-lib/baselines`; `python scripts/tools.py baselines`).
+`C:/wiistation-lib/baselines`; `python scripts/tools.py baselines`). A run's id there names its
+folder, whichever checkout ingested it: `.runs/NAME` (main checkout), `wt/WORKTREE/NAME`,
+`baselines/NAME`, `archive/DATE/WORKTREE/NAME`; `scripts/benchdb.py compare A B` also takes a bare
+`NAME` while only one run has it.
 
 ## Review and release
 

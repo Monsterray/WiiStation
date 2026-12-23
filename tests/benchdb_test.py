@@ -4,6 +4,7 @@ The logs are lines of real runs (.runs/hw_smb_ab and .runs/smb_sd_smb, 2026-10-0
 """
 import os
 import pathlib
+import shutil
 import sys
 import tempfile
 import time
@@ -12,7 +13,6 @@ from unittest import mock
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "scripts"))
-os.environ["WSX_BENCHDB"] = ":memory:"   # before the import: never the real store
 import benchdb  # noqa: E402
 
 RUN = "# run started 2026-10-08 12:51:55, build Oct  8 2026 12:39:42\n"
@@ -38,7 +38,8 @@ class Case(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = pathlib.Path(tmp.name).resolve()
-        self.db = benchdb.connect()
+        with mock.patch.object(benchdb, "DB", ":memory:"):   # never the real store
+            self.db = benchdb.connect()
         self.addCleanup(self.db.close)
 
     def run_dir(self, name, log, info=None):
@@ -88,8 +89,8 @@ class Version(Case):
         self.ingest(run)
         return self.rows("SELECT version, version_src, dol_sha1 IS NOT NULL FROM runs WHERE path=?", run)[0]
 
-    def lab_run(self, info, log=LOG):
-        return self.run_dir("tree/.runs/r", log, info)
+    def lab_run(self, info, log=LOG, name="r"):
+        return self.run_dir("tree/.runs/" + name, log, info)
 
     def dol_file(self, name, data, when=None):
         f = self.dir / "tree" / name
@@ -111,12 +112,12 @@ class Version(Case):
     def test_log_without_a_build_time_goes_by_the_file_time(self):
         log = GAME + END1
         self.dol_file("a b/x.dol", dol("5.2.0"), "2026-10-02 10:00:00")
-        for info, want in (("dol=a b/x.dol (x.dol, 2026-10-02 10:00:00) secs=9\n", ("5.2.0", "dol", 1)),
-                           ("dol=a b/x.dol (x.dol, 2026-10-02 09:59:59) secs=9\n", (None, None, 0)),
-                           ("dol=a b/x.dol (x.dol) wii=w\nstarted=2026-10-02 10:00:01 ended=x\n", ("5.2.0", "dol", 1)),
-                           ("dol=a b/x.dol (x.dol) wii=w\nstarted=2026-10-02 09:59:59 ended=x\n", (None, None, 0)),
-                           ("dol=a b/x.dol (x.dol) wii=w\n", (None, None, 0))):
-            self.assertEqual(self.version(self.lab_run(info, log)), want, info)
+        for i, (info, want) in enumerate((("dol=a b/x.dol (x.dol, 2026-10-02 10:00:00) secs=9\n", ("5.2.0", "dol", 1)),
+                                         ("dol=a b/x.dol (x.dol, 2026-10-02 09:59:59) secs=9\n", (None, None, 0)),
+                                         ("dol=a b/x.dol (x.dol) wii=w\nstarted=2026-10-02 10:00:01 ended=x\n", ("5.2.0", "dol", 1)),
+                                         ("dol=a b/x.dol (x.dol) wii=w\nstarted=2026-10-02 09:59:59 ended=x\n", (None, None, 0)),
+                                         ("dol=a b/x.dol (x.dol) wii=w\n", (None, None, 0)))):
+            self.assertEqual(self.version(self.lab_run(info, log, "r%d" % i)), want, info)
 
     def test_best_evidence_wins(self):
         with mock.patch.object(benchdb, "version_at", {"019eb6a": "5.7.0"}.get):
@@ -130,6 +131,116 @@ class Version(Case):
     def test_unknown_has_no_source(self):   # version.h did not exist at that commit; the build date is not a guess
         with mock.patch.object(benchdb, "version_at", lambda sha: None):
             self.assertEqual(self.version(self.lab_run("env:  commit: 65a1018\n")), (None, None, 0))
+
+
+class Identity(Case):
+    LOG = RUN + GAME + END1
+    INFO = "env:  commit: 019eb6a\n"
+
+    def setUp(self):
+        super().setUp()
+        for name, value in (("main_checkout", lambda: str(self.dir / "main")), ("version_at", lambda sha: "5.7.0")):
+            patch = mock.patch.object(benchdb, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        env = mock.patch.dict(os.environ, WS_BASELINES=str(self.dir / "lib/baselines"))
+        env.start()
+        self.addCleanup(env.stop)
+
+    def ids(self):
+        return [i for i, in self.rows("SELECT id FROM runs ORDER BY id")]
+
+    def aged(self, name, seconds, info=INFO, log=LOG):
+        """A run directory whose log was written that many seconds after the first."""
+        run = self.run_dir(name, log, info)
+        os.utime(os.path.join(run, "perf.log"), (1e9 + seconds,) * 2)
+        return run
+
+    def test_id_is_where_the_run_is(self):
+        for path, want in (("main/.runs/a", ".runs/a"), ("main/.claude/worktrees/gp-util/.runs/a", "wt/gp-util/a"),
+                           ("elsewhere/ws-small/.runs/t/a", "wt/ws-small/t/a"), ("lib/baselines/a", "baselines/a"),
+                           ("lib/run_archive/2026-11-27/ab-fast/runs/a", "archive/2026-11-27/ab-fast/a"),
+                           ("lib/run_archive/2026-12-06/ws-small/a", "archive/2026-12-06/ws-small/a")):
+            self.assertEqual(benchdb.run_id(str(self.dir / path)), want)
+
+    def test_main_checkout_is_the_same_from_every_worktree(self):
+        mock.patch.stopall()
+        with mock.patch.object(benchdb, "git", lambda *a: "ws/.git"):
+            benchdb.main_checkout.cache_clear()
+            self.addCleanup(benchdb.main_checkout.cache_clear)
+            self.assertEqual(benchdb.main_checkout.__wrapped__(), "ws")
+
+    def test_same_name_in_two_checkouts_is_two_runs(self):
+        other = self.LOG.replace("12:51:55", "13:00:00")
+        third = self.LOG.replace("12:51:55", "14:00:00")
+        self.ingest(self.run_dir("main/.runs/a", self.LOG))
+        self.ingest(self.run_dir("x/wt1/.runs/a", other))
+        moved = self.run_dir("y/wt1/.runs/a", third)   # a worktree of the same name
+        self.ingest(moved)
+        self.assertEqual(self.ids(), sorted([".runs/a", "wt/wt1/a", moved.replace("\\", "/")]))
+
+    def test_copy_is_stored_once_whatever_the_order(self):
+        run = self.aged("main/.runs/a", 0)
+        copies = [self.aged("lib/baselines/a_2026", 50, info=None), self.aged("main/.runs/stale", 60)]
+        for order in ([run] + copies, copies + [run]):
+            self.db.execute("DELETE FROM runs")
+            self.db.commit()
+            for r in order:
+                self.ingest(r)
+            self.assertEqual(self.ids(), [".runs/a"])
+            self.assertEqual(self.rows("SELECT count(*) FROM results"), [(1,)])
+            self.assertEqual(benchdb.resolve(self.db, "baselines/a_2026"), ".runs/a")
+
+    def test_equal_numbers_are_not_the_same_run(self):
+        release = END1   # a release build's log: only the end lines, equal in every run of the chain
+        for name in ("main/.runs/rel_1", "main/.runs/rel_2"):
+            self.ingest(self.run_dir(name, release))
+        self.ingest(self.run_dir("main/.runs/a", self.LOG))
+        self.ingest(self.run_dir("main/.runs/b", self.LOG.replace("wall_us=9916017", "wall_us=9916018")))   # started the same second
+        self.assertEqual(self.ids(), [".runs/a", ".runs/b", ".runs/rel_1", ".runs/rel_2"])
+
+    def test_archived_run_replaces_its_worktree_run(self):
+        for name, log in (("a", self.LOG), ("rel", END1)):
+            run = self.run_dir("x/wt1/.runs/" + name, log, self.INFO)
+            pathlib.Path(run, "boot.dol").write_bytes(dol("5.8.0"))
+            self.ingest(run, note="kept")
+            shutil.rmtree(run)
+            self.ingest(self.run_dir("lib/run_archive/2026-12-06/wt1/" + name, log, self.INFO))   # without boot.dol
+            self.assertEqual(benchdb.resolve(self.db, "wt/wt1/" + name), "archive/2026-12-06/wt1/" + name)
+        self.assertEqual(self.rows("SELECT id, version, version_src, note FROM runs ORDER BY id"),
+                         [("archive/2026-12-06/wt1/" + n, "5.8.0", "dol", "kept") for n in ("a", "rel")])
+
+    def test_reused_name_replaces_and_inherits_nothing(self):
+        run = self.run_dir("main/.runs/a", self.LOG)
+        self.ingest(run, note="first")
+        self.run_dir("main/.runs/a", self.LOG.replace("12:51:55", "13:00:00"))
+        self.ingest(run)
+        self.assertEqual(self.rows("SELECT id, started, note FROM runs"), [(".runs/a", "2026-10-08 13:00:00", None)])
+
+    def test_resolve(self):
+        for name in ("main/.runs/a", "x/wt1/.runs/a", "x/wt1/.runs/b", "x/wt1/.runs/c", "x/wt2/.runs/c"):
+            self.ingest(self.run_dir(name, END1))
+        for name, want in ((".runs/a", ".runs/a"), ("a", ".runs/a"), ("b", "wt/wt1/b"), ("wt2/c", "wt/wt2/c")):
+            self.assertEqual(benchdb.resolve(self.db, name), want)
+        for name, why in (("c", "more than one run: wt/wt1/c wt/wt2/c"), ("nope", "not in the database")):
+            with self.assertRaisesRegex(SystemExit, why):
+                benchdb.resolve(self.db, name)
+
+    def test_migrate(self):
+        here = self.run_dir("lib/run_archive/2026-11-27/w/runs/a", self.LOG, self.INFO)
+        gone = str(self.dir / "x/wt1/.runs/g")
+        for i, path in (("former/a", here), (".runs/g", gone)):
+            self.db.execute("INSERT INTO runs (id, path, version, version_src, commit_sha) VALUES (?,?,'5.17.0','date','date:46107763')",
+                            (i, path))
+            self.db.execute("INSERT INTO results (run_id, n, game, speed) VALUES (?, 1, 'g', 0.5)", (i,))
+        self.db.commit()
+        want = [("archive/2026-11-27/w/a", "5.7.0", "commit", "019eb6a", 1.01), ("wt/wt1/g", None, None, None, 0.5)]
+        for _ in range(2):   # the second time changes nothing
+            benchdb.migrate(self.db)
+            self.assertEqual(self.rows("SELECT id, version, version_src, commit_sha, round(speed, 2) FROM runs "
+                                       "JOIN results ON run_id=id ORDER BY id"), want)
+            self.assertEqual(benchdb.resolve(self.db, ".runs/g"), "wt/wt1/g")
+        self.assertEqual(self.rows("PRAGMA foreign_key_check"), [])
 
 
 if __name__ == "__main__":

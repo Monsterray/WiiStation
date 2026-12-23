@@ -4,7 +4,8 @@ baselines store outside git (WS_BASELINES; the default is in scripts/tools.py),
 so "where does this version stand" and "what changed" are one query, not a hunt through .runs/.
 
   benchdb.py ingest RUN_DIR... [--note TEXT]   add or replace runs (wsx.sh chain and wii_lab.py call it)
-  benchdb.py backfill                          ingest every chained run under .runs/ and the baselines store
+  benchdb.py backfill                          ingest every chained run under .runs/, the baselines store and the run archive
+  benchdb.py migrate                           bring a database of older ids and guessed versions up to date (backup first)
   benchdb.py runs [--platform wii|dolphin] [--version V] [--limit N]
   benchdb.py latest [--platform wii] [--version V] [--preset speed]
                                                each game's most recent result
@@ -20,6 +21,9 @@ and results (one per chained game: chain_table.py's columns, MEM1/malloc, a fata
 the game's whole last perf block as JSON for questions nobody has asked yet; a game that a fatal: line
 stopped before its end line has a row too, named by its disc id, with no speed or shares). Only runs with the
 same preset compare: every preset but speed carries the vsig RAM hash (Docs/testing/PROBE_COST.md).
+A run's id says where it is, whichever checkout ingested it: .runs/NAME (the main checkout), wt/WORKTREE/NAME,
+baselines/NAME, archive/DATE/WORKTREE/NAME. A command takes the id, an id the run had before (table aliases), or the
+bare NAME while only one run has it. Copies of one run are stored once.
 probe_cost: one row per measurement and preset (scripts/probe_cost.py): flat-out Wii seconds of
 play_cost.txt against release, the load at normal speed, the runs it came from.
 """
@@ -57,6 +61,7 @@ CREATE TABLE IF NOT EXISTS results (
   mem1_min_kb INTEGER, malloc_close_kb INTEGER, mem1_close_kb INTEGER, lr_dyn_close_kb INTEGER,
   fatal TEXT, block TEXT, PRIMARY KEY (run_id, n));
 CREATE INDEX IF NOT EXISTS results_game ON results(game);
+CREATE TABLE IF NOT EXISTS aliases (alias TEXT PRIMARY KEY, run_id TEXT);
 CREATE TABLE IF NOT EXISTS probe_cost (
   measure TEXT, wii TEXT, preset TEXT, recorded TEXT DEFAULT CURRENT_TIMESTAMP, commit_sha TEXT, n INTEGER,
   flat_s REAL, flat_spread REAL, overhead_pct REAL, load REAL, load_spread REAL, load_vs_speed REAL,
@@ -78,6 +83,7 @@ PRESETS = {   # scripts/build.sh's presets, by the gates that tell them apart (f
     'play': dict(play=1),
     'all': dict(trace=1, gpu=1, vsig=1),
 }
+VERSION_SRC = ('log', 'dol', 'commit')   # what a version was read from, best evidence first (version_of)
 GATE_DEFAULTS = {'vsig_every': 1}   # gates an older perf.log does not name: its build took a vsig record at every vblank
 
 
@@ -154,14 +160,52 @@ def run_info(run):
 log_path = chain_table.results_log   # the play build's play_<boot>.log, else perf.log
 
 
+def posix(path):
+    return os.path.abspath(path).replace('\\', '/')
+
+
+def same_path(a, b):
+    return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+
+
+def checkout_of(run):
+    """The root of the checkout whose .runs/ holds the run, or None (the baselines store, the run archive)."""
+    root, sep, _ = posix(run).partition('/.runs/')
+    return root if sep else None
+
+
+@functools.lru_cache(None)
+def main_checkout():
+    """The checkout that owns the .git folder: the same one asked from any of its worktrees."""
+    common = git('rev-parse', '--path-format=absolute', '--git-common-dir')
+    return os.path.dirname(common) if common else REPO
+
+
 def run_id(run):
-    """A run's id: its path from the repo, or baselines/<name> for a run in the baselines store
-    (the ids it had while the store was in the repo)."""
-    run = os.path.abspath(run)
-    base = os.path.abspath(tools.baselines())
-    if os.path.normcase(os.path.dirname(run)) == os.path.normcase(base):
-        return 'baselines/' + os.path.basename(run)
-    return os.path.relpath(run, REPO).replace('\\', '/')
+    """A run's id, from its folder alone (the forms are in the text at the top); another folder's full path."""
+    path, root = posix(run), checkout_of(run)
+    if same_path(os.path.dirname(path), tools.baselines()):
+        return 'baselines/' + os.path.basename(path)
+    _, archived, rest = path.partition('/run_archive/')
+    if archived:   # DATE/WORKTREE/NAME, in some with a runs/ before NAME
+        return 'archive/' + re.sub(r'^([^/]+/[^/]+)/runs/', r'\1/', rest)
+    if not root:
+        return path
+    name = path[len(root) + len('/.runs/'):]
+    return '.runs/' + name if same_path(root, main_checkout()) else 'wt/%s/%s' % (os.path.basename(root), name)
+
+
+def resolve(db, name):
+    """The id of the run a user names: an id, a former id, or the end of just one id. Exits when it names none or several."""
+    for want in (name, '.runs/' + name):
+        hit = (db.execute('SELECT id FROM runs WHERE id=?', (want,)).fetchone()
+               or db.execute('SELECT run_id FROM aliases JOIN runs ON id=run_id WHERE alias=?', (want,)).fetchone())
+        if hit:
+            return hit[0]
+    hits = [i for i, in db.execute('SELECT id FROM runs WHERE substr(id, -length(?1)) = ?1 ORDER BY id', ('/' + name,))]
+    if len(hits) != 1:
+        sys.exit('%s: %s' % (name, 'more than one run: ' + ' '.join(hits) if hits else 'not in the database (ingest it)'))
+    return hits[0]
 
 
 def probe_line(text):
@@ -206,12 +250,6 @@ def stopped_game(text, reason):
 def insert(db, table, row):
     """Insert {column: value}; the columns row does not name stay NULL."""
     db.execute('INSERT INTO %s (%s) VALUES (%s)' % (table, ', '.join(row), ', '.join('?' * len(row))), list(row.values()))
-
-
-def checkout_of(run):
-    """The root of the checkout whose .runs/ holds the run, or None (the baselines store, the run archive)."""
-    root, sep, _ = os.path.abspath(run).replace('\\', '/').partition('/.runs/')
-    return root if sep else None
 
 
 def named_dol(run, info):
@@ -263,13 +301,12 @@ def version_of(text, dol, info):
     return next(((v, src) for v, src in found if v), (None, None))
 
 
-def ingest(db, run, note=None, quiet=False):
+def read_run(run, note=None):
+    """(the runs row, [its results rows without run_id]) of a run directory, or None when it is not a chained run."""
     log = log_path(run)
-    if not os.path.isfile(log):
-        return 0
-    gs = chain_table.games(log)
+    gs = chain_table.games(log) if os.path.isfile(log) else []
     if not gs:
-        return 0
+        return None
     text = open(log, encoding='utf-8', errors='replace').read()
     info = run_info(run)
     m = re.search(r'^# run started (.*?), build (.*)$', text, re.M)
@@ -280,35 +317,165 @@ def ingest(db, run, note=None, quiet=False):
     vsig = gates.get('vsig')
     if vsig is None:
         vsig = 1 if any(os.path.getsize(f) for f in glob.glob(os.path.join(run, 'vsig_*.bin'))) else None   # wii_lab gets empty ones back
-    rid = run_id(run)
-    platform = 'wii' if info.get('platform', '').startswith('hardware') or info.get('wii') else 'dolphin'
-    db.execute('DELETE FROM runs WHERE id=?', (rid,))
-    db.execute('INSERT INTO runs (id, path, started, build, version, version_src, commit_sha, platform, '
-               'preset, probes, vsig, dol, dol_sha1, chain, settings, env, note) '
-               'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-               (rid, os.path.abspath(run), started, build, version, src, info.get('commit'), platform,
-                preset_of(gates) if gates else release_preset(info), json.dumps(gates) if gates else None, vsig,
-                info.get('dol'), sha1(dol) if dol else None,
-                info.get('chain') or info.get('autoboot'), info.get('settings'), info.get('env'), note))
+    row = dict(
+        id=run_id(run), path=os.path.abspath(run), started=started, build=build, version=version, version_src=src,
+        commit_sha=info.get('commit'), platform='wii' if info.get('platform', '').startswith('hardware') or info.get('wii') else 'dolphin',
+        preset=preset_of(gates) if gates else release_preset(info), probes=json.dumps(gates) if gates else None, vsig=vsig,
+        dol=info.get('dol'), dol_sha1=sha1(dol) if dol else None, chain=info.get('chain') or info.get('autoboot'),
+        settings=info.get('settings'), env=info.get('env'), note=note)
     closes = [dict(kv.split('=') for kv in c.split())
               for c in re.findall(r'^gameclose: (.*)$', text, re.M)]
     stopped = fatals(text)
+    results = []
     for i, (n, rom, vbl, b) in enumerate(gs):
         base, _, sets = rom.partition(' {')
         name = re.sub(r'\s*[\[(].*$', '', os.path.splitext(base)[0])
         r = chain_table.row(b, vbl) or {}
         c = closes[i] if i < len(closes) else {}
-        insert(db, 'results', dict(
-            run_id=rid, n=n, game=name, sets=sets.rstrip('}') or None, rom=base, vblanks=vbl, wall_s=r.get('wall_s'),
+        results.append(dict(
+            n=n, game=name, sets=sets.rstrip('}') or None, rom=base, vblanks=vbl, wall_s=r.get('wall_s'),
             **{col: r.get(col) for col in COLS}, mem1_min_kb=b.get('mem2map', {}).get('mem1_min_kb'),
             malloc_close_kb=c.get('malloc_used_kb'), mem1_close_kb=c.get('mem1_free_kb'), lr_dyn_close_kb=c.get('lr_dyn_kb'),
             fatal=stopped.pop(n, None), block=json.dumps(b)))
-    for n, reason in stopped.items():   # the game that never reached its end line
-        insert(db, 'results', dict(run_id=rid, n=n, **stopped_game(text, reason)))
-    db.commit()
+    results += [dict(n=n, **stopped_game(text, reason)) for n, reason in stopped.items()]   # never reached its end line
+    return row, results
+
+
+def home(rid):
+    """WORKTREE/NAME of an id, the same before and after the worktree's runs are archived."""
+    return '/'.join(rid.split('/')[-2:])
+
+
+def same_run(db, old, row, results):
+    """Is the stored run `old` the one just read? The start, the build and every game's counters must match, to the microsecond."""
+    ended = [(r['n'], r['rom'], r['sets'], r['vblanks'], r['block']) for r in results if r.get('rom') is not None]
+    stored = [tuple(r) for r in db.execute('SELECT n, rom, sets, vblanks, block FROM results WHERE run_id=? AND rom IS NOT NULL '
+                                           'ORDER BY rowid', (old['id'],))]
+    return (old['started'], old['build'], stored) == (row['started'], row['build'], ended)
+
+
+def originality(run):
+    """Sort key: the run itself before its copies. A copy often lacks run.info, and its log is younger (a run that failed to
+    start can also hold the log of the run before it)."""
+    path, log = run['path'], log_path(run['path'])
+    there = os.path.isfile(log)
+    return not there, not os.path.isfile(os.path.join(path, 'run.info')), os.path.getmtime(log) if there else 0, run['id']
+
+
+def evidence_rank(src):
+    return VERSION_SRC.index(src) if src in VERSION_SRC else len(VERSION_SRC)
+
+
+def keep_evidence(row, old):
+    """Fill row from the same run's earlier row with what its folder no longer shows (runs_prune.py removes boot.dol and the
+    vsig files, an archive has no worktree), and the note."""
+    if evidence_rank(old['version_src']) < evidence_rank(row['version_src']):
+        row.update(version=old['version'], version_src=old['version_src'])
+    if old['version_src'] in ('log', 'dol'):   # else the hash of whatever file had the DOL's name when it was ingested
+        row['dol_sha1'] = row['dol_sha1'] or old['dol_sha1']
+    for col in ('commit_sha', 'preset', 'probes', 'vsig', 'dol', 'chain', 'settings', 'env', 'note'):
+        if row[col] is None:
+            row[col] = old[col]
+
+
+def store(db, row, results):
+    """Store a run read by read_run(), in place of what was stored for it. A copy of a stored run is not stored again: its
+    id becomes a former id of the original. Returns the id the run is stored under.
+    Only a run with the same start time can be a copy: a log without one (a release build's is only its end lines) is equal
+    in every run of its chain, so there it takes the same folder, or the archive of that worktree's run (home)."""
+    near = db.execute('SELECT * FROM runs WHERE id=?1 OR path=?2 OR started=?3 OR substr(id, -length(?4)) = ?4',
+                      (row['id'], row['path'], row['started'], '/' + home(row['id']))).fetchall()
+    same = [old for old in near if same_run(db, old, row, results)]
+    here = [old for old in near if same_path(old['path'], row['path'])]   # the folder's earlier run, when its name was used again
+    best = min([row] + same, key=originality)
+    if best is row:
+        if any(old['id'] == row['id'] for old in near if old not in same + here):
+            row['id'] = posix(row['path'])   # two worktrees of one name: neither may replace the other's run
+        for old in same:
+            if old in here or not os.path.isdir(old['path']):
+                keep_evidence(row, old)
+    for old in same + here:
+        if old['id'] != best['id']:
+            add_alias(db, old['id'], best['id'])
+        if best is row or old['id'] != best['id']:
+            db.execute('DELETE FROM runs WHERE id=?', (old['id'],))
+    if best is row:
+        db.execute('DELETE FROM aliases WHERE alias=?', (row['id'],))
+        insert(db, 'runs', row)
+        for r in results:
+            insert(db, 'results', dict(run_id=row['id'], **r))
+    else:
+        add_alias(db, row['id'], best['id'])
+    return best['id']
+
+
+def add_alias(db, former, now):
+    db.execute('UPDATE aliases SET run_id=? WHERE run_id=?', (now, former))
+    db.execute('INSERT OR REPLACE INTO aliases VALUES (?,?)', (former, now))
+
+
+def ingest(db, run, note=None, quiet=False):
+    """Add or replace one run; the number of games in it (0: not a chained run)."""
+    read = read_run(run, note)
+    if not read:
+        return 0
+    row, results = read
+    rid = row['id']
+    with db:   # one run, one transaction: parallel ingests wait for it, a failed one leaves nothing
+        db.execute('BEGIN IMMEDIATE')
+        kept = store(db, row, results)
     if not quiet:
-        print('%s: %d games, %s %s %s' % (rid, len(gs), platform, version or '?', preset_of(gates) if gates else ''))
-    return len(gs)
+        print('%s: %s' % (rid, '%d games, %s %s %s' % (len(results), row['platform'], row['version'] or '?', row['preset'] or '')
+                          if kept == row['id'] else 'a copy of %s, not stored again' % kept))
+    return len(results)
+
+
+def run_folders():
+    """Every folder a chained run may be in: .runs/ of the main checkout and of this one, the baselines store, the archive."""
+    library = tools.get('GAME_LIBRARY', False)
+    places = {os.path.join(main_checkout(), '.runs', '*'), os.path.join(REPO, '.runs', '*'), os.path.join(tools.baselines(), '*')}
+    if library:
+        places |= {os.path.join(library, 'run_archive', '*', '*', '*'), os.path.join(library, 'run_archive', '*', '*', 'runs', '*')}
+    return sorted({posix(d) for place in places for d in glob.glob(place) if os.path.isdir(d)})
+
+
+def ingest_all(db, folders):
+    """(runs, games) ingested. One damaged log does not stop the rest."""
+    counts = []
+    for run in folders:
+        try:
+            counts.append(ingest(db, run, quiet=True))
+        except (OSError, ValueError, KeyError, sqlite3.IntegrityError) as e:
+            print('skipped %s: %r' % (run, e))
+    return sum(n > 0 for n in counts), sum(counts)
+
+
+def migrate(db):
+    """Bring every stored run to run_id()'s ids and version_of()'s evidence, and drop copies. A run whose folder is gone is
+    only in the database: its numbers stay, a version guessed from the build date goes. Safe to run again."""
+    with db:
+        db.execute('BEGIN IMMEDIATE')
+        db.execute('PRAGMA defer_foreign_keys = ON')
+        runs = [tuple(r) for r in db.execute('SELECT id, path FROM runs')]
+        for old, path in runs:
+            new = run_id(path)
+            if new != old:
+                db.execute('UPDATE runs SET id=? WHERE id=?', (new, old))
+                db.execute('UPDATE results SET run_id=? WHERE run_id=?', (new, old))
+                add_alias(db, old, new)
+        db.execute("UPDATE runs SET version=NULL WHERE version_src='date'")
+        db.execute('UPDATE runs SET version_src=NULL WHERE version IS NULL')
+        db.execute("UPDATE runs SET commit_sha=NULL WHERE commit_sha LIKE 'date:%'")
+    ingest_all(db, [path for _, path in runs])
+
+
+def backup(db):
+    """Copy the database beside itself; the copy's path."""
+    path = '%s.before-migrate-%s' % (DB, time.strftime('%Y%m%d-%H%M%S'))
+    copy = sqlite3.connect(path)
+    db.backup(copy)
+    copy.close()
+    return path
 
 
 def record_probe_cost(db, measure, wii, rows):
@@ -365,16 +532,13 @@ def main():
         if not sum(ingest(db, r, note) for r in runs):
             sys.exit('nothing ingested: no chained perf.log in %s' % ' '.join(runs))
     elif cmd == 'backfill':
-        n = k = 0
-        for perf in sorted(glob.glob(os.path.join(REPO, '.runs', '*', 'perf.log'))
-                           + glob.glob(os.path.join(tools.baselines(), '*', 'perf.log'))):
-            try:
-                g = ingest(db, os.path.dirname(perf), quiet=True)
-            except Exception as e:   # one damaged log must not stop the rest
-                print('skipped %s: %s' % (perf, e))
-                continue
-            n, k = n + (g > 0), k + g
-        print('backfill: %d runs, %d game results in %s' % (n, k, DB))
+        print('backfill: %d runs, %d game results read into %s' % (*ingest_all(db, run_folders()), DB))
+    elif cmd == 'migrate':
+        count = 'SELECT count(*) FROM runs'
+        print('backup: %s' % backup(db))
+        before = db.execute(count).fetchone()[0]
+        migrate(db)
+        print('migrate: %d runs, %d after merging copies' % (before, db.execute(count).fetchone()[0]))
     elif cmd == 'runs':
         cond, par = where(a, '')
         lim = int(flag(a, '--limit') or 30)
@@ -393,8 +557,7 @@ def main():
               ['game', 'speed', 'load', 'psx', 'gpu', 'spu', 'mdec', 'mem1_min_kb', 'platform', 'version',
                'preset', 'id'])
     elif cmd == 'compare':
-        ra, rb = a[1].rstrip('/'), a[2].rstrip('/')
-        ra, rb = [x if x.startswith('.runs/') or x.startswith('baselines/') else '.runs/' + x for x in (ra, rb)]
+        ra, rb = [resolve(db, x.replace('\\', '/').rstrip('/')) for x in a[1:3]]
         # a game twice in one chain pairs first with first, second with second (k)
         one = ('SELECT *, row_number() OVER (PARTITION BY game, coalesce(sets, "") ORDER BY n) k '
                'FROM results WHERE run_id=?')
@@ -411,7 +574,7 @@ def main():
             rows.append(r)
         for x in (ra, rb):
             info = db.execute('SELECT platform, version, preset FROM runs WHERE id=?', (x,)).fetchone()
-            print('%s: %s' % (x, dict(info) if info else 'NOT IN THE DB (ingest it)'))
+            print('%s: %s' % (x, dict(info)))
         table(rows, ['game', 'sa', 'sb', 'd_speed', 'la', 'lb', 'd_load', 'ga', 'gb', 'flag'])
     elif cmd == 'history':
         cond, par = where(a)

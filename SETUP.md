@@ -121,7 +121,8 @@ The test scripts also need Pillow: `python -m pip install pillow`.
   keep their data there, outside git. `python scripts/tools.py baselines` prints the folder in
   use. A checkout from before 2026-11-29 kept it in the repo's `baselines/`: while the
   `WS_BASELINES` folder (or the file asked for) is missing, the scripts use that old folder and
-  print a one-line note.
+  print a one-line note. A `bench.sqlite` from before 2026-12-23 has ids relative to the checkout
+  that ingested a run: `python scripts/benchdb.py migrate` backs it up and converts it.
 
 ## Safety on shared Wiis
 
