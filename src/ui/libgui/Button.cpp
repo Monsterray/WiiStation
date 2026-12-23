@@ -212,7 +212,7 @@ void Button::setFontSize(float size)
 void Button::setLabelMode(int mode)
 {
 	labelMode = mode;
-	if(labelMode >= LABEL_SCROLL) StartTime = ticks_to_microsecs(gettick());
+	if(labelMode >= LABEL_SCROLL) StartTime = gettime();   /* 64 bits: gettick() wraps every 70.7 s */
 }
 
 void Button::setLabelScissor(int scissor)
@@ -352,7 +352,7 @@ int Button::scrollShift(bool scrolling, float room)
 	{
 		scrollKey = key;
 		scrollOn = scrolling;
-		StartTime = ticks_to_microsecs(gettick());
+		StartTime = gettime();
 	}
 	if (!scrolling)
 		return 0;
@@ -360,7 +360,7 @@ int Button::scrollShift(bool scrolling, float room)
 	if (over <= 0.0f)
 		return 0;
 	const float travel = over / SCROLL_SPEED;
-	float t = (float)((unsigned long)ticks_to_microsecs(gettick()) - StartTime) / 1000000.0f;
+	float t = (float)ticks_to_microsecs(gettime() - StartTime) / 1000000.0f;
 	t = fmodf(t, SCROLL_PAUSE + travel + SCROLL_PAUSE);
 	if (t < SCROLL_PAUSE)
 		return 0;

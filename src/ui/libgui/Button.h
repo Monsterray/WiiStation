@@ -144,7 +144,7 @@ private:
 	NavFunc navFunc;
 	const void *navData;
 	int labelInsetR() const { return labelInsetRight < 0 ? labelScissor : labelInsetRight; }
-	unsigned long StartTime;
+	unsigned long long StartTime;   /* time base ticks */
 	unsigned scrollKey;   /* hash of the text the scroll time runs for, and whether it was scrolling */
 	bool scrollOn;
 	int scrollShift(bool scrolling, float room);
