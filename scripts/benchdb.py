@@ -14,7 +14,8 @@ so "where does this version stand" and "what changed" are one query, not a hunt 
                                                (scripts/probe_cost.py report writes the table probe_cost)
   benchdb.py sql "SELECT ..."                  anything else
 
-Tables: runs (one per run directory: platform, version, commit, preset, probe gates, DOL hash)
+Tables: runs (one per run directory: platform, version and where it was read (version_src: log, dol or
+commit, see version_of; both empty when unknown), commit, preset, probe gates, DOL hash)
 and results (one per chained game: chain_table.py's columns, MEM1/malloc, a fatal: line, and
 the game's whole last perf block as JSON for questions nobody has asked yet; a game that a fatal: line
 stopped before its end line has a row too, named by its disc id, with no speed or shares). Only runs with the
@@ -22,6 +23,7 @@ same preset compare: every preset but speed carries the vsig RAM hash (Docs/test
 probe_cost: one row per measurement and preset (scripts/probe_cost.py): flat-out Wii seconds of
 play_cost.txt against release, the load at normal speed, the runs it came from.
 """
+import functools
 import glob
 import hashlib
 import json
@@ -30,12 +32,14 @@ import re
 import sqlite3
 import subprocess
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import chain_table  # noqa: E402
 from cliutil import flag  # noqa: E402
 from wsversion import from_dol, parse_header  # noqa: E402
 import tools  # noqa: E402
+import ws_paths  # noqa: E402
 
 REPO = chain_table.REPO
 DB = os.environ.get('WSX_BENCHDB') or tools.baselines('bench.sqlite')
@@ -95,6 +99,7 @@ def git(*args):
         return ''
 
 
+@functools.lru_cache(None)
 def version_at(sha):
     # src/wii/version.h since the 2026-11-29 layout move, Gamecube/version.h before it
     return parse_header(git('show', sha + ':src/wii/version.h')) or parse_header(git('show', sha + ':Gamecube/version.h'))
@@ -126,7 +131,13 @@ def run_info(run):
         text = open(os.path.join(run, 'run.info'), encoding='utf-8', errors='replace').read()
     except OSError:
         return info
-    for key in ('dol', 'chain', 'autoboot', 'wii'):
+    m = re.search(r'^dol=(.*?) \([^()]*?(?:, ([\d-]{10} [\d:]{8}))?\)', text, re.M)
+    if m:   # dol=PATH (NAME, FILE TIME): the path may have spaces; wii_lab.py leaves the time out
+        info.update({k: v for k, v in zip(('dol', 'dol_time'), m.groups()) if v})
+    m = re.search(r'^started=(\S+ \S+)', text, re.M)
+    if m:
+        info['started'] = m.group(1)
+    for key in ('chain', 'autoboot', 'wii'):
         m = re.search(r'\b%s=(\S+)' % key, text)
         if m:
             info[key] = m.group(1)
@@ -197,6 +208,61 @@ def insert(db, table, row):
     db.execute('INSERT INTO %s (%s) VALUES (%s)' % (table, ', '.join(row), ', '.join('?' * len(row))), list(row.values()))
 
 
+def checkout_of(run):
+    """The root of the checkout whose .runs/ holds the run, or None (the baselines store, the run archive)."""
+    root, sep, _ = os.path.abspath(run).replace('\\', '/').partition('/.runs/')
+    return root if sep else None
+
+
+def named_dol(run, info):
+    """The file run.info's dol= names (a path from the run's checkout, or debug/release/play: that build's output), or None."""
+    dol, root = info.get('dol'), checkout_of(run)
+    if not dol:
+        return None
+    if dol in ('debug', 'release', 'play'):
+        path = str(ws_paths.dol(dol, root)) if root else ''
+    else:
+        path = re.sub(r'^/([a-zA-Z])/', r'\1:/', dol) if os.name == 'nt' else dol   # Git Bash's form of a drive
+        path = os.path.join(root or '', path)
+        path = path if os.path.isabs(path) else ''
+    return path if os.path.isfile(path) else None
+
+
+def same_build(dol, build, info):
+    """Is this file still the build the run booted? A DOL is often rebuilt in place, so its name proves nothing. The proof is
+    perf.log's build time compiled into it; for a log without one, the file time run.info gives, or that it has not
+    changed since the run started."""
+    if build:
+        with open(dol, 'rb') as f:
+            data = f.read()
+        return all(part.encode() in data for part in build.rsplit(' ', 1))   # __DATE__ and __TIME__, two strings
+    mtime = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(os.path.getmtime(dol)))
+    if info.get('dol_time'):
+        return mtime == info['dol_time']
+    return 'started' in info and mtime <= info['started']
+
+
+def run_dol(run, info, build):
+    """The DOL the run booted: its own copy (wsx.sh keeps boot.dol), else the one run.info names if that is still the
+    same build. None when neither is there."""
+    own = os.path.join(run, 'boot.dol')
+    if os.path.isfile(own):
+        return own
+    named = named_dol(run, info)
+    return named if named and same_build(named, build, info) else None
+
+
+def version_of(text, dol, info):
+    """(version, version_src) of a run from its own evidence, best first; (None, None) without any.
+    log     perf.log's version line, written by the build itself (since 5.17.0)
+    dol     the version string in the DOL the run booted (since 2026-10-01)
+    commit  version.h at the commit run.info names: the checkout's version, which a DOL built elsewhere need not have
+    The build date is no evidence: the 2026-10-24 bench rebuilt 5.9 to 5.16 in one hour."""
+    found = ((probe_line(text)[0], 'log'), (dol and from_dol(dol), 'dol'),
+             ('commit' in info and version_at(info['commit'].split('+')[0]), 'commit'))
+    return next(((v, src) for v, src in found if v), (None, None))
+
+
 def ingest(db, run, note=None, quiet=False):
     log = log_path(run)
     if not os.path.isfile(log):
@@ -208,35 +274,19 @@ def ingest(db, run, note=None, quiet=False):
     info = run_info(run)
     m = re.search(r'^# run started (.*?), build (.*)$', text, re.M)
     started, build = (m.group(1), m.group(2)) if m else (None, None)
-    version, gates = probe_line(text)
-    src = 'log' if version else None
-    sha = info.get('commit')
-    dol = os.path.join(run, 'boot.dol')
-    if not version and os.path.isfile(dol):   # older builds: the version string compiled into the DOL
-        version = from_dol(dol)
-        if version:
-            src = 'dol'
-    if not version and sha:
-        version, src = version_at(sha.split('+')[0]), 'commit'
-    if not version and build:   # older logs: the last commit before the build's date
-        guess = git('rev-list', '-1', '--before=' + build, 'HEAD')
-        if guess:
-            version, src, sha = version_at(guess), 'date', sha or 'date:' + guess[:8]
+    gates = probe_line(text)[1]
+    dol = run_dol(run, info, build)
+    version, src = version_of(text, dol, info)
     vsig = gates.get('vsig')
     if vsig is None:
         vsig = 1 if any(os.path.getsize(f) for f in glob.glob(os.path.join(run, 'vsig_*.bin'))) else None   # wii_lab gets empty ones back
-    dol = os.path.join(run, 'boot.dol')
-    if not os.path.isfile(dol):
-        d = info.get('dol', '')
-        dol = d if os.path.isfile(os.path.join(REPO, d)) and d.endswith('.dol') else None
-        dol = os.path.join(REPO, dol) if dol else None
     rid = run_id(run)
     platform = 'wii' if info.get('platform', '').startswith('hardware') or info.get('wii') else 'dolphin'
     db.execute('DELETE FROM runs WHERE id=?', (rid,))
     db.execute('INSERT INTO runs (id, path, started, build, version, version_src, commit_sha, platform, '
                'preset, probes, vsig, dol, dol_sha1, chain, settings, env, note) '
                'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-               (rid, os.path.abspath(run), started, build, version, src, sha, platform,
+               (rid, os.path.abspath(run), started, build, version, src, info.get('commit'), platform,
                 preset_of(gates) if gates else release_preset(info), json.dumps(gates) if gates else None, vsig,
                 info.get('dol'), sha1(dol) if dol else None,
                 info.get('chain') or info.get('autoboot'), info.get('settings'), info.get('env'), note))

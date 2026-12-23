@@ -6,7 +6,9 @@ import os
 import pathlib
 import sys
 import tempfile
+import time
 import unittest
+from unittest import mock
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "scripts"))
@@ -71,6 +73,63 @@ class Fatal(Case):
     def test_clean_run_has_none(self):
         self.ingest(self.run_dir("r", RUN + GAME + END1 + GAME + END2))
         self.assertEqual(self.rows("SELECT count(*), count(fatal) FROM results"), [(2, 0)])
+
+
+def dol(version, build="Oct  8 2026 12:39:42"):
+    """The strings a DOL carries: the credits line, and perf_prof.c's __DATE__ and __TIME__."""
+    date, clock = build.rsplit(" ", 1)
+    return b"\0".join(s.encode() for s in ("WiiStation " + version, date, clock, "1.12.6")) + b"\0"
+
+
+class Version(Case):
+    LOG = RUN + GAME + END1
+
+    def version(self, run):
+        self.ingest(run)
+        return self.rows("SELECT version, version_src, dol_sha1 IS NOT NULL FROM runs WHERE path=?", run)[0]
+
+    def lab_run(self, info, log=LOG):
+        return self.run_dir("tree/.runs/r", log, info)
+
+    def dol_file(self, name, data, when=None):
+        f = self.dir / "tree" / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(data)
+        if when:
+            t = time.mktime(time.strptime(when, "%Y-%m-%d %H:%M:%S"))
+            os.utime(f, (t, t))
+
+    def test_named_dol_of_that_build(self):   # vb_5_9_lib20: a 5.9 DOL rebuilt while the tree was at 5.17
+        self.dol_file(".runs/verbench/5.9_debug.dol", dol("5.9.4"))
+        run = self.lab_run("dol=.runs/verbench/5.9_debug.dol (5.9_debug.dol) wii=192.0.2.1 chain=x.txt secs=434\n")
+        self.assertEqual(self.version(run), ("5.9.4", "dol", 1))
+
+    def test_dol_rebuilt_since_the_run_is_not_read(self):
+        self.dol_file("build/WiiSXRX_debug.dol", dol("6.0.0", "Dec 20 2026 09:00:00"))
+        self.assertEqual(self.version(self.lab_run("dol=debug (WiiSXRX_debug.dol) wii=192.0.2.1\n")), (None, None, 0))
+
+    def test_log_without_a_build_time_goes_by_the_file_time(self):
+        log = GAME + END1
+        self.dol_file("a b/x.dol", dol("5.2.0"), "2026-10-02 10:00:00")
+        for info, want in (("dol=a b/x.dol (x.dol, 2026-10-02 10:00:00) secs=9\n", ("5.2.0", "dol", 1)),
+                           ("dol=a b/x.dol (x.dol, 2026-10-02 09:59:59) secs=9\n", (None, None, 0)),
+                           ("dol=a b/x.dol (x.dol) wii=w\nstarted=2026-10-02 10:00:01 ended=x\n", ("5.2.0", "dol", 1)),
+                           ("dol=a b/x.dol (x.dol) wii=w\nstarted=2026-10-02 09:59:59 ended=x\n", (None, None, 0)),
+                           ("dol=a b/x.dol (x.dol) wii=w\n", (None, None, 0))):
+            self.assertEqual(self.version(self.lab_run(info, log)), want, info)
+
+    def test_best_evidence_wins(self):
+        with mock.patch.object(benchdb, "version_at", {"019eb6a": "5.7.0"}.get):
+            run = self.lab_run("env: AUDIO_DUMP=0  commit: 019eb6a+dirty\n")
+            self.assertEqual(self.version(run), ("5.7.0", "commit", 0))
+            pathlib.Path(run, "boot.dol").write_bytes(dol("5.8.0"))
+            self.assertEqual(self.version(run), ("5.8.0", "dol", 1))
+            pathlib.Path(run, "perf.log").write_text(RUN + "# version 5.17.0 probes vsig=0\n" + GAME + END1)
+            self.assertEqual(self.version(run), ("5.17.0", "log", 1))
+
+    def test_unknown_has_no_source(self):   # version.h did not exist at that commit; the build date is not a guess
+        with mock.patch.object(benchdb, "version_at", lambda sha: None):
+            self.assertEqual(self.version(self.lab_run("env:  commit: 65a1018\n")), (None, None, 0))
 
 
 if __name__ == "__main__":
