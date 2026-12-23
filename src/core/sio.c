@@ -24,6 +24,7 @@
 #include "sio.h"
 #include "../wii/fileBrowser/fileBrowser.h"
 #include "../wii/fileBrowser/fileBrowser-libfat.h"
+#include "../wii/fileBrowser/card_watch.h"
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <stdio.h>
@@ -407,9 +408,9 @@ static char *McdData(int mcd) { return mcd == 1 ? &Mcd1Data[0] : &Mcd2Data[0]; }
 static int McdFlushFromMenu(void)
 {
 	int unsaved;
-	pauseRemovalThread();
+	card_watch_pause();
 	unsaved = mcd_writer_flush();
-	continueRemovalThread();
+	card_watch_resume();
 	return unsaved;
 }
 

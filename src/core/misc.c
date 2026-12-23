@@ -841,7 +841,7 @@ static int saveStateBody(const char *filename) {
     psxCpu->Notify(R3000ACPU_NOTIFY_BEFORE_SAVE, NULL);
 
     STATE_BAR(0.0f, SAVE_STATE_MSG);
-    pauseRemovalThread();
+    card_watch_pause();
 
 	gzwrite(f, (void*)PcsxHeader, 32);
 	gzwrite(f, (void *)&Config.HLE, sizeof(bool));
@@ -864,7 +864,7 @@ static int saveStateBody(const char *filename) {
 	gpufP = (GPUFreeze_t *) _mem2_malloc(sizeof(GPUFreeze_t));   /* MEM2: see SPU below */
 	if (!gpufP) {
 		gzclose(f);
-		continueRemovalThread();
+		card_watch_resume();
 		return -1;
 	}
 	gpufP->ulFreezeVersion = 1;
@@ -879,7 +879,7 @@ static int saveStateBody(const char *filename) {
 	spufP = (SPUFreeze_t *) malloc(16);
 	if (!spufP) {
 		gzclose(f);
-		continueRemovalThread();
+		card_watch_resume();
 		return -1;
 	}
 	SPU_freeze(2, spufP, psxRegs.cycle);
@@ -888,7 +888,7 @@ static int saveStateBody(const char *filename) {
 	spufP = (SPUFreeze_t *) _mem2_malloc(Size);   /* MEM2: with a CHD's decode-ahead open, MEM1 had 772 KB left and saves failed (bench Wii, 2026-10-13) */
 	if (!spufP) {
 		gzclose(f);
-		continueRemovalThread();
+		card_watch_resume();
 		return -1;
 	}
 	SPU_freeze(1, spufP, psxRegs.cycle);
@@ -907,7 +907,7 @@ static int saveStateBody(const char *filename) {
     STATE_BAR(0.99f, SAVE_STATE_MSG);
 	gzclose(f);
 
-	continueRemovalThread();
+	card_watch_resume();
 	STATE_BAR(1.0f, SAVE_STATE_MSG);
 	PERF_INC(state_saves);
 	PERF_ADD(state_save_us, perf_now_us() - t0);
@@ -969,7 +969,7 @@ int SaveState() {
 static int stateTruncated(gzFile f)
 {
 	gzclose(f);
-	continueRemovalThread();
+	card_watch_resume();
 	psxReset();
 	return -1;
 }
@@ -998,7 +998,7 @@ static int loadStateBody(const char *filename, int force) {
 		return 0;
 	}
 
-	pauseRemovalThread();
+	card_watch_pause();
 	STATE_BAR(0.0f, LOAD_STATE_MSG);
 
 	/* Read the header and judge it before anything else is touched. It used to read
@@ -1009,7 +1009,7 @@ static int loadStateBody(const char *filename, int force) {
 	 || strncmp(PcsxHeader, header, sizeof(header))) {
 		if (!force) {
 			gzclose(f);
-			continueRemovalThread();
+			card_watch_resume();
 			return -1;
 		}
 	}
@@ -1056,7 +1056,7 @@ static int loadStateBody(const char *filename, int force) {
 	gpufP = (GPUFreeze_t *) _mem2_malloc(sizeof(GPUFreeze_t));   /* MEM2, as in SaveState */
 	if (!gpufP) {
 		gzclose(f);
-		continueRemovalThread();
+		card_watch_resume();
 		return -1;
 	}
 	if (gzread(f, gpufP, sizeof(GPUFreeze_t)) != (int)sizeof(GPUFreeze_t) && !force) {
@@ -1077,7 +1077,7 @@ static int loadStateBody(const char *filename, int force) {
 	if (Size <= 0 || Size > 16 * 1024 * 1024) {
 		if (!force) {
 			gzclose(f);
-			continueRemovalThread();
+			card_watch_resume();
 			return -1;
 		}
 		Size = 16 * 1024;   /* the file is not to be trusted; take a small, safe amount */
@@ -1085,7 +1085,7 @@ static int loadStateBody(const char *filename, int force) {
 	spufP = (SPUFreeze_t *) _mem2_malloc(Size);   /* MEM2, as in SaveState */
 	if (!spufP) {
 		gzclose(f);
-		continueRemovalThread();
+		card_watch_resume();
 		return -1;
 	}
 	if (gzread(f, spufP, Size) != Size && !force) {
@@ -1109,7 +1109,7 @@ static int loadStateBody(const char *filename, int force) {
 	}
 
 	gzclose(f);
-    continueRemovalThread();
+    card_watch_resume();
 
 	events_restore();
 	if (Config.HLE)

@@ -400,7 +400,7 @@ void Func_ExecuteBios()
 	perf_reset();          /* same as go(): fresh counters and a fresh perf.log for this run */
 	CheckCdrom();
 	SysReset();
-	pauseRemovalThread();
+	card_watch_pause();
 	resumeAudio();
 	resumeInput();
 	menuActive = 0;
@@ -408,7 +408,7 @@ void Func_ExecuteBios()
 	menuActive = 1;
 	pauseInput();
 	pauseAudio();
-	continueRemovalThread();
+	card_watch_resume();
 }
 
 /* The next language that has its font file on SD or USB, English after the last. */

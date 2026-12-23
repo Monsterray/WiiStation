@@ -340,6 +340,12 @@ t_sub_cache() {
 	"$d/t"
 }
 
+# The card-removal thread's pauses (card_watch.c): they nest, so a card save in a game does not start it again.
+t_card_watch() {
+	"$cc" $CF -I"$root/tests/host/ogc_stub" -I"$root/tests/host/shim" -o "$d/t" "$root/tests/card_watch_test.c" "$root/src/wii/fileBrowser/card_watch.c" || nobuild
+	"$d/t"
+}
+
 # Which block of the share cache to reuse (smb_cache.h): the order of the rule, and a replay that fails on the old rule.
 t_smb_cache() {
 	"$cc" $CF -o "$d/t" "$root/tests/smb_cache_test.c" || nobuild
@@ -542,7 +548,7 @@ t_cheats() {
 
 SUITES="text_fit wide_text menu_engine menu_pages menu_colors explorer_info recent_list ws_file bios_pick mcd_io mcd_writer ws_paths button_files cover_index
 disc_serial cd_boot cd_formats focus_marks menu_open seats pointer_art next_disc autoboot_match m3u cdimg_util cdimg_util_posix psx_analog
-psx_trigger hid_layout sub_cache smb_cache config_parse players_recent dither lc_mask vsig_hash wpad_queue gte_divider gte_fuzz texinval xa_zigzag
+psx_trigger hid_layout sub_cache card_watch smb_cache config_parse players_recent dither lc_mask vsig_hash wpad_queue gte_divider gte_fuzz texinval xa_zigzag
 clut_key cover_art shot_pack resample downmix menu_text_center disc_serial_py release_skeleton container_ab cheats"
 [ $# -gt 0 ] && SUITES="$*"
 

@@ -48,7 +48,6 @@ int fileBrowser_libfat_deinit(fileBrowser_file* f);
 int fileBrowser_libfatROM_readFile(fileBrowser_file*, void*, unsigned int);
 int fileBrowser_libfatROM_deinit(fileBrowser_file* f);
 
-void pauseRemovalThread();
-void continueRemovalThread();
+#include "card_watch.h"   /* card_watch_pause, card_watch_resume */
 
 #endif

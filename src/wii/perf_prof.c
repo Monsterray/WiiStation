@@ -3104,6 +3104,7 @@ void perf_report(void)
 			g_perf.cd_pf_bmiss_us, (unsigned long)g_perf.cd_pf_bmiss_worst_us,
 			(unsigned long)g_perf.cd_slow1, (unsigned long)g_perf.cd_slow4,
 			(unsigned long)g_perf.cd_slow50, (unsigned long)g_perf.cd_slow100, (unsigned long)g_perf.cd_slow200);
+		fprintf(f, "cardwatch: looks=%lu\n", (unsigned long)g_perf.card_looks);   /* 0 in a game */
 		evr_report(f, "cdslow", &cdslow, NULL);   /* vbl:sector:ms, since the last report */
 		fprintf(f, "cdda: sectors=%lu nonzero=%lu\n",
 			(unsigned long)g_perf.cdda_sectors, (unsigned long)g_perf.cdda_nonzero);

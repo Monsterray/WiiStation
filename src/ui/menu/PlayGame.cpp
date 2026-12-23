@@ -139,7 +139,7 @@ void PlayGame_run()
 	executingBios = false;
 #ifdef HW_RVL
 	pause_netinit_thread();
-	pauseRemovalThread();
+	card_watch_pause();
 #endif
 	cover_cache_stop();   /* the explorer's cover worker: nothing loading, no covers held, during play */
 	if (achievements_loading()) {   /* Official: the set's parse, here and not in the game's first seconds */
@@ -167,7 +167,7 @@ void PlayGame_run()
 	else if (mcd_writer_unsaved())   /* no auto save: go()'s own last try failed */
 		menu::MessageBox::getInstance().setMessage("Failed to save game");
 #ifdef HW_RVL
-  continueRemovalThread();
+  card_watch_resume();
   resume_netinit_thread();
 #endif
 }

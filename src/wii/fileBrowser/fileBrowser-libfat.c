@@ -32,6 +32,7 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include "fileBrowser.h"
+#include "card_watch.h"
 #include "../../features/disc/cd_formats.h"
 #include "../../features/disc/cdimg_util.h"
 #include <sdcard/gcsd.h>
@@ -41,11 +42,6 @@
 #include "../ws_file.h"    /* ws_file_write_atomic, ws_atomic_recover, ws_mkdirs */
 
 extern BOOL hasLoadedROM;
-extern volatile int stop;
-
-#ifdef HW_RVL
-#define DEVICE_REMOVAL_THREAD
-#endif
 
 #ifdef HW_RVL
 #include <sdcard/wiisd_io.h>
@@ -103,13 +99,9 @@ const DISC_INTERFACE* carda = &__io_gcsda;
 const DISC_INTERFACE* cardb = &__io_gcsdb;
 
 // Threaded insertion/removal detection
-#define THREAD_SLEEP 100
 #define FRONTSD 1
 #define CARD_A  2
 #define CARD_B  3
-static lwp_t removalThread = LWP_THREAD_NULL;
-static volatile int rThreadRun = 0;   /* set by the menu thread (start/stop), polled by the removal thread */
-static int rThreadCreated = 0;
 static volatile char sdMounted  = 0;   /* set and polled by the menu and removal threads */
 static char sdNeedsUnmount  = 0;
 static volatile char usbMounted = 0;   /* set and polled by the menu and removal threads */
@@ -163,92 +155,25 @@ fileBrowser_file biosDir_libfat_USB =
 	  FILE_BROWSER_ATTR_DIR
 	 };
 
-void continueRemovalThread()
+/* card_watch.c's look, once a second in the menu: a device that is gone is unmounted by the next
+ * fileBrowser_libfat_init(). The memory-card slots are not looked at: polling EXI is bad with locks. */
+static void look_for_removal(void)
 {
-#ifdef DEVICE_REMOVAL_THREAD
-  if(rThreadRun)
-	return;
-  rThreadRun = 1;
-  LWP_ResumeThread(removalThread);
-#endif
-}
-
-void pauseRemovalThread()
-{
-#ifdef DEVICE_REMOVAL_THREAD
-  if(!rThreadRun)
-	return;
-  rThreadRun = 0;
-
-  // wait for thread to finish
-  while(!LWP_ThreadIsSuspended(removalThread)) usleep(THREAD_SLEEP);
-#endif
-}
-
-static int devsleep = 1*1000*1000;
-
-static void *removalCallback (void *arg)
-{
-  while(devsleep > 0)
-  {
-	if(!rThreadRun)
-	  LWP_SuspendThread(removalThread);
-	usleep(THREAD_SLEEP);
-	devsleep -= THREAD_SLEEP;
-  }
-
-  while (1)
-  {
-	switch(sdMounted) //some kind of SD is mounted
-	{
 #ifdef HW_RVL
-	  case FRONTSD:   //check which one, if removed, set as unmounted
+	if(sdMounted == FRONTSD) {
+		PERF_INC(card_looks);
 		if(!frontsd->isInserted()) {
-		  sdNeedsUnmount=sdMounted;
-		  sdMounted=0;
+			sdNeedsUnmount = sdMounted;
+			sdMounted = 0;
 		}
-		break;
-#endif
-/*    //Polling EXI is bad with locks, so lets not do it.
-	  case CARD_A:   //check which one, if removed, set as unmounted
-		if(!carda->isInserted()) {
-		  sdNeedsUnmount=sdMounted;
-		  sdMounted=0;
-		}
-		break;
-	  case CARD_B:   //check which one, if removed, set as unmounted
-		if(!cardb->isInserted()) {
-		  sdNeedsUnmount=sdMounted;
-		  sdMounted=0;
-		}
-		break;
-*/
 	}
-#ifdef HW_RVL
-	if(usbMounted) // check if the device was removed
-	  if(!usb->isInserted()) {
-		usbMounted = 0;
-		usbNeedsUnmount=1;
-	  }
-#endif
-
-	devsleep = 1000*1000; // 1 sec
-	while(devsleep > 0)
-	{
-	  if(!rThreadRun)
-		LWP_SuspendThread(removalThread);
-	  usleep(THREAD_SLEEP);
-	  devsleep -= THREAD_SLEEP;
+	if(usbMounted) {
+		PERF_INC(card_looks);
+		if(!usb->isInserted()) {
+			usbMounted = 0;
+			usbNeedsUnmount = 1;
+		}
 	}
-  }
-  return NULL;
-}
-
-void InitRemovalThread()
-{
-#ifdef DEVICE_REMOVAL_THREAD
-  LWP_CreateThread (&removalThread, removalCallback, NULL, NULL, 0, 40);
-  rThreadCreated = 1;
 #endif
 }
 
@@ -339,7 +264,7 @@ static bool hasPairedSheet(const fileBrowser_file *entries, int count, int idx, 
     return false;
 }
 
-/* readDir's listing without the removal thread's pause (its flag is the menu thread's alone): the explorer's
+/* readDir's listing without the removal thread's pause: the explorer's
  * cover worker lists folders with it (FileBrowserFrame.cpp fbCoverResolve). */
 int fileBrowser_libfat_list(const char *dirName, fileBrowser_file** dir){
 
@@ -410,9 +335,9 @@ int fileBrowser_libfat_list(const char *dirName, fileBrowser_file** dir){
 }
 
 int fileBrowser_libfat_readDir(fileBrowser_file* file, fileBrowser_file** dir){
-	pauseRemovalThread();
+	card_watch_pause();
 	const int n = fileBrowser_libfat_list(file->name, dir);
-	continueRemovalThread();
+	card_watch_resume();
 	return n;
 }
 
@@ -439,16 +364,16 @@ int fileBrowser_libfat_readFile(fileBrowser_file* file, void* buffer, unsigned i
 	/* A swap that was interrupted between the remove and the rename leaves the whole new
 	 * file under its temporary name and nothing under the real one. Take it. */
 	ws_atomic_recover(file->name);
-  pauseRemovalThread();
+  card_watch_pause();
 	FILE* f = fopen( file->name, "rb" );
-	if(!f) { continueRemovalThread(); return FILE_BROWSER_ERROR; }
+	if(!f) { card_watch_resume(); return FILE_BROWSER_ERROR; }
 
 	fseek(f, file->offset, SEEK_SET);
 	int bytes_read = fread(buffer, 1, length, f);
 	if(bytes_read > 0) file->offset += bytes_read;
 
 	fclose(f);
-	continueRemovalThread();
+	card_watch_resume();
 	return bytes_read;
 }
 
@@ -476,31 +401,31 @@ int fileBrowser_libfat_writeFile(fileBrowser_file* file, void* buffer, unsigned 
 	FILE* f;
 	int bytes_written;
 
-	pauseRemovalThread();
+	card_watch_pause();
 	ws_mkdirs(file->name);
 
 	if(file->offset != 0) {
 		f = fopen( file->name, "r+" );
 		if(!f) f = fopen( file->name, "wb" );
-		if(!f) { continueRemovalThread(); return FILE_BROWSER_ERROR; }
+		if(!f) { card_watch_resume(); return FILE_BROWSER_ERROR; }
 		fseek(f, file->offset, SEEK_SET);
 		bytes_written = fwrite(buffer, 1, length, f);
 		if(bytes_written > 0) file->offset += bytes_written;
 		fclose(f);
-		continueRemovalThread();
+		card_watch_resume();
 		return bytes_written;
 	}
 
 	/* -1: the old file is left alone. -2: the new file is whole but still under its own
 	 * name; readFile finds it there. */
 	if(ws_file_write_atomic(file->name, buffer, length) != 0) {
-		continueRemovalThread();
+		card_watch_resume();
 		return FILE_BROWSER_ERROR;
 	}
 
 	bytes_written = (int)length;
 	file->offset += bytes_written;
-	continueRemovalThread();
+	card_watch_resume();
 	return bytes_written;
 }
 
@@ -510,12 +435,16 @@ int fileBrowser_libfat_writeFile(fileBrowser_file* file, void* buffer, unsigned 
 */
 int fileBrowser_libfat_init(fileBrowser_file* f){
 
-	if(!rThreadCreated) InitRemovalThread();
+	static bool watching = false;
+	if(!watching) {
+		watching = true;
+		card_watch_start(look_for_removal);
+	}
 #ifdef HW_RVL
   int res = 0;
   if(f->name[0] == 's') { //SD
 	if(!sdMounted) { //if there's nothing currently mounted
-	  pauseRemovalThread();
+	  card_watch_pause();
 	  if(sdNeedsUnmount) {
 		fatUnmount("sd");
 		if(sdNeedsUnmount==FRONTSD)
@@ -538,7 +467,7 @@ int fileBrowser_libfat_init(fileBrowser_file* f){
 		  sdMounted = CARD_B;
 		  res = 1;
 	  }
-	  continueRemovalThread();
+	  card_watch_resume();
 	  return res;
 	  }
 	  else
@@ -546,7 +475,7 @@ int fileBrowser_libfat_init(fileBrowser_file* f){
 	}
 	else if(f->name[0] == 'u') {
 	if(!usbMounted) {
-		pauseRemovalThread();
+		card_watch_pause();
 		if(usbNeedsUnmount) {
 		  fatUnmount("usb");
 		  usb->shutdown();
@@ -554,7 +483,7 @@ int fileBrowser_libfat_init(fileBrowser_file* f){
 	  }
 		if(fatMountSimple ("usb", usb))
 		usbMounted = 1;
-	  continueRemovalThread();
+	  card_watch_resume();
 	  return usbMounted;
 	}
 	else
@@ -607,27 +536,26 @@ int fileBrowser_libfat_deinit(fileBrowser_file* f){
 static FILE* fd[FILE_BROWSER_MAX_FILE_PTRS];
 
 int fileBrowser_libfatROM_deinit(fileBrowser_file* f){
-  pauseRemovalThread();
+  card_watch_pause();
 
 	if(fd[f->attr]) {
 		fclose(fd[f->attr]);
 	}
 
 	fd[f->attr] = NULL;
-	continueRemovalThread();
+	card_watch_resume();
 	return 0;
 }
 
 int fileBrowser_libfatROM_readFile(fileBrowser_file* file, void* buffer, unsigned int length){
-  if(stop)     //do this only in the menu
-	pauseRemovalThread();
+	card_watch_pause();
 	if(file->attr >= FILE_BROWSER_MAX_FILE_PTRS) {
-		if(stop) continueRemovalThread();
+		card_watch_resume();
 		return FILE_BROWSER_ERROR;
 	}
 	if(!fd[file->attr]) fd[file->attr] = fopen( file->name, "rb");
 	if(!fd[file->attr]) {
-		if(stop) continueRemovalThread();
+		card_watch_resume();
 		return FILE_BROWSER_ERROR;
 	}
 
@@ -637,7 +565,6 @@ int fileBrowser_libfatROM_readFile(fileBrowser_file* file, void* buffer, unsigne
 	file->offset += bytes_read;
 	}
 
-	if(stop)
-	  continueRemovalThread();
+	card_watch_resume();
 	return bytes_read;
 }

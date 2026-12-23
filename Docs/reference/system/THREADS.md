@@ -78,7 +78,7 @@ Priority: LWP number, tuxedo number in brackets (the number perf.log prints).
 | CD decode-ahead (PBP, CBN, CHD) | `src/core/cdriso.c:903` (`DA_PRIO`) | 48 (79) | 64 KiB MEM2 | one per game with a compressed image | decodes the next blocks into the ring with its own FILE, z_stream, chd_file | FAT lock of the image's partition | no: runs only in time the emulator leaves; when it does not run, the emulator decodes the block itself |
 | HBC agent devstream worker | `deps/hbc_agent/channel/channelapp/source/devstream.c:118` | agent + 8 = 48 (79) | 32 KiB pool | only during `hbc.py put`/`get` | moves file data between the socket and the card | FAT lock, network | below the emulator; a transfer holds the FAT lock the emulator may need (inheritance lifts it to 64 then) |
 | HBC agent | `deps/hbc_agent/sdk/hbc_agent/agent.c:1354` (`AGENT_DEFAULT_PRIO`; 48 while a transfer runs, `devfile_handle`) | 40 (87) | 12 KiB, top of the MEM2 arena | whole run; not in lab mode (`cfg.no_network`, `src/wii/hbc_home.c:40`) | TCP 4299: `hbc.py status`, `ls`, `get`, `put`, `exit` | network, FAT lock | as the devstream worker |
-| Card removal | `src/wii/fileBrowser/fileBrowser-libfat.c:250` (`removalCallback`, :190) | 40 (87) | 8 KiB (default) | whole run; `PlayGame_run` pauses it for a game, every `fileBrowser_libfat_*` call resumes it | `usleep(100)` loop (10,000 wake-ups a second); once a second `isInserted()` on the front SD and USB | SD and USB drivers (IOS) | `pauseRemovalThread` (fileBrowser-libfat.c:176) polls every 100 us until this thread suspends itself, which needs it to get the CPU; it is resumed in a game by the first card save (see Open items) |
+| Card removal | `src/wii/fileBrowser/card_watch.c` (`watch_main`; `look_for_removal` in fileBrowser-libfat.c) | 40 (87) | 8 KiB (default) | whole run; asleep on a condition for a whole game (`PlayGame_run` holds a pause) | in the menu once a second: `isInserted()` on the front SD and USB | its lock, held during the look; SD and USB drivers (IOS) | `card_watch_pause` waits for a look that is running (one IOS call), and only in the menu |
 | Network and SMB start | `src/wii/fileBrowser/fileBrowser-SMB.c:199` (`init_network`, :151) | 40 (87) | 8 KiB (default) | when a share is set; suspends itself when done; paused for a game (`pause_netinit_thread`) | network start (DHCP), `smb2dev_mount`, retries | network, smb2dev `lock` | no: paused in games |
 | Lab STOP listener | `src/wii/lab_net.c:421` | 40 (87) | 16 KiB static | lab mode only (bench runs) | `net_accept` for `STOP` from the bench PC | network | no |
 | Cover worker | `src/features/cover_art/cover_cache.c:225` | 32 (95) | 32 KiB heap | from the explorer's first cover, forever (idle in games: `cover_cache_stop`) | reads and decodes the focused game's cover | FAT lock, `covLock` | no |
@@ -155,9 +155,9 @@ From the top. Each band has a rule.
   holder that waits on the card: an emulator access to a partition waits for whatever operation
   holds its lock. A writer moved off the emulator thread only removes the stall if the emulator
   does not need that partition while it writes (a game on `sd:` with logs and cards on `sd:` does).
-- **The card-removal pause.** `fileBrowser_libfat_readFile`, `writeFile`, `readDir` and the others
-  pause the removal thread (`pauseRemovalThread`, which waits for it to suspend) and resume it after.
-  Any thread that uses them pays that wait.
+- **The card-removal pause** (`card_watch.c`). `fileBrowser_libfat_*`, save states and a whole game each hold a
+  pause while they use the card. Pauses are counted under one lock, from any thread, and the thread looks again when
+  the last one ends. So a card save inside a game leaves the game's pause in place, and costs two uncontended locks.
 - **IOS.** SD, USB storage, NAND, HID, the network and Bluetooth are all IOS devices behind one IPC
   channel. A thread waiting in IOS gives the CPU back, so a device wait above the emulator is cheap;
   a lock held across it is not.
@@ -182,14 +182,12 @@ From the top. Each band has a rule.
    - write in pieces, so the partition's FAT lock is free between them and an emulator read waits at
      most one piece (how long libdvm holds the lock inside one `fwrite` is not confirmed, see Open
      items);
-   - do not write through `fileBrowser_libfat_*` from a game-time writer until the removal-thread
-     pause is fixed: the writer then waits for a thread at 40 to get the CPU;
    - the emulator must not hold the FAT lock, or a mutex the writer needs, while it waits for the
      writer (`mcd_writer_flush`);
    - the CPU part (formatting, compression) stays on the emulator in small slices, or goes below 64.
 3. **Wait on a semaphore or condition, not a sleep loop.** Each wake-up is a timer interrupt and two
-   context switches even when there is nothing to do. The HID reader (every 0.8 ms) and the removal
-   thread (every 100 us) are the examples not to copy.
+   context switches even when there is nothing to do. The HID reader (every 0.8 ms) is
+   the example not to copy; `card_watch.c` is one to copy.
 4. **Never 64, and never two CPU-bound threads at one priority:** there is no time slicing.
 5. **Above 80 only if it must preempt the sound consumer,** and then microseconds per wake-up and no
    card access.
@@ -212,10 +210,6 @@ From the top. Each band has a rule.
   `inside: limit=203874` waits averaged 9.8 ms. With a spinning limiter, everything in bands 6 and 7
   runs only when the emulator blocks; the JIT queue then waits behind any ready thread at 21-63
   (`jitq: stalls=3133 stall_us=454906` in a later report of that log).
-- **The card-removal thread is resumed in a game.** `PlayGame_run` pauses it, but every
-  `fileBrowser_libfat_*` call ends with `continueRemovalThread()` (fileBrowser-libfat.c:417, 453, 505,
-  and others), so a call made during play brings it back for the rest of the game (the card writer does not use them since issue #69): 10,000 wake-ups a
-  second at 40, `isInserted()` IOS calls once a second, and the next pause waits for it to get the CPU.
 - **HID wakes 1250 times a second above the emulator** for the whole run.
 - **BACKENDS.md calls the read-ahead "below the emulator":** true for decode-ahead (48), not for raw
   images (66).
@@ -226,10 +220,10 @@ From the top. Each band has a rule.
   on this machine.
 - The production Wii's sound driver (DSP inferred from the missing second @47) and its `LimiterWait`
   (0 inferred from `sleeps=0`): its `settings.ini` was not in the pulled logs.
-- Which @87 thread is the starved one (state 2): probably card removal after an in-game save, or the
-  agent. The second @61 during Spyro: probably the unlock writer.
+- Which @87 thread is the starved one (state 2): probably card removal after an in-game save (its
+  sleep loop, gone since card_watch.c), or the agent. The second @61 during Spyro: probably the unlock writer.
 - How long libdvm holds a partition lock inside one large `fwrite` (per call, or per cluster): its
   source is not on this machine.
-- The cost of the HID reader's and the removal thread's wake-ups: not measured.
+- The cost of the HID reader's wake-ups: not measured.
 - The scheduler facts come from the libogc v3 source (code graph project `libogc3`); the installed
   libogc v3 was not compared with it, but the runtime line agrees (main at 63, idle at 128).
