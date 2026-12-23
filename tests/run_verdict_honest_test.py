@@ -124,6 +124,13 @@ class Honest(unittest.TestCase):
         self.assertIn("pads differ: game 1", verdict(remote, "--base", none)[1])
         self.assertNotIn("pads differ", verdict(none, "--base", run(log=perf(extra=ports % ("0/0", "0000"))))[1])
 
+    def test_a_game_that_is_not_in_the_folder(self):   # issue #75; the lines of run mdf_nope2
+        d = run(log=HEAD % 1 + "=== chain 1/1 end vblanks=0 rom=Nope.mdf {PadAutoAssign=1} ===\n")
+        Path(d, "tty.log").write_text("autoboot: Nope.mdf is not in the folder\n")
+        rc, out = verdict(d)
+        self.assertIn("no perf block for game 1: tty.log: autoboot: Nope.mdf is not in the folder", out)
+        self.assertEqual(rc, 2, out)
+
     def test_faults_are_check_for_chain_and_menu(self):   # issue #54; the lines of run menu_f3_four_a
         fault = "31:47:803 Core\\PowerPC\\MMU.cpp:1228 W[MASTER]: Warning: Invalid read from 0x00000000, PC = 0x802b18d8."
         for n, status, code in ((0, "OK", 0), (4, "CHECK", 1)):

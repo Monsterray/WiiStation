@@ -204,6 +204,15 @@ def menu_faults(d):
     return out
 
 
+def not_in_folder(d):
+    """{file name} of the games autoboot did not find: tty.log's "autoboot: NAME is not in the folder"."""
+    try:
+        text = Path(d, 'tty.log').read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return set()
+    return set(re.findall(r'^autoboot: (.+) is not in the folder\s*$', text, re.M))
+
+
 def menu_report(d):
     """The one line WiiStation's lab menu walk writes (menu.log), or None."""
     try:
@@ -362,8 +371,13 @@ def main():
     missing = []   # NO-RESULTS reasons: what the test needs to be judged at all is not there
     judged = False   # something stated what to check (an expectation, a picture or probe rule, a comparison)
     if a.menu_rc is None:
+        missed = not_in_folder(d)
+        for i, r in enumerate(reasons):   # why the game has no block, when tty.log says it
+            m = re.match(r'no perf block for game \d+ \((.*?)(?: \{.*)?\)$', r)
+            if m and os.path.basename(m.group(1)) in missed:
+                reasons[i] = '%s: tty.log: autoboot: %s is not in the folder' % (r.split(' (')[0], os.path.basename(m.group(1)))
         for n in expected_load_failures(d):   # a step the chain expects to fail to load has no perf block
-            reasons = [r for r in reasons if not r.startswith('no perf block for game %d ' % n)]
+            reasons = [r for r in reasons if not re.match(r'no perf block for game %d\b' % n, r)]
         reasons += expectations(d)
         reasons += picture_reasons(d)
         reasons += intro_reasons(d, a.base)

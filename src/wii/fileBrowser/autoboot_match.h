@@ -5,7 +5,7 @@
  * The first rule that finds an entry wins:
  *   1. the file itself: "Frogger (USA).cue";
  *   2. the sheet the browser shows in place of a data file: "Frogger (USA).mdf" is listed as "Frogger (USA).mds"
- *      (cd_data_sheet_exts);
+ *      (cd_data_sheet_exts), and "Frogger (USA) (Track 2).bin" as "Frogger (USA).cue";
  *   3. for a name with no disc-image extension ("Frogger"), the first entry that holds it.
  * A complete file name that is not there matches nothing: a missing "Frogger.cue" must not start "Super Frogger.cue". */
 #ifndef AUTOBOOT_MATCH_H

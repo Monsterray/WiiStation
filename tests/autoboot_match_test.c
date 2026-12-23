@@ -43,6 +43,7 @@ int main(void)
 	listing subfolder = { "sd:/isos/Frogger.cue/", "sd:/isos/Frogger/" };
 	listing sheets = { "sd:/isos/A Game.mds", "sd:/isos/Game.cue", "sd:/isos/Game.mds", "sd:/isos/Game.toc" };
 	listing data = { "sd:/isos/Game.bin", "sd:/isos/Game.cue" };
+	listing tracks = { "sd:/isos/Game 2.cue", "sd:/isos/Game.cue", "sd:/isos/Game.toc" };
 	listing empty = { NULL };
 
 	finds(&frogs, "Frogger.cue", "sd:/isos/Frogger.cue");
@@ -65,6 +66,13 @@ int main(void)
 	finds(&sheets, "Game.img", "sd:/isos/Game.cue");
 	finds(&sheets, "Game.iso", NULL);
 	finds(&data, "Game.bin", "sd:/isos/Game.bin");
+
+	/* a track of a multi-track rip: its .cue, no other game's */
+	finds(&tracks, "Game (Track 1).bin", "sd:/isos/Game.cue");
+	finds(&tracks, "GAME (track 12).BIN", "sd:/isos/Game.cue");
+	finds(&tracks, "Game 3 (Track 1).bin", NULL);
+	finds(&tracks, "Game (Track 1).iso", NULL);
+	finds(&data, "Game (Track 1).bin", "sd:/isos/Game.cue");
 
 	/* part of a name, with no disc-image extension */
 	finds(&frogs, "frogger 2", "sd:/isos/Frogger 2.cue");

@@ -71,5 +71,13 @@ int autoboot_match(const char *wanted, int count, autoboot_entry_fn entry, void 
 			if (i >= 0)
 				return i;
 		}
+	/* "Name (Track 2).bin": listed as "Name.cue" (fileBrowser-libfat.c isTrackOfSheet) */
+	if (is_name(strrchr(wanted, '.'), ".bin"))   /* cd_format_of: it has an extension */
+		for (i = 0; wanted[i]; i++)
+			if (after_prefix(wanted + i, " (Track ") && i + sizeof ".cue" <= sizeof sheet) {
+				memcpy(sheet, wanted, i);
+				strcpy(sheet + i, ".cue");
+				return find(sheet, count, entry, ud, is_name);
+			}
 	return -1;
 }

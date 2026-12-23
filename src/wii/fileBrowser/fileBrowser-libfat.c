@@ -392,13 +392,11 @@ int fileBrowser_libfat_list(const char *dirName, fileBrowser_file** dir){
 		for (k = 0; k < i; k++) {
 			const char *nm = strrchr(entries[k].name, '/');
 			nm = nm ? nm + 1 : entries[k].name;
-			if (!(entries[k].attr & FILE_BROWSER_ATTR_DIR) &&
-			    ((cd_ext_is(nm, ".bin") && (hasPairedSheet(entries, i, k, ".cue") ||
-			                             hasPairedSheet(entries, i, k, ".toc") ||
-			                             isTrackOfSheet(entries, i, k))) ||
-			     (cd_ext_is(nm, ".img") && (hasPairedSheet(entries, i, k, ".ccd") ||
-			                             hasPairedSheet(entries, i, k, ".cue"))) ||
-			     (cd_ext_is(nm, ".mdf") && hasPairedSheet(entries, i, k, ".mds"))))
+			const bool isDir = entries[k].attr & FILE_BROWSER_ATTR_DIR;
+			const char *const *sheet = isDir ? NULL : cd_data_sheet_exts(strrchr(nm, '.'));
+			while (sheet && *sheet && !hasPairedSheet(entries, i, k, *sheet))
+				sheet++;
+			if ((sheet && *sheet) || (!isDir && cd_ext_is(nm, ".bin") && isTrackOfSheet(entries, i, k)))
 				continue;
 			if (kept != k)
 				entries[kept] = entries[k];
