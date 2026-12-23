@@ -27,7 +27,7 @@ DUMPS =[f"{prefix}_*.bin" for prefix, _, _ in series("clean")]
 # from there too. What it keeps there across boots stays: one play_<boot>.log and hb_<boot>.log per boot and their
 # parts (DATED_LOG), an older play build's play.log, hb.log (PLAY_KEPT) and their _old copies, dvd.log, and one
 # vtl_<session>.bin per game session ("vtl_20261019-153000.bin"; a chained run's vtl_NN.bin goes).
-PLAY_KEEP = {k.split("/", 1)[1] for k in PLAY_KEPT} | {"play.log", "play_old.log", "hb_old.log"}
+PLAY_KEEP = {k.split("/", 1)[1] for k in PLAY_KEPT} | {"play_old.log", "hb_old.log"}
 PLAY_SESSION_VTL = re.compile(r"vtl_(?!\d\d\.bin$)[\d-]+\.bin")   # fullmatch
 
 

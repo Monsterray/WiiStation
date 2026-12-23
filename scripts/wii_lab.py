@@ -122,6 +122,7 @@ def collect_after_failure(wii, run, wait_s=300):
 # scripts/wii_clean.py takes off first), and afterwards only the fixtures and outputs the run
 # made are taken off. Games sent with --send-isos are not the run's files: they stay (a copy
 # takes minutes), see missing_isos.
+PLAY_LOG = f"{DEBUGLOGS}/play.log"   # the play build's perf.log (the Wii sends this boot's play_<boot>.log)
 KEPT = "lab_settings.ini"   # the run's settings: replaced by the next run, never taken off
 CARD = {}   # the Wii, the card's names before the run, the files the run puts there
 
@@ -330,7 +331,7 @@ def main():
             wants += [f"vram{tag}.bin", f"xfb{tag}.bin"]
     if play:   # each comes back under its own name, as from the root (debuglogs/hb.log: the Wii sends this boot's
                # hb_<boot>.log, src/wii/play_log.c play_lab_file)
-        wants = [f"debuglogs/{w}" if PLAY_DEBUG_FILE.fullmatch(w) else w for w in wants]
+        wants = [f"debuglogs/{w}" if PLAY_DEBUG_FILE.fullmatch(w) else w for w in ["play.log"] + wants]
     for spec in a.put:   # --put: fixture files (an achievement set the chain's settings name)
         local, _, path = spec.partition("=")
         if not path or ".." in path.split("/") or path.startswith("/") or ":" in path:
@@ -424,7 +425,12 @@ def main():
                 if l == "END":
                     break
                 _, n, path = l.split(" ", 2)
-                with open(run / pathlib.Path(path).name, "wb") as f:
+                dest = run / pathlib.Path(path).name
+                if path == PLAY_LOG:   # where chain_table.results_log looks for a play build's results
+                    dest = run / PLAY_LOG
+                    shutil.rmtree(dest.parent, ignore_errors=True)   # an earlier run's under this name
+                    dest.parent.mkdir()
+                with open(dest, "wb") as f:
                     recv_exact(c, int(n), f)
                 if int(n) == 0 and pathlib.Path(path).name.startswith(("hprof_", "xfb_")):   # not an hprof build / no picture that far
                     (run / pathlib.Path(path).name).unlink()

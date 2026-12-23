@@ -33,6 +33,7 @@ RESULT_FILES = [   # (name, tags): in the order wii_lab.py asks for them (lab)
     ("tty.log", "sd:7 lab fail:4 bench:3 clean play"),
     ("dvd.log", "lab fail:2 clean play kept"),
     ("hb.log", "lab fail:1 bench:10 clean play kept"),
+    ("play.log", "play kept"),          # the play build's results, its perf.log; there play_<boot>.log, as hb.log
     ("xfb.bin", "sd:9 lab clean"),      # a "dump <vblank>": the TV picture and VRAM then
     ("vram.bin", "sd:11 lab clean play"),
     ("explorer_time.log", "lab clean"), # a -DEXPLORER_TIMING build's explorer and cover times (FileBrowserFrame.cpp)

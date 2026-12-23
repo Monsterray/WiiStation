@@ -28,7 +28,7 @@ class Lists(unittest.TestCase):
                                            "lab.log", "tty.log", "dvd.log", "hb.log", "xfb.bin", "vram.bin",
                                            "explorer_time.log"])
         self.assertEqual(wii_lab.AFTER_FAILURE, ["hb.log", "dvd.log", "lab.log", "tty.log", "perf.log", "menu_crumb.log"])
-        self.assertEqual(set(wii_lab.PLAY_KEPT), {"debuglogs/hb.log", "debuglogs/dvd.log"})
+        self.assertEqual(set(wii_lab.PLAY_KEPT), {"debuglogs/hb.log", "debuglogs/dvd.log", "debuglogs/play.log"})
 
     def test_bench(self):
         self.assertEqual(result_files.bench_names(1), BENCH + ["vram_01.bin", "vtl_01.bin", "vsig_01.bin"])
@@ -90,7 +90,7 @@ class PlayBuild(unittest.TestCase):
     def test_debug_files(self):
         play = [n for n in CARD if wii_lab.PLAY_DEBUG_FILE.fullmatch(n)]
         self.assertEqual(play, ["vramio.log", "ptrace.log", "atrace.log", "tty.log", "dvd.log", "hb.log", "xfb.bin", "vram.bin",
-                                "padtrace.csv", "crumb.log", "vram_g01.bin", "vram_d1.bin", "vtl_01.bin", "vtl_99.bin", "vsig_01.bin",
+                                "padtrace.csv", "crumb.log", "play.log", "vram_g01.bin", "vram_d1.bin", "vtl_01.bin", "vtl_99.bin", "vsig_01.bin",
                                 "xfb_01.bin", "xfb_g02.bin"])
 
 
