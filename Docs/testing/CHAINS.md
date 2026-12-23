@@ -42,7 +42,7 @@ Run these when a change touches their area; the skill and AGENTS.md name most of
 | `carry` | 4 | Emulator state carried from one game into the next (root counters, SPU, SIO, pads). | baselines/chain_carry_20260922/notes.md, baselines/chain_carry_20260922_pre/notes.md, case-studies.md +1 |
 | `cd_ab` | 16 | The CD settings on a Wii: four games that read the disc hard, each with a 16, 64 and | SETTINGS.md, measuring.md |
 | `crashtest` | 1 | Crash-report check: a DSI on purpose at vblank 600 (debug build), as the 2026-09-29 Lightrec crash. | scripts/wii_clean.py |
-| `gp_abort` | 6 | GP stall guard (issue #74): the GP stopped on purpose at vblank 1200 of steps 3 and 5 (gate build); compared per step (`vsig_cmp.py`) with the same chain without the gpstall scripts, only the frame being drawn then may differ. | |
+| `gp_abort` | 6 | GP stall guard (issue #74): the GP stopped on purpose at vblank 1200 of steps 3 and 5 (gate build); compared per step (`vsig_cmp.py`) with the same chain without the gpstall scripts, only the one or two presents at the stall may differ. | |
 | `ctr_demo` | 1 | CTR left alone: intro, title, then the attract demos. 2.5 minutes. | Docs/testing/GAMES_TO_GET.md, Docs/reference/STP_BIT15.md, case-studies.md |
 | `ctr_tiger_attract` | 1 | CTR left alone (no input): intro, menu, then the attract demos Crash Cove, Roo's Tubes and | Docs/guide/GX_QUALITY.md, Docs/reference/STP_BIT15.md, unattended-run.md |
 | `ff7x3` | 3 | FF7 three times in one boot: the three rows must match (state carried between games). | baselines/chain_ff7x3_20260922/notes.md, case-studies.md, measuring.md |

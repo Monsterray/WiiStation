@@ -43,8 +43,10 @@ def named(d, name):
 TAILS = [("run.log", 60), ("dolphin.log", 60), ("tty.log", 60), ("perf.log", 40),
          (PLAY, 40), ("lab.log", 30), ("lastlog.txt", 40), ("crash.txt", 80)]
 # case-sensitive on purpose: "Crash Bash" and "CRASH BANDICOOT" are game names, not crashes
+# "gpstall:" is a fault unless the input script asked for the stall (at=test) and the reset ended it
 HIT = re.compile(r"\b(fatal|FATAL|panic|PANIC|hang|hung|crash|CRASH|crashed|DSI|ISI|fault|FAULT|"
-                 r"Unknown instruction|GFX FIFO|refusing|no results after|gpstall)\b"
+                 r"Unknown instruction|GFX FIFO|refusing|no results after)\b"
+                 r"|gpstall: (?!at=test |after the reset the GP answers)"
                  r"|faults in dolphin\.log: [1-9]")
 MAX_PACK = 50000
 LINE_CAP = 240

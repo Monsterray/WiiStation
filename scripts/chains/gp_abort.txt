@@ -1,7 +1,8 @@
 CHAIN
 # The GP stall guard (issue #74): two games, then the same two with the GP stopped once in the first, twice over
 # (the second time with a full FIFO). Compare each step (vsig_cmp.py, gate build) with a run of this chain without
-# the two gpstall scripts: only the frame being drawn when the GP stopped may differ.
+# the two gpstall scripts: only the presents at the stall may differ (the copy in flight and the frame being drawn are
+# lost, so the picture before them stays: one present in CTR, two in Crash 3).
 1500 PadAutoAssign=1 ControllerType=1 gpuPlugin=2
 sd:/wiistation/isos/Crash Team Racing
 Crash Team Racing [U] [SCUS-94426].cue

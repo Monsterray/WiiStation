@@ -146,6 +146,12 @@ class Honest(unittest.TestCase):
                 self.assertEqual(rc, code, out)
                 self.assertEqual("faults in dolphin.log: 4" in out, bool(n), out)
 
+    def test_a_gp_stall_is_a_fault_unless_the_script_asked_for_it(self):   # issue #74; the lines of run gp3_abort
+        for where, end, status in (("test", "answers", "OK"), ("chain-dump", "answers", "CHECK"),
+                                   ("test", "is still stopped", "CHECK")):
+            lines = "gpstall: at=%s ms=2000 cpsr=001a\ngpstall: after the reset the GP %s, high=245760\n" % (where, end)
+            self.assertIn(": " + status, verdict(run("#expect ^wall:\n", log=perf(extra=lines)))[1])
+
 
 if __name__ == "__main__":
     unittest.main()
