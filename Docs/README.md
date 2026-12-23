@@ -83,6 +83,7 @@ Every doc in this folder, by kind. `tests/docs_links_test.py` checks that each l
 | [ACHIEVEMENTS_NOTES](research/ACHIEVEMENTS_NOTES.md) | Achievements evidence, and its open work (3 / 4 / 2 / 0, 1 unverified) |
 | [ACHIEVEMENTS_RESEARCH](research/ACHIEVEMENTS_RESEARCH.md) | Outside sources and pinned versions for achievements |
 | [RETROACHIEVEMENTS_SETUP](research/RETROACHIEVEMENTS_SETUP.md) | Casual now, Hardcore later |
+| [SPYRO2_SPEED](research/SPYRO2_SPEED.md) | Spyro 2 on the Wii: speed, late pictures, what is worth improving (2026-12-22) |
 | [HARDWARE_RESEARCH](research/HARDWARE_RESEARCH.md) | What WiiXplorer NG's hardware research means for WiiStation |
 
 ## history/: finished plans, audits and briefs

@@ -1,0 +1,18 @@
+CHAIN
+# Spyro 2's attract demos at four PS1 speeds: Fast timing (lab default), Fast at 150% CPU, Accurate CPU+GPU timing (Monty's settings), Accurate at 150%. Which stretches run below 30 fps because of the game itself? Last leg: the .cue copy (no .sub file).
+#record
+10800 sd:/wiistation/spyro2_idle_reports.txt PadAutoAssign=1 ControllerType=0 CpuSpeed=0
+sd:/wiistation/isos/Spyro the Dragon 2 - Ripto's Rage
+Spyro the Dragon 2 - Ripto's Rage [NTSC-U] [SCUS-94425].ccd
+10800 sd:/wiistation/spyro2_idle_reports.txt PadAutoAssign=1 ControllerType=0 CpuSpeed=5
+sd:/wiistation/isos/Spyro the Dragon 2 - Ripto's Rage
+Spyro the Dragon 2 - Ripto's Rage [NTSC-U] [SCUS-94425].ccd
+10800 sd:/wiistation/spyro2_idle_reports.txt PadAutoAssign=1 ControllerType=0 CpuTiming=1 GpuTiming=1 CpuSpeed=0
+sd:/wiistation/isos/Spyro the Dragon 2 - Ripto's Rage
+Spyro the Dragon 2 - Ripto's Rage [NTSC-U] [SCUS-94425].ccd
+10800 sd:/wiistation/spyro2_idle_reports.txt PadAutoAssign=1 ControllerType=0 CpuTiming=1 GpuTiming=1 CpuSpeed=5
+sd:/wiistation/isos/Spyro the Dragon 2 - Ripto's Rage
+Spyro the Dragon 2 - Ripto's Rage [NTSC-U] [SCUS-94425].ccd
+10800 sd:/wiistation/spyro2_idle_reports.txt PadAutoAssign=1 ControllerType=0
+sd:/wiistation/isos/Formats/Spyro the Dragon 2 - Ripto's Rage [CUE]
+Spyro the Dragon 2 - Ripto's Rage [CUE].cue

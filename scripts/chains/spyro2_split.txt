@@ -1,0 +1,6 @@
+CHAIN
+# Spyro 2 split: the recorded part of the play (to vblank 14100), for a deep or hprof DOL.
+#record
+14100 sd:/wiistation/spyro2_long_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
+sd:/wiistation/isos/Spyro the Dragon 2 - Ripto's Rage
+Spyro the Dragon 2 - Ripto's Rage [NTSC-U] [SCUS-94425].ccd

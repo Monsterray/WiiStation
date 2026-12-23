@@ -1,0 +1,9 @@
+CHAIN
+# Spyro 2 speed: the attract demos (3 min), then 10 minutes of play (Monty's recording to vblank 14163, then generated wandering), with perf reports.
+#record
+10800 sd:/wiistation/spyro2_idle_reports.txt PadAutoAssign=1 ControllerType=0
+sd:/wiistation/isos/Spyro the Dragon 2 - Ripto's Rage
+Spyro the Dragon 2 - Ripto's Rage [NTSC-U] [SCUS-94425].ccd
+36000 sd:/wiistation/spyro2_long_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
+sd:/wiistation/isos/Spyro the Dragon 2 - Ripto's Rage
+Spyro the Dragon 2 - Ripto's Rage [NTSC-U] [SCUS-94425].ccd

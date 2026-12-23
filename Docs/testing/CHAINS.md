@@ -2,7 +2,7 @@
 
 `scripts/chains/` holds the chain files that `wsx.sh chain`, `wii_lab.py` and `wii_run.py` run: one file, one or more
 games in one boot, each with its own settings and input script (format: `.claude/skills/wiistation-diagnostics/references/measuring.md`; every script reads chain files through `scripts/chainfile.py`, which follows WiiStation's own parser).
-This page sorts the 309 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
+This page sorts the 312 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
 in docs and scripts, use counts in `baselines/bench.sqlite`, every game checked against the library).
 
 Nothing here is to be deleted: the investigation records are kept as the exact setup behind a past result. New chains go into the matching table; `tests/chains_doc_test.py` checks that every file in `scripts/chains` has one row.
@@ -266,7 +266,7 @@ last column holds the result; keep the chain so that result can be reproduced.
 | `tiger_temple_spots` | 1 | Tiger Temple: the sampling profiler over the two short slow spots only (Dolphin: instructions) | dolphin-pitfalls.md |
 | `tobal2_boot` | 1 | Tobal 2: 640x480i, must still render under OpenGX | Docs/plans/PARKED_BUGS.md |
 
-## Investigation records (88)
+## Investigation records (91)
 
 One-off runs from a finished investigation; no doc names them. Kept as the setup of the result, not for reuse.
 Every chain here carries a `#record` line (decision Q6, 2026-12-12: records stay in `scripts/chains`, marked, not moved):
@@ -376,6 +376,9 @@ The mdec locked-cache region is gone (issue #43): these files now run the cache 
 | `spyro2_idle` | 1 | Spyro 2 left alone: title and attract demos (`spyro_idle.txt`, port 1 answers, nothing pressed); Dolphin |  |
 | `spyro3_idle` | 1 | Spyro 3 v1.1 left alone: title and attract demos; Dolphin |  |
 | `spyro2_intro_pf_ab` | 2 | Spyro 2 intro with CdPrefetch 1 vs 0, rate control off: spu_hash, out_hash and vsig equal; Dolphin, `--fast` |  |
+| `spyro2_speed` | 2 | Spyro 2 speed: attract demos, then 10 minutes of play (recording + generated wandering), perf reports; LRWii, pmc DOL | Docs/research/SPYRO2_SPEED.md |
+| `spyro2_cpuspeed` | 5 | Spyro 2's demos at Fast/Accurate timing and 100/150% CPU, then the .cue copy (no .sub); LRWii, pmc DOL | Docs/research/SPYRO2_SPEED.md |
+| `spyro2_split` | 1 | Spyro 2's recorded play for a deep or hprof DOL: where the time goes | Docs/research/SPYRO2_SPEED.md |
 | `spyro2_wii` | 2 | Spyro 2 recording through the intro, then its idle demos; bench Wii (devwii), debug light DOL |  |
 | `spyro3_wii` | 2 | Spyro 3 v1.1 recording through its opening, then its idle demos; bench Wii (devwii), debug light DOL |  |
 | `spyro3_wii_pbp` | 2 | `spyro3_wii` from the PBP copy, for a card without the 664 MB .bin (LRWii; never ran: its card was full) |  |
