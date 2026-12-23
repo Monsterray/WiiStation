@@ -33,10 +33,9 @@ import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from chain_table import results_log, sections  # noqa: E402
+from chain_table import parse_block, results_log, sections, vbl_hz  # noqa: E402
 from vtl_view import load as vtl_load  # noqa: E402
 
-VBL_MS = 1000 / 59.94
 BOOT = re.compile(r'^boot: cnf=(-?\d+) exe=(-?\d+) cnf_vbl=(\d+) exe_vbl=(\d+) exe_end_vbl=(\d+) exe_sectors=(\d+)', re.M)
 DRY = re.compile(r'^dryev: vbl=(\d+) at=\d+ms dur=(\d+)ms .*?\| top (.*)$', re.M)
 PHASES = ('sched', 'jit', 'post', 'comp', 'gpu', 'spu', 'cd', 'sdr', 'sdw', 'pres')
@@ -94,7 +93,7 @@ def game_rows(run):
             cnf, exe, cv, ev, eev, es = map(int, b[-1])
             r['boot'] = (cv, ev, eev, es)
         end = r['boot'][2] if r['boot'] and r['boot'][2] else int(m['vblanks'])
-        vbl_ms = 20.0 if re.search(r'(?m)^wall: .* pal=1', text) else VBL_MS   # a PAL game's vblank is 1/50 s
+        vbl_ms = 1000 / vbl_hz(parse_block(re.findall(r'(?m)^wall: .*$', text)).get('wall', {}))
         cnf_v = r['boot'][0] if r['boot'] and r['boot'][0] else end
         vtl = os.path.join(run, 'vtl_%02d.bin' % n)
         if os.path.isfile(vtl):

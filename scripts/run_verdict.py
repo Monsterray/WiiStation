@@ -50,7 +50,7 @@ from pathlib import Path
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import chainfile  # noqa: E402
-from chain_table import END, games, results_log, row  # noqa: E402
+from chain_table import END, games, parse_block, results_log, row, speed  # noqa: E402
 from audio_silence import judge, silences  # noqa: E402
 from run_triage import read_rc, triggers  # noqa: E402
 
@@ -178,10 +178,10 @@ def game_rows(d):
         out.append((short_name(rom), vbl, r['speed'] if r else None))
     if not out:   # a single run: its last "wall: wall_us=N vblanks=V" line (a running total)
         text = open(log, encoding='utf-8', errors='replace').read()
-        m = re.findall(r'^wall:.*?\bwall_us=(\d+)\b.*?\bvblanks=(\d+)', text, re.M)
-        if m and int(m[-1][0]):
-            us, vbl = int(m[-1][0]), int(m[-1][1])
-            out.append(('run', vbl, (vbl / 59.94) / (us / 1e6)))
+        lines = re.findall(r'^wall: .*$', text, re.M)
+        wall = parse_block(lines[-1:]).get('wall', {})
+        if wall.get('wall_us'):
+            out.append(('run', wall['vblanks'], speed(wall)))
     return out
 
 

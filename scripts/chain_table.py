@@ -15,7 +15,7 @@ card image is read only when a .bin is missing (a named WSX_PROFILE that is stil
 
 The columns, all percent of wall except where named:
   load    wall minus the frame limiter's idle: 100 means the emulator could not keep up
-  speed   emulated seconds (vblanks / 59.94) per wall second
+  speed   emulated seconds (vblanks / the game's video rate: vbl_hz) per wall second
   psx     recompiled PlayStation code, GTE included (jit_us - hw_us)
   gte     the geometry coprocessor, inside psx
   gpu     everything behind the GP0 and DMA2 registers
@@ -91,6 +91,17 @@ def games(path):
     return res
 
 
+def vbl_hz(wall):
+    """The game's vblanks per second, from its wall: line (a parse_block() dict): 50 for a PAL game (pal=1), else 59.94."""
+    return 50.0 if wall.get('pal') == 1 else 59.94
+
+
+def speed(wall):
+    """Emulated seconds per wall second of a wall: line; 0.0 for one with no time in it."""
+    us = wall.get('wall_us', 0)
+    return wall.get('vblanks', 0) / vbl_hz(wall) / (us / 1e6) if us else 0.0
+
+
 def end_sets(m):
     """{KEY: VALUE} of an END match's set= field ({} without one)."""
     return dict(kv.split('=', 1) for kv in (m['set'] or '').split(',') if '=' in kv)
@@ -128,7 +139,7 @@ def row(b, vbl):
     return {
         'wall_s': wall / 1e6,
         'load': pct(wall - g('inside', 'limit_us')),
-        'speed': (vbl / 59.94) / (wall / 1e6),
+        'speed': vbl / vbl_hz(b['wall']) / (wall / 1e6),
         'psx': pct(g('slicecost', 'jit_us') - hw),
         'gte': pct(g('gte', 'us')),
         'gpu': pct(g('inside', 'hw_gpu_us')),
@@ -343,7 +354,7 @@ def main():
               + ' '.join('%6.1f' % r[c] if c != 'speed' else '%6.2f' % r[c] for c in COLS))
     if len(rows) > 1:
         # Wall-weighted: the aggregate share across games is sum(us)/sum(wall), and for
-        # speed sum(vbl/59.94)/sum(wall) is the true overall speed. An unweighted mean
+        # speed (each at its own video rate) sum(emulated s)/sum(wall s). An unweighted mean
         # of percents overweights short games.
         wsum = sum(r['wall_s'] for _, _, r in rows)
         m = {c: sum(r[c] * r['wall_s'] for _, _, r in rows) / wsum for c in COLS}

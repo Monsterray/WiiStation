@@ -27,7 +27,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cliutil import parse_opts, req_float, req_int  # noqa: E402
-from chain_table import parse_block  # noqa: E402
+from chain_table import parse_block, vbl_hz  # noqa: E402
 from result_files import dated_logs  # noqa: E402
 import vtl_view  # noqa: E402
 
@@ -149,8 +149,7 @@ def stretch(seg):
         return None
     pct = lambda us: 100.0 * us / (wall * 1e6)
     g = lambda line, key: b.get(line, {}).get(key, 0)
-    rate = 50.0 if w.get('pal') else 59.94
-    return dict(wall=wall, vbl=vbl, speed=vbl / rate / wall, load=pct(wall * 1e6 - g('inside', 'limit_us')),
+    return dict(wall=wall, vbl=vbl, speed=vbl / vbl_hz(w) / wall, load=pct(wall * 1e6 - g('inside', 'limit_us')),
                 psx=pct(g('slicecost', 'jit_us') - g('inside', 'hw_us')), gpu=pct(g('inside', 'hw_gpu_us')),
                 spu=pct(g('inside', 'spu_us')), mdec=pct(g('texk', 'mdec_us')), cd=pct(g('cd', 'total_us')))
 

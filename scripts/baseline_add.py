@@ -22,7 +22,7 @@ Options:
   --force           overwrite an existing baseline of that ID
 
 The metrics come from the LAST report block of perf.log: guest seconds, emulated vblanks,
-speed (vblanks/59.94 per guest second, same basis as chain_table.py), limiter idle share,
+speed (chain_table.speed), limiter idle share,
 hw_gpu share, SPU share, resampler
 us, texk conv/tile/mdec us, CD reads and worst stall, read-ahead hits, and, when audio is
 kept, its duration, RMS and the short-gap count from wav_compare.py.
@@ -34,7 +34,7 @@ Compare later with:
 """
 import sys, os, re, csv, glob, shutil, subprocess, datetime
 import tools
-from chain_table import END_PREFIX
+from chain_table import END_PREFIX, speed as speed_of
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -155,7 +155,7 @@ def main(argv):
     wall = num(b, "wall", "wall_us")
     guest_s = wall / 1e6
     vbl = num(b, "wall", "vblanks")
-    speed = (vbl / 59.94) / guest_s if guest_s else 0
+    speed = speed_of(dict(wall_us=wall, vblanks=vbl, pal=num(b, "wall", "pal")))
     row = {
         "id": bid, "date": datetime.date.today().isoformat(), "game": opts["--game"], "purpose": opts["--purpose"],
         "build": build, "settings": os.path.basename(opts["--settings"]) if opts["--settings"] else "",

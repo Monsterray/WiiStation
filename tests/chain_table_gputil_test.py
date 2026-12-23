@@ -43,5 +43,18 @@ class GpUtilDetail(unittest.TestCase):
         self.assertEqual(ct.fmt("gputil", None).strip(), "n/a")
 
 
+# from hw_card_boot_devwii_1219_p1 (game 2, a PAL disc, FrameRate=3)
+PAL = "wall: wall_us=6401316 vblanks=1500 pal=1"
+class Speed(unittest.TestCase):
+    def test_each_game_at_its_own_video_rate(self):
+        pal = ct.parse_block([PAL])
+        self.assertAlmostEqual(ct.row(pal, 1500)["speed"], 1500 / 50 / 6.401316)
+        self.assertEqual(ct.speed(pal["wall"]), ct.row(pal, 1500)["speed"])
+        self.assertAlmostEqual(ct.speed(dict(wall_us=30_000_000, vblanks=1500, pal=1)), 1.0)
+        self.assertAlmostEqual(ct.speed(dict(wall_us=10_000_000, vblanks=1798, pal=0)), 3.0, 2)
+        self.assertAlmostEqual(ct.speed(dict(wall_us=10_000_000, vblanks=1798)), 3.0, 2)   # a log from before pal=
+        self.assertEqual(ct.speed({}), 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()

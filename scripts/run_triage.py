@@ -26,7 +26,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from chain_table import END_PREFIX, ends, games, results_log, row  # noqa: E402
+from chain_table import END_PREFIX, ends, games, parse_block, results_log, row, vbl_hz  # noqa: E402
 from run_summary import read_wav  # noqa: E402
 
 LLM = [sys.executable, os.path.join(HERE, "llm.py")]
@@ -98,8 +98,8 @@ def game_seconds(perf):
         text = open(perf, encoding="utf-8", errors="replace").read()
     except OSError:
         return 0.0
-    return sum(int(v) / (50.0 if pal == "1" else 59.94)
-               for v, pal in re.findall(r"^wall:.*?\bvblanks=(\d+)\s+pal=(\d)", text, re.M))
+    walls = (parse_block([ln]).get("wall", {}) for ln in re.findall(r"^wall: .*$", text, re.M))
+    return sum(w.get("vblanks", 0) / vbl_hz(w) for w in walls)
 
 
 def triggers(d, rc):
