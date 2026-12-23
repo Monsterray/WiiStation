@@ -35,6 +35,22 @@ Still open or partly (what is left):
   in the PS1 log, so it has no reference.
 - `wsx.sh chain` stops after 120 s unless `--secs` is given: 10 tests x 2400 vblanks need `--secs 700` or several parts.
 
+### Our own timing disc (2026-12-22)
+
+`tests/ps1timing` is a disc image with 98 measurements for a real console and any emulator (its README says how).
+First numbers, WiiStation ee154bb9 in Dolphin (default Fast timing) and DuckStation; the SCPH-9001 run is still to do:
+
+| | WiiStation | DuckStation | Published SCPH-9001 |
+|---|---|---|---|
+| Frame, 240p | 564,480 (60.000 Hz) | 566,204 (59.817) | 566,108 (59.827) |
+| Command reply (Getstat) | 5,104 | 25,080 | about 50,000 on a PSone, varies |
+| Seek 10,000 sectors | 3,158,000 | 10,638,000 | not published in this form |
+| Fill 320x240 | 48 | 5,955 | 6,070 for 256x256 |
+
+- 480i frames have 263 lines in every field here; a 9001 alternates 263 and 262.
+- `SPU_ENDX_448`: WiiStation's ENDX bit never came on within a second. Not looked into.
+- Two reads of a timer in one compiled Lightrec block return the same value.
+
 WiiStation must offer two options:
 
 - **Fast**: the current emulation. Timing is an average tuned for games. It is the default.

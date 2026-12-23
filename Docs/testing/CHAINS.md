@@ -2,7 +2,7 @@
 
 `scripts/chains/` holds the chain files that `wsx.sh chain`, `wii_lab.py` and `wii_run.py` run: one file, one or more
 games in one boot, each with its own settings and input script (format: `.claude/skills/wiistation-diagnostics/references/measuring.md`; every script reads chain files through `scripts/chainfile.py`, which follows WiiStation's own parser).
-This page sorts the 312 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
+This page sorts the 313 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
 in docs and scripts, use counts in `baselines/bench.sqlite`, every game checked against the library).
 
 Nothing here is to be deleted: the investigation records are kept as the exact setup behind a past result. New chains go into the matching table; `tests/chains_doc_test.py` checks that every file in `scripts/chains` has one row.
@@ -21,7 +21,7 @@ Nothing here is to be deleted: the investigation records are kept as the exact s
 - A chain whose TV pictures (`xfb <vblank>` lines) are to be judged carries a `# verdict: xfb_flat [--max-flat F] [--per-game K]` comment line: `run_verdict.py` then runs `scripts/xfb_flat.py` and says CHECK on a flat picture.
 - `python scripts/library_check.py` checks that every game a chain names is in the library.
 
-## Standing suites and regression checks (52)
+## Standing suites and regression checks (53)
 
 Run these when a change touches their area; the skill and AGENTS.md name most of them.
 
@@ -61,6 +61,7 @@ Run these when a change touches their area; the skill and AGENTS.md name most of
 | `menu_hw` | 0 | No game: the menu comes up (chainLoad finds none). The input script goes to sd:/wiistation/autoinput.txt: sd:/wiistation/autoinput.txt |  |
 | `mmv3_hw` | 1 | Micro Machines V3 from power-on into a race on a Wii (`autoinput/mmv3_race_play.txt`, the recording the `mmv3_4800` state comes from): four TV pictures from vblank 4850. Its `# verdict: xfb_flat` line makes the VERDICT say CHECK when a picture is one flat colour (the wiped-frame bug). Dolphin needs `--env XFB_RAM=1`. | tests/gpu_fill/mmv3_race.sh |
 | `play` | 5 | The user's five recordings (scripts/movie_capture.sh), each with its own chain line: real play. | Docs/reference/ACHIEVEMENTS.md, Docs/research/ACHIEVEMENTS_NOTES.md, Docs/testing/GAMES_TO_GET.md +52 |
+| `ps1timing` | 1 | The PS1 timing test disc (tests/ps1timing); scripts/ps1timing.sh runs it and compares | tests/ps1timing/README.md, Docs/plans/ACCURACY.md |
 | `ps1tests` | 10 | JaCzekanski ps1-tests ($PS1_TESTS, build-158): CPU, timer, DMA, GTE tests whose | CONTRIBUTING.md, Docs/plans/ACCURACY.md, Docs/reference/BACKENDS.md +4 |
 | `ps1tests_gpu` | 44 | JaCzekanski ps1-tests GPU tests that have a real-PS1 result ($PS1_TESTS/bin/gpu/<t>/): | Docs/plans/ACCURACY.md, SETTINGS.md, scripts/ps1tests_gpu_check.py +1 |
 | `ps1tests_gpu_modes` | 56 | The ps1tests_gpu.txt tests under the other two SoftGpuMode values (1 Hi-Fi, 2 Fast) of | test-roms.md |

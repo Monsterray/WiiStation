@@ -1,0 +1,6 @@
+CHAIN
+# PS1 timing test disc (tests/ps1timing, built by its build.sh): scripts/ps1timing.sh runs it and compares
+# the numbers with the kept references. HLE BIOS: only its printf reaches tty.log.
+26000 sd:/wiistation/ps1timing.txt
+sd:/wiistation/isos/Tests/PS1Time
+ps1time.cue
