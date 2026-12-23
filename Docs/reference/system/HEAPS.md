@@ -22,7 +22,7 @@ Checked 2026-12-20 against `develop` 85409af0 and the release ELF built 2026-12-
 | Lightrec MEM2 pool `lr_pool` (TLSF) | MEM2, one block of the general heap | 4 MiB (`LR_POOL`, `src/core/lightrec.c:39`); Lightrec's part capped at 3 MiB (`perf_prof.c:2543`) | `src/core/lightrec.c:131-133` | UNKNOWN (how to find out: read `src/core/lightrec.c` around `lr_pool_mem` for a `_mem2_free`) | `lrmem: dyn_kb peak_kb of cleans fallbacks pool_calls pool_us` (`perf_prof.c:2542`) | falls back to the general MEM2 heap and counts `fallbacks` (`src/core/lightrec.c:60-72`) |
 | Lightrec state and code LUT | MEM1 (`malloc`) | `sizeof(*state)` + `CODE_LUT_SIZE` x 4 (about 2.5 MB: MEMORY_MAP) | `deps/lightrec/lightrec.c:2563-2570`, `:2624` | never: kept and handed to the next init (`:2715`, `:2747`) | not printed by name (`lightrec_state_bytes`, `deps/lightrec/lightrec.c:93`) | allocated once at the first game; a NULL there stops Lightrec (UNKNOWN what the user sees: read `lightrec_plugin_init`) |
 | Font glyph heap `GXtexCache` | MEM2, one block of the general heap | sized to the font: about 106 KB (En.dat) to 7.6 MB (GB2312); at most `CN_FONT_SIZE` 9 MiB (`MEM2.h:36`) | `src/ui/libgui/IPLFont.cpp:128-147` (`__lwp_heap_init` over the block) | when the font is reloaded (`IPLFont.cpp:252`) | none | stops loading glyphs and keeps those read (MEMORY_MAP section 3) |
-| VM pages (`VM_Init`) | MEM1 (`memalign`) plus a backing store through `AR_*` | 256 KiB of pages (`src/wii/vm/vm.c:237`), 1 MiB virtual (`src/wii/GamecubeMain.cpp:1708`); page table `virt_map` 128 KiB static (`vm.c:41`) | `GamecubeMain.cpp:1708`, also `src/ui/menu/SettingsFrame.cpp:628` | `VM_Deinit` at exit | none | UNKNOWN (how to find out: what uses `mmap` on the Wii build, and where libogc v3's `AR_*` puts the backing store) |
+| Lightrec page table | MEM1 (`memalign`) | 64 KiB, aligned to 64 KiB (`HTAB_SIZE`) | `src/wii/vm/vm.c` `htab_init`, at the first `lightrec_mmap` (`psxMemInit`) | never | none | `lightrec_mmap` returns `-ENOMEM`: "Error mapping RAM" |
 | `usb2storage` heap | MEM2 Arena2 top | 128 KiB + 4 KiB (`src/wii/utils/usb2storage.c:77`, `:103`) | `USB2CreateHeap` | never | none | not built: no `usb2storage` symbol in the release ELF (2026-12-20) |
 
 ## Consumers of the MEM2 general heap
@@ -66,7 +66,6 @@ move and are never freed. Sizes in bytes as `nm` prints them (converted with `-t
 | `s_mainStack` | 131072 | the main (emulator) thread's stack | libogc v3 start-up (UNKNOWN file) |
 | `semiTransBuf` | 131072 | OpenGX semi-transparent texture scratch | `deps/opengx/gc_gl.c:2077` |
 | `stack` (RA) | 131072 | the RetroAchievements HTTPS thread's stack | `src/wii/ra_transport.c:500` |
-| `virt_map` | 131072 | VM page table | `src/wii/vm/vm.c:41` |
 | `stream_buffer` | 73728 | AESND's per-voice DSP stream buffers (32 voices x 2 x 1152) | `libogc3-src libaesnd/aesndlib.c:240` |
 | `ram_block` | 65552 | a libogc v3 memory pool (uIP `memr.c` or lwBT `btmemr.c`) | UNKNOWN (how to find out: `nm -l` on the release ELF) |
 | `CDDABuf` | 65536 | CD audio ring | `src/core/spu.c:37` |
@@ -86,7 +85,6 @@ of MEM1 `memalign` (`src/plugins/dfsound/cube.c:62`, `:205`). The SMB cache is 1
 - When `lr_pool`, the subchannel cache and the sub-texture tables are freed:
   not traced (the rows say where to look).
 - `ram_block`, `memb_mem_pool_pbufs`, `s_mainStack`: owning libogc v3 file not confirmed.
-- What uses `VM_Init`'s pages on the Wii, and where libogc v3's `AR_*` keeps the backing store.
 - Whether a block freed by one chained game and taken by the next carries dirty cache lines into a
   buffer a device writes (BUFFERS.md, "coherency suspect" rows): not measured.
 - A per-consumer peak for the MEM2 heap (today only the total peak: `ram: peak=`).

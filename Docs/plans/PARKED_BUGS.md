@@ -51,7 +51,7 @@ Monty decided to park it (Q17). Pre-existing: old and new builds both do it.
 `Unknown instruction 00000000` right after `exit(0)` has written SYSCONF and closed ES. The PC is in
 the heap (0x8106xxxx), not in the ELF's text: an indirect call into zeroed memory.
 
-**Candidates.** An atexit handler (hbc_agent, `VM_Deinit`) or a reset callback (hbc_agent `safety.c`,
+**Candidates.** An atexit handler (hbc_agent) or a reset callback (hbc_agent `safety.c`,
 `lab_net.c`) whose code or object was freed or never set before the exit.
 
 **Next steps.** Read `sd:/wiistation/quit.log` after a Quit; run Quit on hardware (devwii) to see whether

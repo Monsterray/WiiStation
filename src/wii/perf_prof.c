@@ -2255,7 +2255,7 @@ void perf_vblank_tick(void)
 			perf_mcd_flush();
 	}
 	/* "crashtest <vblank>": a DSI on purpose, the way the 2026-09-29 Lightrec crash stored
-	 * through r31 = 0, to prove the crash path (vm dsihandler -> HBC agent -> report) on the Wii. */
+	 * through r31 = 0, to prove the crash path (HBC agent -> report) on the Wii. */
 	/* Crash breadcrumb: one line a second, written and closed at once, so the last line
 	 * survives a freeze (a buffered perf.log block dies with it). Costs one small SD write
 	 * a second (a dropped frame each time on the Wii), so only when the input script says

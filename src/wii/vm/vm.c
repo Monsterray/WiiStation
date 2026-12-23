@@ -1,7 +1,8 @@
 /**
- * vm.c - Implements Virtual Memory for GC/Wii
+ * vm.c - A page table that puts the PS1's memory at its own addresses
  * Copyright (C) 2012  tueidj
- * ISFS code replaced with ARAM code by emu_kidid
+ * Changed for WiiStation: only the mapping is left. The pager (a window of virtual memory at
+ * 0x7F000000 that swapped to ARAM, which a Wii does not have) is gone: nothing used it.
  * 
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Library General Public
@@ -21,410 +22,99 @@
 **/
 
 #include <gccore.h>
-#include <stdlib.h>
-#include <malloc.h>
 #include <errno.h>
+#include <malloc.h>
 #include <ogc/machine/processor.h>
-#include <ogc/aram.h>
 #include "vm.h"
-#include "../ogc_compat.h"
-#if WS_LIBOGC3
-#include <tuxedo/ppc/exception.h>   /* PPCExcptCurPanicFn, PPCExcptPanicFn, PPC_EXCPT_DSI */
-#include <tuxedo/ppc/intrinsics.h>  /* PPCMfspr */
-#endif
 
-#include <stdio.h>
+#define PAGE_SIZE        4096
+#define HTAB_SIZE        65536   /* the smallest table the CPU takes (SDR1's mask 0), aligned to its size */
+#define HTAB_GROUPS      (HTAB_SIZE / sizeof(PTEG))
 
-typedef u8 vm_page[PAGE_SIZE];
-
-static p_map phys_map[2048+(PTE_SIZE/PAGE_SIZE)];
-static vm_map virt_map[65536];
-static u16 pmap_max, pmap_head;
-
-static PTE* HTABORG;
-static vm_page* VM_Base;
-static vm_page* MEM_Base = NULL;
-
-static mutex_t vm_mutex = LWP_MUTEX_NULL;
-static bool vm_initialized = 0;
-
-static __inline__ void tlbie(void* p)
+typedef union
 {
-	asm volatile("tlbie %0" :: "r"(p));
-}
-
-static u16 locate_oldest(void)
-{
-	u16 head = pmap_head;
-
-	for(;;++head)
+	u32 data[2];
+	struct
 	{
-		PTE *p;
+		u32 valid  :  1;
+		u32 VSID   : 24;
+		u32 hash   :  1;
+		u32 API    :  6;
 
-		if (head >= pmap_max)
-			head = 0;
+		u32 RPN    : 20;
+		u32 pad0   :  3;
+		u32 R      :  1;
+		u32 C      :  1;
+		u32 WIMG   :  4;
+		u32 pad1   :  1;
+		u32 PP     :  2;
+	};
+} PTE;
+typedef PTE PTEG[8];
 
-		if (!phys_map[head].valid || phys_map[head].locked)
-			continue;
+static PTEG *htab;
 
-		p = HTABORG+phys_map[head].pte_index;
-		tlbie(VM_Base+phys_map[head].page_index);
-
-		if (p->C)
-		{
-			p->C = 0;
-			phys_map[head].dirty = 1;
-			continue;
-		}
-
-		if (p->R)
-		{
-			p->R = 0;
-			continue;
-		}
-
-		p->data[0] = 0;
-
-		pmap_head = head+1;
-		return head;
-	}
-}
-
-static PTE* StorePTE(PTEG pteg, u32 virtual, u32 physical, u8 WIMG, u8 PP, int secondary, u32 vsid)
+/* The table is made at the first mapping and never freed: the segments mapped through it stay on
+ * until the console leaves the program. */
+static int htab_init(void)
 {
-	int i;
-	PTE p = {{0}};
-
-	p.valid = 1;
-	p.VSID = vsid;
-	p.hash = secondary ? 1:0;
-	p.API = virtual >> 22;
-	p.RPN = physical >> 12;
-	p.WIMG = WIMG;
-	p.PP = PP;
-
-	for (i=0; i < 8; i++)
-	{
-		if (pteg[i].valid)
-			continue;
-
-		asm volatile("tlbie %0" : : "r"(virtual));
-		pteg[i].data[1] = p.data[1];
-		pteg[i].data[0] = p.data[0];
-		return pteg+i;
-	}
-
-	return NULL;
+	if (htab)
+		return 0;
+	htab = memalign(HTAB_SIZE, HTAB_SIZE);
+	if (!htab)
+		return -ENOMEM;
+	DCZeroRange(htab, HTAB_SIZE);
+	asm volatile("sync; mtspr 25,%0; isync" :: "r"(MEM_VIRTUAL_TO_PHYSICAL(htab)));   /* SDR1 */
+	return 0;
 }
 
-static PTEG CalcPTEG(u32 virtual, int secondary, u32 vsid)
-{
-	uint32_t segment_index = (virtual >> 12) & 0xFFFF;
-	u32 ptr = MEM_VIRTUAL_TO_PHYSICAL(HTABORG);
-	u32 hash = segment_index ^ vsid;
-
-	if (secondary) hash = ~hash;
-
-	hash &= (HTABMASK << 10) | 0x3FF;
-	ptr |= hash << 6;
-
-	return (PTEG)MEM_PHYSICAL_TO_K0(ptr);
-}
-
-static PTE* insert_pte(u32 virtual, u32 physical, u8 WIMG, u8 PP)
+static int map_page(u32 virtual, u32 physical)
 {
 	u32 vsid = virtual >> 28;
-	PTE *pte;
-	int i;
+	u32 hash = ((virtual >> 12) & 0xFFFF) ^ vsid;
+	int secondary, i;
 
-	for (i=0; i < 2; i++)
+	for (secondary = 0; secondary < 2; secondary++, hash = ~hash)
 	{
-		PTEG pteg = CalcPTEG(virtual, i, vsid);
-		pte = StorePTE(pteg, virtual, physical, WIMG, PP, i, vsid);
-		if (pte)
-			return pte;
+		PTE *group = htab[hash % HTAB_GROUPS];
+		PTE p = {{0}};
+
+		p.valid = 1;
+		p.VSID = vsid;
+		p.hash = secondary;
+		p.API = virtual >> 22;
+		p.RPN = physical >> 12;
+		p.PP = 0b10;   /* read and write */
+
+		for (i = 0; i < 8; i++)
+		{
+			if (group[i].valid)
+				continue;
+			asm volatile("tlbie %0" :: "r"(virtual));
+			group[i].data[1] = p.data[1];
+			group[i].data[0] = p.data[0];
+			return 0;
+		}
 	}
 
-	return NULL;
+	return -ENOMEM;
 }
 
 int lightrec_mmap(void *mem, u32 virtual, size_t size)
 {
-	unsigned int i;
-	u32 phys;
-	PTE *pte;
+	u32 phys = MEM_VIRTUAL_TO_PHYSICAL(mem);
+	u32 i;
 
-	if (((u32)mem | virtual) & (PAGE_SIZE - 1)) {
-		/* Invalid alignment */
+	if (((u32)mem | virtual) & (PAGE_SIZE - 1))
 		return -EINVAL;
-	}
+	if (htab_init())
+		return -ENOMEM;
 
-	phys = MEM_VIRTUAL_TO_PHYSICAL(mem);
-
-	for (i = 0; i < size; i += PAGE_SIZE) {
-		pte = insert_pte(virtual + i, phys + i, 0, 0b10);
-		if (!pte)
+	for (i = 0; i < size; i += PAGE_SIZE)
+		if (map_page(virtual + i, phys + i))
 			return -ENOMEM;
-	}
 
 	asm volatile("mtsrin %0,%1" :: "r"(virtual >> 28), "r"(virtual));
 
 	return 0;
 }
-
-static void tlbia(void)
-{
-	int i;
-	for (i=0; i < 64; i++)
-		asm volatile("tlbie %0" :: "r" (i*PAGE_SIZE));
-}
-
-#if WS_LIBOGC3
-/* libogc v3 has no __exception_sethandler, EX_DSI or frame_context. The DSI is hooked through
- * the panic function instead (vm_panic_install, defined after vm_dsi_handler). */
-static void vm_panic_install(void);
-static void vm_panic_restore(void);
-#else
-/* This definition is wrong, pHndl does not take frame_context* as a parameter,
- * it has to adjust the stack pointer and finish filling frame_context itself
- */
-void __exception_sethandler(u32 nExcept, void (*pHndl)(frame_context*));
-extern void default_exceptionhandler();
-// use our own exception stub because libogc stupidly requires it
-extern void dsi_handler();
-/* What the DSI entry was before VM_Init hooked it: dsihandler.s passes a DSI the VM does not
- * handle on to it, and VM_Deinit puts it back. It was always libogc's default entry, which
- * skipped the HBC agent's crash entry (hbc_home_start runs first): a real DSI then showed
- * libogc's crash screen and went back to HBC with no crash report (2026-09-30). */
-typedef void (*exc_entry)(frame_context *);
-extern exc_entry _exceptionhandlertable[];
-exc_entry vm_dsi_next = (exc_entry)default_exceptionhandler;
-#endif
-
-void* VM_Init(u32 VMSize, u32 MEMSize)
-{
-	u32 i;
-	u16 index, v_index;
-
-	if (vm_initialized)
-		return VM_Base;
-
-	// parameter checking
-	if (VMSize>MAX_VM_SIZE || MEMSize<MIN_MEM_SIZE || MEMSize>MAX_MEM_SIZE)
-	{
-		errno = EINVAL;
-		return NULL;
-	}
-
-	VMSize = (VMSize+PAGE_SIZE-1)&PAGE_MASK;
-	MEMSize = (MEMSize+PAGE_SIZE-1)&PAGE_MASK;
-	VM_Base = (vm_page*)(0x7F000000);
-	pmap_max = MEMSize / PAGE_SIZE + 16;
-
-	if (VMSize <= MEMSize)
-	{
-		errno = EINVAL;
-		return NULL;
-	}
-
-	if (LWP_MutexInit(&vm_mutex, 0) != 0)
-	{
-		errno = ENOLCK;
-		return NULL;
-	}
-
-	MEMSize += PTE_SIZE;
-	MEM_Base = (vm_page*)memalign(PAGE_SIZE, MEMSize);
-
-	if (MEM_Base==NULL)
-	{
-		errno = ENOMEM;
-		return NULL;
-	}
-
-	tlbia();
-	DCZeroRange(MEM_Base, MEMSize);
-	HTABORG = (PTE*)(((u32)MEM_Base+0xFFFF)&~0xFFFF);
-
-	// initial commit: map pmap_max pages to fill PTEs with valid RPNs
-	for (index=0,v_index=0; index<pmap_max; ++index,++v_index)
-	{
-		if ((PTE*)(MEM_Base+index) == HTABORG)
-		{
-			for (i=0; i<(PTE_SIZE/PAGE_SIZE); ++i,++index)
-				phys_map[index].valid = 0;
-
-			--index;
-			--v_index;
-			continue;
-		}
-
-		phys_map[index].valid = 1;
-		phys_map[index].locked = 0;
-		phys_map[index].dirty = 0;
-		phys_map[index].page_index = v_index;
-		phys_map[index].pte_index = insert_pte((u32)(VM_Base+v_index),
-						       MEM_VIRTUAL_TO_PHYSICAL(MEM_Base+index),
-						       0, 0b10) - HTABORG;
-		virt_map[v_index].committed = 0;
-		virt_map[v_index].p_map_index = index;
-	}
-
-	// all indexes up to 65536
-	for (; v_index; ++v_index)
-	{
-		virt_map[v_index].committed = 0;
-		virt_map[v_index].p_map_index = pmap_max;
-	}
-
-	pmap_head = 0;
-
-	// set SDR1
-	mtspr(25, MEM_VIRTUAL_TO_PHYSICAL(HTABORG)|HTABMASK);
-	// enable SR
-	asm volatile("mtsrin %0,%1" :: "r"((u32)VM_Base >> 28), "r"(VM_Base));
-#if WS_LIBOGC3
-	// hook the DSI through the panic function; SYS_Init (crt0, before main) has already set it
-	vm_panic_install();
-#else
-	// hook DSI, keeping the entry that was there (the HBC agent's, when it runs)
-	if (_exceptionhandlertable[EX_DSI] != (exc_entry)dsi_handler)
-		vm_dsi_next = _exceptionhandlertable[EX_DSI];
-	__exception_sethandler(EX_DSI, dsi_handler);
-#endif
-
-	atexit(VM_Deinit);
-
-	vm_initialized = 1;
-
-	return VM_Base;
-}
-
-extern void quit_crumb(const char *fmt, ...);   /* libgui/Gui.cpp: the Quit log */
-
-void VM_Deinit(void)
-{
-	if (!vm_initialized)
-		return;
-	quit_crumb("VM_Deinit");
-
-	// disable SR
-	asm volatile("mtsrin %0,%1" :: "r"(0x80000000), "r"(VM_Base));
-#if WS_LIBOGC3
-	vm_panic_restore();
-#else
-	// restore the DSI entry VM_Init found
-	__exception_sethandler(EX_DSI, vm_dsi_next);
-#endif
-
-	free(MEM_Base);
-	MEM_Base = NULL;
-
-	if (vm_mutex != LWP_MUTEX_NULL)
-	{
-		LWP_MutexDestroy(vm_mutex);
-		vm_mutex = LWP_MUTEX_NULL;
-	}
-
-	vm_initialized = 0;
-	quit_crumb("VM_Deinit done");
-}
-
-#if WS_LIBOGC3
-/* spr.h (via processor.h) defines DSISR and DAR as SPR numbers, which would turn the
- * parameters below into "u32 18". Hide the macros for this definition only. */
-#pragma push_macro("DSISR")
-#pragma push_macro("DAR")
-#undef DSISR
-#undef DAR
-#endif
-int vm_dsi_handler(u32 DSISR, u32 DAR)
-{
-	u16 v_index;
-	u16 p_index;
-
-	if (DAR<(u32)VM_Base || DAR>=0x80000000)
-		return 0;
-	if ((DSISR&~0x02000000)!=0x40000000)
-		return 0;
-	if (!vm_initialized)
-		return 0;
-
-#if !WS_LIBOGC3
-	LWP_MutexLock(vm_mutex);
-#endif
-
-	DAR &= ~0xFFF;
-	v_index = (vm_page*)DAR - VM_Base;
-
-	p_index = locate_oldest();
-
-	// purge p_index if it's dirty
-	if (phys_map[p_index].dirty)
-	{
-		DCFlushRange(MEM_Base+p_index, PAGE_SIZE);
-		AR_StartDMA(AR_MRAMTOARAM,(u32)(MEM_Base+p_index),phys_map[p_index].page_index*PAGE_SIZE,PAGE_SIZE);
-		while (AR_GetDMAStatus());
-		virt_map[phys_map[p_index].page_index].committed = 1;
-		virt_map[phys_map[p_index].page_index].p_map_index = pmap_max;
-		phys_map[p_index].dirty = 0;
-	}
-
-	// fetch v_index if it has been previously committed
-	if (virt_map[v_index].committed)
-	{
-		DCInvalidateRange(MEM_Base+p_index, PAGE_SIZE);
-		AR_StartDMA(AR_ARAMTOMRAM,(u32)(MEM_Base+p_index),v_index*PAGE_SIZE,PAGE_SIZE);
-		while (AR_GetDMAStatus());
-	}
-	else
-		DCZeroRange(MEM_Base+p_index, PAGE_SIZE);
-
-	virt_map[v_index].p_map_index = p_index;
-	phys_map[p_index].page_index = v_index;
-	phys_map[p_index].pte_index = insert_pte((u32)(VM_Base+v_index),
-						 MEM_VIRTUAL_TO_PHYSICAL(MEM_Base+p_index),
-						 0, 0b10) - HTABORG;
-
-#if !WS_LIBOGC3
-	LWP_MutexUnlock(vm_mutex);
-#endif
-
-	return 1;
-}
-
-#if WS_LIBOGC3
-#pragma pop_macro("DSISR")
-#pragma pop_macro("DAR")
-
-/* libogc v3 (tuxedo) calls PPCExcptCurPanicFn(exid, ctx) for every exception, with EE off.
- * PPCExcptDefaultHandler (tuxedo/exception_asm.S) rfi's to ctx->pc when the panic function
- * returns, so a DSI that vm_dsi_handler pages in is retried as-is. Anything else, or a DSI
- * the VM does not own, goes to the panic function that was installed before us. */
-static PPCExcptPanicFn vm_panic_prev = NULL;
-
-static void vm_panic_hook(unsigned exid, PPCContext* ctx)
-{
-	if (exid == PPC_EXCPT_DSI && vm_dsi_handler(PPCMfspr(DSISR), PPCMfspr(DAR)))
-		return;
-	if (vm_panic_prev)
-		vm_panic_prev(exid, ctx);
-}
-
-static void vm_panic_install(void)
-{
-	if (PPCExcptCurPanicFn == vm_panic_hook)
-		return;
-	vm_panic_prev = PPCExcptCurPanicFn;
-	PPCExcptCurPanicFn = vm_panic_hook;
-}
-
-static void vm_panic_restore(void)
-{
-	/* if someone chained on top of the hook, leave it: it returns 0 once the VM is down */
-	if (PPCExcptCurPanicFn != vm_panic_hook)
-		return;
-	PPCExcptCurPanicFn = vm_panic_prev;
-	vm_panic_prev = NULL;
-}
-#endif

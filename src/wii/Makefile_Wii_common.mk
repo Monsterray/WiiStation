@@ -213,7 +213,7 @@ endif
 CPPFILES	:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.cpp)))
 sFILES		:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.s)))
 ifeq ($(LIBOGC),3)
-sFILES	:=	$(filter-out dsihandler.s hprof_entry.s,$(sFILES))   # libogc v3: vm.c hooks DSI through PPCExcptCurPanicFn
+sFILES	:=	$(filter-out hprof_entry.s,$(sFILES))   # libogc2's sampling entry (hprof.c)
 endif
 SFILES		:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.S)))
 BINFILES	:=	$(foreach dir,$(DATA),$(notdir $(wildcard $(dir)/*.*)))
@@ -340,9 +340,6 @@ wiisd_fix.o: $(DEVKITPRO)/libogc/lib/wii/libogc.a
 %.dat.o : %.dat
 	@echo $(notdir $<)
 	$(bin2o)
-
-dsihandler.o:		./vm/dsihandler.s
-		$(CC) -x assembler-with-cpp $(CFLAGS) -D_LANGUAGE_ASSEMBLY -c -o $@ $<
 
 hprof_entry.o:		hprof_entry.s
 		$(CC) -x assembler-with-cpp $(CFLAGS) -D_LANGUAGE_ASSEMBLY -c -o $@ $<

@@ -74,7 +74,7 @@ extern "C" void quit_crumb(const char *fmt, ...)
 	fclose(f);
 }
 
-static void quit_crumb_atexit(void) { quit_crumb("atexit: the first handler (then VM_Deinit, the agent's)"); }
+static void quit_crumb_atexit(void) { quit_crumb("atexit: the first handler (then the agent's)"); }
 
 extern "C" void quit_log_begin(const char *how)
 {

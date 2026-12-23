@@ -82,7 +82,6 @@ extern "C" {
 #include "fileBrowser/fileBrowser-SMB.h"
 #include "gc_input/controller.h"
 #include "buttonfiles.h"
-#include "vm/vm.h"
 #include "ws_crash.h"
 #include "../core/gpu.h"
 #include "mem2_manager.h"
@@ -1710,7 +1709,6 @@ int main(int argc, char *argv[])
 	}
 #endif
 
-	VM_Init(1024*1024, 256*1024); // whatever for now, we're not really using this for anything other than mmap on Wii.
 	#endif // HW_RVL
 
 #ifdef HW_RVL

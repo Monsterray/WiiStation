@@ -51,7 +51,6 @@
 #include "../i18n/gettext.h"
 #include "../../wii/wiiSXconfig.h"
 #include "../../core/psxcommon.h"
-#include "../../wii/vm/vm.h"
 
 #ifdef SHOW_DEBUG
 #include "../../wii/DEBUG.h"
@@ -623,11 +622,8 @@ void ApplyPluginSelection(char wantCore, char wantGpu)
 	else if (gpuPlugin == NEW_SOFT) gpuPtr = &newSoftGpu;
 	else                            gpuPtr = &glesGpu;
 
-	if (hasLoadedISO && needInit) {
-		if (dynacore == DYNACORE_DYNAREC)
-			VM_Init(1024*1024, 256*1024);
+	if (hasLoadedISO && needInit)
 		restartGame();
-	}
 }
 
 /* What one memory card is, in one button: 0 Off, 1 Shared, 2 Game. Two settings hold it
