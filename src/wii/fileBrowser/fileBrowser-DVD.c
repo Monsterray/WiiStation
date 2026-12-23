@@ -164,6 +164,7 @@ static u32 di_read(u32 cmd, u32 lba, u32 sectors)
 	di[DIMAR] = MEM_VIRTUAL_TO_PHYSICAL(bounce);
 	di[DILEN] = sectors << 11;
 	r = di_run(3, DI_TIMEOUT_MS);
+	DCInvalidateRange(bounce, sectors * 2048);   /* lines the CPU fetched ahead during the DMA */
 	if (r == 0)
 		return 0;
 	return r < 0 ? 0xFFFFFFFF : (di_error() & 0xFFFFFF) | 0x01000000;   /* never 0 */
