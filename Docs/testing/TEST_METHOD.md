@@ -39,6 +39,7 @@ ABC_BASE_REV=<base commit> ABC_NEW_REV=HEAD ABC_BASE_COV=1 ABC_NEW_COV=1 bash sc
 ```
 
 Rules that bite:
+- Never `git stash` to build BASE: all worktrees share one stash list, so a `pop` can take another agent's work (issue #53). Use the worktree at BASE as above; set your own work aside with a WIP commit.
 - Build gate DOLs with `wsx.sh build debug gate` (or `cov`): the build stamps the source tree id into the DOL. abcheck compares each stamp
   with the tree of `ABC_BASE_REV` / `ABC_NEW_REV` and will not say PROVEN for a stale or unstamped DOL (it names which side).
   Docs, and files in `scripts/`, `tests/` and the like that no Makefile or build script names (but not `build.sh`), are not in the id, so editing them does not stale a DOL.
