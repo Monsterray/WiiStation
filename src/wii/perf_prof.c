@@ -2979,8 +2979,13 @@ void perf_report(void)
 			g_perf.sd_wr_us, (unsigned long)g_perf.sd_wr_worst_us);
 		{   /* the share (fileBrowser/smb2dev.c): this game's part of the running totals */
 			static smb2dev_stats_t last;
+			static unsigned err_game, err_before;   /* last_error: only one of this game, not an earlier one's */
 			smb2dev_stats_t now;
 			smb2dev_stats(&now);
+			if (err_game != perf_games) {
+				err_game = perf_games;
+				err_before = last.errors;
+			}
 			fprintf(f, "smb: req=%u bytes=%llu us=%llu waits=%u req_us=%llu inflight_max=%u"
 				" pump_polls=%u pump_poll_us=%llu hits=%u reconnects=%u polls=%u poll_us=%llu"
 				" recvs=%u recv_us=%llu recv_bytes=%llu sends=%u send_us=%llu last_error=\"%s\"\n",
@@ -2990,7 +2995,8 @@ void perf_report(void)
 				now.cache_hits - last.cache_hits, now.reconnects - last.reconnects,
 				now.polls - last.polls, now.poll_us - last.poll_us, now.recvs - last.recvs,
 				now.recv_us - last.recv_us, now.recv_bytes - last.recv_bytes,
-				now.sends - last.sends, now.send_us - last.send_us, smb2dev_error());
+				now.sends - last.sends, now.send_us - last.send_us,
+				now.errors != err_before ? smb2dev_error() : "");
 			smb2dev_bench_report(f);
 			fprintf(f, "smbsend: n=%u avg_us=%u max_us=%u hist=%u/%u/%u/%u/%u/%u\n", now.sendw_n - last.sendw_n,
 				now.sendw_n - last.sendw_n ? (unsigned)((now.sendw_us - last.sendw_us) / (now.sendw_n - last.sendw_n)) : 0,

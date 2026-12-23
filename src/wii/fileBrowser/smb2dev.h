@@ -36,6 +36,7 @@ const char *smb2dev_error(void);
 
 typedef struct {
 	unsigned requests, cache_hits, reconnects, waits, inflight_max, pump_polls;
+	unsigned errors;   /* times smb2dev_error()'s text was set, also to the same text */
 	unsigned long long bytes, us, req_us, pump_poll_us;
 	/* the socket calls under them (deps/libsmb2/lib/compat.c) */
 	unsigned polls, recvs, sends;

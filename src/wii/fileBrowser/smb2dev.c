@@ -208,6 +208,7 @@ static volatile int broken;             /* set by the pump thread, polled by the
 static u32 use_clock, req_seq;
 static char cfg_ip[64], cfg_share[128], cfg_user[64], cfg_pass[64];
 static char last_error[128];
+static volatile u32 errors;             /* times last_error was set (smb2dev_stats) */
 static smb2dev_stats_t stats;
 static smb_block blocks[SMB_BLOCKS];
 static smb_file *open_files[SMB_OPEN_MAX];
@@ -264,6 +265,7 @@ static u32 key_of(const char *path, u64 size, u64 mtime)
 static void note_error(const char *what)
 {
 	snprintf(last_error, sizeof last_error, "%s: %s", what, ctx ? smb2_get_error(ctx) : "no context");
+	errors++;
 }
 
 /* The connection is gone or replaced: every request queued or in flight is lost. Their callbacks may
@@ -296,6 +298,7 @@ static int connect_ctx(void)
 	ctx = smb2_init_context();
 	if (!ctx) {
 		snprintf(last_error, sizeof last_error, "no memory for the SMB context");
+		errors++;
 		return -ENOMEM;
 	}
 	smb2_set_security_mode(ctx, SMB2_NEGOTIATE_SIGNING_ENABLED);
@@ -1686,6 +1689,7 @@ void smb2dev_stats(smb2dev_stats_t *out)
 			out->c_waste[blocks[i].cause] += blocks[i].len;
 	if (cache_lock != LWP_MUTEX_NULL)
 		LWP_MutexUnlock(cache_lock);
+	out->errors = errors;
 	out->polls = smb2_wii_count.polls;
 	out->recvs = smb2_wii_count.recvs;
 	out->sends = smb2_wii_count.sends;
