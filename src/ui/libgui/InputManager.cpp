@@ -674,7 +674,8 @@ bool Input::drcConnected()
 
 u32 Input::drcHeld()
 {
-	return WiiDRC_ButtonsHeld();
+	/* stale bits can stay behind when the GamePad is not connected (as its sticks, srcStick) */
+	return drcConnected() ? WiiDRC_ButtonsHeld() : 0;
 }
 
 void Input::drcStick(bool right, int *x, int *y)
