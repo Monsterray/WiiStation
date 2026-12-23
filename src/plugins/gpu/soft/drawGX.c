@@ -73,6 +73,15 @@ int		iResY_Max=RESY_MAX;
 // of the buffer on games like MediEvil PAL.
 // deps/opengx/gc_gl.c's MOVIE_BUF_SIZE must be kept in sync with this size.
 unsigned char	GXtexture[RESX_MAX*RESY_MAX*4] __attribute__((aligned(32)));
+
+/* The texels go through the write-gather pipe, past the cache: a cleared line still dirty in the
+   cache would be written back over them later, so flush it. */
+static void gxtexture_clear(void)
+{
+	memset(GXtexture, 0, sizeof(GXtexture));
+	DCFlushRange(GXtexture, sizeof(GXtexture));
+}
+
 extern u32* xfb[3];	/*** Framebuffers ***/
 char *	pCaptionText;
 
@@ -368,7 +377,7 @@ static void GX_Flip(const void *buffer, int pitch, u8 fmt,
 		oldwidth = width;
 		oldheight = height;
 		oldformat = fmt;
-		memset(GXtexture,0,sizeof(GXtexture));
+		gxtexture_clear();
 		GX_InitTexObj(&GXtexobj, GXtexture, width, height, fmt, GX_CLAMP, GX_CLAMP, GX_FALSE);
 		PERF_INC(gx_tex_resets);
 	}
@@ -668,7 +677,7 @@ void drawLine(float x1, float y1, float x2, float y2, char r, char g, char b)
 // =============================================================================================
 
 int gc_vout_open(void) {
-	memset(GXtexture,0,sizeof(GXtexture));
+	gxtexture_clear();
 	VIDEO_SetPreRetraceCallback(gc_vout_vsync);
 	return 0;
 }
@@ -685,7 +694,7 @@ static void gc_vout_close(void) {}
 static void gc_vout_flip(const void *vram, int stride, int bgr24,
 			      int x, int y, int w, int h, int dims_changed) {
 	if (vram == NULL) {
-		memset(GXtexture,0,sizeof(GXtexture));
+		gxtexture_clear();
 		if (menuActive) return;
 
 		// Write menu/debug text on screen
@@ -731,7 +740,7 @@ void DoBufferSwap(void)                                // SWAP BUFFERS
 
 	if(iOldDX!=iDX || iOldDY!=iDY)
 	{
-		memset(GXtexture, 0, sizeof(GXtexture));
+		gxtexture_clear();
 		iOldDX=iDX;iOldDY=iDY;
 		backFromMenu = 1;
 	}
