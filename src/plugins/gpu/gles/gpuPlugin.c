@@ -3076,6 +3076,7 @@ static void OverlayPluginViewport(void)
     glViewport(rRatioRect.left, iResY - (rRatioRect.top + rRatioRect.bottom),
                rRatioRect.right, rRatioRect.bottom);
     bSetClip = TRUE;
+    bDisplayNotSet = TRUE;   /* the next primitive looks at bSetClip only then */
 }
 
 static void OverlayRestoreEfb(void *buf)
