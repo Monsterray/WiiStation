@@ -254,13 +254,33 @@ def card_ls(wii, folder, timeout=60):
     """{name: size} of the files in a card folder; None when ls fails (the folder is missing).
     --json, never the text: HBC 1.10.6 put the file time before the name ("f SIZE DATE TIME NAME"),
     and a text parser then read "2026-09-28 00:12 settings.ini" as the name."""
+    return _ls(wii, folder, timeout)[0]
+
+
+def _ls(wii, folder, timeout=60):
+    """(card_ls's answer, why it is None)"""
     r = hbc(wii, "ls", "--json", folder, timeout=timeout)
     if r.rc:
-        return None
+        return None, r.text.strip()
     try:
-        return {e["name"]: e["size"] for e in json.loads(r.out) if e["type"] == "f"}
-    except (ValueError, KeyError, TypeError):
-        return None
+        return {e["name"]: e["size"] for e in json.loads(r.out) if e["type"] == "f"}, ""
+    except (ValueError, KeyError, TypeError) as e:
+        return None, f"not a listing: {e!r}"
+
+
+def card_ls_sure(wii, folder, tries=3, pause=3):
+    """card_ls for a listing a job cannot go on without. HBC now and then resets a connection (WinError 10054), also
+    between two calls that work (issue #71: a job's third listing failed after two good ones), so a failed try is
+    printed with its reason and made again once HBC answers. A missing folder is an answer: no second try."""
+    for i in range(1, tries + 1):
+        files, why = _ls(wii, folder)
+        if files is not None or "ENOENT" in why:
+            return files
+        print(f"hbc.py ls {folder}: try {i} of {tries} failed: {why}", flush=True)
+        if i < tries:
+            time.sleep(pause)
+            wait_in_hbc(wii, 20)
+    return None
 
 
 def wiiload(wii, dol, args):

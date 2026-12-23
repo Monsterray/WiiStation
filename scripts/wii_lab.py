@@ -41,7 +41,7 @@ import chainfile  # noqa: E402
 import result_files  # noqa: E402
 import tools  # noqa: E402
 import ws_paths  # noqa: E402
-from wii_targets import (bench_wii, existing_file, hbc, hbc_ready, card_ls, local_ip_towards,  # noqa: E402
+from wii_targets import (bench_wii, existing_file, hbc, hbc_ready, card_ls, card_ls_sure, local_ip_towards,  # noqa: E402
                         in_hbc, parser, wiiload, LRWII, _same)
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
@@ -127,7 +127,7 @@ CARD = {}   # the Wii, the card's names before the run, the files the run puts t
 
 
 def protect_card(wii, names):
-    sizes = card_ls(wii, "sd:/wiistation")
+    sizes = card_ls_sure(wii, "sd:/wiistation")
     if sizes is None:
         sys.exit("hbc.py ls sd:/wiistation failed: cannot tell what is the player's; not starting")
     folders = {}   # a nested put is checked in its own folder, not by its top-level name

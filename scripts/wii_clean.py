@@ -15,7 +15,7 @@ import fnmatch, os, pathlib, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from result_files import DATED_LOG, DEBUGLOGS, PLAY_KEPT, names, series  # noqa: E402
-from wii_targets import bench_wii, card_ls, hbc, parser, refuse_production  # noqa: E402
+from wii_targets import bench_wii, card_ls, card_ls_sure, hbc, parser, refuse_production  # noqa: E402
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 # what it deletes: the "clean" rows of scripts/result_files.py (logs, dumps, run inputs, stale files), and every
@@ -109,7 +109,7 @@ def doomed_debuglogs(files):
 def card_files(wii):
     """{path under sd:/wiistation: size} of the root and of debuglogs/ ("debuglogs/NAME"), and the doomed paths.
     None when the root cannot be listed; a missing debuglogs/ (not a play build) holds nothing."""
-    files = card_ls(wii, "sd:/wiistation")
+    files = card_ls_sure(wii, "sd:/wiistation")
     if files is None:
         return None, []
     dbg = card_ls(wii, f"sd:/wiistation/{DEBUGLOGS}") or {}

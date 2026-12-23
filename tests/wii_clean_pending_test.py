@@ -15,6 +15,7 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 import wii_clean  # noqa: E402
 import wii_lab  # noqa: E402
+import wii_targets  # noqa: E402
 from wii_targets import Result  # noqa: E402
 
 WII = "192.0.2.13"   # RFC 5737 documentation addresses: the fake card never needs a real Wii's
@@ -53,8 +54,9 @@ class CleanTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.pending = pathlib.Path(tmp.name) / "pending.json"
         for target, attr, value in ((wii_clean, "hbc", self.card.hbc), (wii_clean, "PENDING", self.pending),
-                                    (wii_clean, "card_ls", self.card.ls), (wii_clean, "refuse_production", lambda w, t: None),
-                                    (wii_lab, "hbc", self.card.hbc), (wii_lab, "card_ls", self.card.ls),
+                                    (wii_clean, "card_ls", self.card.ls), (wii_clean, "card_ls_sure", self.card.ls),
+                                    (wii_clean, "refuse_production", lambda w, t: None),
+                                    (wii_lab, "hbc", self.card.hbc), (wii_lab, "card_ls", self.card.ls), (wii_lab, "card_ls_sure", self.card.ls),
                                     (wii_lab, "hbc_ready", lambda w, s: self.card.online)):
             patcher = mock.patch.object(target, attr, value)
             patcher.start()
@@ -190,6 +192,37 @@ class CleanTest(unittest.TestCase):
         recorded = set(wii_clean._pending_load()[WII])
         self.assertTrue({"debuglogs/ptrace.log", "debuglogs/crumb.log", "debuglogs/tty.log"} <= recorded)
         self.assertFalse({"debuglogs/play.log", "debuglogs/hb.log", "debuglogs/dvd.log"} & recorded)
+
+
+
+class FirstListing(unittest.TestCase):
+    """card_ls_sure (issue #71): HBC resets a connection now and then; the queue's logs of 2026-12-19 have the words."""
+    RESET = Result(1, "", "hbc.py: [WinError 10054] An existing connection was forcibly closed by the remote host")
+    GOOD = Result(0, '[{"name": "settings.ini", "size": 9, "type": "f"}, {"name": "saves", "size": 0, "type": "d"}]')
+
+    def ls(self, *answers):
+        with mock.patch.object(wii_targets, "hbc", side_effect=answers) as calls, mock.patch.object(wii_targets.time, "sleep"), \
+                mock.patch.object(wii_targets, "wait_in_hbc") as ready, contextlib.redirect_stdout(io.StringIO()) as out:
+            return wii_targets.card_ls_sure(WII, "sd:/wiistation"), calls.call_count, ready.call_count, out.getvalue()
+
+    def test_a_reset_is_tried_again_and_logged(self):
+        files, calls, ready, out = self.ls(self.RESET, self.GOOD)
+        self.assertEqual((files, calls, ready), ({"settings.ini": 9}, 2, 1))
+        self.assertIn("try 1 of 3 failed: hbc.py: [WinError 10054]", out)
+
+    def test_three_failures_are_the_end(self):
+        self.assertEqual(self.ls(*[self.RESET] * 3)[:3], (None, 3, 2))
+
+    def test_a_missing_folder_is_an_answer(self):
+        self.assertEqual(self.ls(Result(1, "", "Wii returned ENOENT (No such file or directory)"))[:3], (None, 1, 0))
+
+    def test_no_listing_starts_and_deletes_nothing(self):
+        with mock.patch.object(wii_targets, "hbc", return_value=self.RESET), mock.patch.object(wii_targets.time, "sleep"), \
+                mock.patch.object(wii_targets, "wait_in_hbc"), mock.patch.object(wii_clean, "hbc") as rm, \
+                mock.patch.object(wii_clean, "refuse_production"), contextlib.redirect_stdout(io.StringIO()):
+            self.assertRaises(SystemExit, wii_clean.clean, WII)
+            self.assertRaises(SystemExit, wii_lab.protect_card, WII, ["autoboot.txt"])
+            rm.assert_not_called()
 
 
 if __name__ == "__main__":
