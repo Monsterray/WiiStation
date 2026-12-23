@@ -678,9 +678,8 @@ void MenuContext::draw()
 
 void MenuContext::Autoboot()
 {
-	/* The menu's first frame makes this object, and its constructor is what calls PAD_Init and WPAD_Init.
-	 * A game started from argv or autoboot.txt draws no menu frame first: SysReset then read the pads with
-	 * libogc's driver not set up and jumped to 0 (devwii, 2026-12-22, every build tried). */
+	/* The first use of this object sets up the Wii Remotes, the Wii U Pro Controller and the power button. The menu
+	 * does that in its first frame; a game started from here reads its controllers before any menu frame. */
 	menu::Input::getInstance();
 
 	if(AutobootBios)

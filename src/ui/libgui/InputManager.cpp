@@ -64,7 +64,7 @@ Input::Input()
 	initHid();
 #endif // HW_RVL
 
-	PAD_Init();
+	/* no PAD_Init: control_info_init (PlugPAD.c) set the GameCube pads up at start-up */
 #ifdef HW_RVL
 	CONF_Init();
 	WUPC_Init();

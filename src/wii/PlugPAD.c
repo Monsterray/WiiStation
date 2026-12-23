@@ -235,7 +235,11 @@ void set_port_type(int port, int type)
 }
 
 void control_info_init(void){
-	//Call once during emulator start to auto assign controllers
+	/* Call once during emulator start, before anything else reads a GameCube pad: sets up libogc's pad
+	 * driver and auto assigns the controllers. The assignment scans the pads, and a scan before PAD_Init
+	 * switches a pad on while the driver has no function to decode it: the next read of that pad jumped
+	 * to 0 (issue #72). */
+	PAD_Init();
 	init_controller_ts();
 	auto_assign_controllers();
 }
