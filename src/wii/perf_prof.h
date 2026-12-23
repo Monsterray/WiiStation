@@ -991,6 +991,7 @@ void perf_log_restart(void);   /* start it again, header first: after a lab run'
 /* Write one summary block to sd:/wiistation/perf.log (+ DEBUG overlay /
  * SysPrintf when available). */
 void perf_report(void);
+void perf_share_lists(void);      /* a game ended: its share requests and stalls, one line each */
 
 /* Call once per presented emulated frame with the flip cost in us.
  * Accumulates present time and auto-reports ~every 30 s. */
@@ -1118,6 +1119,7 @@ static inline void perf_log_restart(void) {}
 static inline void log_sync(void) {}
 static inline void log_files_dirty(void) {}
 static inline void perf_report(void) {}
+static inline void perf_share_lists(void) {}
 static inline void perf_present_tick(unsigned long long present_us) { (void)present_us; }
 static inline void perf_vblank_tick(void) {}
 static inline void perf_menu_tick(void) {}

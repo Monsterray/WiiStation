@@ -479,6 +479,10 @@ void perf_log_close(FILE *f)
 	fclose(f);
 	if (n > 0)
 		q_put(&text_q, scratch[i], n < (long)SCRATCH ? (unsigned)n : SCRATCH);
+	if (n >= (long)SCRATCH - 1) {   /* full: the lines after it are gone, and the log has to say so */
+		static const char cut[] = "\nlogw: CUT, an entry was longer than its buffer\n";
+		q_put(&text_q, cut, sizeof cut - 1);
+	}
 	scratch_f[i] = NULL;
 	scratch_busy[i] = 0;
 }

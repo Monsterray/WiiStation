@@ -2470,6 +2470,75 @@ static const char *perf_irq_name(unsigned i)
 	return (i < sizeof(names) / sizeof(names[0])) ? names[i] : "?";
 }
 
+static const char *const share_cause[4] = { "miss", "near", "far", "sub" };   /* why smb2dev.c fetched a block */
+static unsigned share_t0;   /* when the first traced request was sent: "+ms" counts from it */
+
+/* "#n": the request's number, which a stall names; lat: issue to reply; ev: the block it took
+ * (-, T read from, U never read from); re: it fetched again a block evicted that long before;
+ * ru/rt: blocks held, never read from / read from */
+static int share_trace_line(FILE *f, unsigned i)
+{
+	smb2dev_trace_t tr;
+
+	if (!smb2dev_trace(i, &tr))
+		return 0;
+	fprintf(f, "smbtr: #%u +%ums sec=%llu len=%u %s pend=%u lat=%ums ev=%c re=%ums ru=%u rt=%u\n", i,
+		tr.ms - share_t0, tr.off / 2352, tr.len, share_cause[tr.cause & 3], tr.pend,
+		tr.lat_ms ? tr.lat_ms - 1 : 0, "-TU"[tr.evict % 3], tr.refetch_ms ? tr.refetch_ms - 1 : 0,
+		tr.ready_untouched, tr.ready_touched);
+	return 1;
+}
+
+/* A stretch the drive's next sector was not there; it names the request it waited on (#n, its cause, how long
+ * that had been out) and the cache then */
+static int share_stall_line(FILE *f, unsigned i)
+{
+	smb2dev_stall_t st;
+
+	if (!smb2dev_stall(i, &st))
+		return 0;
+	fprintf(f, "smbstall: +%ums dur=%ums sec=%llu %s req=#%d %s age=%ums pend=%u ru=%u rt=%u ahead=%u+%u xa=%u\n",
+		st.ms - share_t0, st.dur_ms, st.off / 2352, st.blk ? "block" : "none",
+		st.req < 4096 ? (int)st.req : -1, share_cause[st.cause & 3], st.age_ms, st.pend,
+		st.ready_untouched, st.ready_touched, st.ahead_ready, st.ahead_pend, st.xa);
+	return 1;
+}
+
+/* A list's lines from *done on, in log entries of 200 lines (about 20 KB), each written before the next is made. */
+static void share_list(int (*line)(FILE *, unsigned), unsigned *done)
+{
+	int more = 1;
+
+	while (more) {
+		unsigned n;
+		FILE *f = perf_log_open();
+		if (!f)
+			return;
+		for (n = 0; n < 200 && (more = line(f, *done)); n++)
+			(*done)++;
+		perf_log_close(f);
+		log_sync();
+	}
+}
+
+/* The game's requests to the share and its stalls. Not in perf_report(): a report is one entry of the log writer, which
+ * 700 requests filled, so the lines after them were lost; and writing 100 KB to the card disturbs the game measured. */
+void perf_share_lists(void)
+{
+	static unsigned traced, stalled;
+	FILE *f;
+
+	share_list(share_trace_line, &traced);
+	share_list(share_stall_line, &stalled);
+	if ((smb2dev_trace_dropped() || smb2dev_stall_dropped()) && (f = perf_log_open())) {
+		if (smb2dev_trace_dropped())
+			fprintf(f, "smbtr: stopped, %u later requests are not listed\n", smb2dev_trace_dropped());
+		if (smb2dev_stall_dropped())
+			fprintf(f, "smbstall: stopped, %u later stalls are not listed\n", smb2dev_stall_dropped());
+		perf_log_close(f);
+	}
+}
+
 void perf_report(void)
 {
 	char line[160];
@@ -3016,38 +3085,15 @@ void perf_report(void)
 				now.big_reads - last.big_reads, now.big_waits - last.big_waits, now.big_us - last.big_us,
 				now.jumps - last.jumps, now.sm_req_bytes - last.sm_req_bytes);
 			{
-				static unsigned tr_done, st_done, tr_t0;
-				static const char *const nm[4] = { "miss", "near", "far", "sub" };
-				unsigned k, shown = 0;
-				smb2dev_trace_t tr;
-				smb2dev_stall_t st;
+				unsigned k;
+				smb2dev_trace_t first;
 
+				if (!share_t0 && smb2dev_trace(0, &first))
+					share_t0 = first.ms;
 				for (k = 0; k < 4; k++)
-					fprintf(f, "smbwhy: %s req=%u bytes=%llu waste=%llu us=%llu\n", nm[k],
+					fprintf(f, "smbwhy: %s req=%u bytes=%llu waste=%llu us=%llu\n", share_cause[k],
 						now.c_req[k] - last.c_req[k], now.c_bytes[k] - last.c_bytes[k],
 						now.c_waste[k] - last.c_waste[k], now.c_us[k] - last.c_us[k]);
-				/* "#n": the request's number, which a stall names; lat: issue to reply; ev: the block it took
-				 * (-, T read from, U never read from); re: it fetched again a block evicted that long before;
-				 * ru/rt: blocks held, never read from / read from */
-				for (; shown < 1500 && smb2dev_trace(tr_done, &tr); tr_done++, shown++) {
-					if (!tr_done)
-						tr_t0 = tr.ms;
-					fprintf(f, "smbtr: #%u +%ums sec=%llu len=%u %s pend=%u lat=%ums ev=%c re=%ums ru=%u rt=%u\n", tr_done,
-						tr.ms - tr_t0, tr.off / 2352, tr.len, nm[tr.cause & 3], tr.pend,
-						tr.lat_ms ? tr.lat_ms - 1 : 0, "-TU"[tr.evict % 3], tr.refetch_ms ? tr.refetch_ms - 1 : 0,
-						tr.ready_untouched, tr.ready_touched);
-				}
-				if (smb2dev_trace_dropped())
-					fprintf(f, "smbtr: stopped, %u later requests are not listed\n", smb2dev_trace_dropped());
-				/* "smbstall": a stretch the drive's next sector was not there; it names the request it waited
-				 * on (#n, its cause, how long that had been out) and the cache then */
-				for (shown = 0; shown < 600 && smb2dev_stall(st_done, &st); st_done++, shown++)
-					fprintf(f, "smbstall: +%ums dur=%ums sec=%llu %s req=#%d %s age=%ums pend=%u ru=%u rt=%u ahead=%u+%u xa=%u\n",
-						st.ms - tr_t0, st.dur_ms, st.off / 2352, st.blk ? "block" : "none",
-						st.req < 4096 ? (int)st.req : -1, nm[st.cause & 3], st.age_ms, st.pend,
-						st.ready_untouched, st.ready_touched, st.ahead_ready, st.ahead_pend, st.xa);
-				if (smb2dev_stall_dropped())
-					fprintf(f, "smbstall: stopped, %u later stalls are not listed\n", smb2dev_stall_dropped());
 				{
 					unsigned calls[1], wo[4], co[4], mx[2];
 					smb2dev_cread_time(calls, wo, co, mx);
@@ -3058,18 +3104,18 @@ void perf_report(void)
 					static unsigned le_done;
 					smb2dev_lockev_t le;
 					for (; smb2dev_lockev(le_done, &le); le_done++)
-						fprintf(f, "lockev: %c end=+%ums wait=%ums hold=%ums\n", le.kind, le.end_ms - tr_t0, le.wait_ms, le.hold_ms);
+						fprintf(f, "lockev: %c end=+%ums wait=%ums hold=%ums\n", le.kind, le.end_ms - share_t0, le.wait_ms, le.hold_ms);
 				}
 				{	/* gapev: the emulation thread did not feed the audio output for 30 ms and more */
 					static unsigned gp_done;
 					for (; gp_done < gapev_n; gp_done++)
-						fprintf(f, "gapev: end=+%ums dur=%ums\n", gapev[gp_done].end_ms - tr_t0, gapev[gp_done].ms);
+						fprintf(f, "gapev: end=+%ums dur=%ums\n", gapev[gp_done].end_ms - share_t0, gapev[gp_done].ms);
 				}
 				{	/* silev: each audible silence (g guest XA ring, h host output), its end and length, on the smbstall clock */
 					static unsigned sv_done;
 					for (; sv_done < silev_n; sv_done++)
 						fprintf(f, "silev: %c end=+%ums dur=%ums\n", silev[sv_done].host ? 'h' : 'g',
-							silev[sv_done].end_ms - tr_t0, silev[sv_done].ms);
+							silev[sv_done].end_ms - share_t0, silev[sv_done].ms);
 				}
 			}
 			last = now;

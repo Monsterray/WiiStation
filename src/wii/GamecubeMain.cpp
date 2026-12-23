@@ -1459,6 +1459,7 @@ static void gameEndReport(int n)
 	perf_stack_log("game end");
 	perf_vtl_flush(n);   /* the per-vblank timeline: vtl_NN.bin */
 	perf_report();
+	perf_share_lists();
 	log_sync();          /* the log writer's queue (play_log.c): the game's logs are on the card now */
 }
 
