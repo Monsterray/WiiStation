@@ -57,7 +57,7 @@ paths = ["src/wii/fileBrowser/{smb2dev,fileBrowser-SMB}.[ch]", "src/wii/fileBrow
 
 [area.cd]
 paths = ["src/core/{cdriso,cdrom,decode_xa,ppf}.[ch]", "src/core/xaDecode.S", "src/features/disc/**", "deps/libchdr/**",
-         "src/wii/fileBrowser/{autoboot_match,m3u,next_disc,disc_serial,iso9660,fileBrowser,fileBrowser-libfat,fileBrowser-DVD}.[ch]",
+         "src/wii/fileBrowser/{autoboot_match,m3u,next_disc,disc_serial,iso9660,fileBrowser,fileBrowser-libfat,fileBrowser-DVD,card_watch}.[ch]",
          "src/wii/{game_load,disc_change}.{cpp,h}", "src/wii/utils/**"]
 
 [area.gx]
