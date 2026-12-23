@@ -43,8 +43,17 @@ class GpUtilDetail(unittest.TestCase):
         self.assertEqual(ct.fmt("gputil", None).strip(), "n/a")
 
 
-# from hw_card_boot_devwii_1219_p1 (game 2, a PAL disc, FrameRate=3)
+# from hw_card_boot_devwii_1219_p1 (game 2, a PAL disc, FrameRate=3) and a run with a GameCube pad and a Wii Remote
 PAL = "wall: wall_us=6401316 vblanks=1500 pal=1"
+PORTS = "ports: 0:1/0 1:2/0 2:1/0 3:1/1 4:1/2 5:1/3 6:1/0 7:1/1 8:1/2 9:1/3 | avail G=1000 C=0000 N=0000 W=%s P=0000 D=0000 H=0000"
+CARRY = "carry: fc=0 rc0=0/0/0/0 rc1=0/0/0/0 rc2=0/0/0/0 spu=0/0/0000/000000/00000000 sio=0005/0000/0/0 pad1=%s gc=1 av=1 | rcntfire=%d,29,44747,63640"
+
+
+def game(n, wall=PAL, w="1000", pad1="1/G", fire=44747):
+    return "\n".join(("--- perf frames=1800 ---", wall, PORTS % w, CARRY % (pad1, fire),
+                      "=== chain %d/2 end vblanks=1500 rom=A.cue ===" % n, ""))
+
+
 class Speed(unittest.TestCase):
     def test_each_game_at_its_own_video_rate(self):
         pal = ct.parse_block([PAL])
@@ -54,6 +63,25 @@ class Speed(unittest.TestCase):
         self.assertAlmostEqual(ct.speed(dict(wall_us=10_000_000, vblanks=1798, pal=0)), 3.0, 2)
         self.assertAlmostEqual(ct.speed(dict(wall_us=10_000_000, vblanks=1798)), 3.0, 2)   # a log from before pal=
         self.assertEqual(ct.speed({}), 0.0)
+
+
+class Pads(unittest.TestCase):
+    def differ(self, a, b):
+        with tempfile.TemporaryDirectory() as d:
+            logs = [Path(d, n) for n in "ab"]
+            for p, text in zip(logs, (a, b)):
+                p.write_text(text, encoding="utf-8")
+            return ct.pads_differ(*logs)
+
+    def test_same_pads(self):   # the rest of the carry: line is timing, not pads
+        self.assertEqual(self.differ(game(1) + game(2), game(1, fire=1) + game(2, fire=2)), [])
+
+    def test_a_remote_in_one_run(self):
+        self.assertEqual(self.differ(game(1) + game(2), game(1) + game(2, w="0000")), [2])
+        self.assertEqual(self.differ(game(1) + game(2), game(1, pad1="0/-") + game(2)), [1])
+
+    def test_a_game_only_one_run_reached(self):
+        self.assertEqual(self.differ(game(1) + game(2), game(1)), [])
 
 
 if __name__ == "__main__":

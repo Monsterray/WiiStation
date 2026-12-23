@@ -118,6 +118,11 @@ class Honest(unittest.TestCase):
         self.assertEqual({s: rv.EXIT[s] for s in ("OK", "RAN", "CHECK", "DIFFERS", "NO-RESULTS", "WII-LOST")},
                          {"OK": 0, "RAN": 0, "CHECK": 1, "DIFFERS": 1, "NO-RESULTS": 2, "WII-LOST": 3})
 
+    def test_base_with_other_pads_says_so(self):   # issue #77
+        ports = "ports: 0:%s 1:0/1 | avail G=0000 C=0000 N=0000 W=%s P=0000 D=0000 H=0000\n"
+        none, remote = (run(log=perf(extra=ports % x)) for x in (("0/0", "0000"), ("2/0", "1000")))
+        self.assertIn("pads differ: game 1", verdict(remote, "--base", none)[1])
+        self.assertNotIn("pads differ", verdict(none, "--base", run(log=perf(extra=ports % ("0/0", "0000"))))[1])
 
 if __name__ == "__main__":
     unittest.main()

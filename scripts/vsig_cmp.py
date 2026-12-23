@@ -21,11 +21,13 @@ Records are compared on the vblanks both files have, and a difference after a ga
 "between vblank A and B" (the same at A, different at B). The layout is in abcmp.py.
 """
 import os
+import re
 import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cliutil import need, req_file  # noqa: E402
+import chain_table  # noqa: E402
 import abcmp  # noqa: E402   the binary layout (VSG_FORMATS, FRM_FIELDS, load_frm) lives there, in one place
 
 
@@ -57,9 +59,18 @@ def frames(pa, pb):
                 print("  %s " % tag + " ".join("%s=%08x" % (n, v) for n, v in zip(abcmp.FRM_FIELDS, f[i])))
 
 
+def pads(pa, pb):
+    """"pads differ: game N" when the game of these two files had other controllers (perf.log beside them)"""
+    logs = [chain_table.results_log(os.path.dirname(p) or ".") for p in (pa, pb)]
+    n = re.search(r"vsig_(\d+)\.bin$", pb)
+    if n and all(map(os.path.isfile, logs)) and int(n.group(1)) in chain_table.pads_differ(*logs):
+        print(f"pads differ: game {int(n.group(1))} (a controller came or went in one run: a difference below may be only that)")
+
+
 def main():
     need(sys.argv, 3, "vsig_cmp.py A/vsig_NN.bin B/vsig_NN.bin")
     (fna, ra), (fnb, rb) = load(req_file(sys.argv[1], 'vsig file')), load(req_file(sys.argv[2], 'vsig file'))
+    pads(sys.argv[1], sys.argv[2])
     names = [f for f in abcmp.FIELDS3 if f in fna and f in fnb]   # the fields both formats have, by name (never vbl: the key)
     k = len(names)
     # keyed by vblank: a light build (VSG7) records every 60th only; compare the vblanks both have

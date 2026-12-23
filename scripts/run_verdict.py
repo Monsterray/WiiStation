@@ -50,7 +50,7 @@ from pathlib import Path
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import chainfile  # noqa: E402
-from chain_table import END, games, parse_block, results_log, row, speed  # noqa: E402
+from chain_table import END, games, pads_differ, parse_block, results_log, row, speed  # noqa: E402
 from audio_silence import judge, silences  # noqa: E402
 from run_triage import read_rc, triggers  # noqa: E402
 
@@ -418,6 +418,9 @@ def main():
             cmp_lines.append(f'base {b}: no such run')
         else:
             brows = game_rows(b) or []
+            if rows and brows:
+                cmp_lines += ['pads differ: game %d (a controller came or went in one run: no A/B)' % n
+                              for n in pads_differ(results_log(d), results_log(b))[:1]]
             deltas = []
             for i, (n, _, s) in enumerate(rows or []):   # by position: an A/B chain repeats a name
                 if not fast and not is_fast(b) and i < len(brows) and brows[i][0] == n and s is not None and brows[i][2]:

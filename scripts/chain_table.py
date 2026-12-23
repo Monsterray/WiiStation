@@ -102,6 +102,23 @@ def speed(wall):
     return wall.get('vblanks', 0) / vbl_hz(wall) / (us / 1e6) if us else 0.0
 
 
+def pads(text):
+    """{game number: its pads} of a perf.log's text: every different "ports: ... | avail ..." line (which controller
+    each seat has, which ones answer) and "pad1=" (port 1's pad at the start, on the carry: line), in order."""
+    out = {}
+    for m, part in sections(text):
+        lines = [x.group(1) or x.group(0) for x in re.finditer(r'^ports: .*$|^carry: .*?\b(pad1=\S+)', part, re.M)]
+        out[int(m['n'])] = list(dict.fromkeys(lines))
+    return out
+
+
+def pads_differ(log_a, log_b):
+    """The numbers of the games, in both results logs, whose pads were not the same: a controller that connected during
+    one run changes what the guest does, so the two are no A/B of the build or the setting (issue #77)."""
+    a, b = (pads(open(p, encoding='utf-8', errors='replace').read()) for p in (log_a, log_b))
+    return [n for n in sorted(a) if n in b and a[n] != b[n]]
+
+
 def end_sets(m):
     """{KEY: VALUE} of an END match's set= field ({} without one)."""
     return dict(kv.split('=', 1) for kv in (m['set'] or '').split(',') if '=' in kv)
