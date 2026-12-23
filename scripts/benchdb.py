@@ -16,7 +16,8 @@ so "where does this version stand" and "what changed" are one query, not a hunt 
 
 Tables: runs (one per run directory: platform, version, commit, preset, probe gates, DOL hash)
 and results (one per chained game: chain_table.py's columns, MEM1/malloc, a fatal: line, and
-the game's whole last perf block as JSON for questions nobody has asked yet). Only runs with the
+the game's whole last perf block as JSON for questions nobody has asked yet; a game that a fatal: line
+stopped before its end line has a row too, named by its disc id, with no speed or shares). Only runs with the
 same preset compare: every preset but speed carries the vsig RAM hash (Docs/testing/PROBE_COST.md).
 probe_cost: one row per measurement and preset (scripts/probe_cost.py): flat-out Wii seconds of
 play_cost.txt against release, the load at normal speed, the runs it came from.
@@ -161,6 +162,41 @@ def probe_line(text):
     return m.group(1), {k: int(v) for k, v in re.findall(r'(\w+)=(\d+)', m.group(2))}
 
 
+def fatals(text):
+    """{game number: its first "fatal:" line} of a perf.log's text. The emulator writes the line as the run stops
+    (perf_prof.c perf_fatal_log), so it belongs to the game whose end line follows, or, with no end line after it,
+    to the game after the last one that ended."""
+    out, reason, n = {}, None, 0
+    for ln in text.splitlines():
+        end = chain_table.END.match(ln)
+        if end:
+            n = int(end['n'])
+            if reason:
+                out[n] = reason
+            reason = None
+        elif ln.startswith('fatal: ') and not reason:
+            reason = ln[len('fatal: '):]
+    if reason:
+        out[n + 1] = reason
+    return out
+
+
+def stopped_game(text, reason):
+    """The results fields of the game a fatal line stopped, which has no end line to name it: its disc id, the vblank it
+    reached and its last perf block. No speed or shares: it did not run to its end."""
+    tail = text.rsplit(chain_table.END_PREFIX, 1)[-1]
+    disc = re.search(r'^fixes: .*\bcdrom=(\w+)', tail, re.M)
+    vblank = re.search(r'\bvblank=(\d+)', reason)
+    block = chain_table.parse_block(tail.rsplit('--- perf', 1)[-1].splitlines())
+    return dict(game=disc.group(1) if disc else None, vblanks=int(vblank.group(1)) if vblank else None,
+                mem1_min_kb=block.get('mem2map', {}).get('mem1_min_kb'), fatal=reason, block=json.dumps(block))
+
+
+def insert(db, table, row):
+    """Insert {column: value}; the columns row does not name stay NULL."""
+    db.execute('INSERT INTO %s (%s) VALUES (%s)' % (table, ', '.join(row), ', '.join('?' * len(row))), list(row.values()))
+
+
 def ingest(db, run, note=None, quiet=False):
     log = log_path(run)
     if not os.path.isfile(log):
@@ -206,17 +242,19 @@ def ingest(db, run, note=None, quiet=False):
                 info.get('chain') or info.get('autoboot'), info.get('settings'), info.get('env'), note))
     closes = [dict(kv.split('=') for kv in c.split())
               for c in re.findall(r'^gameclose: (.*)$', text, re.M)]
+    stopped = fatals(text)
     for i, (n, rom, vbl, b) in enumerate(gs):
         base, _, sets = rom.partition(' {')
         name = re.sub(r'\s*[\[(].*$', '', os.path.splitext(base)[0])
         r = chain_table.row(b, vbl) or {}
         c = closes[i] if i < len(closes) else {}
-        db.execute('INSERT INTO results VALUES (%s)' % ','.join('?' * (13 + len(COLS))),
-                   [rid, n, name, sets.rstrip('}') or None, base, vbl, r.get('wall_s')]
-                   + [r.get(col) for col in COLS]
-                   + [b.get('mem2map', {}).get('mem1_min_kb'),
-                      c.get('malloc_used_kb'), c.get('mem1_free_kb'), c.get('lr_dyn_kb'),
-                      fatal_of(b), json.dumps(b, default=list)])
+        insert(db, 'results', dict(
+            run_id=rid, n=n, game=name, sets=sets.rstrip('}') or None, rom=base, vblanks=vbl, wall_s=r.get('wall_s'),
+            **{col: r.get(col) for col in COLS}, mem1_min_kb=b.get('mem2map', {}).get('mem1_min_kb'),
+            malloc_close_kb=c.get('malloc_used_kb'), mem1_close_kb=c.get('mem1_free_kb'), lr_dyn_close_kb=c.get('lr_dyn_kb'),
+            fatal=stopped.pop(n, None), block=json.dumps(b)))
+    for n, reason in stopped.items():   # the game that never reached its end line
+        insert(db, 'results', dict(run_id=rid, n=n, **stopped_game(text, reason)))
     db.commit()
     if not quiet:
         print('%s: %d games, %s %s %s' % (rid, len(gs), platform, version or '?', preset_of(gates) if gates else ''))
@@ -234,11 +272,6 @@ def record_probe_cost(db, measure, wii, rows):
                     r['load_spread'], r['load_vs_speed'], json.dumps(r['gates']), json.dumps(r['runs']),
                     json.dumps(dict(flat=r['flat_game'], load=r['load_game']))))
     db.commit()
-
-
-def fatal_of(b):
-    f = b.get('fatal')
-    return json.dumps(f) if f else None
 
 
 def table(rows, cols):
