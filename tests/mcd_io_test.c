@@ -83,13 +83,15 @@ int main(void)
 			expectStr(what, trace, want);
 		}
 
-		/* save: ok when every written card was saved; only then do the flags clear */
+		/* save: ok when every written card was saved; a card's flag clears when that card was */
 		static const struct { char w1, w2; int r1, r2, ok; } saves[] = {
 			{ 1, 0, 1, 0, 1 },   /* slot 1 written and saved; slot 2 not written */
-			{ 0, 1, 0, 1, 1 },
 			{ 1, 1, 1, 1, 1 },
 			{ 1, 1, 1, 0, 0 },   /* one of two failed */
 			{ 1, 0, 0, 0, 0 },
+			{ 1, 0, 0, 1, 0 },   /* the written card failed: the other one's save does not make up for it */
+			{ 0, 1, 1, 0, 0 },
+			{ 0, 1, 0, 1, 1 },   /* only a card nobody wrote to failed */
 			{ 0, 0, 0, 0, 1 },   /* nothing written (the callers do not save then) */
 		};
 		for (unsigned s = 0; s < sizeof saves / sizeof saves[0]; s++) {
@@ -98,8 +100,8 @@ int main(void)
 			trace[0] = '\0';
 			snprintf(what, sizeof what, "%s save, written %d+%d, saved %d+%d", d, saves[s].w1, saves[s].w2, saves[s].r1, saves[s].r2);
 			expectInt(what, mcd_save_all(), saves[s].ok);
-			expectInt(what, mcd1Written, saves[s].ok ? 0 : saves[s].w1);
-			expectInt(what, mcd2Written, saves[s].ok ? 0 : saves[s].w2);
+			expectInt(what, mcd1Written, saves[s].w1 && !saves[s].r1);
+			expectInt(what, mcd2Written, saves[s].w2 && !saves[s].r2);
 			snprintf(want, sizeof want, "%s_init(%s) save1(%s) save2(%s) %s_deinit(%s)", fs, d, d, d, fs, d);
 			expectStr(what, trace, want);
 		}

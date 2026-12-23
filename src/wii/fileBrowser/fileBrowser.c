@@ -94,17 +94,16 @@ int mcd_load_all(void)
 
 int mcd_save_all(void)
 {
-	int amountSaves = mcd1Written + mcd2Written;
-	int result = 0;
+	int saved1, saved2;
 	setSaveDevice();
 	saveFile_init(saveFile_dir);
-	result += SaveMcd(1, saveFile_dir);
-	result += SaveMcd(2, saveFile_dir);
+	saved1 = SaveMcd(1, saveFile_dir);
+	saved2 = SaveMcd(2, saveFile_dir);
 	saveFile_deinit(saveFile_dir);
-	if (result < amountSaves)
-		return 0;
-	mcd1Written = mcd2Written = 0;   /* nothing new written since the save */
-	return 1;
+	/* Each card on its own: card 2 saved does not make up for card 1's save that failed */
+	if (saved1) mcd1Written = 0;
+	if (saved2) mcd2Written = 0;
+	return !mcd1Written && !mcd2Written;
 }
 
 /* One row per save device. MCD_ROW joins each message from a prefix and the device name at
