@@ -55,6 +55,8 @@ void log_stats(FILE *f);          /* perf.log "logw:" */
 #if !PERF_PLAY
 void log_files_dirty(void);       /* perf_report: the writer calls perf_files_flush() */
 void perf_files_flush(void);      /* atrace.log, padtrace.csv, vramio.log, tty.log, rewritten whole */
+#else
+static inline void log_files_dirty(void) {}   /* the play build has none of those files */
 #endif
 #endif
 #if PERF_PLAY
@@ -1110,6 +1112,7 @@ static inline void perf_reset(void) {}
 static inline void perf_log_begin(void) {}
 static inline void perf_log_restart(void) {}
 static inline void log_sync(void) {}
+static inline void log_files_dirty(void) {}
 static inline void perf_report(void) {}
 static inline void perf_present_tick(unsigned long long present_us) { (void)present_us; }
 static inline void perf_vblank_tick(void) {}

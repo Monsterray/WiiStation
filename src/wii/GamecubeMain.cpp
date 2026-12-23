@@ -1509,6 +1509,9 @@ static bool chainNext(void)
 	 * and then g_perf still holds the previous game, so no report. */
 	if (frame_counter) {
 		gameEndReport(chainI + 1);
+	} else {
+		log_files_dirty();   /* tty.log says why it never ran; no later report writes it when it is the last game */
+		log_sync();
 	}
 	discChange_logSummary();   /* its own line of this game's section, before the end marker */
 	f = perf_log_open();
