@@ -1576,7 +1576,7 @@ void fileBrowserFrame_FillPage()
 
 extern BOOL hasLoadedISO;
 extern char CdromLabel[33];
-extern const char *cardLoadText;	/* GamecubeMain.cpp */
+extern const char *cardLoadText, *cardLoadError;	/* GamecubeMain.cpp */
 void Func_SetPlayGame();
 void Func_PlayGame();
 extern "C" {
@@ -1663,7 +1663,7 @@ void fileBrowserFrame_LoadFile(int i)
 			GXTexObj discPicture;
 			fbCoverForget();			/* the explorer's cover shares cover_art's one texture */
 			const bool hasPicture = isoDiscPictureLoad(&discPicture);
-			menu::MessageBox::getInstance().setGameLoaded(RomInfo, hasPicture ? &discPicture : NULL);
+			menu::MessageBox::getInstance().setGameLoaded(RomInfo, hasPicture ? &discPicture : NULL, cardLoadError);
 			if (hasPicture)
 				cover_art_free();
 		}

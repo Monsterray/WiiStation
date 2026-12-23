@@ -32,7 +32,8 @@ class MessageBox : public Frame
 {
 public:
 	void setMessage(const char* text);
-	void setGameLoaded(const char* text, GXTexObj* disc);	/* the Game Loaded box: rows, notes, disc picture or NULL */
+	/* the Game Loaded box: rows, notes, disc picture or NULL, and an error note or NULL */
+	void setGameLoaded(const char* text, GXTexObj* disc, const char* error = NULL);
 	int askMessage(const char* text);
 	void fadeMessage(const char* text);
 	void setReturnValue(int returnValue);

@@ -178,6 +178,7 @@ char nativeSaveDevice;
 char saveStateDevice;
 char autoSave;
 const char *cardLoadText;    /* newCD: the Game Loaded box's line about the memory cards, or NULL */
+const char *cardLoadError;   /* newCD: the same, when a card could not be read (the box shows it as an error) */
 static int cardsUnread;      /* newCD: the cards (mcd_unreadable) the game's notice has to name yet */
 char screenMode = 0;
 char videoMode = 0;
@@ -2182,12 +2183,14 @@ int loadISO(fileBrowser_file* picked)
 
 	/* both cards from nativeSaveDevice (fileBrowser.c). The Game Loaded box says what was found; a card that
 	 * could not be read gets a notice in the game too, as an autoboot shows no box. */
-	cardLoadText = NULL;
+	cardLoadText = cardLoadError = NULL;
 	cardsUnread = 0;
 	if (autoSave == AUTOSAVE_ENABLE) {
 		int msg = mcd_load_all();
-		if (msg != MCD_MSG_NOT_FOUND)
-			cardLoadText = mcd_message(msg == MCD_MSG_LOADED ? MCD_MSG_FOUND : msg, nativeSaveDevice);
+		if (msg == MCD_MSG_LOADED)
+			cardLoadText = mcd_message(MCD_MSG_FOUND, nativeSaveDevice);
+		else if (msg != MCD_MSG_NOT_FOUND)   /* a card could not be read */
+			cardLoadError = mcd_message(msg, nativeSaveDevice);
 		cardsUnread = mcd_unreadable;
 	}
 

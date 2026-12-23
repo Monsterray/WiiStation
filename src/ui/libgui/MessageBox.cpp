@@ -117,7 +117,7 @@ static void wrapMessage()
 static GXTexObj *infoDisc = NULL;
 static bool infoMode = false;
 static int infoCount, infoValueX;
-struct InfoLine { char text[128]; char key[24]; unsigned char kind; };
+struct InfoLine { char text[128]; char key[24]; unsigned char kind; bool error; };	/* error: a note in the error color */
 static InfoLine infoLines[INFO_MAX_LINES];
 enum { INFO_ROW_FIRST, INFO_ROW_MORE, INFO_NOTE_FIRST, INFO_NOTE, INFO_NOTE_MORE };	/* NOTE_MORE: a wrapped note's next line */
 
@@ -127,6 +127,7 @@ static void infoAdd(unsigned char kind, const char *key, const char *text)
 		return;
 	snprintf(infoLines[infoCount].text, sizeof infoLines[0].text, "%s", text);
 	snprintf(infoLines[infoCount].key, sizeof infoLines[0].key, "%s", key);
+	infoLines[infoCount].error = false;
 	infoLines[infoCount++].kind = kind;
 }
 
@@ -149,7 +150,7 @@ static void infoAddWrapped(unsigned char first, unsigned char more, const char *
 	}
 }
 
-static void infoBuild(const char *text, bool pic)
+static void infoBuild(const char *text, bool pic, const char *error)
 {
 	const int right = pic ? INFO_PIC_X - 14 : 600 - 30;
 	char keys[INFO_MAX_LINES][24], vals[INFO_MAX_LINES][128];
@@ -196,6 +197,15 @@ static void infoBuild(const char *text, bool pic)
 		}
 		if (!e) break;
 		p = e + 1;
+	}
+	if (error)
+	{
+		char wrapped[256];
+		const int from = infoCount;
+		wrapInto(error, wrapped, sizeof wrapped, right - INFO_X, INFO_SCALE);
+		infoAddWrapped(first ? INFO_NOTE_FIRST : INFO_NOTE, INFO_NOTE_MORE, "", wrapped);
+		for (int i = from; i < infoCount; i++)
+			infoLines[i].error = true;
 	}
 }
 
@@ -280,10 +290,11 @@ void MessageBox::setMessage(const char* string)
 }
 
 /* The box after a game loads. text: "Key<TAB>value" lines are rows, any other line a note (a warning, the save that
- * was loaded); disc: the disc picture's texture, or NULL for none (the text then has the full width). */
-void MessageBox::setGameLoaded(const char* text, GXTexObj* disc)
+ * was loaded); disc: the disc picture's texture, or NULL for none (the text then has the full width);
+ * error: a last note in the error color, or NULL. */
+void MessageBox::setGameLoaded(const char* text, GXTexObj* disc, const char* error)
 {
-	infoBuild(text, disc != NULL);
+	infoBuild(text, disc != NULL, error);
 	infoDisc = disc;
 	infoMode = true;
 	showMessage(text);
@@ -504,7 +515,7 @@ void MessageBox::drawMessageBox(Graphics& gfx)
 			{
 				if (l.kind != INFO_NOTE_MORE)
 					warning = !strncmp(l.text, "Warning", 7);
-				GXColor note = warning ? MC_NOTE_WARNING : MC_NOTE;
+				GXColor note = l.error ? MC_NOTE_ERROR : warning ? MC_NOTE_WARNING : MC_NOTE;
 				note.a = tmpTextColor.a;
 				IplFont::getInstance().setColor(note);
 				IplFont::getInstance().drawString(INFO_X, ly, l.text, INFO_SCALE, false);

@@ -81,6 +81,7 @@ static constexpr GXColor MC_BOX_TRACK   = {  0,   0,   0, 210};	/* the loading b
 static constexpr GXColor MC_BOX_BAR     = {104, 125, 205, 210};	/* the loading bar's fill */
 static constexpr GXColor MC_NOTE_WARNING = {255, 210, 110, 255};	/* a message's note that starts "Warning" */
 static constexpr GXColor MC_NOTE        = {170, 230, 170, 255};	/* a message's other notes */
+static constexpr GXColor MC_NOTE_ERROR  = {255, 130, 120, 255};	/* a message's error note (MC_WARNING is too dark on the box) */
 
 /* Button looks (focus, inactive, active, selected, label: Button::setButtonColors) */
 static constexpr GXColor MC_BTN_INACTIVE_FACE = {200, 200, 200, 255};	/* a button, inactive (Button, Disc Change) */
