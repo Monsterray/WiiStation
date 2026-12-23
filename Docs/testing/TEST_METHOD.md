@@ -109,7 +109,7 @@ On this PC (it throttles: compare within a row). One Dolphin run is a chain; BAS
 | Each later NEW against the same BASE | about 30 min |
 
 Gate chain runs are cached by DOL hash and chain key (`.runs/abcache/`); only complete runs are reused. Coverage references live in
-`C:/wiistation-lib/cov/` and are reused. The card image of each set of inputs is cached in `.sdcache` (24 GB cap).
+`C:/wiistation-lib/cov/` and are reused. The card image of each set of inputs is cached in the main checkout's `.sdcache`, which all worktrees share (16 GB cap).
 
 ## Options
 

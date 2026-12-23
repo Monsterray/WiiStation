@@ -115,7 +115,9 @@ done < <(want_isos | sort -u)
 # settings.ini must not go into a cache) and DOLPHIN_ARGS that touch the SD card.
 SDMODE=cached
 if [ -n "${WSX_SD_FULL:-}" ] || [ -n "${WSX_PROFILE:-}" ] || [ "${CARDS:-0}" = 1 ] || [ -n "${SMB_FROM:-}" ] || [[ "${DOLPHIN_ARGS:-}" == *WiiSD* ]]; then SDMODE=full; fi
-SDCACHE="${WSX_SD_CACHE:-$REPO/.sdcache}"
+# One cache for the main checkout and all its worktrees: the limit is for the disk, and a worktree starts with images.
+MAIN=$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) && MAIN=$(dirname "$MAIN") || MAIN=$REPO
+SDCACHE="${WSX_SD_CACHE:-$MAIN/.sdcache}"
 
 # The run's profile: a fresh one (deleted at the end), or the named WSX_PROFILE that must exist.
 if [ -z "${WSX_PROFILE:-}" ]; then
@@ -279,7 +281,7 @@ sd_build() {   # KEY DEST: pack the image with a Dolphin that may not write to i
   [ -n "$bpid" ] && { taskkill //PID "$bpid" //F >/dev/null 2>&1; }
   for i in $(seq 1 60); do [ -z "$(bash "$PROF" busy-pids "$bn")" ] && break; sleep 1; done
   if [ -f "$bp/Load/WiiSD.raw" ] && [ -z "$(bash "$PROF" busy-pids "$bn")" ]; then
-    "$PYTHON" "$SP/sdcache.py" put "$key" "$(wp "$SDCACHE")" "$(wp "$bp/Load/WiiSD.raw")" "${WSX_SD_CACHE_GB:-24}" || true
+    "$PYTHON" "$SP/sdcache.py" put "$key" "$(wp "$SDCACHE")" "$(wp "$bp/Load/WiiSD.raw")" "${WSX_SD_CACHE_GB:-16}" || true
     mv "$bp/Load/WiiSD.raw" "$dest" && rc=0
   fi
   rm -rf "$bp"

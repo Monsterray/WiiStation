@@ -131,7 +131,7 @@ Open point: a run manifest checked by `--refcheck` could replace hashing the dri
 (files up to 8 MiB by content, bigger by size and mtime), the run files (`autoinput.txt`, `settings.ini`, `autoboot.txt`) by hash, the card files. Only save states the chain names
 (`State=NAME`) go on the card (`WSX_STATES_ONLY`). Each run gets a fresh copy with `EnableFolderSync=False`; results are read back in one process (`sdimage_collect.py`, which takes the "sd" rows of
 `result_files.py`), in every mode.
-Cache `.sdcache` (`WSX_SD_CACHE`), cap `WSX_SD_CACHE_GB` (24, least recently used first; an image over the cap is refused), originals read-only, a sidecar `KEY.json` with size and sha256
+Cache: the main checkout's `.sdcache`, shared by its worktrees (`WSX_SD_CACHE`), cap `WSX_SD_CACHE_GB` (16, least recently used first; an image over the cap is refused), originals read-only, a sidecar `KEY.json` with size and sha256
 (`WSX_SD_CHECK=1` verifies before each run). `WSX_SD_FULL=1`, `WSX_PROFILE`, `CARDS=1`, `SMB_FROM`, or `DOLPHIN_ARGS` naming WiiSD use the old path (staged folders, the slow exit check; the collect is the same). The guest sees fewer files on the card, so
 its heap line `pfmem: ... used=` in `tty.log` differs (1046 legacy, 1078 cached); no record differs.
 
