@@ -416,6 +416,11 @@ run)
 		none)  ab="" ;;
 		*)     ab="$aboot" ;;
 	esac
+	# Unthrottled, the Wii's clock runs 30x and more ahead of the PC's network: a share's mount uses up the boot guard's
+	# 90 guest seconds in about 3 real ones, and the run ends in the loader (issue #48). A share game runs in real time.
+	if [ -n "$fast" ] && [ -n "$ab" ] && grep -q '^smb:/' "$ab"; then
+		fast=""; echo "note: --fast dropped: $(basename "$ab") has a game on the share (smb:/), and the network does not run faster with Dolphin"
+	fi
 	dir="$RUNS/$name"; mkdir -p "$dir"
 	cp "$dolsrc" "$dir/boot.dol"
 	cp "$insrc" "$dir/autoinput.txt"
