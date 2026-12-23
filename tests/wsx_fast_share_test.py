@@ -30,7 +30,7 @@ class FastShare(unittest.TestCase):
         cls.tmp.cleanup()
 
     def run_wsx(self, device):
-        (self.repo / "boot.txt").write_text("%s:/wiistation/isos/A\nA.cue\n" % device, newline="\n")
+        (self.repo / "boot.txt").write_text(device + ":/wiistation/isos/A\nA.cue\n", newline="\n")
         env = {k: v for k, v in os.environ.items() if k not in ("FAST", "WSX_RUNS")}
         p = subprocess.run([BASH, "scripts/wsx.sh", "run", device, "--fast", "--dol", "x.dol", "--autoboot", "boot.txt"], cwd=self.repo,
                            env={**env, "WSX_NO_LLM": "1", "PYTHON": sys.executable}, capture_output=True, text=True, errors="replace")
