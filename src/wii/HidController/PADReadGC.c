@@ -207,31 +207,22 @@ u32 HidFormatData(void)
     // Registers r1,r13-r31 automatically restored if used.
     // Registers r0, r3-r12 should be handled by calling function
     // Register r2 not changed
-    u32 Rumble = 0, memInvalidate, memFlush;
+    u32 Rumble = 0;
     u32 used = 0;
 
     PADStatusKernel *Pad = (PADStatusKernel*)(HID_MEM2_PAD_BUFF); //PadBuff
 
     u32 chan;
 
-    u32 HIDMemPrep = 0;
-    vu8* HID_Packet = (vu8*)HID_MEM2_PACKET_ADDR;
+    static u8 report[HID_REPORT_MAX];
+    const u8 *HID_Packet = report;
+    HIDCopyReport(report);    // one whole report: the HID thread writes the next one while we decode
     #ifdef DISP_DEBUG
     //sprintf(txtbuffer, "HID %08x %08x\r\n", *(u32*)HID_Packet, *((u32*)HID_Packet + 1));
     //DEBUG_print(txtbuffer, DBG_GPU1);
     #endif // DISP_DEBUG
     for (chan = 0; (chan < HID_PAD_NONE); (HID_CTRL->MultiIn == 3) ? (++chan) : (chan = HID_PAD_NONE)) // Run once unless MultiIn == 3
     {
-        if(HIDMemPrep == 0) // first run
-        {
-            HID_Packet = (vu8*)HID_MEM2_PACKET_ADDR; // reset back to default offset
-            memInvalidate = (u32)HID_Packet; // prepare memory
-            asm volatile("dcbi 0,%0" : : "b"(memInvalidate) : "memory");
-            //invalidate cache block for controllers using more than 0x10 bytes
-            memInvalidate = (u32)HID_Packet+0x10; // prepare memory
-            asm volatile("dcbi 0,%0; sync" : : "b"(memInvalidate) : "memory");
-            HIDMemPrep = memInvalidate;
-        }
         if (HID_CTRL->MultiIn == 2)        //multiple controllers connected to a single usb port
         {
             used |= (1<<(PrevAdapterChannel1 + chan)) | (1<<(PrevAdapterChannel2 + chan)) | (1<<(PrevAdapterChannel3 + chan))| (1<<(PrevAdapterChannel4 + chan));    //depending on adapter it may only send every 4th time
@@ -246,14 +237,7 @@ u32 HidFormatData(void)
 
         if (HID_CTRL->MultiIn == 3)        //multiple controllers connected to a single usb port all in one message
         {
-            HID_Packet = (vu8*)(HID_MEM2_PACKET_ADDR + (chan * HID_CTRL->MultiInValue));    //skip forward how ever many bytes in each controller
-            u32 HID_CacheEndBlock = ALIGN32(((u32)HID_Packet) + HID_CTRL->MultiInValue); //calculate upper cache block used
-            if(HID_CacheEndBlock > HIDMemPrep) //new cache block, prepare memory
-            {
-                memInvalidate = HID_CacheEndBlock;
-                asm volatile("dcbi 0,%0; sync" : : "b"(memInvalidate) : "memory");
-                HIDMemPrep = memInvalidate;
-            }
+            HID_Packet = report + (chan * HID_CTRL->MultiInValue);    //skip forward how ever many bytes in each controller
             if ((HID_CTRL->VID == 0x057E) && (HID_CTRL->PID == 0x0337))    //Nintendo WiiU Gamecube Adapter
             {
                 // 0x04=port powered 0x10=normal controller 0x22=wavebird communicating

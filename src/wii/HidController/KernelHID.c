@@ -1127,6 +1127,17 @@ static void HIDPS3SetRumble( u8 duration_right, u8 power_right, u8 duration_left
 
 static vu32 HIDRumbleCurrent = 0, HIDRumbleLast = 0;
 
+/* The newest report, for the emulator thread. The HID thread's memcpy preempts it, so the copy runs
+ * with interrupts off. Both sides are the CPU: no cache operation. */
+void HIDCopyReport(u8 *out)
+{
+    u32 size = MemPacketSize < HID_REPORT_MAX ? MemPacketSize : HID_REPORT_MAX;
+    u32 level;
+    _CPU_ISR_Disable(level);
+    memcpy(out, HID_Packet, size);
+    _CPU_ISR_Restore(level);
+}
+
 static void HIDPS3Read()
 {
     if( !PS3LedSet && Packet[4] )
@@ -1136,7 +1147,6 @@ static void HIDPS3Read()
     }
 
     memcpy(HID_Packet, Packet, SS_DATA_LEN);
-    DCFlushRange((void*)HID_Packet, SS_DATA_LEN);
 
     HIDControlMessage(0, Packet, SS_DATA_LEN, USB_REQTYPE_INTERFACE_GET,
             USB_REQ_GETREPORT, (USB_REPTYPE_INPUT<<8) | 0x1, READ_CONTROLLER_MSG);
@@ -1214,7 +1224,6 @@ static void HIDIRQRead()
             break;
     }
     memcpy(HID_Packet, Packet, wMaxPacketSize);
-    DCFlushRange((void*)HID_Packet, wMaxPacketSize);
     #ifdef DISP_DEBUG
     //sprintf(txtbuffer, "HIDIRQRead %08x %08x %08x %08x \r\n", *(u32*)HID_Packet, *((u32*)HID_Packet + 1), *((u32*)HID_Packet + 2), *((u32*)HID_Packet + 3));
     //DEBUG_print(txtbuffer, DBG_GPU3);

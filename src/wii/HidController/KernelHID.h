@@ -37,6 +37,9 @@ extern "C" {
 #define HID_MEM2_CTRL_ADDR               (HID_BUF_LO + 0x2000) // HID_CTRL_ADDR
 #define HID_MEM2_PACKET_ADDR             (HID_BUF_LO + 0x2100) // HID_Packet_ADDR
 
+#define HID_REPORT_MAX                   1024
+void HIDCopyReport(unsigned char *out);   /* out: HID_REPORT_MAX bytes */
+
 ///////////////////////////////
 
 #define USB_REPTYPE_FEATURE                             0x03
