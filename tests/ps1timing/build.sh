@@ -3,9 +3,10 @@
 # and CMake; CMAKE names another cmake than the first one on the PATH.
 set -e
 here="$(cd "$(dirname "$0")" && pwd)"
+root="$(cd "$here/../.." && pwd)"
 cd "$here"
-. "$here/../../scripts/tools_env.sh"; need PYTHON "level 2"; need PSN00BSDK "extras"
-out="$here/../../build/ps1timing"
+. "$root/scripts/tools_env.sh"; need PYTHON "level 2"; need PSN00BSDK "extras"
+out="$root/build/ps1timing"
 mkdir -p "$out"
 export PSN00BSDK_LIBS="$PSN00BSDK/lib/libpsn00b"
 export PATH="$PATH:$(cygpath -u "$PSN00BSDK" 2>/dev/null || echo "$PSN00BSDK")/bin"
