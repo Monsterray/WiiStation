@@ -222,6 +222,35 @@ static void card_wait(void)
 	close(fd);
 }
 
+/* B0:41h; PSn00bSDK has no wrapper for it */
+int bios_format(const char *device);
+asm(".pushsection .text\n"
+    ".globl bios_format\n"
+    "bios_format:\n"
+    ".set push\n"
+    ".set noreorder\n"
+    "li $10, 0xb0\n"
+    "jr $10\n"
+    "li $9, 0x41\n"
+    ".set pop\n"
+    ".popsection\n");
+
+/* Formatting a card takes its files away and leaves room for new ones. Slot 2 is empty (the chain turns memory
+   card 2 off): what the calls say of no card. */
+static void format_card(void)
+{
+	int fd;
+
+	rec("fmt_ret", bios_format("bu00:"));
+	rec("fmt_old", open("bu00:T", FREAD));
+	fd = open("bu00:N", FCREAT | FWRITE | (1 << 16));
+	rec("fmt_new", fd);
+	close(fd);
+
+	rec("no_open", open("bu10:T", FREAD));
+	rec("no_fmt", bios_format("bu10:"));
+}
+
 int main(void)
 {
 	memset(table, 0, sizeof *table);
@@ -255,6 +284,7 @@ int main(void)
 	async_read();
 	async_write();
 	card_wait();
+	format_card();
 
 	rec("done", 1);
 	for (;;)

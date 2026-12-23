@@ -1733,22 +1733,16 @@ static void psxBios_cd() { // 0x40
 
 static void psxBios_format() { // 0x41
 	PSXBIOS_LOG("psxBios_%s %x(%s)\n", biosB0n[0x41], a0, Ra0);
-	if (strcmp(Ra0, "bu00:") == 0 && Config.Mcd1[0] != '\0')
-	{
-		FormatMcd(1);
-		mcd1Written = 1;
-		v0 = 1;
+	int mcd = Ra0 == INVALID_PTR ? 0 : !strcmp(Ra0, "bu00:") ? 1 : !strcmp(Ra0, "bu10:") ? 2 : 0;
+
+	if (mcd && McdInserted(mcd)) {
+		FormatMcd(mcd);
+		if (mcd == 1)
+			mcd1Written = 1;
+		else
+			mcd2Written = 1;
 	}
-	else if (strcmp(Ra0, "bu10:") == 0 && Config.Mcd2[0] != '\0')
-	{
-		FormatMcd(2);
-		mcd2Written = 1;
-		v0 = 1;
-	}
-	else
-	{
-		v0 = 0;
-	}
+	v0 = mcd != 0;   /* 1 without a card too, as the real BIOS says (tests/card_io no_fmt) */
 	pc0 = ra;
 }
 
@@ -2022,6 +2016,12 @@ void psxBios_LoadExec() { // 51
 
 static void psxBios__bu_init() { // 70
 	PSXBIOS_LOG("psxBios_%s\n", biosA0n[0x70]);
+
+	/* It looks at both cards: an empty slot's status is then "no answer" (real BIOS, tests/card_io cw_wait1) */
+	if (!McdInserted(1))
+		storeRam8(A_CARD_STATUS1, 0x11);
+	if (!McdInserted(2))
+		storeRam8(A_CARD_STATUS2, 0x11);
 
 	DeliverEvent(0xf0000011, 0x0004);
 	DeliverEvent(0xf4000001, 0x0004);

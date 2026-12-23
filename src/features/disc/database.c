@@ -293,11 +293,9 @@ void Apply_Hacks_Cdrom()
      * started after Tenka until the Wii was restarted. */
     {
         static int mcd_hack_on;
-        static char mcd2_saved;
 
         if (mcd_hack_on)
         {
-            Config.Mcd2[0] = mcd2_saved;
             McdDisable[1] = 0;
             mcd_hack_on = 0;
         }
@@ -306,9 +304,6 @@ void Apply_Hacks_Cdrom()
             if (strncmp(CdromId, MemorycardHack_db[i], 9) == 0)
             {
                 /* Disable the second memory card slot for the game */
-                mcd2_saved = Config.Mcd2[0];
-                Config.Mcd2[0] = 0;
-                /* This also needs to be done because in sio.c, they don't use Config.Mcd2 for that purpose */
                 McdDisable[1] = 1;
                 mcd_hack_on = 1;
                 break;
