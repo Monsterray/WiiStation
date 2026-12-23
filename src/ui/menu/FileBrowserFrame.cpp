@@ -60,12 +60,12 @@ extern "C" {
 #include "../../wii/disc_change.h"
 #include "../../wii/fileBrowser/smb2dev.h"
 #include "../../wii/fileBrowser/explorer_info.h"
+#include "../../wii/fileBrowser/autoboot_match.h"
 #include "../../wii/fileBrowser/recent_games.h"
 #include "../../wii/fileBrowser/cover_index.h"
 #include "../../wii/fileBrowser/disc_serial.h"
 #include "../../features/cover_art/cover_cache.h"
 #include "../../features/disc/database.h"
-#include "../../features/disc/cd_formats.h"   /* cd_data_sheet_exts: autoboot of a data file hidden by its sheet */
 #include "../../features/players/players.h"
 #include "../../features/achievements/ach_toast.h"   /* ach_toast_menu_note */
 extern long ISOgetTN(unsigned char *buffer);
@@ -1705,36 +1705,27 @@ void fileBrowserFrame_LoadFile(int i)
 	}
 }
 
+static const char *autobootEntry(void *, int i)
+{
+	return dir_entries[i].attr & FILE_BROWSER_ATTR_DIR ? NULL : dir_entries[i].name;
+}
+
+/* Loads the game AutobootROM names from the folder just opened, or says that it is not there. */
 void fileBrowserFrame_AutoBootFile()
 {
-	int i;
-	// fileBrowserFrame_OpenDirectory() (called just before this by
-	// Func_LoadFromSD/USB) sets dir_entries = NULL and num_entries <= 0
-	// on a failed/empty directory listing -- without this check, i stays
-	// 0 and fileBrowserFrame_LoadFile(0) dereferences a NULL dir_entries.
-	if(dir_entries == NULL || num_entries <= 0)
+	if (!dir_entries)		/* the folder did not open: fileBrowserFrame_Error said why */
 		return;
-	for(i = 0; i < num_entries; i++)
-		if(strcasestr(dir_entries[i].name, AutobootROM) != NULL)
-			break;
-	// A data file the listing hides behind its sheet (.mdf beside its .mds, .bin beside its .cue):
-	// boot the sheet, as a pick in the explorer would. A chain naming "Frogger (USA).mdf" found no
-	// entry and ran 0 vblanks with no message (hw_card_boot_lrwii_1219, 2026-12-19).
-	const char *const *sheets = cd_data_sheet_exts(strrchr(AutobootROM, '.'));
-	char sheet[sizeof AutobootROM];
-	for(; i == num_entries && sheets && *sheets; sheets++)
-		if(cd_path_with_ext(sheet, sizeof sheet, AutobootROM, *sheets))
-			for(i = 0; i < num_entries; i++)
-				if(strcasestr(dir_entries[i].name, sheet) != NULL)
-					break;
-	if(i == num_entries)
-		SysPrintf("autoboot: %s is not in the folder\n", AutobootROM);
-	// Previously `i < num_entries - 1` never checked the last entry, and
-	// on no match at all still called LoadFile(i) with i left at the last
-	// index -- silently booting whatever file happened to sort last
-	// instead of reporting "not found".
-	if(i < num_entries)
+	const int i = autoboot_match(AutobootROM, num_entries, autobootEntry, NULL);
+	if (i >= 0)
+	{
 		fileBrowserFrame_LoadFile(i);
+		return;
+	}
+	SysPrintf("autoboot: %s is not in the folder\n", AutobootROM);
+	char msg[128];		/* the name on two lines of what the box is wide */
+	const char *more = strlen(AutobootROM) > 44 ? AutobootROM + 44 : "";
+	snprintf(msg, sizeof msg, "The game to start was not found:\n%.44s\n%.44s", AutobootROM, more);
+	menu::MessageBox::getInstance().setMessage(msg);
 }
 
 /* Main > Load ISO and Current ISO > Swap CD: the explorer, on the source last used. A tab press

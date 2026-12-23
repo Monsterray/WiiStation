@@ -1678,12 +1678,6 @@ int main(int argc, char *argv[])
 				} else if (fgets(AutobootROM, sizeof(AutobootROM), ab)) {
 					AutobootROM[strcspn(AutobootROM, "\r\n")] = 0;
 					Autoboot = AutobootPath[0] && AutobootROM[0];
-					/* Read autoinput.txt again now that the card is mounted: the pad
-					 * plugin looked for it at boot, before the mount, found nothing and
-					 * never looked again, so a single game's script (presses, dump,
-					 * trace, ramwatch) was silently ignored (a chain resets per game). */
-					if (Autoboot)
-						autoinput_reset(WS_ROOT "autoinput.txt");
 				}
 			}
 			fclose(ab);
@@ -1693,6 +1687,12 @@ int main(int argc, char *argv[])
 				remove(WS_ROOT "autoboot.txt");
 		}
 	}
+
+	/* Read autoinput.txt now that the card is mounted, whatever started the run (argv, autoboot.txt, BIOS):
+	 * control_info_init looked for it before the mount, found nothing and never looks again. A chain gave its
+	 * first game that game's own script already (chainStart); the menu reads the file itself (isRunning). */
+	if (Autoboot && !chainN)
+		autoinput_reset(WS_ROOT "autoinput.txt");
 
 	#ifdef HW_RVL
 	perf_stack_log("hid");
@@ -1772,6 +1772,10 @@ int main(int argc, char *argv[])
 		while (chainNext());
 		Autoboot = false;
 	}
+	/* An autoboot opens no page before its game (MenuContext's constructor), and one that started nothing (no such
+	 * game, a file that cannot be loaded) may have opened none since: the menu loop would draw a black screen. */
+	if (!menu->shownFrame())
+		menu->setActiveFrame(MenuContext::FRAME_MAIN);
 
 	while (menu->isRunning()) {}
 

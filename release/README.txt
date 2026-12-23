@@ -222,6 +222,11 @@ Next version (in develop, not released yet):
   not used for a while is dropped. Before, all code older than 4 seconds went at once
   and was compiled again, which stopped Spyro 2 for about a third of a second after 6
   minutes and cut the sound.
+* Fixed: a game started by a forwarder or by autoboot.txt could crash back to the
+  Homebrew Channel at once when a GameCube controller was plugged in.
+* A forwarder or autoboot.txt that names a game which is not in the folder now shows a
+  message and opens the menu, not a black screen, and never starts another game whose
+  name only looks like it.
 
 Ver 6.0.0 (2026-11-09), the first GitHub release. What changed for players, how to upgrade and the known
 issues: Docs/guide/RELEASE_NOTES_6.0.0.md (https://github.com/Monsterray/WiiStation/releases).

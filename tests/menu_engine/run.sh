@@ -273,6 +273,13 @@ t_next_disc() {
 	"$d/t"
 }
 
+# Which file of a folder an autoboot names (exact name, the sheet of a hidden data file, part of a name).
+t_autoboot_match() {
+	"$cc" $CF -o "$d/t" "$root/tests/autoboot_match_test.c" \
+		"$root/src/wii/fileBrowser/autoboot_match.c" "$root/src/features/disc/cd_formats.c" || nobuild
+	"$d/t"
+}
+
 # The .m3u playlist parser (BOM, line ends, comments, slashes, device and relative paths, limits).
 t_m3u() {
 	"$cc" $CF -o "$d/t" "$root/tests/m3u_test.c" "$root/src/wii/fileBrowser/m3u.c" || nobuild
@@ -527,7 +534,7 @@ t_cheats() {
 }
 
 SUITES="text_fit wide_text menu_engine menu_pages menu_colors explorer_info recent_list ws_file bios_pick mcd_io ws_paths button_files cover_index
-disc_serial cd_boot cd_formats focus_marks menu_open seats pointer_art next_disc m3u cdimg_util cdimg_util_posix psx_analog
+disc_serial cd_boot cd_formats focus_marks menu_open seats pointer_art next_disc autoboot_match m3u cdimg_util cdimg_util_posix psx_analog
 psx_trigger hid_layout sub_cache smb_cache config_parse players_recent dither lc_mask vsig_hash wpad_queue gte_divider gte_fuzz texinval xa_zigzag
 clut_key cover_art shot_pack resample downmix menu_text_center disc_serial_py release_skeleton container_ab cheats"
 [ $# -gt 0 ] && SUITES="$*"

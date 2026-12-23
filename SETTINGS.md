@@ -491,9 +491,11 @@ Spyro the Dragon [NTSC-U] [SCUS-94228].cue
 ```
 
 - Line 1 is the folder that contains the game.
-- Line 2 is the file name of the game. The name must be unique in the folder.
+- Line 2 is the file name of the game, in upper or lower case. With a disc image extension it must be the complete name: WiiStation does not start a different game with a similar name. The name of a data file (`.bin`, `.img`, `.mdf`) starts the `.cue`, `.ccd`, `.mds` or `.toc` file beside it. A name with no extension starts the first file that contains it.
 
-WiiStation ignores the file when a loader already gives a game as an argument. Delete the file to get the menu back.
+If the game is not in the folder, WiiStation shows a message and opens the menu.
+
+WiiStation ignores the file when a loader already gives a game as an argument (the folder, then the file name, with the same rules). Delete the file to get the menu back.
 
 To start the BIOS shell instead of a game, write only the word `BIOS` on line 1:
 
@@ -524,7 +526,7 @@ A chain holds at most 64 games; WiiStation ignores the lines after them. At its 
 
 ## 11. Scripted controller input
 
-The file `sd:/wiistation/autoinput.txt` presses controller buttons at given times. It is a test aid. It works with `autoboot.txt`: a boot with both files is deterministic up to any screen. WiiStation reads the file when the controller plugin opens. A missing file has no effect. Real controllers keep working. The script only adds presses.
+The file `sd:/wiistation/autoinput.txt` presses controller buttons at given times. It is a test aid. It works with `autoboot.txt` and with a game that a loader gives as an argument: a boot with both files is deterministic up to any screen. WiiStation reads the file at start-up, after it mounts the SD card. A missing file has no effect. Real controllers keep working. The script only adds presses.
 
 Port 1 must have a controller type. Set `PadType1 = 1` and `PadAutoAssign = 0` in the settings file when no controller is connected. With `PadType1 = 0` the PlayStation sees no controller and ignores the script. With `PadAutoAssign = 1` WiiStation sets the type back to 0 when it finds no controller. A script with at least one press line makes port 1 report a connected digital controller, so the BIOS shell and games that check for a controller accept the presses.
 
