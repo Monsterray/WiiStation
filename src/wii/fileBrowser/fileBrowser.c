@@ -26,6 +26,7 @@
 #include "fileBrowser-libfat.h"
 #include "fileBrowser-CARD.h"
 #include "../wiiSXconfig.h"
+#include "../../core/mcd_writer.h"   /* MCD_FILE_* */
 
 #ifndef NULL   /* the host test's C library has one */
 #define NULL 0
@@ -83,13 +84,17 @@ extern char mcd1Written, mcd2Written;
 
 int mcd_load_all(void)
 {
-	int result = 0;
+	int card1, card2;
 	setSaveDevice();
 	saveFile_init(saveFile_dir);
-	result += LoadMcd(1, saveFile_dir);
-	result += LoadMcd(2, saveFile_dir);
+	card1 = LoadMcd(1, saveFile_dir);
+	card2 = LoadMcd(2, saveFile_dir);
 	saveFile_deinit(saveFile_dir);
-	return result;
+	if (card1 == MCD_FILE_UNREADABLE)
+		return card2 == MCD_FILE_UNREADABLE ? MCD_MSG_BOTH_UNREADABLE : MCD_MSG_1_UNREADABLE;
+	if (card2 == MCD_FILE_UNREADABLE)
+		return MCD_MSG_2_UNREADABLE;
+	return card1 == MCD_FILE_READ || card2 == MCD_FILE_READ ? MCD_MSG_LOADED : MCD_MSG_NOT_FOUND;
 }
 
 int mcd_save_all(void)
@@ -111,17 +116,25 @@ int mcd_save_all(void)
  * from SD card"), so a grep for a full msgid does not find this table: grep for the prefix. */
 #define MCD_ROW(dev) { "Loaded save from " dev, "No saves found on " dev, "Saved game to " dev, \
                        "Automatically saved to " dev, "Found & loaded save from " dev "\n" }
-static const char *const mcd_text[][MCD_MSG_COUNT] = {
+static const char *const mcd_text[][MCD_MSG_DEVICE_COUNT] = {
 	MCD_ROW("SD card"),             /* NATIVESAVEDEVICE_SD */
 	MCD_ROW("USB device"),          /* NATIVESAVEDEVICE_USB */
 	MCD_ROW("memcard in slot A"),   /* NATIVESAVEDEVICE_CARDA */
 	MCD_ROW("memcard in slot B"),   /* NATIVESAVEDEVICE_CARDB */
 };
 
+static const char *const mcd_unreadable_text[] = {   /* from MCD_MSG_1_UNREADABLE on */
+	"Memory card 1 could not be read. Saves to it are off.",
+	"Memory card 2 could not be read. Saves to it are off.",
+	"The memory cards could not be read. Saves to them are off.",
+};
+
 const char *mcd_message(int msg, int dev)
 {
 	if (dev < NATIVESAVEDEVICE_SD || dev > NATIVESAVEDEVICE_CARDB || msg < 0 || msg >= MCD_MSG_COUNT)
 		return NULL;
+	if (msg >= MCD_MSG_DEVICE_COUNT)
+		return mcd_unreadable_text[msg - MCD_MSG_DEVICE_COUNT];
 	return mcd_text[dev - NATIVESAVEDEVICE_SD][msg];
 }
 

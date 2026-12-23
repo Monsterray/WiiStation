@@ -63,7 +63,8 @@ int ws_file_write_atomic(const char *path, const void *buf, size_t len);
  * rename between ws_atomic_commit's remove and rename), renames <path>.tmp to path.
  * When both exist, path is kept and <path>.tmp is left alone: path is the last complete save,
  * the tmp is a write that never committed, and the next ws_atomic_open truncates it.
- * 1 renamed, 0 nothing to do, -1 the rename failed. One limit: a power cut during the very
+ * 1 renamed, 0 nothing to do, -1 the rename failed or the device could not say what is there (any
+ * stat error but ENOENT). One limit: a power cut during the very
  * first save (no path yet) can leave a partial tmp, which this then takes as path. */
 int ws_atomic_recover(const char *path);
 

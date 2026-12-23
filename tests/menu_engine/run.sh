@@ -122,9 +122,9 @@ t_mcd_io() {
 }
 
 # The card writer (src/core/mcd_writer.c, with the real ws_file.c): a card changed during its write, writes that fail,
-# the retry times, the flush, a write that is cut off.
+# the retry times, the flush, a write that is cut off; a card file that cannot be read.
 t_mcd_writer() {
-	"$cc" $CF -o "$d/t" "$root/tests/mcd_writer_test.c" "$root/src/wii/ws_file.c" || nobuild
+	"$cc" $CF -o "$d/t" "$root/tests/mcd_writer_test.c" || nobuild
 	mkdir "$d/w" && "$d/t" "$d/w"
 }
 

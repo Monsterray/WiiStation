@@ -4,6 +4,7 @@
 #endif
 #include "ws_file.h"
 
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -117,20 +118,25 @@ int ws_file_write_atomic(const char *path, const void *buf, size_t len)
 	return ws_atomic_commit(f, tmp, path);
 }
 
+/* 1 there, 0 not there, -1 the device could not say */
 static int ws_exists(const char *path)
 {
 	struct stat st;
 
-	return stat(path, &st) == 0;
+	return stat(path, &st) == 0 ? 1 : errno == ENOENT ? 0 : -1;
 }
 
 int ws_atomic_recover(const char *path)
 {
 	char tmp[WS_PATH_MAX];
-	int n = snprintf(tmp, sizeof tmp, "%s" WS_TMP, path);
+	int n = snprintf(tmp, sizeof tmp, "%s" WS_TMP, path), there;
 
-	if (n < 0 || (size_t)n >= sizeof tmp || ws_exists(path) || !ws_exists(tmp))
-		return 0;   /* path wins over a stale tmp; the next ws_atomic_open truncates that */
+	if (n < 0 || (size_t)n >= sizeof tmp)
+		return 0;
+	if ((there = ws_exists(path)) != 0)
+		return there < 0 ? -1 : 0;   /* path wins over a stale tmp; the next ws_atomic_open truncates that */
+	if ((there = ws_exists(tmp)) <= 0)
+		return there;
 	return rename(tmp, path) ? -1 : 1;
 }
 

@@ -1,6 +1,7 @@
 /* mcd_writer.c - see mcd_writer.h. */
 #include "mcd_writer.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -25,6 +26,7 @@ volatile int mcd_writer_failed;
 /* ---- the thread, and what stands in for it on the PC ---- */
 
 #ifdef GEKKO
+#include <unistd.h>
 #include <gccore.h>
 #include <ogc/cond.h>
 #include <ogc/lwp.h>
@@ -47,6 +49,7 @@ static unsigned long long now_ms(void) { return ticks_to_millisecs(gettime()); }
 static void lock(void)      { if (threaded) LWP_MutexLock(mutex); }
 static void unlock(void)    { if (threaded) LWP_MutexUnlock(mutex); }
 static void wake(void)      { if (threaded) LWP_CondSignal(work); }
+static void wait_ms(int ms) { usleep(ms * 1000); }
 
 static int write_one(void);
 static unsigned long long next_due(void);
@@ -96,6 +99,7 @@ static void lock(void)   {}
 static void unlock(void) {}
 static void wake(void)   {}
 static void start(void)  {}
+static void wait_ms(int ms) { mcd_writer_test_ms += ms; }
 #endif
 
 /* ---- one card file ---- */
@@ -107,14 +111,41 @@ unsigned int mcd_header_size(long file_size)
 	return 0;
 }
 
-static int read_header(const char *name, char *dst, unsigned int size)
+/* The size bytes at offset in the file, all or nothing (dst may hold part of them when it fails) */
+static int read_part(const char *name, unsigned int offset, char *dst, unsigned int size)
 {
 	FILE *f = fopen(name, "rb");
-	int ok = f && fread(dst, 1, size, f) == size;
+	int ok = f && fseek(f, (long)offset, SEEK_SET) == 0 && fread(dst, 1, size, f) == size;
 
 	if (f)
 		fclose(f);
 	return ok;
+}
+
+static int read_file(const char *name, char *card)
+{
+	unsigned int header;
+	struct stat st;
+
+	if (ws_atomic_recover(name) < 0)
+		return MCD_FILE_UNREADABLE;
+	if (stat(name, &st) != 0)
+		return errno == ENOENT ? MCD_FILE_NONE : MCD_FILE_UNREADABLE;
+	header = mcd_header_size((long)st.st_size);
+	if (st.st_size != (long)(header + MCD_SIZE) || !read_part(name, header, card, MCD_SIZE))
+		return MCD_FILE_UNREADABLE;
+	return MCD_FILE_READ;
+}
+
+int mcd_file_read(const char *name, char *card)
+{
+	int i, result = read_file(name, card);
+
+	for (i = 1; i < MCD_READ_TRIES && result == MCD_FILE_UNREADABLE; i++) {
+		wait_ms(MCD_READ_WAIT_MS);
+		result = read_file(name, card);
+	}
+	return result;
 }
 
 /* file_buf's card as the file name. Not through fileBrowser_libfat_writeFile: that stops the device removal
@@ -135,7 +166,7 @@ static int write_file(const char *name)
 	if (stat(name, &st) == 0)
 		header = mcd_header_size((long)st.st_size);
 	/* A header that cannot be read is given up: the container is worth keeping, the save is worth more. */
-	if (header && !read_header(name, card - header, header))
+	if (header && !read_part(name, 0, card - header, header))
 		header = 0;
 	return ws_file_write_atomic(name, card - header, header + MCD_SIZE) == 0;
 }

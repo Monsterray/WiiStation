@@ -143,7 +143,7 @@ void Func_LoadSave()
 {
 	if (!requireLoadedIso())
 		return;
-	cardMessage(mcd_load_all() ? MCD_MSG_LOADED : MCD_MSG_NOT_FOUND);
+	cardMessage(mcd_load_all());
 	mcd1Written = mcd2Written = false;
 }
 

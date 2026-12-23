@@ -177,7 +177,8 @@ volatile char ws_shutdown = 0;   /* set by the menu thread and ShutdownWii, poll
 char nativeSaveDevice;
 char saveStateDevice;
 char autoSave;
-signed char autoSaveLoaded = NATIVESAVEDEVICE_NONE;   /* no save found yet (0 is SD) */
+const char *cardLoadText;    /* newCD: the Game Loaded box's line about the memory cards, or NULL */
+static int cardsUnread;      /* newCD: the cards (mcd_unreadable) the game's notice has to name yet */
 char screenMode = 0;
 char videoMode = 0;
 char fileSortMode = 1;
@@ -2179,9 +2180,16 @@ int loadISO(fileBrowser_file* picked)
 	achievements_bench_isolate_cards();
 	cheats_game_load(CdromId);   /* the game's .cht file and the cheats that are on (src/features/cheats) */
 
-	/* both cards from nativeSaveDevice (fileBrowser.c); the Game Loaded box names the device */
-	if (autoSave == AUTOSAVE_ENABLE && mcd_load_all() && mcd_message(MCD_MSG_FOUND, nativeSaveDevice))
-		autoSaveLoaded = nativeSaveDevice;
+	/* both cards from nativeSaveDevice (fileBrowser.c). The Game Loaded box says what was found; a card that
+	 * could not be read gets a notice in the game too, as an autoboot shows no box. */
+	cardLoadText = NULL;
+	cardsUnread = 0;
+	if (autoSave == AUTOSAVE_ENABLE) {
+		int msg = mcd_load_all();
+		if (msg != MCD_MSG_NOT_FOUND)
+			cardLoadText = mcd_message(msg == MCD_MSG_LOADED ? MCD_MSG_FOUND : msg, nativeSaveDevice);
+		cardsUnread = mcd_unreadable;
+	}
 
 	return 0;
 }
@@ -2686,16 +2694,23 @@ void *SysLoadSym(void *lib, char *sym)
 }
 
 int framesdone = 0;
-/* A memory card could not be written (mcd_writer.h): say so once, when the notice has room. The writer
- * tries again by itself. */
+/* "Memory card 1 not saved" and the like; false when the notice has no room: again at the next vblank */
+static bool cardNotice(int cards, const char *what, const char *desc)
+{
+	char title[40];
+
+	snprintf(title, sizeof title, "Memory card%s %s", cards == 3 ? "s" : cards == 2 ? " 2" : " 1", what);
+	return ach_toast_note(title, desc) != 0;
+}
+
+/* A memory card could not be written (mcd_writer.h): say so once. The writer tries again by itself. */
 static void cardFailureNotice(void)
 {
 	int cards = mcd_writer_failed;
 
-	if (ach_toast_note(cards == 3 ? "Memory cards not saved" : cards == 2 ? "Memory card 2 not saved" : "Memory card 1 not saved",
-	                            nativeSaveDevice == NATIVESAVEDEVICE_USB ? "Check the USB drive. Trying again."
+	if (cardNotice(cards, "not saved", nativeSaveDevice == NATIVESAVEDEVICE_USB ? "Check the USB drive. Trying again."
 	                                                                     : "Check the SD card. Trying again."))
-		mcd_writer_told(cards);   /* else there was no room: next vblank */
+		mcd_writer_told(cards);
 }
 
 void SysUpdate()
@@ -2703,6 +2718,8 @@ void SysUpdate()
 	framesdone++;
 	if (mcd_writer_failed)
 		cardFailureNotice();
+	if (cardsUnread && cardNotice(cardsUnread, "not read", cardsUnread == 3 ? "Saves to them are off." : "Saves to it are off."))
+		cardsUnread = 0;
 	// reamed hack
 	if (gpuPtr == &newSoftGpu)
     {

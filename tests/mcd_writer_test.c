@@ -1,12 +1,21 @@
 /* mcd_writer_test.c -- src/core/mcd_writer.c on the PC, writing real files through src/wii/ws_file.c.
- *   clang tests/mcd_writer_test.c src/wii/ws_file.c -o t && ./t SCRATCH_FOLDER
+ *   clang tests/mcd_writer_test.c -o t && ./t SCRATCH_FOLDER
  * Its thread is not there: a save writes at once, and write_one() is one turn of the thread's loop. The clock
  * is mcd_writer_test_ms. The file write can fail, be cut off in the middle, or have the game change the card
- * while it runs. */
+ * while it runs; a read can fail a number of times, and the device can fail to say whether a file is there. */
+#include <stdio.h>
+#include <sys/stat.h>
+static size_t test_read(void *dst, size_t size, size_t n, FILE *f);
+static int test_stat(const char *path, struct stat *st);
+static int test_write(const char *path, const void *buf, size_t len);
+#define stat(path, st) test_stat(path, st)
+#include "../src/wii/ws_file.c"
 #define ws_file_write_atomic test_write
+#define fread test_read
 #include "../src/core/mcd_writer.c"
+#undef stat
+#undef fread
 #undef ws_file_write_atomic
-int ws_file_write_atomic(const char *path, const void *buf, size_t len);
 
 static int failed;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); failed++; } } while (0)
@@ -34,7 +43,7 @@ static long load(const char *name)
 }
 static int file_is(const char *name, char v) { return load(name) == MCD_SIZE && is(got, v); }
 
-int test_write(const char *path, const void *buf, size_t len)
+static int test_write(const char *path, const void *buf, size_t len)
 {
 	char tmp[310];
 	FILE *f;
@@ -153,6 +162,64 @@ static void header_kept(void)
 	CHECK(load(name1) == 64 + MCD_SIZE && got[0] == 'h' && got[63] == 'h' && is(got + 64, 'F'));
 }
 
+static int bad_reads;               /* so many reads end early, then they work again */
+static const char *bad_stat;        /* the device cannot say whether this file is there */
+
+static size_t test_read(void *dst, size_t size, size_t n, FILE *f)
+{
+	return fread(dst, size, bad_reads && bad_reads-- ? n / 2 : n, f);
+}
+static int test_stat(const char *path, struct stat *st)
+{
+	if (bad_stat && !strcmp(path, bad_stat)) {
+		errno = EIO;
+		return -1;
+	}
+	return stat(path, st);
+}
+
+static void make_file(const char *name, long size)
+{
+	FILE *f = fopen(name, "wb");
+	for (long i = 0; i < size; i++)
+		fputc(i < size - MCD_SIZE ? 'h' : 'G', f);
+	fclose(f);
+}
+
+/* What mcd_file_read says of a card file, and that it never changes one */
+static void reading(void)
+{
+	static const long good[] = { MCD_SIZE, MCD_SIZE + 64, MCD_SIZE + 3904 }, bad[] = { 0, 4, MCD_SIZE - 1, MCD_SIZE + 1 };
+
+	for (unsigned i = 0; i < sizeof good / sizeof good[0]; i++) {
+		make_file(name1, good[i]);
+		CHECK(mcd_file_read(name1, card1) == MCD_FILE_READ && is(card1, 'G'));
+	}
+	for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+		make_file(name1, bad[i]);
+		CHECK(mcd_file_read(name1, card1) == MCD_FILE_UNREADABLE && load(name1) == bad[i]);
+	}
+
+	/* A hiccup of the device is read again; one that stays is not "no such file" */
+	make_file(name1, MCD_SIZE);
+	bad_reads = MCD_READ_TRIES - 1;
+	CHECK(mcd_file_read(name1, card1) == MCD_FILE_READ && is(card1, 'G'));
+	bad_reads = MCD_READ_TRIES;
+	CHECK(mcd_file_read(name1, card1) == MCD_FILE_UNREADABLE && bad_reads == 0);
+	bad_stat = name1;
+	CHECK(mcd_file_read(name1, card1) == MCD_FILE_UNREADABLE);
+	bad_stat = NULL;
+
+	/* Only its temp name is there: that is the card, also when the device cannot say so. Neither: no card yet. */
+	CHECK(rename(name1, tmp1) == 0);
+	bad_stat = tmp1;
+	CHECK(mcd_file_read(name1, card1) == MCD_FILE_UNREADABLE);
+	bad_stat = NULL;
+	CHECK(mcd_file_read(name1, card1) == MCD_FILE_READ && file_is(name1, 'G'));
+	remove(name1);
+	CHECK(mcd_file_read(name1, card1) == MCD_FILE_NONE && load(name1) == -1);
+}
+
 int main(int argc, char **argv)
 {
 	const char *dir = argc > 1 ? argv[1] : ".";
@@ -164,6 +231,7 @@ int main(int argc, char **argv)
 	failing_writes();
 	cut_off();
 	header_kept();
+	reading();
 	remove(name1);
 	remove(name2);
 	remove(tmp1);

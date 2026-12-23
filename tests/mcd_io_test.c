@@ -12,6 +12,7 @@
 #include "../src/wii/fileBrowser/fileBrowser-libfat.h"
 #include "../src/wii/fileBrowser/fileBrowser-CARD.h"
 #include "../src/wii/wiiSXconfig.h"
+#include "../src/core/mcd_writer.h"
 
 fileBrowser_file topLevel_libfat_Default, topLevel_libfat_USB, saveDir_libfat_Default, saveDir_libfat_USB;
 fileBrowser_file biosDir_libfat_Default, biosDir_libfat_USB, topLevel_CARD_SlotA, topLevel_CARD_SlotB;
@@ -19,7 +20,7 @@ char nativeSaveDevice;
 char mcd1Written, mcd2Written;
 
 static char trace[256];
-static int cardResult[3];   /* what LoadMcd/SaveMcd return for slot 1 and 2 */
+static int cardResult[3];   /* what LoadMcd (MCD_FILE_*) and SaveMcd (saved or not) return for slot 1 and 2 */
 
 static const char *dirName(fileBrowser_file *f)
 {
@@ -73,12 +74,19 @@ int main(void)
 		const char *fs = devs[i].fs, *d = devs[i].dir;
 		nativeSaveDevice = (char)devs[i].dev;
 
-		/* load: init, slot 1, slot 2, deinit, all on this device; the count of cards read */
-		for (int r = 0; r < 4; r++) {
-			cardResult[1] = r & 1; cardResult[2] = r >> 1 & 1;
+		/* load: init, slot 1, slot 2, deinit, all on this device; a card that could not be read is what the
+		 * player hears of, whatever the other one did, and it is never "no saves found" */
+		enum { R = MCD_FILE_READ, N = MCD_FILE_NONE, U = MCD_FILE_UNREADABLE };
+		static const struct { int r1, r2, msg; } loads[] = {
+			{ R, R, MCD_MSG_LOADED }, { R, N, MCD_MSG_LOADED }, { N, R, MCD_MSG_LOADED }, { N, N, MCD_MSG_NOT_FOUND },
+			{ U, R, MCD_MSG_1_UNREADABLE }, { U, N, MCD_MSG_1_UNREADABLE },
+			{ R, U, MCD_MSG_2_UNREADABLE }, { N, U, MCD_MSG_2_UNREADABLE }, { U, U, MCD_MSG_BOTH_UNREADABLE },
+		};
+		for (unsigned r = 0; r < sizeof loads / sizeof loads[0]; r++) {
+			cardResult[1] = loads[r].r1; cardResult[2] = loads[r].r2;
 			trace[0] = '\0';
-			snprintf(what, sizeof what, "%s load, cards read %d+%d", d, cardResult[1], cardResult[2]);
-			expectInt(what, mcd_load_all(), cardResult[1] + cardResult[2]);
+			snprintf(what, sizeof what, "%s load, results %d+%d", d, cardResult[1], cardResult[2]);
+			expectInt(what, mcd_load_all(), loads[r].msg);
 			snprintf(want, sizeof want, "%s_init(%s) load1(%s) load2(%s) %s_deinit(%s)", fs, d, d, d, fs, d);
 			expectStr(what, trace, want);
 		}
@@ -113,6 +121,9 @@ int main(void)
 		snprintf(want, sizeof want, "Saved game to %s", n);             expectStr("saved", mcd_message(MCD_MSG_SAVED, devs[i].dev), want);
 		snprintf(want, sizeof want, "Automatically saved to %s", n);    expectStr("autosaved", mcd_message(MCD_MSG_AUTOSAVED, devs[i].dev), want);
 		snprintf(want, sizeof want, "Found & loaded save from %s\n", n); expectStr("found", mcd_message(MCD_MSG_FOUND, devs[i].dev), want);
+		expectStr("card 1", mcd_message(MCD_MSG_1_UNREADABLE, devs[i].dev), "Memory card 1 could not be read. Saves to it are off.");
+		expectStr("card 2", mcd_message(MCD_MSG_2_UNREADABLE, devs[i].dev), "Memory card 2 could not be read. Saves to it are off.");
+		expectStr("both", mcd_message(MCD_MSG_BOTH_UNREADABLE, devs[i].dev), "The memory cards could not be read. Saves to them are off.");
 	}
 
 	/* No save device: no message (the Game Loaded box adds nothing for NATIVESAVEDEVICE_NONE) */

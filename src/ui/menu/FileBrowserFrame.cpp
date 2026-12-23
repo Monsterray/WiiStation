@@ -1576,7 +1576,7 @@ void fileBrowserFrame_FillPage()
 
 extern BOOL hasLoadedISO;
 extern char CdromLabel[33];
-extern signed char autoSaveLoaded;
+extern const char *cardLoadText;	/* GamecubeMain.cpp */
 void Func_SetPlayGame();
 void Func_PlayGame();
 extern "C" {
@@ -1657,9 +1657,8 @@ void fileBrowserFrame_LoadFile(int i)
 			if (check_unsatisfied_libcrypt())
 				menu::glue::appendBounded(RomInfo, sizeof(RomInfo), "Warning: LibCrypt protected game with missing SBI\n");
 
-			if (const char *found = mcd_message(MCD_MSG_FOUND, autoSaveLoaded))   /* NULL for NATIVESAVEDEVICE_NONE */
-				menu::glue::appendBounded(RomInfo, sizeof(RomInfo), found);
-			autoSaveLoaded = NATIVESAVEDEVICE_NONE;
+			if (cardLoadText)
+				menu::glue::appendBounded(RomInfo, sizeof(RomInfo), cardLoadText);
 
 			GXTexObj discPicture;
 			fbCoverForget();			/* the explorer's cover shares cover_art's one texture */

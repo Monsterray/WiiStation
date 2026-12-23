@@ -79,14 +79,16 @@ int fileBrowser_CARD_seekFile(fileBrowser_file* file, unsigned int where, unsign
 int fileBrowser_CARD_readFile(fileBrowser_file* file, void* buffer, unsigned int length){
 	card_file CardFile;
 	int slot = file->discoffset;
-	unsigned int SectorSize = 0;
-	CARD_GetSectorSize (slot, &SectorSize);
-    
-	if(CARD_Open(slot, (const char*)file->name, &CardFile) != CARD_ERROR_NOFILE){
+	int status = CARD_Open(slot, (const char*)file->name, &CardFile);
+
+	if(status == CARD_ERROR_NOFILE)
+		return FILE_BROWSER_ERROR_NO_FILE;
+	/* No card, a damaged one, or a file too short to hold the data */
+	if(status == CARD_ERROR_READY && CardFile.len >= (int)(0x40 + sizeof(CARDIcon) + length)){
 	  /* Allocate a temporary buffer */
 		char *tbuffer = memalign(32,CardFile.len);
 	  /* Read the file */
-		if(CARD_Read(&CardFile,tbuffer, CardFile.len, 0) == 0){
+		if(tbuffer && CARD_Read(&CardFile,tbuffer, CardFile.len, 0) == 0){
 			file->offset += length;
 			memcpy(buffer,tbuffer+0x40+sizeof(CARDIcon),length);
 		}
@@ -101,7 +103,7 @@ int fileBrowser_CARD_readFile(fileBrowser_file* file, void* buffer, unsigned int
 		  free(tbuffer);
     return length;  /* success! */
   }
-  return -1;        /* file doesn't exist or other error */
+  return FILE_BROWSER_ERROR;
 }
 
 int fileBrowser_CARD_writeFile(fileBrowser_file* file, void* buffer, unsigned int length){

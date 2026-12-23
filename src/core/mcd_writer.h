@@ -35,6 +35,15 @@ extern "C" {
  * exports) or 3904 (PSP exports). */
 unsigned int mcd_header_size(long file_size);
 
+/* The card in the file name, read into the MCD_SIZE bytes at card. MCD_FILE_NONE only when the device says there
+ * is no such file. MCD_FILE_UNREADABLE is everything else: the device does not answer, a read that fails or
+ * ends early (tried MCD_READ_TRIES times, MCD_READ_WAIT_MS apart), or a size no card file has. The player's saves
+ * may be in there, so the caller must leave that file alone; card then holds rubbish. */
+enum { MCD_FILE_READ, MCD_FILE_NONE, MCD_FILE_UNREADABLE };
+#define MCD_READ_TRIES   3
+#define MCD_READ_WAIT_MS 100
+int mcd_file_read(const char *name, char *card);
+
 /* Around every change to a card's contents. Short: the writer waits meanwhile. No nesting. */
 void mcd_writer_edit_begin(void);
 void mcd_writer_edit_end(void);

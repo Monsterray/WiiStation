@@ -2680,6 +2680,15 @@ static void psxBios_UnDeliverEvent() { // 0x20
 	mips_return(ret);
 }
 
+/* The card (1 or 2) a file name is on ("bu00:NAME", "bu10:NAME"); 0 for any other device, and when there is no
+ * card in that slot: the file calls then fail, as on a PlayStation. */
+static int bu_card(const char *name)
+{
+	int mcd = !strncmp(name, "bu00", 4) ? 1 : !strncmp(name, "bu10", 4) ? 2 : 0;
+
+	return mcd && McdInserted(mcd) ? mcd : 0;
+}
+
 static void buopen(int mcd)
 {
 	int i;
@@ -2775,13 +2784,9 @@ void psxBios_open() { // 0x32
 	v0 = -1;
 
 	if (pa0 != INVALID_PTR) {
-		if (!strncmp(pa0, "bu00", 4)) {
-			buopen(1);
-		}
-
-		if (!strncmp(pa0, "bu10", 4)) {
-			buopen(2);
-		}
+		int mcd = bu_card(pa0);
+		if (mcd)
+			buopen(mcd);
 	}
 
 	pc0 = ra;
@@ -2978,11 +2983,12 @@ static void psxBios_firstfile() { // 42
 		if (ffile[5] == 0)
 			strcpy(ffile + 5, "*"); // maybe?
 		nfile = 1;
-		if (!strncmp(pa0, "bu00", 4)) {
+		int mcd = bu_card(pa0);
+		if (mcd == 1) {
 			// firstfile() calls _card_read() internally, so deliver it's event
 			DeliverEvent(0xf0000011, 0x0004);
 			bufile((u8 *)Mcd1Data, a1);
-		} else if (!strncmp(pa0, "bu10", 4)) {
+		} else if (mcd == 2) {
 			// firstfile() calls _card_read() internally, so deliver it's event
 			DeliverEvent(0xf0000011, 0x0004);
 			bufile((u8 *)Mcd2Data, a1);
@@ -3000,9 +3006,9 @@ void psxBios_nextfile() { // 43
 	PSXBIOS_LOG("psxBios_%s %x\n", biosB0n[0x43], a0);
 
 	v0 = 0;
-	if (!strncmp(ffile, "bu00", 4))
+	if (bu_card(ffile) == 1)
 		bufile((u8 *)Mcd1Data, a0);
-	else if (!strncmp(ffile, "bu10", 4))
+	else if (bu_card(ffile) == 2)
 		bufile((u8 *)Mcd2Data, a0);
 
 	pc0 = ra;
@@ -3047,11 +3053,11 @@ void psxBios_rename() { // 44
 	v0 = 0;
 
 	if (pa0 != INVALID_PTR && pa1 != INVALID_PTR) {
-		if (!strncmp(pa0, "bu00", 4) && !strncmp(pa1, "bu00", 4)) {
+		if (bu_card(pa0) == 1 && !strncmp(pa1, "bu00", 4)) {
 			burename(1);
 		}
 
-		if (!strncmp(pa0, "bu10", 4) && !strncmp(pa1, "bu10", 4)) {
+		if (bu_card(pa0) == 2 && !strncmp(pa1, "bu10", 4)) {
 			burename(2);
 		}
 	}
@@ -3091,13 +3097,11 @@ void psxBios_delete() { // 45
 	v0 = 0;
 
 	if (pa0 != INVALID_PTR) {
-		if (!strncmp(pa0, "bu00", 4)) {
-			budelete(1);
-		}
-
-		if (!strncmp(pa0, "bu10", 4)) {
-			budelete(2);
-		}
+		int mcd = bu_card(pa0);
+		if (mcd == 1)
+			budelete(1)
+		else if (mcd == 2)
+			budelete(2)
 	}
 
 	pc0 = ra;
@@ -3159,7 +3163,7 @@ void psxBios__card_write() { // 0x4e
 	storeRam32(A_CARD_ACHAN, a0);
 	port = a0 >> 4;
 
-	if (pa2 != INVALID_PTR && a1 < 0x400) {
+	if (pa2 != INVALID_PTR && a1 < 0x400 && McdInserted(port ? 2 : 1)) {
 		if (port == 0) {
 			mcd_writer_edit_begin();
 			memcpy(Mcd1Data + a1 * 128, pa2, 128);
@@ -3197,7 +3201,7 @@ static void psxBios__card_read() { // 0x4f
 	storeRam32(A_CARD_ACHAN, a0);
 	port = a0 >> 4;
 
-	if (pa2 != INVALID_PTR && a1 < 0x400) {
+	if (pa2 != INVALID_PTR && a1 < 0x400 && McdInserted(port ? 2 : 1)) {
 		if (port == 0) {
 			memcpy(pa2, Mcd1Data + a1 * 128, 128);
 		} else {
@@ -3402,7 +3406,7 @@ static void psxBios__card_info() { // A ab
 	case 0x0:
 	case 0x1:
 		ret = 0x0004;
-		if (McdDisable[port & 1])
+		if (!McdInserted(port + 1))
 			ret = 0x0100;
 		break;
 	default:
@@ -3411,7 +3415,7 @@ static void psxBios__card_info() { // A ab
 		break;
 	}
 
-	if (McdDisable[0] && McdDisable[1])
+	if (!McdInserted(1) && !McdInserted(2))
 		ret = 0x0100;
 
 	if (ret == 4) {

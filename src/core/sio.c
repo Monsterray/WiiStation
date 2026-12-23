@@ -67,6 +67,12 @@ char *Mcd2Data = (char*)MCD2_LO;
 char Mcd1Data[MCD_SIZE], Mcd2Data[MCD_SIZE];
 #endif
 char McdDisable[2];
+int mcd_unreadable;
+
+int McdInserted(int mcd)
+{
+	return memCard[mcd - 1] != MEMCARD_DISABLE && !McdDisable[mcd - 1] && !(mcd_unreadable & mcd);
+}
 
 // clk cycle byte
 // 4us * 8bits = (PSXCLK / 1000000) * 32; (linuzappz)
@@ -215,13 +221,13 @@ void sioWrite8(unsigned char value) {
 	if (value == 0x81) {
 		if (CtrlReg & 0x2000)
 		{
-			if (memCard[1] == MEMCARD_DISABLE || McdDisable[1])
+			if (!McdInserted(2))
 				goto no_device;
 			memcpy(buf, cardh2, 4);
 		}
 		else
 		{
-			if (memCard[0] == MEMCARD_DISABLE || McdDisable[0])
+			if (!McdInserted(1))
 				goto no_device;
 			memcpy(buf, cardh1, 4);
 		}
@@ -424,39 +430,44 @@ static void McdMarkNew(int mcd)
 	else          cardh2[1] |= 8;
 }
 
+/* The slot's file on the save device. fileBrowser_CARD_readFile (a GameCube card) says ..._NO_FILE only when the
+ * card was read and has no such file. */
+static int McdReadFile(fileBrowser_file *file, char *data)
+{
+	int n;
+
+	if (saveFile_readFile == fileBrowser_libfat_readFile) {
+		pauseRemovalThread();
+		n = mcd_file_read(file->name, data);
+		continueRemovalThread();
+		return n;
+	}
+	n = saveFile_readFile(file, data, MCD_SIZE);
+	return n == MCD_SIZE ? MCD_FILE_READ : n == FILE_BROWSER_ERROR_NO_FILE ? MCD_FILE_NONE : MCD_FILE_UNREADABLE;
+}
+
 int LoadMcd(int mcd, fileBrowser_file *savepath) {
-	int temp = 0;
-	bool ret = 0;
+	fileBrowser_file saveFile = *savepath;
 	char *data = McdData(mcd);
-  fileBrowser_file saveFile;
-	memcpy(&saveFile, savepath, sizeof(fileBrowser_file));
-	memset(&saveFile.name[0],0,FILE_BROWSER_MAX_PATH_LEN);
+	int result;
 
 	if (mcd_writer_unsaved())
 		McdFlushFromMenu();   /* the last try for the save this slot still holds, into its own game's file */
 	mcd_writer_forget(mcd);
-	McdFileName((char*)saveFile.name, FILE_BROWSER_MAX_PATH_LEN, mcd, savepath->name);
-	mcd_track_note((char*)saveFile.name);
+	McdFileName(saveFile.name, sizeof saveFile.name, mcd, savepath->name);
+	mcd_track_note(saveFile.name);
 	McdMarkNew(mcd);
 
-	if(saveFile_readFile(&saveFile, &temp, 4) == 4) {  //file exists
-		struct stat st;
-		unsigned int dataOff = 0;
-		if (stat((char*)saveFile.name, &st) == 0)
-			dataOff = mcd_header_size((long)st.st_size);
-		saveFile.offset = dataOff;
-		if(saveFile_readFile(&saveFile, data, MCD_SIZE)==MCD_SIZE)
-		  ret = 1;
-	}
-	else {
-		McdBlank(data);
-		if(saveFile_writeFile(&saveFile, data, MCD_SIZE)==MCD_SIZE) {  //created ok
-		  saveFile.offset = 0;
-			if(saveFile_readFile(&saveFile, data, MCD_SIZE)==MCD_SIZE)
-			  ret = 1;
-		}
-	}
-	return ret;
+	result = McdReadFile(&saveFile, data);
+	if (result != MCD_FILE_READ)
+		McdBlank(data);   /* nothing of the last game's card, or of half a file */
+	if (result == MCD_FILE_UNREADABLE)
+		mcd_unreadable |= mcd;
+	else
+		mcd_unreadable &= ~mcd;
+	if (result == MCD_FILE_NONE && !SaveMcd(mcd, savepath))
+		mcd_writer_forget(mcd);   /* no save of the player's is in it: the first one is tried, and reported, again */
+	return result;
 }
 
 /* The HLE BIOS's card writes (psxbios.c: every write(), _card_write and directory change) used to write the
@@ -472,6 +483,8 @@ int SaveMcdByNum(int mcd) {
 
 	if (!saveFile_dir || (mcd != 1 && mcd != 2))
 		return -1;   /* card 1 or 2 only: anything else used to save "card 0" from no data, synchronously */
+	if (mcd_unreadable & mcd)
+		return -1;
 	if (saveFile_writeFile != fileBrowser_libfat_writeFile)
 		return SaveMcd(mcd, saveFile_dir);
 	McdFileName(name, sizeof name, mcd, saveFile_dir->name);
@@ -487,6 +500,8 @@ int SaveMcd(int mcd, fileBrowser_file *savepath) {
 	unsigned long long t0;
 	int ret;
 
+	if (mcd_unreadable & mcd)
+		return 0;
 	memset(saveFile.name, 0, sizeof saveFile.name);
 	McdFileName(saveFile.name, sizeof saveFile.name, mcd, savepath->name);
 	if (saveFile_writeFile == fileBrowser_libfat_writeFile) {
