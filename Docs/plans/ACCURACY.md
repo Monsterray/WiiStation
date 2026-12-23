@@ -18,6 +18,23 @@ Still open or partly (what is left):
 - 7 CPI and an instruction-cache model.
 - 8 DMA time: only GPU DMA has a per-word time (GpuTiming Accurate); the CPU is not charged.
 
+### Re-measured 2026-12-22 (develop ee154bb9, preset light, Dolphin)
+
+- The CPU, timer and DMA gaps below are unchanged: timers 82 of 111 lines, chopping 130 of 132, chain-looping 4 of 10,
+  otc-test 9 of 15, access-time 17 of 22, io-access-bitwidth 41 of 64; dpcr SAME.
+- **`gte/test-all` now passes all 1150 cases** (SAME). The "stops at case 51" notes below are out of date.
+- **Frame length: the gap is 1.2%, not 6%.** The 16-bit counter wraps, so the readings lack 7 x 65536: 571,282 cycles on
+  the reference PS1 (59.29 Hz) and 564,447 here (60.00 Hz); system clock/8 agrees (71,409 and 70,554). The reference
+  matches a GPU clock of CPU x 11/7. An NTSC GPU crystal (53.693175 MHz, what `FrameRate` PS1 uses) would give 59.82 Hz,
+  so which rate a US console has needs a measurement on one.
+- **CD command timing (`cdrom/timing`, first run):** command replies take about 5,070 ticks, almost constant; a PS1
+  averages 46,000-58,000 and varies. Sectors: 449,092 / 224,105 ticks at 1x / 2x, PS1 about 446,100 / 222,200. Pause
+  complete: 526,000-1,026,000, changing from try to try; a PS1 about 1,010,000.
+- `cdrom/getloc` fails (a seek past the end of the disc succeeds). It ran as a bare EXE with no disc: check it on a disc
+  image before calling it a bug. `spu/memory-transfer`: 8 of 9 parts pass; the ninth (`testDMAReadToRamSyncMode0`) is not
+  in the PS1 log, so it has no reference.
+- `wsx.sh chain` stops after 120 s unless `--secs` is given: 10 tests x 2400 vblanks need `--secs 700` or several parts.
+
 WiiStation must offer two options:
 
 - **Fast**: the current emulation. Timing is an average tuned for games. It is the default.

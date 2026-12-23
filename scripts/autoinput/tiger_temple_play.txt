@@ -6,6 +6,8 @@
 #   (if it drifts on a later build: build that commit and pass the DOL with --dol)
 # settings: gpuPlugin=2 FPS=1 PadType1=1 PadAutoAssign=0 
 # pad: ControllerType=0 (digital pad); Dolphin: port 1 keyboard GameCube pad, port 2 GameCube pad (SIDevice1=6)
+# NOTE 2026-12-22: only follows the race with CTR at 87.5% CPU (removed in 1fdb8caf; the default is now CpuSpeed=5, 150%).
+#   On later builds it drives the wrong way: fine as a load, not as a race. Re-record to use it as a race.
 # chain line: 14760 sd:/wiistation/tiger_temple_play.txt PadAutoAssign=1 ControllerType=0 PadType2=1
 # recorded by WiiStation ("record"); port 1 has a controller (automatic assignment on, GameCube pad 1 seen)
 111 0000
