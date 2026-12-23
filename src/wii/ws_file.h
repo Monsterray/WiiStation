@@ -45,7 +45,9 @@ void *ws_file_read(const char *path, size_t min, size_t max, size_t *len, unsign
 /* Replacing a file ----------------------------------------------------------------------- */
 
 /* Opens <path>.tmp for writing ("wb") and puts its name in tmp. NULL if the name does not fit
- * or the file cannot be made; the old file is then untouched. */
+ * or the file cannot be made; the old file is then untouched. A <path>.tmp with no <path> is the
+ * only copy there is (ws_atomic_recover): it takes path's place first, and when it cannot, the
+ * answer is NULL rather than a write over it. */
 FILE *ws_atomic_open(const char *path, char *tmp, size_t tmp_size);
 
 /* Closes f and puts tmp in path's place. 0 on success. -1 if a write or the close failed (tmp

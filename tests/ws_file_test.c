@@ -280,6 +280,20 @@ int main(int argc, char **argv)
 	CHECK(read_all(path, buf, sizeof buf) > 0 && !strcmp(buf, "d = 4\n"));
 	CHECK(!exists(tmp));
 
+	/* a cut between the commit's remove and rename, then the next save cut in the middle of its write: the tmp was
+	 * the only copy, so it must be path again before the new write goes over the tmp */
+	remove(path);
+	put(tmp, "the only copy");
+	f = ws_atomic_open(path, tmp, sizeof tmp);
+	CHECK(f != NULL);
+	if (f) {
+		fputs("ha", f);
+		fclose(f);   /* no commit: the power went */
+	}
+	ws_atomic_recover(path);
+	CHECK(read_all(path, buf, sizeof buf) > 0 && !strcmp(buf, "the only copy"));
+	remove(tmp);
+
 	/* recover: neither -> nothing is made */
 	remove(path);
 	CHECK(ws_atomic_recover(path) == 0);

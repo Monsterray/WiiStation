@@ -85,7 +85,7 @@ FILE *ws_atomic_open(const char *path, char *tmp, size_t tmp_size)
 {
 	int n = snprintf(tmp, tmp_size, "%s" WS_TMP, path);
 
-	if (n < 0 || (size_t)n >= tmp_size)
+	if (n < 0 || (size_t)n >= tmp_size || ws_atomic_recover(path) < 0)
 		return NULL;
 	return fopen(tmp, "wb");
 }
