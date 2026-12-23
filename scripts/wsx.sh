@@ -765,7 +765,7 @@ menu)
 	# Frames are ~1 GB a run: dropped after the compare (before_after images stay); KEEP_FRAMES=1 keeps them.
 	[ -n "${KEEP_FRAMES:-}" ] || rm -rf "${cmp_args[@]/%//frames}"
 	verdict "$out" "" --menu-rc "$rc"
-	exit $rc
+	exit $?   # the verdict's code: a guest fault is CHECK although the pictures are the same (issue #54)
 	;;
 
 abckey)

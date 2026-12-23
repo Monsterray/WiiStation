@@ -124,5 +124,21 @@ class Honest(unittest.TestCase):
         self.assertIn("pads differ: game 1", verdict(remote, "--base", none)[1])
         self.assertNotIn("pads differ", verdict(none, "--base", run(log=perf(extra=ports % ("0/0", "0000"))))[1])
 
+    def test_faults_are_check_for_chain_and_menu(self):   # issue #54; the lines of run menu_f3_four_a
+        fault = "31:47:803 Core\\PowerPC\\MMU.cpp:1228 W[MASTER]: Warning: Invalid read from 0x00000000, PC = 0x802b18d8."
+        for n, status, code in ((0, "OK", 0), (4, "CHECK", 1)):
+            log = "faults in dolphin.log: %d\n%s" % (n, fault + "\n" if n else "")
+            chain, menu = run("#expect ^wall:\n"), tempfile.mkdtemp()
+            DIRS.extend((menu, menu + "_a"))
+            Path(menu + "_a").mkdir()
+            for d in (chain, menu + "_a"):
+                Path(d, "run.log").write_text(log)
+            for d, args in ((chain, ()), (menu, ("--menu-rc", "0"))):
+                rc, out = verdict(d, *args)
+                self.assertIn(": " + status, out)
+                self.assertEqual(rc, code, out)
+                self.assertEqual("faults in dolphin.log: 4" in out, bool(n), out)
+
+
 if __name__ == "__main__":
     unittest.main()

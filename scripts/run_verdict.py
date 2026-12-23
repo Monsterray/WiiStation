@@ -55,6 +55,9 @@ from audio_silence import judge, silences  # noqa: E402
 from run_triage import read_rc, triggers  # noqa: E402
 
 
+FAULT = re.compile(r'Unknown instruction|Invalid (read|write)|Unable to resolve|PANIC|Exception')   # dolphin_run.sh's own
+
+
 def short_name(rom):
     base, _, sets = rom.partition(' {')
     name = re.sub(r'\s*[\[(].*$', '', os.path.splitext(os.path.basename(base))[0])
@@ -182,6 +185,22 @@ def game_rows(d):
         wall = parse_block(lines[-1:]).get('wall', {})
         if wall.get('wall_us'):
             out.append(('run', wall['vblanks'], speed(wall)))
+    return out
+
+
+def menu_faults(d):
+    """A menu comparison's faults: `wsx.sh menu` boots its DOLs as runs of their own, RUN_a and RUN_b beside RUN, and
+    dolphin_run.sh ends each run.log with their count and the first ones. [] for none."""
+    out = []
+    for side in ('_a', '_b'):
+        try:
+            lines = Path(d + side, 'run.log').read_text(encoding='utf-8', errors='replace').splitlines()
+        except OSError:
+            continue
+        for i, ln in enumerate(lines):
+            if re.match(r'faults in dolphin\.log: [1-9]', ln):
+                first = next((x.strip() for x in lines[i + 1:] if FAULT.search(x)), '')
+                out.append('%s/run.log:%d: %s%s' % (os.path.basename(d) + side, i + 1, ln, first and ': ' + first))
     return out
 
 
@@ -376,6 +395,10 @@ def main():
             reasons.append('the walk did not move the menu (menukeys ignored?)')
         elif a.menu_rc not in (0, 1):
             reasons.append(f'menu_compare.py exit {a.menu_rc}: see the menu log above')
+        faults = menu_faults(d)
+        reasons += faults
+        if faults and status == 'OK':
+            status = 'CHECK'
     elif rows is None or (rows and all(s is None for _, _, s in rows)) or any(r.startswith('no perf') for r in reasons) or missing:
         status = 'NO-RESULTS'
         reasons = missing + reasons
