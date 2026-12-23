@@ -2,15 +2,17 @@
 
 Measures how long a PlayStation really takes: frames, instructions, memory, transfers, the drive, the sound chip,
 and a game-like load of everything at once. Run it on a real console and in an emulator, and compare. `tests.def`
-lists the 98 measurements. Written with PSn00bSDK; the registers are driven directly with the interrupts masked, so
-no library is timed.
+lists the 137 measurements. Written with PSn00bSDK; the registers are driven directly with the interrupts masked, so
+no library is timed. PadTest DX (the padtest repo) is inside the program too, to check controllers.
 
 ## On a console
 
-1. `bash tests/ps1timing/build.sh` makes `build/ps1timing/ps1time.bin` + `.cue` (275 MB: the seek tests need the room).
-2. Burn the **.cue** to a CD-R (74 or 80 minutes) at a low speed. It has a data and an audio track. Needs a console that
+1. `bash tests/ps1timing/build.sh` makes `build/ps1timing/ps1time.bin` + `.cue` (740 MB, 70 minutes: the seek tests need the room; build the padtest repo first).
+2. Burn the **.cue** to a CD-R (74 or 80 minutes) at a low speed. It has a data and two audio tracks. Needs a console that
    runs burned discs.
-3. Turn the TV down (the disc and sound tests play tones), start the disc and leave it alone for about 4 minutes.
+3. Turn the TV down (the disc and sound tests play tones), start the disc and leave it alone for about 7 minutes. It begins
+   by itself after 10 seconds; SELECT in that time opens PadTest DX instead (reset the console to leave it). For the
+   port tests, leave a controller and a memory card in port 1: the card is only read (sectors 0-15).
 4. It then shows its results as QR codes, 2 seconds each, over and over. Film two rounds with a phone, the code
    filling most of the picture. Nothing is written to a memory card.
 5. Start (controller 1) runs the everything-at-once test for 10 more minutes; film the new codes after it.

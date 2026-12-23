@@ -190,8 +190,10 @@ static void cpu_suite(void)
 	TIMED(CPU_NOP256, 0, ".rept 256\nnop\n.endr");
 	TIMED(CPU_LOOP1000, 0, "li $8,1000\n1: addiu $8,$8,-1\nbnez $8,1b\nnop");
 	TIMED(CPU_MULT64, 0, "li $8,12345\n.rept 64\nmult $8,$8\nmflo $9\n.endr");
+	TIMED(CPU_MULTBIG64, 0, "li $8,0x7FFFFFFF\n.rept 64\nmult $8,$8\nmflo $9\n.endr");
 	TIMED(CPU_DIV64, 0, "li $8,12345\n.rept 64\ndivu $0,$8,$8\nmflo $9\n.endr");
 	TIMED(CPU_LW_RAM, ram_word, ".rept 128\nlw $8,0(%0)\n.endr");
+	TIMED(CPU_LW_UNC, (void *)((uint32_t)ram_word | 0xA0000000), ".rept 128\nlw $8,0(%0)\n.endr");
 	TIMED(CPU_LW_SPAD, spad, ".rept 128\nlw $8,0(%0)\n.endr");
 	TIMED(CPU_SW_RAM, ram_word, ".rept 128\nsw $0,0(%0)\n.endr");
 	TIMED(CPU_SW_SPAD, spad, ".rept 128\nsw $0,0(%0)\n.endr");
@@ -249,6 +251,70 @@ static void gpu_time(int id, const uint32_t *cmd, int n)
 	}
 }
 
+/* Textures come from 640,0: a filled area, so no texel is 0 (0 is transparent). Its colors are the palette too. */
+static void texture_suite(void)
+{
+	enum { P4 = 10, P16 = 10 | 2 << 7, PAL = 55 | 200 << 6 };
+	static const uint32_t fill[] = { 0x02408020, 640, 256 << 16 | 256 };
+	static const uint32_t flat[] = { 0x20806040, 0, 240, 240 << 16 };
+	static const uint32_t tex4[] = { 0x24808080, 0, (uint32_t)PAL << 16, 240, P4 << 16 | 240, 240 << 16, 240 << 8 };
+	static const uint32_t tex16[] = { 0x24808080, 0, 0, 240, P16 << 16 | 240, 240 << 16, 240 << 8 };
+	static const uint32_t gtex[] = { 0x34FF8080, 0, (uint32_t)PAL << 16, 0x0080FF80, 240, P4 << 16 | 240,
+		0x008080FF, 240 << 16, 240 << 8 };
+	static const uint32_t spr4[] = { 0xE1000000 | P4, 0x64808080, 0, (uint32_t)PAL << 16, 240 << 16 | 240 };
+	static const uint32_t spr16[] = { 0xE1000000 | P16, 0x64808080, 0, 0, 240 << 16 | 240 };
+	static const uint32_t line[] = { 0x40FFFFFF, 0, 239 << 16 | 239 };
+	static const uint32_t copy[] = { 0x80000000, 0, 320, 240 << 16 | 256 };
+
+	gp0_ready();
+	for (int i = 0; i < 3; i++) GPU_GP0 = fill[i];
+	gpu_time(GPU_TRI_FLAT, flat, 4);
+	gpu_time(GPU_TRI_TEX4, tex4, 7);
+	gpu_time(GPU_TRI_TEX16, tex16, 7);
+	gpu_time(GPU_TRI_GTEX4, gtex, 9);
+	gpu_time(GPU_SPR_TEX4, spr4, 5);
+	gpu_time(GPU_SPR_TEX16, spr16, 5);
+	gpu_time(GPU_LINE, line, 3);
+	gpu_time(GPU_COPY, copy, 4);
+
+	gp0_ready();
+	GPU_GP0 = 0xE1000000 | P4;
+	for (uint32_t i = 0; i < 256; i++) {
+		uint32_t *p = &big[i * 4], uv = (i * 8 & 0x78) | (i / 16 * 8) << 8;
+		p[0] = 3u << 24 | (i < 255 ? (uint32_t)(p + 4) & 0xFFFFFF : 0xFFFFFF);
+		p[1] = 0x74808080;
+		p[2] = (i / 16 * 12) << 16 | (i % 16 * 12);
+		p[3] = (uint32_t)PAL << 16 | uv;
+	}
+	for (int i = 0; i < 16; i++) {
+		gp0_ready();
+		GPU_GP1 = 0x04000002;
+		uint32_t t = now();
+		DMA_MADR(2) = (uint32_t)big;
+		DMA_BCR(2) = 0;
+		DMA_CHCR(2) = 0x01000401;
+		dma_wait(2);
+		gp0_ready();
+		add(GPU_SPR8_256, CYC(now() - t));
+	}
+	for (int i = 0; i < 16; i++) {
+		gp0_ready();
+		GPU_GP1 = 0x04000000;
+		GPU_GP0 = 0xC0000000;
+		GPU_GP0 = 640;
+		GPU_GP0 = 256 << 16 | 64;
+		GPU_GP1 = 0x04000003;
+		for (int k = 0; k < 100000 && !(GPU_GP1 & (1 << 27)); k++) ;
+		uint32_t t = now();
+		DMA_MADR(2) = (uint32_t)big;
+		DMA_BCR(2) = 512 << 16 | 16;
+		DMA_CHCR(2) = 0x01000200;
+		dma_wait(2);
+		add(DMA_GPU_READ, CYC(now() - t));
+	}
+	GPU_GP1 = 0x04000000;
+}
+
 static void dma_gpu_suite(void)
 {
 	static const uint32_t area[] = { 0xE3000000, 0xE4000000 | 511 << 10 | 1023, 0xE5000000, 0xE6000000 };
@@ -293,6 +359,7 @@ static void dma_gpu_suite(void)
 	gpu_time(GPU_RECT, rect, 3);
 	gpu_time(GPU_RECT_SEMI, semi, 3);
 	gpu_time(GPU_TRI_GOURAUD, tri, 6);
+	texture_suite();
 }
 
 /* ---- SPU ---- */
@@ -478,11 +545,12 @@ static int msg_font, page_font;
 static uint8_t padbuf[2][34];
 static uint16_t prev_buttons = 0xFFFF;
 
-static int pressed(uint16_t button)
+/* the button newly pressed, alone on controller 1; 0: none */
+static uint16_t pressed(void)
 {
 	const PADTYPE *pad = (const PADTYPE *)padbuf[0];
 	uint16_t b = pad->stat == 0 ? pad->btn : 0xFFFF;
-	int hit = !(b & button) && (prev_buttons & button);
+	uint16_t hit = prev_buttons == 0xFFFF ? (uint16_t)~b : 0;
 	prev_buttons = b;
 	return hit;
 }
@@ -505,7 +573,7 @@ static void say(const char *line, int step)
 {
 	screen(0, 0, 60);
 	FntPrint(msg_font, "PS1 TIMING TEST 1\n\n%s\n\n", line);
-	if (step) FntPrint(msg_font, "STEP %d OF 6\n\nTHE PICTURE MAY JUMP OR GO DARK.\nDO NOT OPEN THE LID.\n", step);
+	if (step) FntPrint(msg_font, "STEP %d OF 7\n\nTHE PICTURE MAY JUMP OR GO DARK.\nDO NOT OPEN THE LID.\n", step);
 	FntFlush(msg_font);
 	DrawSync(0);
 	VSync(0);
@@ -551,8 +619,14 @@ int main(void)
 	StartPAD();
 	ChangeClearPAD(0);
 
-	say("STARTS BY ITSELF. ABOUT 4 MINUTES.\n\nTHEN FILM THE CODES WITH A PHONE.", 0);
-	for (int i = 0; i < 300; i++) VSync(0);
+	say("STARTS BY ITSELF IN 10 SECONDS.\nABOUT 7 MINUTES. THEN FILM THE CODES\nWITH A PHONE.\n\n"
+		"START:  BEGIN NOW\nSELECT: PADTEST DX\n        (CONTROLLER TESTER)", 0);
+	for (int i = 0; i < 600; i++) {
+		VSync(0);
+		uint16_t b = pressed();
+		if (b == PAD_SELECT) padtest_run();
+		if (b == PAD_START) break;
+	}
 
 	add(ENV_BIOS_DATE, *(volatile uint32_t *)0xBFC00100);
 	GPU_GP1 = 0x10000007;
@@ -560,15 +634,16 @@ int main(void)
 
 	say("VIDEO AND TIMERS", 1); quiet(); video_suite(); loud();
 	say("PROCESSOR", 2); quiet(); cpu_suite(); loud();
-	say("DRAWING AND TRANSFERS", 3); quiet(); dma_gpu_suite(); loud();
+	say("DRAWING AND TRANSFERS", 3); quiet(); dma_gpu_suite(); mdec_suite(big); loud();
 	say("SOUND CHIP", 4); quiet(); spu_suite(); loud();
-	say("DISC (ABOUT 3 MINUTES)", 5);
+	say("CONTROLLER AND MEMORY CARD", 5); quiet(); port_suite(); loud();
+	say("DISC (ABOUT 5 MINUTES)", 6);
 	quiet();
 	int disc = cd_setup();
 	if (disc) cd_suite();
 	loud();
 	if (disc) {
-		say("EVERYTHING AT ONCE", 6); quiet(); load_pass(); disc = cd_past_end(); loud();
+		say("EVERYTHING AT ONCE", 7); quiet(); load_pass(); disc = cd_past_end(); loud();
 	}
 
 	for (;;) {
@@ -577,7 +652,7 @@ int main(void)
 			show_page(i);
 			for (int k = 0; k < 120 && !again; k++) {
 				VSync(0);
-				again = disc && pressed(PAD_START);
+				again = disc && pressed() == PAD_START;
 			}
 		}
 		for (int k = 1; k <= 33; k++) {

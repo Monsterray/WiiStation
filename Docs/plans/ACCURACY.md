@@ -37,7 +37,7 @@ Still open or partly (what is left):
 
 ### Our own timing disc (2026-12-22)
 
-`tests/ps1timing` is a disc image with 98 measurements for a real console and any emulator (its README says how).
+`tests/ps1timing` is a disc image with 137 measurements for a real console and any emulator (its README says how).
 First numbers, WiiStation ee154bb9 in Dolphin (default Fast timing) and DuckStation; the SCPH-9001 run is still to do:
 
 | | WiiStation | DuckStation | Published SCPH-9001 |
@@ -50,6 +50,10 @@ First numbers, WiiStation ee154bb9 in Dolphin (default Fast timing) and DuckStat
 - 480i frames have 263 lines in every field here; a 9001 alternates 263 and 262.
 - `SPU_ENDX_448`: WiiStation's ENDX bit never came on within a second. Not looked into.
 - Two reads of a timer in one compiled Lightrec block return the same value.
+- Drawing takes almost no time in WiiStation: a 240x240 textured rectangle 64 cycles, DuckStation 57,682; 256 small
+  textured rectangles 1,055 against 18,475.
+- A memory card sector read takes 111,000 cycles here and 219,000 in DuckStation; a controller poll 3,300 and 8,800.
+- Seeks past about 100,000 sectors all take 23,036,000 cycles here; DuckStation's keep growing (300,000: 29,185,000).
 
 WiiStation must offer two options:
 

@@ -12,4 +12,6 @@
 		</directory_tree>
 	</track>
 	<track type="audio" source="tone.wav" />
+	<!-- Silence up to 70 minutes, for the long seeks; the tests above stay where the first disc had them. -->
+	<track type="audio" source="silence.wav" />
 </iso_project>

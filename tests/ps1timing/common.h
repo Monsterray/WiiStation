@@ -24,6 +24,11 @@ void dma_wait(int ch);
 void spu_dma(int read, uint32_t addr, void *buf, int words);   /* words: a multiple of 16 */
 int  cd_sound_heard(void);              /* 1: the SPU's CD capture buffer is not silent */
 
+/* extra.c, padtest.c */
+void mdec_suite(uint32_t *out);
+void port_suite(void);                  /* controller and memory card in port 1; the card is only read */
+void padtest_run(void);                 /* does not return */
+
 /* cd.c */
 int  cd_poll(void);                     /* interrupt number that came in (acknowledged), or 0 */
 void cd_sector_dma(uint32_t *buf);

@@ -202,6 +202,19 @@ static void sectors(int id, int n)
 
 enum { HOME = 5000 };                   /* inside the filler that starts the disc's long data area */
 
+/* for places in an audio track, where SeekL finds no data header */
+static int park_audio(int lba)
+{
+	return setloc(lba) && cd_do2(SEEKP, 0, 0, -1, -1);
+}
+
+static void seeks_audio(int id, int from, int to, int n)
+{
+	/* stops at the first failure: a CD-R's outer edge can be unreadable, and each try waits 10 s */
+	for (int i = 0; i < n && !dead; i++)
+		if (!park_audio(from + i * 7) || !setloc(to + i * 7) || !cd_do2(SEEKP, 0, 0, -1, id)) return;
+}
+
 static void seeks(int id, int cmd, int dist, int n)
 {
 	for (int i = 0; i < n && !dead; i++) {
@@ -405,4 +418,26 @@ void cd_suite(void)
 	sound_tests();
 	for (int i = 0; i < 3 && !dead; i++) cd_do2(INIT, 0, 0, CD_INIT_1, CD_INIT_2);
 	cd_do(DEMUTE, 0, 0);
+
+	/* second disc: more distances, and across the whole disc (track 3 is silence up to 70 minutes) */
+	setmode(SPEED2);
+	seeks(CD_SEEK_3, SEEKL, 3, 6);
+	seeks(CD_SEEK_30, SEEKL, 30, 6);
+	seeks(CD_SEEK_300, SEEKL, 300, 6);
+	seeks(CD_SEEK_3K, SEEKL, 3000, 6);
+	seeks(CD_SEEK_30K, SEEKL, 30000, 6);
+	seeks(CD_SEEK_B100, SEEKL, -100, 6);
+	seeks(CD_SEEK_B1K, SEEKL, -1000, 6);
+	seeks_audio(CD_SEEKP_100K, HOME, HOME + 100000, 6);
+	seeks_audio(CD_SEEKP_200K, HOME, HOME + 200000, 6);
+	seeks_audio(CD_SEEKP_300K, HOME, HOME + 300000, 6);
+	seeks_audio(CD_SEEKP_B200K, HOME + 200000, HOME, 6);
+	seeks_audio(CD_SEEKP_B300K, HOME + 300000, HOME, 6);
+	seeks_audio(CD_SEEKP_O1K, 300000, 301000, 6);
+	seeks_audio(CD_SEEKP_O10K, 300000, 310000, 6);
+	seeks_audio(CD_SEEKP_OB10K, 310000, 300000, 6);
+	setmode(0);
+	seeks(CD_SEEKP1X_10K, SEEKP, 10000, 6);
+	setmode(SPEED2);
+	park(xa_lba);
 }

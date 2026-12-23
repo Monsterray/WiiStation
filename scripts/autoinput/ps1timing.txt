@@ -1,2 +1,2 @@
 # PS1 timing test disc: a picture of the screen while the result codes are on it
-dump 25000
+dump 38000
