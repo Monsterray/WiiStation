@@ -678,6 +678,11 @@ void MenuContext::draw()
 
 void MenuContext::Autoboot()
 {
+	/* The menu's first frame makes this object, and its constructor is what calls PAD_Init and WPAD_Init.
+	 * A game started from argv or autoboot.txt draws no menu frame first: SysReset then read the pads with
+	 * libogc's driver not set up and jumped to 0 (devwii, 2026-12-22, every build tried). */
+	menu::Input::getInstance();
+
 	if(AutobootBios)
 	{
 		/* Same preamble as enterGame() (PlayGame.cpp): one GUI frame so the video output
