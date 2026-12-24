@@ -1989,7 +1989,7 @@ void psxBios_sys_a0_4c() { // 0x4c GPU relate
 }
 
 void psxBios_GPU_GetGPUStatus() { // 0x4d
-	v0 = gpuPtr->readStatus();
+	v0 = psxHwRead32(0x1f801814); // the core's status (bit 31, busy), not the renderer's
 	pc0 = ra;
 }
 

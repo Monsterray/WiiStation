@@ -8,7 +8,6 @@ extern "C" {
 #define AUTO_FIX_GPU_BUSY            0x100
 #define AUTO_FIX_QUADS_AS_2TRIANGLES 0x200
 #define AUTO_FIX_DINO_CRISIS2        0x400
-#define AUTO_FIX_CHRONO_CROSS        0x2000
 /* OpenGX EFB sync (src/plugins/gpu/gles/efbSync.inc): keep snapshots of drawn frames from the start,
  * for a game that reads its frames back (default: from its first read that needs one) */
 #define AUTO_FIX_VRAM_READBACK       0x8000

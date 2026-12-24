@@ -1213,9 +1213,6 @@ flip05Flush();
     PERF_ADD(rcu_lace_flush_ticks, perf_now_ticks() - rcu_lf0_);
     rcu_lf0_ = perf_now_ticks();
 #endif
-if(!(dwActFixes&AUTO_FIX_CHRONO_CROSS))
- STATUSREG^=0x80000000;                               // interlaced bit toggle, if the CC game fix is not active (see gpuReadStatus)
-
     /* -1 is a sentinel no frameLimit value takes, so the limiter is always
      * applied on the first lace. It used to start at 1 == FRAMELIMIT_AUTO,
      * the default, so with AUTO from boot the compare was never true and
@@ -1352,20 +1349,11 @@ else if(usFirstPos==1)                                // initial updates (after 
 
 ////////////////////////////////////////////////////////////////////////
 // process read request from GPU status register
+// (only psxHwReadGpuSR reads it: bits 13, 26 and 31 are the core's, gpu.h PSXGPU_TIMING_BITS)
 ////////////////////////////////////////////////////////////////////////
 
 unsigned long CALLBACK GL_GPUreadStatus(void)
 {
-if(dwActFixes&AUTO_FIX_CHRONO_CROSS)                                 // CC game fix
- {
-  static int iNumRead=0;
-  if((iNumRead++)==2)
-   {
-    iNumRead=0;
-    STATUSREG^=0x80000000;                            // interlaced bit toggle... we do it on every second read status... needed by some games (like ChronoCross)
-   }
- }
-
 if(iFakePrimBusy)                                     // 27.10.2007 - emulating some 'busy' while drawing... pfff... not perfect, but since our emulated dma is not done in an extra thread...
  {
   iFakePrimBusy--;

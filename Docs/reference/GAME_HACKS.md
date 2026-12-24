@@ -49,7 +49,7 @@ their tests are removed. 0x100 meant two things; fixed (see `AUTO_FIX_GPU_BUSY`)
 | `AUTO_FIX_DINO_CRISIS2` 0x400 | Dino Crisis 2 (SLUS01279, SLPM86627, SLES03221-03225) | `src/plugins/gpu/gles/gpuPrim.c` primSprtS drops every 64x48 textured sprite ("VRAM work data, not a sprite") | draw off-display targets into VRAM in software (the off-screen path already does this for other primitives) |
 | `AUTO_FIX_FF9` 0x800 | none | **REMOVED** with `bCheckFF9G4` (never set) | - |
 | `AUTO_FIX_NEED_SOFT_TITLE` 0x1000 | none | **REMOVED** (the only test was commented) | - |
-| `AUTO_FIX_CHRONO_CROSS` 0x2000 | Chrono Cross (SCPS45447/48, SLPS02364/65, SLPS91464/65, SLPS02777/78, SLPM87395/96, SLUS01041/01080) | OpenGX only: GPUSTAT bit 31 toggles every 3rd status read instead of every vsync | derive bit 31 from the scanline / field, as gpulib does |
+| `AUTO_FIX_CHRONO_CROSS` 0x2000 | none | **REMOVED** with the renderers' own bit 31. The core masked it out and makes the bit from the scanline and the CPU cycle (`psxHwReadGpuSR`); only the HLE BIOS's GetGPUStatus and the old PPC dynarec still read the renderer's, and now read the register like every other load | - |
 | `AUTO_FIX_NO_SWAP_BUF` 0x4000 | Tomb Raider series (41 IDs), Vagrant Story | **REMOVED** (set, but every test was commented out); the Tomb Raider entries went with it | re-derive if Tomb Raider shows a problem |
 | `AUTO_FIX_VRAM_READBACK` 0x8000 | Dino Crisis 2, Vagrant Story (SLPS02377, SCPS45486, SLPS91457, SLPM87393, SLUS01040), Spyro (SCUS94228, SCES01438, SCPS10083), Ape Escape (SCUS94423, SCES01564, SCPS10091) | `src/plugins/gpu/gles/efbSync.inc`: EFB snapshots at every present from the start (EFB_SYNC.md) | an auto mode that learns earlier, or cheaper snapshots |
 | `AUTO_FIX_EFB_SYNC_OFF` 0x10000 | none | **[DEAD]** so far: tested, never set; kept on purpose as the switch for a game EFB sync breaks | keep until needed |
@@ -108,6 +108,6 @@ No game-keyed code. `src/plugins/dfsound/registers.c` volume sweep is a general 
 1. **DONE** Delete the dead ones.
 2. **DONE** Fix the two bugs: `McdDisable[1]` after Tenka, the 0x100 collision.
 3. Dino Crisis 2's 64x48 sprite drop: route it through the off-screen software path.
-4. Chrono Cross's bit 31: derive it from the scanline as gpulib does, then drop the flag.
+4. **DONE** Chrono Cross's bit 31: every read takes the core's, the flag is gone.
 5. The timing tables (cycle overrides, GPU busy, DMA timing, CD) wait for accurate timing
    models; the bench Wii can measure the real values.

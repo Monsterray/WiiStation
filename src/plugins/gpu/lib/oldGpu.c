@@ -487,7 +487,6 @@ void PEOPS_GPUupdateLace(void)
    * plugin does not re-open it, and 1 == FRAMELIMIT_AUTO (the default) made
    * the compare false forever. Same fix as src/plugins/gpu/gles/gpuPlugin.c. */
   static char oldframeLimit = -1;
-  lGPUstatusRet^=0x80000000;                           // odd/even bit
 
   if ( frameLimit[0] != oldframeLimit)
 	  GPUsetframelimit(0);
@@ -525,18 +524,6 @@ static int iFakePrimBusy = 0;
 
 unsigned long PEOPS_GPUreadStatus(void)
 {
-// if(dwActFixes&1)
-//  {
-//   static int iNumRead=0;                              // odd/even hack
-//   if((iNumRead++)==2)
-//    {
-//     iNumRead=0;
-//     lGPUstatusRet^=0x80000000;                        // interlaced bit toggle... we do it on every 3 read status... needed by some games (like ChronoCross) with old epsxe versions (1.5.2 and older)
-//    }
-//  }
-
-// if(GetAsyncKeyState(VK_SHIFT)&32768) auxprintf("1 %08x\n",lGPUstatusRet);
-
  if(iFakePrimBusy)                                     // 27.10.2007 - PETE : emulating some 'busy' while drawing... pfff
   {
    iFakePrimBusy--;

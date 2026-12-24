@@ -2502,17 +2502,6 @@ static void recLW() {
 					SetDstCPUReg(3);
 					PutHWReg32(_Rt_);
 					return;
-
-				case 0x1f801814:
-					if (!_Rt_) return;
-
-					DisposeHWReg(iRegs[_Rt_].reg);
-					InvalidateCPURegs();
-					CALLFunc((u32)gpuPtr->readStatus);
-
-					SetDstCPUReg(3);
-					PutHWReg32(_Rt_);
-					return;
 			}
 		}
 //		SysPrintf("unhandled r32 %x\n", addr);

@@ -160,7 +160,7 @@ automatic centering from the display range, in both renderers.
 
 | Game (region) | Serial to get | Hack | What a proper fix needs |
 |---|---|---|---|
-| Chrono Cross (U) **[open]** | SLUS-01041 (disc 1), SLUS-01080 (disc 2). J IDs in `database.c` | `AUTO_FIX_CHRONO_CROSS`: OpenGX GPUSTAT bit 31 toggles every 3rd status read, not per field | derive bit 31 from the scanline / field, as gpulib does |
+| Chrono Cross (U) **[open]** | SLUS-01041 (disc 1), SLUS-01080 (disc 2) | none any more: its flag `AUTO_FIX_CHRONO_CROSS` toggled GPUSTAT bit 31 in OpenGX and is removed | a run to its status screen with the HLE and a real BIOS: the core's bit 31 (`psxHwReadGpuSR`) must be enough |
 | Vagrant Story (U) **[done games.tsv:95]** | SLUS-01040 (J SLPS-02377, SCPS-45486, SLPS-91457, SLPM-87393) | `AUTO_FIX_VRAM_READBACK` (EFB snapshots from boot). Never tested: not on the test card | an auto policy that learns early enough. bit 15 per pixel (STP_BIT15.md) |
 | Pro Pinball (which title: look up. the code says "pinball") **[open]** | any region | `TitleFillArea` / `FillSoftwareArea`: a 1x1 fill at (1020,511) changes colour by +1 per call ("emu protection") | find what the protection reads (timing or readback) |
 | Tekken 3 (U) **[open]** | any region (SCUS-94388) | the loop guard in `gpu_list.h` (all games, first made for it) | a run whose perf.log `gpulist: loops=` shows whether the game really has such lists |
