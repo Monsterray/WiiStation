@@ -139,6 +139,7 @@ class Identity(Case):
 
     def setUp(self):
         super().setUp()
+        (self.dir / "lib/baselines").mkdir(parents=True)  # missing, the in-repo baselines/ of a checkout stands in for it
         for name, value in (("main_checkout", lambda: str(self.dir / "main")), ("version_at", lambda sha: "5.7.0")):
             patch = mock.patch.object(benchdb, name, value)
             patch.start()

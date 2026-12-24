@@ -438,9 +438,9 @@ static int McdReadFile(fileBrowser_file *file, char *data)
 	int n;
 
 	if (saveFile_readFile == fileBrowser_libfat_readFile) {
-		pauseRemovalThread();
+		card_watch_pause();
 		n = mcd_file_read(file->name, data);
-		continueRemovalThread();
+		card_watch_resume();
 		return n;
 	}
 	n = saveFile_readFile(file, data, MCD_SIZE);
