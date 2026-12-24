@@ -49,6 +49,7 @@ POSSIBILITY OF SUCH DAMAGE.
 #include "image_DXT.h"
 #include "opengx.h"
 #include "state.h"
+#include "tile_rgb5a3.h"
 #include "utils.h"
 
 #include "GL/gl.h"
@@ -267,10 +268,6 @@ static void perf_drawdone(void)
 
 #define ROUND_32B(x) (((x) + 31) & (~31))
 #define min(a,b)     (((a) < (b)) ? (a) : (b))
-
-#define TEX_TYPE_1  0x1
-#define TEX_TYPE_2  0x2
-#define TEX_TYPE_D0 0x4   /* GxMask exact: the data texels are all STP 0 (a one-class screen upload) */
 
 void (*ogx_draw_submitted_cb)(void);
 #define OGX_DRAW_SUBMITTED() do { if (ogx_draw_submitted_cb) ogx_draw_submitted_cb(); } while (0)
@@ -2094,7 +2091,7 @@ void glInitRGBATextures( GLsizei width, GLsizei height )
 extern unsigned char GXtexture[MOVIE_BUF_SIZE];
 static unsigned char *movieTexPtr;
 static int movieUsedSize = 0;
-static unsigned char semiTransBuf[256 * 256 * 2];
+static unsigned char semiTransBuf[256 * 256 * 2] __attribute__((aligned(32)));   /* whole cache lines: tile_rgb5a3.h */
 
 // 4b texel scrambling, opengx conversion: src(argb) -> dst(ar...gb)
 // for movie
@@ -2207,72 +2204,6 @@ static void _ogx_scramble_rgb24(const unsigned char *src, int pitch, unsigned ch
                     }
                 }
         }
-}
-
-// The position happens to be the integer position of the Block
-static inline int _ogx_scramble_4b_sub(unsigned char *src, void *dst, void *semiTransDst, unsigned short semiTransFlg,
-                      const unsigned int width, const unsigned int height, const unsigned int oldWidth,
-                      const int padZero)
-{
-    unsigned int he;
-    unsigned int wi;
-    unsigned char blockHe;
-    unsigned char blockWi;
-    unsigned char *p = (unsigned char *)dst;
-    unsigned char *semiTransP = (unsigned char *)semiTransDst;
-    unsigned short tmpPixel;
-    int oldWidthBlock = W_BLOCK(oldWidth);
-    int newWidthBlock = W_BLOCK(width);
-    int textureType = 0;
-
-    for (he = 0; he < height; he += 4) {
-        for (wi = 0; wi < width; wi += 4) {
-            for (blockHe = 0; blockHe < 4; blockHe++) {
-                for (blockWi = 0; blockWi < 4; blockWi++) {
-                    if ((wi + blockWi) >= width || (he + blockHe) >= height)
-                    {
-                        /* A texel past the rectangle, inside its last block. Left alone when
-                         * writing the texture in place; zeroed when writing a locked-cache band,
-                         * whose whole block goes out, so the result does not depend on what the
-                         * band held before. G1's rounded reservation makes it this sub-texture's
-                         * own padding either way, never a neighbour's texel. */
-                        if (padZero) {
-                            *(unsigned short*)p = 0;
-                            *(unsigned short*)semiTransP = 0;
-                        }
-                    }
-                    else
-                    {
-                        // RGB5A3(Actually, it's the original BGR555 of PSX, Can be efficiently converted to Wii RGB5A3)
-                        tmpPixel = *(unsigned short*)(src + ((wi + blockWi) + ((he + blockHe) * width)) * 4 + 2);
-                        if (tmpPixel == 0)
-                        {
-                            *(unsigned short*)(semiTransP) = 0;
-                            *(unsigned short*)(p) = 0;
-                        }
-                        else if (semiTransFlg && (tmpPixel & 0x8000) == 0)
-                        {
-                            *(unsigned short*)(semiTransP) = tmpPixel | 0x8000;
-                            *(unsigned short*)(p) = 0;
-                            textureType |= TEX_TYPE_1;
-                        }
-                        else
-                        {
-                            *(unsigned short*)(semiTransP) = 0;
-                            *(unsigned short*)(p) = tmpPixel | 0x8000;
-                            textureType |= TEX_TYPE_2;
-                        }
-                    }
-                    p += 2;
-                    semiTransP += 2;
-                }
-            }
-        }
-        p += (oldWidthBlock - newWidthBlock) * 32;
-        semiTransP += (oldWidthBlock - newWidthBlock) * 32;
-    }
-
-    return textureType;
 }
 
 /* 16-bit screen upload straight from PSX VRAM (little-endian halfwords, `pitch` pixels a
@@ -2545,17 +2476,23 @@ int glInitMovieTextures( GLsizei width, GLsizei height, void * texData )
     return textureType;
 }
 
-/* Write back the part of a GX-tiled 16-bit texture that texel rows y .. y+h-1 fall in.
- * A row of 4x4 blocks is contiguous in memory, and so are consecutive block rows, so
- * this is one range. A sub-upload used to flush the whole texture: up to 128 KB for a
- * sub-texture of a few hundred texels. */
-static void flush_block_rows(void *base, int w, int y, int h)
+/* Write back the 4x4 blocks of a GX-tiled 16-bit texture, texW texels wide, that the rectangle
+ * touches. The blocks of one row are contiguous, so each row of blocks is one range; only the last
+ * one waits (the sync in DCFlushRange) and covers those before it. A small sub-texture is a few
+ * blocks of each 2 KB row of its 256x256 page: flushing the rows whole was up to 8 times the lines. */
+static void flush_blocks(void *base, int texW, int x, int y, int w, int h)
 {
-    int row = W_BLOCK(w) * 32;                  /* bytes in one row of blocks */
-    int b0 = y >> 2, b1 = (y + h - 1) >> 2;
-    if (h <= 0)
+    const int row = W_BLOCK(texW) * 32;         /* bytes in one row of blocks */
+    const int bx = x >> 2, last = (y + h - 1) >> 2;
+    const int bytes = (((x + w + 3) >> 2) - bx) * 32;
+    unsigned char *p = (unsigned char *)base + bx * 32;
+    int by;
+
+    if (w <= 0 || h <= 0)
         return;
-    DCFlushRange((unsigned char *)base + b0 * row, (b1 - b0 + 1) * row);
+    for (by = y >> 2; by < last; by++)
+        DCFlushRangeNoSync(p + by * row, bytes);
+    DCFlushRange(p + last * row, bytes);
 }
 
 /* The locked-cache form of the block path above (Gamecube/lc.c, LC_TEX_TILE). band holds four
@@ -2578,8 +2515,8 @@ static int tile_via_lc(unsigned char *band, unsigned char *src, unsigned char *d
         unsigned int rows = height - he < 4 ? height - he : 4;
         /* This bank went out two rows ago: once at most the last row's two stores are queued, it is free. */
         lc_wait_queue(2);
-        textureType |= _ogx_scramble_4b_sub(src + he * width * 4, opq, semi, semiFlg,
-                                            width, rows, width, 1);
+        textureType |= tile_rgb5a3(src + he * width * 4, opq, semi, semiFlg,
+                                   width, rows, width, 1);
         lc_store(dst + (he >> 2) * dstStride, opq, rowBytes);
         lc_store(semiDst + (he >> 2) * dstStride, semi, rowBytes);
     }
@@ -2679,7 +2616,7 @@ static int glTexSubImage2D_body(GLenum target, GLint level,
         else
             memset(semiTransBuf, 0, ogx_tex16_bytes(currtex->w, currtex->h));
     }
-    const int flush_y = yoffset, flush_h = height;   /* the unaligned path moves yoffset */
+    const int flush_x = xoffset, flush_y = yoffset;   /* the unaligned path moves them */
     int semi_new = 0;
 
     if ((xoffset & 3) == 0 && (yoffset & 3) == 0)
@@ -2696,8 +2633,11 @@ static int glTexSubImage2D_body(GLenum target, GLint level,
                                       semiFlg, width, height, currtex->w);
         else
         {
-            textureType = _ogx_scramble_4b_sub((unsigned char *)data, currtex->data + startOffset, semiTransBufPtr + startOffset, semiFlg, width, height, currtex->w, 0);
-            flush_block_rows(currtex->data, currtex->w, flush_y, flush_h);
+            /* no semi-transparent copy and no texel for one: nothing reads what would go to the scratch */
+            unsigned char *semi = currtex->semiTransData || semiFlg ? semiTransBufPtr + startOffset : NULL;
+            textureType = tile_rgb5a3((unsigned char *)data, currtex->data + startOffset, semi, semiFlg,
+                                      width, height, currtex->w, 0);
+            flush_blocks(currtex->data, currtex->w, xoffset, yoffset, width, height);
         }
     }
     else
@@ -2782,7 +2722,7 @@ static int glTexSubImage2D_body(GLenum target, GLint level,
             xoffset = oldXoffset;
         }
 
-        flush_block_rows(currtex->data, currtex->w, flush_y, flush_h);
+        flush_blocks(currtex->data, currtex->w, flush_x, flush_y, width, height);
     }
 
     if (textureType & TEX_TYPE_1)
@@ -2814,8 +2754,10 @@ static int glTexSubImage2D_body(GLenum target, GLint level,
         if (semi_new)
             DCFlushRange(currtex->semiTransData , ogx_tex16_bytes(currtex->w, currtex->h));
         else
-            flush_block_rows(currtex->semiTransData, currtex->w, flush_y, flush_h);
+            flush_blocks(currtex->semiTransData, currtex->w, flush_x, flush_y, width, height);
     }
+    else if (currtex->semiTransData)   /* the zeros over an older sub-texture's texels: a neighbor's filter can reach them */
+        flush_blocks(currtex->semiTransData, currtex->w, flush_x, flush_y, width, height);
 
     return textureType;
 }

@@ -430,6 +430,12 @@ t_tex_epoch() {
 	"$d/t"
 }
 
+# The sub-texture block tiler (deps/opengx/tile_rgb5a3.h) against the loop it replaced.
+t_tile_rgb5a3() {
+	"$cc" $CF -o "$d/t" "$root/tests/tile_rgb5a3_test.c" || nobuild
+	"$d/t"
+}
+
 # The XA ADPCM zigzag filter (src/plugins/dfsound/xa_zigzag.h) against the reference.
 t_xa_zigzag() {
 	"$cc" $CF -o "$d/t" "$root/tests/xa_zigzag_test.c" || nobuild
@@ -560,7 +566,7 @@ t_cheats() {
 
 SUITES="text_fit wide_text menu_engine menu_pages menu_colors explorer_info recent_list ws_file bios_pick mcd_io mcd_writer ws_paths button_files cover_index
 disc_serial cd_boot cd_formats focus_marks menu_open seats pointer_art next_disc autoboot_match m3u cdimg_util cdimg_util_posix psx_analog
-psx_trigger hid_layout sub_cache card_watch smb_cache config_parse players_recent dither lc_mask vsig_hash wpad_queue gte_divider gte_fuzz texinval gpu_list tex_epoch xa_zigzag
+psx_trigger hid_layout sub_cache card_watch smb_cache config_parse players_recent dither lc_mask vsig_hash wpad_queue gte_divider gte_fuzz texinval gpu_list tex_epoch tile_rgb5a3 xa_zigzag
 clut_key cover_art shot_pack resample downmix menu_text_center disc_serial_py release_skeleton container_ab cheats"
 [ $# -gt 0 ] && SUITES="$*"
 

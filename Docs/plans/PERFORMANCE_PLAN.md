@@ -148,14 +148,14 @@ The GPU split probes (`PERF_PROF_GPUSPLIT`: perf.log `gpusplit:`, `gpuprim:`, `g
   texel is the lever.
 - **Optimise, in this order:**
   1. **[done b11b30d]** Place sub-textures on 4x4-block boundaries in `GetCompressTexturePlace`
-     (`src/plugins/gpu/gles/gpuTexture.c`) so uploads take `_ogx_scramble_4b_sub`, the block path. The
+     (`src/plugins/gpu/gles/gpuTexture.c`) so uploads take `tile_rgb5a3`, the block path. The
      position inside the texture page is the plugin's choice, not the game's, so every upload
      can be aligned. This is step 1 of Part B (the locked-cache plan, below); it needs no locked cache.
      **DONE** (b11b30d, `SubTexReserve` in gpuTexture.c)
   2. **[done b11b30d]** Flush only the blocks written. The upload calls `DCFlushRange` on the whole texture
      (up to 128 KB) for a rectangle of about 700 texels. The written blocks are one
      contiguous range per row of blocks, so this is one flush per block row. *Hardware-only
-     gain.* **DONE** (`flush_block_rows` in gc_gl.c)
+     gain.* **DONE** (`flush_blocks` in gc_gl.c)
   3. **[dropped: below its 1% gate, 2026-10-19; the semi-scratch zeroing part is done, 0b2876e]**
      Only if the tiling pass is still above 1% of wall after 1 and 2: expand the CLUT straight
      into RGB5A3 tiles. Today the expansion writes 32-bit texels to `texturepart` and the
@@ -673,7 +673,7 @@ paths.
 **[done 805659f4: the LC output bands are in as region `tex-tile`, off by default (no gain on the
 Wii); kept when the LC experiments stopped 2026-12-13]**
 Today: pass 1 expands each texel through the palette into a 32-bit word of `texturepart`
-(256 KB, MEM1); pass 2 (opengx `_ogx_scramble_4b_sub`) reads that back, writes the opaque page
+(256 KB, MEM1); pass 2 (opengx `tile_rgb5a3`) reads that back, writes the opaque page
 *and* the semi-transparent page (two 16-bit stores per texel), then `DCFlushRange`s the whole
 128 KB page. Replace both with one pass, per 4-texel-row band:
 

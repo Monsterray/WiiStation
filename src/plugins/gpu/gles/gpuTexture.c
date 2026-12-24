@@ -2579,7 +2579,7 @@ void DoTexGarbageCollection(void)
  * size r (x2 - x1), plus the one-texel border it is uploaded with on each side, rounded
  * up to whole 4x4 GX blocks. The rounding keeps the origin of every free rectangle -- and
  * so of every upload -- on a block boundary, which is what lets OpenGX tile an upload
- * with its block path (_ogx_scramble_4b_sub) instead of one texel at a time. Measured
+ * with its block path (tile_rgb5a3) instead of one texel at a time. Measured
  * before: 83% of Crash Bash's uploads went texel by texel, and the tiling pass was 6.1%
  * of wall. The cost is at most three texels of page per dimension. A reservation that
  * fills the page (more than 252) is left as it was: nothing follows it to misalign.
