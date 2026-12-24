@@ -126,6 +126,7 @@
 #include "../../../core/gpu.h"
 #include "../../../features/disc/database.h"
 #include "../../../wii/perf_prof.h"   /* PERF_GPU_CMD */
+#include "gpu_list.h"
 
 void CALLBACK GPUsetframelimit(unsigned long option); // defined below; used earlier in this file
 int gc_vout_open(void); // src/plugins/gpu/soft/drawGX.c
@@ -1184,23 +1185,10 @@ void SetFixes(void)
 // process gpu commands
 ////////////////////////////////////////////////////////////////////////
 
-unsigned long lUsedAddr[3];
-
-static __inline BOOL CheckForEndlessLoop(unsigned long laddr)
-{
- if(laddr==lUsedAddr[1]) return TRUE;
- if(laddr==lUsedAddr[2]) return TRUE;
-
- if(laddr<lUsedAddr[0]) lUsedAddr[1]=laddr;
- else                   lUsedAddr[2]=laddr;
- lUsedAddr[0]=laddr;
- return FALSE;
-}
-
 long PEOPS_GPUdmaChain(unsigned long * baseAddrL, unsigned long addr, uint32_t *progress_addr, int32_t *cycles_last_cmd)
 {
- unsigned char * baseAddrB;
- unsigned int DMACommandCounter = 0;
+ GpuList list;
+ uint32_t *gp0;
  long dmaWords = 0;
  int cyc = 0;
 
@@ -1213,37 +1201,26 @@ long PEOPS_GPUdmaChain(unsigned long * baseAddrL, unsigned long addr, uint32_t *
 
  GPUIsBusy;
 
- lUsedAddr[0]=lUsedAddr[1]=lUsedAddr[2]=0xffffff;
-
- baseAddrB = (unsigned char*) baseAddrL;
-
- do
+ gpu_list_start(&list, addr);
+ while ((gp0 = gpu_list_next(&list, (uint32_t *)baseAddrL)) != NULL)
   {
-   if(iGPUHeight==512) addr&=0x1FFFFC;
-   if(DMACommandCounter++ > 2000000) break;
-   if(CheckForEndlessLoop(addr)) break;
-
-   short count = baseAddrB[addr+3];
+   int count = list.words;
    dmaWords += 1 + count;
 
-   unsigned long dmaMem=addr+4;
+   if(count>0) PEOPS_GPUwriteDataMem((unsigned long *)gp0,count);
 
-   if(count>0) PEOPS_GPUwriteDataMem(&baseAddrL[dmaMem>>2],count);
-
-   addr = GETLE32(&baseAddrL[addr>>2])&0xffffff;
    /* Games that edit the list while the GPU walks it (database.c gpu_slow_llist_db,
     * Crash Bash's pause menu among them) get it in slices, as gpulib walks it: about
     * 512 cycles, then psxdma.c's gpuInterrupt() goes on from *progress_addr. */
    cyc += 10 + (count > 0 ? 5 + count : 0);
    if (progress_addr && cyc > 512) break;
   }
- while (addr != 0xffffff);
 
  GPUIsIdle;
 
  if (progress_addr)
   {
-   *progress_addr = addr;
+   *progress_addr = list.addr;
    return cyc;
   }
  return dmaWords;

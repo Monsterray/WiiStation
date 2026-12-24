@@ -468,6 +468,7 @@ typedef struct {
 	/* Frame Skip on OpenGX (gpuPlugin.c FrameSkipGx): frames not drawn nor presented,
 	 * drawing commands left out, skips ended because the game stopped flipping */
 	uint32_t fskip_frames, fskip_cmds, fskip_guard;
+	uint32_t gpu_list_loops;   /* GPU DMA lists that ran in a circle (src/plugins/gpu/lib/gpu_list.h) */
 	/* Textured polygon EFB area by GX LOD (gpuPrim.c lod_probe, PERF_PROF_GPUSPLIT) */
 	unsigned long long lod_px[5];
 	uint32_t upl_partial_calls, upl_partial_used;   /* CPU loads; with the EFB mirroring psxVuw */

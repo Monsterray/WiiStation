@@ -2906,6 +2906,7 @@ void perf_report(void)
 		fprintf(f, "fskip: frames=%lu cmds=%lu guard=%lu presents=%lu\n",
 			(unsigned long)g_perf.fskip_frames, (unsigned long)g_perf.fskip_cmds,
 			(unsigned long)g_perf.fskip_guard, (unsigned long)g_perf.pres_total);
+		fprintf(f, "gpulist: loops=%lu\n", (unsigned long)g_perf.gpu_list_loops);
 		fprintf(f, "lod: mag=%llu l0=%llu l1=%llu l2=%llu aniso2=%llu\n",
 			g_perf.lod_px[0], g_perf.lod_px[1], g_perf.lod_px[2], g_perf.lod_px[3], g_perf.lod_px[4]);
 		fprintf(f, "uplret: dis=%lu skip=%lu rgb24=%lu px1=%lu unseen=%lu il_early=%lu front_enter=%lu\n",

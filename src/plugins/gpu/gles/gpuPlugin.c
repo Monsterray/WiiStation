@@ -2694,27 +2694,11 @@ void CALLBACK GL_GPUwriteData(unsigned long gdata)
 
 
 ////////////////////////////////////////////////////////////////////////
-// Pete Special: make an 'intelligent' dma chain check (<-Tekken3)
-////////////////////////////////////////////////////////////////////////
-
-static unsigned long lUsedAddr[3];
-
-static __inline BOOL CheckForEndlessLoop(unsigned long laddr)
-{
-if(laddr==lUsedAddr[1]) return TRUE;
-if(laddr==lUsedAddr[2]) return TRUE;
-
-if(laddr<lUsedAddr[0]) lUsedAddr[1]=laddr;
-else                   lUsedAddr[2]=laddr;
-lUsedAddr[0]=laddr;
-return FALSE;
-}
-
-////////////////////////////////////////////////////////////////////////
 // core gives a dma chain to gpu: same as the gpuwrite interface funcs
 ////////////////////////////////////////////////////////////////////////
 
 #include "../lib/gpu_timing.h"
+#include "../lib/gpu_list.h"
 
 /* The GPU time of one DMA packet, with the costs gpulib gives its commands. The core keeps
  * the GPU busy for this time (psxdma.c: gpuIdleAfter) and ends the DMA after it. Used when
@@ -2761,8 +2745,8 @@ static void gl_dma_cost(const uint32_t *list, int count, int *sum, int *last)
 
 long CALLBACK GL_GPUdmaChain(unsigned long * baseAddrL, unsigned long addr, uint32_t *progress_addr, int32_t *cycles_last_cmd)
 {
- unsigned char * baseAddrB;
- unsigned int DMACommandCounter = 0;
+ GpuList list;
+ uint32_t *gp0;
  long dmaWords = 0;
  int cyc_sum = 0, cyc_last = 0, accurate = gpuTiming == GPU_TIMING_ACCURATE;
 
@@ -2771,44 +2755,31 @@ if(bIsFirstFrame) GLinitialize(NULL, NULL);
 
 GPUIsBusy;
 
-lUsedAddr[0]=lUsedAddr[1]=lUsedAddr[2]=0xffffff;
-
-baseAddrB = (unsigned char*) baseAddrL;
-
-do
+gpu_list_start(&list, addr);
+while ((gp0 = gpu_list_next(&list, (uint32_t *)baseAddrL)) != NULL)
  {
-  if(iGPUHeight==512) addr&=0x1FFFFC;
-
-  if(DMACommandCounter++ > 2000000) break;
-  if(CheckForEndlessLoop(addr)) break;
-
-   short count = baseAddrB[addr+3];
+   int count = list.words;
    dmaWords += 1 + count;
    cyc_sum += 10;
-
-   unsigned long dmaMem=addr+4;
 
   if(count>0)
    {
     cyc_sum += 5 + count;
-    if (accurate) gl_dma_cost(&baseAddrL[dmaMem>>2], count, &cyc_sum, &cyc_last);
-    GL_GPUwriteDataMem(&baseAddrL[dmaMem>>2],count);
+    if (accurate) gl_dma_cost(gp0, count, &cyc_sum, &cyc_last);
+    GL_GPUwriteDataMem((unsigned long *)gp0,count);
    }
 
-   addr = GETLE32(&baseAddrL[addr>>2])&0xffffff;
    /* Games that edit the list while the GPU walks it (database.c gpu_slow_llist_db,
     * Crash Bash's pause menu among them) get it in slices, as gpulib walks it: about
     * 512 cycles, then psxdma.c's gpuInterrupt() goes on from *progress_addr. */
    if (progress_addr && cyc_sum > 512) break;
-  }
- while (!(addr & 0x800000)); // contrary to some documentation, the end-of-linked-list marker is not actually 0xFF'FFFF
-                             // any pointer with bit 23 set will do.
+ }
 
  GPUIsIdle;
 
  if (progress_addr)
   {
-   *progress_addr = addr;
+   *progress_addr = list.addr;
    *cycles_last_cmd = cyc_last;
    return cyc_sum;
   }

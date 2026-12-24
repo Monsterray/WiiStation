@@ -63,8 +63,9 @@ their tests are removed. 0x100 meant two things; fixed (see `AUTO_FIX_GPU_BUSY`)
 - `gpuPrim.c` primTileS: a tile of size 0 becomes the screen width/height, and 1023 -> 1024,
   511 -> 512. Not keyed; origin unknown. Hardware draws nothing for size 0.
 - `gpuPrim.c` Gradius "lClearOnSwap" (ly0 == -6 && ly2 == 10): commented out.
-- `gpuPlugin.c` and `src/plugins/gpu/lib/oldGpu.c` CheckForEndlessLoop ("Tekken 3"): all games; a guard
-  against display-list loops. Proper fix: gpulib-style loop detection with a count limit.
+- The guard against display lists that run in a circle ("Tekken 3"): all games and renderers, in the one
+  list walker, `src/plugins/gpu/lib/gpu_list.h`. A PS1's DMA goes round until the game stops it; the walk stops at
+  the first address it meets again, and perf.log counts it (`gpulist: loops=`).
 
 ## CPU
 

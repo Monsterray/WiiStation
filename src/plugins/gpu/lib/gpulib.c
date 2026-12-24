@@ -20,6 +20,7 @@
 #include "../soft/externals.h"
 #include "../../../wii/wiiSXconfig.h"
 #include "../../../wii/perf_prof.h"
+#include "gpu_list.h"
 
 unsigned long  dwEmuFixes;
 
@@ -816,8 +817,9 @@ void LIB_GPUwriteData(uint32_t data)
 long LIB_GPUdmaChain(uint32_t *rambase, uint32_t start_addr,
   uint32_t *progress_addr, int32_t *cycles_last_cmd)
 {
-  uint32_t addr, *list, ld_addr;
-  int len, left, count, ld_count = 32;
+  GpuList walk;
+  uint32_t *list;
+  int len, left;
   int cpu_cycles_sum = 0;
   int cpu_cycles_last = 0;
 
@@ -827,35 +829,33 @@ long LIB_GPUdmaChain(uint32_t *rambase, uint32_t start_addr,
     flush_cmd_buffer();
 
   log_io(&gpu, "gpu_dma_chain\n");
-  addr = ld_addr = start_addr & 0xffffff;
-  for (count = 0; (addr & 0x800000) == 0; count++)
+  gpu_list_start(&walk, start_addr & 0xffffff);
+  while ((list = gpu_list_next(&walk, rambase)) != NULL)
   {
-    list = rambase + (addr & 0x1fffff) / 4;
-    len = GETLE32(&list[0]) >> 24;
-    addr = GETLE32(&list[0]) & 0xffffff;
-    preload(rambase + (addr & 0x1fffff) / 4);
+    len = walk.words;
+    preload(rambase + (walk.addr & 0x1fffff) / 4);
 
     cpu_cycles_sum += 10;
     if (len > 0)
       cpu_cycles_sum += 5 + len;
 
     log_io(&gpu, ".chain %08lx #%d+%d %u+%u\n",
-      (long)(list - rambase) * 4, len, gpu.cmd_len, cpu_cycles_sum, cpu_cycles_last);
+      (long)(list - 1 - rambase) * 4, len, gpu.cmd_len, cpu_cycles_sum, cpu_cycles_last);
     if (unlikely(gpu.cmd_len > 0)) {
       if (gpu.cmd_len + len > ARRAY_SIZE(gpu.cmd_buffer)) {
         log_anomaly(&gpu, "cmd_buffer overflow, likely garbage commands\n");
         gpu.cmd_len = 0;
       }
-      memcpy(gpu.cmd_buffer + gpu.cmd_len, list + 1, len * 4);
+      memcpy(gpu.cmd_buffer + gpu.cmd_len, list, len * 4);
       gpu.cmd_len += len;
       flush_cmd_buffer();
       continue;
     }
 
     if (len) {
-      left = do_cmd_buffer(list + 1, len, &cpu_cycles_sum, &cpu_cycles_last);
+      left = do_cmd_buffer(list, len, &cpu_cycles_sum, &cpu_cycles_last);
       if (left) {
-        memcpy(gpu.cmd_buffer, list + 1 + len - left, left * 4);
+        memcpy(gpu.cmd_buffer, list + len - left, left * 4);
         gpu.cmd_len = left;
         log_anomaly(&gpu, "GPUdmaChain: %d/%d words left\n", left, len);
       }
@@ -863,14 +863,6 @@ long LIB_GPUdmaChain(uint32_t *rambase, uint32_t start_addr,
 
     if (progress_addr && (cpu_cycles_last + cpu_cycles_sum > 512))
       break;
-    if (addr == ld_addr) {
-      log_anomaly(&gpu, "GPUdmaChain: loop @ %08x, cnt=%u\n", addr, count);
-      break;
-    }
-    if (count == ld_count) {
-      ld_addr = addr;
-      ld_count *= 2;
-    }
   }
 
   //printf(" -> %d %d\n", cpu_cycles_sum, cpu_cycles_last);
@@ -880,7 +872,7 @@ long LIB_GPUdmaChain(uint32_t *rambase, uint32_t start_addr,
   gpu.state.last_list.addr = start_addr;
 
   if (progress_addr)
-    *progress_addr = addr;
+    *progress_addr = walk.addr;
   *cycles_last_cmd = cpu_cycles_last;
   return cpu_cycles_sum;
 }
