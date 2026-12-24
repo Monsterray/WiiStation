@@ -34,6 +34,7 @@ POSSIBILITY OF SUCH DAMAGE.
 
 #include <GL/gl.h>
 #include <gccore.h>
+#include "tex_epoch.h"
 
 // Constant definition. Here are the limits of this implementation.
 // Can be changed with care.
@@ -59,7 +60,7 @@ typedef struct gltexture_
     char maxlevel, minlevel;
     char onelevel;
     unsigned char wraps, wrapt;
-    unsigned used_epoch;      /* ogx_dd_epoch when a draw last used it (gc_gl.c) */
+    tex_epoch epoch;          /* which writes must wait for the GPU (gc_gl.c ogx_dd_epoch) */
     unsigned char aniso;      /* ANI_* bits: which texture objects hold the anisotropic filter (gc_gl.c) */
 } gltexture_;
 

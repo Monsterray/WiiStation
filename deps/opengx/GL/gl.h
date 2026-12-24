@@ -1338,6 +1338,9 @@ GLAPI void GLAPIENTRY glResetMovieTexPtr( void );
 GLAPI int GLAPIENTRY glInitMovieTextures( GLsizei width, GLsizei height, void * texData);
 
 GLAPI void GLAPIENTRY glDeleteTextures( GLsizei n, const GLuint *textures);
+/* Space of this texture was given up: a later glTexSubImage2D may write there. That call waits for
+ * the GPU only then, so it must not write over texels that are still in use (tex_epoch.h). */
+void glTexSpaceFreed( GLuint texture );
 
 GLAPI void GLAPIENTRY glBindTexture( GLenum target, GLuint texture );
 GLAPI void GLAPIENTRY glBindTextureBef( GLenum target, GLuint texture );

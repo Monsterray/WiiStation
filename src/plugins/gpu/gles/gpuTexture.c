@@ -516,13 +516,27 @@ void CleanupTextureStore()
  //----------------------------------------------------//
 }
 
+/* All of cache page i is free again. The caller drops the sub-textures that were in it. */
+static void FreeTexturePage(int i)
+{
+ pxSsubtexLeft[i]->l=0;
+ glTexSpaceFreed(uiStexturePage[i]);
+}
+
+static void FreeAllTexturePages(void)
+{
+ int i;
+ for(i=0;i<iSortTexCnt;i++) FreeTexturePage(i);
+ usLRUTexPage=0;
+}
+
 ////////////////////////////////////////////////////////////////////////
 // Reset textures in game...
 ////////////////////////////////////////////////////////////////////////
 
 void ResetTextureArea(BOOL bDelTex)
 {
- int i,j;textureSubCacheEntryS * tss;EXLong * lu;
+ int i,j;textureSubCacheEntryS * tss;
  textureWndCacheEntry * tsx;
  //----------------------------------------------------//
 
@@ -556,8 +570,7 @@ void ResetTextureArea(BOOL bDelTex)
 
  for(i=0;i<iSortTexCnt;i++)
   {
-   lu=pxSsubtexLeft[i];
-   lu->l=0;
+   FreeTexturePage(i);
    if(bDelTex && uiStexturePage[i])
     {glDeleteTextures(1,&uiStexturePage[i]); glError();uiStexturePage[i]=0;}
   }
@@ -623,6 +636,7 @@ void MarkFree(textureSubCacheEntryS * tsx)
    ul->c.x2=dx;
    ul->c.y1=y1;
    ul->c.y2=dy;
+   glTexSpaceFreed(uiStexturePage[tsx->cTexID]);
   }
 }
 
@@ -2539,7 +2553,7 @@ void DoTexGarbageCollection(void)
 
  for(iC=iC1;iC<iC2;iC++)                               // make some textures available
   {
-   pxSsubtexLeft[iC]->l=0;
+   FreeTexturePage(iC);
   }
 
  for(i=0;i<3;i++)                                      // remove all references to that textures
@@ -2914,9 +2928,7 @@ ENDLOOP:
         (tsb+SOFFC)->pos.l=0;
         (tsb+SOFFD)->pos.l=0;
        }
-     for(i=0;i<iSortTexCnt;i++)
-      {ul=pxSsubtexLeft[i];ul->l=0;}
-     usLRUTexPage=0;
+     FreeAllTexturePages();
     }
 
    //////////////////////////////////////////////////////
@@ -3125,16 +3137,14 @@ TENDLOOP:
 void CompressTextureSpace(void)
 {
  textureSubCacheEntryS * tsx, * tsg, * tsb;
- int i,j,k,m,n,iMax;EXLong * ul, r,opos;
+ int i,j,k,m,n,iMax;EXLong r,opos;
  short sOldDST=DrawSemiTrans,cx,cy;
  int  lOGTP=GlobalTexturePage;
 
  opos.l=*((unsigned int *)&gl_ux[4]);
 
  // 1. mark all textures as free
- for(i=0;i<iSortTexCnt;i++)
-  {ul=pxSsubtexLeft[i];ul->l=0;}
- usLRUTexPage=0;
+ FreeAllTexturePages();
 
  // 2. compress
  for(j=0;j<3;j++)
@@ -3197,9 +3207,7 @@ void CompressTextureSpace(void)
                   (tsb+SOFFC)->pos.l=0;
                   (tsb+SOFFD)->pos.l=0;
                  }
-               for(i=0;i<iSortTexCnt;i++)
-                {ul=pxSsubtexLeft[i];ul->l=0;}
-               usLRUTexPage=0;
+               FreeAllTexturePages();
                DrawSemiTrans=sOldDST;
                GlobalTexturePage=lOGTP;
                *((unsigned int *)&gl_ux[4])=opos.l;

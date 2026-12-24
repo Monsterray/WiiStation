@@ -241,18 +241,16 @@ static void ogx_SetVtxAttrFmt(u8 fmt, u32 attr, u32 cnt, u32 type, u32 frac)
 /* Phase 1 profiling: timed GX_DrawDone wrapper. DrawDone stalls Broadway
  * until the GP goes idle, so the gettick pair is noise next to the wait. */
 static void perf_drawdone(void);
-/* One per GX_DrawDone: every draw queued before it is finished. A texture records the
- * epoch of the last draw that used it (checkLoadTextureObj); if that is not the current
- * epoch, no draw that can still be running reads it, and it can be rewritten or freed
- * without waiting. GX runs its FIFO in order, so rebinding the texture-cache slots needs
- * no wait at all. The waits here used to be unconditional: before every sub-upload,
+/* One per GX_DrawDone: every draw queued before it is finished. tex_epoch.h has the rules for
+ * which texture writes must wait. GX runs its FIFO in order, so rebinding the texture-cache
+ * slots needs no wait at all. The waits here used to be unconditional: before every sub-upload,
  * texture load, full slot table and delete (Crash Bash: 415 a second). */
 static unsigned ogx_dd_epoch = 1;
 
-/* wait only if a draw that may still be running reads this texture */
-static void ogx_wait_for(const gltexture_ *t)
+/* before a texture write: wait if a draw that may still be running reads those texels */
+static void ogx_wait_if(int waits)
 {
-	if (t->used_epoch == ogx_dd_epoch)
+	if (waits)
 		perf_drawdone();
 	else
 		PERF_INC(gx_drawdone_skip);
@@ -1146,7 +1144,7 @@ static void checkLoadTextureObj( int textureType )
     gltexture_ *currtex = &texture_list[glparamstate.glcurtex];
 
     int i;
-    currtex->used_epoch = ogx_dd_epoch;   /* a draw will read it (ogx_wait_for) */
+    tex_epoch_draw(&currtex->epoch, ogx_dd_epoch);
     // check loaded texture cache
     for (i = 0; i < 8; i++)
     {
@@ -1260,12 +1258,9 @@ void glDeleteTextures(GLsizei n, const GLuint *textures)
         int busy = 0;
         for (k = 0; k < n; k++)
             if (!(textures[k] < 0 || textures[k] >= _MAX_GL_TEX) &&
-                texture_list[textures[k]].used_epoch == ogx_dd_epoch)
+                tex_epoch_whole_waits(&texture_list[textures[k]].epoch, ogx_dd_epoch))
                 busy = 1;
-        if (busy)
-            perf_drawdone();
-        else
-            PERF_INC(gx_drawdone_skip);
+        ogx_wait_if(busy);
     }
     while (n-- > 0) {
         int i = *texlist++;
@@ -1279,6 +1274,12 @@ void glDeleteTextures(GLsizei n, const GLuint *textures)
             texture_list[i].used = 0;
         }
     }
+}
+
+void glTexSpaceFreed(GLuint texture)
+{
+    if (texture < _MAX_GL_TEX)
+        tex_epoch_free_space(&texture_list[texture].epoch, ogx_dd_epoch);
 }
 
 void glGenTextures(GLsizei n, GLuint *textures)
@@ -2454,7 +2455,7 @@ int glInitMovieTextures( GLsizei width, GLsizei height, void * texData )
 {
     int textureType = 0;
     //GX_WaitDrawDone();
-    ogx_wait_for(&texture_list[glparamstate.glcurtex]);   /* only if a draw may still read it */
+    ogx_wait_if(tex_epoch_whole_waits(&texture_list[glparamstate.glcurtex].epoch, ogx_dd_epoch));
     PERF_INC(gx_tex_resets);
     ogx_drop_tex_tags(glparamstate.glcurtex);   /* only this texture changed */
 
@@ -2616,7 +2617,7 @@ static int glTexSubImage2D_body(GLenum target, GLint level,
 {
     int textureType = 0;
     //GX_WaitDrawDone();
-    ogx_wait_for(&texture_list[glparamstate.glcurtex]);   /* only if a draw may still read it */
+    ogx_wait_if(tex_epoch_part_waits(&texture_list[glparamstate.glcurtex].epoch, ogx_dd_epoch));
     PERF_INC(gx_tex_resets);
     ogx_drop_tex_tags(glparamstate.glcurtex);   /* only this texture changed */
 
@@ -2834,7 +2835,7 @@ int glTexImage2D(GLenum target, GLint level, GLint internalFormat, GLsizei width
     //GX_DrawDone(); // Very ugly, we should have a list of used textures and only wait if we are using the curr tex.
                    // This way we are sure that we are not modifying a texture which is being drawn
     //GX_WaitDrawDone();
-    ogx_wait_for(&texture_list[glparamstate.glcurtex]);   /* only if a draw may still read it */
+    ogx_wait_if(tex_epoch_whole_waits(&texture_list[glparamstate.glcurtex].epoch, ogx_dd_epoch));
     PERF_INC(gx_tex_resets);
     PERF_INC(gx_tex_loads);
     ogx_drop_tex_tags(glparamstate.glcurtex);   /* only this texture changed */
