@@ -45,7 +45,7 @@ their tests are removed. 0x100 meant two things; fixed (see `AUTO_FIX_GPU_BUSY`)
 |---|---|---|---|
 | `AUTO_FIX_GPU_BUSY` 0x100 | Star Wars Dark Forces (SLUS00297, SLPS00685, SLES00585/00640/00646) | OpenGX and the old soft GPU fake busy/idle on status reads (`iFakePrimBusy`) | GPU busy timing |
 | `AUTO_FIX_FLAT_TEX_WRAP` 0x20000 | Dark Forces | soft GPU `drawPoly3FT`: flat-textured triangles through the texture-window rasterizers, which mask U/V. It shared 0x100 with GPU_BUSY, so any game given one got both; **FIXED** by the split (Dark Forces keeps both, unchanged) | likely: wrap U/V at 8 bits in the fast rasterizer, as the hardware's 8-bit coordinates do; then drop the flag |
-| `AUTO_FIX_QUADS_AS_2TRIANGLES` 0x200 | all games (forced on in FileBrowserFrame.cpp) | `src/plugins/gpu/soft/soft.c` IsNoRect | make it the unconditional path |
+| `AUTO_FIX_QUADS_AS_2TRIANGLES` 0x200 | none | **REMOVED**: the soft GPU always draws a textured quad that is not a rectangle as two triangles (`soft.c` IsNoRect). Loading a game set the flag, but a lid close or a Reset cleared it | - |
 | `AUTO_FIX_DINO_CRISIS2` 0x400 | Dino Crisis 2 (SLUS01279, SLPM86627, SLES03221-03225) | `src/plugins/gpu/gles/gpuPrim.c` primSprtS drops every 64x48 textured sprite ("VRAM work data, not a sprite") | draw off-display targets into VRAM in software (the off-screen path already does this for other primitives) |
 | `AUTO_FIX_FF9` 0x800 | none | **REMOVED** with `bCheckFF9G4` (never set) | - |
 | `AUTO_FIX_NEED_SOFT_TITLE` 0x1000 | none | **REMOVED** (the only test was commented) | - |

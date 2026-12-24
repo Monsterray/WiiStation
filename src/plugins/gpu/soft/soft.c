@@ -6620,8 +6620,6 @@ static inline BOOL IsNoRect(void)
 // real rect test
 static inline BOOL IsNoRect(void)
 {
- if(!(dwActFixes&AUTO_FIX_QUADS_AS_2TRIANGLES)) return FALSE;
-
  if(ly0==ly1)
   {
    if(lx1==lx3 && ly3==ly2 && lx2==lx0) return FALSE;
