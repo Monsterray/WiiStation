@@ -2177,6 +2177,11 @@ int loadISO(fileBrowser_file* picked)
 		cardLoadText = mcd_message(MCD_MSG_FOUND);
 	else if (msg != MCD_MSG_NOT_FOUND)   /* a card could not be read */
 		cardLoadError = mcd_message(msg);
+	if (const char *joined = mcd_join_message()) {   /* the discs' old cards: under the line above */
+		static char text[160];
+		snprintf(text, sizeof text, "%s%s", cardLoadText ? cardLoadText : "", joined);
+		cardLoadText = text;
+	}
 	cardsUnread = mcd_unreadable;
 
 	return 0;

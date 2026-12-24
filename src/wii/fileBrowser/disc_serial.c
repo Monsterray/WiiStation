@@ -367,8 +367,8 @@ static int pbp_disc_id(FILE *f, const unsigned char *hdr, char out[DS_SERIAL_MAX
 	return 0;
 }
 
-/* The serial of the image in a PBP (the volume's SYSTEM.CNF): 1, 0 (no standard serial) or -1 (not readable). */
-static int pbp_image_serial(FILE *f, const unsigned char *hdr, char out[DS_SERIAL_MAX])
+/* The serial of image number disc (0: the first) in a PBP (the volume's SYSTEM.CNF): 1, 0 (no standard serial) or -1 (not readable). */
+static int pbp_image_serial(FILE *f, const unsigned char *hdr, int disc, char out[DS_SERIAL_MAX])
 {
 	struct Pbp p;
 	unsigned char sig[16];
@@ -378,15 +378,19 @@ static int pbp_image_serial(FILE *f, const unsigned char *hdr, char out[DS_SERIA
 	p.block = -1;
 	if (fseek(f, (long)p.img, SEEK_SET) || fread(sig, 1, 16, f) != 16)
 		return -1;
-	if (!memcmp(sig, "PSTITLEIMG", 10))		/* several discs: the first one's image */
+	if (!memcmp(sig, "PSTITLEIMG", 10))		/* several discs: a table of up to eight images */
 	{
 		unsigned char tab[4];
-		if (!fseek(f, (long)(p.img + 0x200), SEEK_SET) && fread(tab, 1, 4, f) == 4 && le32(tab))
+		if (!fseek(f, (long)(p.img + 0x200 + 4 * (unsigned)disc), SEEK_SET) && fread(tab, 1, 4, f) == 4 && le32(tab))
 			p.img += le32(tab);
+		else if (disc)
+			return -1;
 		fseek(f, (long)p.img, SEEK_SET);
 		if (fread(sig, 1, 16, f) != 16)
 			sig[0] = 0;
 	}
+	else if (disc)
+		return -1;
 	if (memcmp(sig, "PSISOIMG00", 10) || !(p.buf = blk_alloc(&p.in)))
 		return -1;
 	rc = ds_serial_from_frames(pbp_frame, &p, out);
@@ -399,7 +403,7 @@ static int pbp_image_serial(FILE *f, const unsigned char *hdr, char out[DS_SERIA
  * compressed blocks without zlib). A readable image with no standard serial is a homebrew disc: this reader
  * gives no serial whatever a stub SFO says ("SLUS00000" in a homebrew PBP); ds_game_serial then takes the
  * serial in the file's names, if any (cd_game_id, as the emulator does). */
-static int pbp_serial(const char *path, char out[DS_SERIAL_MAX])
+static int pbp_serial(const char *path, int disc, char out[DS_SERIAL_MAX])
 {
 	unsigned char hdr[0x28];
 	int rc = -1;
@@ -408,8 +412,8 @@ static int pbp_serial(const char *path, char out[DS_SERIAL_MAX])
 		return -1;
 	if (fread(hdr, 1, sizeof hdr, f) == sizeof hdr && !memcmp(hdr, "\0PBP", 4))
 	{
-		rc = pbp_image_serial(f, hdr, out);
-		if (rc < 0 && pbp_disc_id(f, hdr, out))
+		rc = pbp_image_serial(f, hdr, disc, out);
+		if (rc < 0 && !disc && pbp_disc_id(f, hdr, out))
 			rc = 1;
 	}
 	fclose(f);
@@ -557,7 +561,7 @@ static int open_serial(const char *path, int depth, char out[DS_SERIAL_MAX])
 	FILE *f = NULL;
 	int rc;
 	if (!strcasecmp(e, "pbp"))
-		return pbp_serial(path, out);
+		return pbp_serial(path, 0, out);
 	if (!strcasecmp(e, "cbn") || !strcasecmp(e, "cbin"))
 		return ciso_serial(path, out);
 #ifdef USE_LIBCHDR
@@ -597,6 +601,14 @@ int ds_read_serial(const char *path, char out[DS_SERIAL_MAX])
 		return 0;
 	out[0] = 0;
 	return open_serial(path, 0, out) == 1;
+}
+
+int ds_read_serial_disc(const char *path, int disc, char out[DS_SERIAL_MAX])
+{
+	if (disc < 1 || !path || !out || strcasecmp(ext_of(path), "pbp"))
+		return ds_read_serial(path, out);
+	out[0] = 0;
+	return disc < 8 && pbp_serial(path, disc, out) == 1;
 }
 
 /* ---- the one decision ---- */

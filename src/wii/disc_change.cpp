@@ -17,6 +17,7 @@ extern "C" {
 #include "fileBrowser/fileBrowser-SMB.h"   /* fileBrowser_waitForShare */
 }
 #include "disc_change.h"
+#include "card_set.h"
 #include "perf_prof.h"   /* perf_log_open */
 
 extern "C" int perf_chain_index(void);                 /* GamecubeMain.cpp: > 0 during a chain */
@@ -221,6 +222,29 @@ extern "C" void discChange_list(dc_list *out)
 	else
 		listFolder(out);
 	out->next = out->n > 1 ? (out->current + 1) % out->n : -1;
+}
+
+/* The card is asked for once per load. A game on one disc stops at card_set_possible; a set costs the folder's
+ * listing and one serial read per other disc. */
+extern "C" void card_set_current(card_set *set)
+{
+	set->n = 0;
+	if (!CdromId[0] || (cdrIsoMultidiskCount <= 1 && !card_set_possible(isoFile.name)))
+		return;
+	static dc_list list;   /* a few KB: off the menu's stack */
+	static card_set_disc discs[DC_MAX_DISCS];
+	typedef char discs_fit[CARD_SET_DISCS >= DC_MAX_DISCS ? 1 : -1] __attribute__((unused));
+	const unsigned long long t0 = perf_now_us();
+	discChange_list(&list);
+	for (int i = 0; i < list.n; i++) {
+		discs[i].path = list.disc[i].path;
+		discs[i].pbpDisc = list.disc[i].pbpDisc;
+		discs[i].current = i == list.current;
+	}
+	const char *why = card_set_find(set, discs, list.n, CdromId);
+	(void)why; (void)t0;
+	perf_event("cardset", perf_vblank_now(), "id=%s card=%s discs=%d serials=%d ms=%u %s\n", CdromId,
+		set->n ? set->serial[0] : CdromId, list.n, set->n, (unsigned)((perf_now_us() - t0) / 1000), why ? why : "ok");
 }
 
 int loadRomSourceOf(const char *path);                       /* menu/ExplorerSources.cpp */

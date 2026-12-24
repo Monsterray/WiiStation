@@ -105,6 +105,49 @@ void nd_key(const char *name, char *out, int outlen, int *disc, int *total)
 	name_key(name, len, out, outlen, disc, total, 1);
 }
 
+/* A serial, whatever is between its letters and digits: "slus-01251", "scus_944.61" */
+static int group_is_serial(const char *g)
+{
+	int letters = 0, digits = 0;
+	for (; *g >= 'a' && *g <= 'z'; g++) letters++;
+	for (; *g; g++) {
+		if (*g >= '0' && *g <= '9') digits++;
+		else if (*g != '-' && *g != '_' && *g != '.' && *g != ' ') return 0;
+	}
+	return letters == 4 && digits == 5;
+}
+
+int nd_release(const char *name, char *out, int outlen)
+{
+	char grp[ND_NAME];
+	int n = 0, i, g, disc = 0;
+	if (outlen <= 0) return 0;
+	for (i = 0; name[i]; i++) {
+		char c = name[i];
+		if (c == '(' || c == '[') {
+			const char *end = strchr(name + i, c == '(' ? ')' : ']');
+			if (!end) break;
+			for (g = 0, i++; name + i < end; i++)
+				if (g < (int)sizeof grp - 1) grp[g++] = (char)lc((unsigned char)name[i]);
+			grp[g] = 0;
+			group_disc(grp, &disc, NULL);
+			if (disc) {
+				while (n && out[n - 1] == ' ') n--;
+				out[n] = 0;
+				return disc;
+			}
+			if (!group_is_serial(grp) && n < outlen - 1)
+				n += snprintf(out + n, outlen - n, "(%s)", grp);
+			if (n > outlen - 1) n = outlen - 1;
+		} else if (c == ' ' || c == '_' || c == '\t') {
+			if (n && out[n - 1] != ' ' && n < outlen - 1) out[n++] = ' ';
+		} else if (n < outlen - 1)
+			out[n++] = (char)lc((unsigned char)c);
+	}
+	out[0] = 0;
+	return 0;
+}
+
 void nd_title(const char *name, char *out, int outlen)
 {
 	const char *dot = strrchr(name, '.');
@@ -125,12 +168,14 @@ void nd_title(const char *name, char *out, int outlen)
 
 /* ---- gathering ------------------------------------------------------------------------------ */
 
+#define CD_RANK_WORST 1000   /* above every extension's rank */
 #define ND_SUBS ND_MAX   /* subfolders named like the game that one scan of a game folder remembers */
 
 typedef struct {
 	nd_list_fn list; void *ud;
 	int n, max; nd_disc *d; const char *key; const char *cur_dir; const char *cur_name;
 	const char *dir;            /* the folder being scanned */
+	char release[ND_NAME];      /* the current disc's (nd_release), "" when its name does not say */
 	int base, rank[ND_MAX];     /* where this scan's discs start in d[], and each one's extension rank */
 	int collect, nsubs;         /* a game folder's scan also remembers the subfolders named like the game */
 	char subs[ND_SUBS][ND_NAME];
@@ -160,7 +205,7 @@ static int same_dir(const char *a, const char *b)
 static void visit(void *ctx, const char *name, int isdir)
 {
 	gather *g = ctx;
-	char key[ND_NAME];
+	char key[ND_NAME], release[ND_NAME];
 	int d = 0, t = 0, r, j;
 	if (isdir) {
 		if (g->collect && g->nsubs < ND_SUBS) {
@@ -174,9 +219,11 @@ static void visit(void *ctx, const char *name, int isdir)
 	if (r < 0) return;
 	nd_key(name, key, sizeof key, &d, &t);
 	if (strcmp(key, g->key)) return;
+	if (g->release[0] && (!nd_release(name, release, sizeof release) || strcmp(release, g->release)))
+		r += CD_RANK_WORST;   /* another release of the game: only when this disc of the current one is not here */
 	for (j = g->base; j < g->n; j++)
 		if (g->d[j].disc == d) break;
-	if (j < g->n) {   /* the same disc again (.bin beside .cue): the better extension wins */
+	if (j < g->n) {   /* the same disc again (.bin beside .cue): the better one wins */
 		if (r < g->rank[j - g->base]) { join(g->d[j].path, g->dir, name); g->rank[j - g->base] = r; }
 		return;
 	}
@@ -269,6 +316,7 @@ int nd_find(const char *cur_path, nd_list_fn list, void *ud, nd_disc *out, int m
 	nd_key(cur_name, key, sizeof key, &d0, &t0);
 	memset(&g, 0, sizeof g);
 	g.list = list; g.ud = ud;
+	nd_release(cur_name, g.release, sizeof g.release);
 	g.d = out; g.max = max; g.key = key; g.cur_dir = cur_dir; g.cur_name = cur_name;
 	/* One folder per disc (the game folder is the parent of the disc folder) is the layout where the folder
 	 * is named like the game. Anything else is flat, and its parent is no business of ours. */

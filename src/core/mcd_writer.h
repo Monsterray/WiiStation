@@ -44,6 +44,9 @@ enum { MCD_FILE_READ, MCD_FILE_NONE, MCD_FILE_UNREADABLE };
 #define MCD_READ_WAIT_MS 100
 int mcd_file_read(const char *name, char *card);
 
+/* sio.h mcd_joined: what a load did with the card files that the discs of one game used to have each */
+enum { MCD_JOINED_FILES = 1, MCD_JOINED_APART = 2 };
+
 /* Around every change to a card's contents. Short: the writer waits meanwhile. No nesting. */
 void mcd_writer_edit_begin(void);
 void mcd_writer_edit_end(void);

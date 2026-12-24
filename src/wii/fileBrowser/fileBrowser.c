@@ -27,6 +27,7 @@
 #include "fileBrowser-CARD.h"
 #include "../wiiSXconfig.h"
 #include "../../core/mcd_writer.h"   /* MCD_FILE_* */
+#include "../card_set.h"
 
 #ifndef NULL   /* the host test's C library has one */
 #define NULL 0
@@ -44,28 +45,33 @@ int (*isoFile_deinit)(fileBrowser_file*) = NULL;
 
 /* In the order of NATIVESAVEDEVICE_* */
 static const save_device save_devices[] = {
-	{ NATIVESAVEDEVICE_SD, &saveDir_libfat_Default, fileBrowser_libfat_init, fileBrowser_libfat_deinit, NULL, NULL },
-	{ NATIVESAVEDEVICE_USB, &saveDir_libfat_USB, fileBrowser_libfat_init, fileBrowser_libfat_deinit, NULL, NULL },
+	{ NATIVESAVEDEVICE_SD, &saveDir_libfat_Default, fileBrowser_libfat_init, fileBrowser_libfat_deinit, NULL, NULL, NULL, NULL },
+	{ NATIVESAVEDEVICE_USB, &saveDir_libfat_USB, fileBrowser_libfat_init, fileBrowser_libfat_deinit, NULL, NULL, NULL, NULL },
 	{ NATIVESAVEDEVICE_CARDA, &saveDir_CARD_SlotA, fileBrowser_CARD_init, fileBrowser_CARD_deinit,
-	  fileBrowser_CARD_readFile, fileBrowser_CARD_writeFile },
+	  fileBrowser_CARD_readFile, fileBrowser_CARD_writeFile, fileBrowser_CARD_removeFile, fileBrowser_CARD_fileTime },
 	{ NATIVESAVEDEVICE_CARDB, &saveDir_CARD_SlotB, fileBrowser_CARD_init, fileBrowser_CARD_deinit,
-	  fileBrowser_CARD_readFile, fileBrowser_CARD_writeFile },
+	  fileBrowser_CARD_readFile, fileBrowser_CARD_writeFile, fileBrowser_CARD_removeFile, fileBrowser_CARD_fileTime },
 };
 
-extern int LoadMcd(int mcd, const save_device *dev);   /* sio.c */
+extern int LoadMcd(int mcd, const save_device *dev, const card_set *set);   /* sio.c */
 extern int SaveMcd(int mcd);
 extern const save_device *McdDevice(int mcd);
 extern char mcd1Written, mcd2Written;
+extern int mcd_joined;
 
 int mcd_load_all(void)
 {
 	/* a value that is no device: SD */
 	const save_device *dev = &save_devices[nativeSaveDevice >= NATIVESAVEDEVICE_SD && nativeSaveDevice <= NATIVESAVEDEVICE_CARDB
 	                                       ? nativeSaveDevice : NATIVESAVEDEVICE_SD];
+	card_set set = { 0 };
 	int card1, card2;
+	if (memCardFile[0] == MEMCARDFILE_PER_GAME || memCardFile[1] == MEMCARDFILE_PER_GAME)
+		card_set_current(&set);
+	mcd_joined = 0;
 	dev->init(dev->dir);
-	card1 = LoadMcd(1, dev);
-	card2 = LoadMcd(2, dev);
+	card1 = LoadMcd(1, dev, &set);
+	card2 = LoadMcd(2, dev, &set);
 	dev->deinit(dev->dir);
 	if (card1 == MCD_FILE_UNREADABLE)
 		return card2 == MCD_FILE_UNREADABLE ? MCD_MSG_BOTH_UNREADABLE : MCD_MSG_1_UNREADABLE;
@@ -116,6 +122,12 @@ const char *mcd_message(int msg)
 	if (msg >= MCD_MSG_DEVICE_COUNT)
 		return mcd_unreadable_text[msg - MCD_MSG_DEVICE_COUNT];
 	return mcd_text[dev->id][msg];
+}
+
+const char *mcd_join_message(void)
+{
+	return mcd_joined & MCD_JOINED_APART ? "This disc keeps its own memory card\n"
+	     : mcd_joined & MCD_JOINED_FILES ? "Memory cards of the discs joined (old ones kept)\n" : NULL;
 }
 
 int (*biosFile_init)(fileBrowser_file*) = NULL;

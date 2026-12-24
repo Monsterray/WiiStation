@@ -20,9 +20,19 @@
 #endif
 
 #include "../src/wii/fileBrowser/disc_serial.h"
+#include "../src/wii/fileBrowser/next_disc.h"
+#include "../src/wii/card_set.h"
 #include "../src/features/disc/cd_boot.h"
 #include "../src/features/disc/cdimg_util.h"
 #include "../src/wii/fileBrowser/m3u.h"
+
+#ifdef _WIN32
+#include <direct.h>
+#define make_dir(p) _mkdir(p)
+#else
+#include <sys/stat.h>
+#define make_dir(p) mkdir(p, 0777)
+#endif
 
 static int failures, checks;
 
@@ -362,6 +372,168 @@ static void path_cases(const char *tsv)
 	check(rows[0] >= 10 && rows[1] >= 8 && rows[2] >= 12, "path case rows", NULL);
 }
 
+/* ---- card_set.c: one memory card for the discs of a game, from real images found by next_disc.c ---- */
+
+static const char *const *set_files;   /* the "folder": "name.iso", or "disc folder/name.iso" */
+
+static int set_list(void *ud, const char *dir, nd_visit_fn visit, void *ctx)
+{
+	const char *root = ud, *in = !strcmp(dir, root) ? "" : dir + strlen(root) + 1;
+	int i;
+	for (i = 0; set_files[i]; i += 2) {
+		const char *slash = strchr(set_files[i], '/');
+		if (!*in && !slash)
+			visit(ctx, set_files[i], 0);
+		else if (!*in) {
+			char sub[ND_NAME];
+			snprintf(sub, sizeof sub, "%.*s", (int)(slash - set_files[i]), set_files[i]);
+			visit(ctx, sub, 1);
+		} else if (slash && !strncmp(set_files[i], in, strlen(in)) && set_files[i][strlen(in)] == '/')
+			visit(ctx, slash + 1, 0);
+	}
+	return 0;
+}
+
+/* The set of the files (name, serial; ...) with the disc of serial id in the drive: "card's serial, the others". */
+static void want_set(const char *root, const char *const *files, const char *id, const char *want_serials, const char *what)
+{
+	static unsigned char sec[32][2048];
+	char path[600], cnf[64], cur[600] = "", got[200] = "", msg[300];
+	nd_disc found[CARD_SET_DISCS];
+	card_set_disc discs[CARD_SET_DISCS];
+	card_set set;
+	const char *why;
+	int i, n;
+	set_files = files;
+	for (i = 0; files[i]; i += 2) {
+		snprintf(path, sizeof path, "%s/%s", root, files[i]);
+		snprintf(cnf, sizeof cnf, "BOOT = cdrom:\\%.4s_%.3s.%.2s;1\r\n", files[i + 1], files[i + 1] + 4, files[i + 1] + 7);
+		make_volume(sec, 32, cnf);
+		if (strchr(files[i], '/')) {
+			*strrchr(path, '/') = 0;
+			make_dir(path);
+			snprintf(path, sizeof path, "%s/%s", root, files[i]);
+		}
+		if (files[i + 1][0] == '-')
+			write_text(path, "a damaged image");
+		else
+			write_image(path, sec, 32, 2048, 0);
+		if (!strcmp(files[i + 1], id))
+			snprintf(cur, sizeof cur, "%s", path);
+	}
+	n = nd_find(cur, set_list, (void *)root, found, CARD_SET_DISCS);
+	for (i = 0; i < n; i++) {
+		discs[i].path = found[i].path;
+		discs[i].pbpDisc = -1;
+		discs[i].current = found[i].current;
+	}
+	why = card_set_find(&set, discs, n, id);
+	for (i = 0; i < set.n; i++)
+		snprintf(got + strlen(got), sizeof got - strlen(got), "%s%s", i ? " " : "", set.serial[i]);
+	snprintf(msg, sizeof msg, "card set: %s: %s (%s)", what, want_serials, why ? why : "ok");
+	check(!strcmp(got, want_serials) && !why == (set.n > 0), msg, got);
+	for (i = 0; files[i]; i += 2) {
+		snprintf(path, sizeof path, "%s/%s", root, files[i]);
+		remove(path);
+	}
+}
+
+static void card_sets(const char *dir)
+{
+	static const char *const flat[] = { "Gex (USA) (Disc 1).iso", "SLUS00001", "Gex (USA) (Disc 2).iso", "SLUS00077", "Gex (USA) (Disc 3).iso", "SLUS00078",
+	                                    "Gex 2 (USA) (Disc 1).iso", "SLUS00500", NULL };
+	static const char *const folders[] = { "Gex [U] [Disc 1] [SLUS-00001]/Gex [U] [Disc 1] [SLUS-00001].iso", "SLUS00001",
+	                                       "Gex [U] [Disc 2] [SLUS-00077]/Gex [U] [Disc 2] [SLUS-00077].iso", "SLUS00077", NULL };
+	static const char *const modes[] = { "GT (USA) (Disc 1) (Arcade Mode).iso", "SCUS94455", "GT (USA) (Disc 2) (Simulation) (Rev 1).iso", "SCUS94488", NULL };
+	static const char *const no_first[] = { "Gex (USA) (Disc 2).iso", "SLUS00077", "Gex (USA) (Disc 3).iso", "SLUS00078", NULL };
+	static const char *const damaged[] = { "Gex (USA) (Disc 1).iso", "-", "Gex (USA) (Disc 2).iso", "SLUS00077", NULL };
+	static const char *const releases[] = { "FF (Europe) (Disc 1).iso", "SCES00867", "FF (France) (Disc 1).iso", "SCES00868",
+	                                        "FF (Europe) (Disc 2).iso", "SCES10867", "FF (France) (Disc 2).iso", "SCES10868", "FF (USA) (Disc 3).iso", "SCUS94165", NULL };
+	static const char *const mixed[] = { "FF (USA) (Disc 1).iso", "SCUS94163", "FF (Europe) (Disc 2).iso", "SCES10867", NULL };
+	static const char *const tag_last[] = { "FF (Disc 1) (USA).iso", "SCUS94163", "FF (Disc 2) (Europe).iso", "SCES10867", NULL };
+	static const char *const lang_last[] = { "FF (Disc 1) (France).iso", "SCES00868", "FF (Disc 2) (Germany).iso", "SCES10869", NULL };
+	static const char *const demos[] = { "Magazine Demo Disc 1.iso", "SCUS94001", "Magazine Demo Disc 2.iso", "SCUS94002", NULL };
+	static const char *const one_id[] = { "Gex (USA) (Disc 1).iso", "SLUS00001", "Gex (USA) (Disc 2).iso", "SLUS00001", NULL };
+	char root[500], p[600];
+	unsigned char head[0x204];
+	static unsigned char sec[32][2048];
+	card_set set;
+	card_set_disc pbp[2];
+	char out[DS_SERIAL_MAX];
+	const char *why;
+	FILE *f, *g;
+	long at, size;
+	int c;
+
+	snprintf(root, sizeof root, "%s/Gex", dir);
+	make_dir(root);
+	want_set(root, flat, "SLUS00001", "SLUS00001 SLUS00077 SLUS00078", "disc 1 of a flat folder");
+	want_set(root, flat, "SLUS00077", "SLUS00001 SLUS00077 SLUS00078", "disc 2");
+	want_set(root, flat, "SLUS00078", "SLUS00001 SLUS00077 SLUS00078", "the last disc");
+	want_set(root, flat, "SLUS00500", "SLUS00500", "the sequel beside it is another game");
+	want_set(root, folders, "SLUS00077", "SLUS00001 SLUS00077", "a folder per disc");
+	want_set(root, no_first, "SLUS00078", "", "no disc 1");
+	want_set(root, damaged, "SLUS00077", "", "disc 1 cannot be read");
+	want_set(root, demos, "SCUS94002", "", "a number that is not in brackets");
+	want_set(root, one_id, "SLUS00001", "SLUS00001", "one serial on both discs");
+	snprintf(root, sizeof root, "%s/GT", dir);
+	make_dir(root);
+	want_set(root, modes, "SCUS94488", "SCUS94455 SCUS94488", "each disc's own mode after the number");
+	snprintf(root, sizeof root, "%s/FF", dir);
+	make_dir(root);
+	want_set(root, releases, "SCES10868", "SCES00868 SCES10868", "France among Europe and the USA");
+	want_set(root, releases, "SCES10867", "SCES00867 SCES10867", "Europe among France and the USA");
+	want_set(root, mixed, "SCES10867", "", "Europe's disc 2 beside the USA's disc 1");
+	want_set(root, tag_last, "SCES10867", "", "the same, the region after the number");
+	want_set(root, lang_last, "SCES10869", "", "two languages, the tag after the number");
+	check(!card_set_possible("sd:/isos/Crash (USA).cue") && !card_set_possible("Magazine Demo Disc 5.cue") &&
+	      card_set_possible("sd:/isos/Gex (USA) [Disc2of3].cue"), "card set: one disc ends at its name", NULL);
+
+	/* two discs in one PBP: a table of images at 0x200 */
+	for (c = 0; c < 2; c++) {
+		make_volume(sec, 32, c ? "BOOT = cdrom:\\SLUS_000.77;1\r\n" : "BOOT = cdrom:\\SLUS_000.01;1\r\n");
+		snprintf(p, sizeof p, "%s/one%d.pbp", dir, c);
+		write_pbp_image(p, "SLUS00001", sec);
+	}
+	snprintf(p, sizeof p, "%s/one0.pbp", dir);
+	f = fopen(p, "rb");
+	fseek(f, 0, SEEK_END);
+	size = ftell(f) - 0x1000;
+	fclose(f);
+	snprintf(p, sizeof p, "%s/both.pbp", dir);
+	write_pbp(p, "SLUS00001");
+	g = fopen(p, "r+b");
+	fseek(g, 0, SEEK_END);
+	zeros(g, 0x1000 - (0x28 + 0x80));
+	memset(head, 0, sizeof head);
+	memcpy(head, "PSTITLEIMG", 10);
+	put_le32(head + 0x200, 0x8000);
+	fwrite(head, 1, sizeof head, g);
+	at = 0x8000 + size;
+	put_le32(head, (unsigned)at);
+	fwrite(head, 1, 4, g);
+	zeros(g, 0x8000 - 0x208);
+	for (c = 0; c < 2; c++) {
+		static unsigned char buf[65536];
+		size_t k;
+		snprintf(root, sizeof root, "%s/one%d.pbp", dir, c);
+		f = fopen(root, "rb");
+		fseek(f, 0x1000, SEEK_SET);
+		while ((k = fread(buf, 1, sizeof buf, f)) > 0)
+			fwrite(buf, 1, k, g);
+		fclose(f);
+	}
+	fclose(g);
+	check(ds_read_serial_disc(p, 0, out) && !strcmp(out, "SLUS00001"), "pbp: disc 1 of 2", out);
+	check(ds_read_serial_disc(p, 1, out) && !strcmp(out, "SLUS00077"), "pbp: disc 2 of 2", out);
+	check(!ds_read_serial_disc(p, 2, out), "pbp: no disc 3 (never the SFO's serial)", out);
+	pbp[0].path = pbp[1].path = p;
+	pbp[0].pbpDisc = 0; pbp[1].pbpDisc = 1;
+	pbp[0].current = 0; pbp[1].current = 1;
+	why = card_set_find(&set, pbp, 2, "SLUS00077");
+	check(!why && set.n == 2 && !strcmp(set.serial[0], "SLUS00001"), "card set: disc 2 inside a PBP", set.serial[0]);
+}
+
 int main(int argc, char **argv)
 {
 	static unsigned char sec[32][2048];
@@ -631,6 +803,7 @@ int main(int argc, char **argv)
 		check(rc == 0, "root directory of exactly the part read, no SYSTEM.CNF: no serial", o);
 	}
 
+	card_sets(dir);
 	printf("disc_serial: %d checks, %d failed\n", checks, failures);
 	return failures > 255 ? 255 : failures;   /* an exit status is taken mod 256: 256 failures would pass */
 }

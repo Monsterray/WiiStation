@@ -58,7 +58,7 @@ paths = ["src/wii/fileBrowser/{smb2dev,fileBrowser-SMB}.[ch]", "src/wii/fileBrow
 [area.cd]
 paths = ["src/core/{cdriso,cdrom,decode_xa,ppf}.[ch]", "src/core/xaDecode.S", "src/features/disc/**", "deps/libchdr/**",
          "src/wii/fileBrowser/{autoboot_match,m3u,next_disc,disc_serial,iso9660,fileBrowser,fileBrowser-libfat,fileBrowser-DVD,card_watch}.[ch]",
-         "src/wii/{game_load,disc_change}.{cpp,h}", "src/wii/utils/**"]
+         "src/wii/{game_load,disc_change,card_set}.{c,cpp,h}", "src/wii/utils/**"]
 
 [area.gx]
 paths = ["src/plugins/gpu/gles/**", "src/plugins/gpu/lib/**", "deps/opengx/**", "src/wii/vi_encoder.[ch]", "src/core/gpu.[ch]",
@@ -91,7 +91,7 @@ paths = ["src/features/cheats/**"]
 paths = ["src/features/achievements/**", "deps/rcheevos/**", "src/wii/ra_transport.[ch]"]
 
 [area.state]
-paths = ["src/wii/statetool.cpp", "src/core/{misc,mcd_writer}.[ch]", "src/wii/fileBrowser/fileBrowser-CARD.[ch]"]
+paths = ["src/wii/statetool.cpp", "src/core/{misc,mcd_writer,mcd_join}.[ch]", "src/wii/fileBrowser/fileBrowser-CARD.[ch]"]
 
 [area.platform]
 paths = ["src/wii/{GamecubeMain.cpp,GamecubePlugins.h,MEM2.h,version.h,wiiSXconfig.h,config_parse.h,plugins.c,profile.c,biosSelect.cpp}",

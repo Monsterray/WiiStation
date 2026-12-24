@@ -237,6 +237,33 @@ static void flat(void)
 	CHECK(nlisted == 1 && !was_listed("root"));   /* the parent of a flat folder is not read */
 }
 
+/* nd_release, and the disc of the same release first when a folder has two releases of one game */
+static const char *const *names;
+static int list_names(void *ud, const char *dir, nd_visit_fn visit, void *ctx)
+{
+	int i;
+	(void)ud; (void)dir;
+	for (i = 0; names[i]; i++) visit(ctx, names[i], 0);
+	return i;
+}
+
+static void releases(void)
+{
+	static const char *const two[] = { "FF (Europe) (Disc 1).cue", "FF (Europe) (Disc 2).cue", "FF (France) (Disc 1).chd", "FF (France) (Disc 2).chd",
+	                                   "FF (USA) (Disc 3).cue", NULL };
+	nd_disc d[ND_MAX];
+	char r[ND_NAME], tiny[6];
+	CHECK(nd_release("Final Fantasy_VII  (Europe) (Disc 2) (Rev 1).cue", r, sizeof r) == 2 && !strcmp(r, "final fantasy vii (europe)"));
+	CHECK(nd_release("Gex [SLUS-00001] [U] [Disc1of4].cue", r, sizeof r) == 1 && !strcmp(r, "gex (u)"));
+	CHECK(nd_release("Magazine Demo Disc 5.cue", r, sizeof r) == 0 && !r[0]);
+	CHECK(nd_release("Gex (USA", r, sizeof r) == 0 && nd_release("", r, sizeof r) == 0);
+	CHECK(nd_release("Final Fantasy (Europe) (Disc 2)", tiny, sizeof tiny) == 2 && !strcmp(tiny, "final"));
+	names = two;
+	CHECK(nd_find("isos/FF (France) (Disc 2).chd", list_names, NULL, d, ND_MAX) == 3);
+	CHECK(!strcmp(base(d[0].path), two[2]) && !strcmp(base(d[1].path), two[3]) && d[1].current && !strcmp(base(d[2].path), two[4]));
+	CHECK(nd_find("isos/FF (Europe) (Disc 1).cue", list_names, NULL, d, ND_MAX) == 3 && !strcmp(base(d[1].path), two[1]));
+}
+
 static void single(void)
 {
 	nd_disc d[ND_MAX];
@@ -261,6 +288,7 @@ int main(void)
 	ff8();
 	ff7();
 	flat();
+	releases();
 	single();
 	printf("next_disc_test: %d checks, %d failed\n", checks, failed);
 	return failed ? 1 : 0;

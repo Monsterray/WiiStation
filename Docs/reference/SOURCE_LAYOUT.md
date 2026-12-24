@@ -37,6 +37,7 @@ write another copy.
 | Read a memory-card file (read, no such file, or unreadable), and write one beside the game: a copy of the card, retries, what failed | `src/core/mcd_writer.h` | `tests/mcd_writer_test.c` |
 | Load or save both memory cards, and the message for each result | `mcd_load_all`, `mcd_save_all`, `mcd_message` (`src/wii/fileBrowser/fileBrowser.h`) | `tests/mcd_io_test.c` |
 | The file a card slot was loaded from, the only one it is saved to | `LoadMcd`, `SaveMcd`, `SaveMcdByNum`, `McdDevice` (`src/core/sio.h`) | `tests/card_file_test.c` |
+| The one memory card of a game's discs: which serial names it, and the old cards joined into it | `src/wii/card_set.h`, `src/core/mcd_join.h` | `tests/disc_serial_test.c`, `tests/card_file_test.c` |
 | Configure Buttons rows | the `CB_MAP` table and `cycleMapping` in `src/ui/menu/ConfigureButtonsFrame.cpp` | `scripts/autoinput/cb_combo_walk.txt` (Dolphin walk) |
 | Cut, fit or wrap text (UTF-8 safe); bold text | `src/ui/libgui/text_fit.h`; `IplFont_drawStringBold` (`IPLFontC.h`) | `tests/text_fit_test.c` |
 | GX set-up for what is drawn over the game picture; the TV mode | `src/plugins/gpu/lib/gx_overlay.h` (`gx_ovl_*`, `gx_tv_mode`) | frame diffs only |

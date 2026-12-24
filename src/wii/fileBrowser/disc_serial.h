@@ -24,6 +24,10 @@ int ds_name_serial(const char *path, char out[DS_SERIAL_MAX]);
  * SYSTEM.CNF, a PS-X EXE disc) */
 int ds_read_serial(const char *path, char out[DS_SERIAL_MAX]);
 
+/* The same for disc number disc (0 is the first) of a multi-disc PBP; for any other file, and with disc -1,
+ * ds_read_serial's. */
+int ds_read_serial_disc(const char *path, int disc, char out[DS_SERIAL_MAX]);
+
 /* THE decision, for everything that wants a game's serial before it is loaded (the explorer's cover): the disc
  * wins over its file name, because names lie ("Crash Bandicoot 3 [SLUS-94244].cue" is SCUS94244 on the disc).
  * Order:

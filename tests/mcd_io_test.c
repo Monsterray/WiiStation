@@ -14,6 +14,7 @@
 #include "../src/wii/fileBrowser/fileBrowser-CARD.h"
 #include "../src/wii/wiiSXconfig.h"
 #include "../src/core/mcd_writer.h"
+#include "../src/wii/card_set.h"
 
 fileBrowser_file topLevel_libfat_Default, topLevel_libfat_USB, saveDir_libfat_Default, saveDir_libfat_USB;
 fileBrowser_file biosDir_libfat_Default, biosDir_libfat_USB, topLevel_CARD_SlotA, topLevel_CARD_SlotB;
@@ -39,11 +40,17 @@ int fileBrowser_libfat_deinit(fileBrowser_file *f) { note("fat_deinit", f); retu
 int fileBrowser_CARD_init(fileBrowser_file *f)     { note("card_init", f); return 1; }
 int fileBrowser_CARD_deinit(fileBrowser_file *f)   { note("card_deinit", f); return 0; }
 int fileBrowser_CARD_readFile(fileBrowser_file *f, void *b, unsigned int n)    { (void)f; (void)b; (void)n; return 0; }
+int fileBrowser_CARD_removeFile(fileBrowser_file *f) { (void)f; return 0; }
+long long fileBrowser_CARD_fileTime(fileBrowser_file *f) { (void)f; return 0; }
+int mcd_joined;
+char memCardFile[2];   /* both shared: no set is asked for */
+void card_set_current(card_set *set) { note("set", &saveDir_libfat_Default); set->n = 0; }
 int fileBrowser_CARD_writeFile(fileBrowser_file *f, void *b, unsigned int n)   { (void)f; (void)b; (void)n; return 0; }
 static const save_device *slotDevice[3];
 const save_device *McdDevice(int mcd) { return slotDevice[mcd]; }
-int LoadMcd(int mcd, const save_device *dev)
+int LoadMcd(int mcd, const save_device *dev, const card_set *set)
 {
+	(void)set;
 	slotDevice[mcd] = dev;
 	note(mcd == 1 ? "load1" : "load2", dev->dir);
 	return cardResult[mcd];
