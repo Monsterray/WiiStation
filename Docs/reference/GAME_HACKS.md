@@ -61,7 +61,10 @@ their tests are removed. 0x100 meant two things; fixed (see `AUTO_FIX_GPU_BUSY`)
   alternates its colour by +1 each call ("pinball ... emu protection???", Pro Pinball). Proper
   fix unknown; probably the timing or readback of a protection probe.
 - `gpuPrim.c` primTileS: a tile of size 0 becomes the screen width/height, and 1023 -> 1024,
-  511 -> 512. Not keyed; origin unknown. Hardware draws nothing for size 0.
+  511 -> 512. Not keyed; origin unknown. Hardware draws nothing for size 0. Counted 2026-12-24: no size-0
+  tile in `library20.txt`; of the five recordings of `play.txt` only Ape Escape sends them (68 up to vblank 3960):
+  the black bars of its picture-closing wipe while they are 0 wide or 0 high, and a blue 512x0 bar. The game's
+  own data, not an emulation error. Without the size-0 rule 4 pictures of 1081 change, by at most 34 pixels.
 - `gpuPrim.c` Gradius "lClearOnSwap" (ly0 == -6 && ly2 == 10): commented out.
 - The guard against display lists that run in a circle ("Tekken 3"): all games and renderers, in the one
   list walker, `src/plugins/gpu/lib/gpu_list.h`. A PS1's DMA goes round until the game stops it; the walk stops at
