@@ -19,7 +19,8 @@ the same frames, and did a scripted walk move the menu? Stdlib + PIL.
   menu_compare.py ini-off WIIMOTE_INI
       sets Source = 0 on Wiimotes 1-4 (inserting the line where missing), in place.
 
-Masks: the debug overlay (cliutil.FPS_OVERLAY) and the spinning logo. The logo's two places
+Masks: the spinning logo only. `wsx.sh menu` turns the FPS overlay off (FPS=0): a mask for it would
+hide the focus of the buttons at the top left (issue #35). The logo's two places
 (src/ui/libgui/MenuLayout.h: LOGO_MAIN_* and LOGO_PAGE_*, MENU_LOGO_W/H) are scaled from the
 640x480 menu to the dump and padded by PAD pixels. The padding is generous on purpose: the
 logo's drawn edge reaches a few pixels past its 72x72 box. A dump is 824 wide, so the masks
@@ -35,7 +36,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from cliutil import FPS_OVERLAY, parse_opts  # noqa: E402
+from cliutil import parse_opts  # noqa: E402
 
 from PIL import Image, ImageChops, ImageDraw  # noqa: E402
 
@@ -75,9 +76,8 @@ def masks_for(width, height, wide=False):
         spots = [(c['LOGO_MAIN_X'], c['LOGO_MAIN_Y']), (c['LOGO_PAGE_X'], c['LOGO_PAGE_Y'])]
     except KeyError as e:
         sys.exit(f"MenuLayout.h: {e.args[0]} not found")
-    logo = [(math.floor((x - hw - left) * sx) - PAD, math.floor((y - hh) * sy) - PAD,
-             math.ceil((x + hw - left) * sx) + PAD, math.ceil((y + hh) * sy) + PAD) for x, y in spots]
-    return tuple([FPS_OVERLAY] + logo)
+    return tuple((math.floor((x - hw - left) * sx) - PAD, math.floor((y - hh) * sy) - PAD,
+                  math.ceil((x + hw - left) * sx) + PAD, math.ceil((y + hh) * sy) + PAD) for x, y in spots)
 
 
 def load(path):

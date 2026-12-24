@@ -1,7 +1,7 @@
 #!/bin/sh
 # One photograph of every menu page, for the menu forms rebuild (Docs/history/MENU_FORMS_PLAN.md step 1).
 #
-#   sh scripts/menu_pages_walk.sh TAG A.dol            # baseline: one still per page, kept in .runs/walk_cache/<sha1 of A>/pN.png
+#   sh scripts/menu_pages_walk.sh TAG A.dol            # baseline: one still per page, kept in .runs/walk_cache/nofps_<sha1 of A>/pN.png
 #   sh scripts/menu_pages_walk.sh TAG A.dol B.dol      # A against B, page by page: frames differing per page
 #
 # One Dolphin boot per DOL: a "menutour" line (src/wii/PadWiiSX.c) opens the pages in turn, 60 menu
@@ -22,7 +22,8 @@ pages=${PAGES:-"1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 40 70"}
 # The seats start empty now: the account fixture's two Miis (players.ini no longer seats) sit by a setting, as a scripted run seats them.
 seats='Player1="82625a00c2123456",Player2="82626573c2123456"'
 
-cache_of() { echo "$runs/walk_cache/$(sha1sum "$1" | cut -c1-12)"; }
+# nofps_: stills without the FPS overlay; those of the folders without it (before 2026-12-24) may hold it
+cache_of() { echo "$runs/walk_cache/nofps_$(sha1sum "$1" | cut -c1-12)"; }
 
 shoot() {   # shoot NAME DOL: boot once for the pages the DOL's cache lacks
 	cache=$(cache_of "$2"); todo=""

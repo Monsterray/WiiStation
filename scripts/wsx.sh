@@ -744,13 +744,13 @@ menu)
 	fi
 	inp="$out/input.txt"
 	menu_env=KEEP=100000; [ -z "${MENU_NOFRAMES:-}" ] || menu_env=FRAMES_DUMP=False   # MENU_NOFRAMES=1: no frames, so tty.log flushes sooner (focus probes)
-	menu_run() {   # menu_run RUN DOL: every frame kept (KEEP), no audio dump
+	menu_run() {   # menu_run RUN DOL: every frame kept (KEEP), no audio dump; no FPS overlay (the user's --set wins): menu_compare.py masks none
 		if [ -n "$mptr" ]; then   # a fresh step clock per run: it starts when this Dolphin connects
 			"$PYTHON" "$REPO/scripts/dsu_pointer.py" serve --port "$mport" --steps "$out/pointer.txt" \
 				--screenmode "${mmode:-0}" --log "$out/$1.pointer.log" &
 			PTR_PID=$!
 		fi
-		bash "$0" run "$1" --realtime --dol "$2" --autoboot none --input "$inp" --secs "$secs" --nodump --env "$menu_env" ${msets:+--set "$msets"} ${msetfile:+--settings "$msetfile"} > "$out/$1.log" 2>&1
+		bash "$0" run "$1" --realtime --dol "$2" --autoboot none --input "$inp" --secs "$secs" --nodump --env "$menu_env" --set "FPS=0${msets:+,$msets}" ${msetfile:+--settings "$msetfile"} > "$out/$1.log" 2>&1
 		echo "run $1: exit $? (log $out/$1.log)"
 		if [ -n "${PTR_PID:-}" ]; then
 			kill "$PTR_PID" 2>/dev/null; wait "$PTR_PID" 2>/dev/null; PTR_PID=""

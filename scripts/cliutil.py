@@ -6,7 +6,7 @@ them into one-line usage errors instead. Import pattern (same as the wii_* tools
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from cliutil import need, flag, parse_opts, req_file, req_int
 
-FPS_OVERLAY is the debug-overlay rectangle every dump reader masks, as
+FPS_OVERLAY is the debug-overlay rectangle every reader of a game run's dumps masks (a menu run has no overlay), as
 (x0, y0, x1, y1) in dump pixels. One constant: frame_compare's 430x80 is the
 conservative one (frame_cycle/dot_flicker masked only 200x60 and reported
 false diffs on overlay pixels); convert at the use site, never re-derive.
