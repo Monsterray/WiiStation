@@ -206,6 +206,14 @@ def doc_numbers(text):
     return out
 
 
+PLAYERS_INI_KEYS = {"PlayersRecent", "PlayersOfficial"}   # OPTIONS keys that players.ini holds; the seats are settings.ini's
+
+
+def in_settings_ini(row):
+    """Does settings.ini (and its example) hold this row of table()?"""
+    return row["stored"] and row["key"] not in PLAYERS_INI_KEYS
+
+
 def stem(key):
     return re.sub(r"\d+$", "", key)
 
@@ -217,8 +225,7 @@ def main():
 
     # 1. the example file
     ex = ini(REPO / "release/sd/wiistation/example_settings.ini")
-    want = [(r["section"], r["key"]) for r in rows if r["stored"] and
-            r["key"] not in ("PlayersRecent", "PlayersOfficial")]   # players.ini's; the seats are settings.ini's
+    want = [(r["section"], r["key"]) for r in rows if in_settings_ini(r)]
     got = [(s, k) for s, k, _ in ex]
     for k in sorted(key_list("UNSTORED_KEYS") | key_list("GLOBAL_ONLY_KEYS")):
         if k not in by_key and k != "AchievementBenchRoot":   # that one is in bench builds only

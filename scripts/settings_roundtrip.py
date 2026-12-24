@@ -8,9 +8,9 @@ value other than its default (release/sd/wiistation/example_settings.ini), insid
 A few keys keep their default because changing them changes the run itself (KEEP below).
 
 check: WRITTEN is the settings.ini that WiiStation wrote after it read IN (a Save from the
-menu: autoinput "menuclick SaveSettingsSD 1"). Every table key that a settings file holds must be in
-WRITTEN, with the value IN gave it (the last line of a key wins, as in readConfig); a key no file
-holds (FilterTour) must not be. Exit 1 on any difference. A game's own file (settings/<ID>.ini)
+menu: autoinput "menuclick SaveSettingsSD 1"). Every table key that settings.ini holds must be in
+WRITTEN, with the value IN gave it (the last line of a key wins, as in readConfig); a key that no file
+holds (FilterTour) or that players.ini holds (PlayersRecent) must not be. Exit 1 on any difference. A game's own file (settings/<ID>.ini)
 holds only what differs from settings.ini: SETTINGS.md 1.4.
 
 The Dolphin round trip (Docs/history/SETTINGS_AUDIT.md):
@@ -41,7 +41,7 @@ def make(out):
     default = values(sc.REPO / "release/sd/wiistation/example_settings.ini")
     lines = []
     for r in sc.table():
-        if not r["stored"]:
+        if not sc.in_settings_ini(r):
             continue
         k, d = r["key"], default[r["key"]]
         if k in KEEP:
@@ -52,7 +52,8 @@ def make(out):
             n = int(d)
             v = str(n + 1 if n < r["max"] else r["min"])
         lines.append(f"{k} = {v}")
-    open(out, "w", newline="\n").write("\n".join(lines) + "\n")
+    with open(out, "w", newline="\n") as f:
+        f.write("\n".join(lines) + "\n")
     print(f"{out}: {len(lines)} keys, {sum(1 for r in sc.table() if r['key'] in KEEP)} at the default")
 
 
@@ -61,9 +62,9 @@ def check(given, written):
     bad = 0
     for r in sc.table():
         k = r["key"]
-        if not r["stored"]:
+        if not sc.in_settings_ini(r):
             if k in got:
-                print(f"{k}: written, but no settings file should hold it")
+                print(f"{k}: written, but settings.ini should not hold it")
                 bad = 1
             continue
         if k not in got:
