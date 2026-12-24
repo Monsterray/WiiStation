@@ -133,7 +133,6 @@ typedef struct {
 	int cycle_multiplier; // 100 for 1.0
 	int cycle_multiplier_override;
 	int gpu_timing_override;
-	s8 GpuListWalking;
 	s8 FractionalFramerate; // ~49.75 and ~59.81 instead of 50 and 60
 	struct {
 		bool cdr_read_timing;

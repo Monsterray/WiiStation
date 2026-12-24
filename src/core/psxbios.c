@@ -1920,7 +1920,7 @@ void psxBios_GPU_dw() { // 0x46
 
 static void gpu_sync() {
 	// not implemented...
-	// might be problematic to do because of Config.GpuListWalking
+	// might be problematic to do because of Config.hacks.gpu_slow_list_walking
 	//if (psxRegs.interrupt & (1u << PSXINT_GPUDMA))
 	//	log_unhandled("gpu_sync with active dma\n");
 	mips_return_c(0, 21);
