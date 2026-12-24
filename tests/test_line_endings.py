@@ -3,6 +3,7 @@ checkout on every platform (.gitattributes, whatever core.autocrlf says).
 The one exception is the checkout of Windows batch files, which
 .gitattributes gives CRLF (eol=crlf) for cmd.exe."""
 
+import functools
 import pathlib
 import shutil
 import subprocess
@@ -11,15 +12,18 @@ import unittest
 root = pathlib.Path(__file__).resolve().parents[1]
 
 
+@functools.lru_cache(maxsize=None)   # git reads every file for it: once, not once per test
 def eol_listing():
     # safe.directory: in a CI container the checkout belongs to
     # another user, and git refuses to read it (exit 128) without this.
     out = subprocess.run(["git", "-c", f"safe.directory={root.as_posix()}", "ls-files", "--eol"],
                          cwd=root, capture_output=True, text=True, check=True).stdout
+    rows = []
     for line in out.splitlines():
         meta, path = line.split("\t", 1)
         index, work, attr = meta.split(None, 2)
-        yield index, work, attr.strip(), path
+        rows.append((index, work, attr.strip(), path))
+    return rows
 
 
 @unittest.skipUnless(shutil.which("git") and (root / ".git").exists(), "needs a git checkout")

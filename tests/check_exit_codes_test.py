@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """The accuracy checks never pass on a run that did not happen (issue #91): softgpu_check.sh, ps1tests_check.py and
-ps1tests_gpu_check.py on made-up runs, by their exit codes. 0 pass, 1 worse, 2 usage, 4 not run."""
+ps1tests_gpu_check.py on made-up runs, by their exit codes. 0 pass, 1 worse, 2 usage, 4 not run. The two Python checks
+run in this process (main() returns the exit code); one real process each shows that the code comes out."""
+import contextlib
+import io
 import os
 import pathlib
 import struct
@@ -8,9 +11,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "scripts"))
+import ps1tests_check  # noqa: E402
+import ps1tests_gpu_check  # noqa: E402
 import tools  # noqa: E402
 from PIL import Image  # noqa: E402
 
@@ -20,7 +26,6 @@ class Case(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = pathlib.Path(tmp.name).resolve()
-        self.env = dict(os.environ, PS1_TESTS=str(self.dir / "ps1"), WS_BASELINES=self.dir.as_posix())
 
     def write(self, path, data):
         f = self.dir / path
@@ -28,25 +33,32 @@ class Case(unittest.TestCase):
         f.write_bytes(data if isinstance(data, bytes) else data.encode())
         return f.parent.as_posix()
 
-    def run_tool(self, cmd, code, says=""):
-        p = subprocess.run(cmd, env=self.env, capture_output=True, text=True, errors="replace")
+    def run_tool(self, cmd, env, code, says=""):
+        p = subprocess.run(cmd, env=env, capture_output=True, text=True, errors="replace")
         self.assertEqual(p.returncode, code, p.stdout + p.stderr)
         self.assertIn(says, p.stdout)
 
-    def check(self, code, *args, says=""):
-        self.run_tool([sys.executable, str(REPO / "scripts" / self.TOOL), *args], code, says)
 
+class Ps1Tests(Case):
+    """a check against the PS1's own results: the subclass names the tool's module (TOOL) and its folder in PS1_TESTS (REF)"""
+
+    def check(self, code, *args, says="", ps1="ps1"):
+        out = io.StringIO()
+        with mock.patch.multiple(self.TOOL, PS1_TESTS=str(self.dir / ps1), REF=str(self.dir / ps1 / self.REF)), \
+                mock.patch.object(sys, "argv", [self.TOOL.__file__, *args]), contextlib.redirect_stdout(out):
+            got = self.TOOL.main()
+        self.assertEqual(got, code, out.getvalue())
+        self.assertIn(says, out.getvalue())
 
     def check_without_ps1_tests(self, run):
-        self.env.update(PS1_TESTS=str(self.dir / "nosuch"))
-        self.check(4, run)
-        del self.env["PS1_TESTS"]
-        self.env.update(HOME=str(self.dir), USERPROFILE=str(self.dir))   # no wii-tools.env there
-        self.check(4, run, says="PS1_TESTS is not set")
+        self.check(4, run, ps1="nosuch")
+        env = {k: v for k, v in os.environ.items() if k != "PS1_TESTS"}
+        env.update(HOME=str(self.dir), USERPROFILE=str(self.dir))   # no wii-tools.env there
+        self.run_tool([sys.executable, self.TOOL.__file__, run], env, 4, says="PS1_TESTS is not set")
 
 
-class Console(Case):
-    TOOL = "ps1tests_check.py"
+class Console(Ps1Tests):
+    TOOL, REF = ps1tests_check, "ref"
     A, B = "timers\none: 1\ntwo: 2\n", "dma/x\nthree: 3\n"
 
     def setUp(self):
@@ -90,8 +102,8 @@ class Console(Case):
         self.check_without_ps1_tests(self.same)
 
 
-class Gpu(Case):
-    TOOL = "ps1tests_gpu_check.py"
+class Gpu(Ps1Tests):
+    TOOL, REF = ps1tests_gpu_check, "bin/gpu"
     END = "=== chain %d/2 end vblanks=600 set=gpuPlugin=0,ChainDump=1 rom=%s.exe ===\n"
 
     def setUp(self):
@@ -142,7 +154,8 @@ class Fingerprints(Case):
         return self.write(name + "/perf.log", "\n".join(lines[:len(lines) - drop]) + "\n")
 
     def check(self, code, *args, says=""):
-        self.run_tool([tools.git_bash(), (REPO / "scripts/softgpu_check.sh").as_posix(), *args, "--plugins", "1"], code, says)
+        self.run_tool([tools.git_bash(), (REPO / "scripts/softgpu_check.sh").as_posix(), *args, "--plugins", "1"],
+                      dict(os.environ, WS_BASELINES=self.dir.as_posix()), code, says)
 
     def test_whole_run(self):
         run = self.make("run")

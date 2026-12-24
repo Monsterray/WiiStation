@@ -94,12 +94,12 @@ awk '/^statefp:/ { fp[++n] = $0 }
                      for (i = 1; i <= n; i++) { f = fp[i]; sub(/ cycle [0-9]+/, "", f); print rom " | " set " | " f }
                      n = 0 }' "$dir/perf.log" > "$out"
 # every game of the chain under every plugin: three
-for g in "${games[@]}"; do
-	for p in $plugins; do
-		n=$(grep -c -F "${g##*|} | " <(grep -E "gpuPlugin=$p[, ]" "$out")) || true
-		[ "$n" = 3 ] || not_run "${g##*|} with gpuPlugin=$p has $n of 3 fingerprints in $out"
-	done
-done
+short=$(printf '%s\n' "${games[@]##*|}" | awk -F ' [|] ' -v plugins="$plugins" '
+	have { match($2, /gpuPlugin=[0-9]+/); n[$1 " with " substr($2, RSTART, RLENGTH)]++; next }
+	{ np = split(plugins, p, " ")
+	  for (i = 1; i <= np; i++) { g = $0 " with gpuPlugin=" p[i]; if (n[g] != 3) print g " has " n[g] + 0 " of 3 fingerprints" } }
+	' have=1 "$out" have=0 -)
+[ -z "$short" ] || not_run "$short (in $out)"
 grep -a "^gpucmd:" "$dir/perf.log" | tail -n 3 || true
 if [ "$mode" = --save ]; then
 	mkdir -p "$(dirname "$base")"

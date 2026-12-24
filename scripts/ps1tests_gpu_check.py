@@ -42,11 +42,19 @@ DIAG = {"lines": [(150, 140, 33), (210, 140, 33)]}
 W, H = 1024, 512
 
 
+def text_lines(path):
+    """the lines of a log; none when there is no such file"""
+    if not os.path.isfile(path):
+        return []
+    with open(path, errors="replace") as f:
+        return f.readlines()
+
+
 def entries(run):
     """([(number, settings, test)] of the games that ended, how many the chain has); ([], 0) with no log"""
     out, total = [], 0
     path = os.path.join(run, "perf.log")
-    for line in open(path, errors="replace") if os.path.isfile(path) else ():
+    for line in text_lines(path):
         m = END.match(line.rstrip("\r\n"))
         if m:
             out.append((int(m["n"]), m["set"] or "-", m["rom"].removesuffix(".exe")))
@@ -57,7 +65,7 @@ def entries(run):
 def tty_sections(run, tests):
     """{test: [lines of the 1st run, of the 2nd, ...]} cut at each "gpu/<test>" banner"""
     p = os.path.join(run, "tty.log")
-    lines = [l.rstrip() for l in open(p, errors="replace")] if os.path.isfile(p) else []
+    lines = [l.rstrip() for l in text_lines(p)]
     secs, cur = {}, None
     for l in lines:
         m = re.fullmatch(r"gpu/(\S+)", l.strip())
@@ -71,7 +79,7 @@ def tty_sections(run, tests):
 
 def check_log(test, got):
     """(the table's text, wrong lines or None when there is nothing to judge, the lines for --detail)"""
-    want = [l.strip() for l in open(os.path.join(REF, test, "psx.log"), errors="replace")]
+    want = [l.strip() for l in text_lines(os.path.join(REF, test, "psx.log"))]
     want = [l for l in want if l and not l.startswith("gpu/")]
     if got is None:
         return "NO LOG", None, []
@@ -104,9 +112,10 @@ def check_vram(test, path, png):
     if not os.path.isfile(path) or os.path.getsize(path) < W * H * 2:
         return "NO VRAM", None, []
     from PIL import Image
-    d = open(path, "rb").read()
-    px = struct.unpack_from(f"<{W * H}H", d)
-    ref = Image.open(os.path.join(REF, test, "vram.png")).convert("RGB").load()
+    with open(path, "rb") as f:
+        px = struct.unpack(f"<{W * H}H", f.read(W * H * 2))
+    with Image.open(os.path.join(REF, test, "vram.png")) as im:
+        ref = im.convert("RGB").load()
     bad, box = 0, [W, H, -1, -1]
     out = Image.new("RGB", (W, H)) if png else None
     op = out.load() if png else None
