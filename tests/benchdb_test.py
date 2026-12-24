@@ -71,6 +71,38 @@ class Fatal(Case):
     def test_first_line_is_the_cause(self):
         self.assertEqual(benchdb.fatals(END1 + FATAL + "fatal: code=0x83 later\n"), {2: REASON})
 
+    def one_game(self, name, info, boot):
+        """a run in a checkout: its log has a fatal line and no end line, its run.info names a boot file with that first line"""
+        file = self.dir / "wt" / ".runs" / "boot files" / "first game.txt"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        if boot is not None:
+            file.write_text(boot + "\n600\nsd:/wiistation/isos/Ape\nApe.cue\n", newline="\n")
+        return self.run_dir("wt/.runs/" + name, RUN + STOPPED + FATAL, info % ".runs/boot files/first game.txt")
+
+    DOLPHIN = "dol=debug (WiiSXRX_debug.dol, 2026-10-08 12:39:50) secs=600 input=none.txt autoboot=%s\nsettings: \n"
+    WII = "dol=x.dol (x.dol) wii=devwii chain=%s secs=31\nplatform: hardware\n"
+
+    def stopped_in_first(self, info):
+        self.assertEqual(self.ingest(self.one_game("r", info, "CHAIN")), 1)
+        self.assertEqual(self.rows("SELECT chain, n, game, speed, fatal FROM runs JOIN results ON run_id=id"),
+                         [(".runs/boot files/first game.txt", 1, "SCUS94423", None, REASON)])
+
+    def test_chain_stopped_in_its_first_game_dolphin(self):
+        self.stopped_in_first(self.DOLPHIN)
+
+    def test_chain_stopped_in_its_first_game_wii(self):
+        self.stopped_in_first(self.WII)
+
+    def test_first_game_fatal_with_no_proof_of_a_chain(self):
+        self.assertEqual(self.ingest(self.one_game("gone", self.DOLPHIN, None)), 0)          # the boot file is not there any more
+        self.assertEqual(self.ingest(self.one_game("single", self.DOLPHIN, "sd:/x")), 0)     # one game's autoboot: line 1 is its folder
+        self.assertEqual(self.ingest(self.run_dir("wt/.runs/menu", RUN + STOPPED + FATAL, self.DOLPHIN % "none")), 0)
+
+    def test_chain_that_was_only_cut_off_is_not_a_result(self):   # no fatal line: a killed run
+        run = self.one_game("killed", self.DOLPHIN, "CHAIN")
+        (pathlib.Path(run) / "perf.log").write_text(RUN + STOPPED, newline="\n")
+        self.assertEqual(self.ingest(run), 0)
+
     def test_clean_run_has_none(self):
         self.ingest(self.run_dir("r", RUN + GAME + END1 + GAME + END2))
         self.assertEqual(self.rows("SELECT count(*), count(fatal) FROM results"), [(2, 0)])

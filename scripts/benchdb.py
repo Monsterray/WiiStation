@@ -39,6 +39,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import chainfile  # noqa: E402
 import chain_table  # noqa: E402
 from cliutil import flag  # noqa: E402
 from wsversion import from_dol, parse_header  # noqa: E402
@@ -143,10 +144,11 @@ def run_info(run):
     m = re.search(r'^started=(\S+ \S+)', text, re.M)
     if m:
         info['started'] = m.group(1)
-    for key in ('chain', 'autoboot', 'wii'):
-        m = re.search(r'\b%s=(\S+)' % key, text)
+    # wsx.sh ends the first line with autoboot=PATH, wii_lab.py's has "wii=ADDRESS chain=PATH secs=N": the paths may have spaces
+    for key, value in (('chain', r'(.+?)(?= secs=|$)'), ('autoboot', r'(.+)$'), ('wii', r'(\S+)')):
+        m = re.search(r'\b%s=%s' % (key, value), text, re.M)
         if m:
-            info[key] = m.group(1)
+            info[key] = m.group(1).strip()
     for key in ('settings', 'env', 'platform'):
         m = re.search(r'^%s: ?(.*)$' % key, text, re.M)
         if m:
@@ -252,6 +254,20 @@ def insert(db, table, row):
     db.execute('INSERT INTO %s (%s) VALUES (%s)' % (table, ', '.join(row), ', '.join('?' * len(row))), list(row.values()))
 
 
+def named_file(run, path):
+    """The file a path in run.info names (relative to the run's checkout, or absolute), or None when it is not there."""
+    path = re.sub(r'^/([a-zA-Z])/', r'\1:/', path) if os.name == 'nt' else path   # Git Bash's form of a drive
+    path = os.path.join(checkout_of(run) or '', path)
+    return path if os.path.isabs(path) and os.path.isfile(path) else None
+
+
+def booted_chain(run, info):
+    """Did the run boot a chain file? run.info names the file (wii_lab.py's chain= can be a single game's autoboot too), and
+    its first line says which it is. A file that is gone proves nothing: False."""
+    path = named_file(run, info.get('chain') or info.get('autoboot') or '')
+    return bool(path) and chainfile.read(path).kind == 'chain'
+
+
 def named_dol(run, info):
     """The file run.info's dol= names (a path from the run's checkout, or debug/release/play: that build's output), or None."""
     dol, root = info.get('dol'), checkout_of(run)
@@ -259,11 +275,8 @@ def named_dol(run, info):
         return None
     if dol in ('debug', 'release', 'play'):
         path = str(ws_paths.dol(dol, root)) if root else ''
-    else:
-        path = re.sub(r'^/([a-zA-Z])/', r'\1:/', dol) if os.name == 'nt' else dol   # Git Bash's form of a drive
-        path = os.path.join(root or '', path)
-        path = path if os.path.isabs(path) else ''
-    return path if os.path.isfile(path) else None
+        return path if os.path.isfile(path) else None
+    return named_file(run, dol)
 
 
 def same_build(dol, build, info):
@@ -302,13 +315,16 @@ def version_of(text, dol, info):
 
 
 def read_run(run, note=None):
-    """(the runs row, [its results rows without run_id]) of a run directory, or None when it is not a chained run."""
+    """(the runs row, [its results rows without run_id]) of a run directory, or None when it is not a chained run: no game
+    has an end line, and it is not a chain that a fatal line stopped in its first game."""
     log = log_path(run)
-    gs = chain_table.games(log) if os.path.isfile(log) else []
-    if not gs:
+    if not os.path.isfile(log):
         return None
     text = open(log, encoding='utf-8', errors='replace').read()
     info = run_info(run)
+    gs = chain_table.games(log)
+    if not gs and not (fatals(text) and booted_chain(run, info)):
+        return None
     m = re.search(r'^# run started (.*?), build (.*)$', text, re.M)
     started, build = (m.group(1), m.group(2)) if m else (None, None)
     gates = probe_line(text)[1]
