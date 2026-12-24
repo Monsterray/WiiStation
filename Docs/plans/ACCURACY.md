@@ -73,8 +73,10 @@ Accurate option.
 - Run: `bash scripts/wsx.sh chain NAME scripts/chains/ps1tests.txt --dol <dol>` (10 tests,
   2400 vblanks each, about 8 minutes on Lightrec in Dolphin). Use the HLE BIOS: only its
   printf reaches `tty.log`.
-- Compare: `python scripts/ps1tests_check.py .runs/A [.runs/B]`. Each line is matched to the
-  PS1 line with the same label. The result per test is SAME, or the lines that differ.
+- Compare: `python scripts/ps1tests_check.py [.runs/BASE] .runs/RUN`. Each line is matched to the
+  PS1 line with the same label. The result per test is SAME, or the lines that differ. With a base run,
+  the check fails (exit 1) only on a line that the base has right and the run does not; exit 4 means that
+  there was nothing to judge (no `PS1_TESTS`, a test with no output).
 - Runs kept: `.runs/ps1t_main2` (main) and `.runs/ps1t_p2b` (phase 2 before the merge). The
   two give the same output on every line. These gaps are in the shared code, not in one core.
 - The procedure is also in `.claude/skills/wiistation-diagnostics/references/test-roms.md`.
@@ -98,7 +100,8 @@ Accurate option.
 
 `scripts/chains/ps1tests_gpu.txt` runs the 14 ps1-tests GPU tests that have a real-PS1 result
 (`bin/gpu/<test>/psx.log` or `vram.png`) under Soft Fast, Soft Timed and OpenGX;
-`python scripts/ps1tests_gpu_check.py .runs/NAME` prints PASS/FAIL per test and renderer.
+`python scripts/ps1tests_gpu_check.py [.runs/BASE] .runs/NAME` prints PASS/FAIL per test and renderer
+(same exit codes; a test is worse than in the base when more of its lines or pixels are wrong).
 With `SoftGpuMode` Accurate (`src/plugins/gpu/soft/acc.c`) both soft plugins pass all 13 picture and
 register tests; `gpu/bandwidth` (GPU and DMA speed) needs `GpuTiming` Accurate as well.
 Hi-Fi passes the 6 tests that check state, not colour (mask-bit, gp0-e1, clut-cache,

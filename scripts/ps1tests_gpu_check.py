@@ -1,8 +1,7 @@
-"""ps1tests_gpu_check.py RUN [--png DIR] [--detail] -- PASS/FAIL per ps1-tests GPU test and renderer.
+"""ps1tests_gpu_check.py [BASE] RUN [--png DIR] [--detail] -- PASS/FAIL per ps1-tests GPU test and renderer.
 
 RUN is a chain run of scripts/chains/ps1tests_gpu.txt (or any chain of ps1t_* GPU tests).
-Each chained game is matched to its real-PS1 result in $PS1_TESTS/bin/gpu/<test>/ (PS1_TESTS: the ps1-tests folder, no default;
-unset skips the check):
+Each chained game is matched to its real-PS1 result in $PS1_TESTS/bin/gpu/<test>/ (PS1_TESTS: the ps1-tests folder, no default):
   psx.log  console text: every line must be in the game's part of RUN/tty.log (matched in
            order: the k-th "gpu/<test>" banner is the k-th chain entry of that test).
            bandwidth prints timings: a line passes when its hblank count is within 10%.
@@ -12,6 +11,14 @@ unset skips the check):
 A column is one renderer and setting set (the chain line's set=, e.g. gpuPlugin=0,GpuSoftMode=0).
 --png DIR writes DIR/<test>_<column>.png with differing pixels in magenta; --detail prints
 the failing lines and the bounding box of differing pixels.
+
+The pass rule: only the soft plugins in Accurate pass the picture tests, the faster renderers are known to fail most of
+them (Docs/plans/ACCURACY.md, GPU). With BASE, an earlier run of the same chain, RUN passes when no test has more wrong
+lines or pixels than in BASE; without BASE, only when every test passes. The last line is RESULT and the exit code
+follows it:
+  0 pass   1 a test is worse than in BASE (without BASE: fails)   2 usage
+  4 not judged: PS1_TESTS is not set, the chain did not end, or a test has no log, no VRAM dump, no real-PS1 result or
+    no entry in BASE
 """
 import os
 import re
@@ -36,12 +43,15 @@ W, H = 1024, 512
 
 
 def entries(run):
-    out = []
-    for line in open(os.path.join(run, "perf.log"), errors="replace"):
+    """([(number, settings, test)] of the games that ended, how many the chain has); ([], 0) with no log"""
+    out, total = [], 0
+    path = os.path.join(run, "perf.log")
+    for line in open(path, errors="replace") if os.path.isfile(path) else ():
         m = END.match(line.rstrip("\r\n"))
         if m:
             out.append((int(m["n"]), m["set"] or "-", m["rom"].removesuffix(".exe")))
-    return out
+            total = int(m["total"])
+    return out, total
 
 
 def tty_sections(run, tests):
@@ -59,11 +69,12 @@ def tty_sections(run, tests):
     return secs
 
 
-def check_log(test, got, detail):
+def check_log(test, got):
+    """(the table's text, wrong lines or None when there is nothing to judge, the lines for --detail)"""
     want = [l.strip() for l in open(os.path.join(REF, test, "psx.log"), errors="replace")]
     want = [l for l in want if l and not l.startswith("gpu/")]
     if got is None:
-        return "NO LOG", []
+        return "NO LOG", None, []
     bad = []
     if test == "bandwidth":
         hb = {}
@@ -83,14 +94,15 @@ def check_log(test, got, detail):
         for l in want:
             if l.rstrip(".") not in [g.rstrip(".") for g in got]:
                 bad.append(f"PS1: {l}")
-    return ("PASS" if not bad else f"FAIL {len(bad)}/{len(want)}"), bad
+    return ("PASS" if not bad else f"FAIL {len(bad)}/{len(want)}"), len(bad), bad
 
 
 def check_vram(test, path, png):
+    """as check_log, in pixels"""
     x0, y0, x1, y1 = BOX.get(test, (0, 0, W, H))
     skip = {(dx + i, dy + i) for dx, dy, n in DIAG.get(test, []) for i in range(n)}
-    if not os.path.isfile(path):
-        return "NO VRAM", []
+    if not os.path.isfile(path) or os.path.getsize(path) < W * H * 2:
+        return "NO VRAM", None, []
     from PIL import Image
     d = open(path, "rb").read()
     px = struct.unpack_from(f"<{W * H}H", d)
@@ -111,42 +123,62 @@ def check_vram(test, path, png):
                 op[x, y] = (255, 0, 255) if diff else g
     if png:
         out.save(png)
-    return ("PASS" if not bad else f"FAIL {bad}px"), ([f"box {box[0]},{box[1]}-{box[2]},{box[3]}"] if bad else [])
+    return ("PASS" if not bad else f"FAIL {bad}px"), bad, ([f"box {box[0]},{box[1]}-{box[2]},{box[3]}"] if bad else [])
 
 
-def main():
-    pos, opts = parse_opts(sys.argv, valued=("--png",), bools=("--detail", "-h", "--help"))
-    if not pos or "-h" in opts or "--help" in opts:
-        sys.exit(__doc__.strip())
-    if not PS1_TESTS:
-        print("ps1tests_gpu_check: PS1_TESTS is not set (the ps1-tests folder with bin/gpu): skipped")
-        return
-    run = pos[0]
-    ents = entries(run)
-    if not ents:
-        sys.exit(f"{run}: no '=== chain N/M end' lines in perf.log")
-    tests = sorted({t for _, _, t in ents})
-    secs = tty_sections(run, tests)
-    seen, cols, rows, details = {}, [], {}, []
-    png = opts.get("--png")
-    if png:
-        os.makedirs(png, exist_ok=True)
+def judge(run, ents, png=None):
+    """{(test, column): what check_log or check_vram says} for each chained game"""
+    secs = tty_sections(run, {t for _, _, t in ents})
+    seen, out = {}, {}
     for i, sets, test in ents:
         k = seen.get(test, 0)
         seen[test] = k + 1
         col = ",".join(k for k in sets.split(",") if not k.startswith("ChainDump=")) or "-"
-        if col not in cols:
-            cols.append(col)
         if os.path.isfile(os.path.join(REF, test, "psx.log")):
             lines = secs.get(test, [])
-            res, why = check_log(test, lines[k] if k < len(lines) else None, opts.get("--detail"))
+            out[test, col] = check_log(test, lines[k] if k < len(lines) else None)
         elif os.path.isfile(os.path.join(REF, test, "vram.png")):
-            res, why = check_vram(test, os.path.join(run, f"vram_{i:02d}.bin"),
-                                  png and os.path.join(png, f"{test}_{col.replace(',', '_').replace('=', '')}.png"))
+            out[test, col] = check_vram(test, os.path.join(run, f"vram_{i:02d}.bin"),
+                                        png and os.path.join(png, f"{test}_{col.replace(',', '_').replace('=', '')}.png"))
         else:
-            res, why = "NO REF", []
+            out[test, col] = "NO REF", None, []
+    return out
+
+
+def not_run(why):
+    print(f"RESULT: NOT RUN: {why}")
+    return 4
+
+
+def main():
+    pos, opts = parse_opts(sys.argv, valued=("--png",), bools=("--detail", "-h", "--help"))
+    if len(pos) not in (1, 2) or "-h" in opts or "--help" in opts:
+        print(__doc__.strip())
+        return 2
+    if not PS1_TESTS:
+        return not_run("PS1_TESTS is not set (the ps1-tests folder with bin/gpu)")
+    png = opts.get("--png")
+    if png:
+        os.makedirs(png, exist_ok=True)
+    judged, gaps = [], []
+    for run in pos:   # the run under test is the last one
+        ents, total = entries(run)
+        if not ents:
+            return not_run(f"{run}: no '=== chain N/M end' line in perf.log")
+        if len(ents) < total:
+            gaps.append(f"{run}: only {len(ents)} of the chain's {total} games ended")
+        judged.append(judge(run, ents, png if run is pos[-1] else None))
+    got, base = judged[-1], judged[0] if len(pos) == 2 else None
+    cols = list(dict.fromkeys(c for _, c in got))
+    rows, details, worse = {}, [], []
+    for (test, col), (res, bad, why) in got.items():
         rows.setdefault(test, {})[col] = res
         details += [f"  {test} [{col}] {w}" for w in why]
+        ref_res, ref_bad = base.get((test, col), ("no entry", None, []))[:2] if base else ("PASS", 0)
+        if bad is None or ref_bad is None:
+            gaps.append(f"{test} [{col}]: " + (res if bad is None else f"base {ref_res}"))
+        elif bad > ref_bad:
+            worse.append(f"{test} [{col}]: {res}" + (f", base {ref_res}" if base else ""))
     tw = max(len(t) for t in rows) + 2
     cw = [max(len(c), 12) + 2 for c in cols]
     print("test".ljust(tw) + "".join(c.ljust(w) for c, w in zip(cols, cw)))
@@ -156,7 +188,16 @@ def main():
     print("passed".ljust(tw) + "".join(f"{passed[c]}/{sum(1 for t in rows if c in rows[t])}".ljust(w) for c, w in zip(cols, cw)))
     if opts.get("--detail") and details:
         print("\n".join(details))
+    for line in worse + gaps:
+        print("  " + line)
+    if worse:
+        print(f"RESULT: FAIL: {len(worse)} of {len(got)} " + ("worse than in the base" if base else "fail (no base given)"))
+        return 1
+    if gaps:
+        return not_run(f"{len(gaps)} gaps, listed above")
+    print(f"RESULT: PASS: {len(got)} " + ("no worse than in the base" if base else "as on the PS1"))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
