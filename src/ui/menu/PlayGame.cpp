@@ -161,7 +161,7 @@ void PlayGame_run()
 	if (autoSave == AUTOSAVE_ENABLE && (mcd1Written || mcd2Written)) {
 		if (!mcd_save_all())
 			menu::MessageBox::getInstance().setMessage("Failed to save game");
-		else if (const char *text = mcd_message(MCD_MSG_AUTOSAVED, nativeSaveDevice))
+		else if (const char *text = mcd_message(MCD_MSG_AUTOSAVED))
 			menu::MessageBox::getInstance().fadeMessage(text);
 	}
 	else if (mcd_writer_unsaved())   /* no auto save: go()'s own last try failed */

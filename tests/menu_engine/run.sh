@@ -121,6 +121,15 @@ t_mcd_io() {
 	"$d/t"
 }
 
+# A memory card goes only to the file it was loaded from (src/core/sio.c): settings, device or disc changed in the game,
+# no file yet, an unreadable file, a chain's cards.
+t_card_file() {
+	"$cc" -std=gnu11 -w -O1 -D_CRT_SECURE_NO_WARNINGS -I"$root/tests/host/shim" -I"$root/deps/libchdr/deps/zlib-1.3.1" -o "$d/t" \
+		"$root/tests/card_file_test.c" "$root/src/core/sio.c" "$root/src/core/mcd_writer.c" \
+		"$root/src/wii/fileBrowser/fileBrowser.c" "$root/src/wii/ws_file.c" || nobuild
+	mkdir "$d/w" && "$d/t" "$d/w"
+}
+
 # The card writer (src/core/mcd_writer.c, with the real ws_file.c): a card changed during its write, writes that fail,
 # the retry times, the flush, a write that is cut off; a card file that cannot be read.
 t_mcd_writer() {
@@ -564,7 +573,7 @@ t_cheats() {
 	fi
 }
 
-SUITES="text_fit wide_text menu_engine menu_pages menu_colors explorer_info recent_list ws_file bios_pick mcd_io mcd_writer ws_paths button_files cover_index
+SUITES="text_fit wide_text menu_engine menu_pages menu_colors explorer_info recent_list ws_file bios_pick mcd_io card_file mcd_writer ws_paths button_files cover_index
 disc_serial cd_boot cd_formats focus_marks menu_open seats pointer_art next_disc autoboot_match m3u cdimg_util cdimg_util_posix psx_analog
 psx_trigger hid_layout sub_cache card_watch smb_cache config_parse players_recent dither lc_mask vsig_hash wpad_queue gte_divider gte_fuzz texinval gpu_list tex_epoch tile_rgb5a3 xa_zigzag
 clut_key cover_art shot_pack resample downmix menu_text_center disc_serial_py release_skeleton container_ab cheats"

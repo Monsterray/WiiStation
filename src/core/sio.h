@@ -79,19 +79,25 @@ extern void sioReset(void);
 /* Puts the card file of slot mcd (1 or 2) into the slot. The result is mcd_file_read's (mcd_writer.h):
  * MCD_FILE_READ; MCD_FILE_NONE: a new blank card, and its file made; MCD_FILE_UNREADABLE: the slot is empty
  * until a later LoadMcd works, as below. */
-extern int LoadMcd(int mcd, fileBrowser_file *savepath);
+extern int LoadMcd(int mcd, const save_device *dev);
+
+/* The device slot mcd's file is on; NULL while the slot has no file: nothing was loaded into it yet. The slot keeps
+ * its file, device and name, until the next LoadMcd: SaveMcd, SaveMcdByNum and FormatMcd write there and nowhere
+ * else, whatever the settings (Save Memcards To, Memcard Type) and the disc's serial have become meanwhile. */
+extern const save_device *McdDevice(int mcd);
 
 /* The cards (bit 0 card 1, bit 1 card 2) whose files are there, or may be, but could not be read. Such a card is
  * out of its slot: the game is told there is no card, so it cannot save into a blank one, and SaveMcd and
  * SaveMcdByNum write nothing: whatever is in the file stays as it is. */
 extern int mcd_unreadable;
 
-/* Is there a card in the slot, for the game: the setting is on, no game hack took it out, its file was read */
+/* Is there a card in the slot, for the game: the setting is on, no game hack took it out, its file was
+ * read (or made) */
 extern int McdInserted(int mcd);
 
 extern int SaveMcdByNum(int mcd);   /* SD/USB: handed to the card writer (mcd_writer.h), so 1 is not "written" yet */
 
-extern int SaveMcd(int mcd, fileBrowser_file *savepath);
+extern int SaveMcd(int mcd);        /* 1: written. A GameCube card must be mounted (its device's init) */
 extern void FormatMcd(int mcd);     /* the BIOS's format(): a blank card in the slot, and in its file */
 extern void ConvertMcd(char *mcd, char *data);
 

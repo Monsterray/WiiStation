@@ -53,27 +53,31 @@ typedef struct {
 // When you invoke a fileBrowser for ISOs, it should be invoked with this
 extern fileBrowser_file* isoFile_topLevel;
 
-// Set this to directory for memory cards & save states
-/* (A half-finished write is <name>.tmp while it happens: ws_atomic_open, src/wii/ws_file.h.) */
+/* A device memory card files are kept on. readFile and writeFile are NULL for SD and USB: the card writer
+ * (src/core/mcd_writer.h) reads and writes those by their path. (A half-finished write is <name>.tmp while it
+ * happens: ws_atomic_open, src/wii/ws_file.h.) */
+typedef struct {
+	int id;                  /* NATIVESAVEDEVICE_* */
+	fileBrowser_file *dir;   /* the folder of the card files */
+	int (*init)(fileBrowser_file*);
+	int (*deinit)(fileBrowser_file*);
+	int (*readFile)(fileBrowser_file*, void*, unsigned int);
+	int (*writeFile)(fileBrowser_file*, void*, unsigned int);
+} save_device;
 
-extern fileBrowser_file* saveFile_dir;
-
-/* Point the saveFile_* calls below at the device the player chose (nativeSaveDevice).
- * Call this before saveFile_init(). */
-void setSaveDevice(void);
-
-/* Both memory card slots from or to that device (setSaveDevice, init, slot 1 and 2, deinit).
- * mcd_load_all returns the message for what happened: a card that could not be read (sio.h mcd_unreadable)
- * before MCD_MSG_LOADED (one was read) before MCD_MSG_NOT_FOUND (both new). mcd_save_all returns 1
+/* mcd_load_all puts both cards of the game into their slots, from the device and the files the settings name now
+ * (nativeSaveDevice, memCardFile). It returns the message for what happened: a card that could not be read (sio.h
+ * mcd_unreadable) before MCD_MSG_LOADED (one was read) before MCD_MSG_NOT_FOUND (both new).
+ * mcd_save_all writes both back to the files they were loaded from, whatever the settings say meanwhile. It returns 1
  * when every card written since the last save was saved, and then clears mcd1/2Written. */
 int mcd_load_all(void);
 int mcd_save_all(void);
 
-/* The card messages, one per outcome, each naming the device (a NATIVESAVEDEVICE_* value),
- * or the card for the ..._UNREADABLE ones; NULL for a value that is no save device. */
+/* The card messages, one per outcome, each naming the device the cards in the slots were loaded from (and are saved
+ * to), or the card for the ..._UNREADABLE ones; NULL for no message: a bad msg, or no card was loaded yet. */
 enum { MCD_MSG_LOADED, MCD_MSG_NOT_FOUND, MCD_MSG_SAVED, MCD_MSG_AUTOSAVED, MCD_MSG_FOUND, MCD_MSG_DEVICE_COUNT,
        MCD_MSG_1_UNREADABLE = MCD_MSG_DEVICE_COUNT, MCD_MSG_2_UNREADABLE, MCD_MSG_BOTH_UNREADABLE, MCD_MSG_COUNT };
-const char *mcd_message(int msg, int dev);
+const char *mcd_message(int msg);
 
 // Set this to directory for the bios file(s)
 extern fileBrowser_file* biosFile_dir;
@@ -104,18 +108,6 @@ extern int (*isoFile_seekFile)(fileBrowser_file*, unsigned int, unsigned int);
 
 /* Should be called after done using other functions */
 extern int (*isoFile_deinit)(fileBrowser_file*);
-
-// -- saveFile function pointers --
-extern int (*saveFile_init)(fileBrowser_file*);
-
-/* Checks whether the file exists, and fills out any inconsistent info */
-//extern int (*saveFile_exists)(fileBrowser_file*);
-
-extern int (*saveFile_readFile)(fileBrowser_file*, void*, unsigned int);
-
-extern int (*saveFile_writeFile)(fileBrowser_file*, void*, unsigned int);
-
-extern int (*saveFile_deinit)(fileBrowser_file*);
 
 // -- biosFile function pointers --
 extern int (*biosFile_init)(fileBrowser_file*);

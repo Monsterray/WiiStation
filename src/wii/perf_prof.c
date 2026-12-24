@@ -782,11 +782,12 @@ void perf_event(const char *name, unsigned vbl, const char *fmt, ...)
 }
 
 /* "mcd:" -- a burst of memory card writes: the guest's 128-byte sector writes per card and the card files written
- * (SaveMcd: the HLE BIOS writes the file at once, the menu's auto save at a return to the menu), from vbl= to to=.
+ * (SaveMcd: the HLE BIOS writes the file at once, the menu's auto save at a return to the menu), from vbl= to to=;
+ * file1= and file2= name the file each card was written to ("-": none). sio.c's "mcdload:" names the file it was read from.
  * Closed after 60 vblanks without a write (perf_vblank_tick), at the next game start (perf_reset) and at a
  * session's end (play_log.c). The files are counted on the card writer's thread (mcd_writer.c), the rest on the
  * emulation thread: interrupts off for each update. */
-static struct mcdb_t { uint32_t sec[2], files, fails, ms, first, last; } mcdb;
+static struct mcdb_t { uint32_t sec[2], files, fails, ms, first, last; char name[2][96]; } mcdb;
 
 static void mcd_touch(void)
 {
@@ -805,14 +806,16 @@ void perf_mcd_write(int card)
 	_CPU_ISR_Restore(level);
 }
 
-void perf_mcd_file(int card, int ok, unsigned ms)
+void perf_mcd_file(int card, const char *name, int ok, unsigned ms)
 {
+	char n[sizeof mcdb.name[0]];
 	u32 level;
-	(void)card;
+	snprintf(n, sizeof n, "%s", name);
 	_CPU_ISR_Disable(level);
 	mcd_touch();
 	mcdb.files++;
 	mcdb.fails += !ok;
+	memcpy(mcdb.name[card != 1], n, sizeof n);
 	mcdb.ms += ms;
 	_CPU_ISR_Restore(level);
 }
@@ -827,8 +830,9 @@ void perf_mcd_flush(void)
 	_CPU_ISR_Restore(level);
 	if (!c.sec[0] && !c.sec[1] && !c.files)
 		return;
-	perf_event("mcd", c.first, "to=%u card1=%u card2=%u files=%u fails=%u file_ms=%u\n", (unsigned)c.last,
-		(unsigned)c.sec[0], (unsigned)c.sec[1], (unsigned)c.files, (unsigned)c.fails, (unsigned)c.ms);
+	perf_event("mcd", c.first, "to=%u card1=%u card2=%u files=%u fails=%u file_ms=%u file1=%s file2=%s\n", (unsigned)c.last,
+		(unsigned)c.sec[0], (unsigned)c.sec[1], (unsigned)c.files, (unsigned)c.fails, (unsigned)c.ms,
+		c.name[0][0] ? c.name[0] : "-", c.name[1][0] ? c.name[1] : "-");
 }
 
 /* "ctl:" -- the controllers: ports 1 and 2's types (padType: 0 none, 1 GameCube, 2 Wii, 3 USB, 4 multitap, 5 Co-Op),

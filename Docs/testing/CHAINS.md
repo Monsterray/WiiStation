@@ -2,7 +2,7 @@
 
 `scripts/chains/` holds the chain files that `wsx.sh chain`, `wii_lab.py` and `wii_run.py` run: one file, one or more
 games in one boot, each with its own settings and input script (format: `.claude/skills/wiistation-diagnostics/references/measuring.md`; every script reads chain files through `scripts/chainfile.py`, which follows WiiStation's own parser).
-This page sorts the 315 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
+This page sorts the 316 files by what they are for. It came out of an audit on 2026-11-09 (git history, citations
 in docs and scripts, use counts in `baselines/bench.sqlite`, every game checked against the library).
 
 Nothing here is to be deleted: the investigation records are kept as the exact setup behind a past result. New chains go into the matching table; `tests/chains_doc_test.py` checks that every file in `scripts/chains` has one row.
@@ -147,7 +147,7 @@ with `scripts/autoinput/ctr_vs4.txt`, `ctr_a1.txt` and `ctr_vs4_rep.txt`) came b
 | `spyro_determinism` | 4 | Spyro to vblank 600 four times in one boot: twice with the CD read-ahead thread, twice |  |
 | `usb_read` | 1 | USB storage still mounts and reads with the USB pad reader started before the usb: mount |  |
 
-## Area tests cited by a doc (114)
+## Area tests cited by a doc (115)
 
 Tests for one area (achievements, bit 15, GX quality, CD, formats, PBP, light gun, Tiger Temple, ...). The doc named in the
 last column holds the result; keep the chain so that result can be reproduced.
@@ -194,6 +194,7 @@ last column holds the result; keep the chain so that result can be reproduced.
 | `bit15_oracle` | 8 | The bit-15 oracle (Docs/reference/STP_BIT15.md section 11): each game to the same vblank under Soft Fast | Docs/reference/STP_BIT15.md, case-studies.md, scripts/bit15_cmp.py +1 |
 | `bit15_pics` | 9 | Bit-15 pictures (Docs/reference/STP_BIT15.md): CTR's intro blur, Ape Escape's pause and a fade, Spyro's | Docs/reference/STP_BIT15.md, scripts/autoinput/bit15_ctr.txt, test-roms.md |
 | `bm_trace` | 1 | Bomberman explosions under OpenGX, traced (bm_trace.txt = the user movie + trace lines) | scripts/build.sh |
+| `card_file` | 3 | A memory card goes only to the file it was loaded from (issue #98), Memcard Autosave off: each game loads its own cards, card_io saves to its own, also after a disc swap; its `#expect` lines judge it. Needs card_io.exe in the library (`tests/card_io/build.sh`). Host test: `tests/card_file_test.c`. | - |
 | `card_io` | 3 | `tests/card_io`: the BIOS card file calls on the real BIOS, then on the HLE BIOS, with card 2 turned off (what the calls say of an empty slot); `tests/card_io/run.sh` compares the two result tables. The third game has card writes that fail (`mcdfail`) and checks that the writer's retry saves the card. | SETUP.md, scripts/autoinput/card_io_bios.txt, src/core/psxbios.c +7 |
 | `cd_copies_miss` | 4 | The CD read path's copies (try/cd-copies, 2026-12-13): the L1D-miss profile (`hprofevent 1`) of the four games of `cd_copies_speed`, base/new A/B of two hprof builds; bench Wii only | src/core/cdriso.c |
 | `cd_copies_speed` | 4 | The CD read path's copies (try/cd-copies, 2026-12-13): Spyro title to gameplay, FF7 intro, MediEvil intro FMV, Crash 3 attract; base/new A/B of two speed builds on a Wii | src/core/cdriso.c |

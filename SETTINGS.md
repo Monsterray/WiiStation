@@ -179,11 +179,11 @@ The menu also has the buttons **Disable XA** and **Disable CDDA**. WiiStation do
 
 | Key | Values | Default | Menu | Effect |
 |---|---|---|---|---|
-| `NativeDevice` | 0 = SD, 1 = USB, 2 = CardA, 3 = CardB | 0 | Saves, Save Memcards To | Selects where WiiStation keeps the memory card files. Card A and Card B are GameCube memory cards. |
+| `NativeDevice` | 0 = SD, 1 = USB, 2 = CardA, 3 = CardB | 0 | Saves, Save Memcards To | Selects where WiiStation keeps the memory card files. Card A and Card B are GameCube memory cards. A change applies at the next load (Load MemCards, or the next game): until then the cards in memory are saved to the files they came from. |
 | `StatesDevice` | 0 = SD, 1 = USB | 0 | Saves, Save States Device | Selects where WiiStation keeps the save states. |
-| `AutoSave` | 0 = Off, 1 = On | 1 | Saves, Memcard Autosave | Writes the memory cards to the device when you exit a game. |
+| `AutoSave` | 0 = Off, 1 = On | 1 | Saves, Memcard Autosave | Writes the memory cards to the device when you exit a game. Off stops only this write: a game still loads its own cards, Save MemCards writes them, and the HLE BIOS writes each save as the game makes it. |
 | `Memcard0`, `Memcard1` | 0 = Off, 1 = On | 1 | Saves, Memcard 1, Memcard 2 | Whether each memory card is there at all. The menu shows this and the file setting below as one button per card: **Off**, **Shared** or **Game**. |
-| `Memcard0File`, `Memcard1File` | 0 = Shared, 1 = Game | 1 for card 1, 0 for card 2 | Saves, Memcard Type | Which file each memory card lives in. **Game** gives every disc its own card: card 1 is `<CdromId>.mcd` and card 2 is `<CdromId>-2.mcd`. **Shared** gives one card that every game opens: card 1 is `shared1.mcd` and card 2 is `slot2.mcd`. The defaults keep the names WiiStation always used, so no existing card is left behind. Shared is the only way one game can read another game's save, which a few games do. Applies when the next game is loaded, because the card in memory was read from the old file. |
+| `Memcard0File`, `Memcard1File` | 0 = Shared, 1 = Game | 1 for card 1, 0 for card 2 | Saves, Memcard Type | Which file each memory card lives in. **Game** gives every disc its own card: card 1 is `<CdromId>.mcd` and card 2 is `<CdromId>-2.mcd`. **Shared** gives one card that every game opens: card 1 is `shared1.mcd` and card 2 is `slot2.mcd`. The defaults keep the names WiiStation always used, so no existing card is left behind. Shared is the only way one game can read another game's save, which a few games do. Applies at the next load (Load MemCards, or the next game): until then the card in memory is saved to the file it came from. The same holds after a disc swap: the card stays in its slot, so a game that goes on with disc 2 still saves to the card of the disc it was started with. |
 
 ## 6. Input settings
 

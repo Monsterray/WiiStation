@@ -23,7 +23,6 @@
 
 #include "sio.h"
 #include "../wii/fileBrowser/fileBrowser.h"
-#include "../wii/fileBrowser/fileBrowser-libfat.h"
 #include "../wii/fileBrowser/card_watch.h"
 #include <stdlib.h>
 #include <sys/stat.h>
@@ -70,9 +69,17 @@ char Mcd1Data[MCD_SIZE], Mcd2Data[MCD_SIZE];
 char McdDisable[2];
 int mcd_unreadable;
 
+/* The file each slot was loaded from (sio.h McdDevice); dev NULL: none */
+static struct {
+	const save_device *dev;
+	fileBrowser_file file;
+} mcdFile[2];
+
+const save_device *McdDevice(int mcd) { return mcdFile[mcd - 1].dev; }
+
 int McdInserted(int mcd)
 {
-	return memCard[mcd - 1] != MEMCARD_DISABLE && !McdDisable[mcd - 1] && !(mcd_unreadable & mcd);
+	return McdDevice(mcd) && memCard[mcd - 1] != MEMCARD_DISABLE && !McdDisable[mcd - 1] && !(mcd_unreadable & mcd);
 }
 
 // clk cycle byte
@@ -344,10 +351,10 @@ void sioInterrupt() {
 	}
 }
 
-/* The file one card lives in. Per game it carries the disc's own id, so each game has its
- * own card; shared, it has a fixed name that every game opens. Card 2's shared name stays
- * "slot2.mcd" and card 1's per-game name stays "<CdromId>.mcd", so nobody's existing card
- * is left behind by this setting. */
+/* The file one card lives in, as the settings and the disc in the drive say now: for LoadMcd only, a slot keeps
+ * its file (mcdFile). Per game it carries the disc's own id, so each game has its own card; shared, it has a fixed
+ * name that every game opens. Card 2's shared name stays "slot2.mcd" and card 1's per-game name stays
+ * "<CdromId>.mcd", so nobody's existing card is left behind by this setting. */
 static int mcd_track_n = -1;   /* below: a chained autoboot's card files */
 
 static void McdFileName(char *out, int size, int mcd, const char *dir)
@@ -364,9 +371,8 @@ static void McdFileName(char *out, int size, int mcd, const char *dir)
 		snprintf(out, size, perGame ? "%s%s/%s-2.mcd" : "%s%s/slot2.mcd", dir, chain, CdromId);
 }
 
-//call me from menu, takes slot and save path as args
 /* A chained autoboot (src/wii/GamecubeMain.cpp) deletes, when it ends, every memory card
- * file its games loaded or saved: it runs on a development card, and it should leave the
+ * file its games loaded: it runs on a development card, and it should leave the
  * next chain the same fresh start it had. Off until mcd_track_begin(). The files are in
  * <saves>/chain/ (McdFileName), so a player's own cards are never loaded or deleted. */
 #define MCD_TRACK_MAX 16
@@ -399,6 +405,7 @@ void mcd_track_delete(void)
 	for (i = 0; i < mcd_track_n; i++)
 		remove(mcd_track_name[i]);
 	mcd_track_n = -1;
+	mcdFile[0].dev = mcdFile[1].dev = NULL;   /* the slots' files are gone */
 }
 
 static char *McdData(int mcd) { return mcd == 1 ? &Mcd1Data[0] : &Mcd2Data[0]; }
@@ -431,42 +438,49 @@ static void McdMarkNew(int mcd)
 	else          cardh2[1] |= 8;
 }
 
-/* The slot's file on the save device. fileBrowser_CARD_readFile (a GameCube card) says ..._NO_FILE only when the
+/* The slot's file into the slot. fileBrowser_CARD_readFile (a GameCube card) says ..._NO_FILE only when the
  * card was read and has no such file. */
-static int McdReadFile(fileBrowser_file *file, char *data)
+static int McdReadFile(int mcd)
 {
+	const save_device *dev = mcdFile[mcd - 1].dev;
+	fileBrowser_file file = mcdFile[mcd - 1].file;
+	char *data = McdData(mcd);
 	int n;
 
-	if (saveFile_readFile == fileBrowser_libfat_readFile) {
+	if (!dev->readFile) {
 		card_watch_pause();
-		n = mcd_file_read(file->name, data);
+		n = mcd_file_read(file.name, data);
 		card_watch_resume();
 		return n;
 	}
-	n = saveFile_readFile(file, data, MCD_SIZE);
+	n = dev->readFile(&file, data, MCD_SIZE);
 	return n == MCD_SIZE ? MCD_FILE_READ : n == FILE_BROWSER_ERROR_NO_FILE ? MCD_FILE_NONE : MCD_FILE_UNREADABLE;
 }
 
-int LoadMcd(int mcd, fileBrowser_file *savepath) {
-	fileBrowser_file saveFile = *savepath;
-	char *data = McdData(mcd);
+int LoadMcd(int mcd, const save_device *dev) {
+	fileBrowser_file *file = &mcdFile[mcd - 1].file;
 	int result;
 
 	if (mcd_writer_unsaved())
 		McdFlushFromMenu();   /* the last try for the save this slot still holds, into its own game's file */
 	mcd_writer_forget(mcd);
-	McdFileName(saveFile.name, sizeof saveFile.name, mcd, savepath->name);
-	mcd_track_note(saveFile.name);
+	*(mcd == 1 ? &mcd1Written : &mcd2Written) = 0;
+	mcdFile[mcd - 1].dev = dev;
+	*file = *dev->dir;
+	McdFileName(file->name, sizeof file->name, mcd, dev->dir->name);
+	mcd_track_note(file->name);
 	McdMarkNew(mcd);
 
-	result = McdReadFile(&saveFile, data);
+	result = McdReadFile(mcd);
+	perf_event("mcdload", perf_vblank_now(), "card=%d result=%s file=%s\n", mcd,
+	           result == MCD_FILE_READ ? "read" : result == MCD_FILE_NONE ? "new" : "unreadable", file->name);
 	if (result != MCD_FILE_READ)
-		McdBlank(data);   /* nothing of the last game's card, or of half a file */
+		McdBlank(McdData(mcd));   /* nothing of the last game's card, or of half a file */
 	if (result == MCD_FILE_UNREADABLE)
 		mcd_unreadable |= mcd;
 	else
 		mcd_unreadable &= ~mcd;
-	if (result == MCD_FILE_NONE && !SaveMcd(mcd, savepath))
+	if (result == MCD_FILE_NONE && !SaveMcd(mcd))
 		mcd_writer_forget(mcd);   /* no save of the player's is in it: the first one is tried, and reported, again */
 	return result;
 }
@@ -480,42 +494,35 @@ int LoadMcd(int mcd, fileBrowser_file *savepath) {
  * go() flushes the writer at the end of the Execute loop (GamecubeMain.cpp), so no write goes on beside the
  * menu, a game change, exit or power off. */
 int SaveMcdByNum(int mcd) {
-	char name[FILE_BROWSER_MAX_PATH_LEN];
-
-	if (!saveFile_dir || (mcd != 1 && mcd != 2))
+	if (mcd != 1 && mcd != 2)
 		return -1;   /* card 1 or 2 only: anything else used to save "card 0" from no data, synchronously */
-	if (mcd_unreadable & mcd)
+	if (!McdDevice(mcd) || (mcd_unreadable & mcd))
 		return -1;
-	if (saveFile_writeFile != fileBrowser_libfat_writeFile)
-		return SaveMcd(mcd, saveFile_dir);
-	McdFileName(name, sizeof name, mcd, saveFile_dir->name);
-	mcd_track_note(name);
+	if (McdDevice(mcd)->writeFile)
+		return SaveMcd(mcd);
 	PERF_INC(mcd_queued);
-	mcd_writer_save(mcd, name, McdData(mcd));
+	mcd_writer_save(mcd, mcdFile[mcd - 1].file.name, McdData(mcd));
 	return 1;
 }
 
-//call me from menu, takes slot and save path as args
-int SaveMcd(int mcd, fileBrowser_file *savepath) {
-	fileBrowser_file saveFile = *savepath;
+int SaveMcd(int mcd) {
+	const save_device *dev = mcdFile[mcd - 1].dev;
+	fileBrowser_file file = mcdFile[mcd - 1].file;
 	unsigned long long t0;
 	int ret;
 
-	if (mcd_unreadable & mcd)
+	if (!dev || (mcd_unreadable & mcd))
 		return 0;
-	memset(saveFile.name, 0, sizeof saveFile.name);
-	McdFileName(saveFile.name, sizeof saveFile.name, mcd, savepath->name);
-	if (saveFile_writeFile == fileBrowser_libfat_writeFile) {
-		mcd_track_note(saveFile.name);
-		mcd_writer_save(mcd, saveFile.name, McdData(mcd));
+	if (!dev->writeFile) {
+		mcd_writer_save(mcd, file.name, McdData(mcd));
 		return !(McdFlushFromMenu() & mcd);   /* card 1 is bit 0, card 2 bit 1 */
 	}
 	t0 = perf_now_us();
-	ret = saveFile_writeFile(&saveFile, McdData(mcd), MCD_SIZE) == MCD_SIZE;
+	ret = dev->writeFile(&file, McdData(mcd), MCD_SIZE) == MCD_SIZE;
 	PERF_INC(mcd_saves);
 	PERF_ADD(mcd_save_us, perf_now_us() - t0);
 	if (!ret) PERF_INC(mcd_fails);
-	perf_mcd_file(mcd, ret, (unsigned)((perf_now_us() - t0) / 1000));   /* the "mcd:" burst line */
+	perf_mcd_file(mcd, file.name, ret, (unsigned)((perf_now_us() - t0) / 1000));   /* the "mcd:" burst line */
 	(void)t0;
 	return ret;
 }

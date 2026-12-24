@@ -1,0 +1,19 @@
+CHAIN
+# A memory card goes to the file it was loaded from (issue #98), with Memcard Autosave off: each game loads its own cards, card_io's saves go to card_io's file (Homebrew.mcd), and still do after a swap to a disc with another serial, in the middle of its writes (vblanks 4 to 37).
+#expect mcdload: .*card=1 result=new file=sd:/wiistation/saves/chain/SCUS94228\.mcd
+900 PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=0 AutoSave=0
+sd:/wiistation/isos/Spyro the Dragon
+Spyro the Dragon [NTSC-U] [SCUS-94228].cue
+
+#expect mcdload: .*card=1 result=new file=sd:/wiistation/saves/chain/Homebrew\.mcd
+#expect mcd: .*file1=sd:/wiistation/saves/chain/Homebrew\.mcd
+900 PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=0 AutoSave=0
+sd:/wiistation/isos/Tests/card_io
+card_io.exe
+
+#expect discswap: .* ok
+#expect mcd: .*file1=sd:/wiistation/saves/chain/Homebrew\.mcd
+#expect !mcd: .*file1=sd:/wiistation/saves/chain/SCUS94228\.mcd
+900 sd:/wiistation/card_swap.txt PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=0 AutoSave=0
+sd:/wiistation/isos/Tests/card_io
+card_io.exe

@@ -965,7 +965,7 @@ void perf_cd_slow(int sector, unsigned us);
 /* Memory card writes (sio.c): a guest's sector write to card 1 or 2, a card file written (SaveMcd). One "mcd:"
  * line per burst, once a second passes without a write (or at the next game start or session end). */
 void perf_mcd_write(int card);
-void perf_mcd_file(int card, int ok, unsigned ms);
+void perf_mcd_file(int card, const char *name, int ok, unsigned ms);
 void perf_mcd_flush(void);
 void perf_ctl_poll(int fresh);   /* perf_vblank_tick: "ctl:", the controllers, at a stretch's start and at each change */
 
@@ -1103,7 +1103,7 @@ void perf_pad_event(unsigned pad, unsigned type, unsigned drv_btns, unsigned drv
 #define perf_event(...) ((void)0)
 #define perf_cd_slow(sector, us) ((void)0)
 #define perf_mcd_write(card) ((void)0)
-#define perf_mcd_file(card, ok, ms) ((void)0)
+#define perf_mcd_file(card, name, ok, ms) ((void)0)
 #define perf_mcd_flush() ((void)0)
 static inline unsigned perf_vblank_now(void) { return 0; }
 #define perf_aq_log(q, ppm) ((void)0)

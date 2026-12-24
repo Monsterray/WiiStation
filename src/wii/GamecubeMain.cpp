@@ -393,7 +393,7 @@ static SettingOption OPTIONS[] =
   /* The disc a multi-disc PBP boots: for chain lines only */
   { "Disc", &chainDisc, 1, 8 },
   { "Saves", NULL, 0, 0, "Memory cards and save states." },
-  { "NativeDevice", &nativeSaveDevice, NATIVESAVEDEVICE_SD, NATIVESAVEDEVICE_CARDB, NULL, "Save Memcards To", OPT_SAVE_DEVICE, "Where the memory card files are saved." },
+  { "NativeDevice", &nativeSaveDevice, NATIVESAVEDEVICE_SD, NATIVESAVEDEVICE_CARDB, NULL, "Save Memcards To", OPT_SAVE_DEVICE, "Where the memory card files are saved. Next load." },
   { "StatesDevice", &saveStateDevice, SAVESTATEDEVICE_SD, SAVESTATEDEVICE_USB, NULL, "Save States Device", OPT_STATES_DEVICE, "Where the save state files are saved." },
   { "AutoSave", &autoSave, AUTOSAVE_DISABLE, AUTOSAVE_ENABLE, NULL, "Memcard Autosave", OPT_OFF_ON, "Saves the memory cards automatically." },
   { "Memcard0", &memCard[0], MEMCARD_DISABLE, MEMCARD_ENABLE, NULL, "Memcard 1", OPT_OFF_ON, "Turns memory card 1 on or off." },
@@ -2169,18 +2169,15 @@ int loadISO(fileBrowser_file* picked)
 	achievements_bench_isolate_cards();
 	cheats_game_load(CdromId);   /* the game's .cht file and the cheats that are on (src/features/cheats) */
 
-	/* both cards from nativeSaveDevice (fileBrowser.c). The Game Loaded box says what was found; a card that
+	/* Both of this game's cards, with Memcard Autosave off too: that setting is about the write (PlayGame_run). The Game Loaded box says what was found; a card that
 	 * could not be read gets a notice in the game too, as an autoboot shows no box. */
 	cardLoadText = cardLoadError = NULL;
-	cardsUnread = 0;
-	if (autoSave == AUTOSAVE_ENABLE) {
-		int msg = mcd_load_all();
-		if (msg == MCD_MSG_LOADED)
-			cardLoadText = mcd_message(MCD_MSG_FOUND, nativeSaveDevice);
-		else if (msg != MCD_MSG_NOT_FOUND)   /* a card could not be read */
-			cardLoadError = mcd_message(msg, nativeSaveDevice);
-		cardsUnread = mcd_unreadable;
-	}
+	int msg = mcd_load_all();
+	if (msg == MCD_MSG_LOADED)
+		cardLoadText = mcd_message(MCD_MSG_FOUND);
+	else if (msg != MCD_MSG_NOT_FOUND)   /* a card could not be read */
+		cardLoadError = mcd_message(msg);
+	cardsUnread = mcd_unreadable;
 
 	return 0;
 }
@@ -2699,7 +2696,7 @@ static void cardFailureNotice(void)
 {
 	int cards = mcd_writer_failed;
 
-	if (cardNotice(cards, "not saved", nativeSaveDevice == NATIVESAVEDEVICE_USB ? "Check the USB drive. Trying again."
+	if (cardNotice(cards, "not saved", McdDevice(1)->id == NATIVESAVEDEVICE_USB ? "Check the USB drive. Trying again."
 	                                                                     : "Check the SD card. Trying again."))
 		mcd_writer_told(cards);
 }

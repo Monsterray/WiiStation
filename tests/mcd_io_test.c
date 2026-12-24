@@ -1,11 +1,12 @@
 /* The memory card load/save sequence and its message table (src/wii/fileBrowser/fileBrowser.c:
- * setSaveDevice, mcd_load_all, mcd_save_all, mcd_message), with the device and card calls stubbed.
+ * mcd_load_all, mcd_save_all, mcd_message), with the device and card calls stubbed.
  *
  *     cc -std=c11 -o t tests/mcd_io_test.c src/wii/fileBrowser/fileBrowser.c && ./t
  *
  * Checks, per save device: which device's init/deinit run, in which order, on which folder, both
  * slots read or written there; what the calls return for each card outcome; when the "written"
- * flags clear; and every card message, word for word (the .lang files translate them whole). */
+ * flags clear; a save and its message after the setting changed; and every card message, word for word (the .lang
+ * files translate them whole). Which file a card goes to: card_file_test.c. */
 #include <stdio.h>
 #include <string.h>
 #include "../src/wii/fileBrowser/fileBrowser.h"
@@ -37,12 +38,17 @@ int fileBrowser_libfat_init(fileBrowser_file *f)   { note("fat_init", f); return
 int fileBrowser_libfat_deinit(fileBrowser_file *f) { note("fat_deinit", f); return 0; }
 int fileBrowser_CARD_init(fileBrowser_file *f)     { note("card_init", f); return 1; }
 int fileBrowser_CARD_deinit(fileBrowser_file *f)   { note("card_deinit", f); return 0; }
-int fileBrowser_libfat_readFile(fileBrowser_file *f, void *b, unsigned int n)  { (void)f; (void)b; (void)n; return 0; }
-int fileBrowser_libfat_writeFile(fileBrowser_file *f, void *b, unsigned int n) { (void)f; (void)b; (void)n; return 0; }
 int fileBrowser_CARD_readFile(fileBrowser_file *f, void *b, unsigned int n)    { (void)f; (void)b; (void)n; return 0; }
 int fileBrowser_CARD_writeFile(fileBrowser_file *f, void *b, unsigned int n)   { (void)f; (void)b; (void)n; return 0; }
-int LoadMcd(int mcd, fileBrowser_file *p) { note(mcd == 1 ? "load1" : "load2", p); return cardResult[mcd]; }
-int SaveMcd(int mcd, fileBrowser_file *p) { note(mcd == 1 ? "save1" : "save2", p); return cardResult[mcd]; }
+static const save_device *slotDevice[3];
+const save_device *McdDevice(int mcd) { return slotDevice[mcd]; }
+int LoadMcd(int mcd, const save_device *dev)
+{
+	slotDevice[mcd] = dev;
+	note(mcd == 1 ? "load1" : "load2", dev->dir);
+	return cardResult[mcd];
+}
+int SaveMcd(int mcd) { note(mcd == 1 ? "save1" : "save2", slotDevice[mcd]->dir); return cardResult[mcd]; }
 
 static int failed, checks;
 static void expectStr(const char *what, const char *got, const char *want)
@@ -68,9 +74,17 @@ int main(void)
 		{ NATIVESAVEDEVICE_CARDA, "card", "cardA", "memcard in slot A" },
 		{ NATIVESAVEDEVICE_CARDB, "card", "cardB", "memcard in slot B" },
 	};
+	const int devCount = sizeof devs / sizeof devs[0];
 	char want[256], what[96];
 
-	for (unsigned i = 0; i < sizeof devs / sizeof devs[0]; i++) {
+	/* No card was loaded yet: no device is touched, and there is none to name */
+	expectInt("save before a load", mcd_save_all(), 1);
+	mcd1Written = 1;
+	expectInt("save before a load, written", mcd_save_all(), 0);
+	expectStr("save before a load", trace, "");
+	expectStr("message before a load", mcd_message(MCD_MSG_SAVED), NULL);
+
+	for (int i = 0; i < devCount; i++) {
 		const char *fs = devs[i].fs, *d = devs[i].dir;
 		nativeSaveDevice = (char)devs[i].dev;
 
@@ -90,6 +104,9 @@ int main(void)
 			snprintf(want, sizeof want, "%s_init(%s) load1(%s) load2(%s) %s_deinit(%s)", fs, d, d, d, fs, d);
 			expectStr(what, trace, want);
 		}
+
+		/* the setting changes to the next device: saves and messages stay with the cards' own */
+		nativeSaveDevice = (char)devs[(i + 1) % devCount].dev;
 
 		/* save: ok when every written card was saved; a card's flag clears when that card was */
 		static const struct { char w1, w2; int r1, r2, ok; } saves[] = {
@@ -116,28 +133,26 @@ int main(void)
 
 		/* the messages, word for word */
 		const char *n = devs[i].name;
-		snprintf(want, sizeof want, "Loaded save from %s", n);          expectStr("loaded", mcd_message(MCD_MSG_LOADED, devs[i].dev), want);
-		snprintf(want, sizeof want, "No saves found on %s", n);         expectStr("not found", mcd_message(MCD_MSG_NOT_FOUND, devs[i].dev), want);
-		snprintf(want, sizeof want, "Saved game to %s", n);             expectStr("saved", mcd_message(MCD_MSG_SAVED, devs[i].dev), want);
-		snprintf(want, sizeof want, "Automatically saved to %s", n);    expectStr("autosaved", mcd_message(MCD_MSG_AUTOSAVED, devs[i].dev), want);
-		snprintf(want, sizeof want, "Found & loaded save from %s\n", n); expectStr("found", mcd_message(MCD_MSG_FOUND, devs[i].dev), want);
-		expectStr("card 1", mcd_message(MCD_MSG_1_UNREADABLE, devs[i].dev), "Memory card 1 could not be read. Saves to it are off.");
-		expectStr("card 2", mcd_message(MCD_MSG_2_UNREADABLE, devs[i].dev), "Memory card 2 could not be read. Saves to it are off.");
-		expectStr("both", mcd_message(MCD_MSG_BOTH_UNREADABLE, devs[i].dev), "The memory cards could not be read. Saves to them are off.");
+		snprintf(want, sizeof want, "Loaded save from %s", n);          expectStr("loaded", mcd_message(MCD_MSG_LOADED), want);
+		snprintf(want, sizeof want, "No saves found on %s", n);         expectStr("not found", mcd_message(MCD_MSG_NOT_FOUND), want);
+		snprintf(want, sizeof want, "Saved game to %s", n);             expectStr("saved", mcd_message(MCD_MSG_SAVED), want);
+		snprintf(want, sizeof want, "Automatically saved to %s", n);    expectStr("autosaved", mcd_message(MCD_MSG_AUTOSAVED), want);
+		snprintf(want, sizeof want, "Found & loaded save from %s\n", n); expectStr("found", mcd_message(MCD_MSG_FOUND), want);
+		expectStr("card 1", mcd_message(MCD_MSG_1_UNREADABLE), "Memory card 1 could not be read. Saves to it are off.");
+		expectStr("card 2", mcd_message(MCD_MSG_2_UNREADABLE), "Memory card 2 could not be read. Saves to it are off.");
+		expectStr("both", mcd_message(MCD_MSG_BOTH_UNREADABLE), "The memory cards could not be read. Saves to them are off.");
 	}
 
-	/* No save device: no message (the Game Loaded box adds nothing for NATIVESAVEDEVICE_NONE) */
-	expectStr("NONE", mcd_message(MCD_MSG_FOUND, NATIVESAVEDEVICE_NONE), NULL);
-	expectStr("past CARDB", mcd_message(MCD_MSG_LOADED, NATIVESAVEDEVICE_CARDB + 1), NULL);
-	expectStr("bad message", mcd_message(MCD_MSG_COUNT, NATIVESAVEDEVICE_SD), NULL);
-	expectStr("negative message", mcd_message(-1, NATIVESAVEDEVICE_SD), NULL);
+	expectStr("bad message", mcd_message(MCD_MSG_COUNT), NULL);
+	expectStr("negative message", mcd_message(-1), NULL);
 
-	/* A value past the list loads from SD, as setSaveDevice's default always did */
+	/* A value past the list loads from SD, and says so */
 	nativeSaveDevice = 7;
 	cardResult[1] = cardResult[2] = 0;
 	trace[0] = '\0';
 	mcd_load_all();
 	expectStr("unknown device", trace, "fat_init(sd) load1(sd) load2(sd) fat_deinit(sd)");
+	expectStr("unknown device", mcd_message(MCD_MSG_LOADED), "Loaded save from SD card");
 
 	printf("mcd_io: %d checks, %d failed\n", checks, failed);
 	return failed != 0;

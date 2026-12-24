@@ -194,7 +194,7 @@ static int write_one(void)
 	PERF_INC(mcd_saves);
 	PERF_ADD(mcd_save_us, perf_now_us() - t0);
 	if (!ok) PERF_INC(mcd_fails);
-	perf_mcd_file(i + 1, ok, (unsigned)((perf_now_us() - t0) / 1000));   /* the "mcd:" burst line */
+	perf_mcd_file(i + 1, name, ok, (unsigned)((perf_now_us() - t0) / 1000));   /* the "mcd:" burst line */
 	(void)t0;
 	lock();
 	busy = 0;

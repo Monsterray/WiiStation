@@ -134,10 +134,10 @@ static unsigned int which_slot = 0;
  * file once. Without it the picture would cost a file read on every frame. */
 static bool slotLabelStale = true;
 
-/* The card message for this outcome on nativeSaveDevice (fileBrowser.c's table) */
+/* The card message for this outcome (fileBrowser.c's table) */
 static void cardMessage(int msg)
 {
-	if (const char *text = mcd_message(msg, nativeSaveDevice))
+	if (const char *text = mcd_message(msg))
 		menu::MessageBox::getInstance().setMessage(text);
 }
 
@@ -146,7 +146,6 @@ void Func_LoadSave()
 	if (!requireLoadedIso())
 		return;
 	cardMessage(mcd_load_all());
-	mcd1Written = mcd2Written = false;
 }
 
 void Func_SaveGame()

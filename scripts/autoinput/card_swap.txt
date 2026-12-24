@@ -1,0 +1,2 @@
+# card_io writes to its card on the HLE BIOS in vblanks 4 to 37: a disc with another serial goes in between
+discswap 15 sd:/wiistation/isos/Spyro the Dragon/Spyro the Dragon [NTSC-U] [SCUS-94228].cue

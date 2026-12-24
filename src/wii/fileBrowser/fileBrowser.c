@@ -33,7 +33,6 @@
 #endif
 
 fileBrowser_file* isoFile_topLevel;
-fileBrowser_file* saveFile_dir;
 fileBrowser_file* biosFile_dir;
 
 int (*isoFile_init)(fileBrowser_file*) = NULL;
@@ -43,53 +42,31 @@ int (*isoFile_readFile)(fileBrowser_file*, void*, unsigned int) = NULL;
 int (*isoFile_seekFile)(fileBrowser_file*, unsigned int, unsigned int) = NULL;
 int (*isoFile_deinit)(fileBrowser_file*) = NULL;
 
-int (*saveFile_init)(fileBrowser_file*) = NULL;
-//int (*saveFile_exists)(fileBrowser_file*) = NULL;
-int (*saveFile_readFile)(fileBrowser_file*, void*, unsigned int) = NULL;
-int (*saveFile_writeFile)(fileBrowser_file*, void*, unsigned int) = NULL;
-int (*saveFile_deinit)(fileBrowser_file*) = NULL;
+/* In the order of NATIVESAVEDEVICE_* */
+static const save_device save_devices[] = {
+	{ NATIVESAVEDEVICE_SD, &saveDir_libfat_Default, fileBrowser_libfat_init, fileBrowser_libfat_deinit, NULL, NULL },
+	{ NATIVESAVEDEVICE_USB, &saveDir_libfat_USB, fileBrowser_libfat_init, fileBrowser_libfat_deinit, NULL, NULL },
+	{ NATIVESAVEDEVICE_CARDA, &saveDir_CARD_SlotA, fileBrowser_CARD_init, fileBrowser_CARD_deinit,
+	  fileBrowser_CARD_readFile, fileBrowser_CARD_writeFile },
+	{ NATIVESAVEDEVICE_CARDB, &saveDir_CARD_SlotB, fileBrowser_CARD_init, fileBrowser_CARD_deinit,
+	  fileBrowser_CARD_readFile, fileBrowser_CARD_writeFile },
+};
 
-/* Point the saveFile_* calls at the device the player chose. Memory cards and button
- * configurations both go through these, and four places used to repeat the same switch
- * before every save and every load. Call this once before saveFile_init(). */
-void setSaveDevice(void)
-{
-	switch (nativeSaveDevice)
-	{
-	case NATIVESAVEDEVICE_CARDA:
-	case NATIVESAVEDEVICE_CARDB:
-		saveFile_dir       = (nativeSaveDevice == NATIVESAVEDEVICE_CARDA)
-		                   ? &saveDir_CARD_SlotA : &saveDir_CARD_SlotB;
-		saveFile_readFile  = fileBrowser_CARD_readFile;
-		saveFile_writeFile = fileBrowser_CARD_writeFile;
-		saveFile_init      = fileBrowser_CARD_init;
-		saveFile_deinit    = fileBrowser_CARD_deinit;
-		break;
-	case NATIVESAVEDEVICE_SD:
-	case NATIVESAVEDEVICE_USB:
-	default:
-		saveFile_dir       = (nativeSaveDevice == NATIVESAVEDEVICE_USB)
-		                   ? &saveDir_libfat_USB : &saveDir_libfat_Default;
-		saveFile_readFile  = fileBrowser_libfat_readFile;
-		saveFile_writeFile = fileBrowser_libfat_writeFile;
-		saveFile_init      = fileBrowser_libfat_init;
-		saveFile_deinit    = fileBrowser_libfat_deinit;
-		break;
-	}
-}
-
-extern int LoadMcd(int mcd, fileBrowser_file *savepath);   /* sio.c */
-extern int SaveMcd(int mcd, fileBrowser_file *savepath);
+extern int LoadMcd(int mcd, const save_device *dev);   /* sio.c */
+extern int SaveMcd(int mcd);
+extern const save_device *McdDevice(int mcd);
 extern char mcd1Written, mcd2Written;
 
 int mcd_load_all(void)
 {
+	/* a value that is no device: SD */
+	const save_device *dev = &save_devices[nativeSaveDevice >= NATIVESAVEDEVICE_SD && nativeSaveDevice <= NATIVESAVEDEVICE_CARDB
+	                                       ? nativeSaveDevice : NATIVESAVEDEVICE_SD];
 	int card1, card2;
-	setSaveDevice();
-	saveFile_init(saveFile_dir);
-	card1 = LoadMcd(1, saveFile_dir);
-	card2 = LoadMcd(2, saveFile_dir);
-	saveFile_deinit(saveFile_dir);
+	dev->init(dev->dir);
+	card1 = LoadMcd(1, dev);
+	card2 = LoadMcd(2, dev);
+	dev->deinit(dev->dir);
 	if (card1 == MCD_FILE_UNREADABLE)
 		return card2 == MCD_FILE_UNREADABLE ? MCD_MSG_BOTH_UNREADABLE : MCD_MSG_1_UNREADABLE;
 	if (card2 == MCD_FILE_UNREADABLE)
@@ -99,12 +76,14 @@ int mcd_load_all(void)
 
 int mcd_save_all(void)
 {
+	const save_device *dev = McdDevice(1);   /* card 2's too: mcd_load_all loads both from one device */
 	int saved1, saved2;
-	setSaveDevice();
-	saveFile_init(saveFile_dir);
-	saved1 = SaveMcd(1, saveFile_dir);
-	saved2 = SaveMcd(2, saveFile_dir);
-	saveFile_deinit(saveFile_dir);
+	if (!dev)
+		return !mcd1Written && !mcd2Written;   /* no card was loaded: there is no file to save to */
+	dev->init(dev->dir);
+	saved1 = SaveMcd(1);
+	saved2 = SaveMcd(2);
+	dev->deinit(dev->dir);
 	/* Each card on its own: card 2 saved does not make up for card 1's save that failed */
 	if (saved1) mcd1Written = 0;
 	if (saved2) mcd2Written = 0;
@@ -129,13 +108,14 @@ static const char *const mcd_unreadable_text[] = {   /* from MCD_MSG_1_UNREADABL
 	"The memory cards could not be read. Saves to them are off.",
 };
 
-const char *mcd_message(int msg, int dev)
+const char *mcd_message(int msg)
 {
-	if (dev < NATIVESAVEDEVICE_SD || dev > NATIVESAVEDEVICE_CARDB || msg < 0 || msg >= MCD_MSG_COUNT)
+	const save_device *dev = McdDevice(1);
+	if (!dev || msg < 0 || msg >= MCD_MSG_COUNT)
 		return NULL;
 	if (msg >= MCD_MSG_DEVICE_COUNT)
 		return mcd_unreadable_text[msg - MCD_MSG_DEVICE_COUNT];
-	return mcd_text[dev - NATIVESAVEDEVICE_SD][msg];
+	return mcd_text[dev->id][msg];
 }
 
 int (*biosFile_init)(fileBrowser_file*) = NULL;

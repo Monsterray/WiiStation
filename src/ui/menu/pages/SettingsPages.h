@@ -245,11 +245,11 @@ static const SetRow SAV_ROWS[] =
 	{ eng::ROW_CHOICE, NULL, { SEG_SET("NativeDevice", NATIVESAVEDEVICE_SD), SEG_SET("NativeDevice", NATIVESAVEDEVICE_USB),
 	                           SEG_SET("NativeDevice", NATIVESAVEDEVICE_CARDA), SEG_SET("NativeDevice", NATIVESAVEDEVICE_CARDB) }, 0, false, NULL,
 	  { "Where the memory card files are kept: SD, USB,",
-	    "or a GameCube memory card in slot A or B." } },
+	    "or a GameCube memory card in slot A or B. Used from the next load." } },
 	{ eng::ROW_BUTTONS, NULL, { SEG_CYCLE_TEXT("Memcard0File", setAct<SA_CARD_TYPE1>, textCard0),
 	                            SEG_CYCLE_TEXT("Memcard1File", setAct<SA_CARD_TYPE2>, textCard1) }, 0, false, SAV_PREFIX,
 	  { "Cards 1 and 2. Off: no card. Shared: one file for all games. Game: one file per game.",
-	    "A new card file is used from the next game load." } },
+	    "Used from the next load: Load MemCards, or the next game." } },
 	{ eng::ROW_CHOICE, NULL, { SEG_SET("StatesDevice", SAVESTATEDEVICE_SD), SEG_SET("StatesDevice", SAVESTATEDEVICE_USB) }, 0, false, NULL,
 	  { "Where the save state files are kept: SD or USB.", NULL } },
 };

@@ -113,9 +113,8 @@ Settings:
    * Disable XA: Select to mute the XA audio samples
    * Disable CDDA: Select to mute the CDDA audio tracks
  * Saves
-   * Auto Save Native Saves: When enabled, the emulator will automatically load
-     saves from the selected device on ISO load and save when returning to the menu or
-     turning off the console
+   * Memcard Autosave: When enabled, the memory cards are saved when returning to the
+     menu. A game's cards are loaded with the game either way
    * Copy Saves: Not yet implemented
    * Delete Saves: Not yet implemented
 
@@ -212,6 +211,11 @@ Next version (in develop, not released yet):
   2's file (before, it went to the wrong card and was lost), and a save to card 1 no
   longer writes a junk card file. A save no longer stops the sound for about 0.1 s
   (Spyro 2 and 3 at New Game): the card file is written in the background.
+* A memory card is saved only to the file it was loaded from. Before, a new Save
+  Memcards To or Memcard Type, a disc swap, or a new game with Memcard Autosave off
+  could write one card over another one's file. The two settings now count from the
+  next load (Load MemCards, or the next game). With Memcard Autosave off a game still
+  loads its own cards; Save MemCards writes them.
 * Debug builds: one background thread writes the logs and dumps (perf.log, VRAM and
   picture dumps, the play build's play.log), so a report or a dump no longer stops
   the sound. hb.log is still written every 2 seconds by the heartbeat.

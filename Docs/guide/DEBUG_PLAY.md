@@ -69,7 +69,8 @@ are counters or small rings in RAM, written as text a few times a minute at most
 | Line | When | Example (Dolphin, Spyro, 2026-12-17) |
 |---|---|---|
 | `ctl:` | the controllers at the start of each stretch and at every change (ports, GameCube pads answering, each seat's controller, `!` = not answering) | `ctl: vbl=2 why=start ports=1,0 gc=0` |
-| `mcd:` | a burst of memory card writes: sectors per card, card files saved and how long | `mcd: vbl=1639 to=1645 card1=0 card2=0 files=2 fails=0 file_ms=16` |
+| `mcdload:` | a card file loaded into a slot: `read`, `new` (no such file: a blank card is made there) or `unreadable` | `mcdload: vbl=0 card=1 result=read file=sd:/wiistation/saves/SCUS94228.mcd` |
+| `mcd:` | a burst of memory card writes: sectors per card, card files saved, how long, and the file each card went to (the one its `mcdload:` names) | `mcd: vbl=1639 to=1645 card1=0 card2=0 files=2 fails=0 file_ms=16 file1=sd:/wiistation/saves/SCUS94228.mcd file2=sd:/wiistation/saves/slot2.mcd` |
 | `sstate:` | a save state saved or loaded | `sstate: vbl=600 save ok=1 ms=806 file=sd:/wiistation/states/_statecheck.st` |
 | `disc:` | a disc swap, and whether the new image opened | `disc: vbl=300 swap ok=1 id=SCUS94228 disc=1/1 file=sd:/...` |
 | `adrop:` | per report: audio dropouts of 20 ms or more (`h` = the emulation fell behind, `g` = the XA stream ran dry), the first 16 with their vblank | `adrop: n=2 lost=0 max_ms=721 min_ms=20 \| 600:721:h 720:40:h` |

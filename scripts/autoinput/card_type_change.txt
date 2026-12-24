@@ -1,0 +1,8 @@
+# A memory card goes to the file it was loaded from (issue #98), through the menu: the game stops at vblank 600 on the Saves tab, card 1's
+# Memcard Type goes from Game to Shared, then Current ISO > Save MemCards and Load MemCards; the run ends in the menu.
+# perf.log must say "mcdload:" card=1 result=new file=.../shared1.mcd last: "read" there means the save went to the new setting's file.
+#   scripts/wsx.sh run NAME --autoboot spyro --input scripts/autoinput/card_type_change.txt --fast --secs 40 --set BiosDevice=1,AutoSave=0,Memcard0File=1
+1 0000
+menuopen 600 5
+menuclick Memcard0File 2 40
+menukeys 90 S.B..D.A..D.D.D.A...A..U.A...A
