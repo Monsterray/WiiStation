@@ -41,7 +41,7 @@ tree a release ships (`release/sd`) and where the build writes: [Docs/reference/
 | No workstation paths in tracked files | `python -m unittest tests/test_workstation_paths.py` (run as a script, it lists the findings) | Python, git |
 | Dolphin chain (many games, one boot) | `bash scripts/wsx.sh chain NAME scripts/chains/smoke.txt --secs 400` | Dolphin |
 | Frames / audio unchanged | `bash scripts/wsx.sh frames A B`, `bash scripts/wsx.sh audio A B` | two runs |
-| PS1 accuracy | `bash scripts/wsx.sh chain NAME scripts/chains/ps1tests.txt` then `python scripts/ps1tests_check.py .runs/NAME` | Dolphin |
+| PS1 accuracy | `bash scripts/wsx.sh chain NAME scripts/chains/ps1tests.txt` then `python scripts/ps1tests_check.py .runs/BASE .runs/NAME` (exit 0: no line worse than in BASE, 1: worse, 4: not run) | Dolphin |
 | Bench Wii | `python "$WII_BENCH" add --cwd . -- python scripts/wii_lab.py NAME scripts/chains/FILE.txt --dol X.dol` | the bench Wii |
 | Benchmark | `scripts/chains/library20.txt` on the bench Wii with `build debug speed`, then `python scripts/benchdb.py latest --platform wii --preset speed` | the bench Wii |
 

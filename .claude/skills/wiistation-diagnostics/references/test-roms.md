@@ -121,9 +121,11 @@ of cases whose values and FLAG differ, which registers, and ns per command.
 test's `psx.log` -- its console output on a real PlayStation. The EXEs are staged as
 `.dolphin/Load/WiiSDSync/wiistation/isos/ps1t_<name>/<name>.exe`.
 - `scripts/wsx.sh chain NAME scripts/chains/ps1tests.txt --dol X` (10 tests x 2400 vblanks,
-  about 8 min on Lightrec), then `python scripts/ps1tests_check.py .runs/A [.runs/B]`: per
+  about 8 min on Lightrec), then `python scripts/ps1tests_check.py [.runs/BASE] .runs/RUN`: per
   test SAME or the lines that differ, matched by label (numbers and hex taken out, spacing
   collapsed). Two runs = an A/B of two cores against the PS1.
+  Exit codes of both ps1-tests checkers: 0 = nothing worse than in the base run (without one: all as on
+  the PS1), 1 = worse, 2 = usage, 4 = not run.
 - access-time and io-access-bitwidth touch expansion regions 1-3: keep them last in a chain.
 - Results on main 2026-10-01 (both cores the same where both ran): code-in-io 3 fails (code
   in scratchpad/MDEC/IRQ registers must raise a bus error); io-access-bitwidth 42/64 lines
@@ -136,7 +138,7 @@ test's `psx.log` -- its console output on a real PlayStation. The EXEs are stage
 no bit 15). Library folders `C:/wiistation-lib/games/ps1t_<test>`.
 - `wsx.sh chain NAME ps1tests_gpu.txt --fast` (each test under gpuPlugin 0, 1, 2; about 10
   min), `ps1tests_gpu_modes.txt` (the soft plugins under SoftGpuMode 1 and 2), then
-  `python scripts/ps1tests_gpu_check.py .runs/NAME [--detail] [--png DIR]`: a PASS/FAIL table
+  `python scripts/ps1tests_gpu_check.py [.runs/BASE] .runs/NAME [--detail] [--png DIR]`: a PASS/FAIL table
   per test and chain-line setting set. `--png` writes the run's VRAM with differing pixels
   in magenta.
 - The chain lines set `ChainDump=1`: the VRAM dump waits for the next frame's GP0 02 clear.
