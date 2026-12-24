@@ -41,6 +41,7 @@ import socket
 import subprocess
 import sys
 import time
+from collections import namedtuple
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -111,6 +112,15 @@ def press(sock, name, hold):
     sock.sendto(f"{name}=0".encode(), ("127.0.0.1", DSU_PORT_CONTROL))
 
 
+def play(sock, steps):
+    """The steps of a flow or of a PB_SCENARIOS entry: a pause in seconds, or (DSU button, value)."""
+    for s in steps:
+        if isinstance(s, float):
+            time.sleep(s)
+        else:
+            sock.sendto(f"{s[0]}={s[1]}".encode(), ("127.0.0.1", DSU_PORT_CONTROL))
+
+
 def analyze(tty, warm=1):
     """{page: ('ok'|'FAIL', why)} from a tty.log, plus the BD counts (shown0: B on a hidden focus, shown1: on a lit one).
     A B left its page when a page change by a Back ("EF ... back=1") follows it before the next B or tour page (a Back
@@ -152,44 +162,51 @@ def analyze(tty, warm=1):
     return res, stats
 
 
-# The real flow, the way a person gets there: a tour opens the parent page only, then the tested controller
-# presses its way in (moves, A) and presses B.
+# The real flow, the way a person gets there: the autoinput script opens the parent page only, then the tested controller
+# makes its way in (moves, A) and presses B.
 # frames: MenuContext.h FrameIndices (1 Main, 3 Current ISO, 4 Settings, 7 Options, 11 Players), subs: OptionsFrame.h (4 Memory, 9 ISO Info)
-# Where the keys start depends on the controller family. With a pad (GameCube pad, Classic Controller) the focus is lit on the
-# page's default button and the first press moves it (Q7), and so with a Wii Remote pointed away (Wii Remote, Nunchuk); one with
-# its pointer on (pointer, Classic: Dolphin puts it at the screen centre) has
-# already taken the focus to the button under the pointer (Focus::hover), and its first press moves from there. The
-# pointer sits at the screen centre in these runs, so that button is fixed per page; the first KD line of the run
-# ("KD src= dir= sel= shown= on=") is checked against it, a wrong start fails loudly instead of pressing into the wrong page.
-# flow: (tour page or None, enter (frame, sub), parent frame, pad keys, pointer keys, pointer start: the button the pointer is on)
+# keys: from the page's default button, where every controller starts (Q7: the focus is lit when the page opens, and the
+# first press moves it). A Classic Controller's remote is aimed, but a pointer that has not moved since the page opened
+# takes no focus (hover), so it starts there too. The first KD line ("KD src= dir= sel= shown= on=") must say shown=1.
+# pointer: the steps of a wmptr run, whose aimed remote's D-pad moves nothing (Q9): its A is a press on the button under
+# the pointer, and the page that opens (EF) says which button that was. None: the flow has no pointer way.
+Flow = namedtuple("Flow", "boot script enter parent keys pointer")
+
+
+def taps(keys, hold=0.12, gap=1.5):
+    """The steps (see PB_SCENARIOS) that press and let go each key in turn."""
+    return [s for k in keys for s in ((k, 1), hold, (k, 0), gap)]
+
+
+def tour(page):
+    return f"menutourgap {FLOW_GAP}\nmenutour {page}\n"
+
+
 FLOWS = {
-    # Settings > System: a pad's focus starts on the System tab, the last tab on the right: Down keeps the column
+    # Settings > System: the focus starts on the System tab, the last tab on the right: Down keeps the column
     # (rule C, MENU_PLAN 5) and lands on Memory, the right end of the Advanced, Achievements, Memory row.
-    # No pointer keys: a pointer that has not moved since the page opened takes no focus (hover), so a Classic starts on
-    # System like a pad (seen 2026-12-10 on e6e44008 and after: the first KD is on System, not under the centred pointer)
-    "memory": (1, (7, 4), 4, ["DD", "A"], None, None),
-    # Main has no tour page: from Load ISO, Down to Current ISO, Settings, Players. The pointer hovers nothing: a pad's keys
-    "players": (None, (11, 0), 1, ["DD", "DD", "DD", "A"], None, None),
-    # Current ISO (ActionPages.h CUR_ACTS): a pad starts on Restart Game, then Swap CD, Load MemCards, Save MemCards, Show
-    # ISO Info. No pointer keys (2026-12-11): the centred pointer is no longer on Show ISO Info since the state picture
-    # came, and an aimed remote's A is a pointer press, which logs no KD line; a Classic presses its way like a pad
-    "iso": (16, (7, 9), 3, ["DD", "DD", "DD", "DD", "A"], None, None),
+    "memory": Flow("none", tour(1), (7, 4), 4, ["DD", "A"], None),
+    # Main has no tour page: from Load ISO, Down to Current ISO, Settings, Players.
+    "players": Flow("none", "\n", (11, 0), 1, ["DD", "DD", "DD", "A"], None),
+    # Current ISO opens only with a game loaded (MainFrame.cpp requireLoadedIso): the run boots one, which stops for the
+    # menu at vblank 120. ActionPages.h CUR_ACTS: from Restart Game, Down to Swap CD, Load MemCards, Save MemCards, Show
+    # ISO Info. The pointer: from where it starts (320, 191) to the middle of Show ISO Info (160, 290), by the stick's
+    # 344 and 276 px per unit.
+    "iso": Flow("spyro", "menuopen 120 16\n", (7, 9), 3, ["DD", "DD", "DD", "DD", "A"],
+                [("CL", 160 / 344), ("CD", 99 / 276), 1.0, *taps(["A"])]),
 }
 POINTER = ("wmptr", "classic")   # aimed at the screen; wm and nunchuk point away (IR/Hide)
 
 
-def flow_keys(kind, flow):
-    """(keys, expected first KD (shown, on label or None)) for a controller type."""
-    _, _, _, pad, pointer, on = FLOWS[flow]
-    if kind in POINTER and pointer:
-        return pointer, (1, on)
-    return pad, (1, None)   # the focus is lit when the page opens (Q7): the keys from the first
+def flow_steps(kind, flow):
+    """The steps that take a controller type into the flow's page, or None when it has no way there."""
+    return FLOWS[flow].pointer if kind == "wmptr" else taps(FLOWS[flow].keys)
 
 
-def analyze_flow(tty, flow, start):
-    """(ok, why): the first press started where the keys assume, the presses entered the page, and the FIRST B after
-    that left it for its parent."""
-    _, enter, parent = FLOWS[flow][:3]
+def analyze_flow(tty, kind, flow):
+    """(ok, why): the first key found the focus lit (a pointer has no key), the presses entered the page, and the FIRST B
+    after that left it for its parent."""
+    enter, parent = FLOWS[flow].enter, FLOWS[flow].parent
     lines = Path(tty).read_text(errors="replace").splitlines() if Path(tty).exists() else []
     entered, seen, after_b, first_kd = False, [], None, None
     for l in lines:
@@ -208,8 +225,8 @@ def analyze_flow(tty, flow, start):
             if after_b is not None:
                 break   # the second B: only the first counts
             after_b = []
-    if first_kd is None or first_kd[0] != start[0] or (start[1] and first_kd[1] != start[1]):
-        return False, "the first press started at %s, the keys assume %s" % (first_kd, start)
+    if kind != "wmptr" and (first_kd is None or not first_kd[0]):
+        return False, "the first key found no lit focus (shown, button: %s)" % (first_kd,)
     if not entered:
         return False, "the presses never entered the page (page changes: %s)" % seen
     if after_b is None:
@@ -301,27 +318,25 @@ def run_pb(a, scenario):
     kind, steps = PB_SCENARIOS[scenario][:2]
     page = PB_SCENARIOS[scenario][3] if len(PB_SCENARIOS[scenario]) > 3 else 18
 
-    def drive(sock):
-        for s in steps:
-            if isinstance(s, float):
-                time.sleep(s)
-            else:
-                sock.sendto(f"{s[0]}={s[1]}".encode(), ("127.0.0.1", DSU_PORT_CONTROL))
     run = f"mbr_{a.name}_{kind}_pb_{scenario}"
-    ok, why = run_one(a, kind, "flow", run=run, tour=page, flow="pb", drive=drive, check=lambda out: analyze_pb(out / "tty.log", scenario))
+    ok, why = run_one(a, kind, "flow", run=run, script=tour(page), steps=steps, check=lambda out: analyze_pb(out / "tty.log", scenario))
     print(f"== {kind} {scenario}: {'ok' if ok else 'FAIL'}: {why} -> {RUNS / run}")
     return ok
 
 
 def run_flow(a, kind, flow):
-    keys, start = flow_keys(kind, flow)
+    # the B under test, then two more in case a slow frame ate it (the first must do it)
+    steps = flow_steps(kind, flow) + taps([TESTED_B] * 3, 0.15, 2.5)
     run = f"mbr_{a.name}_{kind}_flow_{flow}"
-    ok, why = run_one(a, kind, "flow", run=run, tour=FLOWS[flow][0], flow=flow, keys=keys, start=start)
+    ok, why = run_one(a, kind, "flow", run=run, boot=FLOWS[flow].boot, script=FLOWS[flow].script, steps=steps,
+                      check=lambda out: analyze_flow(out / "tty.log", kind, flow))
     print(f"== {kind} flow {flow}: {'ok' if ok else 'FAIL'}: {why} -> {RUNS / run}")
     return ok
 
 
-def run_one(a, kind, mode, run=None, tour=None, flow=None, keys=(), start=None, drive=None, check=None):
+def run_one(a, kind, mode, run=None, boot="none", script=None, steps=None, check=None):
+    """One Dolphin run. steps (with the autoinput script that opens their page, and check to judge the run) are played once;
+    without them, the tour: a press of every type and mode on each page."""
     run = run or f"mbr_{a.name}_{kind}_{mode}"
     prof = f"mbr_{a.name}"
     out = RUNS / run
@@ -330,8 +345,8 @@ def run_one(a, kind, mode, run=None, tour=None, flow=None, keys=(), start=None, 
         (out / f).unlink(missing_ok=True)
     inp = out / "input.txt"
     warm = 3 if kind in EXTENSIONS else 1   # tour pages that only warm up: not judged (an extension takes about 5 s to plug in)
-    if flow:
-        inp.write_text(f"menutourgap {FLOW_GAP}\nmenutour {tour}\n" if tour else "\n")
+    if steps:
+        inp.write_text(script)
     else:
         inp.write_text(f"menutourgap {a.gap}\nmenutour {' '.join(['6', '7', '8'][:warm])} {' '.join(a.pages.split(','))}\n")
     sh(REPO / "scripts/profile.sh", "rm", prof)
@@ -353,7 +368,7 @@ def run_one(a, kind, mode, run=None, tour=None, flow=None, keys=(), start=None, 
     env = dict(__import__("os").environ, WSX_PROFILE=prof, PATH=py_msys + ":" + __import__("os").environ["PATH"],
                DOLPHIN_ARGS=__import__("os").environ.get("MBR_DARGS", "-C Logger.Logs.WIIMOTE=True"))
     cmd = [BASH, (REPO / "scripts/wsx.sh").as_posix(), "run", run, "--realtime", "--dol", Path(a.dol).resolve().as_posix(),
-           "--autoboot", "none", "--input", inp.as_posix(), "--secs", str(a.secs), "--nodump", "--env", "FRAMES_DUMP=False", "--set", "PadAutoAssign=1"]
+           "--autoboot", boot, "--input", inp.as_posix(), "--secs", str(a.secs), "--nodump", "--env", "FRAMES_DUMP=False", "--set", "PadAutoAssign=1"]
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     t0 = time.time()
     log = open(out / "driver.txt", "w")
@@ -363,25 +378,18 @@ def run_one(a, kind, mode, run=None, tour=None, flow=None, keys=(), start=None, 
         # tty.log exists only after the run (the app writes it on exit), so there is no live "the page is up" signal:
         # wait for Dolphin to start polling the pad (the DSU client connects), plug the extension in, and a flow waits
         # FLOW_BOOT s from the connection for the menu and the tour page. The tour stays FLOW_GAP frames, longer than the
-        # presses take; a flow that missed its page fails in analyze_flow ("never entered"), it cannot pass by luck.
-        if flow or kind in EXTENSIONS:
+        # presses take, and a game that stopped for the menu (the iso flow) stays; a flow that missed its page fails in analyze_flow ("never entered"), it cannot pass by luck.
+        if steps or kind in EXTENSIONS:
             while proc.poll() is None and "asks 0x100002" not in (out / "dsu.txt").read_text(errors="replace"):
                 time.sleep(0.5)
         if kind in EXTENSIONS:
             time.sleep(PLUG_AFTER)
             sock.sendto(b"Y=1", ("127.0.0.1", DSU_PORT_CONTROL))   # plug the extension in (held); libogc handshakes it
             time.sleep(5)
-        if flow:
+        if steps:
             time.sleep(FLOW_BOOT - (PLUG_AFTER + 5 if kind in EXTENSIONS else 0))
-            if drive:
-                drive(sock)
-            for k in keys:
-                press(sock, k, 0.12)
-                time.sleep(1.5)
-            for _ in range(3 if keys else 0):   # the B under test, then two more in case a slow frame ate it (the first must do it)
-                press(sock, TESTED_B, 0.15)
-                time.sleep(2.5)
-        while not flow and proc.poll() is None:
+            play(sock, steps)
+        while not steps and proc.poll() is None:
             press(sock, MOVER_DOWN if mode == "other" else TESTED_DOWN, 0.12)
             time.sleep(0.4)
             press(sock, TESTED_B, 0.15)
@@ -395,8 +403,6 @@ def run_one(a, kind, mode, run=None, tour=None, flow=None, keys=(), start=None, 
         sh(REPO / "scripts/profile.sh", "rm", prof)
     if check:
         return check(out)
-    if flow:
-        return analyze_flow(out / "tty.log", flow, start)
     res, stats = analyze(out / "tty.log", warm)
     bad = [r for r in res if r[1] != "ok"]
     # "other" proves the shared focus only on pages where the mover's key came before the first B: a run with none
@@ -420,7 +426,7 @@ def main():
     ap.add_argument("name")
     ap.add_argument("--dol", required=True)
     ap.add_argument("--types", default=",".join(TYPES))
-    ap.add_argument("--flows", default="", help="memory,iso,players: reach the page by A presses (see FLOWS), then B; replaces the tour")
+    ap.add_argument("--flows", default="", help="memory,iso,players: reach the page by a controller's own presses (see FLOWS), then B; replaces the tour")
     ap.add_argument("--pb", default="", help="the Players board with a remote aimed (%s), replaces the other runs" % ",".join(PB_SCENARIOS))
     ap.add_argument("--modes", default="other,same")
     ap.add_argument("--pages", default=DEFAULT_PAGES)
@@ -436,15 +442,16 @@ def main():
         return 0 if ok else 1
     if not a.secs:
         a.secs = 60 + a.gap * (a.pages.count(",") + 4) // 60 + 30
-    ok = True
+    ok, ran = True, 0
     for kind in a.types.split(","):
         if kind not in TYPES:
             sys.exit(f"unknown type {kind}; one of {', '.join(TYPES)}")
         for flow in filter(None, a.flows.split(",")):
-            if kind == "wmptr" and any(k.startswith("D") for k in flow_keys(kind, flow)[0]):
-                print(f"== {kind} flow {flow}: not run, an aimed remote's D-pad moves nothing (Q9)")
+            if flow_steps(kind, flow) is None:
+                print(f"== {kind} flow {flow}: not run, an aimed remote's D-pad moves nothing (Q9) and the flow has no pointer steps")
                 continue
             ok &= run_flow(a, kind, flow)
+            ran += 1
         for mode in ([] if a.flows else a.modes.split(",")):
             mode = MODE_ALIASES.get(mode, mode)
             if mode not in ("same", "other"):
@@ -453,6 +460,10 @@ def main():
                 print(f"== {kind} other: not run, the pointer takes the focus to the button it hovers")
                 continue
             ok &= run_one(a, kind, mode)
+            ran += 1
+    if not ran:
+        print("RESULT: FAIL: none of the runs asked for exists")
+        return 1
     print("RESULT:", "every page left on the first B" if ok else "FAIL: a page kept the first B")
     return 0 if ok else 1
 

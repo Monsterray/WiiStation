@@ -9,6 +9,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 import menu_back_real as mbr  # noqa: E402
 
 KEY = 'KD src=0 dir=2 sel=0 shown=1 on="Restart Game"\n'
+B = "BD src=0 shown=1 shared=1 ptr=0\n"
 
 
 class Judge(unittest.TestCase):
@@ -17,6 +18,9 @@ class Judge(unittest.TestCase):
             tty = pathlib.Path(d) / "tty.log"
             tty.write_text(text)
             return analyze(tty, *args)
+
+    def flow(self, kind, text, name="iso"):
+        return self.judge(mbr.analyze_flow, text, kind, name)
 
     def pb(self, text):
         return self.judge(mbr.analyze_pb, text, "shared_pad_focus")
@@ -44,6 +48,29 @@ class SharedPadFocus(Judge):
                            ("empty log", "")):
             with self.subTest(name):
                 self.assertFalse(self.pb(text)[0])
+
+
+class IsoFlow(Judge):
+    """issue #34: a pointer's A logs no key line; the page that opens says what it pressed"""
+    IN, OUT = "EF frame=7 sub=9 back=0\n", "EF frame=3 sub=0 back=1\n"
+
+    def test_pointer_needs_no_key_line(self):
+        self.assertTrue(self.flow("wmptr", self.IN + B + self.OUT)[0])
+        self.assertFalse(self.flow("classic", self.IN + B + self.OUT)[0])
+        self.assertTrue(self.flow("classic", KEY + self.IN + B + self.OUT)[0])
+
+    def test_failures(self):
+        for name, text in (("A on another button", "EF frame=8 sub=0 back=0\n" + B + self.OUT),
+                           ("no B", self.IN),
+                           ("the second B left it", self.IN + B + B + self.OUT),
+                           ("no page", "")):
+            with self.subTest(name):
+                self.assertFalse(self.flow("wmptr", text)[0])
+
+    def test_every_flow_has_a_way_in_for_a_pad(self):
+        for flow in mbr.FLOWS:
+            self.assertTrue(mbr.flow_steps("gc", flow))
+        self.assertIsNone(mbr.flow_steps("wmptr", "memory"))
 
 
 if __name__ == "__main__":

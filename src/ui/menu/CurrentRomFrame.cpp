@@ -106,6 +106,8 @@ void LoadCdrom();
 
 void Func_ResetROM()
 {
+	if (!requireLoadedIso())
+		return;
   SysClose();
 	SysInit ();
 	CheckCdrom();
