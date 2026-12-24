@@ -257,18 +257,29 @@ PB_SCENARIOS = {
 }
 
 
+FS_START = "FS at the first key"
+
+
 def analyze_pb(tty, scenario):
-    """(ok, why): after the scenario's tour page opened, the events of the scenario's kinds happen in its order and no others."""
+    """(ok, why): after the scenario's tour page opened, the events of the scenario's kinds happen in its order and no others.
+    An FS line is logged only when the focus changes, so the page can open with none, or settle after it opened: the state
+    the first key finds (FS_START) is the first FS event, wherever its line is, and each change after it is one more."""
     want = PB_SCENARIOS[scenario][2]
     frame = PB_SCENARIOS[scenario][4] if len(PB_SCENARIOS[scenario]) > 4 else PLAYERS_FRAME
     kinds = {w.split()[0] for w in want} | {"LEFT", "PB"}   # a pointer Back nobody expected is always a failure
     lines = Path(tty).read_text(errors="replace").splitlines() if Path(tty).exists() else []
-    got, seen_tp = [], False
+    got, seen_tp, fs_start = [], False, None
     for l in lines:
+        if (m := re.search(r"FS shown=([01])", l)) and FS_START not in got:
+            fs_start = "FS " + m.group(1)   # also before the page opened: it is the state the page opens with
+            continue
         if "TP page=" in l:
             seen_tp = True
         elif not seen_tp:
             continue
+        elif "KD src=" in l:
+            if FS_START not in got:
+                got.append(FS_START)
         elif "PD drag" in l:
             got.append("PD")
         elif (m := re.search(r"PB why=(\w+)", l)):
@@ -279,6 +290,7 @@ def analyze_pb(tty, scenario):
             got.append("FS " + m.group(1))
         elif (m := re.search(r"EF frame=(\d+)", l)) and int(m.group(1)) != frame:
             got.append("LEFT")
+    got = [fs_start or "FS none" if g == FS_START else g for g in got]
     got = [g for g in got if g.split()[0] in kinds]
     if got != want:
         return False, "events %s, expected %s" % (got, want)
