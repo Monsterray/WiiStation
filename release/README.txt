@@ -213,8 +213,12 @@ Next version (in develop, not released yet):
   (Spyro 2 and 3 at New Game): the card file is written in the background.
 * A game with several discs has one memory card for all of them (Memcard Type = Game),
   so you can start from the disc you are on. It has disc 1's serial. The discs' old
-  cards are joined into it at the first load; each old file is kept as
-  <serial>-old1.mcd. Name the discs "Title (USA) (Disc 1)", "Title (USA) (Disc 2)", ...
+  cards are joined into it at the first load, and the old files are kept as
+  <serial>-old1.mcd. If one save is different on two cards, each disc keeps its own
+  card, and WiiStation says so. On a GameCube memory card each disc keeps its own card.
+  Name the discs "Title (USA) (Disc 1)", "Title (USA) (Disc 2)", ...
+  To go back to an older version, copy disc 1's <serial>.mcd over the other discs' ones.
+* A game that only read its memory card no longer counts as "needs saving".
 * A memory card is saved only to the file it was loaded from. Before, a new Save
   Memcards To or Memcard Type, a disc swap, or a new game with Memcard Autosave off
   could write one card over another one's file. The two settings now count from the

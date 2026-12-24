@@ -45,12 +45,12 @@ int (*isoFile_deinit)(fileBrowser_file*) = NULL;
 
 /* In the order of NATIVESAVEDEVICE_* */
 static const save_device save_devices[] = {
-	{ NATIVESAVEDEVICE_SD, &saveDir_libfat_Default, fileBrowser_libfat_init, fileBrowser_libfat_deinit, NULL, NULL, NULL, NULL },
-	{ NATIVESAVEDEVICE_USB, &saveDir_libfat_USB, fileBrowser_libfat_init, fileBrowser_libfat_deinit, NULL, NULL, NULL, NULL },
+	{ NATIVESAVEDEVICE_SD, &saveDir_libfat_Default, fileBrowser_libfat_init, fileBrowser_libfat_deinit, NULL, NULL },
+	{ NATIVESAVEDEVICE_USB, &saveDir_libfat_USB, fileBrowser_libfat_init, fileBrowser_libfat_deinit, NULL, NULL },
 	{ NATIVESAVEDEVICE_CARDA, &saveDir_CARD_SlotA, fileBrowser_CARD_init, fileBrowser_CARD_deinit,
-	  fileBrowser_CARD_readFile, fileBrowser_CARD_writeFile, fileBrowser_CARD_removeFile, fileBrowser_CARD_fileTime },
+	  fileBrowser_CARD_readFile, fileBrowser_CARD_writeFile },
 	{ NATIVESAVEDEVICE_CARDB, &saveDir_CARD_SlotB, fileBrowser_CARD_init, fileBrowser_CARD_deinit,
-	  fileBrowser_CARD_readFile, fileBrowser_CARD_writeFile, fileBrowser_CARD_removeFile, fileBrowser_CARD_fileTime },
+	  fileBrowser_CARD_readFile, fileBrowser_CARD_writeFile },
 };
 
 extern int LoadMcd(int mcd, const save_device *dev, const card_set *set);   /* sio.c */
@@ -126,8 +126,12 @@ const char *mcd_message(int msg)
 
 const char *mcd_join_message(void)
 {
-	return mcd_joined & MCD_JOINED_APART ? "This disc keeps its own memory card\n"
-	     : mcd_joined & MCD_JOINED_FILES ? "Memory cards of the discs joined (old ones kept)\n" : NULL;
+	const int files = mcd_joined & MCD_JOINED_FILES;
+	if (mcd_joined & MCD_JOINED_APART)
+		return files ? "Other discs' memory cards joined, this disc keeps its own" : "This disc keeps its own memory card";
+	if (mcd_joined & MCD_JOINED_OTHER_APART)
+		return files ? "Memory cards joined, another disc keeps its own" : "Another disc keeps its own memory card";
+	return files ? "Memory cards of the discs joined" : NULL;
 }
 
 int (*biosFile_init)(fileBrowser_file*) = NULL;

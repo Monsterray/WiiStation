@@ -70,6 +70,19 @@ static const char *const fs[] = {
 	"pbp/Spyro the Dragon/Spyro the Dragon.cue",
 	"pbp/Spyro the Dragon 2/",
 	"pbp/Spyro the Dragon 2/Spyro the Dragon 2 - Ripto's Rage.cue",
+	/* images whose names are all tags: which game, only the folder says */
+	"tags/FF7/",
+	"tags/FF7/(Disc 1).cue",
+	"tags/FF7/(Disc 2).cue",
+	"tags/FF8/",
+	"tags/FF8/(Disc 1).cue",
+	"tags/FF8/(Disc 2).cue",
+	"tags/FF8/(Disc 3).cue",
+	"tags/FF9/",
+	"tags/FF9/(Disc 1)/",
+	"tags/FF9/(Disc 1)/(Disc 1).cue",
+	"tags/FF9/(Disc 2)/",
+	"tags/FF9/(Disc 2)/(Disc 2).cue",
 	NULL
 };
 
@@ -264,6 +277,20 @@ static void releases(void)
 	CHECK(nd_find("isos/FF (Europe) (Disc 1).cue", list_names, NULL, d, ND_MAX) == 3 && !strcmp(base(d[1].path), two[1]));
 }
 
+static void all_tags(void)
+{
+	nd_disc d[ND_MAX];
+	char r[ND_NAME];
+	int n = nd_find("tags/FF7/(Disc 1).cue", list, NULL, d, ND_MAX);
+	CHECK(n == 2 && d[0].current && !strcmp(d[1].path, "tags/FF7/(Disc 2).cue"));   /* FF8's third disc is not FF7's */
+	n = nd_find("tags/FF9/(Disc 2)/(Disc 2).cue", list, NULL, d, ND_MAX);
+	CHECK(n == 2 && d[1].current && !strcmp(d[0].path, "tags/FF9/(Disc 1)/(Disc 1).cue"));
+	CHECK(nd_release("(Disc 1).cue", r, sizeof r) == 0 && !r[0]);
+	CHECK(nd_release("[SLUS-00892] (Disc 1).cue", r, sizeof r) == 0 && !r[0]);
+	CHECK(nd_release("(USA) - (Disc 1).cue", r, sizeof r) == 0 && !r[0]);
+	CHECK(nd_release("D (USA) (Disc 1).cue", r, sizeof r) == 1 && nd_release("\xe3\x83\x89 (Disc 2).cue", r, sizeof r) == 2);
+}
+
 static void single(void)
 {
 	nd_disc d[ND_MAX];
@@ -289,6 +316,7 @@ int main(void)
 	ff7();
 	flat();
 	releases();
+	all_tags();
 	single();
 	printf("next_disc_test: %d checks, %d failed\n", checks, failed);
 	return failed ? 1 : 0;

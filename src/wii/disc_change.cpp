@@ -228,7 +228,7 @@ extern "C" void discChange_list(dc_list *out)
  * listing and one serial read per other disc. */
 extern "C" void card_set_current(card_set *set)
 {
-	set->n = 0;
+	memset(set, 0, sizeof *set);
 	if (!CdromId[0] || (cdrIsoMultidiskCount <= 1 && !card_set_possible(isoFile.name)))
 		return;
 	static dc_list list;   /* a few KB: off the menu's stack */

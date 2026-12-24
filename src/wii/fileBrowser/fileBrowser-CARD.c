@@ -171,21 +171,6 @@ int fileBrowser_CARD_writeFile(fileBrowser_file* file, void* buffer, unsigned in
 	return -1;  /* failed to find or create a new file */
 }
 
-int fileBrowser_CARD_removeFile(fileBrowser_file* file) {
-	return CARD_Delete((int)file->discoffset, file->name) == CARD_ERROR_READY ? 0 : FILE_BROWSER_ERROR;
-}
-
-long long fileBrowser_CARD_fileTime(fileBrowser_file* file) {
-	card_file f;
-	card_stat stat;
-	int slot = file->discoffset, status;
-	if (CARD_Open(slot, file->name, &f) != CARD_ERROR_READY)
-		return 0;
-	status = CARD_GetStatus(slot, f.filenum, &stat);
-	CARD_Close(&f);
-	return status == CARD_ERROR_READY ? stat.time + 946684800LL : 0;   /* counted from 2000-01-01 */
-}
-
 int fileBrowser_CARD_init(fileBrowser_file* file) {
 	int slot = file->discoffset;
 	return mount_card(slot); //mount via slot number

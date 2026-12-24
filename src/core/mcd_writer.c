@@ -122,12 +122,25 @@ static int read_part(const char *name, unsigned int offset, char *dst, unsigned 
 	return ok;
 }
 
+/* ws_atomic_recover for a card. With no file, a <name>.tmp that is no whole card is the very first write of the file,
+ * cut off: nothing was ever saved in it, and as the card's file it would be unreadable for good. It goes. */
+static int recover(const char *name)
+{
+	char tmp[300];
+	struct stat st;
+
+	if (snprintf(tmp, sizeof tmp, "%s.tmp", name) < (int)sizeof tmp && stat(name, &st) != 0 && errno == ENOENT &&
+	    stat(tmp, &st) == 0 && st.st_size != (long)(mcd_header_size((long)st.st_size) + MCD_SIZE))
+		remove(tmp);
+	return ws_atomic_recover(name);
+}
+
 static int read_file(const char *name, char *card)
 {
 	unsigned int header;
 	struct stat st;
 
-	if (ws_atomic_recover(name) < 0)
+	if (recover(name) < 0)
 		return MCD_FILE_UNREADABLE;
 	if (stat(name, &st) != 0)
 		return errno == ENOENT ? MCD_FILE_NONE : MCD_FILE_UNREADABLE;
@@ -148,13 +161,21 @@ int mcd_file_read(const char *name, char *card)
 	return result;
 }
 
+/* The header of the file name, put before file_buf's card. Its size; 0: it has none. */
+static unsigned int keep_header(const char *name)
+{
+	struct stat st;
+	unsigned int header = stat(name, &st) == 0 ? mcd_header_size((long)st.st_size) : 0;
+
+	/* A header that cannot be read is given up: the container is worth keeping, the save is worth more. */
+	return header && read_part(name, 0, file_buf + MCD_HEADER_MAX - header, header) ? header : 0;
+}
+
 /* file_buf's card as the file name. Not through fileBrowser_libfat_writeFile: that stops the device removal
  * thread (priority 40), which only runs when the game leaves the CPU, and starts it again during play. */
 static int write_file(const char *name)
 {
-	char *card = file_buf + MCD_HEADER_MAX;
-	unsigned int header = 0;
-	struct stat st;
+	unsigned int header;
 
 #ifdef PERF_PROF
 	extern int autoinput_mcdfail_now(void);   /* PadWiiSX.c: a scripted run's failure */
@@ -162,13 +183,28 @@ static int write_file(const char *name)
 		return 0;
 #endif
 	ws_mkdirs(name);
-	ws_atomic_recover(name);   /* before the size is read: the last write may have stopped at its rename */
-	if (stat(name, &st) == 0)
-		header = mcd_header_size((long)st.st_size);
-	/* A header that cannot be read is given up: the container is worth keeping, the save is worth more. */
-	if (header && !read_part(name, 0, card - header, header))
-		header = 0;
-	return ws_file_write_atomic(name, card - header, header + MCD_SIZE) == 0;
+	recover(name);   /* before the size is read: the last write may have stopped at its rename */
+	header = keep_header(name);
+	return ws_file_write_atomic(name, file_buf + MCD_HEADER_MAX - header, header + MCD_SIZE) == 0;
+}
+
+int mcd_file_prepare(const char *name, const char *card, char *tmp, unsigned int tmp_size, char *scratch)
+{
+	unsigned int header;
+	FILE *f;
+	int ok;
+
+	mcd_writer_flush();   /* file_buf is the writer's */
+	memcpy(file_buf + MCD_HEADER_MAX, card, MCD_SIZE);
+	header = keep_header(name);
+	if (!(f = ws_atomic_open(name, tmp, tmp_size)))
+		return 0;
+	ok = fwrite(file_buf + MCD_HEADER_MAX - header, 1, header + MCD_SIZE, f) == header + MCD_SIZE;
+	ok = fclose(f) == 0 && ok;
+	ok = ok && read_part(tmp, header, scratch, MCD_SIZE) && !memcmp(scratch, card, MCD_SIZE);
+	if (!ok)
+		remove(tmp);
+	return ok;
 }
 
 /* ---- the state machine; the lock is held ---- */

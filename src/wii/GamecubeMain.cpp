@@ -178,6 +178,7 @@ char saveStateDevice;
 char autoSave;
 const char *cardLoadText;    /* newCD: the Game Loaded box's line about the memory cards, or NULL */
 const char *cardLoadError;   /* newCD: the same, when a card could not be read (the box shows it as an error) */
+static const char *cardsJoinNote;   /* newCD: the notice about the discs' cards the game has to show yet */
 static int cardsUnread;      /* newCD: the cards (mcd_unreadable) the game's notice has to name yet */
 char screenMode = 0;
 char videoMode = 0;
@@ -2171,7 +2172,7 @@ int loadISO(fileBrowser_file* picked)
 
 	/* Both of this game's cards, with Memcard Autosave off too: that setting is about the write (PlayGame_run). The Game Loaded box says what was found; a card that
 	 * could not be read gets a notice in the game too, as an autoboot shows no box. */
-	cardLoadText = cardLoadError = NULL;
+	cardLoadText = cardLoadError = cardsJoinNote = NULL;
 	int msg = mcd_load_all();
 	if (msg == MCD_MSG_LOADED)
 		cardLoadText = mcd_message(MCD_MSG_FOUND);
@@ -2179,8 +2180,10 @@ int loadISO(fileBrowser_file* picked)
 		cardLoadError = mcd_message(msg);
 	if (const char *joined = mcd_join_message()) {   /* the discs' old cards: under the line above */
 		static char text[160];
-		snprintf(text, sizeof text, "%s%s", cardLoadText ? cardLoadText : "", joined);
+		snprintf(text, sizeof text, "%s%s\n", cardLoadText ? cardLoadText : "", joined);
 		cardLoadText = text;
+		if (Autoboot)
+			cardsJoinNote = joined;   /* no box: a notice in the game */
 	}
 	cardsUnread = mcd_unreadable;
 
@@ -2713,6 +2716,8 @@ void SysUpdate()
 		cardFailureNotice();
 	if (cardsUnread && cardNotice(cardsUnread, "not read", cardsUnread == 3 ? "Saves to them are off." : "Saves to it are off."))
 		cardsUnread = 0;
+	if (cardsJoinNote && ach_toast_note("Memory cards", cardsJoinNote))
+		cardsJoinNote = NULL;
 	// reamed hack
 	if (gpuPtr == &newSoftGpu)
     {

@@ -77,14 +77,12 @@ extern void sioInterrupt();
 extern int sioFreeze(gzFile f, int Mode);
 extern void sioReset(void);
 
-/* Puts the card file of slot mcd (1 or 2) into the slot. The result is mcd_file_read's (mcd_writer.h):
- * MCD_FILE_READ; MCD_FILE_NONE: a new blank card, and its file made (set: the game's discs, card_set.h); MCD_FILE_UNREADABLE: the slot is empty
- * until a later LoadMcd works, as below. */
+/* Puts the card file of slot mcd (1 or 2) into the slot; set: the game's discs (card_set.h), for a card per game. The
+ * result is mcd_file_read's (mcd_writer.h): MCD_FILE_READ; MCD_FILE_NONE: a new blank card, and its file made;
+ * MCD_FILE_UNREADABLE: the slot is empty until a later LoadMcd works, as below. */
 extern int LoadMcd(int mcd, const save_device *dev, const card_set *set);
 
-/* The discs' old card files, since mcd_load_all began (it clears this): MCD_JOINED_FILES, some were put into the
- * game's card, and each is kept as <its name>-old1.mcd; MCD_JOINED_APART, the disc in the drive goes on with its own
- * card, because the two could not be one (mcd_join.h) or the device failed. */
+/* MCD_JOINED_* bits (fileBrowser.h), since mcd_load_all began: it clears this. */
 extern int mcd_joined;
 
 /* The device slot mcd's file is on; NULL while the slot has no file: nothing was loaded into it yet. The slot keeps

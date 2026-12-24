@@ -40,8 +40,6 @@ int fileBrowser_libfat_deinit(fileBrowser_file *f) { note("fat_deinit", f); retu
 int fileBrowser_CARD_init(fileBrowser_file *f)     { note("card_init", f); return 1; }
 int fileBrowser_CARD_deinit(fileBrowser_file *f)   { note("card_deinit", f); return 0; }
 int fileBrowser_CARD_readFile(fileBrowser_file *f, void *b, unsigned int n)    { (void)f; (void)b; (void)n; return 0; }
-int fileBrowser_CARD_removeFile(fileBrowser_file *f) { (void)f; return 0; }
-long long fileBrowser_CARD_fileTime(fileBrowser_file *f) { (void)f; return 0; }
 int mcd_joined;
 char memCardFile[2];   /* both shared: no set is asked for */
 void card_set_current(card_set *set) { note("set", &saveDir_libfat_Default); set->n = 0; }

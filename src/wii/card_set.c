@@ -30,9 +30,9 @@ int card_set_serials_fit(const char *a, const char *b)
 const char *card_set_find(card_set *set, const card_set_disc *discs, int n, const char *id)
 {
 	char mine[ND_NAME] = "", release[ND_NAME], serial[DS_SERIAL_MAX];
-	int number[CARD_SET_DISCS], first = -1, i, j;
+	int number[CARD_SET_DISCS], first = -1, count = 0, i, j;
 
-	set->n = 0;
+	memset(set, 0, sizeof *set);
 	if (n > CARD_SET_DISCS)
 		n = CARD_SET_DISCS;
 	for (i = 0; i < n; i++)
@@ -44,6 +44,8 @@ const char *card_set_find(card_set *set, const card_set_disc *discs, int n, cons
 			number[i] = 0;
 		if (number[i] == 1 && first < 0)
 			first = i;
+		count += number[i] > 0;
+		set->several |= count > 1 || (discs[i].current && number[i] > 1);
 	}
 	if (first < 0)
 		return "no disc 1 of the same release";

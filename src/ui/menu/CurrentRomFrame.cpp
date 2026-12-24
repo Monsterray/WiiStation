@@ -145,7 +145,11 @@ void Func_LoadSave()
 {
 	if (!requireLoadedIso())
 		return;
-	cardMessage(mcd_load_all());
+	const int msg = mcd_load_all();
+	const char *text = mcd_message(msg), *joined = mcd_join_message();
+	char both[256];
+	snprintf(both, sizeof both, "%s%s%s", text ? text : "", joined ? "\n" : "", joined ? joined : "");
+	menu::MessageBox::getInstance().setMessage(both);
 }
 
 void Func_SaveGame()

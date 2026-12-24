@@ -19,7 +19,8 @@ extern "C" {
 #define CARD_SET_SERIAL 12      /* DS_SERIAL_MAX */
 
 typedef struct {
-	int n;                                          /* 0: the disc's own serial (CdromId) names the card */
+	int n;                                          /* 0: no sure disc 1, the disc's own serial (CdromId) names the card */
+	int several;                                    /* the disc in the drive is one of several, also when n is 0 */
 	char serial[CARD_SET_DISCS][CARD_SET_SERIAL];   /* [0]: disc 1's, the card's; then the other discs' */
 } card_set;
 

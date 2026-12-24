@@ -46,8 +46,9 @@ void nd_title(const char *name, char *out, int outlen);
 /* The release a disc image's name stands for: the name up to its "(Disc N)" or "[Disc N]", lowercase, without a
  * serial: "Final Fantasy VII (Europe) (Disc 2).cue" -> "final fantasy vii (europe)". Two discs with one key (nd_key)
  * but another release are not one game's: the USA's disc 1 and Europe's disc 2. What follows the number is the
- * disc's own ("(Disc 1) (Arcade Mode)"). Returns the disc number; 0, and "", when no bracket group has one:
- * "Magazine Demo Disc 5.cue" does not say that it is one game's fifth disc. */
+ * disc's own ("(Disc 1) (Arcade Mode)"). Returns the disc number; 0, and "", when no bracket group has one
+ * ("Magazine Demo Disc 5.cue" does not say that it is one game's fifth disc) or no title is before it
+ * ("[SLUS-00892] (Disc 1).cue" could be any game's). */
 int nd_release(const char *name, char *out, int outlen);
 
 /* 1 if the extension is one the loader opens. */

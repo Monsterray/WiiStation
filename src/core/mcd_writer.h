@@ -38,14 +38,18 @@ unsigned int mcd_header_size(long file_size);
 /* The card in the file name, read into the MCD_SIZE bytes at card. MCD_FILE_NONE only when the device says there
  * is no such file. MCD_FILE_UNREADABLE is everything else: the device does not answer, a read that fails or
  * ends early (tried MCD_READ_TRIES times, MCD_READ_WAIT_MS apart), or a size no card file has. The player's saves
- * may be in there, so the caller must leave that file alone; card then holds rubbish. */
+ * may be in there, so the caller must leave that file alone; card then holds rubbish. A first write that was cut off (a
+ * short <name>.tmp and no file) is no card: it is removed. */
 enum { MCD_FILE_READ, MCD_FILE_NONE, MCD_FILE_UNREADABLE };
 #define MCD_READ_TRIES   3
 #define MCD_READ_WAIT_MS 100
 int mcd_file_read(const char *name, char *card);
 
-/* sio.h mcd_joined: what a load did with the card files that the discs of one game used to have each */
-enum { MCD_JOINED_FILES = 1, MCD_JOINED_APART = 2 };
+/* The first half of a card file's replacement: card as <name>.tmp, with name's header, read back and compared. 1: it is
+ * there, whole, and its name is in tmp; when name is gone (renamed, to keep it), ws_atomic_recover(name) (ws_file.h), or
+ * the next mcd_file_read after a power cut, puts it in name's place. 0: it could not be written, and is gone again. name
+ * is untouched. scratch: MCD_SIZE bytes. */
+int mcd_file_prepare(const char *name, const char *card, char *tmp, unsigned int tmp_size, char *scratch);
 
 /* Around every change to a card's contents. Short: the writer waits meanwhile. No nesting. */
 void mcd_writer_edit_begin(void);

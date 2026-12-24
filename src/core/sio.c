@@ -25,6 +25,7 @@
 #include "../wii/fileBrowser/fileBrowser.h"
 #include "../wii/fileBrowser/card_watch.h"
 #include <stdlib.h>
+#include <errno.h>
 #include <sys/stat.h>
 #include <stdio.h>
 #include <string.h>
@@ -180,11 +181,9 @@ void sioWrite8(unsigned char value) {
 					switch (CtrlReg & 0x2002) {
 						case 0x0002:
 							memcpy(&buf[4], Mcd1Data + (adrL | (adrH << 8)) * 128, 128);
-							mcd1Written = 1;
 							break;
 						case 0x2002:
 							memcpy(&buf[4], Mcd2Data + (adrL | (adrH << 8)) * 128, 128);
-							mcd2Written = 1;
 							break;
 					}
 					{
@@ -359,14 +358,14 @@ void sioInterrupt() {
  * "<CdromId>.mcd", so nobody's existing card is left behind by this setting. */
 static int mcd_track_n = -1;   /* below: a chained autoboot's card files */
 
+/* A chain's cards live in <saves>/chain/, never in the player's own files: it deletes
+ * them when it ends (mcd_track_delete), and once took the player's real saves with it */
+static const char *McdSubDir(void) { return mcd_track_n >= 0 ? "/chain" : ""; }
+
 static void McdFileName(char *out, int size, int mcd, const char *dir, const char *serial)
 {
 	int perGame = memCardFile[mcd - 1] == MEMCARDFILE_PER_GAME;
-	const char *chain = "";
-	/* A chain's cards live in <saves>/chain/, never in the player's own files: it deletes
-	 * them when it ends (mcd_track_delete), and once took the player's real saves with it */
-	if (mcd_track_n >= 0)
-		chain = "/chain";
+	const char *chain = McdSubDir();
 	if (mcd == 1)
 		snprintf(out, size, perGame ? "%s%s/%s.mcd" : "%s%s/shared1.mcd", dir, chain, serial);
 	else
@@ -456,147 +455,188 @@ static int McdReadFile(const save_device *dev, fileBrowser_file file, char *data
 	return n == MCD_SIZE ? MCD_FILE_READ : n == FILE_BROWSER_ERROR_NO_FILE ? MCD_FILE_NONE : MCD_FILE_UNREADABLE;
 }
 
-/* ---- a game's discs used to have a card file each: their saves into the game's card (mcd_join.h), once ---- */
+/* ---- one card for all discs of a game (card_set.h), on SD and USB ----
+ *
+ * The discs used to have a card file each. The first load puts their saves into the game's card (mcd_join.h) and keeps
+ * a file it took saves from, or changed, as <its name>-old1.mcd. No file is ever deleted, and none is written over: new
+ * contents are whole and read back before any file gets another name, so a cut at any point leaves every save in a
+ * file that the next load reads. */
 
 int mcd_joined;
 
-static long long McdFileTime(const save_device *dev, fileBrowser_file file)
+/* <serial>.set beside the cards says whose card a disc uses. Without it, the disc would get a new, blank card on the
+ * day disc 1's image is gone, renamed or cannot be read. Written for every disc of a set, before anything is joined. */
+static void McdLinkName(char *out, int size, const char *dir, const char *serial)
 {
-	struct stat st;
-	if (dev->fileTime)
-		return dev->fileTime(&file);
-	return stat(file.name, &st) ? 0 : (long long)st.st_mtime;
+	snprintf(out, size, "%s%s/%s.set", dir, McdSubDir(), serial);
 }
 
-/* A copy of the card in the file, as <name>-old1.mcd, or the next number that is free. A copy that is there already
- * (a load that was cut off after it) will do. 0: there is no copy. */
-static int McdKeepOld(const save_device *dev, const fileBrowser_file *file, char *card, char *scratch)
+/* The serial in the file; 0: there is no such file, or it holds none */
+static int McdLinkRead(const char *name, char serial[CARD_SET_SERIAL])
 {
-	fileBrowser_file old = *file;
-	const int stem = (int)strlen(file->name) - 4;   /* less ".mcd" */
-	int i, r;
-	for (i = 1; i < 100; i++) {
-		if (snprintf(old.name, sizeof old.name, "%.*s-old%d.mcd", stem, file->name, i) >= (int)sizeof old.name)
+	char *text = ws_file_read(name, 10, 200, NULL, WS_FILE_NUL | WS_FILE_RECOVER);
+	int ok = text && sscanf(text, "%9[A-Z0-9]", serial) == 1 && strlen(serial) == 9 && text[9] == '\n';
+	free(text);
+	return ok;
+}
+
+/* Writes the links of the set's discs, or, when there is no set, makes it from the link of the disc in the drive.
+ * Returns the discs (bits, by set->serial) that have a link: another one's card must not be joined. */
+static unsigned int McdLinkDiscs(const char *dir, card_set *set)
+{
+	char name[256], serial[CARD_SET_SERIAL], text[120];
+	unsigned int linked = 0;
+	int i;
+
+	if (!set->n) {
+		McdLinkName(name, sizeof name, dir, CdromId);
+		if (!CdromId[0] || !McdLinkRead(name, serial) || !strcmp(serial, CdromId))
 			return 0;
-		r = McdReadFile(dev, old, scratch);
-		if (r == MCD_FILE_READ && !memcmp(scratch, card, MCD_SIZE))
-			return 1;
-		if (r != MCD_FILE_NONE)
-			continue;
-		mcd_track_note(old.name);
-		return dev->writeFile ? dev->writeFile(&old, card, MCD_SIZE) == MCD_SIZE
-		                      : !ws_file_write_atomic(old.name, card, MCD_SIZE);
+		perf_event("mcdlink", perf_vblank_now(), "id=%s card=%s\n", CdromId, serial);
+		mcd_track_note(name);
+		strcpy(set->serial[0], serial);
+		snprintf(set->serial[1], sizeof set->serial[1], "%s", CdromId);
+		set->n = 2;
+		return 1 << 1;
 	}
+	for (i = 1; i < set->n; i++) {
+		McdLinkName(name, sizeof name, dir, set->serial[i]);
+		mcd_track_note(name);
+		if (!McdLinkRead(name, serial) || strcmp(serial, set->serial[0])) {
+			snprintf(text, sizeof text, "%s\nThis disc's saves are in the memory card of the game's disc 1, %s.mcd\n", set->serial[0], set->serial[0]);
+			ws_mkdirs(name);
+			if (ws_file_write_atomic(name, text, strlen(text)))
+				continue;
+		}
+		linked |= 1u << i;
+	}
+	return linked;
+}
+
+/* The name to keep a card file under: <name>-old1.mcd, or the next number that is free. 0: there is none. */
+static int McdOldName(char *out, int size, const char *name)
+{
+	const int stem = (int)strlen(name) - 4;   /* less ".mcd" */
+	struct stat st;
+	int i;
+	for (i = 1; i < 100 && snprintf(out, size, "%.*s-old%d.mcd", stem, name, i) < size; i++)
+		if (stat(out, &st) != 0 && errno == ENOENT) {
+			mcd_track_note(out);
+			return 1;
+		}
 	return 0;
 }
 
-/* The slot holds the game's card as read from its file (or a blank one, read = MCD_FILE_NONE). The card files of the
- * set's other discs go into it. In this order, so that a power cut at any point loses nothing and the next load
- * goes on: copies of the old files, the game's card, the old files' end.
- * Returns the discs (bits, by set->serial) that keep a card file of their own. */
-static int McdJoinDiscs(int mcd, const card_set *set, int *read)
+static int McdKeepOld(const char *name)
 {
-	const save_device *dev = mcdFile[mcd - 1].dev;
-	const fileBrowser_file *file = &mcdFile[mcd - 1].file;
-	fileBrowser_file disc = *dev->dir;
-	char *card = McdData(mcd), *buf = NULL, *other, *scratch;
-	long long when[MCD_JOIN_BLOCKS];
-	int i, joined = 0, apart = 0, changed = 0, kept = *read == MCD_FILE_NONE;
-
-	for (i = 1; i < set->n; i++) {
-		int r, how;
-		McdFileName(disc.name, sizeof disc.name, mcd, dev->dir->name, set->serial[i]);
-		if (!buf) {
-			if (!(buf = malloc(2 * MCD_SIZE)))
-				return 0;   /* no memory: the old files wait for the next load */
-			mcd_join_times(when, kept ? 0 : McdFileTime(dev, *file));
-		}
-		other = buf;
-		scratch = buf + MCD_SIZE;
-		r = McdReadFile(dev, disc, other);
-		if (r == MCD_FILE_NONE)
-			continue;
-		how = r == MCD_FILE_READ ? mcd_join(card, when, other, McdFileTime(dev, disc), 0) : MCD_JOIN_APART;
-		if (!(how & MCD_JOIN_APART) && (how & MCD_JOIN_CHANGES) && !kept)
-			kept = McdKeepOld(dev, file, card, scratch);
-		if ((how & MCD_JOIN_APART) || ((how & MCD_JOIN_CHANGES) && !kept) || !McdKeepOld(dev, &disc, other, scratch))
-			apart |= 1 << i;
-		else {
-			joined |= 1 << i;
-			if (how & MCD_JOIN_CHANGES) {
-				mcd_writer_edit_begin();
-				mcd_join(card, when, other, McdFileTime(dev, disc), 1);
-				mcd_writer_edit_end();
-				changed = 1;
-			}
-		}
-		perf_event("mcdjoin", perf_vblank_now(), "card=%d from=%s to=%s %s%s\n", mcd, disc.name, file->name,
-		           apart >> i & 1 ? "kept apart" : how & MCD_JOIN_CHANGES ? "joined" : "nothing new",
-		           how & MCD_JOIN_DIFFERED ? ", the later of two versions" : "");
-	}
-	free(buf);
-	if (changed && !SaveMcd(mcd)) {   /* the files are as they were */
-		mcd_writer_forget(mcd);
-		*read = McdReadFile(dev, *file, card);
-		return apart | joined;
-	}
-	if (changed)
-		*read = MCD_FILE_READ;
-	for (i = 1; i < set->n; i++)
-		if (joined >> i & 1) {
-			McdFileName(disc.name, sizeof disc.name, mcd, dev->dir->name, set->serial[i]);
-			if (dev->removeFile)
-				dev->removeFile(&disc);
-			else
-				remove(disc.name);
-		}
-	if (joined)
-		mcd_joined |= MCD_JOINED_FILES;
-	return apart;
+	char old[256];
+	return McdOldName(old, sizeof old, name) && !rename(name, old);
 }
 
-/* The game's card for the disc in the drive: into the slot, with what the discs' own files held. A disc whose card
- * cannot be joined goes on with that one. */
-static int McdLoadSet(int mcd, const card_set *set)
+/* The game's card file gets the joined card; it and the disc's file are kept under their old names. 1: done. 0: not, and
+ * both files are as they were. -1: not finished and not undone either; the joined card is whole beside the file's
+ * name, and the next load puts it there. */
+static int McdPutJoined(const char *name, const char *disc, const char *joined, char *scratch)
+{
+	char old[256], discOld[256], tmp[300];
+
+	if (!McdOldName(old, sizeof old, name) || !McdOldName(discOld, sizeof discOld, disc) ||
+	    !mcd_file_prepare(name, joined, tmp, sizeof tmp, scratch))
+		return 0;
+	if (!rename(name, old)) {
+		if (!rename(disc, discOld)) {
+			if (ws_atomic_recover(name) == 1)
+				return 1;
+			if (rename(discOld, disc))
+				return -1;
+		}
+		if (rename(old, name))
+			return -1;
+	}
+	remove(tmp);
+	return 0;
+}
+
+/* The game's card for the disc in the drive: into the slot, with the saves of the discs' own files. One disc after the
+ * other, each of them whole or not at all; a disc whose card cannot be joined keeps it, and goes on with it. */
+static int McdLoadSet(int mcd, const card_set *set, unsigned int linked)
 {
 	const save_device *dev = mcdFile[mcd - 1].dev;
 	fileBrowser_file *file = &mcdFile[mcd - 1].file;
-	int i, apart, result = McdReadFile(dev, *file, McdData(mcd));
+	char *card = McdData(mcd), *other = malloc(2 * MCD_SIZE), *joined = other + MCD_SIZE;
+	char disc[256];
+	int i, result, own = 0;
 
-	if (result == MCD_FILE_UNREADABLE)
-		return result;
-	if (result == MCD_FILE_NONE)
-		McdBlank(McdData(mcd));
-	card_watch_pause();   /* the device removal thread rests, as for any other card file work */
-	apart = McdJoinDiscs(mcd, set, &result);
-	card_watch_resume();
-	for (i = 1; i < set->n; i++)
-		if ((apart >> i & 1) && !strcmp(set->serial[i], CdromId)) {
-			mcd_joined |= MCD_JOINED_APART;
-			McdFileName(file->name, sizeof file->name, mcd, dev->dir->name, CdromId);
-			mcd_track_note(file->name);
-			return McdReadFile(dev, *file, McdData(mcd));
+	if (!other)
+		return MCD_FILE_UNREADABLE;   /* no memory to look at the discs' cards: no card, rather than one without their saves */
+	result = mcd_file_read(file->name, card);
+	for (i = 1; i < set->n; i++) {
+		int how = MCD_JOIN_APART, done = 0, r;
+		McdFileName(disc, sizeof disc, mcd, dev->dir->name, set->serial[i]);
+		r = mcd_file_read(disc, other);
+		if (r == MCD_FILE_NONE)
+			continue;
+		if (r == MCD_FILE_READ && result != MCD_FILE_UNREADABLE && (linked >> i & 1)) {
+			if (result == MCD_FILE_NONE)
+				McdBlank(card);
+			memcpy(joined, card, MCD_SIZE);
+			how = mcd_join(joined, other);
+			if (how != MCD_JOIN_APART)
+				done = result == MCD_FILE_NONE ? !rename(disc, file->name)   /* the game has no card yet: this is it */
+				     : how == MCD_JOIN_SAME ? McdKeepOld(disc) : McdPutJoined(file->name, disc, joined, other);
 		}
+		perf_event("mcdjoin", perf_vblank_now(), "card=%d from=%s to=%s %s\n", mcd, disc, file->name, done < 0 ? "not finished" :
+		           !done ? "kept apart" : how == MCD_JOIN_SAME ? "nothing new" : "joined");
+		if (done > 0) {
+			memcpy(card, joined, MCD_SIZE);
+			result = MCD_FILE_READ;
+			mcd_joined |= MCD_JOINED_FILES;
+		} else if (done < 0)
+			result = MCD_FILE_UNREADABLE;
+		else if (!strcmp(set->serial[i], CdromId))
+			own = i;
+		else
+			mcd_joined |= MCD_JOINED_OTHER_APART;
+	}
+	free(other);
+	if (own) {
+		mcd_joined |= MCD_JOINED_APART;
+		McdFileName(file->name, sizeof file->name, mcd, dev->dir->name, CdromId);
+		mcd_track_note(file->name);
+		result = mcd_file_read(file->name, card);
+	}
 	return result;
 }
 
 int LoadMcd(int mcd, const save_device *dev, const card_set *set) {
-	const int ofSet = set->n > 0 && memCardFile[mcd - 1] == MEMCARDFILE_PER_GAME;
 	fileBrowser_file *file = &mcdFile[mcd - 1].file;
+	card_set game = { 0 };
+	unsigned int linked = 0;
 	int result;
 
 	if (mcd_writer_unsaved())
 		McdFlushFromMenu();   /* the last try for the save this slot still holds, into its own game's file */
 	mcd_writer_forget(mcd);
 	*(mcd == 1 ? &mcd1Written : &mcd2Written) = 0;
+	mcd_unreadable &= ~mcd;   /* that was the last file */
 	mcdFile[mcd - 1].dev = dev;
+	card_watch_pause();   /* the device removal thread rests, as for any other card file work */
+	if (memCardFile[mcd - 1] == MEMCARDFILE_PER_GAME) {
+		/* A GameCube card is written in place and has little room: nothing is joined there */
+		if (!dev->readFile) {
+			game = *set;
+			linked = McdLinkDiscs(dev->dir->name, &game);
+		}
+		if (!game.n && set->several && set->n != 1)   /* n 1: one serial on every disc, so one card anyway */
+			mcd_joined |= MCD_JOINED_APART;
+	}
 	*file = *dev->dir;
-	McdFileName(file->name, sizeof file->name, mcd, dev->dir->name, ofSet ? set->serial[0] : CdromId);
+	McdFileName(file->name, sizeof file->name, mcd, dev->dir->name, game.n ? game.serial[0] : CdromId);
 	mcd_track_note(file->name);
 	McdMarkNew(mcd);
-	mcd_unreadable &= ~mcd;   /* that was the last file; it would stop the write of a joined card */
 
-	result = ofSet && set->n > 1 ? McdLoadSet(mcd, set) : McdReadFile(dev, *file, McdData(mcd));
+	result = game.n > 1 ? McdLoadSet(mcd, &game, linked) : McdReadFile(dev, *file, McdData(mcd));
+	card_watch_resume();
 	perf_event("mcdload", perf_vblank_now(), "card=%d result=%s file=%s\n", mcd,
 	           result == MCD_FILE_READ ? "read" : result == MCD_FILE_NONE ? "new" : "unreadable", file->name);
 	if (result != MCD_FILE_READ)

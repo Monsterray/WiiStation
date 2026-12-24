@@ -6,10 +6,6 @@
 #define BLOCK 8192
 #define FRAME 128
 
-/* The Wii came out on 2006-11-19. A clock that is not set gives an earlier time. */
-#define CLOCK_SET 1163894400LL
-#define CLOCK_STEP 2   /* FAT keeps times in steps of 2 seconds */
-
 typedef struct {
 	int n;                                /* the save's blocks, 0: no save begins here */
 	unsigned char block[MCD_JOIN_BLOCKS];
@@ -91,19 +87,8 @@ static void set_checksum(char *e)
 	e[FRAME - 1] = (char)x;
 }
 
-static void free_save(char *card, const save *s)
-{
-	int i;
-	for (i = 0; i < s->n; i++) {
-		char *e = card + s->block[i] * FRAME;
-		memset(e, 0, FRAME);
-		e[0] = (char)0xA0;
-		set_checksum(e);
-	}
-}
-
-/* Returns the first block. The caller has made sure that there is room. */
-static int copy_save(char *card, const char *from, const save *s)
+/* The caller has made sure that there is room. */
+static void copy_save(char *card, const char *from, const save *s)
 {
 	int to[MCD_JOIN_BLOCKS], n = 0, b, i;
 	for (b = 1; b < MCD_JOIN_BLOCKS && n < s->n; b++)
@@ -118,52 +103,30 @@ static int copy_save(char *card, const char *from, const save *s)
 		e[9] = (char)(next >> 8);
 		set_checksum(e);
 	}
-	return to[0];
 }
 
-void mcd_join_times(long long when[MCD_JOIN_BLOCKS], long long file_time)
-{
-	int b;
-	for (b = 0; b < MCD_JOIN_BLOCKS; b++)
-		when[b] = file_time;
-}
-
-int mcd_join(char *card, long long when[MCD_JOIN_BLOCKS], const char *other, long long other_time, int apply)
+int mcd_join(char *card, const char *other)
 {
 	directory mine, theirs;
-	int take[MCD_JOIN_BLOCKS] = { 0 }, replace[MCD_JOIN_BLOCKS] = { 0 };
-	int b, need = 0, result = 0;
+	int take[MCD_JOIN_BLOCKS] = { 0 };
+	int b, need = 0;
 
 	if (!read_directory(card, &mine) || !read_directory(other, &theirs))
 		return MCD_JOIN_APART;
 	for (b = 1; b < MCD_JOIN_BLOCKS; b++) {
 		const save *s = &theirs.of[b];
 		int old = s->n ? find(card, &mine, name_of(other, b)) : 0;
-		if (!s->n || (old && same_contents(card, &mine.of[old], other, s)))
-			continue;
-		if (old) {
-			long long later = other_time - when[old];
-			if (other_time < CLOCK_SET || when[old] < CLOCK_SET || (later <= CLOCK_STEP && later >= -CLOCK_STEP))
-				return MCD_JOIN_APART;
-			result |= MCD_JOIN_DIFFERED;
-			if (later < 0)
-				continue;
-			replace[b] = old;
-			need -= mine.of[old].n;
+		if (old && !same_contents(card, &mine.of[old], other, s))
+			return MCD_JOIN_APART;
+		if (s->n && !old) {
+			take[b] = 1;
+			need += s->n;
 		}
-		take[b] = 1;
-		need += s->n;
-		result |= MCD_JOIN_CHANGES;
 	}
 	if (need > mine.free)
 		return MCD_JOIN_APART;
-	if (!apply)
-		return result;
-	for (b = 1; b < MCD_JOIN_BLOCKS; b++)
-		if (replace[b])
-			free_save(card, &mine.of[replace[b]]);
 	for (b = 1; b < MCD_JOIN_BLOCKS; b++)
 		if (take[b])
-			when[copy_save(card, other, &theirs.of[b])] = other_time;
-	return result;
+			copy_save(card, other, &theirs.of[b]);
+	return need ? MCD_JOIN_CHANGES : MCD_JOIN_SAME;
 }

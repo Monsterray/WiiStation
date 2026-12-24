@@ -53,7 +53,7 @@ typedef struct {
 // When you invoke a fileBrowser for ISOs, it should be invoked with this
 extern fileBrowser_file* isoFile_topLevel;
 
-/* A device memory card files are kept on. The four file functions are NULL for SD and USB: the card writer
+/* A device memory card files are kept on. The two file functions are NULL for SD and USB: the card writer
  * (src/core/mcd_writer.h) reads and writes those by their path. (A half-finished write is <name>.tmp while it
  * happens: ws_atomic_open, src/wii/ws_file.h.) */
 typedef struct {
@@ -63,12 +63,10 @@ typedef struct {
 	int (*deinit)(fileBrowser_file*);
 	int (*readFile)(fileBrowser_file*, void*, unsigned int);
 	int (*writeFile)(fileBrowser_file*, void*, unsigned int);
-	int (*removeFile)(fileBrowser_file*);         /* 0: gone */
-	long long (*fileTime)(fileBrowser_file*);     /* the last write, seconds since 1970; 0: not known */
 } save_device;
 
-/* mcd_load_all puts both cards of the game into their slots (a per-game card is one for all its discs: card_set.h), from the device and the files the settings name now
- * (nativeSaveDevice, memCardFile). It returns the message for what happened: a card that could not be read (sio.h
+/* mcd_load_all puts both cards of the game into their slots, from the device and the files the settings name now
+ * (nativeSaveDevice, memCardFile; a card per game is one for all its discs: card_set.h). It returns the message for what happened: a card that could not be read (sio.h
  * mcd_unreadable) before MCD_MSG_LOADED (one was read) before MCD_MSG_NOT_FOUND (both new).
  * mcd_save_all writes both back to the files they were loaded from, whatever the settings say meanwhile. It returns 1
  * when every card written since the last save was saved, and then clears mcd1/2Written. */
@@ -81,7 +79,12 @@ enum { MCD_MSG_LOADED, MCD_MSG_NOT_FOUND, MCD_MSG_SAVED, MCD_MSG_AUTOSAVED, MCD_
        MCD_MSG_1_UNREADABLE = MCD_MSG_DEVICE_COUNT, MCD_MSG_2_UNREADABLE, MCD_MSG_BOTH_UNREADABLE, MCD_MSG_COUNT };
 const char *mcd_message(int msg);
 
-/* What the last mcd_load_all did with the discs' old card files (sio.h mcd_joined), or NULL: a line for the player. */
+/* What the last mcd_load_all did with the cards of a game's discs (sio.h mcd_joined): old card files became part of the
+ * game's one card; the disc in the drive uses a card of its own (it cannot be joined, there is no disc 1, or it is on a
+ * GameCube card); another disc of the set has one that cannot be joined. */
+enum { MCD_JOINED_FILES = 1, MCD_JOINED_APART = 2, MCD_JOINED_OTHER_APART = 4 };
+
+/* The same, one line for the player, or NULL. */
 const char *mcd_join_message(void);
 
 // Set this to directory for the bios file(s)

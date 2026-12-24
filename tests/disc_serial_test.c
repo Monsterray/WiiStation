@@ -395,7 +395,7 @@ static int set_list(void *ud, const char *dir, nd_visit_fn visit, void *ctx)
 }
 
 /* The set of the files (name, serial; ...) with the disc of serial id in the drive: "card's serial, the others". */
-static void want_set(const char *root, const char *const *files, const char *id, const char *want_serials, const char *what)
+static void want_set(const char *root, const char *const *files, const char *id, const char *want_serials, int several, const char *what)
 {
 	static unsigned char sec[32][2048];
 	char path[600], cnf[64], cur[600] = "", got[200] = "", msg[300];
@@ -432,6 +432,7 @@ static void want_set(const char *root, const char *const *files, const char *id,
 		snprintf(got + strlen(got), sizeof got - strlen(got), "%s%s", i ? " " : "", set.serial[i]);
 	snprintf(msg, sizeof msg, "card set: %s: %s (%s)", what, want_serials, why ? why : "ok");
 	check(!strcmp(got, want_serials) && !why == (set.n > 0), msg, got);
+	check(set.several == several, "card set: is the disc one of several", msg);
 	for (i = 0; files[i]; i += 2) {
 		snprintf(path, sizeof path, "%s/%s", root, files[i]);
 		remove(path);
@@ -453,6 +454,8 @@ static void card_sets(const char *dir)
 	static const char *const tag_last[] = { "FF (Disc 1) (USA).iso", "SCUS94163", "FF (Disc 2) (Europe).iso", "SCES10867", NULL };
 	static const char *const lang_last[] = { "FF (Disc 1) (France).iso", "SCES00868", "FF (Disc 2) (Germany).iso", "SCES10869", NULL };
 	static const char *const demos[] = { "Magazine Demo Disc 1.iso", "SCUS94001", "Magazine Demo Disc 2.iso", "SCUS94002", NULL };
+	static const char *const bare[] = { "(Disc 1).iso", "SLUS00892", "[SLUS-00908] (Disc 2).iso", "SLUS00908", NULL };
+	static const char *const japan[] = { "Gex (Disc 1).iso", "SLUS00001", "Gex (Disc 2).iso", "SLPS00077", NULL };
 	static const char *const one_id[] = { "Gex (USA) (Disc 1).iso", "SLUS00001", "Gex (USA) (Disc 2).iso", "SLUS00001", NULL };
 	char root[500], p[600];
 	unsigned char head[0x204];
@@ -467,25 +470,28 @@ static void card_sets(const char *dir)
 
 	snprintf(root, sizeof root, "%s/Gex", dir);
 	make_dir(root);
-	want_set(root, flat, "SLUS00001", "SLUS00001 SLUS00077 SLUS00078", "disc 1 of a flat folder");
-	want_set(root, flat, "SLUS00077", "SLUS00001 SLUS00077 SLUS00078", "disc 2");
-	want_set(root, flat, "SLUS00078", "SLUS00001 SLUS00077 SLUS00078", "the last disc");
-	want_set(root, flat, "SLUS00500", "SLUS00500", "the sequel beside it is another game");
-	want_set(root, folders, "SLUS00077", "SLUS00001 SLUS00077", "a folder per disc");
-	want_set(root, no_first, "SLUS00078", "", "no disc 1");
-	want_set(root, damaged, "SLUS00077", "", "disc 1 cannot be read");
-	want_set(root, demos, "SCUS94002", "", "a number that is not in brackets");
-	want_set(root, one_id, "SLUS00001", "SLUS00001", "one serial on both discs");
+	want_set(root, flat, "SLUS00001", "SLUS00001 SLUS00077 SLUS00078", 1, "disc 1 of a flat folder");
+	want_set(root, flat, "SLUS00077", "SLUS00001 SLUS00077 SLUS00078", 1, "disc 2");
+	want_set(root, flat, "SLUS00078", "SLUS00001 SLUS00077 SLUS00078", 1, "the last disc");
+	want_set(root, flat, "SLUS00500", "SLUS00500", 0, "the sequel beside it is another game");
+	want_set(root, folders, "SLUS00077", "SLUS00001 SLUS00077", 1, "a folder per disc");
+	want_set(root, no_first, "SLUS00078", "", 1, "no disc 1");
+	want_set(root, damaged, "SLUS00077", "", 1, "disc 1 cannot be read");
+	want_set(root, demos, "SCUS94002", "", 0, "a number that is not in brackets");
+	want_set(root, one_id, "SLUS00001", "SLUS00001", 1, "one serial on both discs");
+	want_set(root, bare, "SLUS00908", "", 0, "names of tags only: no telling which game");
+	want_set(root, japan, "SLPS00077", "", 1, "one name, the USA's disc 1 and Japan's disc 2");
+	want_set(root, japan, "SLUS00001", "SLUS00001", 1, "the same, from disc 1");
 	snprintf(root, sizeof root, "%s/GT", dir);
 	make_dir(root);
-	want_set(root, modes, "SCUS94488", "SCUS94455 SCUS94488", "each disc's own mode after the number");
+	want_set(root, modes, "SCUS94488", "SCUS94455 SCUS94488", 1, "each disc's own mode after the number");
 	snprintf(root, sizeof root, "%s/FF", dir);
 	make_dir(root);
-	want_set(root, releases, "SCES10868", "SCES00868 SCES10868", "France among Europe and the USA");
-	want_set(root, releases, "SCES10867", "SCES00867 SCES10867", "Europe among France and the USA");
-	want_set(root, mixed, "SCES10867", "", "Europe's disc 2 beside the USA's disc 1");
-	want_set(root, tag_last, "SCES10867", "", "the same, the region after the number");
-	want_set(root, lang_last, "SCES10869", "", "two languages, the tag after the number");
+	want_set(root, releases, "SCES10868", "SCES00868 SCES10868", 1, "France among Europe and the USA");
+	want_set(root, releases, "SCES10867", "SCES00867 SCES10867", 1, "Europe among France and the USA");
+	want_set(root, mixed, "SCES10867", "", 1, "Europe's disc 2 beside the USA's disc 1");
+	want_set(root, tag_last, "SCES10867", "", 1, "the same, the region after the number");
+	want_set(root, lang_last, "SCES10869", "", 1, "two languages, the tag after the number");
 	check(!card_set_possible("sd:/isos/Crash (USA).cue") && !card_set_possible("Magazine Demo Disc 5.cue") &&
 	      card_set_possible("sd:/isos/Gex (USA) [Disc2of3].cue"), "card set: one disc ends at its name", NULL);
 
@@ -532,6 +538,28 @@ static void card_sets(const char *dir)
 	pbp[0].current = 0; pbp[1].current = 1;
 	why = card_set_find(&set, pbp, 2, "SLUS00077");
 	check(!why && set.n == 2 && !strcmp(set.serial[0], "SLUS00001"), "card set: disc 2 inside a PBP", set.serial[0]);
+
+	{	/* a playlist's discs, each in a folder of any name (disc_change.cpp lists them in the playlist's order) */
+		static char entry[2][M3U_PATH];
+		struct m3u_report rep;
+		for (c = 0; c < 2; c++) {
+			snprintf(root, sizeof root, "%s/list%d", dir, c);
+			make_dir(root);
+			snprintf(p, sizeof p, "%s/Gex (USA) (Disc %d).iso", root, c + 1);
+			make_volume(sec, 32, c ? "BOOT = cdrom:\\SLUS_000.77;1\r\n" : "BOOT = cdrom:\\SLUS_000.01;1\r\n");
+			write_image(p, sec, 32, 2048, 0);
+		}
+		snprintf(p, sizeof p, "%s/Gex.m3u", dir);
+		write_text(p, "list1/Gex (USA) (Disc 2).iso\nlist0/Gex (USA) (Disc 1).iso\n");
+		check(m3u_load(p, entry, 2, &rep) == 2, "card set: the playlist", entry[0]);
+		for (c = 0; c < 2; c++) {
+			pbp[c].path = entry[c];
+			pbp[c].pbpDisc = -1;
+			pbp[c].current = !c;
+		}
+		why = card_set_find(&set, pbp, 2, "SLUS00077");
+		check(!why && set.n == 2 && !strcmp(set.serial[0], "SLUS00001"), "card set: disc 2 first in a playlist", why ? why : set.serial[0]);
+	}
 }
 
 int main(int argc, char **argv)

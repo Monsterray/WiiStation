@@ -124,7 +124,8 @@ t_mcd_io() {
 # A memory card goes only to the file it was loaded from (src/core/sio.c): settings, device or disc changed in the game,
 # no file yet, an unreadable file, a chain's cards; the discs' old cards joined into the game's one (mcd_join.c).
 t_card_file() {
-	"$cc" -std=gnu11 -w -O1 -D_CRT_SECURE_NO_WARNINGS -I"$root/tests/host/shim" -I"$root/deps/libchdr/deps/zlib-1.3.1" -o "$d/t" \
+	"$cc" -std=gnu11 -w -O1 -D_CRT_SECURE_NO_WARNINGS -Dfopen=disk_fopen -Drename=disk_rename -Dremove=disk_remove \
+		-I"$root/tests/host/shim" -I"$root/deps/libchdr/deps/zlib-1.3.1" -o "$d/t" \
 		"$root/tests/card_file_test.c" "$root/src/core/sio.c" "$root/src/core/mcd_writer.c" "$root/src/core/mcd_join.c" \
 		"$root/src/wii/fileBrowser/fileBrowser.c" "$root/src/wii/ws_file.c" || nobuild
 	mkdir "$d/w" && "$d/t" "$d/w"
