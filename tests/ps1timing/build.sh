@@ -16,6 +16,11 @@ CMAKE="${CMAKE:-$(ls "$PROGRAMFILES/CMake/bin/cmake.exe" 2>/dev/null || echo cma
 padtest="${PADTEST_EXE:-$PADTEST/build/padtest.exe}"
 [ -f "$padtest" ] || { echo "no padtest.exe: build the padtest repo and set PADTEST (its folder, ~/wii-tools.env) or PADTEST_EXE" >&2; exit 1; }
 cmp -s "$padtest" "$out/padtest.exe" || cp "$padtest" "$out/padtest.exe"
+# The license sectors a retail disc starts with come from a game you own (they are Sony's, so not in this repo)
+[ -f "$out/license.dat" ] || {
+	[ -f "$PS1_LICENSE_FROM" ] || { echo "set PS1_LICENSE_FROM to the track 1 .bin of a retail game of the console's region" >&2; exit 1; }
+	"$PYTHON" mklicense.py "$PS1_LICENSE_FROM" "$(cygpath -m "$out" 2>/dev/null || echo "$out")/license.dat"
+}
 [ -f "$out/build.ninja" ] || "$CMAKE" --preset default -B "$(cygpath -m "$out")" .
 "$CMAKE" --build "$(cygpath -m "$out")"
 ls -l "$out"/ps1time.*

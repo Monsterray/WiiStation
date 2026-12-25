@@ -7,15 +7,21 @@ no library is timed. PadTest DX (the padtest repo) is inside the program too, to
 
 ## On a console
 
-1. `bash tests/ps1timing/build.sh` makes `build/ps1timing/ps1time.bin` + `.cue` (740 MB, 70 minutes: the seek tests need the room; build the padtest repo first).
-2. Burn the **.cue** to a CD-R (74 or 80 minutes) at a low speed. It has a data and two audio tracks. Needs a console that
-   runs burned discs.
-3. Turn the TV down (the disc and sound tests play tones), start the disc and leave it alone for about 7 minutes. It begins
+1. `PS1_LICENSE_FROM=GAME.bin bash tests/ps1timing/build.sh` makes `build/ps1timing/ps1time.bin` + `.cue` (740 MB, 70
+   minutes: the seek tests need the room; build the padtest repo first). GAME.bin is track 1 of a retail game you own, of
+   the console's region: the disc gets its license sectors (0-11), as a game has. The first disc had none (2026-12-22)
+   and an SCPH-9001 with a modchip did not start it.
+2. Before burning, start the image through a whole BIOS: DuckStation with Fast Boot off and the CD-ROM region check on.
+   A fast boot skips what a console does first, and it started the disc without license sectors too.
+3. Burn the **.cue** (never the .bin alone) to a CD-R (74 or 80 minutes), disc-at-once, at the lowest speed the drive
+   offers, and let the burner verify it. It has a data and two audio tracks. Needs a console that runs burned discs:
+   try a burned game from the same pack of CD-Rs first.
+4. Turn the TV down (the disc and sound tests play tones), start the disc and leave it alone for about 7 minutes. It begins
    by itself after 10 seconds; SELECT in that time opens PadTest DX instead (reset the console to leave it). For the
    port tests, leave a controller and a memory card in port 1: the card is only read (sectors 0-15).
-4. It then shows its results as QR codes, 2 seconds each, over and over. Film two rounds with a phone, the code
+5. It then shows its results as QR codes, 2 seconds each, over and over. Film two rounds with a phone, the code
    filling most of the picture. Nothing is written to a memory card.
-5. Start (controller 1) runs the everything-at-once test for 10 more minutes; film the new codes after it.
+6. Start (controller 1) runs the everything-at-once test for 10 more minutes; film the new codes after it.
 
 Read the film: `python scripts/ps1timing.py film.mp4 --save tests/ps1timing/ref/scph9001.txt`. Run the disc three
 times: a drive never takes the same time twice.
