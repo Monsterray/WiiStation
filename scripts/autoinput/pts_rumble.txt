@@ -1,0 +1,4 @@
+# PadTest DX, controller settings cells (scripts/padtest_settings.py, scripts/padtest_dx.sh --settings; debug builds).
+# GameCube pad 1 presses Z+A, then Z+B (R3 and L3: the ROM runs a motor for each).
+gcpress 120 110
+gcpress 160 210

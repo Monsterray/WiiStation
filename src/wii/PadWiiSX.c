@@ -209,6 +209,11 @@ int autoinput_mcdfail_now(void)
  * (scripts/padtest.py checks what comes out). 0 means no sweep. */
 unsigned autoinput_padsweep_vbl = 0;
 int autoinput_padsweep_fast = 0;   /* "padsweep <vblank> fast": controller-GC.c's short sweep */
+#ifdef PERF_PROF
+/* "gcpads <1..4>": pads 1..N count as plugged in while a script drives pad 1, and pad 2..4 runs the
+ * fast padsweep in an order of its own, so a test sees which pad plays a seat (debug builds) */
+unsigned autoinput_gcpads = 1;
+#endif
 /* "menupage <n>": open one Settings tab or Options page a few frames after the menu comes
  * up, so an unattended run can photograph it. Nothing else can -- the menu reads the pads
  * directly rather than through the controller drivers, so padsweep cannot drive it.
@@ -349,6 +354,7 @@ void autoinput_load(void)
 			}
 			if (sscanf(line, "dump %u", &v) == 1) { sched_add(autoinput_dump_vbl, &autoinput_dump_n, AUTOIN_DUMPS, v, "dump"); continue; }
 #ifdef PERF_PROF
+			if (sscanf(line, "gcpads %u", &v) == 1) { if (v >= 1 && v <= 4) autoinput_gcpads = v; continue; }
 			if (sscanf(line, "gpstall %u", &v) == 1) { autoinput_gpstall_vbl = v; autoinput_gpstall_full = strstr(line, "full") != NULL; continue; }
 #endif
 			if (sscanf(line, "crashtest %u", &v) == 1) { autoinput_crash_vbl = v; continue; }
@@ -612,6 +618,9 @@ void autoinput_reset(const char *path)
 	autoin_mcdfail_from = autoin_mcdfail_to = 0;
 	autoinput_padsweep_vbl = 0;
 	autoinput_padsweep_fast = 0;
+#ifdef PERF_PROF
+	autoinput_gcpads = 1;
+#endif
 	autoinput_menupage = 0;
 	autoinput_menubrowse[0] = 0;
 	autoinput_labwalk = 0;

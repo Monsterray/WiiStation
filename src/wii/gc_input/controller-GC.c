@@ -151,7 +151,13 @@ extern unsigned autoinput_padsweep_vbl;   /* PadWiiSX.c */
 extern int autoinput_padsweep_fast;
 extern unsigned autoinput_gcpress(void);   /* PadWiiSX.c: "gcpress" lines, raw buttons for pad 1 */
 extern int autoinput_gcpad(void);          /* PadWiiSX.c: a script drives pad 1, which counts as present */
-#define GC_SCAN() (PAD_ScanPads() | (autoinput_gcpad() ? 1 : 0))
+#ifdef PERF_PROF
+extern unsigned autoinput_gcpads;          /* PadWiiSX.c: "gcpads", how many pads the script plays */
+#define GC_SCRIPTED ((1u << autoinput_gcpads) - 1)
+#else
+#define GC_SCRIPTED 1u
+#endif
+#define GC_SCAN() (PAD_ScanPads() | (autoinput_gcpad() ? GC_SCRIPTED : 0))
 
 /* A port that drops out of one scan is not unplugged: a read that fails for a frame used to
  * make the pad "unavailable", so the game saw every button released for that frame (the user's
@@ -193,7 +199,18 @@ static void gc_scan(void)
 /* psxcounters.h would drag in unistd.h, whose pause() collides with this file's own. */
 extern u32 frame_counter;
 
-static int gc_sweep(gc_raw_t *r)
+/* The button the fast sweep presses at step i on pad Control. Debug builds: pad k > 0 swaps the pair at
+ * k - 1 and k, as the script's own sweep does per port (PadWiiSX.c), so no two pads share an order. */
+static unsigned int sweep_button(int Control, int i)
+{
+#ifdef PERF_PROF
+	if (Control > 0 && i == Control - 1) i++;
+	else if (Control > 0 && i == Control) i--;
+#endif
+	return SWEEP_BUTTONS[i];
+}
+
+static int gc_sweep(int Control, gc_raw_t *r)
 {
 	int t;
 	s8 *axis[4];
@@ -206,7 +223,7 @@ static int gc_sweep(gc_raw_t *r)
 		t = (int)((frame_counter - autoinput_padsweep_vbl) % FAST_LEN);
 		if (t < SWEEP_NBUTTONS * 2 * FAST_HOLD) {
 			if ((t / FAST_HOLD) & 1)
-				r->buttons = SWEEP_BUTTONS[t / FAST_HOLD / 2];
+				r->buttons = sweep_button(Control, t / FAST_HOLD / 2);
 		} else {
 			t -= SWEEP_NBUTTONS * 2 * FAST_HOLD;
 			if (t < FAST_RAMP)
@@ -231,7 +248,7 @@ static int gc_sweep(gc_raw_t *r)
 
 static void gc_read(int Control, gc_raw_t *r)
 {
-	if (gc_sweep(r)) return;
+	if (gc_sweep(Control, r)) return;
 	r->buttons = PAD_ButtonsHeld(Control) | (Control == 0 ? autoinput_gcpress() : 0);
 	r->sx = PAD_StickX(Control);
 	r->sy = PAD_StickY(Control);
@@ -313,7 +330,16 @@ static void pause(int Control){
 static void resume(int Control){ }
 
 static void rumble(int Control, int rumble){
-	PAD_ControlMotor(Control, (rumble && rumbleEnabled) ? PAD_MOTOR_RUMBLE : PAD_MOTOR_STOP);
+	const int motor = (rumble && rumbleEnabled) ? PAD_MOTOR_RUMBLE : PAD_MOTOR_STOP;
+	PAD_ControlMotor(Control, motor);
+#ifdef PERF_PROF
+	{	/* tty.log: what the game asked for and what the pad was told (scripts/padtest_settings.py) */
+		extern int perf_chain_index(void);   /* GamecubeMain.cpp */
+		char l[64];
+		snprintf(l, sizeof l, "gcmotor game=%d pad=%d asked=%d motor=%d\n", perf_chain_index(), Control, rumble, motor == PAD_MOTOR_RUMBLE);
+		perf_tty(l);
+	}
+#endif
 }
 
 static void assign(int p, int v){

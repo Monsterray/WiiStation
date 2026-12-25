@@ -197,6 +197,46 @@ show VRAM.BIN` prints one status block. The ROM goes on the test profile's card
 (`.dolphin`) only. Use `vram_NN.bin` for the block, not for pictures: the hardware GPU draws
 on the GX side, so the dump holds uploads, not the rendered screen.
 
+The settings beside the ports have a run of their own, 58 cells in one boot (debug build only):
+
+```
+bash scripts/padtest_dx.sh --settings                          # about eight minutes
+bash scripts/padtest_dx.sh --settings --cells gun_mouse,slot_2 # some cells
+python scripts/padtest_settings.py cells                       # the list, with each cell's settings
+```
+
+| Cells | What they check |
+|---|---|
+| `rumble_*` | `RumbleEnabled` On and Off, and both players of a Co-Op port, for each of the two motors |
+| `gun_*` | `LightGun` 0..3 on a Wii Remote (GunCon with its X/Y, on and off the screen; Justifier; mouse with its movement) and `PadLightgun1..10` |
+| `auto_*` | `PadAutoAssign`: ports, one multitap, both, with four GameCube pads and four Wii Remotes |
+| `assign_*` | `PadAssign1..10`, each with every value 0..3 |
+| `analogauto*` | `AnalogAuto` with every Controller Type: the mode at power-on |
+| `mirror_*` | `PadMirror` on port 2 and in multitap slots, and that a port with its own pad keeps it |
+| `coop_*` | `CoopPlayers` 1..8 on each port, every button layout, two players in one pad |
+| `slot_*` | `LoadButtonSlot` 0..5, from a button file that the script writes |
+
+How it tells one pad from another, and one motor state from another:
+- `gcpads <1..4>` in an input script (debug builds) makes GameCube pads 1..N count as plugged in. Each runs
+  `padsweep 1 fast` in an order of its own, so the order the ROM sees names the pad that plays a seat.
+- `gcmotor game=1 pad=0 asked=1 motor=1` in `tty.log` (debug builds): what the game asked of GameCube pad 1's
+  motor (`asked`), and what the pad was told (`motor`, 0 with `RumbleEnabled=0`).
+- Four emulated Wii Remotes with no host device are connected; the light gun's pointer is `irfake`.
+
+Limits of the run:
+- A chain line holds 254 characters and 17 settings, and numbers only: no string settings. The Co-Op custom
+  buttons are strings, so `padtest_dx.sh` sets them for the whole run.
+- The order of the cells matters. `tty.log` holds 64 KiB and PadTest DX fills it within seconds, so the
+  rumble cells are first. The Wii Remote cells are next: nobody touches the remotes, and WiiStation lets a
+  still remote go after 300 s (`WPAD_SetIdleTimeout`). After that a gun seat reads 41h.
+- An automatic assignment stays in `PadTypeN` and `PadAssignN` for the games after it, so a cell names the ones it needs.
+- The rumble cells run PadTest 1.1 (from the game library). PadTest DX 2.4.0 sends a multitap's long read to a plain port too, and
+  its bytes stop the motors again on the same frame.
+- With a DualShock, `AnalogAuto` Config (1) looks the same as Off, because the ROM chooses analog itself;
+  `scripts/chains/analog_regress.txt` has games for it.
+- `gun_mouse` fails on purpose until the mouse reply is fixed: a real mouse always sends 0 in the L2 and R2
+  bits, and WiiStation sends the pad's (`src/wii/PadSSSPSX.c`, issue #113).
+
 What it found on 2026-09-23, against psx-spx, DuckStation, MiSTer's PSX core and PsxNewLib,
 and what was changed so that both pad types act as the real pads do:
 - Analog had DualShock 2 replies: 45h type 03h (a PS1 DualShock says 01h) and 4Fh switching
@@ -268,7 +308,8 @@ right.
   Each needs its controller in a person's hands, one run per analog source and per seat.
 - **Anything about real controller hardware**: worn sticks, dead zones in practice,
   Bluetooth latency, how much travel a Classic Controller really has.
-- **Rumble**, which has no observable output in a trace.
+- **Rumble on anything but a GameCube pad.** What a GameCube pad's motor is told is in `tty.log`
+  (`gcmotor`, section 3). The other drivers log nothing, and whether a motor really turns needs a hand on it.
 - **The menus.** Nothing here drives the menu, which reads the pads directly rather than
   through these drivers: every menu read of a controller goes through `Input::srcHeld`,
   `Input::srcStick` and `Input::forEachSource` (`src/ui/libgui/InputManager.cpp`), one entry per

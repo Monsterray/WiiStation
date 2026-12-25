@@ -1,0 +1,12 @@
+# PadTest DX, controller settings cells (scripts/padtest_settings.py, scripts/padtest_dx.sh --settings; debug builds).
+# As pts_gun.txt, the pointer moving 10 right and 6 down on each of the last vblanks (cells stop at 304).
+padsweep 1 fast
+sweep 1 p2
+irfake 1 100 100
+irfake 297 110 106
+irfake 298 120 112
+irfake 299 130 118
+irfake 300 140 124
+irfake 301 150 130
+irfake 302 160 136
+irfake 303 170 142

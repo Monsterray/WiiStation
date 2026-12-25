@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# padtest_dx.sh [--cells a,b,..] [--frames] [--rom DIR] [-v] [wsx.sh run options]
+# padtest_dx.sh [--settings] [--cells a,b,..] [--frames] [--rom DIR] [-v] [wsx.sh run options]
 #
 # The controller matrix: PadTest DX (github.com/Monsterray/padtest, built in
 # the PADTEST checkout) once per controller setup -- ports None / GameCube pad / Multitap,
@@ -7,6 +7,8 @@
 # switch while the ROM runs -- all in ONE Dolphin boot (a CHAIN autoboot), then one PASS/FAIL
 # line per cell from what the ROM received (scripts/padtest_dx.py; `padtest_dx.py cells`
 # lists them). About two minutes.
+#   --settings the controller settings instead (scripts/padtest_settings.py: PadAssign, Auto, AnalogAuto,
+#              PadMirror, Co-Op, rumble, light guns, button slots), 58 cells, about eight minutes; debug build
 #   --cells    only these cells (comma list of names)
 #   --frames   also dump Dolphin frames, to .runs/padtest_dx/frames
 #   --rom DIR  folder with padtest.bin + padtest.cue. Default $PADTEST/build (~/wii-tools.env).
@@ -16,9 +18,10 @@
 set -e
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 RUNS="${WSX_RUNS:-$REPO/.runs}"
-cells=""; rom=""; extra=(); verbose=""
+cells=""; rom=""; extra=(); verbose=""; name=padtest_dx; judge=padtest_dx.py
 while [ $# -gt 0 ]; do
 	case "$1" in
+		--settings) name=padtest_settings; judge=padtest_settings.py ;;
 		--cells) cells="$2"; shift ;;
 		--frames) extra+=(--env FRAMES_DUMP=True --env KEEP=100000) ;;
 		--rom) rom="$2"; shift ;;
@@ -29,7 +32,6 @@ while [ $# -gt 0 ]; do
 done
 . "$(dirname "${BASH_SOURCE[0]}")/tools_env.sh"; need PYTHON "level 2"   # ~/wii-tools.env
 [ -n "$rom" ] || { need PADTEST "extras"; rom="$PADTEST/build"; }
-name=padtest_dx
 [ -f "$rom/padtest.bin" ] || { echo "padtest_dx.sh: no such ROM $rom/padtest.bin (--rom DIR)" >&2; exit 2; }
 [ -f "$rom/padtest.cue" ] || { echo "padtest_dx.sh: no such ROM $rom/padtest.cue (--rom DIR)" >&2; exit 2; }
 # This build of the ROM is the PadTestDX game for the run: WSX_EXTRA_ISOS wins over the library's copy.
@@ -37,7 +39,15 @@ mkdir -p "$RUNS" "$RUNS/$name.rom/Tests/PadTestDX"
 cp "$rom/padtest.bin" "$rom/padtest.cue" "$RUNS/$name.rom/Tests/PadTestDX/"
 export WSX_EXTRA_ISOS="$RUNS/$name.rom"
 chain="$RUNS/$name.chain.txt"
-"$PYTHON" "$REPO/scripts/padtest_dx.py" chain "$chain" "$cells"
+if [ $judge = padtest_settings.py ]; then
+	mkdir -p "$RUNS/$name.card/buttons"
+	"$PYTHON" "$REPO/scripts/$judge" buttons "$RUNS/$name.card/buttons/gamecube.cfg"
+	extra+=(--set PadAutoAssign=0 --card "$RUNS/$name.card/buttons" --set 'Coop1Buttons1="L1 Cross Up LStick"' --set 'Coop2Buttons1="R2 Square Start RStick"')
+	# Four emulated Wii Remotes with no host device: they answer, and nobody touches them
+	for i in 1 2 3 4; do DOLPHIN_ARGS="${DOLPHIN_ARGS:-} -C Wiimote.Wiimote$i.Source=1"; done
+	export DOLPHIN_ARGS
+fi
+"$PYTHON" "$REPO/scripts/$judge" chain "$chain" "$cells"
 # Wall time: Dolphin runs the ROM at about full speed; the chain's own loads add ~3 s a cell
 vbl=$(awk '/^[0-9]+ sd:/ {s += $1; n++} END {print s, n}' "$chain")
 secs=$(( ${vbl% *} / 50 + ${vbl#* } * 5 + 60 ))
@@ -45,4 +55,4 @@ rm -rf "$RUNS/$name"
 t0=$(date +%s)
 bash "$REPO/scripts/wsx.sh" chain "$name" "$chain" --secs "$secs" ${extra[@]+"${extra[@]}"} > "$RUNS/$name.out" 2>&1 || true
 echo "dolphin: $(( $(date +%s) - t0 )) s for ${vbl#* } cells, ${vbl% *} vblanks (log $RUNS/$name.out)"
-"$PYTHON" "$REPO/scripts/padtest_dx.py" judge "$RUNS/$name" "$cells" $verbose
+"$PYTHON" "$REPO/scripts/$judge" judge "$RUNS/$name" "$cells" $verbose

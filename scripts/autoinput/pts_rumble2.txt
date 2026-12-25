@@ -1,0 +1,5 @@
+# PadTest DX, controller settings cells (scripts/padtest_settings.py, scripts/padtest_dx.sh --settings; debug builds).
+# As pts_rumble.txt, with a second pad there (Co-Op).
+gcpads 2
+gcpress 120 110
+gcpress 160 210

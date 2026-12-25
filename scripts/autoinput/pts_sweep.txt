@@ -1,0 +1,4 @@
+# PadTest DX, controller settings cells (scripts/padtest_settings.py, scripts/padtest_dx.sh --settings; debug builds).
+# Four GameCube pads, each pressing its buttons in an order of its own.
+gcpads 4
+padsweep 1 fast

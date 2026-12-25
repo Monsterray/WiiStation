@@ -1,0 +1,5 @@
+# PadTest DX, controller settings cells (scripts/padtest_settings.py, scripts/padtest_dx.sh --settings; debug builds).
+# Port 1: GameCube pad 1. Port 2: a Wii Remote that points at the middle; the sweep presses its buttons.
+padsweep 1 fast
+irfake 1 320 240
+sweep 1 p2

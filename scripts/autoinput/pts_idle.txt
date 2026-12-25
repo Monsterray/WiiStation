@@ -1,0 +1,2 @@
+# PadTest DX, controller settings cells (scripts/padtest_settings.py, scripts/padtest_dx.sh --settings; debug builds).
+# Nobody presses anything (the seats are Wii Remotes).

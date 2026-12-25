@@ -1,0 +1,4 @@
+# PadTest DX, controller settings cells (scripts/padtest_settings.py, scripts/padtest_dx.sh --settings; debug builds).
+# As pts_gun.txt, with the remote pointing nowhere.
+padsweep 1 fast
+sweep 1 p2
