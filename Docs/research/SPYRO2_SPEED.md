@@ -5,6 +5,9 @@ and the emulator is idle about 60% of the time. Long play does not get slower. T
 late picture every 3.4 seconds, caused by how WiiStation reads the `.sub` file, and a few heavy scenes where the game
 itself drops from 30 to 20 fps.
 
+Update 2026-12-25: the late pictures are fixed (530db30f, issue #85). The runs of this page are in the benchmark
+database as `wt/spyro2-perf/s2_*`; their files went with the worktree.
+
 ## What was measured
 
 | Case | Wii | Length | Speed | Emulator busy | Pictures |
@@ -86,12 +89,12 @@ set by the emulated CD drive and the game, not by the Wii's speed.
 
 | | Work | Expected gain | Evidence |
 |---|---|---|---|
-| 1 | Read the `.sub` ahead on the read-ahead thread (or in small pieces) | About 5 of 6 late pictures gone; helps `.ccd` games in general | Measured with the `.cue` copy; the fix itself is not written |
+| 1 | Done in 530db30f (2026-12-23, issue #85): the `.sub` is read ahead on the read-ahead thread | Late pictures in the demos 43 -> 8 on a Wii | Measured: runs `late_base_1223`, `late_new_1223` |
 | 2 | `CpuSpeed` 150% as Spyro 2's built-in default, as for CTR | The 20 fps stretches become 30 fps in heavy scenes; about 4 points more load. Little change in ordinary play, which is already at 30 | Measured in the demos; a longer play test at 150% is still needed |
 | 3 | Shorter stalls at scene starts (issue #64) | One to three frames per scene change | Stalls measured; the gain is a guess |
 | - | Not worth doing for Spyro 2: a faster CPU core, GTE or graphics plugin | None to see: the Wii waits 60% of the time | Measured |
 
-Both of the first two can be tried today without a new build: play the `.cue` copy, and set CPU Speed to 150% for this game.
+The second can be tried today without a new build: set CPU Speed to 150% for this game.
 
 Still open: Monty's 65-minute session (play build of 2026-12-17, before the #83 fix) had 5 sound-gap events. Two came from the emulator
 falling behind (62 and about 130 ms). Three came from the music stream running empty (110-250 ms), with no slow disc read
