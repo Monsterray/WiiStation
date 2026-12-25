@@ -124,13 +124,14 @@ const char *mcd_message(int msg)
 	return mcd_text[dev->id][msg];
 }
 
+/* A notice in the game shows one line of about 35 characters, and cuts off the rest */
 const char *mcd_join_message(void)
 {
 	const int files = mcd_joined & MCD_JOINED_FILES;
 	if (mcd_joined & MCD_JOINED_APART)
-		return files ? "Other discs' memory cards joined, this disc keeps its own" : "This disc keeps its own memory card";
+		return files ? "Cards joined, except for this disc" : "This disc keeps its own memory card";
 	if (mcd_joined & MCD_JOINED_OTHER_APART)
-		return files ? "Memory cards joined, another disc keeps its own" : "Another disc keeps its own memory card";
+		return files ? "Cards joined, except for one disc" : "Another disc keeps its own card";
 	return files ? "Memory cards of the discs joined" : NULL;
 }
 

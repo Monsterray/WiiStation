@@ -80,8 +80,8 @@ enum { MCD_MSG_LOADED, MCD_MSG_NOT_FOUND, MCD_MSG_SAVED, MCD_MSG_AUTOSAVED, MCD_
 const char *mcd_message(int msg);
 
 /* What the last mcd_load_all did with the cards of a game's discs (sio.h mcd_joined): old card files became part of the
- * game's one card; the disc in the drive uses a card of its own (it cannot be joined, there is no disc 1, or it is on a
- * GameCube card); another disc of the set has one that cannot be joined. */
+ * game's one card; the disc in the drive uses a card of its own (it cannot be joined, there is no disc 1, or it is a
+ * new one on a GameCube card); another disc of the set has one that cannot be joined. */
 enum { MCD_JOINED_FILES = 1, MCD_JOINED_APART = 2, MCD_JOINED_OTHER_APART = 4 };
 
 /* The same, one line for the player, or NULL. */

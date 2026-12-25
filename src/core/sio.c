@@ -612,7 +612,7 @@ int LoadMcd(int mcd, const save_device *dev, const card_set *set) {
 	fileBrowser_file *file = &mcdFile[mcd - 1].file;
 	card_set game = { 0 };
 	unsigned int linked = 0;
-	int result;
+	int result, apart = 0;
 
 	if (mcd_writer_unsaved())
 		McdFlushFromMenu();   /* the last try for the save this slot still holds, into its own game's file */
@@ -627,8 +627,7 @@ int LoadMcd(int mcd, const save_device *dev, const card_set *set) {
 			game = *set;
 			linked = McdLinkDiscs(dev->dir->name, &game);
 		}
-		if (!game.n && set->several && set->n != 1)   /* n 1: one serial on every disc, so one card anyway */
-			mcd_joined |= MCD_JOINED_APART;
+		apart = !game.n && set->several && set->n != 1;   /* n 1: one serial on every disc, so one card anyway */
 	}
 	*file = *dev->dir;
 	McdFileName(file->name, sizeof file->name, mcd, dev->dir->name, game.n ? game.serial[0] : CdromId);
@@ -637,6 +636,9 @@ int LoadMcd(int mcd, const save_device *dev, const card_set *set) {
 
 	result = game.n > 1 ? McdLoadSet(mcd, &game, linked) : McdReadFile(dev, *file, McdData(mcd));
 	card_watch_resume();
+	/* On a GameCube card every disc has its own, so that is told once: when the disc's card is made */
+	if (apart && (!dev->readFile || result == MCD_FILE_NONE))
+		mcd_joined |= MCD_JOINED_APART;
 	perf_event("mcdload", perf_vblank_now(), "card=%d result=%s file=%s\n", mcd,
 	           result == MCD_FILE_READ ? "read" : result == MCD_FILE_NONE ? "new" : "unreadable", file->name);
 	if (result != MCD_FILE_READ)

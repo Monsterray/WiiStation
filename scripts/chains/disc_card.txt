@@ -1,5 +1,11 @@
 CHAIN
-# One memory card for every disc of a game (src/wii/card_set.h). The run brings two old cards, disc 1's and disc 2's (disc 2's has one save more): the first load joins them, and the next discs name the same file and join nothing (a chain deletes a game's cards when it ends, so there the file is new). Run: WS_BASELINES=... wsx.sh chain NAME scripts/chains/disc_card.txt --secs 150 --card FOLDER/saves, with FOLDER/saves/chain/SLUS01251.mcd and SLUS01295.mcd.
+# One memory card for every disc of a game (src/wii/card_set.h): each disc of FF9 names the same file, disc 1's.
+# The run brings two old cards. Disc 2's has disc 1's save and one more, so the two can be joined: the first game (disc 2)
+# joins them and reads the joined card. A chain deletes a game's cards when that game ends, so the next two games each
+# make disc 1's card new, and have nothing to join. That a save goes from one disc to another needs two runs, each with
+# the saves folder the run before left on its card (scripts/sdimage_read.py IMAGE wiistation/saves, then --card).
+# Run: WS_BASELINES=... wsx.sh chain NAME scripts/chains/disc_card.txt --secs 150 --card FOLDER/saves, with
+# FOLDER/saves/chain/SLUS01251.mcd and SLUS01295.mcd.
 #expect cardset: .*id=SLUS01295 card=SLUS01251 .* ok
 #expect mcdjoin: .*card=1 from=sd:/wiistation/saves/chain/SLUS01295\.mcd to=sd:/wiistation/saves/chain/SLUS01251\.mcd joined
 #expect mcdload: .*card=1 result=read file=sd:/wiistation/saves/chain/SLUS01251\.mcd
@@ -8,15 +14,17 @@ sd:/wiistation/isos/Final Fantasy IX/Final Fantasy IX [U] [Disc 2] [SLUS-01295]
 Final Fantasy IX [U] [Disc 2] [SLUS-01295].cue
 
 #expect cardset: .*id=SLUS01251 card=SLUS01251 .* ok
-#expect mcdload: .*card=1 result=[a-z]* file=sd:/wiistation/saves/chain/SLUS01251\.mcd
+#expect mcdload: .*card=1 result=new file=sd:/wiistation/saves/chain/SLUS01251\.mcd
 #expect !mcdjoin:
+#expect !mcdlink:
 600 PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=0
 sd:/wiistation/isos/Final Fantasy IX/Final Fantasy IX [U] [Disc 1] [SLUS-01251]
 Final Fantasy IX [U] [Disc 1] [SLUS-01251].cue
 
 #expect cardset: .*id=SLUS01297 card=SLUS01251 .* ok
-#expect mcdload: .*card=1 result=[a-z]* file=sd:/wiistation/saves/chain/SLUS01251\.mcd
+#expect mcdload: .*card=1 result=new file=sd:/wiistation/saves/chain/SLUS01251\.mcd
 #expect !mcdjoin:
+#expect !mcdlink:
 600 PadAutoAssign=1 ControllerType=0 gpuPlugin=0 BiosDevice=0
 sd:/wiistation/isos/Final Fantasy IX/Final Fantasy IX [U] [Disc 4] [SLUS-01297]
 Final Fantasy IX [U] [Disc 4] [SLUS-01297].cue

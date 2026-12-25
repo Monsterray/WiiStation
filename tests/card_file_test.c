@@ -476,7 +476,7 @@ static void joined_cards(void)
 	strcpy(CdromId, "SLUS00001");   /* disc 2 was played, and its file written, last: that decides nothing */
 	mcd_load_all();
 	SET_IS("A=p", "1:A=p 77:A=rr B=y", MCD_JOINED_OTHER_APART);
-	CHECK(!strcmp(mcd_join_message(), "Another disc keeps its own memory card"));
+	CHECK(!strcmp(mcd_join_message(), "Another disc keeps its own card"));
 	game_has("A=s");
 	strcpy(CdromId, "SLUS00078");
 	mcd_load_all();
@@ -491,11 +491,11 @@ static void joined_cards(void)
 	disc_card("78", "C=r");
 	mcd_load_all();
 	SET_IS("B=qqqqqqqq", "1:A=pppppppp C=r 1-old1:A=pppppppp 77:B=qqqqqqqq 78-old1:C=r", MCD_JOINED_FILES | MCD_JOINED_APART);
-	CHECK(!strcmp(mcd_join_message(), "Other discs' memory cards joined, this disc keeps its own"));
+	CHECK(!strcmp(mcd_join_message(), "Cards joined, except for this disc"));
 	strcpy(CdromId, "SLUS00001");
 	disc_card("78", "D=s");
 	mcd_load_all();
-	CHECK(!strcmp(mcd_join_message(), "Memory cards joined, another disc keeps its own"));
+	CHECK(!strcmp(mcd_join_message(), "Cards joined, except for one disc"));
 
 	set_start("exactly 15 blocks fit", "sd", "SLUS00001");
 	disc_card("01", "A=pppppppp");
@@ -565,11 +565,18 @@ static void joined_cards(void)
 	disc_card("01", "A=x");
 	disc_card("77", "B=y");
 	mcd_load_all();
-	SET_IS("B=y", "1:A=x 77:B=y", MCD_JOINED_APART);
+	SET_IS("B=y", "1:A=x 77:B=y", 0);
 	strcpy(CdromId, "SLUS00078");
-	mcd_load_all();
+	mcd_load_all();   /* the player is told when the disc gets its card, not at every load */
 	SET_IS("empty", "1:A=x 77:B=y 78:empty", MCD_JOINED_APART);
+	mcd_load_all();
+	SET_IS("empty", "1:A=x 77:B=y 78:empty", 0);
 	CHECK(!strcmp(links(), ""));
+
+	scene = "every message fits in the one line of a notice";
+	for (mcd_joined = 1; mcd_joined < 8; mcd_joined++)
+		CHECK(strlen(mcd_join_message()) <= 35);
+	mcd_joined = 0;
 }
 
 /* The game's card is found again when disc 1 is not */
