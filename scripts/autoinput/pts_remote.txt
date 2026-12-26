@@ -1,0 +1,3 @@
+# PadTest DX, controller settings cells (scripts/padtest_settings.py, scripts/padtest_dx.sh --settings; debug builds).
+# The wm_ cells: the buttons come from fake Wii Remotes outside the emulator, timed by these "vbltick" lines.
+vbltick 5

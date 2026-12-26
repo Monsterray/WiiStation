@@ -96,6 +96,7 @@ which name and which part of this file.
 | `WIICAP` | `wiicap.py` (HDMI capture card) | extra: capture |
 | `DOLPHIN_MOVIE` | dolphin-movie checkout | extra: movie recording |
 | `PADTEST` | PadTest DX checkout | extra: controller tests |
+| `FAKE_WIIMOTE` | `template/tools/fake_wiimote.py` of a wii-bench checkout | extra: controller tests with fake Wii Remotes (Dolphin) |
 | `PS1_TESTS` | ps1-tests folder | extra: accuracy tests |
 | `PSN00BSDK` | PSn00bSDK install folder (with `bin/` and `lib/libpsn00b`) | extra: the card_io and gpu_fill test programs |
 | `PSXPACKAGER` | `psxpackager.exe` (PSXPackager, built from source) | extra: the PSXPackager PBP loader fixtures |

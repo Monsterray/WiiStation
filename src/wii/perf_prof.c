@@ -12,6 +12,9 @@
 #include <string.h>
 #include <unistd.h>           /* usleep: perf_feed_stall */
 #include <gccore.h>
+#ifdef HW_RVL
+#include <wiiuse/wpad.h>      /* the vbltick line */
+#endif
 #include <ogc/lwp_watchdog.h>
 #include "ogc_compat.h"       /* WS_LIBOGC3 */
 #include <ogc/machine/processor.h>   /* _CPU_ISR_Disable: the fifostall and hostirq lines (deep has no PMC section to include it) */
@@ -2297,6 +2300,20 @@ void perf_vblank_tick(void)
 				__asm__ volatile ("nop");
 		}
 	}
+#ifdef HW_RVL
+	{	/* "vbltick <n>": "pts game=4 vbl=60 wpad=0,1,2,-1" in Dolphin's log (OSREPORT). wpad: each channel's
+		 * extension (WPAD_EXP_*: 0 none, 1 Nunchuk, 2 Classic), -1 when no remote answers there */
+		extern unsigned autoinput_vbltick;   /* PadWiiSX.c */
+		if (autoinput_vbltick && frame_counter % autoinput_vbltick == 0) {
+			extern int perf_chain_index(void);
+			int exp[4], w;
+			u32 type;
+			for (w = 0; w < 4; w++)
+				exp[w] = WPAD_Probe(w, &type) == WPAD_ERR_NONE ? (int)type : -1;
+			SYS_Report("pts game=%d vbl=%u wpad=%d,%d,%d,%d\n", perf_chain_index(), frame_counter, exp[0], exp[1], exp[2], exp[3]);
+		}
+	}
+#endif
 	/* "padtype <vblank> <port> <type>": the port's type changes as the Configure Input menu
 	 * changes it (set_port_type), with the game running. A report first, so the counters
 	 * before and after the change are apart. */

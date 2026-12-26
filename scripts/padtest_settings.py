@@ -2,6 +2,7 @@
 """padtest_settings.py -- every controller setting, checked by what PadTest DX receives.
 
   padtest_settings.py chain OUT.TXT [CELLS]   write the chain (one boot runs every cell)
+  padtest_settings.py remotes OUT.TXT [CELLS] write what the fake Wii Remotes do in that chain (fake_wiimote.py --script)
   padtest_settings.py buttons OUT.CFG         write the GameCube button slots the slot_* cells load
   padtest_settings.py judge RUN_DIR [CELLS]   one PASS/FAIL line per cell
   padtest_settings.py cells                   list the cells
@@ -10,7 +11,9 @@ The port and multitap matrix is padtest_dx.py; this file covers the settings bes
 PadAutoAssign, AnalogAuto, PadMirror, Co-Op, RumbleEnabled, LightGun, LoadButtonSlot).
 scripts/padtest_dx.sh --settings does the run. Needs a debug build: "gcpads" lets the script play four
 GameCube pads, each pressing its buttons in an order of its own, so the order the ROM sees names the
-pad; "irfake" is the light gun's pointer. CELLS is a comma list of names (default: all).
+pad; "irfake" is a light gun's pointer. The wm_ cells are played by fake Wii Remotes from outside, through
+libogc's WPAD: wii-bench's fake_wiimote.py (FAKE_WIIMOTE in ~/wii-tools.env). CELLS is a comma list of names; default: all but the
+wm_ cells; remotes: the wm_ cells (padtest_dx.sh --remotes).
 """
 import os
 import re
@@ -38,8 +41,10 @@ LAYOUT = {
 CUSTOM = [({'L1', 'X', 'Up'}, 'L'), ({'R2', 'Sq', 'Start'}, 'R')]
 VBLANKS = 304       # as a matrix cell: config tests, then one whole sweep
 STICK = {'L': (0, 1), 'R': (2, 3)}
-SWEEP, IDLE, GUN, GUN_OFF, MOUSE, RUMBLE, RUMBLE2 = (
-    'pts_%s.txt' % n for n in ('sweep', 'idle', 'gun', 'gunoff', 'mouse', 'rumble', 'rumble2'))
+SWEEP, IDLE, GUN, MOUSE, RUMBLE, RUMBLE2, REMOTE, DUMPED, REMOTE_IDLE = (
+    'pts_%s.txt' % n for n in ('sweep', 'idle', 'gun', 'mouse', 'rumble', 'rumble2', 'remote', 'remote_dumps', 'remote_idle'))
+# The vblanks of the scripts' "dump" lines: dump k of game g is vram_gNN.bin (k = 0) or vram_gNN_dKK.bin (k + 1)
+DUMPS = {DUMPED: [100, 108, 140, 150, 156, 200, 250], REMOTE_IDLE: [18600]}
 
 
 def swapped(order, k):
@@ -97,7 +102,7 @@ def taps(port, seats):
 
 
 # The order is the chain's. First the cells that must run early in the boot: rumble (its proof is in tty.log,
-# which holds 64 KiB and is full after a few cells), then those with Wii Remotes (nobody touches them, and
+# which holds 64 KiB and is full after a few cells), then those with Wii Remotes (most are not touched, and
 # WiiStation lets a still remote go after 300 s: WPAD_SetIdleTimeout, InputManager.cpp).
 # RumbleEnabled: PadTest runs a motor while L3 or R3 is down (Z+A, Z+B on the pad), and tty.log has what the
 # GameCube pads are told ("gcmotor", controller-GC.c). motors = {pad: does it run}. These cells run PadTest 1.1:
@@ -106,20 +111,95 @@ RUMBLE_SETS = ['PadType2=0', 'AnalogAuto=2']
 cell('rumble_on', None, 'PadType1=1', *RUMBLE_SETS, 'RumbleEnabled=1', script=RUMBLE, motors={0: 1})
 cell('rumble_off', None, 'PadType1=1', *RUMBLE_SETS, 'RumbleEnabled=0', script=RUMBLE, motors={0: 0})
 cell('rumble_coop', None, 'PadType1=5', *RUMBLE_SETS, 'CoopPlayers1=2', 'RumbleEnabled=1', script=RUMBLE2, motors={0: 1, 1: 1})
-# LightGun on port 2's Wii Remote; the GameCube pad on port 1 stays a pad. Buttons: psx-spx.
+# The wm_ cells: four fake Wii Remotes outside the emulator (wii-bench's fake_wiimote.py, FAKE_WIIMOTE), which libogc's
+# WPAD and gc_input/ see as real ones. remote = [(vblank of the cell, command of fake_wiimote.py)]; it waits for
+# the "vbltick" line of that vblank, so the input is timed by the guest. From wm_plug on, remote 2 has a Nunchuk
+# and remote 3 a Classic Controller. Buttons: the drivers' default mapping (controller-WiimoteNunchuk.c, -Classic.c).
+WM = [('1', 'X'), ('2', 'Cir'), ('Plus', 'R1'), ('Minus', 'L1'), ('Home', 'Start'), ('Up', 'Left'), ('Down', 'Right'),
+      ('Right', 'Up'), ('Left', 'Down'), ('A', None), ('B', None)]
+NUNCHUK = [('Left', 'Sq'), ('Down', 'X'), ('Right', 'Cir'), ('Up', 'Tri'), ('A', 'R1'), ('Z on=nunchuk', 'L1'), ('B', 'R2'),
+           ('C on=nunchuk', 'L2'), ('Minus', 'Start'), ('Plus', 'Sel')]
+CLASSIC = [(b + ' on=classic', ps) for b, ps in (
+    ('Y', 'Sq'), ('B', 'X'), ('A', 'Cir'), ('X', 'Tri'), ('R', 'R1'), ('L', 'L1'), ('ZR', 'R2'), ('ZL', 'L2'), ('Left', 'Left'),
+    ('Right', 'Right'), ('Up', 'Up'), ('Down', 'Down'), ('Plus', 'Start'), ('Minus', 'Sel'))]
+CORNERS = [(1, 0), (-1, 0), (0, 1), (0, -1), (0, 0)]
+
+
+def presses(v, n, buttons, hold=10):
+    """Remote n presses each button for `hold` vblanks, 10 apart, from vblank v on."""
+    out = []
+    for i, b in enumerate(buttons):
+        out += [(v + i * (hold + 10), 'hold %s remote=%d' % (b, n)), (v + i * (hold + 10) + hold, 'release %s remote=%d' % (b, n))]
+    return out
+
+
+def sticks(v, n, *on):
+    return [(v + 10 * i, 'stick %d %d on=%s remote=%d' % (x, y, o, n)) for i, (x, y) in enumerate(CORNERS) for o in on]
+
+
+def played(id, names, ends='', once=True):
+    """A seat a remote plays: these PlayStation buttons in this order, each once, and the sticks named in ends
+    at rest and at both ends, with no value between."""
+    return dict(id=id, seq=[{n} for n in names if n], sticks=set(), ends=ends, once=once)
+
+
+def look(id, **more):
+    return dict(id=id, seq=None, sticks=None, **more)
+
+
+def aimed(x, y):
+    """The GunCon's X, Y for fake_wiimote's "point x y": libogc's ir.x, ir.y is 314.3 + 339.3 x, 191.4 + 272.3 y,
+    within 14 and 10 pixels (wii-bench docs/targets.md); guncon() turns that into within 9 and 6."""
+    gx, gy = struct.unpack('<HH', guncon(314.3 + 339.3 * x, 191.4 + 272.3 * y))
+    return look(0x63, near=[(0, '<H', gx - 9, gx + 9), (2, '<H', gy - 6, gy + 6)])
+
+
+OFF_SCREEN = struct.pack('<HH', 1, 10)
+ONE = ['PadType1=2', 'PadType2=0', 'PadAssign1=0']      # Wii Remote 1 alone, on port 1
+TAP = ['PadType1=4', 'PadType2=0'] + ['PadType%d=2' % k for k in (3, 4, 5, 6)] + ['PadAssign%d=%d' % (k, k - 3) for k in (3, 4, 5, 6)]
+# Dolphin sends nothing from two or more remotes until each has connected again: "reconnect" (4 s). Each
+# remote then presses a button of its own.
+cell('wm_connect', taps(0, [played(0x73, [b]) for b in ('X', 'Cir', 'R1', 'L1')]), *TAP, script=REMOTE, vblanks=560,
+     remote=[(60, 'reconnect')] + [(400, 'hide remote=%d' % n) for n in (1, 2, 3, 4)]
+     + [r for n, b in enumerate(('1', '2', 'Plus', 'Minus'), 1) for r in presses(400 + 20 * n, n, [b])])
+cell('wm_buttons', {(0, 0): played(0x73, [p for _, p in WM])}, *ONE, 'LightGun=0', script=REMOTE,
+     remote=presses(60, 1, [b for b, _ in WM]))
+# The gun takes B, A and 1 of the remote itself; the other buttons must do nothing
+cell('wm_guncon', {(0, 0): dict(aimed(.3, -.2), seq=[{'Cir'}, {'Start'}, {'X'}], once=True)}, *ONE, 'LightGun=1', script=DUMPED, ct=0,
+     remote=[(60, 'point 0 0 remote=1'), (110, 'point -0.6 -0.5 remote=1'), (160, 'point 0.6 0.25 remote=1'), (210, 'hide remote=1'),
+             (255, 'point 0.3 -0.2 remote=1')] + presses(62 + 3, 1, ['B', 'A', '1', '2', 'Plus', 'Minus', 'Up']),
+     looks={100: aimed(0, 0), 150: aimed(-.6, -.5), 200: aimed(.6, .25), 250: look(0x63, data=OFF_SCREEN)})
+cell('wm_justifier', {(0, 0): played(0x31, ['X', 'Start'])}, *ONE, 'LightGun=2', script=REMOTE, ct=0,
+     remote=presses(60, 1, ['1', '2', 'Plus', 'Minus', 'Up', 'Home']) + [(200, 'hide remote=1')])
+# The mouse: right and down while the pointer goes there, left and up on the way back, 0 at rest
+cell('wm_mouse', {(0, 0): dict(played(0x12, ['L1', 'R1']), data=bytes(2))}, *ONE, 'LightGun=3', script=DUMPED, ct=0,
+     remote=[(60, 'point -0.5 -0.5 remote=1'), (100, 'point 0.5 0.3 remote=1'), (150, 'point -0.5 -0.5 remote=1')]
+     + presses(200, 1, ['Minus', 'Plus']) + [(290, 'hide remote=1')],
+     looks={100: look(0x12, data=bytes(2)), 108: look(0x12, near=[(0, '<b', 3, 127), (1, '<b', 3, 127)]), 140: look(0x12, data=bytes(2)),
+            156: look(0x12, near=[(0, '<b', -128, -3), (1, '<b', -128, -3)])})
+# The connection drops in the game (Dolphin's hotkey) with a button down, and comes back: by the hotkey, or by a button of
+# the remote. links = {vblank: what WPAD_Probe says of remote 1}: -1 gone, 0 there. While it is gone the seat still
+# answers, with nothing pressed (PadSSSPSX.c UpdateState: an assigned controller counts as connected).
+AT_REST = look(0x41, buttons=b'\xff\xff')
+cell('wm_drop', {(0, 0): played(0x41, ['X', 'Cir'])}, *ONE, 'LightGun=0', script=DUMPED, ct=0,
+     remote=[(60, 'hold 1 remote=1'), (70, 'connection remote=1'), (105, 'release 1 remote=1'), (110, 'connection remote=1')]
+     + presses(220, 1, ['2']), links={100: -1, 200: 0}, looks={100: AT_REST, 200: AT_REST})
+cell('wm_wake', {(0, 0): played(0x41, ['X', 'Cir'], once=False)}, *ONE, 'LightGun=0', script=DUMPED, ct=0,
+     remote=[(50, 'connection remote=1')] + presses(150, 1, ['1'], hold=90) + presses(260, 1, ['2'], hold=20),
+     links={140: -1, 250: 0}, looks={140: AT_REST, 200: look(0x41, buttons=b'\xff\xbf')})
+# WPAD_SetIdleTimeout(300), InputManager.cpp: over five minutes, so only when it is named
+cell('wm_idle', {(0, 0): played(0x41, ['X', 'Cir'], once=False)}, *ONE, 'LightGun=0', script=REMOTE_IDLE, ct=0, vblanks=18900, named=True,
+     remote=presses(60, 1, ['1']) + presses(18650, 1, ['2'], hold=90), links={17000: 0, 18600: -1, 18800: 0}, looks={18600: AT_REST})
+# LightGun with the pointer and the buttons of the input script (irfake, sweep), which the fake remotes cannot do: a
+# pointer exact to the pixel (GunCon X/Y and the mouse's movement to the byte), and all 14 buttons through the gun's mask.
+# On port 2's Wii Remote; the GameCube pad on port 1 stays a pad. Buttons: psx-spx.
 REMOTE2 = ['PadType1=1', 'PadType2=2', 'PadAssign2=0']
 cell('gun_guncon', {(0, 0): gc(0, 0x41), (1, 0): scripted(0x63, 1, {'Start', 'Cir', 'X'}, guncon(320, 240))},
      *REMOTE2, 'LightGun=1', script=GUN, ct=0)
-cell('gun_guncon_off_screen', {(0, 0): gc(0, 0x41), (1, 0): scripted(0x63, 1, {'Start', 'Cir', 'X'}, struct.pack('<HH', 1, 10))},
-     *REMOTE2, 'LightGun=1', script=GUN_OFF, ct=0)
-cell('gun_justifier', {(0, 0): gc(0, 0x41), (1, 0): scripted(0x31, 1, {'Start', 'X', 'Sq'})},
-     *REMOTE2, 'LightGun=2', script=GUN, ct=0)
 # The mouse's right and left buttons are bits 10 and 11 (L1, R1); bits 8 and 9 (L2, R2) are always 0, which
 # reads as pressed (psx-spx "Sony Mouse Controller"; DuckStation and Mednafen send FCh at rest too)
 cell('gun_mouse', {(0, 0): gc(0, 0x41), (1, 0): dict(scripted(0x12, 1, {'L1', 'R1'}, bytes([10, 6])), low={'L2', 'R2'})},
      *REMOTE2, 'LightGun=3', script=MOUSE, ct=0)
-# As gun_guncon with the gun off: the same remote is a digital pad, with every button (no gun's mask)
-cell('gun_disabled', {(0, 0): gc(0, 0x41), (1, 0): scripted(0x41, 1, ALL)}, *REMOTE2, 'LightGun=0', script=GUN, ct=0)
 # PadLightgun1..10, each value
 for off in (1, 2):
     cell('gun_port%d_off' % off, {(p, 0): rest(0x41 if p + 1 == off else 0x63) for p in range(2)},
@@ -129,6 +209,25 @@ for odd in (0, 1):
          {(p, s): rest(0x63 if s % 2 == odd else 0x41) for p in range(2) for s in range(4)},
          'PadType1=4', 'PadType2=4', 'LightGun=1', *['PadType%d=2' % k for k in range(3, 11)],
          *['PadLightgun%d=0' % (3 + 4 * p + s) for p in range(2) for s in range(4) if s % 2 != odd], script=IDLE, ct=0)
+# Extensions plugged in while the game runs, with all four remotes in seats. It fails on purpose until issue #115 is fixed: UpdateState
+# changes driver between a Nunchuk and a Classic Controller only, so a plain remote that gets one is dead until the next game
+cell('wm_plug', taps(0, [played(0x73, [b], once=False) for b in ('X', 'L2', 'Cir', 'Cir')]), *TAP, 'LightGun=0', script=REMOTE,
+     remote=[(60, 'ext nunchuk remote=2'), (60, 'ext classic remote=3')] + presses(180, 1, ['1']) + presses(200, 2, ['C on=nunchuk'])
+     + presses(220, 3, ['A on=classic']) + presses(240, 4, ['2']))
+cell('wm_nunchuk', {(0, 0): played(0x73, [p for _, p in NUNCHUK], 'L')}, 'PadType1=2', 'PadType2=0', 'PadAssign1=1', 'LightGun=0',
+     script=REMOTE, needs='wm_plug', vblanks=360, remote=presses(60, 2, [b for b, _ in NUNCHUK]) + sticks(270, 2, 'nunchuk'))
+cell('wm_classic', {(0, 0): played(0x73, [p for _, p in CLASSIC], 'LR')}, 'PadType1=2', 'PadType2=0', 'PadAssign1=2', 'LightGun=0',
+     script=REMOTE, needs='wm_plug', vblanks=440, remote=presses(60, 3, [b for b, _ in CLASSIC]) + sticks(350, 3, 'classic', 'classic-right'))
+cell('wm_swap', {(0, 0): played(0x73, ['L1', 'Cir', 'L2'], once=False)}, 'PadType1=2', 'PadType2=0', 'PadAssign1=1', 'LightGun=0',
+     script=REMOTE, needs='wm_plug', vblanks=360, remote=presses(60, 2, ['Z on=nunchuk']) + [(85, 'ext classic remote=2')]
+     + presses(180, 2, ['A on=classic']) + [(205, 'ext nunchuk remote=2')] + presses(310, 2, ['C on=nunchuk']))
+# PadAutoAssign with no GameCube pad: the Classic Controller first, then the Nunchuk, then plain remotes (controller_ts, PlugPAD.c)
+cell('wm_auto_ports', {(0, 0): played(0x73, ['Cir']), (1, 0): played(0x73, ['L2'])}, 'PadType1=0', 'PadType2=0', 'LightGun=0', auto=1,
+     script=REMOTE, needs='wm_plug', remote=presses(100, 3, ['A on=classic']) + presses(130, 2, ['C on=nunchuk'])
+     + presses(160, 1, ['1']) + presses(190, 4, ['1']))
+cell('wm_auto_tap', taps(0, [played(0x73, [b]) for b in ('Cir', 'L2', 'X', 'R1')]), 'PadType1=4', 'PadType2=0', 'LightGun=0', auto=1,
+     script=REMOTE, needs='wm_plug', remote=presses(100, 3, ['A on=classic']) + presses(130, 2, ['C on=nunchuk'])
+     + presses(160, 1, ['1']) + presses(190, 4, ['Plus']))
 # PadAutoAssign=1, four GameCube pads and four Wii Remotes there: a multitap's slot A..D is pad 1..4,
 # then the first free controller, GameCube first (PlugPAD.c auto_assign_controllers)
 FOUR = [gc(p) for p in range(4)]
@@ -195,10 +294,26 @@ def write_chain(path, cells):
     with open(path, 'w', newline='\n') as f:
         f.write('CHAIN\n# PadTest DX, the controller settings (scripts/padtest_settings.py chain)\n')
         for c in cells:
-            line = '%d sd:/wiistation/%s %s' % (VBLANKS, c['script'], ' '.join(c['sets']))
+            line = '%d sd:/wiistation/%s %s' % (c.get('vblanks', VBLANKS), c['script'], ' '.join(c['sets']))
             assert len(c['sets']) <= 17 and len(line) <= 254, c['name']     # CHAIN_SETS, chainLine (GamecubeMain.cpp)
             f.write('# %s\n%s\nsd:/wiistation/isos/Tests/%s\n' % (
                 c['name'], line, 'PadTest\npadtest.cue' if 'motors' in c else 'PadTestDX\npadtest.cue'))
+
+
+def write_remotes(path, cells):
+    """The fake_wiimote.py script that plays the wm_ cells of this chain; empty when there are none."""
+    out = []
+    for g, c in enumerate(cells, 1):
+        last = None
+        for v, cmd in sorted(c.get('remote', []), key=lambda r: r[0]):      # stable: one vblank's commands keep their order
+            assert v % 5 == 0 and v < c.get('vblanks', VBLANKS), (c['name'], v)
+            if v != last:
+                # the first wait of a cell covers the cells before it, the next ones at most the 5 minutes of wm_idle
+                out.append('wait_line "pts game=%d vbl=%d " timeout=%d' % (g, v, 900 if last is None or v - last > 1000 else 60))
+                last = v
+            out.append(cmd)
+    with open(path, 'w', newline='\n') as f:
+        f.write(''.join(l + '\n' for l in (['wait_connected timeout=300'] if out else []) + out))
 
 
 def write_buttons(path):
@@ -257,10 +372,19 @@ def judge_seat(where, s, w, tap):
             if got not in first_presses(w['seq']):
                 fails.append('%s: pressed %s, want the cycle %s' % (
                     where, ' '.join('+'.join(sorted(g)) for g in got), ' '.join('+'.join(sorted(g)) for g in w['seq'] if g)))
-    if w['id'] == 0x73:         # the ROM keeps the sticks of a 73h pad only
+    if w.get('once'):
+        many = ['%s %d' % (dx.BUTTONS[b], n) for b, n in enumerate(s['press']) if n > 1 and dx.BUTTONS[b] not in low]
+        if many:
+            fails.append('%s: pressed more than once: %s' % (where, ' '.join(many)))
+    if w['id'] == 0x73 and w['sticks'] is not None:         # the ROM keeps the sticks of a 73h pad only
         for name, axes in STICK.items():
             for a in axes:
                 lo, hi, n = s['axis_min'][a], s['axis_max'][a], dx.axis_values(s, a)
+                if name in w.get('ends', ''):
+                    seen = [v for v in range(256) if s['seen'][a * 32 + v // 8] >> v % 8 & 1]
+                    if seen != [0, 128, 255]:
+                        fails.append('%s: %s read %s, want 0 128 255' % (where, dx.AXES[a], ' '.join(map(str, seen))))
+                    continue
                 if name in w['sticks'] and (lo, hi) == (0, 255) and n >= dx.LEAST_AXIS['gc']:
                     continue
                 if name not in w['sticks'] and (lo, hi) == (128, 128):
@@ -268,6 +392,12 @@ def judge_seat(where, s, w, tap):
                 fails.append('%s: %s %d..%d %d values, want %s' % (where, dx.AXES[a], lo, hi, n, 'a full sweep' if name in w['sticks'] else 'rest (128)'))
     if w.get('data') is not None and s['reply'][5:5 + len(w['data'])] != w['data']:
         fails.append('%s: data %s, want %s' % (where, dx.hexs(s['reply'][5:5 + len(w['data'])]), dx.hexs(w['data'])))
+    if 'buttons' in w and s['reply'][3:5] != w['buttons']:
+        fails.append('%s: buttons %s, want %s' % (where, dx.hexs(s['reply'][3:5]), dx.hexs(w['buttons'])))
+    for off, fmt, lo, hi in w.get('near', []):
+        v, = struct.unpack_from(fmt, s['reply'], 5 + off)
+        if not lo <= v <= hi:
+            fails.append('%s: data byte %d is %d, want %d..%d' % (where, off, v, lo, hi))
     if tap and s['long_reply'][0] != w['id']:
         fails.append('%s: long read id %02X, want %02X' % (where, s['long_reply'][0], w['id']))
     return fails
@@ -298,18 +428,40 @@ def judge(st, c):
     return fails
 
 
+def judge_looks(run, game, c):
+    """The status blocks saved while the cell ran (port 1): looks = {vblank: seat}, and
+    the connection of remote 1 (links) in the "vbltick" lines of Dolphin's log."""
+    fails = []
+    if 'links' in c:
+        with open(os.path.join(run, 'dolphin.log'), errors='replace') as f:
+            seen = dict(re.findall(r'pts game=%d vbl=(\d+) wpad=(-?\d)' % game, f.read()))
+        fails += ['vblank %d: WPAD says %s of remote 1, want %d' % (v, seen.get(str(v)), n)
+                  for v, n in c['links'].items() if seen.get(str(v)) != str(n)]
+    for v, w in c.get('looks', {}).items():
+        k = DUMPS[c['script']].index(v)
+        with open(os.path.join(run, 'vram_g%02d%s.bin' % (game, '_d%02d' % (k + 1) if k else '')), 'rb') as f:
+            s = dx.decode(f.read())['slots'][0][0]
+        fails += judge_seat('vblank %d' % v, s, w, False)
+    return fails
+
+
 def pick(names):
-    if not names:
-        return CELLS
-    out = [c for c in CELLS if c['name'] in names.split(',')]
-    if len(out) != len(names.split(',')):
+    """The cells to run, in the chain's order. A wm_ cell brings wm_connect, and the cell its extensions come from."""
+    if names in ('', 'remotes'):    # two runs: a chain has at most 64 games (GamecubeMain.cpp), and only one needs the tool
+        want = {c['name'] for c in CELLS if ('remote' in c) == (names == 'remotes') and not c.get('named')}
+    else:
+        want = set(names.split(','))
+    if want - {c['name'] for c in CELLS}:
         sys.exit('unknown cell in %s' % names)
-    return out
+    want |= {c['needs'] for c in CELLS if c['name'] in want and 'needs' in c}
+    if any(c['name'] in want and 'remote' in c for c in CELLS):
+        want.add('wm_connect')
+    return [c for c in CELLS if c['name'] in want]
 
 
 def main():
     a = sys.argv[1:]
-    if not a or a[0] not in ('cells', 'chain', 'buttons', 'judge') or (a[0] != 'cells' and len(a) < 2):
+    if not a or a[0] not in ('cells', 'chain', 'remotes', 'buttons', 'judge') or (a[0] != 'cells' and len(a) < 2):
         print(__doc__)
         return 2
     if a[0] == 'buttons':
@@ -322,6 +474,9 @@ def main():
         return 0
     if a[0] == 'chain':
         write_chain(a[1], cells)
+        return 0
+    if a[0] == 'remotes':
+        write_remotes(a[1], cells)
         return 0
     try:
         with open(os.path.join(a[1], 'tty.log'), errors='replace') as f:
@@ -336,7 +491,7 @@ def main():
             else:
                 with open(os.path.join(a[1], 'vram_%02d.bin' % (i + 1)), 'rb') as f:
                     st = dx.decode(f.read())
-                fails = judge(st, c)
+                fails = judge_looks(a[1], i + 1, c) + judge(st, c)
                 if '-v' in a:
                     dx.show(st, verbose=False)
         except (OSError, ValueError) as e:

@@ -197,10 +197,11 @@ show VRAM.BIN` prints one status block. The ROM goes on the test profile's card
 (`.dolphin`) only. Use `vram_NN.bin` for the block, not for pictures: the hardware GPU draws
 on the GX side, so the dump holds uploads, not the rendered screen.
 
-The settings beside the ports have a run of their own, 58 cells in one boot (debug build only):
+The settings beside the ports have two runs of their own, 55 and 13 cells (debug build only; a chain holds 64 games):
 
 ```
 bash scripts/padtest_dx.sh --settings                          # about eight minutes
+bash scripts/padtest_dx.sh --remotes                           # the wm_ cells, about two minutes
 bash scripts/padtest_dx.sh --settings --cells gun_mouse,slot_2 # some cells
 python scripts/padtest_settings.py cells                       # the list, with each cell's settings
 ```
@@ -208,7 +209,8 @@ python scripts/padtest_settings.py cells                       # the list, with 
 | Cells | What they check |
 |---|---|
 | `rumble_*` | `RumbleEnabled` On and Off, and both players of a Co-Op port, for each of the two motors |
-| `gun_*` | `LightGun` 0..3 on a Wii Remote (GunCon with its X/Y, on and off the screen; Justifier; mouse with its movement) and `PadLightgun1..10` |
+| `wm_*` | Wii Remotes through libogc's WPAD, played from outside the emulator (below) |
+| `gun_*` | `PadLightgun1..10`; with the input script's pointer (`irfake`) and `sweep`, what a fake remote cannot give: GunCon X/Y and mouse movement exact to the byte, and all 14 buttons through the gun's mask |
 | `auto_*` | `PadAutoAssign`: ports, one multitap, both, with four GameCube pads and four Wii Remotes |
 | `assign_*` | `PadAssign1..10`, each with every value 0..3 |
 | `analogauto*` | `AnalogAuto` with every Controller Type: the mode at power-on |
@@ -221,14 +223,42 @@ How it tells one pad from another, and one motor state from another:
   `padsweep 1 fast` in an order of its own, so the order the ROM sees names the pad that plays a seat.
 - `gcmotor game=1 pad=0 asked=1 motor=1` in `tty.log` (debug builds): what the game asked of GameCube pad 1's
   motor (`asked`), and what the pad was told (`motor`, 0 with `RumbleEnabled=0`).
-- Four emulated Wii Remotes with no host device are connected; the light gun's pointer is `irfake`.
+- Four emulated Wii Remotes are connected, also for the cells that do not press anything on them.
+
+**Fake Wii Remotes (the `wm_` cells).** wii-bench's `fake_wiimote.py` (its `docs/targets.md`, "Fake Wii Remotes")
+plays the four emulated remotes over Dolphin's DSU client: no keyboard, mouse or focus. libogc's WPAD and
+the drivers in `src/wii/gc_input/` see real remotes. `FAKE_WIIMOTE` in `~/wii-tools.env` names the file; it is run
+from its checkout, not copied. Without it `--remotes` says `NO-RESULTS` and exits 2.
+
+| Cell | What it checks (what PadTest DX received) |
+|---|---|
+| `wm_connect` | four remotes disconnect and connect again; each one's button reaches its own multitap slot only |
+| `wm_buttons` | each of the 11 buttons on its own, default mapping; A and B do nothing |
+| `wm_nunchuk`, `wm_classic` | every mapped button in turn; each stick axis reads exactly 0, 128 and 255 |
+| `wm_guncon` | four aims, X within 9 and Y within 6 of the expected value; off screen is 1, 10; B, A and 1 are the gun's buttons |
+| `wm_justifier` | ID 31h; only the two buttons mapped to its bits get through |
+| `wm_mouse` | ID 12h; movement right and down, 0 at rest, left and up; both buttons |
+| `wm_drop`, `wm_wake` | the connection drops in the game, with a button down in `wm_drop`; the seat rests, then plays again (hotkey; a button of the remote) |
+| `wm_idle` | the same after the 300 s idle timeout; only with `--remotes --cells wm_idle`, over six minutes |
+| `wm_plug` | a Nunchuk and a Classic Controller plugged into plain remotes in the game. **Fails on purpose** until issue #115 is fixed |
+| `wm_swap` | Nunchuk, Classic Controller, Nunchuk on one remote in the game; now and then an extra R1 press fails it (issue #116) |
+| `wm_auto_ports`, `wm_auto_tap` | `PadAutoAssign` with no GameCube pad: Classic Controller first, then Nunchuk, then plain remotes |
+
+- Timing: the script line `vbltick 5` (debug builds) writes `pts game=2 vbl=60 wpad=0,1,2,-1` to Dolphin's log every
+  5 vblanks (`wpad`: `WPAD_Probe` of each channel: 0 no extension, 1 Nunchuk, 2 Classic, -1 no remote). Each command waits
+  for the line of its vblank, so a slow PC does not move it. `padtest_settings.py remotes OUT.txt CELLS` writes the commands.
+- The aim's tolerance: the tool promises libogc's `ir.x`, `ir.y` within 14 and 10 pixels, and the GunCon is `x / 1.72 + 75`,
+  `y / 2 + 25`: 9 and 6 with the rounding.
+- `pts_remote_dumps.txt` saves the status block on the way, so that one cell can check several moments.
+- `.runs/padtest_remotes.fw.err` says which line the tool waited for in vain.
+- A remote that is gone does not leave its port empty: the seat answers with nothing pressed.
 
 Limits of the run:
 - A chain line holds 254 characters and 17 settings, and numbers only: no string settings. The Co-Op custom
   buttons are strings, so `padtest_dx.sh` sets them for the whole run.
 - The order of the cells matters. `tty.log` holds 64 KiB and PadTest DX fills it within seconds, so the
-  rumble cells are first. The Wii Remote cells are next: nobody touches the remotes, and WiiStation lets a
-  still remote go after 300 s (`WPAD_SetIdleTimeout`). After that a gun seat reads 41h.
+  rumble cells are first. The Wii Remote cells are next: WiiStation lets a still remote go after 300 s
+  (`WPAD_SetIdleTimeout`). After that a gun seat reads 41h. `--cells` adds `wm_connect` and `wm_plug` where a cell needs them.
 - An automatic assignment stays in `PadTypeN` and `PadAssignN` for the games after it, so a cell names the ones it needs.
 - The rumble cells run PadTest 1.1 (from the game library). PadTest DX 2.4.0 sends a multitap's long read to a plain port too, and
   its bytes stop the motors again on the same frame.
@@ -302,14 +332,14 @@ right.
   `wpadNeedScan` flag guarding three different hardware polls, so whichever driver ran
   first left the others unscanned -- needs a Classic Controller and a Wii U Pro Controller
   plugged in together. It was found by reading, not by testing.
-- **The Wiimote, Classic, Wii U Pro, GamePad and USB drivers' own readings.** The sweep
-  substitutes a GameCube pad only; the other drivers' conversions are covered by the host
-  test (including the D-pad source and tilt) but their live paths are not.
+- **The Wii U Pro, GamePad and USB drivers' own readings.** Their conversions are covered by the host
+  test, but their live paths are not. The Wii Remote's, Nunchuk's and Classic Controller's are, in Dolphin, with the
+  default mapping (the `wm_` cells, section 3); the tilt, wheel, pointer and D-pad analog sources are not.
   Each needs its controller in a person's hands, one run per analog source and per seat.
 - **Anything about real controller hardware**: worn sticks, dead zones in practice,
   Bluetooth latency, how much travel a Classic Controller really has.
 - **Rumble on anything but a GameCube pad.** What a GameCube pad's motor is told is in `tty.log`
-  (`gcmotor`, section 3). The other drivers log nothing, and whether a motor really turns needs a hand on it.
+  (`gcmotor`, section 3). The other drivers log nothing, Dolphin does not show a Wii Remote's motor or LEDs, and whether a motor really turns needs a hand on it.
 - **The menus.** Nothing here drives the menu, which reads the pads directly rather than
   through these drivers: every menu read of a controller goes through `Input::srcHeld`,
   `Input::srcStick` and `Input::forEachSource` (`src/ui/libgui/InputManager.cpp`), one entry per
