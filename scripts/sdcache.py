@@ -327,6 +327,8 @@ def cmd_states(argv):
                 return
             cur = hit
         for path, size, fc in _image_files(f, g, cur):
+            if path == path.upper():   # an 8.3 name (ape4200.st) has no long name, and FAT stores it as APE4200.ST;
+                path = path.lower()    # profile.sh looks for the state's name as the chain writes it
             out = os.path.join(dest, *path.split("/"))
             data = sdr.read_chain(f, g, fc, size)
             if os.path.isfile(out) and open(out, "rb").read() == data:
