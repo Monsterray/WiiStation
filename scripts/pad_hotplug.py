@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""pad_hotplug.py -- how a running game takes port 1's controller going away and coming back.
+
+  pad_hotplug.py padtest                 prove the harness: what PadTest DX receives in each mode
+  pad_hotplug.py run STATE [STATE...]    one Dolphin boot per save state (wsx.sh states), a table line per variant
+  pad_hotplug.py judge STATE [STATE...]  the table again, from the runs in .runs/hotplug_STATE
+  (--pictures: also a sheet per state, .runs/hotplug_STATE.png: a row per cell, a column per picture)
+
+The input script's "padgone 1 FROM TO MODE" (debug builds, src/wii/perf_prof.h padgone_mode) does it, where the
+PlayStation reads the pad (src/wii/PadSSSPSX.c). Every cell starts from the same save state, so the cells of a game
+are the same machine until the controller goes. Each variant runs twice, with presses after the return (P) and
+without (N). What is measured, from "padgone:" and "state:" in perf.log, vsig_NN.bin and xfb_NN.bin:
+  noticed      the first vblank after the controller went at which the PS1's RAM differs from the run with no drop
+  input back   P ends with other RAM than N. The last press is let go long before the end, so a pad reply left in a
+               buffer does not count: the game acted on a press
+  picture      the part of the screen that differs from the run with no drop, and whether the picture still moves
+Verdicts: ok; pauses (the picture stands still, or is another one, while the run with no drop plays on), with
+"goes on" (by itself when the controller is back) or "until input"; analog-lost (73h before, 41h at the end);
+input-lost; hang/crash. More than one can apply. Look at the sheet before you quote a "pauses".
+"""
+import os
+import re
+import struct
+import subprocess
+import sys
+
+import numpy as np
+from PIL import Image
+
+import abcmp
+import padtest_dx as dx
+import tools
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RUNS = os.environ.get('WSX_RUNS') or os.path.join(REPO, '.runs')
+SCRIPTS = os.path.join(REPO, 'scripts', 'autoinput')
+BASE = 'PadAutoAssign=0 PadType1=1 PadType2=0 PadMirror=0 AnalogAuto=0 LightGun=0 FPS=0 ControllerType=1'
+
+# Vblanks from the save state
+GONE, BACK, PRESS, END = 120, 420, 540, 900
+PICS = [115, 300, 360, 415, 480, 535, 640, 720, 800, 890]     # one before, three while gone, two back, four with presses
+DURING, RETURNED, PRESSED = (1, 2, 3), (4, 5), (6, 7, 8, 9)
+PRESSES = [(540, 0x4000), (550, 0), (580, 0x0080), (640, 0), (660, 0x0020), (720, 0), (740, 0x4000), (750, 0),
+           (770, 0x0008), (780, 0)]      # Cross, Left, Right, Cross, Start
+STICK = [(580, 0, 128), (640, 128, 128), (660, 255, 128), (720, 128, 128)]      # the left stick with the D-pad
+VARIANTS = ['digital', 'empty', 'replug']
+CELLS = [('none', 'P'), ('none', 'N'), ('rest', 'N')] + [(v, k) for v in VARIANTS for k in 'PN']
+
+MOVES = 0.2         # % of the pixels between two pictures of a cell: above, the picture moves
+OTHER = 25.0        # % of the pixels against the run with no drop: above, another screen
+
+
+def wsx(name, chain, scripts, secs, *opts):
+    """Run a chain; its input scripts have to be in scripts/autoinput, only while it runs."""
+    paths = {os.path.join(SCRIPTS, f): text for f, text in scripts.items()}
+    try:
+        for p, text in paths.items():
+            with open(p, 'w', newline='\n') as f:
+                f.write(text)
+        with open(os.path.join(RUNS, name + '.chain.txt'), 'w', newline='\n') as f:
+            f.write(chain)
+        with open(os.path.join(RUNS, name + '.out'), 'w') as out:
+            subprocess.run([tools.git_bash(), 'scripts/wsx.sh', 'chain', name, '.runs/%s.chain.txt' % name, '--secs', str(secs),
+                            '--fast', '--nodump', '--env', 'XFB_RAM=1', *opts], cwd=REPO, stdout=out, stderr=subprocess.STDOUT)
+    finally:
+        for p in paths:
+            if os.path.exists(p):
+                os.remove(p)
+
+
+def counters(run):
+    """{game: {phase: {field: value}}} of the "padgone:" lines, and the "fatal:" lines"""
+    games, fatal = {}, []
+    with open(os.path.join(run, 'perf.log'), errors='replace') as f:
+        for line in f:
+            if line.startswith('padgone:'):
+                d = dict(re.findall(r'(\w+)=(\S+)', line))
+                games.setdefault(int(d['game']), {})[d['phase']] = {k: v if k in ('mode', 'phase', 'last') else int(v) for k, v in d.items()}
+            elif line.startswith('fatal:'):
+                fatal.append(line.strip())
+    return games, fatal
+
+
+# ---------------------------------------------------------------------------------------
+# PadTest DX: the ROM's own view (its status block, saved at DUMPS) beside the counters
+# ---------------------------------------------------------------------------------------
+P_GONE, P_BACK, P_DUMPS, P_END = 300, 420, [290, 400, 600], 640
+P_WANT = {      # the ID byte of the last read at each dump, and the IDs answered in the window
+    'none': ([0x73, 0x73, 0x73], {'id73'}), 'rest': ([0x73, 0x73, 0x73], {'id73'}), 'digital': ([0x73, 0x41, 0x73], {'id41'}),
+    'empty': ([0x73, 0xFF, 0x73], set()), 'replug': ([0x73, 0xFF, 0x73], set())}
+
+
+def padtest():
+    name = 'hotplug_padtest'
+    rom = os.path.join(RUNS, name + '.rom', 'Tests', 'PadTestDX')
+    os.makedirs(rom, exist_ok=True)
+    for f in ('padtest.bin', 'padtest.cue'):
+        with open(os.path.join(tools.get('PADTEST'), 'build', f), 'rb') as a, open(os.path.join(rom, f), 'wb') as b:
+            b.write(a.read())
+    os.environ['WSX_EXTRA_ISOS'] = os.path.join(RUNS, name + '.rom')
+    chain, scripts = 'CHAIN\n', {}
+    for m in P_WANT:
+        scripts['_hotplug_%s.txt' % m] = 'sweep 10 p1\npadgone 1 %d %d %s\n' % (P_GONE, P_BACK, m) + ''.join('dump %d\n' % v for v in P_DUMPS)
+        chain += '%d sd:/wiistation/_hotplug_%s.txt %s\nsd:/wiistation/isos/Tests/PadTestDX\npadtest.cue\n' % (P_END, m, BASE)
+    wsx(name, chain, scripts, 200)
+    run, bad = os.path.join(RUNS, name), 0
+    games, fatal = counters(run)
+    for g, (m, (ids, window)) in enumerate(P_WANT.items(), 1):
+        seen, fails = [], []
+        for k in range(len(P_DUMPS)):
+            with open(os.path.join(run, 'vram_g%02d%s.bin' % (g, '_d%02d' % (k + 1) if k else '')), 'rb') as f:
+                seen.append(dx.decode(f.read())['slots'][0][0])
+        c = games.get(g, {})
+        if [s['type'] for s in seen] != ids:
+            fails.append('IDs %s, want %s' % (dx.hexs(s['type'] for s in seen), dx.hexs(ids)))
+        if set(c) != {'before', 'during', 'after'}:
+            fails.append('phases %s' % sorted(c))
+        else:
+            d, a = c['during'], c['after']
+            if {k for k in ('id41', 'id73', 'id53') if d[k]} != window:
+                fails.append('IDs answered in the window: %s' % {k: d[k] for k in ('id41', 'id73', 'id53')})
+            if (d['none'] == d['polls'] > 0) != (not window):
+                fails.append('%d of %d reads in the window unanswered' % (d['none'], d['polls']))
+            if (d['pressed'] > 0) != (m == 'none') or not a['pressed']:
+                fails.append('reads with a press: %d in the window, %d after' % (d['pressed'], a['pressed']))
+            if (a['id41'] > 0) != (m == 'replug'):
+                fails.append('41h %d times after the return' % a['id41'])
+            print('%-8s ROM reads ID %s at vblanks %s; window: %d reads, %d unanswered, 41h %d, 73h %d, pressed %d; '
+                  'after: 41h %d, 73h %d, 44h %d, pressed %d' % (m, dx.hexs(s['type'] for s in seen), P_DUMPS, d['polls'], d['none'], d['id41'],
+                                                               d['id73'], d['pressed'], a['id41'], a['id73'], a['cfg44'], a['pressed']))
+        bad += bool(fails)
+        print('%-8s %s' % (m, 'PASS' if not fails else 'FAIL: ' + '; '.join(fails)))
+    print('padtest: %d/%d modes PASS%s' % (len(P_WANT) - bad, len(P_WANT), ' '.join([''] + fatal)))
+    return bad != 0 or bool(fatal)
+
+
+# ---------------------------------------------------------------------------------------
+# Games
+# ---------------------------------------------------------------------------------------
+def run_state(state):
+    with open(os.path.join(tools.get('GAME_LIBRARY'), 'states', state + '.txt'), errors='replace') as f:
+        info = dict(re.findall(r'^# (folder|cue|vblank): (.*?)\s*$', f.read(), re.M))
+    s = int(info['vblank'])
+    chain, scripts = 'CHAIN\n', {}
+    for m, k in CELLS:
+        text = '1 0000\npadgone 1 %d %d %s\n' % (s + GONE, s + BACK, m) + ''.join('xfb %d\n' % (s + v) for v in PICS)
+        if k == 'P':
+            text += ''.join('%d %04x\n' % (s + v, b) for v, b in PRESSES) + ''.join('stick %d %d %d\n' % (s + v, x, y) for v, x, y in STICK)
+        f = '_hotplug_%s_%s_%s.txt' % (state, m, k)
+        scripts[f] = text
+        chain += '%d sd:/wiistation/%s %s State=%s\n%s\n%s\n' % (END, f, BASE, state, info['folder'], info['cue'])
+    wsx('hotplug_' + state, chain, scripts, 60 + 30 * len(CELLS))
+
+
+def picture(path):
+    with open(path, 'rb') as f:
+        b = f.read()
+    w, h = struct.unpack('>II', b[:8])
+    return np.frombuffer(b[8:8 + w * h * 2], dtype=np.uint8)[::2].reshape(h, w).astype(np.int16)    # brightness only
+
+
+def differ(a, b):
+    """% of the pixels that are not the same"""
+    return 100.0 if a.shape != b.shape else 100.0 * float(np.mean(np.abs(a - b) > 16))
+
+
+def judge_state(state, sheet):
+    run = os.path.join(RUNS, 'hotplug_' + state)
+    games, fatal = counters(run)
+    with open(os.path.join(run, 'perf.log'), errors='replace') as f:
+        end = dict((int(g), r) for g, r in re.findall(r'^state: game=(\d+) ram=(\w+)', f.read(), re.M))
+    cell = {c: i for i, c in enumerate(CELLS, 1)}
+    ends = {c: end.get(g) for c, g in cell.items()}
+    pics, sigs = {}, {}
+    for c, g in cell.items():
+        files = [os.path.join(run, 'xfb_%02d.bin' % ((g - 1) * len(PICS) + k + 1)) for k in range(len(PICS))]
+        if set(games.get(g, {})) == {'before', 'during', 'after'} and all(map(os.path.exists, files)):
+            pics[c] = [picture(p) for p in files]
+            sigs[c] = abcmp.load_vsig(os.path.join(run, 'vsig_%02d.bin' % g))   # a row: RAM hash first, the vblank last (VSG7)
+    if sheet and pics:
+        rows = [np.hstack([p[::2, ::2] for p in pics[c]]) for c in CELLS if c in pics and len({p.shape for p in pics[c]}) == 1]
+        w = min(r.shape[1] for r in rows)
+        Image.fromarray(np.vstack([r[:, :w] for r in rows]).clip(0, 255).astype(np.uint8)).save(run + '.png')
+    bp, bn, rest = ('none', 'P'), ('none', 'N'), ('rest', 'N')
+    if bp not in pics or bn not in pics:
+        print('%-15s NO-RESULTS: the runs with no drop did not finish %s' % (state, ' '.join(fatal)))
+        return 2
+    moves = lambda c, ks: max(differ(pics[c][a], pics[c][b]) for a, b in zip(ks, ks[1:]))
+    works = ends[bp] != ends[bn]
+    after = games[cell[bp]]['after']
+    print('%-15s no drop: ID %s, picture moves %.1f%%, presses %s, %d presents in %d vblanks after; at rest instead of gone: %s' % (
+        state, after['last'], moves(bn, DURING), 'act' if works else 'DO NOTHING', after['presents'], after['vblanks'],
+        'the same RAM' if rest in pics and ends[rest] == ends[bn] else 'NOT THE SAME RAM'))
+    for v in VARIANTS:
+        p, n = (v, 'P'), (v, 'N')
+        if p not in pics or n not in pics:
+            print('%-15s %-8s hang/crash: no end of the game in the log %s' % (state, v, ' '.join(fatal)))
+            continue
+        b, d, a = (games[cell[p]][x] for x in ('before', 'during', 'after'))
+        tags = []
+        if not a['presents'] and after['presents']:
+            tags.append('hang/crash')
+        first = next((x[-1] for x, y in zip(sigs[n], sigs[bn]) if x[0] != y[0]), None)
+        away = [differ(x, y) for x, y in zip(pics[n], pics[bn])]
+        still = lambda ks: moves(n, ks) <= MOVES < moves(bn, ks)
+        if still(DURING) or max(away[k] for k in DURING) > OTHER:
+            tags.append('pauses')
+            if still(PRESSED) or away[PRESSED[-1]] > OTHER:
+                tags.append('until input' if moves(p, PRESSED) > MOVES else 'for good')
+            else:
+                tags.append('goes on')
+        if after['last'] == '73' and a['last'] != '73':
+            tags.append('analog-lost')
+        if not a['polls'] or (works and ends[p] == ends[n]):
+            tags.append('input-lost')
+        print('%-15s %-8s %-24s ID %s > %s > %s, 43h/44h after %d/%d, reads %d of %d unanswered, noticed %s, picture away %.0f%% gone, '
+              '%.0f%% back, moves %.1f%%/%.1f%%, presents %d/%d, presses read %d, act %s' % (
+                  state, v, ', '.join(tags) or 'ok', b['last'], d['last'], a['last'], a['cfg43'], a['cfg44'], d['none'], d['polls'],
+                  'never' if first is None else 'after %d vblanks' % (first - GONE), max(away[k] for k in DURING), away[-1],
+                  moves(n, DURING), moves(n, PRESSED), d['presents'], a['presents'], a['pressed'],
+                  ('yes' if ends[p] != ends[n] else 'NO') if works else 'unknown'))
+    for f in fatal:
+        print('%-15s %s' % (state, f))
+    return 1 if fatal else 0
+
+
+def main():
+    a = [x for x in sys.argv[1:] if x != '--pictures']
+    if a == ['padtest']:
+        return padtest()
+    if len(a) < 2 or a[0] not in ('run', 'judge'):
+        print(__doc__)
+        return 0 if a[:1] in (['-h'], ['--help']) else 2
+    rc = 0
+    for state in a[1:]:
+        if a[0] == 'run':
+            run_state(state)
+        rc |= judge_state(state, '--pictures' in sys.argv)
+    return rc
+
+
+if __name__ == '__main__':
+    sys.exit(main())

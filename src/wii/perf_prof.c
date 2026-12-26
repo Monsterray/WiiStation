@@ -2084,6 +2084,7 @@ void perf_state_log(int game)
 			(unsigned)g_perf.limit_drop_now, (unsigned)g_perf.limit_drop_due);
 		perf_log_close(f);
 	}
+	pad_gone_end();
 }
 
 /* "ramwatch LO HI" and "ramcell ADDR" (input script, PadWiiSX.c): who writes a piece of guest

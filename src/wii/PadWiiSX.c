@@ -216,6 +216,25 @@ unsigned autoinput_gcpads = 1;
 /* "vbltick <n>": every n vblanks perf_prof.c writes the chain's game, the vblank and what each Wii Remote
  * channel has to Dolphin's log, for a test that drives the emulated remotes from outside (debug builds) */
 unsigned autoinput_vbltick = 0;
+/* "padgone <port 1|2> <from> <to> <none|rest|digital|empty|replug>": the port's controller goes away between
+ * those vblanks and comes back (perf_prof.h padgone_mode; scripts/pad_hotplug.py; debug builds). One per script. */
+struct padgone autoinput_padgone;
+const char *const padgone_names[PADGONE_MODES] = { "off", "none", "rest", "digital", "empty", "replug" };
+static void padgone_line(const char *args)
+{
+	struct padgone g;
+	char name[12];
+	int m;
+	if (sscanf(args, "%d %u %u %11s", &g.port, &g.from, &g.to, name) == 4 && (g.port == 1 || g.port == 2) && g.from < g.to)
+		for (m = PADGONE_NONE; m < PADGONE_MODES; m++)
+			if (!strcmp(name, padgone_names[m])) {
+				g.port--;
+				g.mode = (enum padgone_mode)m;
+				autoinput_padgone = g;
+				return;
+			}
+	SysPrintf("autoinput: bad line \"padgone%s\"\n", args);
+}
 #endif
 /* "menupage <n>": open one Settings tab or Options page a few frames after the menu comes
  * up, so an unattended run can photograph it. Nothing else can -- the menu reads the pads
@@ -359,6 +378,7 @@ void autoinput_load(void)
 #ifdef PERF_PROF
 			if (sscanf(line, "gcpads %u", &v) == 1) { if (v >= 1 && v <= 4) autoinput_gcpads = v; continue; }
 			if (sscanf(line, "vbltick %u", &v) == 1) { autoinput_vbltick = v; continue; }
+			if (!strncmp(line, "padgone ", 8)) { padgone_line(line + 7); continue; }
 			if (sscanf(line, "gpstall %u", &v) == 1) { autoinput_gpstall_vbl = v; autoinput_gpstall_full = strstr(line, "full") != NULL; continue; }
 #endif
 			if (sscanf(line, "crashtest %u", &v) == 1) { autoinput_crash_vbl = v; continue; }
@@ -625,6 +645,7 @@ void autoinput_reset(const char *path)
 #ifdef PERF_PROF
 	autoinput_gcpads = 1;
 	autoinput_vbltick = 0;
+	autoinput_padgone.mode = PADGONE_OFF;
 #endif
 	autoinput_menupage = 0;
 	autoinput_menubrowse[0] = 0;

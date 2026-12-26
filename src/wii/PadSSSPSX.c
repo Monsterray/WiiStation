@@ -242,10 +242,37 @@ static void RumbleReset (const int pad)
 	global.padVibF[pad][1] = 0;
 }
 
+#ifdef PERF_PROF
+/* The input script's "padgone" (perf_prof.h): the pad it takes away (a multitap port's slot A), what it is
+ * now, and what the game did in this phase (before, during, after) for perf.log's "padgone:" lines. A digital
+ * window keeps the pad's own state aside, to put it back at its end. */
+static struct
+{
+	enum padgone_mode now;   /* PADGONE_OFF outside the window */
+	int started, phase;      /* 0 before, 1 during, 2 after, 3 reported */
+	int id, mode, cfg, c, vib0, vib1;
+	u8 map[6];
+	unsigned vbl0, pres0;
+	unsigned polls, none, pressed, cmd[16], ids[256];   /* address bytes, those not answered; 42h with a button down */
+	u8 last;                 /* the last ID, config mode's F3h aside; 0 none */
+} gone;
+
+static int gone_pad (void)
+{
+	const int port = autoinput_padgone.port;
+	return padType[port] == PADTYPE_MULTITAP ? seat_base(port) : port;
+}
+
+/* Is this pad gone, as one of these modes? */
+#define PAD_GONE(pad, test) (gone.now && (pad) == gone_pad() && (test))
+#else
+#define PAD_GONE(pad, test) 0
+#endif
+
 /* A DualShock answers config commands; a digital pad, a mouse and a light gun do not */
 static int IsDualShock (const int pad)
 {
-	return controllerType == CONTROLLERTYPE_ANALOG && global.padID[pad] != 0x31 &&
+	return !PAD_GONE(pad, gone.now == PADGONE_DIGITAL) &&controllerType == CONTROLLERTYPE_ANALOG && global.padID[pad] != 0x31 &&
 		global.padID[pad] != 0x63 && global.padID[pad] != 0x12;
 }
 
@@ -423,6 +450,8 @@ static int mirror_src(int pad)
 static int slot_present(int pad)
 {
 	int sp;
+	if (PAD_GONE(pad, gone.now >= PADGONE_EMPTY))
+		return 0;
 	if (mirror_src(pad) >= 0)
 		return 1;
 	if (padType[pad] == PADTYPE_NONE)
@@ -689,7 +718,10 @@ static void UpdateState (const int pad) //Note: pad = a port 0..1 or a multitap 
 			PAD_Data.rightStickX = st[2]; PAD_Data.rightStickY = st[3];
 		}
 	}
-
+	if (PAD_GONE(pad, 1)) {   /* a pad that is gone: nothing pressed, whoever plays it */
+		global.padStat[pad] = 0xffff;
+		PAD_Data.leftStickX = PAD_Data.leftStickY = PAD_Data.rightStickX = PAD_Data.rightStickY = 128;
+	}
 
 	if ((global.padID[pad] == 0x31) || (global.padID[pad] == 0x63) || (global.padID[pad] == 0x12)){
 		if (lightGun == LIGHTGUN_GUNCON) global.padStat[pad] |= ~0x860;
@@ -752,10 +784,91 @@ static void rumble_send(const int pad, const int on)
 		DO_CONTROL(pad, rumble, on);
 }
 
+#ifdef PERF_PROF
+/* One perf.log line for the phase that ends now, and the counters start again */
+static void gone_report(void)
+{
+	static const char *const phases[] = { "before", "during", "after" };
+	FILE *f = perf_log_open();
+	extern int perf_chain_index(void);   /* GamecubeMain.cpp */
+	if (f) {
+		fprintf(f, "padgone: game=%d vbl=%u port=%d mode=%s phase=%s vblanks=%u presents=%u polls=%u none=%u "
+			"id41=%u id73=%u id53=%u idf3=%u last=%02x cfg43=%u cfg44=%u pressed=%u\n",
+			perf_chain_index(), (unsigned)frame_counter, autoinput_padgone.port + 1, padgone_names[autoinput_padgone.mode], phases[gone.phase],
+			(unsigned)(g_perf.vblanks - gone.vbl0), (unsigned)(g_perf.present_frames - gone.pres0),
+			gone.polls, gone.none, gone.ids[0x41], gone.ids[0x73], gone.ids[0x53], gone.ids[0xf3], gone.last,
+			gone.cmd[3], gone.cmd[4], gone.pressed);
+		perf_log_close(f);
+	}
+	gone.phase++;
+	gone.polls = gone.none = gone.pressed = gone.last = 0;
+	memset(gone.cmd, 0, sizeof gone.cmd);
+	memset(gone.ids, 0, sizeof gone.ids);
+	gone.vbl0 = g_perf.vblanks;
+	gone.pres0 = g_perf.present_frames;
+}
+
+/* The window opens and closes at a vblank, as a plug is pulled: whatever the game does then */
+static void gone_vblank(void)
+{
+	const struct padgone *g = &autoinput_padgone;
+	const int pad = gone_pad();
+	if (!g->mode)
+		return;
+	if (!gone.started) {   /* here, not in SSS_PADopen: perf_reset() comes after it */
+		gone.started = 1;
+		gone.vbl0 = g_perf.vblanks;
+		gone.pres0 = g_perf.present_frames;
+	}
+	if (gone.phase == 0 && frame_counter >= g->from) {
+		gone_report();
+		gone.now = g->mode == PADGONE_NONE ? PADGONE_OFF : g->mode;
+		if (gone.now == PADGONE_DIGITAL) {
+			gone.id = global.padID[pad];
+			gone.mode = global.padMode1[pad];
+			gone.cfg = global.padModeE[pad];
+			gone.c = global.padModeC[pad];
+			gone.vib0 = global.padVib0[pad];
+			gone.vib1 = global.padVib1[pad];
+			memcpy(gone.map, global.dsRumble[pad], sizeof gone.map);
+			global.padModeE[pad] = global.padModeC[pad] = 0;
+			PADsetMode(pad, 0);
+		}
+	} else if (gone.phase == 1 && frame_counter >= g->to) {
+		gone_report();
+		if (gone.now == PADGONE_DIGITAL) {
+			global.padID[pad] = gone.id;
+			global.padMode1[pad] = gone.mode;
+			global.padModeE[pad] = gone.cfg;
+			global.padModeC[pad] = gone.c;
+			global.padVib0[pad] = gone.vib0;
+			global.padVib1[pad] = gone.vib1;
+			memcpy(global.dsRumble[pad], gone.map, sizeof gone.map);
+		} else if (gone.now == PADGONE_REPLUG) {   /* it had no power: all it was told is gone */
+			PADsetMode(pad, power_on_mode());
+			global.padModeE[pad] = global.padModeC[pad] = global.padModeF[pad] = 0;
+			global.dsNewRumble[pad] = 0;
+			analog_chosen[pad] = analog_armed[pad] = 0;
+		}
+		gone.now = PADGONE_OFF;
+	}
+}
+
+void pad_gone_end(void)
+{
+	if (autoinput_padgone.mode && gone.phase < 3)
+		gone_report();
+}
+#endif
+
 /* Every emulated vblank (psxcounters.c) */
 void pad_vblank(void)
 {
 	int pad;
+
+#ifdef PERF_PROF
+	gone_vblank();
+#endif
 
 	/* A mouse reads its remote's pointer once a vblank (UpdateState). This was cleared by
 	 * the GPU plugins at their vblank, and only for a light gun in gpulib.c and never in
@@ -823,6 +936,9 @@ long SSS_PADopen (void *p)
 	memset (analog_chosen, 0, sizeof (analog_chosen));
 	memset (analog_armed, 0, sizeof (analog_armed));
 	analog_game_chose = 0;
+#ifdef PERF_PROF
+	memset (&gone, 0, sizeof (gone));
+#endif
 	{
 		extern unsigned char pad_unplug[2];   /* PlugPAD.c: a type change before the game is no swap */
 		pad_unplug[0] = pad_unplug[1] = 0;
@@ -927,11 +1043,27 @@ static void pad_probe (const int pad, const int cur, const u8 value)
 		probe_n[pad] = cur + 1;
 	}
 }
+
+/* The ID byte a command got (FFh: refused), for the log above and the "padgone:" counters */
+static void pad_answered (const int pad, const u8 cmd, const u8 id)
+{
+	probe_id[pad] = id;
+	if (!autoinput_padgone.mode || pad != gone_pad())
+		return;
+	gone.ids[id]++;
+	if (id == 0xff)
+		return;
+	gone.cmd[cmd & 0x0f]++;   /* only 40h..4Fh are answered */
+	if (id != 0xf3) {
+		gone.last = id;
+		gone.pressed += cmd == 0x42 && global.padStat[pad] != 0xffff;
+	}
+}
 #define PAD_PROBE(pad, cur, value) pad_probe(pad, cur, value)
-#define PAD_PROBE_ID(pad, id) (probe_id[pad] = (id))
+#define PAD_PROBE_ID(pad, cmd, id) pad_answered(pad, cmd, id)
 #else
 #define PAD_PROBE(pad, cur, value) ((void)0)
-#define PAD_PROBE_ID(pad, id) ((void)0)
+#define PAD_PROBE_ID(pad, cmd, id) ((void)0)
 #endif
 
 /* One byte after the address byte, to controller pad (0..9). Returns its reply; *ack says
@@ -959,7 +1091,7 @@ static unsigned char pad_byte (const int pad, const unsigned char value, int *ac
 		{
 			x->len = 0;
 			*ack = 0;
-			PAD_PROBE_ID(pad, 0xFF);
+			PAD_PROBE_ID(pad, value, 0xFF);
 			return 0xFF;
 		}
 		switch (x->cmd)
@@ -1065,7 +1197,7 @@ static unsigned char pad_byte (const int pad, const unsigned char value, int *ac
 			break;
 		}
 		*ack = x->len > 1;
-		PAD_PROBE_ID(pad, r);
+		PAD_PROBE_ID(pad, value, r);
 		return r;
 	}
 	switch (x->cmd)
@@ -1170,7 +1302,8 @@ static unsigned char pad_byte (const int pad, const unsigned char value, int *ac
 static int port_present (const int port)
 {
 	extern unsigned char pad_unplug[2];   /* PlugPAD.c */
-	return (padType[port] != PADTYPE_NONE || mirror_src(port) >= 0) && !pad_unplug[port];
+	return (padType[port] != PADTYPE_NONE || mirror_src(port) >= 0) && !pad_unplug[port] &&
+		!PAD_GONE(port, gone.now >= PADGONE_EMPTY);
 }
 
 /* The first byte of a transfer on PlayStation port `port` (0 or 1), not a memory card's
@@ -1186,6 +1319,12 @@ unsigned char SSS_PortStart (const int port, const unsigned char addr, int *ack)
 	io.dev[port & 1] = 0;
 	t->n = 0;
 	t->sel = -1;
+#ifdef PERF_PROF
+	if (port == autoinput_padgone.port) {
+		gone.polls++;
+		gone.none += !port_present(port);
+	}
+#endif
 	if (!port_present(port) || (addr & 0xf0))
 		return 0xFF;
 
