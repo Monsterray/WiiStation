@@ -235,6 +235,8 @@ FOUR = [gc(p) for p in range(4)]
 cell('auto_ports', {(0, 0): gc(0), (1, 0): gc(1)}, 'PadType1=0', 'PadType2=0', auto=1)
 cell('auto_tap1', {**taps(0, FOUR), (1, 0): rest()}, 'PadType1=4', 'PadType2=0', auto=1)
 cell('auto_tap2', {(0, 0): gc(0), **taps(1, [gc(1), gc(2), gc(3), rest()])}, 'PadType1=0', 'PadType2=4', auto=1)
+# One GameCube pad only: it is port 1's, and the multitap's slots get the Wii Remotes
+cell('auto_tap2_one', {(0, 0): gc(0), **taps(1, [rest()] * 4)}, 'PadType1=0', 'PadType2=4', auto=1, script='pts_sweep1.txt')
 cell('auto_taps', {**taps(0, FOUR), **taps(1, [rest()] * 4)}, 'PadType1=4', 'PadType2=4', auto=1)
 # PadAssign1..10, each value 0..3
 for r in range(4):

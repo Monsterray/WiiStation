@@ -1,0 +1,3 @@
+# PadTest DX, controller settings cells (scripts/padtest_settings.py): one GameCube pad only.
+gcpads 1
+padsweep 1 fast
