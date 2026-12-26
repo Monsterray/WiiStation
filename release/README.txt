@@ -239,6 +239,9 @@ Next version (in develop, not released yet):
 * A forwarder or autoboot.txt that names a game which is not in the folder now shows a
   message and opens the menu, not a black screen, and never starts another game whose
   name only looks like it.
+* Automatic controller assignment with a pad on port 1 and a Multitap on port 2: port 1
+  now gets the first controller, and slots A-C get GameCube pads 2-4. Before, the
+  multitap took GameCube pad 1, and port 1 got a Wii Remote or nothing.
 
 Ver 6.0.0 (2026-11-09), the first GitHub release. What changed for players, how to upgrade and the known
 issues: Docs/guide/RELEASE_NOTES_6.0.0.md (https://github.com/Monsterray/WiiStation/releases).

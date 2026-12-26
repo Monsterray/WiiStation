@@ -30,7 +30,7 @@ static inline int seat_port(int wv)
 }
 
 /* A multitap seat's slot 0..3 (A..D), which is also the GameCube pad 1..4 an automatic assignment
- * gives it; 0 for a port and a Co-Op player */
+ * gives it (one pad later when port 1 goes first: PlugPAD.c port1_first); 0 for a port and a Co-Op player */
 static inline int seat_slot(int wv) { return seat_is_tap(wv) ? (wv - 2) % SEAT_TAP_SLOTS : 0; }
 
 /* A Co-Op seat's player 0..7 (COOP_VC); 0 for a port and a multitap slot */

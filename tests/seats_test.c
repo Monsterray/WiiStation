@@ -20,12 +20,13 @@
  *   src/ui/menu/PlayersFrame.cpp seatPort. They run against the stubs below;
  * - the expressions src/wii/gc_input/seats.h replaced, COPIED VERBATIM below (copy_*) from
  *   revision 957716b6, each with the place it was copied from (led_player was a function of
- *   PlugPAD.c).
+ *   PlugPAD.c); a later change to one is noted there.
  * The table is made twice, once from the old expressions and once from the shipped code, and both
  * must match the golden table, which was recorded from 957716b6 with --dump (the menu= column of the
  * Co-Op seats 10..25 again on 2026-12-10: each Co-Op player has its own number and label "P1".."P8",
  * where it showed its port's, so two Co-Op remotes shared one pointer hand; and the led= column of Co-Op players 5..8,
- * 4..7 where they lit 1..4 again, on 2026-12-10 for Q19 a, seats.h seat_led_mask). run.sh also changes
+ * 4..7 where they lit 1..4 again, on 2026-12-10 for Q19 a, seats.h seat_led_mask; and the decode= column of ports=GM on
+ * 2026-12-25: port 1 first, PlugPAD.c port1_first). run.sh also changes
  * one call site at a time in a copy of the sources (mutants) and checks that the table catches it.
  * A change to the seat arithmetic that changes any line here changes what a controller does on
  * some seat: say so, do not re-record. */
@@ -90,8 +91,12 @@ static int copy_auto_sp(int i)
 	return sp;
 }
 
-/* src/wii/PlugPAD.c auto_assign_controllers: a multitap slot's GameCube pad */
-static int copy_slot_decode(int v) { return v >= 6 ? v - 6 : v - 2; }
+/* src/wii/PlugPAD.c auto_assign_controllers: a multitap slot's GameCube pad, 0..3 (4 = none). The second part is from
+ * 2026-12-25: with a pad on port 1 and a multitap on port 2, port 1 goes first and the slots start at pad 2. */
+static int copy_slot_decode(int v)
+{
+	return (v >= 6 ? v - 6 : v - 2) + (padType[0] == PADTYPE_GAMECUBE && padType[1] == PADTYPE_MULTITAP);
+}
 
 /* src/wii/PlugPAD.c auto_assign_controllers: the four slots of port i */
 static int copy_auto_slot(int i, int s) { return 2 + i * 4 + s; }

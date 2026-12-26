@@ -223,7 +223,7 @@ seats_build() {   # seats_build DIR [FILE COPY]: build DIR/seats_test, with FILE
 	         -e '/^unsigned char SSS_PortStart (/,/^}$/s/^[[:space:]]*const int base = \(.*\);$/static int real_base_start(int port) { return \1; }/p' \
 	         -e '/^unsigned char SSS_PortByte (/,/^}$/s/^[[:space:]]*const int base = \(.*\);$/static int real_base_byte(int port) { return \1; }/p' "$f"
 	  f=$(seats_src src/wii/PlugPAD.c)
-	  sed -n -e '/^void manual_assign_controllers(void)$/,/^}$/p' -e '/^unsigned char pad_unplug\[2\];$/p' \
+	  sed -n -e '/^static int port1_first(void)$/,/^}$/p' -e '/^void manual_assign_controllers(void)$/,/^}$/p' -e '/^unsigned char pad_unplug\[2\];$/p' \
 	         -e '/^#define PAD_UNPLUG_VBLANKS /p' -e '/^void set_port_type(int port, int type)$/,/^}$/p' \
 	         -e '/^int pad_gun_chan(int wv)$/,/^}$/p' -e '/^void assign_controller(int wv, controller_t\* type, int wp){$/,/^}$/p' \
 	         -e '/^int pad_menu_vc(int kind, int chan)$/,/^}$/p' \
@@ -257,6 +257,8 @@ t_seats() {
 	         'src/wii/PlugPAD.c|/^void assign_controller/,/^}$/ s/seat_led(wv)/seat_slot(wv)/' \
 	         'src/wii/PlugPAD.c|/^void auto_assign_controllers/,/^}$/ s/seat_base(i) + s/seat_base(0) + s/' \
 	         'src/wii/PlugPAD.c|/^void auto_assign_controllers/,/^}$/ s/s = seat_slot(v)/s = seat_port(v)/' \
+	         'src/wii/PlugPAD.c|/^void auto_assign_controllers/,/^}$/ s/ + port1_first()//' \
+	         'src/wii/PlugPAD.c|/^static int port1_first/,/^}$/ s/ && padType\[0\] != PADTYPE_COOP//' \
 	         'src/wii/PlugPAD.c|/^void auto_assign_controllers/,/^}$/ s/padType\[seat_port(i)\]/padType[0]/' \
 	         'src/features/players/players.c|/^const char \*players_official/,/^}$/ s/seat_base(0)/seat_base(1)/' \
 	         'src/ui/menu/ConfigureButtonsFrame.cpp|/^static int padList/,/^}$/ s/seat_base(p) + k/seat_base(0) + k/' \

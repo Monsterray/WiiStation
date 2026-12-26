@@ -211,7 +211,7 @@ python scripts/padtest_settings.py cells                       # the list, with 
 | `rumble_*` | `RumbleEnabled` On and Off, and both players of a Co-Op port, for each of the two motors |
 | `wm_*` | Wii Remotes through libogc's WPAD, played from outside the emulator (below) |
 | `gun_*` | `PadLightgun1..10`; with the input script's pointer (`irfake`) and `sweep`, what a fake remote cannot give: GunCon X/Y and mouse movement exact to the byte, and all 14 buttons through the gun's mask |
-| `auto_*` | `PadAutoAssign`: ports, one multitap, both, with four GameCube pads and four Wii Remotes |
+| `auto_*` | `PadAutoAssign`: ports, one multitap, both, with four GameCube pads and four Wii Remotes. A multitap's slots A..D get pads 1..4; with a plain port 1 and a multitap on port 2, port 1 gets pad 1 and slots A..C pads 2..4 |
 | `assign_*` | `PadAssign1..10`, each with every value 0..3 |
 | `analogauto*` | `AnalogAuto` with every Controller Type: the mode at power-on |
 | `mirror_*` | `PadMirror` on port 2 and in multitap slots, and that a port with its own pad keeps it |

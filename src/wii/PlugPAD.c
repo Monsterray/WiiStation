@@ -517,6 +517,42 @@ void unassign_controller(int wv){
 	virtualControllers[wv].number  = -1;
 }
 
+/* 1 = automatic assignment gives port 1 its controller before the multitap on port 2: port 1 is one
+ * seat (no multitap, no Co-Op). The multitap's slots then want the GameCube pads after pad 1. */
+static int port1_first(void)
+{
+	return padType[0] != PADTYPE_MULTITAP && padType[0] != PADTYPE_COOP && padType[1] == PADTYPE_MULTITAP;
+}
+
+/* Give seat v the first controller that is still free, in the order of controller_ts. used: the
+ * controllers that have a seat. */
+static void assign_first_free(int v, char used[num_controller_t][4])
+{
+	int t, w;
+
+	for(t=0; t<num_controller_t; ++t){
+		controller_t* type = controller_ts[t];
+		type->refreshAvailable();
+
+		// Which controller: the lowest one of this type still free
+		for(w=0; w<4 && (!type->available[w] || used[t][w]); ++w);
+		// If we've exhausted this type, move on
+		if(w == 4) continue;
+
+		assign_controller(v, type, w);
+		padType[v] = type->padtype;
+		padAssign[v] = w;
+
+		// Don't assign the same controller twice
+		used[t][w] = 1;
+		return;
+	}
+	/* No controller for this one: it stays empty, and the next one still gets a turn
+	 * (an empty multitap slot used to leave port 2 empty too) */
+	unassign_controller(v);
+	padType[v] = PADTYPE_NONE;
+}
+
 /* Fill the PlayStation's ports from whatever is plugged into the Wii.
  *
  * A port the user set to Multitap has four slots rather than one, and keeps that type:
@@ -557,16 +593,24 @@ void auto_assign_controllers(void)
 			slots[nslots++] = i;
 	}
 
+	/* Port 1 first. The multitap on port 2 took GameCube pad 1 for its slot A, and port 1 got what was
+	 * left: a Wii Remote, or nothing with one pad plugged in (Monty 2026-12-25). */
+	if(port1_first()){
+		assign_first_free(0, used);
+		done[0] = 1;
+	}
+
 	/* A multitap's slot A..D is GameCube pad 1..4 when that pad is there, so a player keeps
 	 * the same slot whatever answered first. Slots were filled in order with the first
 	 * controllers found, and a pad that missed the first scan moved every player along and
 	 * could take port 2's pad (2026-10-02, Crash Bash: a "number of players" prompt that
-	 * came and went from one boot to the next). */
+	 * came and went from one boot to the next). When port 1 went first, slots A..C are pads 2..4
+	 * and slot D has no pad of its own. */
 	for(gct=0; gct<num_controller_t && controller_ts[gct] != &controller_GC; ++gct);
 	controller_GC.refreshAvailable();
 	for(i=0; i<nslots && gct<num_controller_t; ++i){
-		int v = slots[i], s = seat_slot(v);
-		if(!seat_is_tap(v) || !controller_GC.available[s] || used[gct][s])
+		int v = slots[i], s = seat_slot(v) + port1_first();
+		if(!seat_is_tap(v) || s > 3 || !controller_GC.available[s] || used[gct][s])
 			continue;
 		assign_controller(v, &controller_GC, s);
 		padType[v] = PADTYPE_GAMECUBE;
@@ -575,38 +619,10 @@ void auto_assign_controllers(void)
 		done[v] = 1;
 	}
 
-	// Map controllers in the priority given
-	// Outer loop: virtual controllers
-	for(i=0; i<nslots; ++i){
-		int v = slots[i];
-		if(done[v])
-			continue;
-		// Middle loop: controller type
-		for(t=0; t<num_controller_t; ++t){
-			controller_t* type = controller_ts[t];
-			type->refreshAvailable();
-
-			// Inner loop: which controller, the lowest one of this type still free
-			for(w=0; w<4 && (!type->available[w] || used[t][w]); ++w);
-			// If we've exhausted this type, move on
-			if(w == 4) continue;
-
-			assign_controller(v, type, w);
-			padType[v] = type->padtype;
-			padAssign[v] = w;
-
-			// Don't assign the same controller twice
-			used[t][w] = 1;
-			done[v] = 1;
-			break;
-		}
-		/* No controller for this one: it stays empty, and the next one still gets a turn
-		 * (an empty multitap slot used to leave port 2 empty too) */
-		if(t == num_controller_t){
-			unassign_controller(v);
-			padType[v] = PADTYPE_NONE;
-		}
-	}
+	// Every seat still without one, in order
+	for(i=0; i<nslots; ++i)
+		if(!done[slots[i]])
+			assign_first_free(slots[i], used);
 
 	/* A port an input script plays (PadWiiSX.c autoinput_active) is a digital pad whatever is
 	 * plugged into the Wii: a recording is made with a GameCube pad on each port it uses, and a

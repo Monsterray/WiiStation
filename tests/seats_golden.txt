@@ -27,14 +27,14 @@ seat ports=GG wv=25 script=-99 autosp=-99 decode=-99 skip=-99 led=7 menu=9/P8 cb
 ports=GG mirror_src=0 first_seat=0
 seat ports=GM wv=0 script=0 autosp=-99 decode=-99 skip=0 led=0 menu=1/1 cbport=0 plport=0 note=Port 1 fastf=1
 seat ports=GM wv=1 script=1 autosp=-99 decode=-99 skip=0 led=1 menu=2/2 cbport=1 plport=1 note=Port 2 fastf=0
-seat ports=GM wv=2 script=-1 autosp=-1 decode=0 skip=1 led=0 menu=1/1A cbport=0 plport=0 note=Port 1A fastf=1
-seat ports=GM wv=3 script=-1 autosp=-1 decode=1 skip=1 led=1 menu=2/1B cbport=0 plport=0 note=Port 1B fastf=0
-seat ports=GM wv=4 script=-1 autosp=-1 decode=2 skip=1 led=2 menu=3/1C cbport=0 plport=0 note=Port 1C fastf=0
-seat ports=GM wv=5 script=-1 autosp=-1 decode=3 skip=1 led=3 menu=4/1D cbport=0 plport=0 note=Port 1D fastf=0
-seat ports=GM wv=6 script=1 autosp=1 decode=0 skip=0 led=0 menu=2/2A cbport=1 plport=1 note=Port 2A fastf=0
-seat ports=GM wv=7 script=5 autosp=5 decode=1 skip=0 led=1 menu=3/2B cbport=1 plport=1 note=Port 2B fastf=0
-seat ports=GM wv=8 script=6 autosp=6 decode=2 skip=0 led=2 menu=4/2C cbport=1 plport=1 note=Port 2C fastf=0
-seat ports=GM wv=9 script=7 autosp=7 decode=3 skip=0 led=3 menu=5/2D cbport=1 plport=1 note=Port 2D fastf=0
+seat ports=GM wv=2 script=-1 autosp=-1 decode=1 skip=1 led=0 menu=1/1A cbport=0 plport=0 note=Port 1A fastf=1
+seat ports=GM wv=3 script=-1 autosp=-1 decode=2 skip=1 led=1 menu=2/1B cbport=0 plport=0 note=Port 1B fastf=0
+seat ports=GM wv=4 script=-1 autosp=-1 decode=3 skip=1 led=2 menu=3/1C cbport=0 plport=0 note=Port 1C fastf=0
+seat ports=GM wv=5 script=-1 autosp=-1 decode=4 skip=1 led=3 menu=4/1D cbport=0 plport=0 note=Port 1D fastf=0
+seat ports=GM wv=6 script=1 autosp=1 decode=1 skip=0 led=0 menu=2/2A cbport=1 plport=1 note=Port 2A fastf=0
+seat ports=GM wv=7 script=5 autosp=5 decode=2 skip=0 led=1 menu=3/2B cbport=1 plport=1 note=Port 2B fastf=0
+seat ports=GM wv=8 script=6 autosp=6 decode=3 skip=0 led=2 menu=4/2C cbport=1 plport=1 note=Port 2C fastf=0
+seat ports=GM wv=9 script=7 autosp=7 decode=4 skip=0 led=3 menu=5/2D cbport=1 plport=1 note=Port 2D fastf=0
 seat ports=GM wv=10 script=-99 autosp=-99 decode=-99 skip=-99 led=0 menu=1/P1 cbport=0 plport=0 note=- fastf=-99
 seat ports=GM wv=11 script=-99 autosp=-99 decode=-99 skip=-99 led=1 menu=2/P2 cbport=0 plport=0 note=- fastf=-99
 seat ports=GM wv=12 script=-99 autosp=-99 decode=-99 skip=-99 led=2 menu=3/P3 cbport=0 plport=0 note=- fastf=-99

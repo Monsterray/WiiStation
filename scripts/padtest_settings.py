@@ -229,11 +229,12 @@ cell('wm_auto_tap', taps(0, [played(0x73, [b]) for b in ('Cir', 'L2', 'X', 'R1')
      script=REMOTE, needs='wm_plug', remote=presses(100, 3, ['A on=classic']) + presses(130, 2, ['C on=nunchuk'])
      + presses(160, 1, ['1']) + presses(190, 4, ['Plus']))
 # PadAutoAssign=1, four GameCube pads and four Wii Remotes there: a multitap's slot A..D is pad 1..4,
-# then the first free controller, GameCube first (PlugPAD.c auto_assign_controllers)
+# then the first free controller, GameCube first. A plain port 1 beside a multitap on port 2 goes first: it has pad 1,
+# slots A..C have pads 2..4, and slot D gets a Wii Remote (PlugPAD.c auto_assign_controllers)
 FOUR = [gc(p) for p in range(4)]
 cell('auto_ports', {(0, 0): gc(0), (1, 0): gc(1)}, 'PadType1=0', 'PadType2=0', auto=1)
 cell('auto_tap1', {**taps(0, FOUR), (1, 0): rest()}, 'PadType1=4', 'PadType2=0', auto=1)
-cell('auto_tap2', {(0, 0): rest(), **taps(1, FOUR)}, 'PadType1=0', 'PadType2=4', auto=1)
+cell('auto_tap2', {(0, 0): gc(0), **taps(1, [gc(1), gc(2), gc(3), rest()])}, 'PadType1=0', 'PadType2=4', auto=1)
 cell('auto_taps', {**taps(0, FOUR), **taps(1, [rest()] * 4)}, 'PadType1=4', 'PadType2=4', auto=1)
 # PadAssign1..10, each value 0..3
 for r in range(4):
