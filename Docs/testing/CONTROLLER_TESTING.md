@@ -267,6 +267,46 @@ Limits of the run:
 - `gun_mouse` fails on purpose until the mouse reply is fixed: a real mouse always sends 0 in the L2 and R2
   bits, and WiiStation sends the pad's (`src/wii/PadSSSPSX.c`, issue #113).
 
+### A controller that goes away in a running game
+
+`scripts/pad_hotplug.py` takes port 1's controller away for 5 seconds in a game that runs, gives it back, and says
+from measurements how the game took it (Dolphin, debug build; one boot per game, about a minute):
+
+```
+python scripts/pad_hotplug.py padtest                        # proof: what PadTest DX receives in each mode, 5 lines
+python scripts/pad_hotplug.py run spyro9000 ctr9000 --pictures   # games, from save states (wsx.sh states)
+```
+
+The input-script line is `padgone <port> <from> <to> <mode>` (debug builds, one per script). It works where the
+PlayStation reads the pad (`src/wii/PadSSSPSX.c`), not in a controller driver:
+
+| Mode | Between the two vblanks | After |
+|---|---|---|
+| `none` | nothing changes: only counted, the run to compare with | |
+| `rest` | the controller answers as before, nothing pressed: a Wii Remote that dropped, today | as it was |
+| `digital` | a digital pad, 41h, nothing pressed; no config commands | as it was |
+| `empty` | no answer | as it was |
+| `replug` | no answer | a pad just powered on: a DualShock is digital, its rumble map and config mode gone |
+
+`perf.log` gets a `padgone:` line for before, during and after: vblanks, presents, reads and those with no answer, the
+IDs answered, 43h and 44h commands, reads with a button down. The script's `--help` says how a verdict is made. `rest`
+gives the same RAM as a player who presses nothing, so a game cannot notice it (checked in each game below).
+With a multitap on the port, slot A goes away, and `none=` does not count it.
+
+Results of 2026-12-26 (ControllerType 1, AnalogAuto 0; `empty` and `replug` gave the same verdict in every game):
+
+| Game (state) | `digital` | `empty`, `replug` |
+|---|---|---|
+| Spyro the Dragon (`spyro9000`) | ok | opens its pause menu; waits for a press. 41h before, 73h after |
+| Crash Team Racing (`ctr9000`) | ok | pauses, "Controller 1 is unplugged"; waits for a press. 41h before, 73h after |
+| Soul Reaver (`soulreaver9000`) | ok | pauses, "No controller in controller port 1"; waits for a press |
+| Micro Machines V3 (`mmv3_4800`) | ok | pauses, "Please replace the controller"; goes on by itself |
+| Ape Escape (`ape3900`) | ok, 73h again | ok: plays on, 73h again |
+| Final Fantasy VII (`ff7_6000`) | not judged | not judged: the state is in a movie, where no press does anything |
+
+No game hung, lost its input or stayed digital. Only Ape Escape was in analog mode when the controller went; the other
+states were recorded with a digital pad.
+
 What it found on 2026-09-23, against psx-spx, DuckStation, MiSTer's PSX core and PsxNewLib,
 and what was changed so that both pad types act as the real pads do:
 - Analog had DualShock 2 replies: 45h type 03h (a PS1 DualShock says 01h) and 4Fh switching
