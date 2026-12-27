@@ -1,0 +1,10 @@
+# PadTest DX, controller settings cells (scripts/padtest_settings.py, scripts/padtest_dx.sh --settings; debug builds).
+# GameCube pad 1 sweeps its buttons once (vblanks 60 to 144), and again from 274.
+# In between it is unplugged for 40 vblanks (gcpress ... 8000: controller-GC.c GCPRESS_UNPLUGGED, 10 vblanks a line). padtest_settings.py DUMPS has the same dumps.
+padsweep 60 fast
+gcpress 160 8000
+gcpress 170 8000
+gcpress 180 8000
+gcpress 190 8000
+dump 175
+dump 195

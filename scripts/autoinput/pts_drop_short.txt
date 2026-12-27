@@ -1,0 +1,8 @@
+# PadTest DX, controller settings cells (scripts/padtest_settings.py, scripts/padtest_dx.sh --settings; debug builds).
+# As pts_drop.txt,
+# unplugged for 20 vblanks (gcpress ... 8000: controller-GC.c GCPRESS_UNPLUGGED, 10 vblanks a line). padtest_settings.py DUMPS has the same dumps.
+padsweep 60 fast
+gcpress 160 8000
+gcpress 170 8000
+dump 175
+dump 195

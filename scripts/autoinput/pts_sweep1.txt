@@ -1,3 +1,4 @@
-# PadTest DX, controller settings cells (scripts/padtest_settings.py): one GameCube pad only.
+# PadTest DX, controller settings cells (scripts/padtest_settings.py, scripts/padtest_dx.sh --settings; debug builds).
+# As pts_sweep.txt, with GameCube pad 1 only.
 gcpads 1
 padsweep 1 fast

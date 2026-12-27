@@ -197,11 +197,11 @@ show VRAM.BIN` prints one status block. The ROM goes on the test profile's card
 (`.dolphin`) only. Use `vram_NN.bin` for the block, not for pictures: the hardware GPU draws
 on the GX side, so the dump holds uploads, not the rendered screen.
 
-The settings beside the ports have two runs of their own, 55 and 16 cells (debug build only; a chain holds 64 games):
+The settings beside the ports have two runs of their own, 59 and 18 cells (debug build only; a chain holds 64 games):
 
 ```
 bash scripts/padtest_dx.sh --settings                          # about eight minutes
-bash scripts/padtest_dx.sh --remotes                           # the wm_ cells, about two minutes
+bash scripts/padtest_dx.sh --remotes                           # the wm_ cells, about three minutes
 bash scripts/padtest_dx.sh --settings --cells gun_mouse,slot_2 # some cells
 python scripts/padtest_settings.py cells                       # the list, with each cell's settings
 ```
@@ -211,16 +211,20 @@ python scripts/padtest_settings.py cells                       # the list, with 
 | `rumble_*` | `RumbleEnabled` On and Off, and both players of a Co-Op port, for each of the two motors |
 | `wm_*` | Wii Remotes through libogc's WPAD, played from outside the emulator (below) |
 | `gun_*` | `PadLightgun1..10`; with the input script's pointer (`irfake`) and `sweep`, what a fake remote cannot give: GunCon X/Y and mouse movement exact to the byte, and all 14 buttons through the gun's mask |
-| `auto_*` | `PadAutoAssign`: ports, one multitap, both, with four GameCube pads and four Wii Remotes. A multitap's slots A..D get pads 1..4; with a plain port 1 and a multitap on port 2, port 1 gets pad 1 and slots A..C pads 2..4 |
+| `auto_*` | `PadAutoAssign`: ports, one multitap, both, with four GameCube pads and four Wii Remotes. A multitap's slots A..D get pads 1..4; with a plain port 1 and a multitap on port 2, port 1 gets pad 1 and slots A..C pads 2..4, or Wii Remotes when pad 1 is the only one (`auto_tap2_one`) |
 | `assign_*` | `PadAssign1..10`, each with every value 0..3 |
 | `analogauto*` | `AnalogAuto` with every Controller Type: the mode at power-on |
-| `mirror_*` | `PadMirror` on port 2 and in multitap slots, and that a port with its own pad keeps it |
+| `mirror_*` | `PadMirror` on port 2 and in multitap slots, and that a port with its own pad keeps it; `mirror_drop`: port 1's pad is unplugged in the game, and both ports go empty and come back |
+| `drop_*` | GameCube pad 1 unplugged in the game: for 20 vblanks (within the grace time, the port never goes empty) and for 40 (empty, then the pad plays again) |
 | `coop_*` | `CoopPlayers` 1..8 on each port, every button layout, two players in one pad |
 | `slot_*` | `LoadButtonSlot` 0..5, from a button file that the script writes |
 
 How it tells one pad from another, and one motor state from another:
 - `gcpads <1..4>` in an input script (debug builds) makes GameCube pads 1..N count as plugged in. Each runs
   `padsweep 1 fast` in an order of its own, so the order the ROM sees names the pad that plays a seat.
+- `gcpress <vblank> 8000` (debug builds) unplugs GameCube pad 1 for 10 vblanks: 8000h is no button, and the driver's scan does not see
+  the pad (`GCPRESS_UNPLUGGED`, `controller-GC.c`). The `drop_*` cells and `mirror_drop` count the ID changes PadTest DX saw: 1 is a
+  port that answered from start to end, 2 one that was empty once.
 - `gcmotor game=1 pad=0 asked=1 motor=1` in `tty.log` (debug builds): what the game asked of GameCube pad 1's
   motor (`asked`), and what the pad was told (`motor`, 0 with `RumbleEnabled=0`).
 - Four emulated Wii Remotes are connected, also for the cells that do not press anything on them.
@@ -237,10 +241,12 @@ from its checkout, not copied. Without it `--remotes` says `NO-RESULTS` and exit
 | `wm_nunchuk`, `wm_classic` | every mapped button in turn; each stick axis reads exactly 0, 128 and 255 |
 | `wm_guncon` | four aims, X within 9 and Y within 6 of the expected value; off screen is 1, 10; B, A and 1 are the gun's buttons |
 | `wm_justifier` | ID 31h; only the two buttons mapped to its bits get through |
-| `wm_mouse` | ID 12h; movement right and down, 0 at rest, left and up; both buttons |
+| `wm_mouse` | ID 12h; movement right and down, 0 at rest, left and up; both buttons. The pointer glides for 50 vblanks each way, with three looks in them, so host delay does not matter |
 | `wm_drop`, `wm_wake` | the connection drops in the game, with a button down in `wm_drop`; the port is empty (FFh, no /ACK), then the seat plays again (hotkey; a button of the remote) |
 | `wm_drop_ds` | the same drop with Controller Type 1 and the pad in analog mode: empty while the remote is gone, then 73h again, nothing pressed, sticks at 80h |
-| `wm_idle` | the same after the 300 s idle timeout; only with `--remotes --cells wm_idle`, over six minutes |
+| `wm_drop_tap` | the remote of one multitap slot drops: only that slot goes empty, the other three play on, and it comes back |
+| `wm_drop_coop` | two remotes in a Co-Op pad: the port stays while one of them is there, is empty when both are gone, and comes back with the first |
+| `wm_idle` | the drop of `wm_drop` after the 300 s idle timeout; only with `--remotes --cells wm_idle`, over six minutes |
 | `wm_plug` | a Nunchuk and a Classic Controller plugged into plain remotes in the game: each seat plays with the new mapping |
 | `wm_pull` | the same two pulled out in the game: each seat goes on as a plain remote |
 | `wm_plug_coop` | a Nunchuk plugged into the remote of a Co-Op player in the game |
@@ -248,7 +254,7 @@ from its checkout, not copied. Without it `--remotes` says `NO-RESULTS` and exit
 | `wm_auto_ports`, `wm_auto_tap` | `PadAutoAssign` with no GameCube pad: Classic Controller first, then Nunchuk, then plain remotes |
 
 - Timing: the script line `vbltick 5` (debug builds) writes `pts game=2 vbl=60 wpad=0,1,2,-1` to Dolphin's log every
-  5 vblanks (`wpad`: `WPAD_Probe` of each channel: 0 no extension, 1 Nunchuk, 2 Classic, -1 no remote). Each command waits
+  5 vblanks (every vblank for `wm_mouse`; `wpad`: `WPAD_Probe` of each channel: 0 no extension, 1 Nunchuk, 2 Classic, -1 no remote). Each command waits
   for the line of its vblank, so a slow PC does not move it. `padtest_settings.py remotes OUT.txt CELLS` writes the commands.
 - The aim's tolerance: the tool promises libogc's `ir.x`, `ir.y` within 14 and 10 pixels, and the GunCon is `x / 1.72 + 75`,
   `y / 2 + 25`: 9 and 6 with the rounding.

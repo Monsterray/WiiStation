@@ -2,9 +2,7 @@
 # As pts_remote.txt, with the status block saved on the way (padtest_settings.py DUMPS has the same list).
 vbltick 5
 dump 100
-dump 108
 dump 140
 dump 150
-dump 156
 dump 200
 dump 250

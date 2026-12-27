@@ -8,9 +8,9 @@
 # line per cell from what the ROM received (scripts/padtest_dx.py; `padtest_dx.py cells`
 # lists them). About two minutes.
 #   --settings the controller settings instead (scripts/padtest_settings.py: PadAssign, Auto, AnalogAuto,
-#              PadMirror, Co-Op, rumble, light guns, button slots), 55 cells, about eight minutes; debug build
+#              PadMirror, Co-Op, rumble, light guns, button slots, a pad unplugged in the game), 59 cells, about eight minutes; debug build
 #   --remotes  Wii Remotes, Nunchuk and Classic Controller through libogc's WPAD (the wm_ cells of padtest_settings.py),
-#              played by fake remotes ($FAKE_WIIMOTE, wii-bench's fake_wiimote.py); 16 cells, two minutes; debug build
+#              played by fake remotes ($FAKE_WIIMOTE, wii-bench's fake_wiimote.py); 18 cells, three minutes; debug build
 #   --cells    only these cells (comma list of names)
 #   --frames   also dump Dolphin frames, to .runs/padtest_dx/frames
 #   --rom DIR  folder with padtest.bin + padtest.cue. Default $PADTEST/build (~/wii-tools.env).

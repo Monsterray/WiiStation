@@ -41,10 +41,12 @@ LAYOUT = {
 CUSTOM = [({'L1', 'X', 'Up'}, 'L'), ({'R2', 'Sq', 'Start'}, 'R')]
 VBLANKS = 304       # as a matrix cell: config tests, then one whole sweep
 STICK = {'L': (0, 1), 'R': (2, 3)}
-SWEEP, IDLE, GUN, MOUSE, RUMBLE, RUMBLE2, REMOTE, DUMPED, REMOTE_IDLE = (
-    'pts_%s.txt' % n for n in ('sweep', 'idle', 'gun', 'mouse', 'rumble', 'rumble2', 'remote', 'remote_dumps', 'remote_idle'))
+SWEEP, SWEEP1, IDLE, GUN, MOUSE, RUMBLE, RUMBLE2, DROP, DROP_SHORT, REMOTE, DUMPED, REMOTE_MOUSE, REMOTE_IDLE = (
+    'pts_%s.txt' % n for n in ('sweep', 'sweep1', 'idle', 'gun', 'mouse', 'rumble', 'rumble2', 'drop', 'drop_short',
+                               'remote', 'remote_dumps', 'remote_mouse', 'remote_idle'))
 # The vblanks of the scripts' "dump" lines: dump k of game g is vram_gNN.bin (k = 0) or vram_gNN_dKK.bin (k + 1)
-DUMPS = {DUMPED: [100, 108, 140, 150, 156, 200, 250], REMOTE_IDLE: [18600]}
+DUMPS = {DUMPED: [100, 140, 150, 200, 250], REMOTE_MOUSE: [95, 122, 129, 136, 190, 222, 229, 236], REMOTE_IDLE: [18600],
+         DROP: [175, 195], DROP_SHORT: [175, 195]}
 
 
 def swapped(order, k):
@@ -71,11 +73,6 @@ def gc(pad, id=0x73):
 def rest(id=0x73):
     """A controller that answers and that nobody touches."""
     return dict(id=id, seq=[], sticks=set())
-
-
-def left():
-    """A seat whose controller went away after the first reads: an empty port at the end."""
-    return dict(left=True)
 
 
 def scripted(id, sp, allowed, data=None):
@@ -176,14 +173,22 @@ cell('wm_guncon', {(0, 0): dict(aimed(.3, -.2), seq=[{'Cir'}, {'Start'}, {'X'}],
      looks={100: aimed(0, 0), 150: aimed(-.6, -.5), 200: aimed(.6, .25), 250: look(0x63, data=OFF_SCREEN)})
 cell('wm_justifier', {(0, 0): played(0x31, ['X', 'Start'])}, *ONE, 'LightGun=2', script=REMOTE, ct=0,
      remote=presses(60, 1, ['1', '2', 'Plus', 'Minus', 'Up', 'Home']) + [(200, 'hide remote=1')])
-# The mouse: right and down while the pointer goes there, left and up on the way back, 0 at rest
-cell('wm_mouse', {(0, 0): dict(played(0x12, ['L1', 'R1']), data=bytes(2), low={'L2', 'R2'})}, *ONE, 'LightGun=3', script=DUMPED, ct=0,
-     remote=[(60, 'point -0.5 -0.5 remote=1'), (100, 'point 0.5 0.3 remote=1'), (150, 'point -0.5 -0.5 remote=1')]
-     + presses(200, 1, ['Minus', 'Plus']) + [(290, 'hide remote=1')],
-     looks={100: look(0x12, data=bytes(2)), 108: look(0x12, near=[(0, '<b', 3, 127), (1, '<b', 3, 127)]), 140: look(0x12, data=bytes(2)),
-            156: look(0x12, near=[(0, '<b', -128, -3), (1, '<b', -128, -3)])})
+# The mouse: right and down while the pointer goes there, left and up on the way back, 0 at rest. How long after its command
+# the pointer moves is host time, so it glides for 50 vblanks, a step each, and three looks fall within them: each must
+# show movement in that direction or none, and one of them movement on both axes.
+def glide(v, x0, y0, x1, y1, steps=50):
+    return [(v + i, 'point %.3f %.3f remote=1' % (x0 + (x1 - x0) * (i + 1) / steps, y0 + (y1 - y0) * (i + 1) / steps)) for i in range(steps)]
+
+
+STILL = look(0x12, data=bytes(2))
+cell('wm_mouse', {(0, 0): dict(played(0x12, ['L1', 'R1']), data=bytes(2), low={'L2', 'R2'})}, *ONE, 'LightGun=3', script=REMOTE_MOUSE, ct=0,
+     remote=[(60, 'point -0.5 -0.5 remote=1')] + glide(100, -.5, -.5, .5, .3) + glide(200, .5, .3, -.5, -.5)
+     + presses(260, 1, ['Minus', 'Plus']) + [(300, 'hide remote=1')], vblanks=320,
+     looks={95: STILL, 190: STILL, **{v: look(0x12, near=[(0, '<b', 0, 127), (1, '<b', 0, 127)]) for v in (122, 129, 136)},
+            **{v: look(0x12, near=[(0, '<b', -128, 0), (1, '<b', -128, 0)]) for v in (222, 229, 236)}},
+     moved=[(122, 129, 136), (222, 229, 236)])
 # The connection drops in the game (Dolphin's hotkey) with a button down, and comes back: by the hotkey, or by a button of
-# the remote. links = {vblank: what WPAD_Probe says of remote 1}: -1 gone, 0 there. While it is gone the port is empty
+# the remote. links = {vblank: what WPAD_Probe says of remote 1, 2, ..}: -1 gone, 0 there. While it is gone the port is empty
 # (gone: no /ACK, the ROM reads FFh; PadSSSPSX.c host_vblank), and then the same pad again, nothing pressed. The ROM
 # keeps its press counts, but starts the order of the presses again for a controller that comes back (order).
 def gone(*names):
@@ -193,18 +198,33 @@ def gone(*names):
 AT_REST = look(0x41, buttons=b'\xff\xff')
 cell('wm_drop', {(0, 0): dict(played(0x41, ['X', 'Cir']), order=[{'Cir'}])}, *ONE, 'LightGun=0', script=DUMPED, ct=0,
      remote=[(60, 'hold 1 remote=1'), (70, 'connection remote=1'), (105, 'release 1 remote=1'), (110, 'connection remote=1')]
-     + presses(220, 1, ['2']), links={100: -1, 200: 0}, looks={100: gone('X'), 200: AT_REST})
+     + presses(220, 1, ['2']), links={100: [-1], 200: [0]}, looks={100: gone('X'), 200: AT_REST})
 # The same with a DualShock, which the ROM puts in analog mode: 73h again after it, sticks centered
 REST73 = look(0x73, buttons=b'\xff\xff', data=b'\x80' * 4)
 cell('wm_drop_ds', {(0, 0): dict(played(0x73, ['X', 'Cir']), order=[{'Cir'}])}, *ONE, 'LightGun=0', script=DUMPED, ct=1,
      remote=[(60, 'hold 1 remote=1'), (70, 'connection remote=1'), (105, 'release 1 remote=1'), (110, 'connection remote=1')]
-     + presses(220, 1, ['2']), links={100: -1, 200: 0}, looks={100: gone('X'), 200: REST73})
+     + presses(220, 1, ['2']), links={100: [-1], 200: [0]}, looks={100: gone('X'), 200: REST73})
 cell('wm_wake', {(0, 0): dict(played(0x41, ['X', 'Cir'], once=False), order=[{'Cir'}])}, *ONE, 'LightGun=0', script=DUMPED, ct=0,
      remote=[(50, 'connection remote=1')] + presses(150, 1, ['1'], hold=90) + presses(260, 1, ['2'], hold=20),
-     links={140: -1, 250: 0}, looks={140: gone(), 200: look(0x41, buttons=b'\xff\xbf')})
+     links={140: [-1], 250: [0]}, looks={140: gone(), 200: look(0x41, buttons=b'\xff\xbf')})
+# One remote of a multitap: only its slot goes empty, and the others play on. changes: the ROM counts each change of a
+# seat's ID, no answer included, so 1 is a seat that answered from start to end and 2 one that was empty once
+cell('wm_drop_tap', taps(0, [dict(played(0x41, ['Cir', 'X']), changes=1), dict(played(0x41, ['X', 'Cir']), order=[{'Cir'}], changes=2),
+                             dict(played(0x41, ['R1']), changes=1), dict(played(0x41, ['L1']), changes=1)]),
+     *TAP, 'LightGun=0', script=DUMPED, ct=0, vblanks=360,
+     remote=presses(60, 2, ['1']) + [(75, 'connection remote=2')] + presses(110, 1, ['2']) + [(155, 'connection remote=2')]
+     + presses(260, 2, ['2']) + presses(280, 1, ['1']) + presses(300, 3, ['Plus']) + presses(320, 4, ['Minus']),
+     links={150: [0, -1, 0, 0], 250: [0, 0, 0, 0]}, looks={150: taps(0, [AT_REST, gone('X'), AT_REST, AT_REST]), 250: taps(0, [AT_REST] * 4)})
+# Two remotes in a Co-Op pad: it stays while one of them is there, goes with the last, and comes back with the first
+cell('wm_drop_coop', {(0, 0): dict(played(0x41, ['X', 'Cir', 'R1', 'L1']), order=[{'R1'}, {'L1'}], changes=2)},
+     'PadType1=5', 'PadType2=0', 'CoopPlayers1=2', *['Coop1%s%d=%d' % (k, n, v) for n in (1, 2) for k, v in (('Type', 2), ('Assign', n - 1), ('Layout', 0))],
+     'LightGun=0', script=DUMPED, ct=0, vblanks=480,
+     remote=presses(60, 1, ['1']) + [(75, 'connection remote=1')] + presses(120, 2, ['2']) + [(160, 'connection remote=2'),
+             (255, 'connection remote=1')] + presses(340, 1, ['Plus']) + [(365, 'connection remote=2')] + presses(455, 2, ['Minus']),
+     links={150: [-1, 0], 250: [-1, -1], 335: [0, -1], 450: [0, 0]}, looks={150: dict(AT_REST, changes=1), 250: gone('X', 'Cir')})
 # WPAD_SetIdleTimeout(300), InputManager.cpp: over five minutes, so only when it is named
 cell('wm_idle', {(0, 0): dict(played(0x41, ['X', 'Cir'], once=False), order=[{'Cir'}])}, *ONE, 'LightGun=0', script=REMOTE_IDLE, ct=0, vblanks=18900, named=True,
-     remote=presses(60, 1, ['1']) + presses(18650, 1, ['2'], hold=90), links={17000: 0, 18600: -1, 18800: 0}, looks={18600: gone('X')})
+     remote=presses(60, 1, ['1']) + presses(18650, 1, ['2'], hold=90), links={17000: [0], 18600: [-1], 18800: [0]}, looks={18600: gone('X')})
 # LightGun with the pointer and the buttons of the input script (irfake, sweep), which the fake remotes cannot do: a
 # pointer exact to the pixel (GunCon X/Y and the mouse's movement to the byte), and all 14 buttons through the gun's mask.
 # On port 2's Wii Remote; the GameCube pad on port 1 stays a pad. Buttons: psx-spx.
@@ -257,9 +277,8 @@ FOUR = [gc(p) for p in range(4)]
 cell('auto_ports', {(0, 0): gc(0), (1, 0): gc(1)}, 'PadType1=0', 'PadType2=0', auto=1)
 cell('auto_tap1', {**taps(0, FOUR), (1, 0): rest()}, 'PadType1=4', 'PadType2=0', auto=1)
 cell('auto_tap2', {(0, 0): gc(0), **taps(1, [gc(1), gc(2), gc(3), rest()])}, 'PadType1=0', 'PadType2=4', auto=1)
-# One GameCube pad only: it is port 1's, and the multitap's slots get the Wii Remotes
-# gcpads takes pads 2..4 away after the assignment, so slots A..C, which had them, are empty; slot D never had one
-cell('auto_tap2_one', {(0, 0): gc(0), **taps(1, [left()] * 3 + [rest()])}, 'PadType1=0', 'PadType2=4', auto=1, script='pts_sweep1.txt')
+# The same with one GameCube pad: port 1 has it, and the four slots get the Wii Remotes
+cell('auto_tap2_one', {(0, 0): gc(0), **taps(1, [rest()] * 4)}, 'PadType1=0', 'PadType2=4', auto=1, script=SWEEP1)
 cell('auto_taps', {**taps(0, FOUR), **taps(1, [rest()] * 4)}, 'PadType1=4', 'PadType2=4', auto=1)
 # PadAssign1..10, each value 0..3
 for r in range(4):
@@ -286,6 +305,16 @@ cell('mirror_own_pad', {(0, 0): gc(0), (1, 0): gc(1)}, 'PadType1=1', 'PadType2=1
 cell('mirror_tap1', taps(0, [gc(0)] * 4), 'PadType1=4', 'PadType2=0', 'PadMirror=1', *NONE_BD)
 cell('mirror_taps', {**taps(0, [gc(0)] * 4), **taps(1, [gc(0)] * 4)}, 'PadType1=4', 'PadType2=4', 'PadMirror=1',
      *NONE_BD, *['PadType%d=0' % s for s in range(7, 11)])
+# GameCube pad 1 is unplugged after its first sweep, for 20 vblanks: 8 missed scans and 12 of the 15 vblanks of grace, so
+# the pad is at rest and the port never empty (changes, as in wm_drop_tap). For 40 vblanks: empty, and back for a second
+# sweep. A port 2 that mirrors port 1 goes and comes back with it.
+SWEPT = gone(*GC_SWEEP)
+cell('drop_short', {(0, 0): dict(gc(0, 0x41), changes=1)}, 'PadType1=1', 'PadType2=0', script=DROP_SHORT, ct=0, vblanks=370,
+     looks={175: AT_REST, 195: AT_REST})
+cell('drop_long', {(0, 0): dict(gc(0, 0x41), changes=2)}, 'PadType1=1', 'PadType2=0', script=DROP, ct=0, vblanks=370,
+     looks={175: AT_REST, 195: SWEPT})
+cell('mirror_drop', {(p, 0): dict(gc(0, 0x41), changes=2) for p in range(2)}, 'PadType1=1', 'PadType2=0', 'PadMirror=1', script=DROP, ct=0,
+     vblanks=370, looks={175: {(p, 0): AT_REST for p in range(2)}, 195: {(p, 0): SWEPT for p in range(2)}})
 
 
 # Co-Op: player n is the only one of CoopPlayers = n with a pad (types of the others None, or a remote
@@ -332,7 +361,7 @@ def write_remotes(path, cells):
     for g, c in enumerate(cells, 1):
         last = None
         for v, cmd in sorted(c.get('remote', []), key=lambda r: r[0]):      # stable: one vblank's commands keep their order
-            assert v % 5 == 0 and v < c.get('vblanks', VBLANKS), (c['name'], v)
+            assert v % (1 if c['script'] == REMOTE_MOUSE else 5) == 0 and v < c.get('vblanks', VBLANKS), (c['name'], v)
             if v != last:
                 # the first wait of a cell covers the cells before it, the next ones at most the 5 minutes of wm_idle
                 out.append('wait_line "pts game=%d vbl=%d " timeout=%d' % (g, v, 900 if last is None or v - last > 1000 else 60))
@@ -371,8 +400,6 @@ def first_presses(seq):
 
 
 def judge_seat(where, s, w, tap):
-    if w.get('left'):
-        return dx.judge_empty(where, dict(s, polls=0), tap)
     if s['type'] != w['id'] or not s['polls']:
         return ['%s: id %02X, want %02X' % (where, s['type'], w['id'])]
     fails = []
@@ -444,6 +471,10 @@ def judge_motors(tty, game, want):
     return fails
 
 
+def seat_name(p, s, tap):
+    return 'port %d%s' % (p + 1, 'ABCD'[s] if tap else '' if s == 0 else ' address %02X' % (s + 1))
+
+
 def judge(st, c):
     fails = []
     for p in range(2):
@@ -451,31 +482,41 @@ def judge(st, c):
         if bool(st['ports'][p]['tap']) != tap:
             fails.append('port %d: multitap %s, want %s' % (p + 1, st['ports'][p]['tap'], int(tap)))
         for s in range(dx.SLOTS):
-            where = 'port %d%s' % (p + 1, 'ABCD'[s] if tap else '' if s == 0 else ' address %02X' % (s + 1))
+            where = seat_name(p, s, tap)
             seat = st['slots'][p][s]
             fails += judge_seat(where, seat, c['want'][p, s], tap) if (p, s) in c['want'] else dx.judge_empty(where, seat, tap)
     return fails
 
 
 def judge_looks(run, game, c):
-    """The status blocks saved while the cell ran (port 1): looks = {vblank: seat}, and
-    the connection of remote 1 (links) in the "vbltick" lines of Dolphin's log."""
-    fails = []
+    """The status blocks saved while the cell ran: looks = {vblank: port 1's seat, or {(port, slot): seat}}, moved = groups of
+    vblanks with a mouse movement in at least one, and the remotes' connections (links) in the "vbltick" lines of Dolphin's log."""
+    fails, moves = [], {}
     if 'links' in c:
         with open(os.path.join(run, 'dolphin.log'), errors='replace') as f:
-            seen = dict(re.findall(r'pts game=%d vbl=(\d+) wpad=(-?\d)' % game, f.read()))
-        fails += ['vblank %d: WPAD says %s of remote 1, want %d' % (v, seen.get(str(v)), n)
-                  for v, n in c['links'].items() if seen.get(str(v)) != str(n)]
-    for v, w in c.get('looks', {}).items():
+            seen = dict(re.findall(r'pts game=%d vbl=(\d+) wpad=([-\d,]+)' % game, f.read()))
+        for v, want in c['links'].items():
+            got = seen.get(str(v), '').split(',')[:len(want)]
+            if got != [str(n) for n in want]:
+                fails.append('vblank %d: WPAD says %s of the remotes, want %s' % (v, ','.join(got) or 'nothing', ','.join(map(str, want))))
+    for v, seats in c.get('looks', {}).items():
         k = DUMPS[c['script']].index(v)
         with open(os.path.join(run, 'vram_g%02d%s.bin' % (game, '_d%02d' % (k + 1) if k else '')), 'rb') as f:
-            s = dx.decode(f.read())['slots'][0][0]
-        if 'gone' not in w:
-            fails += judge_seat('vblank %d' % v, s, w, False)
-        elif s['type'] != 0xFF or s['reply_len'] != 1:
-            fails.append('vblank %d: id %02X, %d bytes, want an empty port (FF, 1)' % (v, s['type'], s['reply_len']))
-        elif {dx.BUTTONS[b] for b in range(16) if s['press'][b]} != w['gone']:
-            fails.append('vblank %d: other presses than %s before the drop' % (v, '/'.join(w['gone']) or 'none'))
+            st = dx.decode(f.read())
+        moves[v] = st['slots'][0][0]['reply'][5:7]
+        for (p, slot), w in (seats if (0, 0) in seats else {(0, 0): seats}).items():
+            tap = 'PadType%d=4' % (p + 1) in c['sets']
+            where, s = 'vblank %d %s' % (v, seat_name(p, slot, tap)), st['slots'][p][slot]
+            if 'gone' not in w:
+                fails += judge_seat(where, s, w, tap)
+                continue
+            fails += dx.judge_empty(where, dict(s, polls=0), tap)       # the ROM keeps the counts from before
+            pressed = {dx.BUTTONS[b] for b in range(16) if s['press'][b]}
+            if pressed != w['gone']:
+                fails.append('%s: pressed %s before the drop, want %s' % (where, '/'.join(sorted(pressed)) or 'none', '/'.join(sorted(w['gone'])) or 'none'))
+    for group in c.get('moved', []):
+        if not any(all(moves[v]) for v in group):
+            fails.append('vblanks %s: the mouse did not move both ways' % ', '.join(map(str, group)))
     return fails
 
 

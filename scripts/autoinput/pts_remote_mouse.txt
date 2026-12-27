@@ -1,0 +1,11 @@
+# PadTest DX, controller settings cells (scripts/padtest_settings.py, scripts/padtest_dx.sh --settings; debug builds).
+# As pts_remote.txt, for wm_mouse: looks before, during and after each way of the pointer, which moves a step each vblank (padtest_settings.py DUMPS has the same list).
+vbltick 1
+dump 95
+dump 122
+dump 129
+dump 136
+dump 190
+dump 222
+dump 229
+dump 236
