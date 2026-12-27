@@ -197,7 +197,7 @@ show VRAM.BIN` prints one status block. The ROM goes on the test profile's card
 (`.dolphin`) only. Use `vram_NN.bin` for the block, not for pictures: the hardware GPU draws
 on the GX side, so the dump holds uploads, not the rendered screen.
 
-The settings beside the ports have two runs of their own, 55 and 13 cells (debug build only; a chain holds 64 games):
+The settings beside the ports have two runs of their own, 55 and 14 cells (debug build only; a chain holds 64 games):
 
 ```
 bash scripts/padtest_dx.sh --settings                          # about eight minutes
@@ -239,6 +239,7 @@ from its checkout, not copied. Without it `--remotes` says `NO-RESULTS` and exit
 | `wm_justifier` | ID 31h; only the two buttons mapped to its bits get through |
 | `wm_mouse` | ID 12h; movement right and down, 0 at rest, left and up; both buttons |
 | `wm_drop`, `wm_wake` | the connection drops in the game, with a button down in `wm_drop`; the seat rests, then plays again (hotkey; a button of the remote) |
+| `wm_drop_ds` | the same drop with Controller Type 1 and the pad in analog mode: the seat keeps answering 73h, nothing pressed, sticks at 80h |
 | `wm_idle` | the same after the 300 s idle timeout; only with `--remotes --cells wm_idle`, over six minutes |
 | `wm_plug` | a Nunchuk and a Classic Controller plugged into plain remotes in the game. **Fails on purpose** until issue #115 is fixed |
 | `wm_swap` | Nunchuk, Classic Controller, Nunchuk on one remote in the game; now and then an extra R1 press fails it (issue #116) |
@@ -269,11 +270,11 @@ Limits of the run:
 
 ### A controller that goes away in a running game
 
-`scripts/pad_hotplug.py` takes port 1's controller away for 5 seconds in a game that runs, gives it back, and says
+`scripts/pad_hotplug.py` takes port 1's controller (`--pad`: port 2's, or one of a multitap) away for 5 seconds in a game that runs, gives it back, and says
 from measurements how the game took it (Dolphin, debug build; one boot per game, about a minute):
 
 ```
-python scripts/pad_hotplug.py padtest                        # proof: what PadTest DX receives in each mode, 5 lines
+python scripts/pad_hotplug.py padtest                        # proof: what PadTest DX receives in each mode, plain and on a multitap
 python scripts/pad_hotplug.py run spyro9000 ctr9000 --pictures   # games, from save states (wsx.sh states)
 ```
 
@@ -291,21 +292,44 @@ PlayStation reads the pad (`src/wii/PadSSSPSX.c`), not in a controller driver:
 `perf.log` gets a `padgone:` line for before, during and after: vblanks, presents, reads and those with no answer, the
 IDs answered, 43h and 44h commands, reads with a button down. The script's `--help` says how a verdict is made. `rest`
 gives the same RAM as a player who presses nothing, so a game cannot notice it (checked in each game below).
-With a multitap on the port, slot A goes away, and `none=` does not count it.
+On a multitap port `1a`..`1d` (or `2a`..`2d`) names
+the slot that goes away, `1` is `1a`, and only the reads that ask that slot count.
 
-Results of 2026-12-26 (ControllerType 1, AnalogAuto 0; `empty` and `replug` gave the same verdict in every game):
+Results of 2026-12-26 (`empty` and `replug` paused every game the same way or not at all; `digital` was ok in every
+row, and an analog pad was 73h again after it):
 
-| Game (state) | `digital` | `empty`, `replug` |
-|---|---|---|
-| Spyro the Dragon (`spyro9000`) | ok | opens its pause menu; waits for a press. 41h before, 73h after |
-| Crash Team Racing (`ctr9000`) | ok | pauses, "Controller 1 is unplugged"; waits for a press. 41h before, 73h after |
-| Soul Reaver (`soulreaver9000`) | ok | pauses, "No controller in controller port 1"; waits for a press |
-| Micro Machines V3 (`mmv3_4800`) | ok | pauses, "Please replace the controller"; goes on by itself |
-| Ape Escape (`ape3900`) | ok, 73h again | ok: plays on, 73h again |
-| Final Fantasy VII (`ff7_6000`) | not judged | not judged: the state is in a movie, where no press does anything |
+| Game (state) | Pad when it went | `empty`, `replug`: what the game does | ID after `empty` / `replug` |
+|---|---|---|---|
+| Spyro the Dragon (`spyro9000`) | 41h | opens its pause menu; waits for a press | 73h / 73h |
+| Spyro the Dragon (`spyro9250a`) | 73h | the same | 73h / 73h |
+| Spyro 2 (`spyro2_9500a`) | 73h | opens its pause menu (Guidebook); waits for a press | 73h / 73h |
+| Crash Team Racing (`ctr9000`) | 41h | pauses, "Controller 1 is unplugged"; waits for a press | 73h / 73h |
+| Crash Team Racing, 4 players, slot A or B of a multitap (`ctr24400`) | 41h | pauses, "Controller 1A is unplugged" or "1B"; waits for a press | 41h / 41h (Controller Type 0) |
+| Crash Bash (`crashbash5900`) | 73h | pauses, "is unplugged, please insert a controller"; waits for a press | 73h / 73h |
+| Crash Bash, on its loading screen (`crashbash4560`) | 73h | loads on, no message | 73h / 73h |
+| Soul Reaver (`soulreaver9000`) | 41h | pauses, "No controller in controller port 1"; waits for a press | not noted |
+| Gran Turismo 2 (`gt2_9600`) | 73h | opens its pause menu; waits for a press | 73h / **41h** |
+| Bomberman Party Edition (`bomberman4600`) | 41h | opens its pause menu; waits for a press | 41h / 41h (Controller Type 0) |
+| Micro Machines V3 (`mmv3_4800`) | 41h | pauses, "Please replace the controller"; goes on by itself | 41h / 41h |
+| MediEvil, AnalogAuto Config (`medievil3700a`) | 73h | "Controller removed or unsupported type"; goes on by itself | 73h / 73h, 600 vblanks after the game asked |
+| Ape Escape (`ape3900`) | 73h | plays on | 73h / 73h |
+| Vagrant Story (`vagrant10400`) | 73h | plays on | 73h / **41h** |
+| Silent Hill (`silenthill8000`) | 73h | plays on | 73h / **41h** |
+| Final Fantasy VII (`ff7_10500`) | 41h | plays on | 41h / 41h |
+| Rayman (`rayman3700`) | 41h | plays on | 41h / 41h (Controller Type 0) |
+| Tobal 2, against the computer (`tobal2_1700`) | 41h | plays on | 41h / 41h |
+| Tobal 2, player 2 on port 2 (`tobal2_8400_2p`) | 41h | plays on | 41h / 41h |
 
-No game hung, lost its input or stayed digital. Only Ape Escape was in analog mode when the controller went; the other
-states were recorded with a digital pad.
+- No game hung, crashed or lost its input.
+- `empty` never cost a game its analog mode. `replug` did in Gran Turismo 2, Vagrant Story and Silent Hill: they ask the
+  new pad with 43h and send no 44h, so the pad stays digital until ANALOG is pressed (AnalogAuto was off). So a
+  controller that comes back must keep its mode, as `empty` does.
+- MediEvil and Silent Hill stand in a quiet scene in their states (a talk box; the street).
+- Not tested: a controller that goes away while a game writes its memory card.
+
+The commands that need options: `--pad 1a` or `--pad 1b` with `--set ControllerType=0` for `ctr24400`, `--pad 2` for
+`tobal2_8400_2p`, `--set AnalogAuto=1 --end 1300` for `medievil3700a`, `--set ControllerType=0` for `bomberman4600` and
+`rayman3700`.
 
 What it found on 2026-09-23, against psx-spx, DuckStation, MiSTer's PSX core and PsxNewLib,
 and what was changed so that both pad types act as the real pads do:

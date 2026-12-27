@@ -1,0 +1,21 @@
+# Tobal 2 from power-on into a fight against the computer: Start, Cross and Circle in turn
+# folder: sd:/wiistation/isos/Tobal 2 (Japan) (Rev 1)
+# cue: Tobal 2 (Japan) (Rev 1).cue
+600 0008
+608 0000
+700 4000
+708 0000
+800 2000
+808 0000
+900 0008
+908 0000
+1000 4000
+1008 0000
+1100 2000
+1108 0000
+1200 0008
+1208 0000
+1300 4000
+1308 0000
+1400 2000
+1408 0000

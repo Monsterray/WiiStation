@@ -37,10 +37,11 @@
 #                                   runs until the console powers off, prints scripts/chain_table.py.
 #                                   Same options as run, but REAL TIME by default (a chain measures
 #                                   speed; --fast to override); --secs is the limit for the whole chain.
-#   scripts/wsx.sh state NAME GAME --at V [--rec REC] [--ct 0|1] [options]
+#   scripts/wsx.sh state NAME GAME --at V [--rec REC] [--ct 0|1] [--sets K=V,K=V] [options]
 #                                   boot GAME (part of its folder name in chains/all.txt, or the game
 #                                   of recording REC), play REC if given, and save the game at vblank V
-#                                   as save state NAME on the test card (Docs/testing/SAVE_STATES.md)
+#                                   as save state NAME on the test card (Docs/testing/SAVE_STATES.md);
+#                                   --sets: settings for that run, after the recording's pad type
 #   scripts/wsx.sh abstate RUN STATE VBL SETS... [--rec REC] [options]
 #                                   one boot: each SETS ("K=V,K=V", or - for none) runs VBL vblanks
 #                                   from save state STATE; prints the table. --rec plays REC on.
@@ -491,12 +492,13 @@ state)
 	# Save a game at a vblank: a one-game chain whose input script is "state save NAME V", plus
 	# the pad lines of a recording if one is given. The state stays on the test card.
 	name="${1:-}"; game="${2:-}"; shift 2 || { echo "state NAME GAME --at V [--rec REC] [--ct 0|1]"; exit 2; }
-	at=""; rec=""; ct=0; rest=()
+	at=""; rec=""; ct=0; sets=""; rest=()
 	while [ $# -gt 0 ]; do
 		case "$1" in
 			--at) at="$2"; shift 2 ;;
 			--rec) rec="$2"; shift 2 ;;
 			--ct) ct="$2"; shift 2 ;;
+			--sets) sets=" ${2//,/ }"; shift 2 ;;
 			*) rest+=("$1"); shift ;;
 		esac
 	done
@@ -514,8 +516,8 @@ state)
 	mkdir -p "$RUNS/state_$name"
 	sf="$REPO/scripts/autoinput/_state_$name.txt"
 	{ echo "state save $name $at"; [ -n "$rec" ] && grep -v '^#' "$rf"; } > "$sf"
-	printf 'CHAIN\n%s sd:/wiistation/_state_%s.txt PadAutoAssign=1 ControllerType=%s\n%s\n%s\n' \
-		"$((at + 30))" "$name" "$ct" "$folder" "$cue" > "$RUNS/state_$name/chain.txt"
+	printf 'CHAIN\n%s sd:/wiistation/_state_%s.txt PadAutoAssign=1 ControllerType=%s%s\n%s\n%s\n' \
+		"$((at + 30))" "$name" "$ct" "$sets" "$folder" "$cue" > "$RUNS/state_$name/chain.txt"
 	bash "$0" chain "state_$name" "$RUNS/state_$name/chain.txt" --secs $((at / 30 + 200)) ${rest[@]+"${rest[@]}"} > /dev/null
 	rm -f "$sf"
 	grep -a "^state:" "$RUNS/state_$name/perf.log"
@@ -595,7 +597,8 @@ states)
 			if [ -f "$card/$st.st" ] && [ -z "$force" ]; then echo "$st: on the card already (--force re-makes it)"; continue; fi
 			echo "$st: playing $rec to vblank $at (--fast) ..."
 			rm -f "$card/$st.st" "$card/$st.txt"
-			bash "$0" state "$st" "$rec" --at "$at" --rec "$rec" --fast ${rest[@]+"${rest[@]}"} < /dev/null | grep -a "^state:" | tail -1
+			sets=(); [ "$rec" = "${rec%%+*}" ] || sets=(--sets "${rec#*+}")   # REC+K=V,K=V
+			bash "$0" state "$st" "$rec" --at "$at" --rec "${rec%%+*}" ${sets[@]+"${sets[@]}"} --fast ${rest[@]+"${rest[@]}"} < /dev/null | grep -a "^state:" | tail -1
 			if [ -f "$card/$st.st" ]; then echo "$st: made"; else echo "$st: NOT MADE (see $RUNS/state_$st)"; src=1; fi ;;
 		check)
 			[ -f "$card/$st.st" ] || { echo "$st: MISSING (states make $st)"; src=1; continue; }

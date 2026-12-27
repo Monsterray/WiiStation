@@ -37,7 +37,8 @@ so a test starts in the game instead of booting and playing there.
 `scripts/wsx.sh states` lists them (made or missing), `states make [NAME]` records the missing
 ones (`--force` re-makes), and `states check [NAME]` loads each twice for 300 vblanks and
 compares the fingerprints: a state that no longer loads, or loads differently, says so and is
-re-made. Add a line to the file for a new moment.
+re-made. Add a line to the file for a new moment; `RECORDING+K=V,K=V` plays the recording with those settings
+(a pad type, a multitap).
 
 **In a chain file** a line's `State=NAME` loads the state once the game has booted (its first
 vblank); the line's vblank count is then counted from the state's vblank. `State=` takes a full

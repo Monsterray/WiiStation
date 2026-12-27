@@ -13,3 +13,18 @@ ff7_6000         final_fantasy_vii_1                              6000    Final 
 soulreaver9000   legacy_of_kain_soul_reaver_u                     9000    Soul Reaver in play (10-21 recording)
 mmv3_4800        mmv3_race                                        4800    Micro Machines V3 at the start of a race (power-on recording)
 ape3900          ape_escape                                       3900    Ape Escape in play, DualShock in analog mode (09-27 recording)
+# From here REC+K=V,K=V is a recording played with those settings; DualShock = Controller Type Analog
+gt2_9600         gran_turismo_2_simulation_mode_v1_2+ControllerType=1    9600    Gran Turismo 2, a license test under way, DualShock
+vagrant10400     vagrant_story_usa+ControllerType=1                      10400   Vagrant Story in play, DualShock
+spyro9250a       spyro_the_dragon+ControllerType=1                       9250    Spyro the Dragon in play, DualShock
+spyro2_9500a     spyro_the_dragon_2_ripto_s_rage+ControllerType=1        9500    Spyro 2 in play (Glimmer), DualShock
+crashbash5900    crash_short+ControllerType=1                            5900    Crash Bash, Crashball under way, DualShock
+bomberman4600    bomberman_party_edition_usa                             4600    Bomberman Party Edition, a match under way
+ff7_10500        ff7_platform+ControllerType=1                           10500   Final Fantasy VII in play, the first station
+silenthill8000   silent_hill+ControllerType=1                            8000    Silent Hill in play, the street, DualShock
+medievil3700a    medievil_crypt+ControllerType=1,AnalogAuto=1            3700    MediEvil in play, analog by AnalogAuto Config
+rayman3700       rayman                                                  3700    Rayman in play, the first level
+tobal2_1700      tobal2_1p+ControllerType=1                              1700    Tobal 2, a fight against the computer
+tobal2_8400_2p   tobal2_2p+ControllerType=1,PadType2=1                   8400    Tobal 2, a fight of two players
+ctr24400         ctr_vs4+PadAutoAssign=0,PadType1=4,PadType2=0,PadType3=1,PadMirror=1 24400   Crash Team Racing, a 4-player race on a multitap
+crashbash4560    crash_short+ControllerType=1                            4560    Crash Bash on the loading screen before Crashball
