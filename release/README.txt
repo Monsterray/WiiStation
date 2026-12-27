@@ -177,6 +177,12 @@ Next version (in develop, not released yet):
 * A controller that disconnects, runs out of battery or goes to sleep during a game now
   counts as unplugged, as on a PlayStation: most games pause or show their own message.
   When it comes back it is in the same analog or digital mode as before.
+* A Nunchuk or Classic Controller plugged into a Wii Remote, or pulled out, during a game
+  now works at once. Before, the controller did nothing until the next game.
+* Fixed: a Classic Controller that replaced a Nunchuk during a game could press R1 by
+  itself.
+* Fixed: the mouse (Light Gun set to Mouse) now sends the two bits that are always 0 on a
+  PlayStation mouse.
 * Menu: one button style on every page, and one input layer for every controller.
   A page lights its focus when it opens; a Wii Remote aimed at the screen moves only
   the pointer (its D-pad and Nunchuk stick work when it points away).
