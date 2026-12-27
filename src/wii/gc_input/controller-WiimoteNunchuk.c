@@ -148,15 +148,15 @@ static int read_stick(int Control, const button_t *source, float *x, float *y)
 }
 
 static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config,
-                    int (*available)(int),
+                    int extension,
                     unsigned int (*getButtons)(WPADData*))
 {
 	wpad_scan_if_needed();
 	WPADData* wpad = WPAD_Data(Control);
 	controller_keys_rest(Keys);
 
-	// Only use a connected nunchuck controller
-	if(!available(Control))
+	// Only a remote with this driver's extension (or none)
+	if(wpad_extension(Control) != extension)
 		return 0;
 
 	return controller_map_keys(Keys, Control, config, getButtons(wpad), controller_mask_held, read_stick);
@@ -221,11 +221,11 @@ static unsigned int getButtonsWMN(WPADData* controller){
 }
 
 static int GetKeysWM(int con, BUTTONS * keys, controller_config_t* cfg){
-	return _GetKeys(con, keys, cfg, availableWM, getButtonsWM);
+	return _GetKeys(con, keys, cfg, WPAD_EXP_NONE, getButtonsWM);
 }
 
 static int GetKeysWMN(int con, BUTTONS * keys, controller_config_t* cfg){
-	return _GetKeys(con, keys, cfg, availableWMN, getButtonsWMN);
+	return _GetKeys(con, keys, cfg, WPAD_EXP_NUNCHUK, getButtonsWMN);
 }
 
 static void pause(int Control){

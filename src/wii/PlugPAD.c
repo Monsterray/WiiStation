@@ -93,6 +93,21 @@ void wpad_scan_if_needed(void){
 	WPAD_ScanPads();
 	wpadNeedScan = 0;
 }
+
+/* The extension of Wii Remote chan whose data the last scan holds: WPAD_EXP_NONE, _NUNCHUK, _CLASSIC or one that no
+ * driver reads, or -1 when no remote answers or the extension has sent nothing yet. For some reports after a plug,
+ * libogc already names the new extension, but WPAD_Data still has the bytes of the one before: the shoulders of a Classic
+ * Controller were read from a Nunchuk's data, and the game got an R1 press nobody made (#116; seen 2026-12-27 in wm_swap: probe Classic,
+ * exp.type still Nunchuk, and its bytes read as a Classic had the R bit set). */
+int wpad_extension(int chan){
+	const WPADData *d = WPAD_Data(chan);
+	u32 type;
+	if (WPAD_Probe(chan, &type) != WPAD_ERR_NONE)
+		return -1;
+	if (type != WPAD_EXP_NONE && (d->exp.type != type || !(d->data_present & WPAD_DATA_EXPANSION)))
+		return -1;
+	return type;
+}
 #endif
 
 /* The manual assignment (PadAutoAssign off): port i takes controller padAssign[i] of the

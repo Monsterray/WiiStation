@@ -49,6 +49,7 @@ extern u32 gc_connected;
  * that ran only its own and cleared the flag left the other two reading last frame's
  * data for as long as two different families were in use at once. (PlugPAD.c) */
 void wpad_scan_if_needed(void);
+int wpad_extension(int chan);    /* PlugPAD.c: the extension that WPAD_Data has the data of, -1 none yet */
 
 void control_info_init(void);
 void auto_assign_controllers(void);

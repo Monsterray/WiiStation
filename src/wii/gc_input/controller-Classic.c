@@ -190,7 +190,7 @@ static int _GetKeys(int Control, BUTTONS * Keys, controller_config_t* config)
 	controller_keys_rest(Keys);
 
 	// Only use a connected classic controller
-	if(!available(Control))
+	if(wpad_extension(Control) != WPAD_EXP_CLASSIC)
 		return 0;
 
 	return controller_map_keys(Keys, Control, config, getButtons(Control, &wpad->exp.classic),
