@@ -154,10 +154,11 @@ extern int autoinput_gcpad(void);          /* PadWiiSX.c: a script drives pad 1,
 #ifdef PERF_PROF
 extern unsigned autoinput_gcpads;          /* PadWiiSX.c: "gcpads", how many pads the script plays */
 #define GC_SCRIPTED ((1u << autoinput_gcpads) - 1)
+/* "gcpress <vblank> 8000", a bit no button has: no scan sees pad 1 for those 10 vblanks, as if it were unplugged */
+#define GCPRESS_UNPLUGGED 0x8000u
 #else
 #define GC_SCRIPTED 1u
 #endif
-#define GC_SCAN() (PAD_ScanPads() | (autoinput_gcpad() ? GC_SCRIPTED : 0))
 
 /* A port that drops out of one scan is not unplugged: a read that fails for a frame used to
  * make the pad "unavailable", so the game saw every button released for that frame (the user's
@@ -175,10 +176,23 @@ static u32 gc_seen;   /* this scan's own bits; gc_connected is the smoothed mask
 
 static void gc_scan(void)
 {
-	u32 seen = GC_SCAN();
+	static u32 script;   /* the pads a script plays, which count as plugged in */
+	const u32 played = script;
+	u32 seen;
+
+	script = autoinput_gcpad() ? GC_SCRIPTED : 0;
+	seen = PAD_ScanPads() | script;
+#ifdef PERF_PROF
+	if (autoinput_gcpress() & GCPRESS_UNPLUGGED)
+		seen &= ~1u;
+#endif
 	gc_seen = seen;
 	gc_connected = 0;
 	for (int i = 0; i < 4; i++) {
+		/* A pad that only the script before played is not a missed scan: the next game of a chain does not have it.
+		 * It counted as connected for 8 scans more, and that game's seats were assigned within them. */
+		if ((played & ~script) & (1 << i))
+			gc_have[i] = 0;
 		if (seen & (1 << i)) {
 #ifdef PERF_PROF
 			if (gc_miss[i] && gc_have[i]) {
