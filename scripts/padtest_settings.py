@@ -73,6 +73,11 @@ def rest(id=0x73):
     return dict(id=id, seq=[], sticks=set())
 
 
+def left():
+    """A seat whose controller went away after the first reads: an empty port at the end."""
+    return dict(left=True)
+
+
 def scripted(id, sp, allowed, data=None):
     """A gun or mouse whose buttons script port sp's sweep presses; data = the reply after the buttons."""
     names = [dx.BUTTONS[b] for b in dx.sweep_order(sp)]
@@ -172,7 +177,7 @@ cell('wm_guncon', {(0, 0): dict(aimed(.3, -.2), seq=[{'Cir'}, {'Start'}, {'X'}],
 cell('wm_justifier', {(0, 0): played(0x31, ['X', 'Start'])}, *ONE, 'LightGun=2', script=REMOTE, ct=0,
      remote=presses(60, 1, ['1', '2', 'Plus', 'Minus', 'Up', 'Home']) + [(200, 'hide remote=1')])
 # The mouse: right and down while the pointer goes there, left and up on the way back, 0 at rest
-cell('wm_mouse', {(0, 0): dict(played(0x12, ['L1', 'R1']), data=bytes(2))}, *ONE, 'LightGun=3', script=DUMPED, ct=0,
+cell('wm_mouse', {(0, 0): dict(played(0x12, ['L1', 'R1']), data=bytes(2), low={'L2', 'R2'})}, *ONE, 'LightGun=3', script=DUMPED, ct=0,
      remote=[(60, 'point -0.5 -0.5 remote=1'), (100, 'point 0.5 0.3 remote=1'), (150, 'point -0.5 -0.5 remote=1')]
      + presses(200, 1, ['Minus', 'Plus']) + [(290, 'hide remote=1')],
      looks={100: look(0x12, data=bytes(2)), 108: look(0x12, near=[(0, '<b', 3, 127), (1, '<b', 3, 127)]), 140: look(0x12, data=bytes(2)),
@@ -253,7 +258,8 @@ cell('auto_ports', {(0, 0): gc(0), (1, 0): gc(1)}, 'PadType1=0', 'PadType2=0', a
 cell('auto_tap1', {**taps(0, FOUR), (1, 0): rest()}, 'PadType1=4', 'PadType2=0', auto=1)
 cell('auto_tap2', {(0, 0): gc(0), **taps(1, [gc(1), gc(2), gc(3), rest()])}, 'PadType1=0', 'PadType2=4', auto=1)
 # One GameCube pad only: it is port 1's, and the multitap's slots get the Wii Remotes
-cell('auto_tap2_one', {(0, 0): gc(0), **taps(1, [rest()] * 4)}, 'PadType1=0', 'PadType2=4', auto=1, script='pts_sweep1.txt')
+# gcpads takes pads 2..4 away after the assignment, so slots A..C, which had them, are empty; slot D never had one
+cell('auto_tap2_one', {(0, 0): gc(0), **taps(1, [left()] * 3 + [rest()])}, 'PadType1=0', 'PadType2=4', auto=1, script='pts_sweep1.txt')
 cell('auto_taps', {**taps(0, FOUR), **taps(1, [rest()] * 4)}, 'PadType1=4', 'PadType2=4', auto=1)
 # PadAssign1..10, each value 0..3
 for r in range(4):
@@ -365,6 +371,8 @@ def first_presses(seq):
 
 
 def judge_seat(where, s, w, tap):
+    if w.get('left'):
+        return dx.judge_empty(where, dict(s, polls=0), tap)
     if s['type'] != w['id'] or not s['polls']:
         return ['%s: id %02X, want %02X' % (where, s['type'], w['id'])]
     fails = []
