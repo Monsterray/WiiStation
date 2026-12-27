@@ -1022,8 +1022,8 @@ void perf_cov_window(int on);   /* coverage counts only while on: go() around th
 static inline void perf_cov_window(int on) { (void)on; }
 #endif
 void perf_state_log(int game);  /* guest RAM/VRAM hashes at a chained game's end: perf.log "state:" */
-/* The input script's "padgone <port 1|2> <from> <to> <mode>" (PadWiiSX.c reads it, PadSSSPSX.c plays it): between
- * those vblanks the game finds the port's controller gone. */
+/* The input script's "padgone <port> <from> <to> <mode>" (PadWiiSX.c reads it, PadSSSPSX.c plays it): between
+ * those vblanks the game finds the controller of the port, or of one slot of its multitap, gone. */
 enum padgone_mode {
 	PADGONE_OFF,      /* no line */
 	PADGONE_NONE,     /* "none": nothing changes, only the "padgone:" counters: the run to compare with */
@@ -1033,7 +1033,7 @@ enum padgone_mode {
 	PADGONE_REPLUG,   /* "replug": no answer, then a controller just powered on: a DualShock is digital */
 	PADGONE_MODES
 };
-struct padgone { int port; unsigned from, to; enum padgone_mode mode; };
+struct padgone { int port, slot; unsigned from, to; enum padgone_mode mode; };
 extern struct padgone autoinput_padgone;   /* PadWiiSX.c, with the names */
 extern const char *const padgone_names[PADGONE_MODES];
 void pad_gone_end(void);        /* a chained game's end: the last "padgone:" line (PadSSSPSX.c) */

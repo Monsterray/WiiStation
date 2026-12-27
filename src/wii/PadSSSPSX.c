@@ -243,7 +243,7 @@ static void RumbleReset (const int pad)
 }
 
 #ifdef PERF_PROF
-/* The input script's "padgone" (perf_prof.h): the pad it takes away (a multitap port's slot A), what it is
+/* The input script's "padgone" (perf_prof.h): the pad it takes away (on a multitap port, its slot), what it is
  * now, and what the game did in this phase (before, during, after) for perf.log's "padgone:" lines. A digital
  * window keeps the pad's own state aside, to put it back at its end. */
 static struct
@@ -253,14 +253,14 @@ static struct
 	int id, mode, cfg, c, vib0, vib1;
 	u8 map[6];
 	unsigned vbl0, pres0;
-	unsigned polls, none, pressed, cmd[16], ids[256];   /* address bytes, those not answered; 42h with a button down */
+	unsigned polls, none, pressed, cmd[16], ids[256];   /* address bytes for this pad, those not answered; 42h with a button down */
 	u8 last;                 /* the last ID, config mode's F3h aside; 0 none */
 } gone;
 
 static int gone_pad (void)
 {
 	const int port = autoinput_padgone.port;
-	return padType[port] == PADTYPE_MULTITAP ? seat_base(port) : port;
+	return padType[port] == PADTYPE_MULTITAP ? seat_base(port) + autoinput_padgone.slot : port;
 }
 
 /* Is this pad gone, as one of these modes? */
@@ -1321,8 +1321,12 @@ unsigned char SSS_PortStart (const int port, const unsigned char addr, int *ack)
 	t->sel = -1;
 #ifdef PERF_PROF
 	if (port == autoinput_padgone.port) {
-		gone.polls++;
-		gone.none += !port_present(port);
+		/* a multitap asks this slot in a full transfer, or by its own address */
+		const int tap = padType[port] == PADTYPE_MULTITAP;
+		if (!tap || t->setting || addr == 1 + autoinput_padgone.slot) {
+			gone.polls++;
+			gone.none += !port_present(port) || (tap && !slot_present(gone_pad()));
+		}
 	}
 #endif
 	if (!port_present(port) || (addr & 0xf0))

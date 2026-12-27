@@ -4,9 +4,13 @@
   pad_hotplug.py padtest                 prove the harness: what PadTest DX receives in each mode
   pad_hotplug.py run STATE [STATE...]    one Dolphin boot per save state (wsx.sh states), a table line per variant
   pad_hotplug.py judge STATE [STATE...]  the table again, from the runs in .runs/hotplug_STATE
-  (--pictures: also a sheet per state, .runs/hotplug_STATE.png: a row per cell, a column per picture)
+  --pictures     also a sheet per state, .runs/hotplug_STATE.png: a row per cell, a column per picture
+  --pad 1|2|1a..1d  the controller that goes away and that the presses are for (default 1; 1a..1d: a multitap's slot).
+                 Another pad than 1 adds itself to the run's name: .runs/hotplug_STATE_p2
+  --set K=V,K=V  settings after the script's own, e.g. ControllerType=0, AnalogAuto=1
+  --end N        vblanks per cell (default 900); AnalogAuto switches a pad 600 after the game asked it: 1300
 
-The input script's "padgone 1 FROM TO MODE" (debug builds, src/wii/perf_prof.h padgone_mode) does it, where the
+The input script's "padgone PAD FROM TO MODE" (debug builds, src/wii/perf_prof.h padgone_mode) does it, where the
 PlayStation reads the pad (src/wii/PadSSSPSX.c). Every cell starts from the same save state, so the cells of a game
 are the same machine until the controller goes. Each variant runs twice, with presses after the return (P) and
 without (N). What is measured, from "padgone:" and "state:" in perf.log, vsig_NN.bin and xfb_NN.bin:
@@ -45,6 +49,9 @@ PRESSES = [(540, 0x4000), (550, 0), (580, 0x0080), (640, 0), (660, 0x0020), (720
 STICK = [(580, 0, 128), (640, 128, 128), (660, 255, 128), (720, 128, 128)]      # the left stick with the D-pad
 VARIANTS = ['digital', 'empty', 'replug']
 CELLS = [('none', 'P'), ('none', 'N'), ('rest', 'N')] + [(v, k) for v in VARIANTS for k in 'PN']
+
+PAD, SETS = '1', ''       # --pad, --set
+TAP = ' PadType1=4 PadType3=1 PadType4=1 PadType5=1 PadType6=1'
 
 MOVES = 0.2         # % of the pixels between two pictures of a cell: above, the picture moves
 OTHER = 25.0        # % of the pixels against the run with no drop: above, another screen
@@ -90,6 +97,12 @@ P_WANT = {      # the ID byte of the last read at each dump, and the IDs answere
     'empty': ([0x73, 0xFF, 0x73], set()), 'replug': ([0x73, 0xFF, 0x73], set())}
 
 
+# The same with a multitap on port 1: the slot that goes, the mode, the IDs of slots A..D at the second dump and that
+# slot's ID at the third
+T_WANT = [('1a', 'empty', [0xFF, 0x73, 0x73, 0x73], 0x73), ('1a', 'replug', [0xFF, 0x73, 0x73, 0x73], 0x73),
+          ('1b', 'digital', [0x73, 0x41, 0x73, 0x73], 0x73), ('1b', 'empty', [0x73, 0xFF, 0x73, 0x73], 0x73)]
+
+
 def padtest():
     name = 'hotplug_padtest'
     rom = os.path.join(RUNS, name + '.rom', 'Tests', 'PadTestDX')
@@ -102,7 +115,11 @@ def padtest():
     for m in P_WANT:
         scripts['_hotplug_%s.txt' % m] = 'sweep 10 p1\npadgone 1 %d %d %s\n' % (P_GONE, P_BACK, m) + ''.join('dump %d\n' % v for v in P_DUMPS)
         chain += '%d sd:/wiistation/_hotplug_%s.txt %s\nsd:/wiistation/isos/Tests/PadTestDX\npadtest.cue\n' % (P_END, m, BASE)
-    wsx(name, chain, scripts, 200)
+    for pad, m, *_ in T_WANT:
+        f = '_hotplug_%s_%s.txt' % (pad, m)
+        scripts[f] = 'sweep 10 p1 p1b p1c p1d\npadgone %s %d %d %s\n' % (pad, P_GONE, P_BACK, m) + ''.join('dump %d\n' % v for v in P_DUMPS)
+        chain += '%d sd:/wiistation/%s %s\nsd:/wiistation/isos/Tests/PadTestDX\npadtest.cue\n' % (P_END, f, BASE + TAP)
+    wsx(name, chain, scripts, 320)
     run, bad = os.path.join(RUNS, name), 0
     games, fatal = counters(run)
     for g, (m, (ids, window)) in enumerate(P_WANT.items(), 1):
@@ -130,26 +147,51 @@ def padtest():
                                                                d['id73'], d['pressed'], a['id41'], a['id73'], a['cfg44'], a['pressed']))
         bad += bool(fails)
         print('%-8s %s' % (m, 'PASS' if not fails else 'FAIL: ' + '; '.join(fails)))
-    print('padtest: %d/%d modes PASS%s' % (len(P_WANT) - bad, len(P_WANT), ' '.join([''] + fatal)))
+    for g, (pad, m, ids, back) in enumerate(T_WANT, len(P_WANT) + 1):
+        k = 'abcd'.index(pad[1])
+        seen = []
+        for d in ('_d02', '_d03'):
+            with open(os.path.join(run, 'vram_g%02d%s.bin' % (g, d)), 'rb') as f:
+                seen.append([s['type'] for s in dx.decode(f.read())['slots'][0]])
+        d = games.get(g, {}).get('during', {'polls': 0, 'none': 0, 'id41': 0})
+        ok = seen[0] == ids and seen[1][k] == back and d['polls'] > 0 and d['none'] == (0 if m == 'digital' else d['polls'])
+        bad += not ok
+        print('multitap %s %-8s %s: ROM reads slots A..D %s, back %s; window: %d reads of the slot, %d unanswered, 41h %d' % (
+            pad, m, 'PASS' if ok else 'FAIL', dx.hexs(seen[0]), dx.hexs(seen[1]), d['polls'], d['none'], d['id41']))
+    total = len(P_WANT) + len(T_WANT)
+    print('padtest: %d/%d PASS%s' % (total - bad, total, ' '.join([''] + fatal)))
     return bad != 0 or bool(fatal)
 
 
 # ---------------------------------------------------------------------------------------
 # Games
 # ---------------------------------------------------------------------------------------
+def run_name(state):
+    return 'hotplug_' + state + ('' if PAD == '1' else '_p' + PAD)
+
+
+def pad_line(line):
+    """an input script's line for PAD: the script names a pad "p2", "p1b"; port 1's own has no name"""
+    return line if PAD in ('1', '1a') else 'p%s %s' % (PAD, line)
+
+
 def run_state(state):
     with open(os.path.join(tools.get('GAME_LIBRARY'), 'states', state + '.txt'), errors='replace') as f:
         info = dict(re.findall(r'^# (folder|cue|vblank): (.*?)\s*$', f.read(), re.M))
     s = int(info['vblank'])
+    sets = BASE + (TAP if len(PAD) > 1 else ' PadType2=1' if PAD == '2' else '') + SETS
+    others = {'1': '', '2': 'p2 1 0000\n'}.get(PAD, 'p1b 1 0000\np1c 1 0000\np1d 1 0000\n')
     chain, scripts = 'CHAIN\n', {}
     for m, k in CELLS:
-        text = '1 0000\npadgone 1 %d %d %s\n' % (s + GONE, s + BACK, m) + ''.join('xfb %d\n' % (s + v) for v in PICS)
+        text = '1 0000\n' + others + 'padgone %s %d %d %s\n' % (PAD, s + GONE, s + BACK, m) + ''.join('xfb %d\n' % (s + v) for v in PICS)
         if k == 'P':
-            text += ''.join('%d %04x\n' % (s + v, b) for v, b in PRESSES) + ''.join('stick %d %d %d\n' % (s + v, x, y) for v, x, y in STICK)
-        f = '_hotplug_%s_%s_%s.txt' % (state, m, k)
+            text += ''.join(pad_line('%d %04x\n' % (s + v, b)) for v, b in PRESSES)
+            if PAD in ('1', '1a'):
+                text += ''.join('stick %d %d %d\n' % (s + v, x, y) for v, x, y in STICK)
+        f = '_%s_%s_%s.txt' % (run_name(state), m, k)
         scripts[f] = text
-        chain += '%d sd:/wiistation/%s %s State=%s\n%s\n%s\n' % (END, f, BASE, state, info['folder'], info['cue'])
-    wsx('hotplug_' + state, chain, scripts, 60 + 30 * len(CELLS))
+        chain += '%d sd:/wiistation/%s %s State=%s\n%s\n%s\n' % (END, f, sets, state, info['folder'], info['cue'])
+    wsx(run_name(state), chain, scripts, 60 + 30 * len(CELLS))
 
 
 def picture(path):
@@ -165,7 +207,7 @@ def differ(a, b):
 
 
 def judge_state(state, sheet):
-    run = os.path.join(RUNS, 'hotplug_' + state)
+    run = os.path.join(RUNS, run_name(state))
     games, fatal = counters(run)
     with open(os.path.join(run, 'perf.log'), errors='replace') as f:
         end = dict((int(g), r) for g, r in re.findall(r'^state: game=(\d+) ram=(\w+)', f.read(), re.M))
@@ -205,7 +247,9 @@ def judge_state(state, sheet):
         still = lambda ks: moves(n, ks) <= MOVES < moves(bn, ks)
         if still(DURING) or max(away[k] for k in DURING) > OTHER:
             tags.append('pauses')
-            if still(PRESSED) or away[PRESSED[-1]] > OTHER:
+            # its last picture is the one of the pause, if a menu's blinking is all that changed in it
+            waits = differ(pics[n][DURING[-1]], pics[n][-1]) < differ(pics[bn][DURING[-1]], pics[bn][-1]) / 2
+            if waits or still(PRESSED) or away[PRESSED[-1]] > OTHER:
                 tags.append('until input' if moves(p, PRESSED) > MOVES else 'for good')
             else:
                 tags.append('goes on')
@@ -225,7 +269,20 @@ def judge_state(state, sheet):
 
 
 def main():
+    global PAD, SETS, END
     a = [x for x in sys.argv[1:] if x != '--pictures']
+    for opt in ('--pad', '--set'):
+        if opt in a[:-1]:
+            i = a.index(opt)
+            PAD, SETS = (a[i + 1], SETS) if opt == '--pad' else (PAD, ' ' + a[i + 1].replace(',', ' '))
+            del a[i:i + 2]
+    if '--end' in a[:-1]:
+        i = a.index('--end')
+        END = int(a[i + 1])
+        del a[i:i + 2]
+    if not re.fullmatch('[12]|1[a-d]', PAD):
+        print('--pad %s: 1, 2 or 1a..1d' % PAD)
+        return 2
     if a == ['padtest']:
         return padtest()
     if len(a) < 2 or a[0] not in ('run', 'judge'):

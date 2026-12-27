@@ -184,6 +184,11 @@ AT_REST = look(0x41, buttons=b'\xff\xff')
 cell('wm_drop', {(0, 0): played(0x41, ['X', 'Cir'])}, *ONE, 'LightGun=0', script=DUMPED, ct=0,
      remote=[(60, 'hold 1 remote=1'), (70, 'connection remote=1'), (105, 'release 1 remote=1'), (110, 'connection remote=1')]
      + presses(220, 1, ['2']), links={100: -1, 200: 0}, looks={100: AT_REST, 200: AT_REST})
+# The same with a DualShock, which the ROM puts in analog mode: it keeps saying 73h, sticks centered
+REST73 = look(0x73, buttons=b'\xff\xff', data=b'\x80' * 4)
+cell('wm_drop_ds', {(0, 0): played(0x73, ['X', 'Cir'])}, *ONE, 'LightGun=0', script=DUMPED, ct=1,
+     remote=[(60, 'hold 1 remote=1'), (70, 'connection remote=1'), (105, 'release 1 remote=1'), (110, 'connection remote=1')]
+     + presses(220, 1, ['2']), links={100: -1, 200: 0}, looks={100: REST73, 200: REST73})
 cell('wm_wake', {(0, 0): played(0x41, ['X', 'Cir'], once=False)}, *ONE, 'LightGun=0', script=DUMPED, ct=0,
      remote=[(50, 'connection remote=1')] + presses(150, 1, ['1'], hold=90) + presses(260, 1, ['2'], hold=20),
      links={140: -1, 250: 0}, looks={140: AT_REST, 200: look(0x41, buttons=b'\xff\xbf')})

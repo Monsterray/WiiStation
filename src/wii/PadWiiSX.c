@@ -216,19 +216,21 @@ unsigned autoinput_gcpads = 1;
 /* "vbltick <n>": every n vblanks perf_prof.c writes the chain's game, the vblank and what each Wii Remote
  * channel has to Dolphin's log, for a test that drives the emulated remotes from outside (debug builds) */
 unsigned autoinput_vbltick = 0;
-/* "padgone <port 1|2> <from> <to> <none|rest|digital|empty|replug>": the port's controller goes away between
- * those vblanks and comes back (perf_prof.h padgone_mode; scripts/pad_hotplug.py; debug builds). One per script. */
+/* "padgone <port> <from> <to> <none|rest|digital|empty|replug>": the port's controller goes away between those
+ * vblanks and comes back; the port is 1 or 2, or 1a..1d, 2a..2d for a multitap's slot, 1 is 1a (perf_prof.h padgone_mode; scripts/pad_hotplug.py; debug builds). One per script. */
 struct padgone autoinput_padgone;
 const char *const padgone_names[PADGONE_MODES] = { "off", "none", "rest", "digital", "empty", "replug" };
 static void padgone_line(const char *args)
 {
 	struct padgone g;
-	char name[12];
+	char where[4], name[12];
 	int m;
-	if (sscanf(args, "%d %u %u %11s", &g.port, &g.from, &g.to, name) == 4 && (g.port == 1 || g.port == 2) && g.from < g.to)
+	if (sscanf(args, "%3s %u %u %11s", where, &g.from, &g.to, name) == 4 && (where[0] == '1' || where[0] == '2') &&
+	    (!where[1] || (where[1] >= 'a' && where[1] <= 'd' && !where[2])) && g.from < g.to)
 		for (m = PADGONE_NONE; m < PADGONE_MODES; m++)
 			if (!strcmp(name, padgone_names[m])) {
-				g.port--;
+				g.port = where[0] - '1';
+				g.slot = where[1] ? where[1] - 'a' : 0;
 				g.mode = (enum padgone_mode)m;
 				autoinput_padgone = g;
 				return;
