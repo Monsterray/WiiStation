@@ -10,7 +10,7 @@
 #   --settings the controller settings instead (scripts/padtest_settings.py: PadAssign, Auto, AnalogAuto,
 #              PadMirror, Co-Op, rumble, light guns, button slots), 55 cells, about eight minutes; debug build
 #   --remotes  Wii Remotes, Nunchuk and Classic Controller through libogc's WPAD (the wm_ cells of padtest_settings.py),
-#              played by fake remotes ($FAKE_WIIMOTE, wii-bench's fake_wiimote.py); 14 cells, two minutes; debug build
+#              played by fake remotes ($FAKE_WIIMOTE, wii-bench's fake_wiimote.py); 16 cells, two minutes; debug build
 #   --cells    only these cells (comma list of names)
 #   --frames   also dump Dolphin frames, to .runs/padtest_dx/frames
 #   --rom DIR  folder with padtest.bin + padtest.cue. Default $PADTEST/build (~/wii-tools.env).
@@ -76,10 +76,12 @@ if [ -s "${remotes:-}" ]; then
 	trap cleanup EXIT
 	trap 'exit 130' INT TERM
 	export WSX_PROFILE="$pname" WSX_LOCK_HELD=1 WSX_STATES_ONLY=-
+	: > "$RUNS/$name.fw.out"   # not the settings of the run before: the loop below would read them
 	"$PYTHON" "$FAKE_WIIMOTE" --profile "$(cygpath -m "$prof")" --remotes 4 --log "$(cygpath -m "$prof")/Logs/dolphin.log" \
 		--script "$(cygpath -m "$remotes")" --stay > "$RUNS/$name.fw.out" 2> "$RUNS/$name.fw.err" &
 	FW_PID=$!
-	sleep 2
+	# Its settings, the last one Wiimote4.Source: 2 s were too short on a busy PC (2026-12-27)
+	for _ in $(seq 60); do grep -q 'Wiimote4.Source=1' "$RUNS/$name.fw.out" && break; sleep 1; done
 	while IFS= read -r s; do DOLPHIN_ARGS="${DOLPHIN_ARGS:-} -C $s"; done < <(tr -d '\r' < "$RUNS/$name.fw.out" | grep -E '^[A-Za-z]+\.[A-Za-z0-9]+\.[A-Za-z0-9]+=')
 	[[ "$DOLPHIN_ARGS" == *Wiimote4.Source=1* ]] || { echo "NO-RESULTS: fake_wiimote.py did not start: $(head -3 "$RUNS/$name.fw.err")"; exit 2; }
 	export DOLPHIN_ARGS

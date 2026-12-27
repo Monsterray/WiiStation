@@ -50,6 +50,7 @@ extern u32 gc_connected;
  * data for as long as two different families were in use at once. (PlugPAD.c) */
 void wpad_scan_if_needed(void);
 int wpad_extension(int chan);    /* PlugPAD.c: the extension that WPAD_Data has the data of, -1 none yet */
+void wpad_seats_follow(void);    /* PlugPAD.c: each Wii Remote's seat gets the driver of its extension */
 
 void control_info_init(void);
 void auto_assign_controllers(void);

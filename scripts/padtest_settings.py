@@ -219,8 +219,7 @@ for odd in (0, 1):
          {(p, s): rest(0x63 if s % 2 == odd else 0x41) for p in range(2) for s in range(4)},
          'PadType1=4', 'PadType2=4', 'LightGun=1', *['PadType%d=2' % k for k in range(3, 11)],
          *['PadLightgun%d=0' % (3 + 4 * p + s) for p in range(2) for s in range(4) if s % 2 != odd], script=IDLE, ct=0)
-# Extensions plugged in while the game runs, with all four remotes in seats. It fails on purpose until issue #115 is fixed: UpdateState
-# changes driver between a Nunchuk and a Classic Controller only, so a plain remote that gets one is dead until the next game
+# Extensions plugged in while the game runs, with all four remotes in seats: the seat takes the new driver (wpad_seats_follow, PlugPAD.c)
 cell('wm_plug', taps(0, [played(0x73, [b], once=False) for b in ('X', 'L2', 'Cir', 'Cir')]), *TAP, 'LightGun=0', script=REMOTE,
      remote=[(60, 'ext nunchuk remote=2'), (60, 'ext classic remote=3')] + presses(180, 1, ['1']) + presses(200, 2, ['C on=nunchuk'])
      + presses(220, 3, ['A on=classic']) + presses(240, 4, ['2']))
@@ -238,6 +237,14 @@ cell('wm_auto_ports', {(0, 0): played(0x73, ['Cir']), (1, 0): played(0x73, ['L2'
 cell('wm_auto_tap', taps(0, [played(0x73, [b]) for b in ('Cir', 'L2', 'X', 'R1')]), 'PadType1=4', 'PadType2=0', 'LightGun=0', auto=1,
      script=REMOTE, needs='wm_plug', remote=presses(100, 3, ['A on=classic']) + presses(130, 2, ['C on=nunchuk'])
      + presses(160, 1, ['1']) + presses(190, 4, ['Plus']))
+# Pulled out while the game runs: each seat goes on as a plain remote. Then plugged in again, as a Co-Op player's
+cell('wm_pull', taps(0, [played(0x73, b, once=False) for b in (['X'], ['L2', 'Cir'], ['Cir', 'X'], ['Cir'])]), *TAP, 'LightGun=0',
+     script=REMOTE, needs='wm_plug', remote=presses(60, 2, ['C on=nunchuk']) + presses(60, 3, ['A on=classic'])
+     + [(90, 'ext none remote=2'), (90, 'ext none remote=3')] + presses(180, 1, ['1']) + presses(200, 2, ['2']) + presses(220, 3, ['1'])
+     + presses(240, 4, ['2']))
+cell('wm_plug_coop', {(0, 0): played(0x73, ['Cir', 'L2'], once=False)}, 'PadType1=5', 'PadType2=0', 'CoopPlayers1=1', 'Coop1Type1=2',
+     'Coop1Assign1=1', 'Coop1Layout1=0', 'LightGun=0', script=REMOTE, needs='wm_pull',
+     remote=presses(60, 2, ['2']) + [(90, 'ext nunchuk remote=2')] + presses(200, 2, ['C on=nunchuk']))
 # PadAutoAssign=1, four GameCube pads and four Wii Remotes there: a multitap's slot A..D is pad 1..4,
 # then the first free controller, GameCube first. A plain port 1 beside a multitap on port 2 goes first: it has pad 1,
 # slots A..C have pads 2..4, and slot D gets a Wii Remote (PlugPAD.c auto_assign_controllers)
@@ -472,7 +479,9 @@ def pick(names):
         want = set(names.split(','))
     if want - {c['name'] for c in CELLS}:
         sys.exit('unknown cell in %s' % names)
-    want |= {c['needs'] for c in CELLS if c['name'] in want and 'needs' in c}
+    for c in reversed(CELLS):       # backward: a cell that is needed may need one before it
+        if c['name'] in want and 'needs' in c:
+            want.add(c['needs'])
     if any(c['name'] in want and 'remote' in c for c in CELLS):
         want.add('wm_connect')
     return [c for c in CELLS if c['name'] in want]

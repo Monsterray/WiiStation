@@ -108,6 +108,28 @@ int wpad_extension(int chan){
 		return -1;
 	return type;
 }
+
+/* Every vblank of a running game, after the scan: a seat that a Wii Remote plays (a port, a multitap slot, a Co-Op
+ * player) takes the driver of what is plugged into the remote now, as the next assignment would. UpdateState did
+ * it for a Nunchuk and a Classic Controller that change places only: a plain remote that got one, and one that
+ * was pulled out, read as a pad at rest until the next game (#115, 2026-12-27). While the remote is gone or the
+ * extension starts up, the seat keeps its driver, which then reads nothing. */
+void wpad_seats_follow(void){
+	int wv;
+	for (wv = 0; wv < NUM_VIRTUAL_CONTROLLERS; wv++) {
+		const virtualControllers_t *vc = &virtualControllers[wv];
+		controller_t *c = vc->control;
+		if (!vc->inUse || (c != &controller_Wiimote && c != &controller_WiimoteNunchuk && c != &controller_Classic))
+			continue;
+		switch (wpad_extension(vc->number)) {
+		case WPAD_EXP_NONE:    c = &controller_Wiimote; break;
+		case WPAD_EXP_NUNCHUK: c = &controller_WiimoteNunchuk; break;
+		case WPAD_EXP_CLASSIC: c = &controller_Classic; break;
+		}
+		if (c != vc->control)
+			assign_controller(wv, c, vc->number);
+	}
+}
 #endif
 
 /* The manual assignment (PadAutoAssign off): port i takes controller padAssign[i] of the

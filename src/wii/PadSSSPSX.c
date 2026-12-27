@@ -564,28 +564,6 @@ static void UpdateState (const int pad) //Note: pad = a port 0..1 or a multitap 
 	//TODO: Rework/simplify the following code & reset BUTTONS when no controller in use
 	int Control = pad;
 #if defined(WII) && !defined(NO_BT)
-	//Need to switch between Classic and WiimoteNunchuck if user swapped extensions
-	/* Only an assigned port has a physical controller number: unassign_controller() leaves
-	 * it at -1, which indexed padType[] and available[] one byte/entry short of the array. */
-	/* padType[] is per port and multitap slot, as Control is; it used to be indexed by the
-	 * Wii channel (.number), which on a multitap slot read some other port's type. */
-	if (virtualControllers[Control].inUse &&
-		padType[Control] == PADTYPE_WII)
-	{
-		if (virtualControllers[Control].control != &controller_WiiUPro &&
-			virtualControllers[Control].control != &controller_WiiUGamepad)
-		{
-			if (virtualControllers[Control].control == &controller_Classic &&
-				!controller_Classic.available[virtualControllers[Control].number] &&
-				controller_WiimoteNunchuk.available[virtualControllers[Control].number])
-				assign_controller(Control, &controller_WiimoteNunchuk, virtualControllers[Control].number);
-			else if (virtualControllers[Control].control == &controller_WiimoteNunchuk &&
-				!controller_WiimoteNunchuk.available[virtualControllers[Control].number] &&
-				controller_Classic.available[virtualControllers[Control].number])
-				assign_controller(Control, &controller_Classic, virtualControllers[Control].number);
-		}
-	}
-
 	const int gun = pad_gun_chan(pad);   /* the Wii Remote that is this seat's gun or mouse, or -1 */
 	if (gun >= 0){
 		if (lightGun == LIGHTGUN_GUNCON){
@@ -945,6 +923,9 @@ void pad_vblank(void)
 
 	/* The menu: every connected controller, whether or not the game reads a pad now (PlugPAD.c) */
 	pad_menu_poll();
+#if defined(WII) && !defined(NO_BT)
+	wpad_seats_follow();
+#endif
 	host_vblank();
 
 	for (pad = 0; pad < 10; pad++)

@@ -197,7 +197,7 @@ show VRAM.BIN` prints one status block. The ROM goes on the test profile's card
 (`.dolphin`) only. Use `vram_NN.bin` for the block, not for pictures: the hardware GPU draws
 on the GX side, so the dump holds uploads, not the rendered screen.
 
-The settings beside the ports have two runs of their own, 55 and 14 cells (debug build only; a chain holds 64 games):
+The settings beside the ports have two runs of their own, 55 and 16 cells (debug build only; a chain holds 64 games):
 
 ```
 bash scripts/padtest_dx.sh --settings                          # about eight minutes
@@ -241,8 +241,10 @@ from its checkout, not copied. Without it `--remotes` says `NO-RESULTS` and exit
 | `wm_drop`, `wm_wake` | the connection drops in the game, with a button down in `wm_drop`; the port is empty (FFh, no /ACK), then the seat plays again (hotkey; a button of the remote) |
 | `wm_drop_ds` | the same drop with Controller Type 1 and the pad in analog mode: empty while the remote is gone, then 73h again, nothing pressed, sticks at 80h |
 | `wm_idle` | the same after the 300 s idle timeout; only with `--remotes --cells wm_idle`, over six minutes |
-| `wm_plug` | a Nunchuk and a Classic Controller plugged into plain remotes in the game. **Fails on purpose** until issue #115 is fixed |
-| `wm_swap` | Nunchuk, Classic Controller, Nunchuk on one remote in the game; now and then an extra R1 press fails it (issue #116) |
+| `wm_plug` | a Nunchuk and a Classic Controller plugged into plain remotes in the game: each seat plays with the new mapping |
+| `wm_pull` | the same two pulled out in the game: each seat goes on as a plain remote |
+| `wm_plug_coop` | a Nunchuk plugged into the remote of a Co-Op player in the game |
+| `wm_swap` | Nunchuk, Classic Controller, Nunchuk on one remote in the game, and no press that nobody made |
 | `wm_auto_ports`, `wm_auto_tap` | `PadAutoAssign` with no GameCube pad: Classic Controller first, then Nunchuk, then plain remotes |
 
 - Timing: the script line `vbltick 5` (debug builds) writes `pts game=2 vbl=60 wpad=0,1,2,-1` to Dolphin's log every
@@ -275,7 +277,9 @@ state, so it comes back as it was.
 - Grace time: 15 vblanks (a quarter of a second), in which the pad is at rest. A GameCube pad has 8 missed scans before them.
 - Only a seat whose controller answered when the game started, or went on from the menu, can go empty. A Wii Remote still
   connecting at the start changes nothing: its seat is as before (Manual: a pad at rest; Automatic: no pad).
-- On a Wii Remote the remote counts, not its extension: a Nunchuk pulled out or swapped does not empty the port.
+- On a Wii Remote the remote counts, not its extension: a Nunchuk pulled out or swapped does not empty the port. The seat
+  takes the mapping of what is plugged in now (`wpad_seats_follow`, `src/wii/PlugPAD.c`), so a remote whose Nunchuk was pulled
+  plays as a plain remote, with tilt as the left stick by default. A light gun seat that gets a Classic Controller is a pad.
 - A Co-Op port is empty when all its players' controllers are gone. A pad that mirrors port 1 (`PadMirror`) goes with port 1.
 - A light gun or mouse seat follows the same rule. A port that an input script plays never goes empty.
 - A remote that sleeps after 300 s without input (`WPAD_SetIdleTimeout`) is gone too: the game pauses until a button wakes it.
