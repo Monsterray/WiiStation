@@ -795,7 +795,9 @@ static void UpdateState (const int pad) //Note: pad = a port 0..1 or a multitap 
 		else {
 			if (!(global.padStat[pad] & 0x40)) // X button
 				cursorX = 0;
-			global.padStat[pad] |= ~0xF;
+			/* Right and left button are the bits of L1 and R1. A Sony mouse always sends 0 in the two
+			 * below them, L2 and R2 (psx-spx), and 1 in the rest: FCh at rest (2026-12-26). */
+			global.padStat[pad] = (global.padStat[pad] | ~0xF) & ~0x3;
 		}
 
 

@@ -266,8 +266,6 @@ Limits of the run:
   its bytes stop the motors again on the same frame.
 - With a DualShock, `AnalogAuto` Config (1) looks the same as Off, because the ROM chooses analog itself;
   `scripts/chains/analog_regress.txt` has games for it.
-- `gun_mouse` fails on purpose until the mouse reply is fixed: a real mouse always sends 0 in the L2 and R2
-  bits, and WiiStation sends the pad's (`src/wii/PadSSSPSX.c`, issue #113).
 
 ### A controller that goes away in a running game
 
