@@ -147,28 +147,6 @@ static unsigned int getButtons(int Control, classic_ctrl_t* controller)
 	return b;
 }
 
-static int available(int Control) {
-	int err;
-	u32 expType;
-	err = WPAD_Probe(Control, &expType);
-	if(err == WPAD_ERR_NONE &&
-	   expType == WPAD_EXP_CLASSIC){
-		controller_Classic.available[Control] = 1;
-		return 1;
-	} else {
-		controller_Classic.available[Control] = 0;
-		if(err == WPAD_ERR_NONE &&
-		   expType == WPAD_EXP_NUNCHUK){
-			controller_WiimoteNunchuk.available[Control] = 1;
-		}
-		else if (err == WPAD_ERR_NONE &&
-		   expType == WPAD_EXP_NONE){
-			controller_Wiimote.available[Control] = 1;
-		}
-		return 0;
-	}
-}
-
 /* A Classic Controller's stick has an octagonal gate: gated. getStickValue() already scales it
  * to +/-127, so a further gain (a 4/3 used to be here) made it hit full deflection at three
  * quarters of its travel and the rest of the throw did nothing. */

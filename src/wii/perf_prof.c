@@ -855,8 +855,7 @@ void perf_ctl_poll(int fresh)
 		int num = vc->number, here;
 		if (!vc->inUse || !vc->control)
 			continue;
-		here = vc->control->identifier == 'G' ? (num >= 0 && num < 4 && (gc_connected >> num & 1))
-			: (num >= 0 && num < 4 && vc->control->available[num]);
+		here = controller_there(vc->control, num);   /* not available[]: that is as old as the last assignment */
 		n += snprintf(now + n, sizeof now - n, " s%d=%c%d%s", i + 1, vc->control->identifier ? vc->control->identifier : '?',
 			num + 1, here ? "" : "!");
 	}
