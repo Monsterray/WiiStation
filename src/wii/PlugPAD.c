@@ -154,6 +154,29 @@ controller_t *assign_port_as(int i, int ptype, int w)
 	return type;
 }
 
+/* Is controller chan of driver c connected to the Wii now? For a driver on a Wii Remote the remote decides,
+ * not its extension: a Nunchuk or Classic Controller that is pulled out or swapped leaves the player with a
+ * controller, and a remote whose extension is still starting up answers "not ready", not "no controller".
+ * As fresh as the last scan; pad_menu_poll scans every family once a vblank. */
+int controller_there(const controller_t *c, int chan)
+{
+	if (chan < 0 || chan > 3)
+		return 0;
+#if defined(HW_RVL) && defined(WII) && !defined(NO_BT)
+	if (c == &controller_HidGC) {
+		extern volatile s32 hidControllerConnected;   /* src/wii/HidController/KernelHID.c */
+		return hidControllerConnected != 0;
+	}
+	if (c == &controller_WiiUPro)
+		return WUPC_Data(chan) != NULL;
+	if (c == &controller_WiiUGamepad)
+		return WiiDRC_Inited() && WiiDRC_Connected();
+	if (c != &controller_GC)
+		return WPAD_Probe(chan, NULL) != WPAD_ERR_NO_CONTROLLER;
+#endif
+	return (gc_connected >> chan) & 1;
+}
+
 /* Every port the manual assignment uses: 1 and 2, or a multitap's four slots in their place.
  * One whose type is None, or whose controller does not answer, gives its controller up: a
  * chain game that set a slot to None, or to a pad that is not there (PadTest DX's matrix), kept

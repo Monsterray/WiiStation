@@ -444,13 +444,79 @@ static int mirror_src(int pad)
 	return virtualControllers[src].inUse || script_has(src) ? src : -1;
 }
 
+/* A controller that goes away in a running game leaves its port or multitap slot empty: no answer, as on a
+ * PlayStation with the pad unplugged, so the game pauses or says so (Monty 2026-12-26; the 15 games of
+ * Docs/testing/CONTROLLER_TESTING.md). Before, the seat went on as a pad with nothing pressed, and the game
+ * ran on with nobody at the controls. Nothing of the pad's own state is touched: it comes back in the same
+ * mode, with the same rumble map. A pad that came back as at power-on stayed digital in Gran Turismo 2, Vagrant
+ * Story and Silent Hill.
+ * host_lost: for how many vblanks in a row the seat's controllers have been gone, up to HOST_LOST_VBLANKS (a
+ * quarter of a second, in which the pad is at rest): a short dropout must not open a game's pause menu. */
+#define HOST_LOST_VBLANKS 15
+static u8 host_lost[10];
+
+/* Is every controller that plays this seat (0..9) gone? A Co-Op port has several, and one that is there keeps
+ * it. No for a seat that has had none since the game started or went on (go() assigns only controllers that
+ * answer), such as a Wii Remote still connecting: it stays as the settings have it. No for a seat a script
+ * plays, and for a port with a multitap, which stays plugged in when its controllers go. */
+static int host_gone(int pad)
+{
+	const int coop = pad < 2 && padType[pad] == PADTYPE_COOP;
+	const virtualControllers_t *vc = &virtualControllers[coop ? COOP_VC(pad, 0) : pad];
+	int i, assigned = 0;
+
+	if (script_has(pad) || (pad < 2 && padType[pad] == PADTYPE_MULTITAP))
+		return 0;
+	for (i = 0; i < (coop ? COOP_MAX : 1); i++)
+		if (vc[i].inUse && vc[i].control) {
+			if (controller_there(vc[i].control, vc[i].number))
+				return 0;
+			assigned = 1;
+		}
+	return assigned;
+}
+
+/* The seat is empty because its controller went away; a pad that mirrors another goes with that one */
+static int host_empty(int pad)
+{
+	const int m = mirror_src(pad);
+	return host_lost[m >= 0 ? m : pad] >= HOST_LOST_VBLANKS;
+}
+
+/* Every vblank, after the controllers were scanned */
+static void host_vblank(void)
+{
+	int pad;
+	for (pad = 0; pad < 10; pad++) {
+		const int was = host_lost[pad] >= HOST_LOST_VBLANKS;
+		if (!host_gone(pad))
+			host_lost[pad] = 0;
+		else if (!was)
+			host_lost[pad]++;
+		if (was == (host_lost[pad] >= HOST_LOST_VBLANKS))
+			continue;
+		if (!was) {   /* no read comes to let go of what was held: the cheats' buttons, and fast forward */
+			padOut[pad].buttonStatus = 0xffff;
+			if (pad == 0 || pad == seat_base(0))
+				frameLimit[0] = frameLimit[1];
+		}
+#ifdef PERF_PROF
+		{
+			char l[64];
+			snprintf(l, sizeof l, "pad vbl=%lu p=%d controller %s\n", (unsigned long)g_perf.vblanks, pad, was ? "back" : "gone");
+			perf_tty(l);
+		}
+#endif
+	}
+}
+
 /* Is there a controller in this multitap slot (2..9) to answer its address byte? One the
  * settings put there (a type other than None) that has a host controller, or that an input
  * script plays. A slot whose type is None is empty, whatever was assigned to it before. */
 static int slot_present(int pad)
 {
 	int sp;
-	if (PAD_GONE(pad, gone.now >= PADGONE_EMPTY))
+	if (PAD_GONE(pad, gone.now >= PADGONE_EMPTY) || host_empty(pad))
 		return 0;
 	if (mirror_src(pad) >= 0)
 		return 1;
@@ -877,12 +943,14 @@ void pad_vblank(void)
 
 	/* The menu: every connected controller, whether or not the game reads a pad now (PlugPAD.c) */
 	pad_menu_poll();
+	host_vblank();
 
 	for (pad = 0; pad < 10; pad++)
 	{
 		const int big = global.padVibF[pad][1] & 0xff;
 		int *phase = &global.padVibF[pad][3];
-		const int on = global.padVibF[pad][0] || (big && *phase < (big * RUMBLE_PERIOD + 254) / 255);
+		/* a pad that is gone has no power for its motors; one that comes back is told again */
+		const int on = !host_empty(pad) && (global.padVibF[pad][0] || (big && *phase < (big * RUMBLE_PERIOD + 254) / 255));
 		*phase = big ? (*phase + 1) % RUMBLE_PERIOD : 0;
 #ifdef PERF_PROF
 		/* rumble log (tty.log): the game's motor values at each change, and the vblanks and
@@ -932,6 +1000,7 @@ long SSS_PADopen (void *p)
 	}
 	memset (&global, 0, sizeof (global));
 	memset (&io, 0, sizeof (io));
+	memset (host_lost, 0, sizeof (host_lost));
 	memset (analog_was_held, 0, sizeof (analog_was_held));
 	memset (analog_chosen, 0, sizeof (analog_chosen));
 	memset (analog_armed, 0, sizeof (analog_armed));
@@ -1298,12 +1367,12 @@ static unsigned char pad_byte (const int pad, const unsigned char value, int *ac
 	return x->buf.b8[cur];
 }
 
-/* A port answers at all: it has a type, and is not in the gap a type change leaves */
+/* A port answers at all: it has a type, is not in the gap a type change leaves, and its controller has not gone away */
 static int port_present (const int port)
 {
 	extern unsigned char pad_unplug[2];   /* PlugPAD.c */
 	return (padType[port] != PADTYPE_NONE || mirror_src(port) >= 0) && !pad_unplug[port] &&
-		!PAD_GONE(port, gone.now >= PADGONE_EMPTY);
+		!PAD_GONE(port, gone.now >= PADGONE_EMPTY) && !host_empty(port);
 }
 
 /* The first byte of a transfer on PlayStation port `port` (0 or 1), not a memory card's

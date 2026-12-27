@@ -3,7 +3,9 @@
 
   pad_hotplug.py padtest                 prove the harness: what PadTest DX receives in each mode
   pad_hotplug.py run STATE [STATE...]    one Dolphin boot per save state (wsx.sh states), a table line per variant
-  pad_hotplug.py judge STATE [STATE...]  the table again, from the runs in .runs/hotplug_STATE
+  pad_hotplug.py remote STATE [STATE...]  the real path: a fake Wii Remote ($FAKE_WIIMOTE) plays port 1, drops and
+                                         comes back; no "padgone" mode, the emulator's own rule empties the port
+  pad_hotplug.py judge STATE [STATE...]  the table again, from the runs in .runs/hotplug_STATE (judge-remote: of "remote")
   --pictures     also a sheet per state, .runs/hotplug_STATE.png: a row per cell, a column per picture
   --pad 1|2|1a..1d  the controller that goes away and that the presses are for (default 1; 1a..1d: a multitap's slot).
                  Another pad than 1 adds itself to the run's name: .runs/hotplug_STATE_p2
@@ -24,9 +26,11 @@ input-lost; hang/crash. More than one can apply. Look at the sheet before you qu
 """
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
+import time
 
 import numpy as np
 from PIL import Image
@@ -47,6 +51,8 @@ DURING, RETURNED, PRESSED = (1, 2, 3), (4, 5), (6, 7, 8, 9)
 PRESSES = [(540, 0x4000), (550, 0), (580, 0x0080), (640, 0), (660, 0x0020), (720, 0), (740, 0x4000), (750, 0),
            (770, 0x0008), (780, 0)]      # Cross, Left, Right, Cross, Start
 STICK = [(580, 0, 128), (640, 128, 128), (660, 255, 128), (720, 128, 128)]      # the left stick with the D-pad
+# The same for a plain Wii Remote ("remote"), on its default mapping: Cross, Left, Right, Cross, Start
+REMOTE_PRESSES = [(540, 550, '1'), (580, 640, 'Up'), (660, 720, 'Down'), (740, 750, '1'), (770, 780, 'Home')]
 VARIANTS = ['digital', 'empty', 'replug']
 CELLS = [('none', 'P'), ('none', 'N'), ('rest', 'N')] + [(v, k) for v in VARIANTS for k in 'PN']
 
@@ -194,6 +200,50 @@ def run_state(state):
     wsx(run_name(state), chain, scripts, 60 + 30 * len(CELLS))
 
 
+def remote_state(state):
+    """Cells of one boot: the remote stays, or its connection drops at GONE and is made again at BACK. No line of the
+    input script may name port 1: a port that a script plays never goes empty. "padgone ... none" only counts."""
+    with open(os.path.join(tools.get('GAME_LIBRARY'), 'states', state + '.txt'), errors='replace') as f:
+        info = dict(re.findall(r'^# (folder|cue|vblank): (.*?)\s*$', f.read(), re.M))
+    s = int(info['vblank']) // 5 * 5      # "vbltick 5" lines time the remote
+    chain, scripts, remote = 'CHAIN\n', {}, ['wait_connected timeout=300']
+    for g, (m, k) in enumerate(CELLS, 1):
+        f = '_%s_%s_%s.txt' % (run_name(state), m, k)
+        scripts[f] = 'vbltick 5\npadgone 1 %d %d none\n' % (s + GONE, s + BACK) + ''.join('xfb %d\n' % (s + v) for v in PICS)
+        chain += '%d sd:/wiistation/%s %s State=%s\n%s\n%s\n' % (
+            END, f, BASE.replace('PadType1=1', 'PadType1=2 PadAssign1=0') + SETS, state, info['folder'], info['cue'])
+        todo = [(v, 'connection remote=1') for v in (GONE, BACK) if m == 'remote']
+        for v, up, b in REMOTE_PRESSES if k == 'P' else []:
+            todo += [(v, 'hold %s remote=1' % b), (up, 'release %s remote=1' % b)]
+        for v, cmd in sorted(todo):
+            remote += ['wait_line "pts game=%d vbl=%d " timeout=300' % (g, s + v), cmd]
+    name, prof = run_name(state), 'hotplug_%d' % os.getpid()
+    script = os.path.join(RUNS, name + '.remotes.txt')
+    with open(script, 'w', newline='\n') as f:
+        f.write('\n'.join(remote) + '\n')
+    # As in padtest_dx.sh: the tool needs the profile before Dolphin starts, so this run makes its own
+    os.environ.update(WSX_STATES_ONLY=state, WSX_PROFILE=prof)
+    path = os.path.join(REPO, '.profiles', prof)
+    subprocess.run([tools.git_bash(), 'scripts/profile.sh', 'new', prof], cwd=REPO, check=True, stdout=subprocess.DEVNULL)
+    fake = None
+    try:
+        with open(os.path.join(RUNS, name + '.fw.out'), 'w') as out, open(os.path.join(RUNS, name + '.fw.err'), 'w') as err:
+            fake = subprocess.Popen([sys.executable, tools.get('FAKE_WIIMOTE'), '--profile', path, '--remotes', '1',
+                                     '--log', os.path.join(path, 'Logs', 'dolphin.log'), '--script', script, '--stay'], stdout=out, stderr=err)
+        time.sleep(2)
+        with open(os.path.join(RUNS, name + '.fw.out')) as f:
+            sets = re.findall(r'^\w+\.\w+\.\w+=.*$', f.read(), re.M)
+        os.environ['DOLPHIN_ARGS'] = ' '.join('-C ' + x for x in sets)
+        wsx(name, chain, scripts, 60 + 35 * len(CELLS))
+    finally:
+        if fake:
+            fake.kill()
+            fake.wait()
+        shutil.rmtree(path, ignore_errors=True)      # not "profile.sh rm": that keeps the profile's save states
+    with open(os.path.join(RUNS, name + '.fw.err')) as f:
+        print(f.read()[:300], end='')
+
+
 def picture(path):
     with open(path, 'rb') as f:
         b = f.read()
@@ -230,9 +280,10 @@ def judge_state(state, sheet):
     moves = lambda c, ks: max(differ(pics[c][a], pics[c][b]) for a, b in zip(ks, ks[1:]))
     works = ends[bp] != ends[bn]
     after = games[cell[bp]]['after']
-    print('%-15s no drop: ID %s, picture moves %.1f%%, presses %s, %d presents in %d vblanks after; at rest instead of gone: %s' % (
+    print('%-15s no drop: ID %s, picture moves %.1f%%, presses %s, %d presents in %d vblanks after%s' % (
         state, after['last'], moves(bn, DURING), 'act' if works else 'DO NOTHING', after['presents'], after['vblanks'],
-        'the same RAM' if rest in pics and ends[rest] == ends[bn] else 'NOT THE SAME RAM'))
+        '' if rest not in cell else '; at rest instead of gone: ' + (
+            'the same RAM' if rest in pics and ends[rest] == ends[bn] else 'NOT THE SAME RAM')))
     for v in VARIANTS:
         p, n = (v, 'P'), (v, 'N')
         if p not in pics or n not in pics:
@@ -269,7 +320,7 @@ def judge_state(state, sheet):
 
 
 def main():
-    global PAD, SETS, END
+    global PAD, SETS, END, VARIANTS, CELLS
     a = [x for x in sys.argv[1:] if x != '--pictures']
     for opt in ('--pad', '--set'):
         if opt in a[:-1]:
@@ -285,13 +336,16 @@ def main():
         return 2
     if a == ['padtest']:
         return padtest()
-    if len(a) < 2 or a[0] not in ('run', 'judge'):
+    if len(a) < 2 or a[0] not in ('run', 'judge', 'remote', 'judge-remote'):
         print(__doc__)
         return 0 if a[:1] in (['-h'], ['--help']) else 2
     rc = 0
+    if 'remote' in a[0]:
+        PAD, VARIANTS = 'remote', ['remote']      # PAD: the runs' names
+        CELLS = [(v, k) for v in ('none', 'remote') for k in 'PN']
     for state in a[1:]:
-        if a[0] == 'run':
-            run_state(state)
+        if a[0] in ('run', 'remote'):
+            (run_state if a[0] == 'run' else remote_state)(state)
         rc |= judge_state(state, '--pictures' in sys.argv)
     return rc
 

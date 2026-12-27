@@ -178,23 +178,28 @@ cell('wm_mouse', {(0, 0): dict(played(0x12, ['L1', 'R1']), data=bytes(2))}, *ONE
      looks={100: look(0x12, data=bytes(2)), 108: look(0x12, near=[(0, '<b', 3, 127), (1, '<b', 3, 127)]), 140: look(0x12, data=bytes(2)),
             156: look(0x12, near=[(0, '<b', -128, -3), (1, '<b', -128, -3)])})
 # The connection drops in the game (Dolphin's hotkey) with a button down, and comes back: by the hotkey, or by a button of
-# the remote. links = {vblank: what WPAD_Probe says of remote 1}: -1 gone, 0 there. While it is gone the seat still
-# answers, with nothing pressed (PadSSSPSX.c UpdateState: an assigned controller counts as connected).
+# the remote. links = {vblank: what WPAD_Probe says of remote 1}: -1 gone, 0 there. While it is gone the port is empty
+# (gone: no /ACK, the ROM reads FFh; PadSSSPSX.c host_vblank), and then the same pad again, nothing pressed. The ROM
+# keeps its press counts, but starts the order of the presses again for a controller that comes back (order).
+def gone(*names):
+    return dict(gone=set(names))
+
+
 AT_REST = look(0x41, buttons=b'\xff\xff')
-cell('wm_drop', {(0, 0): played(0x41, ['X', 'Cir'])}, *ONE, 'LightGun=0', script=DUMPED, ct=0,
+cell('wm_drop', {(0, 0): dict(played(0x41, ['X', 'Cir']), order=[{'Cir'}])}, *ONE, 'LightGun=0', script=DUMPED, ct=0,
      remote=[(60, 'hold 1 remote=1'), (70, 'connection remote=1'), (105, 'release 1 remote=1'), (110, 'connection remote=1')]
-     + presses(220, 1, ['2']), links={100: -1, 200: 0}, looks={100: AT_REST, 200: AT_REST})
-# The same with a DualShock, which the ROM puts in analog mode: it keeps saying 73h, sticks centered
+     + presses(220, 1, ['2']), links={100: -1, 200: 0}, looks={100: gone('X'), 200: AT_REST})
+# The same with a DualShock, which the ROM puts in analog mode: 73h again after it, sticks centered
 REST73 = look(0x73, buttons=b'\xff\xff', data=b'\x80' * 4)
-cell('wm_drop_ds', {(0, 0): played(0x73, ['X', 'Cir'])}, *ONE, 'LightGun=0', script=DUMPED, ct=1,
+cell('wm_drop_ds', {(0, 0): dict(played(0x73, ['X', 'Cir']), order=[{'Cir'}])}, *ONE, 'LightGun=0', script=DUMPED, ct=1,
      remote=[(60, 'hold 1 remote=1'), (70, 'connection remote=1'), (105, 'release 1 remote=1'), (110, 'connection remote=1')]
-     + presses(220, 1, ['2']), links={100: -1, 200: 0}, looks={100: REST73, 200: REST73})
-cell('wm_wake', {(0, 0): played(0x41, ['X', 'Cir'], once=False)}, *ONE, 'LightGun=0', script=DUMPED, ct=0,
+     + presses(220, 1, ['2']), links={100: -1, 200: 0}, looks={100: gone('X'), 200: REST73})
+cell('wm_wake', {(0, 0): dict(played(0x41, ['X', 'Cir'], once=False), order=[{'Cir'}])}, *ONE, 'LightGun=0', script=DUMPED, ct=0,
      remote=[(50, 'connection remote=1')] + presses(150, 1, ['1'], hold=90) + presses(260, 1, ['2'], hold=20),
-     links={140: -1, 250: 0}, looks={140: AT_REST, 200: look(0x41, buttons=b'\xff\xbf')})
+     links={140: -1, 250: 0}, looks={140: gone(), 200: look(0x41, buttons=b'\xff\xbf')})
 # WPAD_SetIdleTimeout(300), InputManager.cpp: over five minutes, so only when it is named
-cell('wm_idle', {(0, 0): played(0x41, ['X', 'Cir'], once=False)}, *ONE, 'LightGun=0', script=REMOTE_IDLE, ct=0, vblanks=18900, named=True,
-     remote=presses(60, 1, ['1']) + presses(18650, 1, ['2'], hold=90), links={17000: 0, 18600: -1, 18800: 0}, looks={18600: AT_REST})
+cell('wm_idle', {(0, 0): dict(played(0x41, ['X', 'Cir'], once=False), order=[{'Cir'}])}, *ONE, 'LightGun=0', script=REMOTE_IDLE, ct=0, vblanks=18900, named=True,
+     remote=presses(60, 1, ['1']) + presses(18650, 1, ['2'], hold=90), links={17000: 0, 18600: -1, 18800: 0}, looks={18600: gone('X')})
 # LightGun with the pointer and the buttons of the input script (irfake, sweep), which the fake remotes cannot do: a
 # pointer exact to the pixel (GunCon X/Y and the mouse's movement to the byte), and all 14 buttons through the gun's mask.
 # On port 2's Wii Remote; the GameCube pad on port 1 stays a pad. Buttons: psx-spx.
@@ -377,9 +382,10 @@ def judge_seat(where, s, w, tap):
                 if f != dx.NO_FRAME and dx.BUTTONS[b] not in low:
                     at.setdefault(f, set()).add(dx.BUTTONS[b])
             got = [frozenset(at[f]) for f in sorted(at)]
-            if got not in first_presses(w['seq']):
+            order = w.get('order', w['seq'])
+            if got not in first_presses(order):
                 fails.append('%s: pressed %s, want the cycle %s' % (
-                    where, ' '.join('+'.join(sorted(g)) for g in got), ' '.join('+'.join(sorted(g)) for g in w['seq'] if g)))
+                    where, ' '.join('+'.join(sorted(g)) for g in got), ' '.join('+'.join(sorted(g)) for g in order if g)))
     if w.get('once'):
         many = ['%s %d' % (dx.BUTTONS[b], n) for b, n in enumerate(s['press']) if n > 1 and dx.BUTTONS[b] not in low]
         if many:
@@ -449,7 +455,12 @@ def judge_looks(run, game, c):
         k = DUMPS[c['script']].index(v)
         with open(os.path.join(run, 'vram_g%02d%s.bin' % (game, '_d%02d' % (k + 1) if k else '')), 'rb') as f:
             s = dx.decode(f.read())['slots'][0][0]
-        fails += judge_seat('vblank %d' % v, s, w, False)
+        if 'gone' not in w:
+            fails += judge_seat('vblank %d' % v, s, w, False)
+        elif s['type'] != 0xFF or s['reply_len'] != 1:
+            fails.append('vblank %d: id %02X, %d bytes, want an empty port (FF, 1)' % (v, s['type'], s['reply_len']))
+        elif {dx.BUTTONS[b] for b in range(16) if s['press'][b]} != w['gone']:
+            fails.append('vblank %d: other presses than %s before the drop' % (v, '/'.join(w['gone']) or 'none'))
     return fails
 
 

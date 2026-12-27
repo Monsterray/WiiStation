@@ -361,6 +361,7 @@ void manual_assign_controllers(void);
 void set_port_analog(int seat, int right, int index);   /* PlugPAD.c: a seat's stick source, as the menu sets it */
 void set_port_type(int port, int type);   /* PlugPAD.c: a port's type, as the menu sets it */
 void unassign_controller(int whichVirtual);
+int controller_there(const controller_t *type, int whichPhysical);   /* PlugPAD.c: still connected? */
 
 int load_configurations(FILE*, controller_t*);
 void save_configurations(FILE*, controller_t*);
