@@ -204,7 +204,9 @@ REST73 = look(0x73, buttons=b'\xff\xff', data=b'\x80' * 4)
 cell('wm_drop_ds', {(0, 0): dict(played(0x73, ['X', 'Cir']), order=[{'Cir'}])}, *ONE, 'LightGun=0', script=DUMPED, ct=1,
      remote=[(60, 'hold 1 remote=1'), (70, 'connection remote=1'), (105, 'release 1 remote=1'), (110, 'connection remote=1')]
      + presses(220, 1, ['2']), links={100: [-1], 200: [0]}, looks={100: gone('X'), 200: REST73})
-cell('wm_wake', {(0, 0): dict(played(0x41, ['X', 'Cir'], once=False), order=[{'Cir'}])}, *ONE, 'LightGun=0', script=DUMPED, ct=0,
+# The button that wakes a remote is down when its pad comes back, within the ROM's config test or after it, and the ROM leaves
+# presses during that test out of the order: no order here (None). The looks say which button came first.
+cell('wm_wake', {(0, 0): dict(played(0x41, ['X', 'Cir'], once=False), order=None)}, *ONE, 'LightGun=0', script=DUMPED, ct=0,
      remote=[(50, 'connection remote=1')] + presses(150, 1, ['1'], hold=90) + presses(260, 1, ['2'], hold=20),
      links={140: [-1], 250: [0]}, looks={140: gone(), 200: look(0x41, buttons=b'\xff\xbf')})
 # One remote of a multitap: only its slot goes empty, and the others play on. changes: the ROM counts each change of a
@@ -223,7 +225,7 @@ cell('wm_drop_coop', {(0, 0): dict(played(0x41, ['X', 'Cir', 'R1', 'L1']), order
              (255, 'connection remote=1')] + presses(340, 1, ['Plus']) + [(365, 'connection remote=2')] + presses(455, 2, ['Minus']),
      links={150: [-1, 0], 250: [-1, -1], 335: [0, -1], 450: [0, 0]}, looks={150: dict(AT_REST, changes=1), 250: gone('X', 'Cir')})
 # WPAD_SetIdleTimeout(300), InputManager.cpp: over five minutes, so only when it is named
-cell('wm_idle', {(0, 0): dict(played(0x41, ['X', 'Cir'], once=False), order=[{'Cir'}])}, *ONE, 'LightGun=0', script=REMOTE_IDLE, ct=0, vblanks=18900, named=True,
+cell('wm_idle', {(0, 0): dict(played(0x41, ['X', 'Cir'], once=False), order=None)}, *ONE, 'LightGun=0', script=REMOTE_IDLE, ct=0, vblanks=18900, named=True,
      remote=presses(60, 1, ['1']) + presses(18650, 1, ['2'], hold=90), links={17000: [0], 18600: [-1], 18800: [0]}, looks={18600: gone('X')})
 # LightGun with the pointer and the buttons of the input script (irfake, sweep), which the fake remotes cannot do: a
 # pointer exact to the pixel (GunCon X/Y and the mouse's movement to the byte), and all 14 buttons through the gun's mask.
@@ -425,7 +427,7 @@ def judge_seat(where, s, w, tap):
                     at.setdefault(f, set()).add(dx.BUTTONS[b])
             got = [frozenset(at[f]) for f in sorted(at)]
             order = w.get('order', w['seq'])
-            if got not in first_presses(order):
+            if order is not None and got not in first_presses(order):
                 fails.append('%s: pressed %s, want the cycle %s' % (
                     where, ' '.join('+'.join(sorted(g)) for g in got), ' '.join('+'.join(sorted(g)) for g in order if g)))
     if w.get('once'):
