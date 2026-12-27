@@ -238,8 +238,8 @@ from its checkout, not copied. Without it `--remotes` says `NO-RESULTS` and exit
 | `wm_guncon` | four aims, X within 9 and Y within 6 of the expected value; off screen is 1, 10; B, A and 1 are the gun's buttons |
 | `wm_justifier` | ID 31h; only the two buttons mapped to its bits get through |
 | `wm_mouse` | ID 12h; movement right and down, 0 at rest, left and up; both buttons |
-| `wm_drop`, `wm_wake` | the connection drops in the game, with a button down in `wm_drop`; the seat rests, then plays again (hotkey; a button of the remote) |
-| `wm_drop_ds` | the same drop with Controller Type 1 and the pad in analog mode: the seat keeps answering 73h, nothing pressed, sticks at 80h |
+| `wm_drop`, `wm_wake` | the connection drops in the game, with a button down in `wm_drop`; the port is empty (FFh, no /ACK), then the seat plays again (hotkey; a button of the remote) |
+| `wm_drop_ds` | the same drop with Controller Type 1 and the pad in analog mode: empty while the remote is gone, then 73h again, nothing pressed, sticks at 80h |
 | `wm_idle` | the same after the 300 s idle timeout; only with `--remotes --cells wm_idle`, over six minutes |
 | `wm_plug` | a Nunchuk and a Classic Controller plugged into plain remotes in the game. **Fails on purpose** until issue #115 is fixed |
 | `wm_swap` | Nunchuk, Classic Controller, Nunchuk on one remote in the game; now and then an extra R1 press fails it (issue #116) |
@@ -252,7 +252,8 @@ from its checkout, not copied. Without it `--remotes` says `NO-RESULTS` and exit
   `y / 2 + 25`: 9 and 6 with the rounding.
 - `pts_remote_dumps.txt` saves the status block on the way, so that one cell can check several moments.
 - `.runs/padtest_remotes.fw.err` says which line the tool waited for in vain.
-- A remote that is gone does not leave its port empty: the seat answers with nothing pressed.
+- A remote that is gone leaves its port empty since 2026-12-26 (the rule: "A controller that goes away" below). PadTest DX
+  keeps its press counts over the gap, but starts the order of the presses again.
 
 Limits of the run:
 - A chain line holds 254 characters and 17 settings, and numbers only: no string settings. The Co-Op custom
@@ -270,6 +271,18 @@ Limits of the run:
 
 ### A controller that goes away in a running game
 
+What WiiStation does since 2026-12-26 (`host_gone` and `host_vblank`, `src/wii/PadSSSPSX.c`; release builds too): the port, or the multitap
+slot, gives no answer, as on a PlayStation with the pad unplugged. The emulated pad keeps its mode, rumble map and config
+state, so it comes back as it was.
+- Grace time: 15 vblanks (a quarter of a second), in which the pad is at rest. A GameCube pad has 8 missed scans before them.
+- Only a seat whose controller answered when the game started, or went on from the menu, can go empty. A Wii Remote still
+  connecting at the start changes nothing: its seat is as before (Manual: a pad at rest; Automatic: no pad).
+- On a Wii Remote the remote counts, not its extension: a Nunchuk pulled out or swapped does not empty the port.
+- A Co-Op port is empty when all its players' controllers are gone. A pad that mirrors port 1 (`PadMirror`) goes with port 1.
+- A light gun or mouse seat follows the same rule. A port that an input script plays never goes empty.
+- A remote that sleeps after 300 s without input (`WPAD_SetIdleTimeout`) is gone too: the game pauses until a button wakes it.
+- Debug builds write `pad vbl=N p=SEAT controller gone` (or `back`) to `tty.log`.
+
 `scripts/pad_hotplug.py` takes port 1's controller (`--pad`: port 2's, or one of a multitap) away for 5 seconds in a game that runs, gives it back, and says
 from measurements how the game took it (Dolphin, debug build; one boot per game, about a minute):
 
@@ -284,9 +297,9 @@ PlayStation reads the pad (`src/wii/PadSSSPSX.c`), not in a controller driver:
 | Mode | Between the two vblanks | After |
 |---|---|---|
 | `none` | nothing changes: only counted, the run to compare with | |
-| `rest` | the controller answers as before, nothing pressed: a Wii Remote that dropped, today | as it was |
+| `rest` | the controller answers as before, nothing pressed: a Wii Remote that dropped, before 2026-12-26 | as it was |
 | `digital` | a digital pad, 41h, nothing pressed; no config commands | as it was |
-| `empty` | no answer | as it was |
+| `empty` | no answer: what WiiStation does now | as it was |
 | `replug` | no answer | a pad just powered on: a DualShock is digital, its rumble map and config mode gone |
 
 `perf.log` gets a `padgone:` line for before, during and after: vblanks, presents, reads and those with no answer, the
@@ -326,6 +339,14 @@ row, and an analog pad was 73h again after it):
   controller that comes back must keep its mode, as `empty` does.
 - MediEvil and Silent Hill stand in a quiet scene in their states (a talk box; the street).
 - Not tested: a controller that goes away while a game writes its memory card.
+
+The real path, with a fake Wii Remote that drops and comes back (`python scripts/pad_hotplug.py remote STATE`, needs `FAKE_WIIMOTE`; no
+`padgone` mode, and no line of the input script plays port 1), 2026-12-26:
+
+| Game (state) | What the game does | ID before / after | Reads unanswered in the 300 vblanks |
+|---|---|---|---|
+| Crash Bash (`crashbash5900`) | pauses, "is unplugged"; waits for a press; the presses act | 73h / 73h | 283 of 300 |
+| Gran Turismo 2 (`gt2_9600`) | opens its pause menu; waits for a press; the presses act | 73h / 73h | 281 of 300 |
 
 The commands that need options: `--pad 1a` or `--pad 1b` with `--set ControllerType=0` for `ctr24400`, `--pad 2` for
 `tobal2_8400_2p`, `--set AnalogAuto=1 --end 1300` for `medievil3700a`, `--set ControllerType=0` for `bomberman4600` and

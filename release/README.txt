@@ -174,6 +174,9 @@ LATER UPDATES BY:
 
 WiiStation CHANGE LOG:
 Next version (in develop, not released yet):
+* A controller that disconnects, runs out of battery or goes to sleep during a game now
+  counts as unplugged, as on a PlayStation: most games pause or show their own message.
+  When it comes back it is in the same analog or digital mode as before.
 * Menu: one button style on every page, and one input layer for every controller.
   A page lights its focus when it opens; a Wii Remote aimed at the screen moves only
   the pointer (its D-pad and Nunchuk stick work when it points away).
